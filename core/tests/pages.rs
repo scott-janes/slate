@@ -363,3 +363,18 @@ fn a_symlink_that_stays_inside_the_space_reads_and_writes() {
 
     assert_eq!(env.contents_in("notes", "real/new.md"), "new\n");
 }
+
+#[test]
+fn writing_over_a_page_that_is_not_utf8_replaces_it() {
+    let env = env();
+    std::fs::write(env.dir_of("notes").join("bin.md"), [0xff, 0xfe, 0x00]).unwrap();
+    let spaces = env.spaces();
+
+    spaces
+        .get(None)
+        .unwrap()
+        .write("bin.md", "# Text now\n", Author::User)
+        .unwrap();
+
+    assert_eq!(env.contents_in("notes", "bin.md"), "# Text now\n");
+}
