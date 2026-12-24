@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use slate_core::spaces::SpacesConfig;
+use slate_core::spaces::{McpAccess, SpacesConfig};
 use tempfile::TempDir;
 
 struct Env {
@@ -240,4 +240,82 @@ fn adding_a_space_with_a_taken_or_invalid_name_fails_and_changes_nothing() {
     );
     let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
     assert_eq!(names, ["chalk"]);
+}
+
+#[test]
+fn mcp_access_is_read_write_unless_a_space_says_read_only() {
+    let env = env();
+    write_config(
+        &env,
+        r#"
+[[space]]
+name = "chalk"
+path = "~/chalk"
+
+[[space]]
+name = "work"
+path = "~/work"
+mcp = "read-only"
+
+[[space]]
+name = "scratch"
+path = "~/scratch"
+mcp = "read-write"
+"#,
+    );
+
+    let spaces = config(&env).load().unwrap();
+
+    let access: Vec<(&str, McpAccess)> = spaces
+        .list()
+        .iter()
+        .map(|s| (s.name(), s.mcp_access()))
+        .collect();
+    assert_eq!(
+        access,
+        [
+            ("chalk", McpAccess::ReadWrite),
+            ("work", McpAccess::ReadOnly),
+            ("scratch", McpAccess::ReadWrite),
+        ]
+    );
+}
+
+#[test]
+fn an_unknown_mcp_access_is_an_error_naming_the_valid_values() {
+    let env = env();
+
+    let message = load_error(
+        &env,
+        "[[space]]\nname = \"chalk\"\npath = \"~/chalk\"\nmcp = \"none\"\n",
+    );
+
+    assert!(message.contains("config.toml"), "{message}");
+    assert!(
+        message.contains("read-write") && message.contains("read-only"),
+        "{message}"
+    );
+}
+
+#[test]
+fn saving_keeps_a_read_only_space_and_leaves_the_default_unwritten() {
+    let env = env();
+    write_config(
+        &env,
+        "[[space]]\nname = \"work\"\npath = \"~/work\"\nmcp = \"read-only\"\n",
+    );
+    let config = config(&env);
+    let mut spaces = config.load().unwrap();
+
+    spaces.add("chalk", "~/chalk", false).unwrap();
+    config.save(&spaces).unwrap();
+
+    let written = std::fs::read_to_string(env.config_dir.join("config.toml")).unwrap();
+    assert_eq!(written.matches("mcp = ").count(), 1, "{written}");
+    assert!(written.contains("mcp = \"read-only\""), "{written}");
+    let reloaded = config.load().unwrap();
+    assert_eq!(
+        reloaded.get(Some("work")).unwrap().mcp_access(),
+        McpAccess::ReadOnly
+    );
 }

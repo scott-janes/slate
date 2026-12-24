@@ -45,7 +45,12 @@ impl SpacesConfig {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Spaces {
-                    spaces: vec![self.space(BUILT_IN_NAME, BUILT_IN_PATH, true)],
+                    spaces: vec![self.space(
+                        BUILT_IN_NAME,
+                        BUILT_IN_PATH,
+                        true,
+                        McpAccess::ReadWrite,
+                    )],
                     home: self.home.clone(),
                 });
             }
@@ -58,7 +63,7 @@ impl SpacesConfig {
         let spaces = parsed
             .space
             .into_iter()
-            .map(|s| self.space(&s.name, &s.path, s.default))
+            .map(|s| self.space(&s.name, &s.path, s.default, s.mcp))
             .collect();
         Spaces::new(spaces, self.home.clone())
             .map_err(|problem| SpacesError::Invalid { file, problem })
@@ -76,6 +81,7 @@ impl SpacesConfig {
                     name: s.name.clone(),
                     path: s.written_path.clone(),
                     default: s.default,
+                    mcp: s.mcp,
                 })
                 .collect(),
         };
@@ -97,12 +103,13 @@ impl SpacesConfig {
         self.dir.join(FILE_NAME)
     }
 
-    fn space(&self, name: &str, path: &str, default: bool) -> Space {
+    fn space(&self, name: &str, path: &str, default: bool, mcp: McpAccess) -> Space {
         Space {
             name: name.to_string(),
             path: expand(path, &self.home),
             written_path: path.to_string(),
             default,
+            mcp,
         }
     }
 }
@@ -119,6 +126,24 @@ struct SpaceEntry {
     path: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     default: bool,
+    #[serde(default, skip_serializing_if = "McpAccess::is_read_write")]
+    mcp: McpAccess,
+}
+
+/// What `slate mcp` may do in a Space: `mcp = "read-write"` (the default)
+/// or `"read-only"`, where every MCP tool that writes refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum McpAccess {
+    #[default]
+    ReadWrite,
+    ReadOnly,
+}
+
+impl McpAccess {
+    fn is_read_write(&self) -> bool {
+        *self == Self::ReadWrite
+    }
 }
 
 fn expand(path: &str, home: &Path) -> PathBuf {
@@ -184,6 +209,7 @@ impl Spaces {
             path: expand(path, &self.home),
             written_path: path.to_string(),
             default,
+            mcp: McpAccess::ReadWrite,
         });
         *self = Spaces::new(spaces, self.home.clone())
             .map_err(|problem| SpacesError::Rejected { problem })?;
@@ -234,6 +260,7 @@ pub struct Space {
     path: PathBuf,
     written_path: String,
     default: bool,
+    mcp: McpAccess,
 }
 
 impl Space {
@@ -247,6 +274,11 @@ impl Space {
 
     pub fn is_default(&self) -> bool {
         self.default
+    }
+
+    /// Whether `slate mcp` may write in this Space.
+    pub fn mcp_access(&self) -> McpAccess {
+        self.mcp
     }
 }
 

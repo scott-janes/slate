@@ -1201,6 +1201,7 @@ default = true
 [[space]]
 name = "work"
 path = "~/git/work/notes"
+mcp = "read-only"
 ```
 
 - `name` follows the Space name rule above; names are unique.
@@ -1209,3 +1210,9 @@ path = "~/git/work/notes"
   default.
 - With no config file, slate behaves as if it held only `chalk` → `~/chalk`
   as the default.
+- `mcp` is what `slate mcp` (Claude) may do in the Space: `"read-write"`
+  (the default when left out) or `"read-only"`. In a read-only Space every
+  MCP tool that writes (`write`, `edit`, `set_card`, `answer_grill`,
+  `create_from_template`, and `resolve` asked to add a UID) refuses with an
+  error naming the Space and this setting; tools that only read still work.
+  The app itself can always write. Any other value is a config error.
