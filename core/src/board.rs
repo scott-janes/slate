@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::cards::{Card, CardError, CardFilter, CardStatus, DoneRange, parse};
 use crate::format::Document;
 use crate::grill;
+pub use crate::page_cards::BoardCard;
+use crate::page_cards::{Column, PageCard};
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::{Space, Spaces};
 
@@ -87,6 +89,26 @@ pub struct Board {
     pub facets: Facets,
     /// When each Page with a Card on the Board was last modified (seconds
     /// since the Unix epoch), by path: a Card's age.
+    pub modified: std::collections::BTreeMap<String, i64>,
+}
+
+/// The Board as the app shows it ([`Space::page_board`]): Page cards in
+/// the Agent view, todos (line Cards) in the Personal view, both in All.
+#[derive(Debug, Clone, Serialize)]
+pub struct PageBoard {
+    pub todo: Vec<BoardCard>,
+    /// Priorities first (1, 2, 3, then none), then path order; so is every
+    /// column but Done.
+    pub awaiting: Vec<BoardCard>,
+    pub in_progress: Vec<BoardCard>,
+    pub blocked: Vec<BoardCard>,
+    /// Done in the filter's window, newest Done date first (undated last).
+    pub done: Vec<BoardCard>,
+    /// Open cards from the most recently modified Pages first.
+    pub recent: Vec<BoardCard>,
+    pub facets: Facets,
+    /// When each Page on the Board was last modified (seconds since the
+    /// Unix epoch), by path: a card's age.
     pub modified: std::collections::BTreeMap<String, i64>,
 }
 
@@ -205,7 +227,7 @@ impl Space {
     }
 
     /// Every Page with its modification time and Cards, in path order.
-    fn page_cards(&self) -> Result<Vec<PageCards>, CardError> {
+    fn line_cards_by_page(&self) -> Result<Vec<PageCards>, CardError> {
         let paths = self.page_paths("").map_err(|e| self.folder_error(e))?;
         Ok(paths
             .into_iter()
@@ -228,7 +250,7 @@ impl Space {
     /// The Board: this Space's Cards matching `filter` in columns; `today`
     /// places the Done window.
     pub fn board(&self, filter: &BoardFilter, today: Date) -> Result<Board, CardError> {
-        let mut pages = self.page_cards()?;
+        let mut pages = self.line_cards_by_page()?;
         let all = || pages.iter().flat_map(|p| p.cards.iter());
         let facets = Facets {
             projects: sorted_unique(all().filter_map(|c| c.project.clone())),
@@ -303,6 +325,115 @@ impl Space {
             recent,
             facets,
         })
+    }
+
+    /// The Board as the app shows it (see "Page cards" in
+    /// `docs/space-format.md`): the Agent view is Page cards, one per Page;
+    /// the Personal view is todos, one line Card each ([`Space::board`]);
+    /// All is both, Page cards first in each column.
+    pub fn page_board(&self, filter: &BoardFilter, today: Date) -> Result<PageBoard, CardError> {
+        let todos = match filter.view {
+            BoardView::Agent => None,
+            _ => Some(self.board(
+                &BoardFilter {
+                    view: BoardView::Personal,
+                    ..filter.clone()
+                },
+                today,
+            )?),
+        };
+        let mut pages: Vec<(PageCard, i64)> = match filter.view {
+            BoardView::Personal => Vec::new(),
+            _ => self
+                .page_cards()?
+                .into_iter()
+                .map(|card| {
+                    let modified = std::fs::metadata(self.path().join(&card.path))
+                        .and_then(|m| m.modified())
+                        .map(seconds)
+                        .unwrap_or(0);
+                    (card, modified)
+                })
+                .collect(),
+        };
+        let mut facets = Facets {
+            projects: sorted_unique(pages.iter().filter_map(|(c, _)| c.project.clone())),
+            agents: sorted_unique(pages.iter().map(|(c, _)| c.agent.clone())),
+            kinds: sorted_unique(pages.iter().filter_map(|(c, _)| c.kind.clone())),
+        };
+        let eq = |want: &Option<String>, got: Option<&str>| {
+            want.as_deref().is_none_or(|w| Some(w) == got)
+        };
+        pages.retain(|(c, _)| {
+            eq(&filter.project, c.project.as_deref())
+                && eq(&filter.agent, Some(&c.agent))
+                && eq(&filter.kind, c.kind.as_deref())
+        });
+
+        let column = |col: Column| -> Vec<BoardCard> {
+            let mut out: Vec<&PageCard> = pages
+                .iter()
+                .map(|(c, _)| c)
+                .filter(|c| c.column == col)
+                .collect();
+            out.sort_by_key(|c| c.priority.unwrap_or(u8::MAX));
+            out.into_iter().cloned().map(BoardCard::Page).collect()
+        };
+        let window = DoneRange::from(filter.done);
+        let mut done: Vec<&PageCard> = pages
+            .iter()
+            .map(|(c, _)| c)
+            .filter(|c| window.includes(c.done(), c.done_date, today))
+            .collect();
+        done.sort_by(|a, b| b.done_date.cmp(&a.done_date));
+        let mut recent: Vec<&(PageCard, i64)> = pages.iter().filter(|(c, _)| !c.done()).collect();
+        recent.sort_by(|a, b| b.1.cmp(&a.1));
+        let mut modified: std::collections::BTreeMap<String, i64> =
+            pages.iter().map(|(c, m)| (c.path.clone(), *m)).collect();
+
+        let mut board = PageBoard {
+            todo: column(Column::Todo),
+            awaiting: column(Column::AwaitingYou),
+            in_progress: column(Column::InProgress),
+            blocked: column(Column::Blocked),
+            done: done.into_iter().cloned().map(BoardCard::Page).collect(),
+            recent: Vec::new(),
+            facets: Facets::default(),
+            modified: Default::default(),
+        };
+        let mut recent: Vec<(i64, BoardCard)> = recent
+            .into_iter()
+            .map(|(c, m)| (*m, BoardCard::Page(c.clone())))
+            .collect();
+        if let Some(todos) = todos {
+            let line = |cards: Vec<Card>| cards.into_iter().map(BoardCard::Line);
+            board.todo.extend(line(todos.todo));
+            board.in_progress.extend(line(todos.in_progress));
+            board.done.extend(line(todos.done));
+            recent.extend(todos.recent.into_iter().map(|c| {
+                let m = todos.modified.get(&c.path).copied().unwrap_or(0);
+                (m, BoardCard::Line(c))
+            }));
+            modified.extend(todos.modified);
+            let merge = |a: &mut Vec<String>, b: Vec<String>| {
+                a.extend(b);
+                a.sort();
+                a.dedup();
+            };
+            merge(&mut facets.projects, todos.facets.projects);
+            merge(&mut facets.agents, todos.facets.agents);
+            merge(&mut facets.kinds, todos.facets.kinds);
+        }
+        // Stable: equal times keep Page cards first, a Page's Cards in order.
+        recent.sort_by(|a, b| b.0.cmp(&a.0));
+        board.recent = recent
+            .into_iter()
+            .map(|(_, c)| c)
+            .take(RECENT_CARDS)
+            .collect();
+        board.facets = facets;
+        board.modified = modified;
+        Ok(board)
     }
 
     /// The `limit` most recently modified Pages, newest first.
@@ -475,7 +606,7 @@ pub(crate) fn one_line_title(title: &str) -> Result<&str, CardError> {
 }
 
 /// The first `# ` heading outside code, trimmed.
-fn heading(doc: &Document) -> Option<String> {
+pub(crate) fn heading(doc: &Document) -> Option<String> {
     doc.body_lines()
         .into_iter()
         .filter(|l| !l.in_code)

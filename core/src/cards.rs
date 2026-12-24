@@ -266,6 +266,14 @@ impl PageContext {
         Self { project, kind }
     }
 
+    pub(crate) fn project(&self) -> Option<&str> {
+        self.project.as_deref()
+    }
+
+    pub(crate) fn kind(&self) -> Option<&str> {
+        self.kind.as_deref()
+    }
+
     /// The one Card a grill round shows as. Its line is the frontmatter
     /// `status:` line (or line 1 without one).
     fn round_card(&self, space: &str, path: &str, doc: &Document, round: &Round) -> Card {
@@ -547,18 +555,18 @@ impl CardFilter {
 
 impl DoneRange {
     fn matches(self, card: &Card, today: Date) -> bool {
+        self.includes(card.done, card.done_date, today)
+    }
+
+    /// Whether something done (or not) with Done date `date` is in this range.
+    pub fn includes(self, done: bool, date: Option<Date>, today: Date) -> bool {
         let monday = week_start(today);
         let last_monday = monday.saturating_sub(jiff::Span::new().days(7));
         match self {
-            DoneRange::Open => !card.done,
-            DoneRange::All => card.done,
-            DoneRange::ThisWeek => card.done && card.done_date.is_some_and(|d| d >= monday),
-            DoneRange::LastWeek => {
-                card.done
-                    && card
-                        .done_date
-                        .is_some_and(|d| d >= last_monday && d < monday)
-            }
+            DoneRange::Open => !done,
+            DoneRange::All => done,
+            DoneRange::ThisWeek => done && date.is_some_and(|d| d >= monday),
+            DoneRange::LastWeek => done && date.is_some_and(|d| d >= last_monday && d < monday),
         }
     }
 }

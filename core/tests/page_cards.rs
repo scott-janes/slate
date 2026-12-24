@@ -1,0 +1,565 @@
+//! Page cards ("Page cards" in `docs/space-format.md`): the agent Board's
+//! one card per Page, its columns from frontmatter, moving one (writing its
+//! `status:` or `state:`), Done dates and adding one, through slate-core's
+//! public API on temp dirs. The clock is the `today` argument.
+
+mod support;
+
+use std::time::{Duration, SystemTime};
+
+use jiff::civil::Date;
+use slate_core::board::{BoardCard, BoardFilter, BoardView, DoneWindow};
+use slate_core::page_cards::{Column, PageCardError, PageEdit};
+use slate_core::pages::Author;
+use support::{TempSpace, block, example, page_of};
+
+fn day(s: &str) -> Date {
+    s.parse().unwrap()
+}
+
+/// 2026-01-16 is a Friday; its week starts Monday 2026-01-12.
+const TODAY: &str = "2026-01-16";
+
+/// Writes each `Page `<path>`:` block of example `id` into the Space.
+fn put_pages(env: &TempSpace, id: &str) {
+    for b in example(id) {
+        if let Some(path) = b
+            .label
+            .strip_prefix("Page `")
+            .and_then(|r| r.strip_suffix('`'))
+        {
+            env.put(path, &b.text);
+        }
+    }
+}
+
+fn touch(env: &TempSpace, path: &str, secs: u64) {
+    let file = std::fs::File::options()
+        .write(true)
+        .open(env.dir().join(path))
+        .unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+        .unwrap();
+}
+
+fn paths(cards: &[BoardCard]) -> Vec<&str> {
+    cards.iter().map(BoardCard::path).collect()
+}
+
+#[test]
+fn page_cards() {
+    let env = TempSpace::new();
+    put_pages(&env, "page-cards");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let cards = notes.page_cards().unwrap();
+
+    // Reads as: the example's five Page cards, in path order; scratch.md isn't one.
+    let read: Vec<(&str, &str, Option<&str>, Column)> = cards
+        .iter()
+        .map(|c| {
+            (
+                c.path.as_str(),
+                c.title.as_str(),
+                c.kind.as_deref(),
+                c.column,
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("notes/release.md", "Release notes", None, Column::Done),
+            (
+                "plans/auth/grill/round-01.md",
+                "Grill — round 1",
+                Some("grill"),
+                Column::AwaitingYou
+            ),
+            ("plans/auth/plan.md", "Auth", Some("plan"), Column::Todo),
+            (
+                "plans/auth/spec/SPEC-001.md",
+                "SPEC-001 — Auth",
+                Some("spec"),
+                Column::Blocked
+            ),
+            (
+                "plans/auth/tickets/TICK-001-schema.md",
+                "TICK-001: Schema",
+                Some("ticket"),
+                Column::InProgress
+            ),
+        ]
+    );
+    let release = &cards[0];
+    assert_eq!(release.done_date, Some(day("2026-01-15")));
+    assert_eq!((release.progress.open, release.progress.total), (0, 0));
+    let round = cards[1].round.expect("a round counts its questions");
+    assert_eq!((round.open, round.total), (1, 2));
+    let plan = &cards[2];
+    assert_eq!(plan.priority, Some(2));
+    assert_eq!((plan.progress.open, plan.progress.total), (2, 3));
+    let ticket = &cards[4];
+    assert_eq!((ticket.progress.open, ticket.progress.total), (1, 2));
+    assert_eq!(ticket.agent, "claude");
+}
+
+#[test]
+fn the_column_comes_from_status_then_state_then_to_do() {
+    let env = TempSpace::new();
+    let states = [
+        ("draft", Column::AwaitingYou),
+        ("review", Column::AwaitingYou),
+        ("grilled", Column::Todo),
+        ("ready", Column::Todo),
+        ("todo", Column::Todo),
+        ("doing", Column::InProgress),
+        ("in-progress", Column::InProgress),
+        ("active", Column::InProgress),
+        ("blocked", Column::Blocked),
+        ("paused", Column::Blocked),
+        ("done", Column::Done),
+        ("moved", Column::Done),
+        ("someday", Column::Todo),
+    ];
+    for (state, _) in states {
+        env.put(
+            &format!("t/{state}.md"),
+            &format!("---\ntype: ticket\nstate: {state}\n---\n"),
+        );
+    }
+    env.put("s/none.md", "---\ntype: spec\n---\n# None\n");
+    env.put("s/plan.md", "# A plan.md without a type\n");
+    env.put(
+        "s/status.md",
+        "---\nstate: done\nstatus: awaiting-you\n---\n",
+    );
+    env.put("s/as-state.md", "---\nstatus: paused\n---\n");
+    env.put("todo.md", "---\nstatus: todo\n---\n* [ ] Book dentist\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let cards = notes.page_cards().unwrap();
+    let column = |path: &str| {
+        cards
+            .iter()
+            .find(|c| c.path == path)
+            .unwrap_or_else(|| panic!("no Page card {path}"))
+            .column
+    };
+
+    for (state, want) in states {
+        assert_eq!(column(&format!("t/{state}.md")), want, "state: {state}");
+    }
+    assert_eq!(column("s/none.md"), Column::Todo);
+    assert_eq!(column("s/plan.md"), Column::Todo);
+    assert_eq!(column("s/status.md"), Column::AwaitingYou, "status wins");
+    assert_eq!(column("s/as-state.md"), Column::Blocked);
+    assert!(
+        cards.iter().all(|c| c.path != "todo.md"),
+        "todo.md is never a Page card"
+    );
+}
+
+#[test]
+fn a_grill_round_is_done_when_answered_with_its_done_date() {
+    let env = TempSpace::new();
+    env.put(
+        "p/grill/round-02.md",
+        &block("grill-round-answered", "After"),
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let cards = notes.page_cards().unwrap();
+
+    assert_eq!(cards[0].column, Column::Done);
+    assert_eq!(cards[0].done_date, Some(day("2026-01-15")));
+}
+
+#[test]
+fn the_agent_board_has_page_cards_in_columns_priorities_first_and_done_in_its_window() {
+    let env = TempSpace::new();
+    put_pages(&env, "page-cards");
+    env.put(
+        "plans/auth/tickets/TICK-002-urgent.md",
+        "---\ntype: ticket\nstate: todo\npriority: 1\n---\n# TICK-002\n",
+    );
+    env.put(
+        "notes/old.md",
+        "---\nstatus: done\ndone: 2026-01-05\n---\n# Old\n",
+    );
+    env.put("notes/undated.md", "---\nstatus: done\n---\n# Undated\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes
+        .page_board(&BoardFilter::default(), day(TODAY))
+        .unwrap();
+
+    assert_eq!(paths(&board.awaiting), ["plans/auth/grill/round-01.md"]);
+    assert_eq!(
+        paths(&board.todo),
+        [
+            "plans/auth/tickets/TICK-002-urgent.md",
+            "plans/auth/plan.md"
+        ]
+    );
+    assert_eq!(
+        paths(&board.in_progress),
+        ["plans/auth/tickets/TICK-001-schema.md"]
+    );
+    assert_eq!(paths(&board.blocked), ["plans/auth/spec/SPEC-001.md"]);
+    assert_eq!(paths(&board.done), ["notes/release.md"]);
+    assert_eq!(board.facets.kinds, ["grill", "plan", "spec", "ticket"]);
+
+    let all = notes
+        .page_board(
+            &BoardFilter {
+                done: DoneWindow::All,
+                ..Default::default()
+            },
+            day(TODAY),
+        )
+        .unwrap();
+    assert_eq!(
+        paths(&all.done),
+        ["notes/release.md", "notes/old.md", "notes/undated.md"]
+    );
+    let last = notes
+        .page_board(
+            &BoardFilter {
+                done: DoneWindow::LastWeek,
+                ..Default::default()
+            },
+            day(TODAY),
+        )
+        .unwrap();
+    assert_eq!(paths(&last.done), ["notes/old.md"]);
+}
+
+#[test]
+fn the_agent_board_filters_by_kind_and_recent_is_open_page_cards_newest_first() {
+    let env = TempSpace::new();
+    put_pages(&env, "page-cards");
+    touch(&env, "plans/auth/plan.md", 3_000);
+    touch(&env, "plans/auth/spec/SPEC-001.md", 2_000);
+    touch(&env, "plans/auth/grill/round-01.md", 1_000);
+    touch(&env, "plans/auth/tickets/TICK-001-schema.md", 500);
+    touch(&env, "notes/release.md", 4_000);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes
+        .page_board(&BoardFilter::default(), day(TODAY))
+        .unwrap();
+    assert_eq!(
+        paths(&board.recent),
+        [
+            "plans/auth/plan.md",
+            "plans/auth/spec/SPEC-001.md",
+            "plans/auth/grill/round-01.md",
+            "plans/auth/tickets/TICK-001-schema.md",
+        ]
+    );
+    assert_eq!(board.modified.get("plans/auth/plan.md"), Some(&3_000));
+
+    let tickets = notes
+        .page_board(
+            &BoardFilter {
+                kind: Some("ticket".into()),
+                ..Default::default()
+            },
+            day(TODAY),
+        )
+        .unwrap();
+    assert!(tickets.todo.is_empty() && tickets.blocked.is_empty());
+    assert_eq!(
+        paths(&tickets.in_progress),
+        ["plans/auth/tickets/TICK-001-schema.md"]
+    );
+}
+
+#[test]
+fn the_personal_view_keeps_todos_one_card_per_line_and_all_has_both() {
+    let env = TempSpace::new();
+    put_pages(&env, "page-cards");
+    env.put(
+        "todo.md",
+        "# Todo\n\n* [ ] Book dentist\n* [ ] Paint the shed [status: in-progress]\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let personal = notes
+        .page_board(
+            &BoardFilter {
+                view: BoardView::Personal,
+                ..Default::default()
+            },
+            day(TODAY),
+        )
+        .unwrap();
+    let titles = |cards: &[BoardCard]| -> Vec<String> {
+        cards
+            .iter()
+            .map(|c| match c {
+                BoardCard::Line(c) => c.title.clone(),
+                BoardCard::Page(p) => p.title.clone(),
+            })
+            .collect()
+    };
+    assert_eq!(titles(&personal.todo), ["Book dentist"]);
+    assert_eq!(titles(&personal.in_progress), ["Paint the shed"]);
+    assert!(personal.awaiting.is_empty());
+    assert!(matches!(personal.todo[0], BoardCard::Line(_)));
+
+    let all = notes
+        .page_board(
+            &BoardFilter {
+                view: BoardView::All,
+                ..Default::default()
+            },
+            day(TODAY),
+        )
+        .unwrap();
+    assert_eq!(titles(&all.todo), ["Auth", "Book dentist"]);
+    assert_eq!(
+        titles(&all.in_progress),
+        ["TICK-001: Schema", "Paint the shed"]
+    );
+    assert_eq!(titles(&all.awaiting), ["Grill — round 1"]);
+}
+
+#[test]
+fn a_page_card_serialises_like_a_card_with_its_page_fields() {
+    let env = TempSpace::new();
+    put_pages(&env, "page-cards");
+    let notes = env.spaces().get(None).unwrap().clone();
+    let board = notes
+        .page_board(&BoardFilter::default(), day(TODAY))
+        .unwrap();
+
+    let json = serde_json::to_value(&board.todo[0]).unwrap();
+
+    assert_eq!(json["id"], "plans/auth/plan.md");
+    assert_eq!(json["path"], "plans/auth/plan.md");
+    assert_eq!(json["line"], 1);
+    assert_eq!(json["status"], "todo");
+    assert_eq!(json["done"], false);
+    assert_eq!(json["personal"], false);
+    assert_eq!(json["priority"], 2);
+    assert_eq!(json["page"]["column"], "todo");
+    assert_eq!(json["page"]["state"], "grilled");
+    assert_eq!(json["page"]["progress"]["open"], 2);
+    assert_eq!(json["page"]["progress"]["total"], 3);
+    let done = serde_json::to_value(&board.done[0]).unwrap();
+    assert_eq!(done["done"], true);
+    assert_eq!(done["done_date"], "2026-01-15");
+}
+
+/// Moves the `Before:` Page of example `id` to `column` and checks `After:`.
+fn move_example(id: &str, column: Column) {
+    let env = TempSpace::new();
+    let path = page_of(id);
+    env.put(&path, &block(id, "Before"));
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let edited = notes
+        .set_page(
+            &path,
+            &PageEdit {
+                column: Some(column),
+                ..Default::default()
+            },
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap();
+
+    assert_eq!(env.contents(&path), block(id, "After"), "example {id}");
+    assert_eq!(edited.card.column, column);
+    assert_eq!(edited.written.path(), path);
+}
+
+#[test]
+fn page_card_move_state() {
+    move_example("page-card-move-state", Column::Blocked);
+}
+
+#[test]
+fn page_card_move_done() {
+    move_example("page-card-move-done", Column::Done);
+}
+
+#[test]
+fn page_card_move_no_state_word() {
+    move_example("page-card-move-no-state-word", Column::Blocked);
+}
+
+#[test]
+fn page_card_move_out_of_done() {
+    move_example("page-card-move-out-of-done", Column::Todo);
+}
+
+#[test]
+fn moving_writes_each_types_own_state() {
+    let cases = [
+        ("plan", Column::AwaitingYou, "draft"),
+        ("plan", Column::Todo, "ready"),
+        ("plan", Column::InProgress, "active"),
+        ("plan", Column::Blocked, "paused"),
+        ("spec", Column::AwaitingYou, "draft"),
+        ("spec", Column::Todo, "ready"),
+        ("spec", Column::InProgress, "in-progress"),
+        ("ticket", Column::AwaitingYou, "review"),
+        ("ticket", Column::Todo, "todo"),
+        ("ticket", Column::InProgress, "doing"),
+        ("ticket", Column::Blocked, "blocked"),
+        ("ticket", Column::Done, "done"),
+    ];
+    for (ty, column, state) in cases {
+        let env = TempSpace::new();
+        env.put("p.md", &format!("---\ntype: {ty}\nstate: other\n---\n"));
+        let notes = env.spaces().get(None).unwrap().clone();
+        notes
+            .set_page(
+                "p.md",
+                &PageEdit {
+                    column: Some(column),
+                    ..Default::default()
+                },
+                Author::User,
+                day(TODAY),
+            )
+            .unwrap();
+        let text = env.contents("p.md");
+        assert!(
+            text.starts_with(&format!("---\ntype: {ty}\nstate: {state}\n")),
+            "{ty} to {column:?}: {text}"
+        );
+        assert!(!text.contains("status:"), "{ty} to {column:?}: {text}");
+    }
+}
+
+#[test]
+fn a_page_with_neither_gets_status_and_priority_and_ticking_are_frontmatter_too() {
+    let env = TempSpace::new();
+    env.put("notes/idea.md", "---\nstatus: blocked\n---\n# Idea\n");
+    env.put("plans/x/plan.md", "# X\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+    let set = |path: &str, edit: PageEdit| {
+        notes
+            .set_page(path, &edit, Author::User, day(TODAY))
+            .unwrap()
+    };
+
+    set(
+        "plans/x/plan.md",
+        PageEdit {
+            column: Some(Column::InProgress),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        env.contents("plans/x/plan.md"),
+        "---\nstatus: in-progress\n---\n# X\n"
+    );
+
+    set(
+        "notes/idea.md",
+        PageEdit {
+            priority: Some(1),
+            ..Default::default()
+        },
+    );
+    let ticked = set(
+        "notes/idea.md",
+        PageEdit {
+            done: Some(true),
+            ..Default::default()
+        },
+    );
+    assert_eq!(ticked.card.column, Column::Done);
+    assert_eq!(
+        env.contents("notes/idea.md"),
+        "---\nstatus: done\npriority: 1\ndone: 2026-01-16\n---\n# Idea\n"
+    );
+    let unticked = set(
+        "notes/idea.md",
+        PageEdit {
+            done: Some(false),
+            ..Default::default()
+        },
+    );
+    assert_eq!(unticked.card.column, Column::Todo);
+    assert_eq!(
+        env.contents("notes/idea.md"),
+        "---\nstatus: todo\npriority: 1\n---\n# Idea\n"
+    );
+}
+
+#[test]
+fn a_grill_round_is_not_moved_by_hand_and_bad_edits_are_refused() {
+    let env = TempSpace::new();
+    let round = "plans/auth/grill/round-01.md";
+    env.put(round, &block("grill-round", "Input"));
+    env.put("notes/idea.md", "---\nstatus: todo\n---\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+    let set = |path: &str, edit: PageEdit| notes.set_page(path, &edit, Author::User, day(TODAY));
+
+    let err = set(
+        round,
+        PageEdit {
+            column: Some(Column::Done),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(err, PageCardError::GrillRound { .. }));
+    assert!(err.to_string().contains("answered"), "{err}");
+    let err = set(
+        round,
+        PageEdit {
+            done: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(err, PageCardError::GrillRound { .. }));
+    assert_eq!(env.contents(round), block("grill-round", "Input"));
+
+    let err = set(
+        "notes/idea.md",
+        PageEdit {
+            priority: Some(4),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(err, PageCardError::BadPriority { value: 4 }));
+    let err = set("notes/idea.md", PageEdit::default()).unwrap_err();
+    assert!(matches!(err, PageCardError::NothingToChange));
+    assert!(matches!(
+        set(
+            "notes/missing.md",
+            PageEdit {
+                column: Some(Column::Todo),
+                ..Default::default()
+            }
+        ),
+        Err(PageCardError::Page(_))
+    ));
+}
+
+#[test]
+fn board_add_page_card() {
+    let env = TempSpace::new();
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let written = notes
+        .add_page_card("Review TICK-008", Author::User, day(TODAY))
+        .unwrap();
+
+    let path = page_of("board-add-page-card");
+    assert_eq!(written.path(), path);
+    assert_eq!(env.contents(&path), block("board-add-page-card", "After"));
+    let again = notes.add_page_card("Review TICK-008", Author::User, day(TODAY));
+    assert!(again.is_err(), "an existing Page is never replaced");
+    assert!(notes.add_page_card("  ", Author::User, day(TODAY)).is_err());
+}

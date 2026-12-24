@@ -8,6 +8,7 @@ pub mod format;
 pub mod git;
 pub mod grill;
 pub mod links;
+pub mod page_cards;
 pub mod pages;
 pub mod pins;
 pub mod plans;

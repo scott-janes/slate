@@ -1,0 +1,429 @@
+//! Page cards (`docs/space-format.md`, "Page cards"): the agent Board's one
+//! card per Page (plans, specs, tickets, grill rounds and any Page with a
+//! frontmatter `status:`), its column read from the frontmatter, moving one
+//! (its `status:` or `state:`, `done:` and `priority:`), and adding one to
+//! the Inbox. Line Cards (`cards.rs`) are untouched by any of this.
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::board::heading;
+use crate::cards::{Card, DEFAULT_AGENT, PageContext, RoundCount, TODO_PAGE, Task};
+use crate::format::Document;
+use crate::grill;
+use crate::pages::{Author, PageError, Written};
+use crate::spaces::Space;
+
+/// A Page card's Board column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Column {
+    AwaitingYou,
+    Todo,
+    InProgress,
+    Blocked,
+    Done,
+}
+
+impl Column {
+    /// Left to right.
+    pub const ALL: [Column; 5] = [
+        Column::AwaitingYou,
+        Column::Todo,
+        Column::InProgress,
+        Column::Blocked,
+        Column::Done,
+    ];
+
+    /// As a `status:` value: `awaiting-you`, `todo`, `in-progress`, `blocked`, `done`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Column::AwaitingYou => "awaiting-you",
+            Column::Todo => "todo",
+            Column::InProgress => "in-progress",
+            Column::Blocked => "blocked",
+            Column::Done => "done",
+        }
+    }
+
+    /// The column a `status:` value names (a grill round's `answered` is Done).
+    fn of_status(value: &str) -> Option<Column> {
+        match value {
+            "answered" => Some(Column::Done),
+            _ => Column::ALL.into_iter().find(|c| c.as_str() == value),
+        }
+    }
+
+    /// The column a `state:` value means.
+    fn of_state(value: &str) -> Option<Column> {
+        Some(match value {
+            "draft" | "review" => Column::AwaitingYou,
+            "grilled" | "ready" | "todo" => Column::Todo,
+            "doing" | "in-progress" | "active" => Column::InProgress,
+            "blocked" | "paused" => Column::Blocked,
+            "done" | "moved" => Column::Done,
+            _ => return None,
+        })
+    }
+}
+
+impl std::str::FromStr for Column {
+    type Err = PageCardError;
+
+    fn from_str(value: &str) -> Result<Self, PageCardError> {
+        Column::ALL
+            .into_iter()
+            .find(|c| c.as_str() == value)
+            .ok_or_else(|| PageCardError::BadColumn {
+                value: value.to_string(),
+            })
+    }
+}
+
+/// The state a Page type writes for `column`, when it has a word for it.
+fn state_word(page_type: Option<&str>, column: Column) -> Option<&'static str> {
+    use Column::*;
+    Some(match (page_type?, column) {
+        ("plan", AwaitingYou) | ("spec", AwaitingYou) => "draft",
+        ("plan", Todo) | ("spec", Todo) => "ready",
+        ("plan", InProgress) => "active",
+        ("plan", Blocked) => "paused",
+        ("spec", InProgress) => "in-progress",
+        ("ticket", AwaitingYou) => "review",
+        ("ticket", Todo) => "todo",
+        ("ticket", InProgress) => "doing",
+        ("ticket", Blocked) => "blocked",
+        ("plan" | "spec" | "ticket", Done) => "done",
+        _ => return None,
+    })
+}
+
+/// Open and total task lines (outside code) on a Page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Progress {
+    pub open: usize,
+    pub total: usize,
+}
+
+/// One Page on the agent Board.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageCard {
+    pub space: String,
+    pub path: String,
+    /// The first `# ` heading, else the file name without `.md`.
+    pub title: String,
+    /// Its `type:` (`grill-round` → `grill`); `plan` for a `plan.md` without one.
+    pub kind: Option<String>,
+    pub project: Option<String>,
+    pub agent: String,
+    pub column: Column,
+    /// Frontmatter `status:` and `state:`, as written.
+    pub status: Option<String>,
+    pub state: Option<String>,
+    pub priority: Option<u8>,
+    /// Frontmatter `done:`.
+    pub done_date: Option<Date>,
+    /// Task lines (for a grill round, its questions).
+    pub progress: Progress,
+    /// For a grill round: its open and total questions.
+    pub round: Option<RoundCount>,
+}
+
+impl PageCard {
+    /// The Page card the Page at `path` with text `text` is, if it is one.
+    pub fn read(space: &str, path: &str, text: &str) -> Option<PageCard> {
+        if path == TODO_PAGE {
+            return None;
+        }
+        let doc = Document::parse(text);
+        let page_type = doc.value("type");
+        let plan_md = path == "plan.md" || path.ends_with("/plan.md");
+        let status = doc.value("status").map(str::to_string);
+        let is_card = matches!(page_type, Some("plan" | "spec" | "ticket" | "grill-round"))
+            || (page_type.is_none() && plan_md)
+            || status.is_some();
+        if !is_card {
+            return None;
+        }
+        let state = doc.value("state").map(str::to_string);
+        let round = grill::round_of(&doc);
+        let read = |value: &str| Column::of_status(value).or_else(|| Column::of_state(value));
+        let column = match &round {
+            Some(r) => read(&r.status),
+            None => status.as_deref().and_then(read),
+        }
+        .or_else(|| state.as_deref().and_then(Column::of_state))
+        .unwrap_or(Column::Todo);
+        let context = PageContext::new(path, &doc);
+        let file = path.rsplit('/').next().unwrap_or(path);
+        let progress = match &round {
+            Some(r) => Progress {
+                open: r.open(),
+                total: r.questions.len(),
+            },
+            None => tasks(&doc),
+        };
+        Some(PageCard {
+            space: space.to_string(),
+            path: path.to_string(),
+            title: heading(&doc).unwrap_or_else(|| file.trim_end_matches(".md").to_string()),
+            kind: context
+                .kind()
+                .map(str::to_string)
+                .or_else(|| plan_md.then(|| "plan".to_string())),
+            project: context.project().map(str::to_string),
+            agent: doc
+                .value("agent")
+                .map_or_else(|| DEFAULT_AGENT.to_string(), str::to_string),
+            column,
+            status,
+            state,
+            priority: match doc.value("priority") {
+                Some("1") => Some(1),
+                Some("2") => Some(2),
+                Some("3") => Some(3),
+                _ => None,
+            },
+            done_date: match &round {
+                Some(r) => r.done_date,
+                None => doc.value("done").and_then(|d| d.parse().ok()),
+            },
+            progress,
+            round: round.as_ref().map(|r| RoundCount {
+                open: r.open(),
+                total: r.questions.len(),
+            }),
+        })
+    }
+
+    pub fn done(&self) -> bool {
+        self.column == Column::Done
+    }
+}
+
+fn tasks(doc: &Document) -> Progress {
+    doc.body_lines()
+        .into_iter()
+        .filter(|l| !l.in_code)
+        .filter_map(|l| Task::parse(doc.line_text(l.line)))
+        .fold(Progress::default(), |mut p, task| {
+            p.total += 1;
+            if !task.ticked {
+                p.open += 1;
+            }
+            p
+        })
+}
+
+/// A Page card as the app gets it: the fields a line [`Card`] has (its
+/// `id` is its path, its `status` its column, `done` when in Done), so the
+/// Board shows both alike, and `page` with the Page card's own.
+impl Serialize for PageCard {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Page<'a> {
+            column: Column,
+            #[serde(rename = "type")]
+            kind: Option<&'a str>,
+            status: Option<&'a str>,
+            state: Option<&'a str>,
+            progress: Progress,
+        }
+        #[derive(Serialize)]
+        struct Out<'a> {
+            id: &'a str,
+            space: &'a str,
+            path: &'a str,
+            line: usize,
+            title: &'a str,
+            done: bool,
+            status: &'a str,
+            project: Option<&'a str>,
+            kind: Option<&'a str>,
+            agent: &'a str,
+            priority: Option<u8>,
+            done_date: Option<String>,
+            due: Option<String>,
+            group: Option<&'a str>,
+            personal: bool,
+            round: Option<RoundCount>,
+            page: Page<'a>,
+        }
+        Out {
+            id: &self.path,
+            space: &self.space,
+            path: &self.path,
+            line: 1,
+            title: &self.title,
+            done: self.done(),
+            status: self.column.as_str(),
+            project: self.project.as_deref(),
+            kind: self.kind.as_deref(),
+            agent: &self.agent,
+            priority: self.priority,
+            done_date: self.done_date.map(|d| d.to_string()),
+            due: None,
+            group: None,
+            personal: false,
+            round: self.round,
+            page: Page {
+                column: self.column,
+                kind: self.kind.as_deref(),
+                status: self.status.as_deref(),
+                state: self.state.as_deref(),
+                progress: self.progress,
+            },
+        }
+        .serialize(serializer)
+    }
+}
+
+/// A change to a Page card. Fields left `None` stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PageEdit {
+    /// Move it to this column.
+    pub column: Option<Column>,
+    pub priority: Option<u8>,
+    /// true: to Done; false: out of Done, to To do.
+    pub done: Option<bool>,
+}
+
+/// A Page card after [`Space::set_page`]: as it is now, and the write.
+#[derive(Debug, Clone)]
+pub struct EditedPage {
+    pub card: PageCard,
+    pub written: Written,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PageCardError {
+    #[error(transparent)]
+    Page(#[from] PageError),
+    #[error(
+        "`{page}` is a grill round: it moves to Done by itself once every \
+         question is answered (answer them in the grill form, or with \
+         answer_grill), and isn't moved by hand"
+    )]
+    GrillRound { page: String },
+    #[error("`{value}` isn't a Board column; use awaiting-you, todo, in-progress, blocked or done")]
+    BadColumn { value: String },
+    #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
+    BadPriority { value: u8 },
+    #[error("nothing to change: give a column (status), a priority or done")]
+    NothingToChange,
+    #[error("a Page card's title is one line of text, not `{title}`")]
+    BadTitle { title: String },
+}
+
+impl Space {
+    /// Every Page card in this Space, in path order.
+    pub fn page_cards(&self) -> Result<Vec<PageCard>, PageError> {
+        Ok(self
+            .pages()?
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(self.path().join(&path)).ok()?;
+                PageCard::read(self.name(), &path, &text)
+            })
+            .collect())
+    }
+
+    /// Moves the Page card at `path` to `edit.column` (or ticks it into, or
+    /// out of, Done) and sets its priority, in its frontmatter (see "Moving a
+    /// Page card" in `docs/space-format.md`): only the lines it changes are
+    /// touched. A grill round is refused: it is answered, not moved.
+    pub fn set_page(
+        &self,
+        path: &str,
+        edit: &PageEdit,
+        by: Author,
+        today: Date,
+    ) -> Result<EditedPage, PageCardError> {
+        if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
+            return Err(PageCardError::BadPriority { value: priority });
+        }
+        if *edit == PageEdit::default() {
+            return Err(PageCardError::NothingToChange);
+        }
+        let page = self.read(path)?;
+        let doc = page.document();
+        let now = PageCard::read(self.name(), page.path(), page.text());
+        let current = now.as_ref().map_or(Column::Todo, |c| c.column);
+        let target = edit.column.or(match edit.done {
+            Some(true) => Some(Column::Done),
+            Some(false) if current == Column::Done => Some(Column::Todo),
+            _ => None,
+        });
+        if grill::is_round(doc) && (target.is_some() || edit.done.is_some()) {
+            return Err(PageCardError::GrillRound {
+                page: page.path().to_string(),
+            });
+        }
+        let mut new = doc.clone();
+        if let Some(column) = target {
+            let page_type = doc.value("type");
+            let page_type = page_type.or_else(|| {
+                (page.path() == "plan.md" || page.path().ends_with("/plan.md")).then_some("plan")
+            });
+            match (doc.get("status"), doc.get("state")) {
+                (None, Some(_)) => match state_word(page_type, column) {
+                    Some(word) => new.set("state", word),
+                    None => new.set("status", column.as_str()),
+                },
+                _ => new.set("status", column.as_str()),
+            }
+            if column == Column::Done {
+                if doc.value("done").is_none() {
+                    new.set("done", &today.to_string());
+                }
+            } else {
+                new.remove("done");
+            }
+        }
+        if let Some(priority) = edit.priority {
+            new.set("priority", &priority.to_string());
+        }
+        let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
+        let card = PageCard::read(self.name(), page.path(), new.as_str())
+            .expect("a Page with a status: is a Page card");
+        Ok(EditedPage { card, written })
+    }
+
+    /// The Board's `a`: a new Page card in the Inbox titled `title`, with
+    /// `status: awaiting-you` and `created:` today. Never replaces a Page.
+    pub fn add_page_card(
+        &self,
+        title: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<Written, PageCardError> {
+        let title = title.trim();
+        let name = crate::templates::file_name(title);
+        if name.is_empty() || title.contains(['\n', '\r']) {
+            return Err(PageCardError::BadTitle {
+                title: title.to_string(),
+            });
+        }
+        let path = format!("{}/{name}.md", self.inbox());
+        let text = format!("---\nstatus: awaiting-you\ncreated: {today}\n---\n# {title}\n");
+        Ok(self.create_page(&path, &text, by)?)
+    }
+}
+
+/// A line [`Card`] or a [`PageCard`], as a Board column holds them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum BoardCard {
+    Page(PageCard),
+    Line(Card),
+}
+
+impl BoardCard {
+    pub fn path(&self) -> &str {
+        match self {
+            BoardCard::Page(p) => &p.path,
+            BoardCard::Line(c) => &c.path,
+        }
+    }
+}

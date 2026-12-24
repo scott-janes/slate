@@ -8,7 +8,9 @@ code is fixed.
 Vocabulary: **Space** (a folder of markdown files), **Page** (one `.md` file,
 named by its Space-relative path without `.md`), **Page UID** (frontmatter
 `uid:`), **Card** (a task line with `[status: …]`, or any task line in a
-Space's `todo.md`), **todo** (a personal Card: see [Todos](#todos-todomd)),
+Space's `todo.md`; also called a line Card), **Page card** (a whole Page on
+the agent Board, its column from its frontmatter: see
+[Page cards](#page-cards)), **todo** (a personal Card: see [Todos](#todos-todomd)),
 **Done date** (`[done: YYYY-MM-DD]`), **due date** (`[due: YYYY-MM-DD]`).
 
 The format is a superset of the sw format the skills write today (full
@@ -142,8 +144,9 @@ frontmatter: {}
 | `uid` | any Page | the **Page UID** (see [Page UIDs](#page-uids)). Added by slate. |
 | `id` | spec, ticket | the artifact ID, e.g. `SPEC-001`, `TICK-003`. **Not** a Page UID. |
 | `state` | plan, spec, ticket, adr, inbox page | the artifact's lifecycle: plan `draft\|grilled\|ready\|moved\|done`; spec `draft\|ready\|in-progress\|done`; ticket `todo\|doing\|blocked\|done`; adr `proposed\|accepted\|superseded`; inbox `inbox\|needs-triage\|needs-info\|ready-for-plan\|ready-for-spec\|wontfix\|moved`. |
-| `status` | grill-round | `awaiting-you\|answered`: the round's Card status. |
-| `done` | grill-round | the round's Done date, `YYYY-MM-DD`, set by slate with `status: answered`. |
+| `status` | grill-round, any Page card | a grill round's `awaiting-you\|answered`; on any Page, its Board column (see [Page cards](#page-cards)). |
+| `done` | grill-round, any Page card | the Done date, `YYYY-MM-DD`: set by slate with a round's `status: answered`, or when a Page card moves to Done. |
+| `priority` | any Page card | `1`, `2` or `3`: the Page card's priority. |
 | `round` | grill-round | the round number. |
 | `plan` | grill-round, spec, ticket | the plan folder's slug. |
 | `spec` | ticket | the parent spec's `id`. |
@@ -1405,13 +1408,14 @@ plans:
 
 ### Adding a Card from the Board
 
-`a` on the Board's Agent view adds a Card: `* [ ] <title> [status:
-awaiting-you]` (the title one line of text) as the last line of the Page
-`cards.md` in the Space's Inbox (`inbox/`, or `Inbox/` when only that
-exists: see [Templates](#templates)), made if it isn't there. Its line
-endings are kept, and a Page without a final newline gets one before the
-Card. (In the Personal view, `a` adds a todo instead: see
-[Adding a todo](#adding-a-todo).)
+Adding a line Card to the Inbox (slate's `add_card`) appends `* [ ]
+<title> [status: awaiting-you]` (the title one line of text) as the last
+line of the Page `cards.md` in the Space's Inbox (`inbox/`, or `Inbox/`
+when only that exists: see [Templates](#templates)), made if it isn't
+there. Its line endings are kept, and a Page without a final newline gets
+one before the Card. (The Board's `a` adds a Page card in the Agent view,
+see [Adding a Page card from the Board](#adding-a-page-card-from-the-board),
+and a todo in the Personal view, see [Adding a todo](#adding-a-todo).)
 
 #### Example: board-add-card
 
@@ -1617,6 +1621,296 @@ type: plan
 state: draft
 ---
 # Auth
+```
+
+## Page cards
+
+The Board's Agent view shows **Page cards**: one card per Page, not one per
+task line. Line Cards are unchanged and still what `cards`, `set_card`,
+Today and the Personal view's todos read; a Page card is another way to
+look at a whole Page.
+
+A Page is a Page card when it is a plan (`type: plan`, or a `plan.md` with
+no `type`), a spec (`type: spec`), a ticket (`type: ticket`), a grill round
+(`type: grill-round`), or any other Page with a frontmatter `status:`. The
+Space's `todo.md` never is.
+
+### Column
+
+Its column comes from its frontmatter:
+
+1. An explicit `status:` wins: `awaiting-you`, `todo`, `in-progress`,
+   `blocked` and `done` name their column, and a grill round's `answered`
+   is Done; any other value is read as a `state:` would be (below). (A
+   grill round without `status:` reads its status from its boxes: see
+   [The round is one Card](#the-round-is-one-card).)
+2. Otherwise `state:`:
+
+   | `state:` | Column |
+   |---|---|
+   | `draft`, `review` | Awaiting you |
+   | `grilled`, `ready`, `todo` | To do |
+   | `doing`, `in-progress`, `active` | In progress |
+   | `blocked`, `paused` | Blocked |
+   | `done`, `moved` | Done |
+
+3. Otherwise (neither, or a value not listed): To do.
+
+The columns, left to right: Awaiting you, To do, In progress, Blocked, Done,
+and Recently modified (open Page cards, the most recently modified Page
+first). Each column but Done lists priorities first (1, 2, 3, then none),
+then path order; Done lists the newest Done date first, and the Board's
+Done window applies to it as to line Cards.
+
+### What a Page card shows
+
+- **title**: the Page's first `# ` heading, else its file name without `.md`.
+- **kind**: its `type:` (`grill-round` reads as `grill`), `plan` for a
+  `plan.md` without one.
+- **project** and **agent**: as for a line Card (the path or `project:`;
+  `agent:`, else `claude`).
+- **priority**: frontmatter `priority:` (`1`, `2` or `3`; anything else is none).
+- **progress**: the open and total task lines outside code blocks; for a
+  grill round, its open and total questions instead.
+- **Done date**: frontmatter `done:`.
+
+#### Example: page-cards
+
+Page `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+state: grilled
+priority: 2
+---
+# Auth
+
+* [x] Grill it
+* [ ] Spec it
+* [ ] Build it
+```
+
+Page `plans/auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: doing
+---
+# TICK-001: Schema
+
+* [ ] Users table [status: in-progress]
+* [x] Sessions table
+```
+
+Page `plans/auth/spec/SPEC-001.md`:
+
+```markdown
+---
+type: spec
+state: draft
+status: blocked
+---
+# SPEC-001 — Auth
+```
+
+Page `plans/auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: awaiting-you
+---
+# Grill — round 1
+
+* [x] **Q1 — Tokens?**
+  * answer:
+* [ ] **Q2 — Expiry?**
+  * answer:
+```
+
+Page `notes/release.md`:
+
+```markdown
+---
+status: done
+done: 2026-01-15
+---
+# Release notes
+```
+
+Page `notes/scratch.md`:
+
+```markdown
+* [ ] Not a Page card: no type, no status [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+page_cards:
+  - { path: notes/release.md, title: Release notes, kind: null, column: done, done_date: 2026-01-15, progress: 0/0 }
+  - { path: plans/auth/grill/round-01.md, title: Grill — round 1, kind: grill, column: awaiting-you, questions: 1/2 }
+  - { path: plans/auth/plan.md, title: Auth, kind: plan, column: todo, priority: 2, progress: 2/3 }
+  - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, kind: spec, column: blocked, progress: 0/0 }
+  - { path: plans/auth/tickets/TICK-001-schema.md, title: "TICK-001: Schema", kind: ticket, column: in-progress, progress: 1/2 }
+```
+
+### Moving a Page card
+
+Moving a Page card to another column (drag, `m`, `>`, its menu) changes
+one frontmatter line, or adds it as the last key:
+
+- A Page with `status:` gets `status: <column>` (`awaiting-you`, `todo`,
+  `in-progress`, `blocked`, `done`).
+- Otherwise a Page with `state:` gets the state its type uses for that
+  column:
+
+  | Column | plan | spec | ticket |
+  |---|---|---|---|
+  | Awaiting you | `draft` | `draft` | `review` |
+  | To do | `ready` | `ready` | `todo` |
+  | In progress | `active` | `in-progress` | `doing` |
+  | Blocked | `paused` | (none) | `blocked` |
+  | Done | `done` | `done` | `done` |
+
+  Where its type has no word for the column (none in the table, or a type
+  not in it), `status:` is added instead, and from then on wins.
+- A Page with neither gets `status:` added.
+
+Moving to Done also sets `done: <today>`; moving out of Done removes
+`done:`. Ticking a Page card moves it to Done and unticking it moves it to
+To do. Setting its priority sets `priority:`. A grill round isn't moved by
+hand: it is answered when its questions are (see
+[Answer protocol](#answer-protocol)), so moving one is refused.
+
+#### Example: page-card-move-state
+
+Page: `plans/auth/tickets/TICK-001-schema.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: doing
+---
+# TICK-001: Schema
+```
+
+After (move to Blocked):
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: blocked
+---
+# TICK-001: Schema
+```
+
+#### Example: page-card-move-done
+
+Page: `plans/auth/plan.md`
+
+Today: `2026-01-16`
+
+Before:
+
+```markdown
+---
+type: plan
+state: ready
+---
+# Auth
+```
+
+After (move to Done):
+
+```markdown
+---
+type: plan
+state: done
+done: 2026-01-16
+---
+# Auth
+```
+
+#### Example: page-card-move-no-state-word
+
+A spec has no state for Blocked, so `status:` is added.
+
+Page: `plans/auth/spec/SPEC-001.md`
+
+Before:
+
+```markdown
+---
+type: spec
+state: draft
+---
+# SPEC-001 — Auth
+```
+
+After (move to Blocked):
+
+```markdown
+---
+type: spec
+state: draft
+status: blocked
+---
+# SPEC-001 — Auth
+```
+
+#### Example: page-card-move-out-of-done
+
+Page: `notes/release.md`
+
+Before:
+
+```markdown
+---
+status: done
+done: 2026-01-15
+---
+# Release notes
+```
+
+After (move to To do):
+
+```markdown
+---
+status: todo
+---
+# Release notes
+```
+
+### Adding a Page card from the Board
+
+`a` on the Board's Agent view adds a Page card: a new Page in the Space's
+Inbox named after its title (as the Plan template names one: see
+[Templates](#templates)), with `status: awaiting-you` and the day it was
+made, and the title as its heading. An existing Page of that name is never
+replaced.
+
+#### Example: board-add-page-card
+
+Page: `inbox/Review TICK-008.md`
+
+Today: `2026-01-16`
+
+After (add `Review TICK-008`):
+
+```markdown
+---
+status: awaiting-you
+created: 2026-01-16
+---
+# Review TICK-008
 ```
 
 ## Wiki links
