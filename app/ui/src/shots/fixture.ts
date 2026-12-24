@@ -1,6 +1,7 @@
 // The screenshot harness's Space (`make shots`): a chalk-like Space with
 // plans, specs, tickets, grill rounds, todos and notes, so every screen has
 // realistic content to show. Not used by the tests.
+import type { AgentRun, Presence } from "../lib/api";
 import type { FakeOptions } from "../test-fakes";
 import { spaceInfo } from "../test-fakes";
 
@@ -84,3 +85,60 @@ export const OPTIONS: FakeOptions = {
     "README.md": minutes(60 * 80),
   },
 };
+
+const T0 = Date.UTC(2026, 11, 24, 9, 12) / 1000;
+
+/** The Agent panel shot's earlier runs (`agents=1`). */
+export const AGENT_HISTORY: AgentRun[] = [
+  {
+    id: 1,
+    space: "chalk",
+    page: `${V1}/plan.md`,
+    plan: `${V1}/plan.md`,
+    agent: "claude",
+    mode: "headless",
+    command: `cd ~/git/personal/slate && claude -p --input-format stream-json --output-format stream-json --verbose --session-id 0f8e2c1a-… --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none`,
+    prompt: `/sw:grill "/Users/me/chalk/${V1}/plan.md"`,
+    session: "0f8e2c1a-5b7d-4c1e-9a3f-2d6b8e1c4f70",
+    started: T0,
+    ended: T0 + 94,
+    exit_code: 0,
+    pages: [`${V1}/grill/round-01.md`, `${V1}/plan.md`],
+    running: false,
+  },
+  {
+    id: 2,
+    space: "chalk",
+    page: `${V1}/tickets/TICK-009-board-filters.md`,
+    plan: `${V1}/plan.md`,
+    agent: "claude",
+    mode: "terminal",
+    command: `open -na Ghostty --args --working-directory=~/git/personal/slate -e claude --resume 0f8e2c1a-… '/sw:build …'`,
+    prompt: `/sw:build "/Users/me/chalk/${V1}/tickets/TICK-009-board-filters.md"`,
+    session: "0f8e2c1a-5b7d-4c1e-9a3f-2d6b8e1c4f70",
+    started: T0 + 1800,
+    ended: T0 + 1800,
+    exit_code: 0,
+    pages: [],
+    running: false,
+  },
+];
+
+/** What the running agent says in the Agent panel shot (stream-json lines). */
+export const AGENT_OUTPUT: string[] = [
+  { type: "system", subtype: "init", session_id: "0f8e2c1a-5b7d", model: "claude-opus" },
+  { type: "assistant", message: { content: [{ type: "text", text: "Reading the plan and round 1's answers." }] } },
+  { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__slate__read", input: { path: `${V1}/plan.md` } }] } },
+  { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__slate__read", input: { path: `${V1}/grill/round-01.md` } }] } },
+  {
+    type: "assistant",
+    message: { content: [{ type: "text", text: "Round 1 settled ids and columns. Round 2 asks about done dates, the Board's columns and Unfiled Pages." }] },
+  },
+  { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__slate__write", input: { path: `${V1}/grill/round-02.md` } }] } },
+  { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__slate__wait_for_answers", input: { path: `${V1}/grill/round-02.md` } }] } },
+].map((m) => JSON.stringify(m));
+
+/** Agent sessions writing Pages (`presence=1`). */
+export const PRESENCE: Presence[] = [
+  { id: "s1", client: "claude-code", last_seen: T0 + 3600, pages: [{ space: "chalk", path: `${V1}/grill/round-02.md`, at: T0 + 3600 }, { space: "chalk", path: `${V1}/plan.md`, at: T0 + 3500 }] },
+];

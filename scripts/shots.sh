@@ -58,6 +58,8 @@ SCREENS="
 09-file|mode=write&page=inbox/csv-import.md&steps=click:[data-unfiled]
 10-palette|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key::,wait:300
 11-zen|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:z
+12-agent-panel|mode=write&page=$V1/plan.md&agents=1&presence=1&steps=focus:editor,key:SPACE,key:a,key:a,wait:300,agent:demo
+13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 "
 
 echo "$SCREENS" | while IFS='|' read -r name query; do

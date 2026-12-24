@@ -4,25 +4,29 @@
 // lights, vibrancy), so it draws a stand-in for them (`data-shots-frame`).
 //
 //   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,select:<selector>=<value>
+//   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
 import App from "../App.svelte";
 import type { AppMode, ThemeId } from "../lib/api";
 import { defaultSettings, fakeBackend } from "../test-fakes";
-import { OPTIONS, PAGES } from "./fixture";
+import { AGENT_HISTORY, AGENT_OUTPUT, OPTIONS, PAGES, PRESENCE } from "./fixture";
 
 const q = new URLSearchParams(location.search);
 const settings = defaultSettings();
 settings.appearance.theme = (q.get("theme") ?? "tokyo-night-moon") as ThemeId;
 settings.appearance.font_size = 13;
 settings.appearance.font_family = "Monaspace Neon NF";
-fakeBackend(structuredClone(PAGES), {
+const backend = fakeBackend(structuredClone(PAGES), {
   ...OPTIONS,
+  agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode" },
+  presence: q.get("presence") ? PRESENCE : [],
   settings,
   mode: (q.get("mode") ?? "today") as AppMode,
   page: q.get("page") ?? undefined,
 });
+if (q.get("agents")) backend.agentRuns.push(...structuredClone(AGENT_HISTORY));
 document.documentElement.dataset.shots = "true";
 mount(App, { target: document.getElementById("app")! });
 
@@ -43,6 +47,14 @@ async function step(s: string) {
   const [kind, ...rest] = s.split(":");
   const arg = rest.join(":");
   if (kind === "wait") return sleep(Number(arg));
+  if (kind === "agent") {
+    // agent:demo: the latest run streams the fixture's output.
+    const run = backend.agentRuns.at(-1);
+    if (!run) return;
+    for (const line of AGENT_OUTPUT) await backend.agentEvent({ kind: "output", run: run.id, line });
+    await backend.agentEvent({ kind: "run", run: { ...run, started: AGENT_HISTORY[0].started + 3540, pages: [`${run.plan ?? run.page}`] } });
+    return;
+  }
   if (kind === "focus") {
     const el =
       arg === "view"

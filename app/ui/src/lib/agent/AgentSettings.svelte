@@ -156,12 +156,6 @@
       {#if tested[agent.name]}
         <p class="px-4 pb-2 font-mono text-[11px] text-chrome-muted" aria-label="{agent.label} version">{tested[agent.name]}</p>
       {/if}
-      <div class="space-y-2 px-4 py-3">
-        <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
-        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} headless command">{agent.headless}</pre>
-        <p class="text-xs text-chrome-muted">In a terminal:</p>
-        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} terminal command">{agent.interactive}</pre>
-      </div>
     </div>
 
     <div class="mt-3 mb-2 flex items-center gap-2">
@@ -205,5 +199,13 @@
         <li class="px-4 py-2.5 text-xs text-chrome-muted">{checking[agent.name] ? "Checking…" : "Not checked yet"}</li>
       {/each}
     </ul>
+    <div class="panel mt-3">
+      <div class="space-y-2 px-4 py-3">
+        <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
+        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} headless command">{agent.headless}</pre>
+        <p class="text-xs text-chrome-muted">In a terminal:</p>
+        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} terminal command">{agent.interactive}</pre>
+      </div>
+    </div>
   </fieldset>
 {/each}
