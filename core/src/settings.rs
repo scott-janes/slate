@@ -399,6 +399,10 @@ impl SpacesConfig {
     /// config file (the Spaces), creating the config directory if needed.
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
         let file = self.file();
+        let _lock = self.lock().map_err(|source| SettingsError::Write {
+            file: file.clone(),
+            source,
+        })?;
         let mut table = self.read_table().map_err(|e| match e {
             crate::spaces::TableError::Read(source) => SettingsError::Read {
                 file: file.clone(),

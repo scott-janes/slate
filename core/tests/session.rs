@@ -123,3 +123,31 @@ fn a_chosen_startup_space_no_longer_configured_falls_back_to_the_default() {
 
     assert_eq!(windows, [window("notes", None)]);
 }
+
+#[test]
+fn sessions_saved_from_two_threads_at_once_all_succeed_and_one_of_them_is_kept() {
+    let env = TempSpace::with(&["notes", "work"]);
+    let config = env.config();
+    let a = session(&[window("notes", Some("a.md"))]);
+    let b = session(&[window("work", Some("b.md"))]);
+
+    std::thread::scope(|s| {
+        for saved in [&a, &b] {
+            let config = config.clone();
+            s.spawn(move || {
+                for _ in 0..200 {
+                    config.save_session(saved).unwrap();
+                }
+            });
+        }
+    });
+
+    let kept = config.load_session().unwrap();
+    assert!(kept == a || kept == b, "{kept:?}");
+    let leftovers: Vec<_> = std::fs::read_dir(env.config_dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "config.toml" && n != "session.toml")
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}

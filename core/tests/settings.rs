@@ -371,3 +371,42 @@ fn the_default_startup_space_is_not_written() {
         "{text}"
     );
 }
+
+#[test]
+fn settings_and_spaces_saved_from_two_threads_at_once_keep_each_others_changes() {
+    let env = TempSpace::with(&["notes"]);
+    let config = env.config();
+    let names: Vec<String> = (0..20).map(|i| format!("space-{i}")).collect();
+    for name in &names {
+        std::fs::create_dir_all(env.home().join(name)).unwrap();
+    }
+
+    std::thread::scope(|s| {
+        let spaces = config.clone();
+        let home = env.home();
+        let names = &names;
+        s.spawn(move || {
+            for name in names {
+                spaces.add_space(name, &home.join(name)).unwrap();
+            }
+        });
+        let settings = config.clone();
+        s.spawn(move || {
+            for size in 10..30 {
+                let mut changed = custom();
+                changed.appearance.font_size = size;
+                settings.save_settings(&changed).unwrap();
+            }
+        });
+    });
+
+    let listed: Vec<String> = config
+        .load()
+        .unwrap()
+        .list()
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect();
+    assert_eq!(listed.len(), 21, "{listed:?}");
+    assert_eq!(config.load_settings().unwrap().appearance.font_size, 29);
+}

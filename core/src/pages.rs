@@ -357,7 +357,7 @@ impl Space {
         })
     }
 
-    /// Writes the file through a hidden partial file and a rename, so a
+    /// Writes the file through a hidden temp file of its own and a rename, so a
     /// reader never sees half a Page. Creates missing folders inside the
     /// Space, never the Space folder itself.
     fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
@@ -368,9 +368,7 @@ impl Space {
                 .expect("a Page file is inside the Space folder");
             std::fs::create_dir_all(dir)?;
             let file_name = file.file_name().expect("a Page path ends in a file name");
-            let partial = dir.join(format!(".{}.partial", file_name.to_string_lossy()));
-            std::fs::write(&partial, text)?;
-            std::fs::rename(&partial, &file)
+            crate::spaces::write_atomically(dir, &file_name.to_string_lossy(), text)
         };
         write().map_err(|source| PageError::Write {
             space: self.name().to_string(),

@@ -58,9 +58,11 @@ impl State {
             .ok_or_else(|| format!("window `{label}` has no Space"))
     }
 
+    /// Saves the windows as the session, holding the windows' lock from
+    /// the snapshot to the write so an older snapshot can't land last.
     fn save_session(&self) {
-        let session = self.windows.lock().unwrap().session();
-        if let Err(e) = self.config.save_session(&session) {
+        let windows = self.windows.lock().unwrap();
+        if let Err(e) = self.config.save_session(&windows.session()) {
             eprintln!("slate: {e}");
         }
     }

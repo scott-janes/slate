@@ -74,6 +74,7 @@ impl SpacesConfig {
     /// isn't one, or it already is a Space.
     pub fn add_space(&self, name: &str, folder: &Path) -> Result<Spaces, SpacesError> {
         let rejected = |problem: String| SpacesError::Rejected { problem };
+        let _lock = self.lock_spaces()?;
         let mut spaces = self.load()?;
         let written = match folder.strip_prefix(&self.home) {
             Ok(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
@@ -95,20 +96,22 @@ impl SpacesConfig {
                 existing.name()
             )));
         }
-        self.save(&spaces)?;
+        self.save_locked(&spaces)?;
         Ok(spaces)
     }
 
     /// Sets what `slate mcp` may do in the Space `name` and saves the config.
     pub fn set_mcp_access(&self, name: &str, access: McpAccess) -> Result<Spaces, SpacesError> {
+        // Checked before taking the lock, which creates the config folder.
+        self.load()?.get(Some(name))?;
+        let _lock = self.lock_spaces()?;
         let mut spaces = self.load()?;
-        spaces.get(Some(name))?;
         for space in &mut spaces.spaces {
             if space.name == name {
                 space.mcp = access;
             }
         }
-        self.save(&spaces)?;
+        self.save_locked(&spaces)?;
         Ok(spaces)
     }
 
@@ -143,6 +146,19 @@ impl SpacesConfig {
     /// keeping the rest of the config file (the settings). Paths are written
     /// as they were given (`~/chalk`, not the expanded path).
     pub fn save(&self, spaces: &Spaces) -> Result<(), SpacesError> {
+        let _lock = self.lock_spaces()?;
+        self.save_locked(spaces)
+    }
+
+    fn lock_spaces(&self) -> Result<ConfigLock, SpacesError> {
+        self.lock().map_err(|source| SpacesError::Write {
+            file: self.file(),
+            source,
+        })
+    }
+
+    /// `save`, with the config lock already held.
+    fn save_locked(&self, spaces: &Spaces) -> Result<(), SpacesError> {
         let file = self.file();
         let entries: Vec<SpaceEntry> = spaces
             .spaces
@@ -196,12 +212,26 @@ impl SpacesConfig {
     }
 
     /// Replaces the file `name` in the config directory with `text`,
-    /// atomically, creating the directory if needed.
+    /// atomically, creating the directory if needed. Each write goes
+    /// through its own hidden temp file, so writes at once don't mix.
     pub(crate) fn write_file(&self, name: &str, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
-        let partial = self.dir.join(format!("{name}.partial"));
-        std::fs::write(&partial, text)?;
-        std::fs::rename(&partial, self.dir.join(name))
+        write_atomically(&self.dir, name, text)
+    }
+
+    /// Takes the config lock (`.lock` in the config directory), held until
+    /// the returned guard drops. Every read-modify-write of `config.toml`
+    /// holds it from reading to writing, so changes made at once (from
+    /// threads or processes) don't lose each other.
+    pub(crate) fn lock(&self) -> std::io::Result<ConfigLock> {
+        std::fs::create_dir_all(&self.dir)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join(".lock"))?;
+        file.lock()?;
+        Ok(ConfigLock(file))
     }
 
     /// The file `name` in the config directory.
@@ -217,6 +247,22 @@ impl SpacesConfig {
     fn space(&self, name: &str, path: &str, default: bool, mcp: McpAccess) -> Space {
         Space::new(name, path, &self.home, default, mcp)
     }
+}
+
+/// The config lock; released when dropped (the file closes).
+pub(crate) struct ConfigLock(#[allow(dead_code)] std::fs::File);
+
+/// Replaces `dir/name` with `text` through a hidden temp file of its own
+/// in `dir` and a rename, so a reader never sees half a file.
+pub(crate) fn write_atomically(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut temp = tempfile::Builder::new()
+        .prefix(&format!(".{name}."))
+        .suffix(".partial")
+        .tempfile_in(dir)?;
+    temp.write_all(text.as_bytes())?;
+    temp.persist(dir.join(name)).map_err(|e| e.error)?;
+    Ok(())
 }
 
 pub(crate) enum TableError {
