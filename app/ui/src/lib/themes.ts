@@ -6,6 +6,10 @@
 //   tokyonight.nvim  lua/tokyonight/colors/{moon,storm,night}.lua and
 //                    extras/lua/tokyonight_{moon,storm,night,day}.lua
 //   catppuccin       github.com/catppuccin/palette palette.json (mocha, latte)
+// Slate Dark and Slate Light are slate's own: one stone, wet blue-grey
+// roofing slate written on in chalk (dark) and the chalk-dusted board in
+// charcoal (light), with mineral accents; every pair is contrast-checked
+// (body >= 7:1, muted and accents >= 4.5:1, line numbers ~3:1).
 // The token mapping follows how those projects colour the same things in
 // Neovim (headings, search, cursor line, line numbers).
 import type { ThemeId } from "./api";
@@ -112,6 +116,12 @@ export interface ThemeTokens {
     agent: string;
     project: string;
   };
+  /**
+   * App modes: lualine's first block and the which-key mode keys. `fg` is
+   * the text drawn on a mode colour (each >= 4.5:1 against it); a mode
+   * colour fills a block, never small text on the editor's background.
+   */
+  modes: { fg: string; write: string; plan: string; review: string; insights: string; today: string };
 }
 
 /** A tokyonight.nvim palette, with the computed colours from its extras. */
@@ -240,9 +250,33 @@ const tokyoDay: TokyoNight = {
   yellow: "#8c6c3e",
 };
 
-function tokyonight(c: TokyoNight, dark: boolean): ThemeTokens {
+/** Mode colours from a Tokyo Night palette: blue, magenta, orange, cyan, green on its background. */
+const tokyoModes = (c: TokyoNight): ThemeTokens["modes"] => ({
+  fg: c.bg,
+  write: c.blue,
+  plan: c.magenta,
+  review: c.orange,
+  insights: c.cyan,
+  today: c.green,
+});
+
+/**
+ * Day's own blue, orange and green are too light to carry either text
+ * colour, so those are darkened (to >= 4.5:1 with Day's background as text).
+ */
+const tokyoDayModes: ThemeTokens["modes"] = {
+  fg: "#e1e2e7",
+  write: "#1f5fbd",
+  plan: "#7847bd",
+  review: "#985000",
+  insights: "#006a83",
+  today: "#4f6a33",
+};
+
+function tokyonight(c: TokyoNight, dark: boolean, modes = tokyoModes(c)): ThemeTokens {
   return {
     dark,
+    modes,
     chrome: {
       bg: c.bg,
       sidebar: c.bg_dark,
@@ -429,9 +463,24 @@ const latte: Catppuccin = {
   crust: "#dce0e8",
 };
 
-function catppuccin(c: Catppuccin, dark: boolean): ThemeTokens {
+/**
+ * Mode colours from a catppuccin palette: blue, mauve, peach, sky, green on
+ * its base. Latte's own text is under 3:1 on every accent, so Latte passes
+ * a darker `fg` (mocha's crust) and its stronger lavender and pink.
+ */
+const catppuccinModes = (c: Catppuccin): ThemeTokens["modes"] => ({
+  fg: c.base,
+  write: c.blue,
+  plan: c.mauve,
+  review: c.peach,
+  insights: c.sky,
+  today: c.green,
+});
+
+function catppuccin(c: Catppuccin, dark: boolean, modes = catppuccinModes(c)): ThemeTokens {
   return {
     dark,
+    modes,
     chrome: {
       bg: c.base,
       sidebar: c.mantle,
@@ -530,6 +579,222 @@ function catppuccin(c: Catppuccin, dark: boolean): ThemeTokens {
   };
 }
 
+/** Slate Dark: blue-grey charcoal slate (#22272e) with dusty chalk ink (#e6e3da); accents are chalk-softened mineral tints. */
+const slateDark: ThemeTokens = {
+  dark: true,
+  chrome: {
+    bg: "#22272e",
+    sidebar: "#1c2026",
+    hover: "#2b323a",
+    selected: "#34424f",
+    fg: "#e6e3da",
+    muted: "#9ea7b0",
+    border: "#363e47",
+    accent: "#7ca9cd",
+    accentFg: "#22272e",
+    danger: "#e17c83",
+  },
+  editor: {
+    bg: "#22272e",
+    fg: "#e6e3da",
+    gutterBg: "#22272e",
+    gutterFg: "#68727c",
+    gutterFgActive: "#d8b877",
+    cursor: "#e6e3da",
+    selection: "#34424f",
+    activeLine: "#1c2026",
+    match: "#47432f",
+    frontmatter: "#8a949e",
+  },
+  syntax: {
+    heading1: "#7ca9cd",
+    heading2: "#d8b877",
+    heading3: "#8cba83",
+    heading4: "#83bcb2",
+    heading5: "#bc9ac3",
+    heading6: "#9ea7b0",
+    emphasis: "#e6e3da",
+    strong: "#e6e3da",
+    link: "#83bcb2",
+    url: "#9ea7b0",
+    code: "#8cba83",
+    quote: "#9ea7b0",
+    list: "#e39f62",
+    rule: "#8a949e",
+    meta: "#8a949e",
+  },
+  preview: {
+    bg: "#22272e",
+    fg: "#e6e3da",
+    heading: "#a9c3d6",
+    link: "#7ca9cd",
+    codeBg: "#1c2026",
+    codeFg: "#c9cbc8",
+    quoteBorder: "#5d6872",
+    quoteFg: "#9ea7b0",
+    tableBorder: "#363e47",
+    tableHeaderBg: "#2b323a",
+    rule: "#5d6872",
+  },
+  code: {
+    bg: "#1c2026",
+    fg: "#e6e3da",
+    comment: "#8a949e",
+    keyword: "#bc9ac3",
+    string: "#8cba83",
+    number: "#e39f62",
+    function: "#7ca9cd",
+    variable: "#e6e3da",
+    type: "#83bcb2",
+    constant: "#e39f62",
+    operator: "#9ea7b0",
+    punctuation: "#9ea7b0",
+    tag: "#e17c83",
+    attribute: "#d8b877",
+  },
+  mermaid: {
+    background: "#22272e",
+    primaryColor: "#2b323a",
+    primaryTextColor: "#e6e3da",
+    primaryBorderColor: "#7ca9cd",
+    secondaryColor: "#1c2026",
+    tertiaryColor: "#171a1f",
+    lineColor: "#9ea7b0",
+    textColor: "#e6e3da",
+    noteBkgColor: "#34424f",
+    noteTextColor: "#e6e3da",
+  },
+  chips: {
+    bg: "#2b323a",
+    fg: "#c9cbc8",
+    awaitingYou: "#d8b877",
+    inProgress: "#7ca9cd",
+    blocked: "#e17c83",
+    done: "#8cba83",
+    priority1: "#e17c83",
+    priority2: "#e39f62",
+    priority3: "#9ea7b0",
+    agent: "#bc9ac3",
+    project: "#83bcb2",
+  },
+  modes: {
+    fg: "#22272e",
+    write: "#7ca9cd",
+    plan: "#bc9ac3",
+    review: "#e39f62",
+    insights: "#83bcb2",
+    today: "#8cba83",
+  },
+};
+
+/** Slate Light: chalk-paper ground (#eeede8) with pale slate sidebar and charcoal ink (#262b31); the same mineral accents, deepened for paper. */
+const slateLight: ThemeTokens = {
+  dark: false,
+  chrome: {
+    bg: "#eeede8",
+    sidebar: "#dfe3e5",
+    hover: "#d6dcdf",
+    selected: "#c3d1db",
+    fg: "#262b31",
+    muted: "#545f69",
+    border: "#c3c9ce",
+    accent: "#285276",
+    accentFg: "#eeede8",
+    danger: "#9a2a24",
+  },
+  editor: {
+    bg: "#eeede8",
+    fg: "#262b31",
+    gutterBg: "#eeede8",
+    gutterFg: "#7f8993",
+    gutterFgActive: "#6a510f",
+    cursor: "#262b31",
+    selection: "#c3d1db",
+    activeLine: "#e6e6e1",
+    match: "#e6d7a8",
+    frontmatter: "#57626c",
+  },
+  syntax: {
+    heading1: "#285276",
+    heading2: "#6a510f",
+    heading3: "#385c31",
+    heading4: "#2f5c55",
+    heading5: "#643d6c",
+    heading6: "#545f69",
+    emphasis: "#262b31",
+    strong: "#262b31",
+    link: "#2f5c55",
+    url: "#545f69",
+    code: "#385c31",
+    quote: "#545f69",
+    list: "#9b450d",
+    rule: "#57626c",
+    meta: "#57626c",
+  },
+  preview: {
+    bg: "#eeede8",
+    fg: "#262b31",
+    heading: "#262b31",
+    link: "#285276",
+    codeBg: "#dfe3e5",
+    codeFg: "#3d444c",
+    quoteBorder: "#9aa3ab",
+    quoteFg: "#545f69",
+    tableBorder: "#c3c9ce",
+    tableHeaderBg: "#d6dcdf",
+    rule: "#9aa3ab",
+  },
+  code: {
+    bg: "#dfe3e5",
+    fg: "#262b31",
+    comment: "#57626c",
+    keyword: "#643d6c",
+    string: "#385c31",
+    number: "#9b450d",
+    function: "#285276",
+    variable: "#262b31",
+    type: "#2f5c55",
+    constant: "#9b450d",
+    operator: "#545f69",
+    punctuation: "#545f69",
+    tag: "#9a2a24",
+    attribute: "#6a510f",
+  },
+  mermaid: {
+    background: "#eeede8",
+    primaryColor: "#d6dcdf",
+    primaryTextColor: "#262b31",
+    primaryBorderColor: "#285276",
+    secondaryColor: "#dfe3e5",
+    tertiaryColor: "#d0d6da",
+    lineColor: "#545f69",
+    textColor: "#262b31",
+    noteBkgColor: "#c3d1db",
+    noteTextColor: "#262b31",
+  },
+  chips: {
+    bg: "#d6dcdf",
+    fg: "#3d444c",
+    awaitingYou: "#6a510f",
+    inProgress: "#285276",
+    blocked: "#9a2a24",
+    done: "#385c31",
+    priority1: "#9a2a24",
+    priority2: "#9b450d",
+    priority3: "#545f69",
+    agent: "#643d6c",
+    project: "#2f5c55",
+  },
+  modes: {
+    fg: "#eeede8",
+    write: "#285276",
+    plan: "#643d6c",
+    review: "#9b450d",
+    insights: "#2f5c55",
+    today: "#385c31",
+  },
+};
+
 export interface Theme {
   id: ThemeId;
   label: string;
@@ -541,9 +806,22 @@ export const THEMES: Theme[] = [
   { id: "tokyo-night-moon", label: "Tokyo Night Moon", tokens: tokyonight(tokyoMoon, true) },
   { id: "tokyo-night-storm", label: "Tokyo Night Storm", tokens: tokyonight(tokyoStorm, true) },
   { id: "tokyo-night-night", label: "Tokyo Night Night", tokens: tokyonight(tokyoNight, true) },
-  { id: "tokyo-night-day", label: "Tokyo Night Day", tokens: tokyonight(tokyoDay, false) },
+  { id: "tokyo-night-day", label: "Tokyo Night Day", tokens: tokyonight(tokyoDay, false, tokyoDayModes) },
   { id: "catppuccin-mocha", label: "Catppuccin Mocha", tokens: catppuccin(mocha, true) },
-  { id: "catppuccin-latte", label: "Catppuccin Latte", tokens: catppuccin(latte, false) },
+  {
+    id: "catppuccin-latte",
+    label: "Catppuccin Latte",
+    tokens: catppuccin(latte, false, {
+      fg: mocha.crust,
+      write: latte.lavender,
+      plan: latte.pink,
+      review: latte.peach,
+      insights: latte.sky,
+      today: latte.green,
+    }),
+  },
+  { id: "slate-dark", label: "Slate Dark", tokens: slateDark },
+  { id: "slate-light", label: "Slate Light", tokens: slateLight },
 ];
 
 export function theme(id: ThemeId): Theme {

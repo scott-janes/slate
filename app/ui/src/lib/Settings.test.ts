@@ -46,6 +46,8 @@ describe("Settings", () => {
       "Tokyo Night Day",
       "Catppuccin Mocha",
       "Catppuccin Latte",
+      "Slate Dark",
+      "Slate Light",
     ]);
   });
 
