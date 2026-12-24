@@ -1,0 +1,132 @@
+<script lang="ts">
+  // The Settings screen. Every change saves straight away through
+  // `onsave`; there is no Save button.
+  import { SYSTEM_MONOSPACE, type LineNumbers, type Settings, type SettingsView, type ThemeId } from "./api";
+  import { THEMES } from "./themes";
+
+  interface Props {
+    view: SettingsView;
+    onsave: (settings: Settings) => void;
+    onclose: () => void;
+  }
+
+  let { view, onsave, onclose }: Props = $props();
+
+  const s = $derived(view.settings);
+  const column = $derived(s.editor.line_width === "full" ? 100 : s.editor.line_width);
+
+  function save(change: (next: Settings) => void) {
+    const next = $state.snapshot(s) as Settings;
+    change(next);
+    onsave(next);
+  }
+
+  function fontLabel(font: string): string {
+    return font === SYSTEM_MONOSPACE ? "system monospace" : font;
+  }
+
+  function clamp(value: number, min: number, max: number, fallback: number): number {
+    return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+  }
+</script>
+
+<section aria-labelledby="settings-title" class="mx-auto max-w-xl space-y-6 p-8">
+  <header class="flex items-center justify-between">
+    <h1 id="settings-title" class="text-lg font-semibold">Settings</h1>
+    <button class="rounded px-3 py-1 hover:bg-chrome-hover" onclick={onclose}>Done</button>
+  </header>
+
+  <fieldset class="space-y-3">
+    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Appearance</legend>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Theme</span>
+      <select
+        class="field"
+        value={s.appearance.theme}
+        onchange={(e) => save((n) => (n.appearance.theme = e.currentTarget.value as ThemeId))}
+      >
+        {#each THEMES as theme (theme.id)}
+          <option value={theme.id}>{theme.label}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Font</span>
+      <select
+        class="field max-w-64"
+        value={s.appearance.font_family ?? ""}
+        onchange={(e) => save((n) => (n.appearance.font_family = e.currentTarget.value || null))}
+      >
+        <option value="">Default ({fontLabel(view.default_font)})</option>
+        <option value={SYSTEM_MONOSPACE}>System monospace</option>
+        {#each view.fonts as font (font)}
+          <option value={font}>{font}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Font size</span>
+      <input
+        class="field w-20"
+        type="number"
+        min="8"
+        max="48"
+        value={s.appearance.font_size}
+        onchange={(e) =>
+          save((n) => (n.appearance.font_size = clamp(e.currentTarget.valueAsNumber, 8, 48, 14)))}
+      />
+    </label>
+  </fieldset>
+
+  <fieldset class="space-y-3">
+    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Editor</legend>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Vim keybindings</span>
+      <input
+        type="checkbox"
+        checked={s.editor.vim}
+        onchange={(e) => save((n) => (n.editor.vim = e.currentTarget.checked))}
+      />
+    </label>
+
+    <div class="flex items-center justify-between gap-4">
+      <label for="wrap-at-column">Wrap at a column (otherwise full width)</label>
+      <span class="flex items-center gap-2">
+        <input
+          id="wrap-at-column"
+          type="checkbox"
+          checked={s.editor.line_width !== "full"}
+          onchange={(e) => save((n) => (n.editor.line_width = e.currentTarget.checked ? column : "full"))}
+        />
+        <input
+          class="field w-20"
+          type="number"
+          aria-label="Wrap column"
+          min="40"
+          max="240"
+          value={column}
+          disabled={s.editor.line_width === "full"}
+          onchange={(e) =>
+            save((n) => (n.editor.line_width = clamp(e.currentTarget.valueAsNumber, 40, 240, 100)))}
+        />
+      </span>
+    </div>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Line numbers</span>
+      <select
+        class="field"
+        value={s.editor.line_numbers}
+        onchange={(e) => save((n) => (n.editor.line_numbers = e.currentTarget.value as LineNumbers))}
+      >
+        <option value="relative">Relative</option>
+        <option value="absolute">Absolute</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+  </fieldset>
+</section>

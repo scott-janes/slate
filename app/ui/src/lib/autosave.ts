@@ -1,0 +1,44 @@
+// Saves the editor's text through the core as you type: one save per pause
+// in typing, always with the latest text.
+
+/** How long typing must pause before the Page is saved. */
+export const SAVE_DELAY_MS = 400;
+
+export interface Autosave {
+  /** The Page at `path` now reads `text`; save it once typing pauses. */
+  change(path: string, text: string): void;
+  /** Save any pending change now (e.g. before opening another Page). */
+  flush(): Promise<void>;
+}
+
+export function createAutosave(
+  save: (path: string, text: string) => Promise<void>,
+  delayMs: number,
+  onError: (error: unknown) => void = () => {},
+): Autosave {
+  let pending: { path: string; text: string } | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  async function flush(): Promise<void> {
+    clearTimeout(timer);
+    timer = undefined;
+    const change = pending;
+    pending = null;
+    if (!change) return;
+    try {
+      await save(change.path, change.text);
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  return {
+    change(path, text) {
+      if (pending && pending.path !== path) void flush();
+      pending = { path, text };
+      clearTimeout(timer);
+      timer = setTimeout(() => void flush(), delayMs);
+    },
+    flush,
+  };
+}

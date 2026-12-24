@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/* Theme tokens are CSS variables set by applyTheme (lib/themes.ts); these
+   expose the chrome ones to Tailwind as bg-chrome-*, text-chrome-*, ... */
+@theme inline {
+  --color-chrome-bg: var(--chrome-bg);
+  --color-chrome-sidebar: var(--chrome-sidebar);
+  --color-chrome-hover: var(--chrome-hover);
+  --color-chrome-selected: var(--chrome-selected);
+  --color-chrome-fg: var(--chrome-fg);
+  --color-chrome-muted: var(--chrome-muted);
+  --color-chrome-border: var(--chrome-border);
+  --color-chrome-accent: var(--chrome-accent);
+  --color-chrome-accent-fg: var(--chrome-accent-fg);
+  --color-chrome-danger: var(--chrome-danger);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--chrome-bg);
+  color: var(--chrome-fg);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size, 14px);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.field {
+  background: var(--chrome-sidebar);
+  color: var(--chrome-fg);
+  border: 1px solid var(--chrome-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.field:disabled {
+  opacity: 0.5;
+}
