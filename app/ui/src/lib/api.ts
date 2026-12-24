@@ -15,7 +15,21 @@ export type LineWidth = "full" | number;
 export type LineNumbers = "absolute" | "relative" | "off";
 export type PreviewLayout = "side-by-side" | "hidden" | "preview-only";
 
-/** The `[appearance]`, `[editor]` and `[preview]` sections of config.toml. */
+/** An action a leader binding runs (slate-core `LeaderAction`). */
+export type LeaderAction =
+  | "toggle-tree"
+  | "quick-switcher"
+  | "search"
+  | "recent-pages"
+  | "resume-search"
+  | "history"
+  | "close-page"
+  | "board"
+  | "today"
+  | "toggle-preview"
+  | "copy-for-claude";
+
+/** The `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` sections of config.toml. */
 export interface Settings {
   appearance: {
     theme: ThemeId;
@@ -38,6 +52,12 @@ export interface Settings {
     space?: string | null;
     /** Reopen the last session's windows and their open Pages. */
     restore_session: boolean;
+  };
+  keys: {
+    /** `"space"` or one character, pressed in Vim normal mode. */
+    leader: string;
+    /** The keys typed after the leader, by action; `""` is unbound. Every action is present. */
+    leader_bindings: Record<LeaderAction, string>;
   };
 }
 

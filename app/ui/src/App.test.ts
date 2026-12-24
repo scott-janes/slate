@@ -189,6 +189,7 @@ describe("App", () => {
         editor: { vim: false, line_width: "full", line_numbers: "relative" },
         preview: { layout: "side-by-side", scroll_sync: true },
         startup: { restore_session: true },
+        keys: defaultSettings().keys,
       },
     });
     expect(document.documentElement.style.getPropertyValue("--chrome-bg")).toBe("#e1e2e7");

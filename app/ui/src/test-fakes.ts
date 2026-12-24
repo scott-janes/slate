@@ -22,6 +22,22 @@ export const defaultSettings = (): Settings => ({
   editor: { vim: true, line_width: "full", line_numbers: "relative" },
   preview: { layout: "side-by-side", scroll_sync: true },
   startup: { restore_session: true },
+  keys: {
+    leader: "space",
+    leader_bindings: {
+      "toggle-tree": "e",
+      "quick-switcher": "ff",
+      search: "fg",
+      "recent-pages": "fb",
+      "resume-search": "fr",
+      history: "gg",
+      "close-page": "q",
+      board: "bb",
+      today: "bt",
+      "toggle-preview": "p",
+      "copy-for-claude": "c",
+    },
+  },
 });
 
 export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInfo => ({

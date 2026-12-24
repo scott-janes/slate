@@ -4,8 +4,8 @@
 mod support;
 
 use slate_core::settings::{
-    Appearance, Editor, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE, Settings,
-    Startup, Theme, default_font,
+    Appearance, Editor, Keys, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE,
+    Settings, Startup, Theme, default_font,
 };
 use support::TempSpace;
 
@@ -38,6 +38,7 @@ fn custom() -> Settings {
             space: Some("work".to_string()),
             restore_session: false,
         },
+        keys: Keys::default(),
     }
 }
 
@@ -68,6 +69,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
                 space: None,
                 restore_session: true,
             },
+            keys: Keys::default(),
         }
     );
     assert!(
@@ -189,12 +191,15 @@ fn saved_settings_load_back_and_read_as_toml() {
     env.config().save_settings(&custom()).unwrap();
 
     assert_eq!(env.config().load_settings().unwrap(), custom());
-    assert_eq!(
-        config_text(&env),
-        "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
-         [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
-         [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n\n\
-         [startup]\nspace = \"work\"\nrestore_session = false\n"
+    assert!(
+        config_text(&env).starts_with(
+            "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
+             [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
+             [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n\n\
+             [startup]\nspace = \"work\"\nrestore_session = false\n\n[keys]\n"
+        ),
+        "{}",
+        config_text(&env)
     );
 }
 
@@ -292,7 +297,10 @@ fn the_system_monospace_can_be_chosen_without_being_an_installed_family() {
 
 #[test]
 fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
-    let json = serde_json::to_value(custom()).unwrap();
+    let mut json = serde_json::to_value(custom()).unwrap();
+    // `keys` has its own test (tests/keys.rs).
+    let keys = json.as_object_mut().unwrap().remove("keys").unwrap();
+    assert_eq!(keys["leader"], "space");
 
     assert_eq!(
         json,
@@ -303,6 +311,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "startup": { "space": "work", "restore_session": false }
         })
     );
+    json["keys"] = keys;
     let back: Settings = serde_json::from_value(json).unwrap();
     assert_eq!(back, custom());
 }
@@ -358,7 +367,7 @@ fn the_default_startup_space_is_not_written() {
 
     let text = config_text(&env);
     assert!(
-        text.ends_with("[startup]\nrestore_session = true\n"),
+        text.contains("[startup]\nrestore_session = true\n\n[keys]"),
         "{text}"
     );
 }

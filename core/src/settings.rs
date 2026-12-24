@@ -1,7 +1,9 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]` and `[startup]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -26,6 +28,159 @@ pub struct Settings {
     pub preview: Preview,
     #[serde(default)]
     pub startup: Startup,
+    #[serde(default)]
+    pub keys: Keys,
+}
+
+/// What a leader binding does. The UI holds each one's label and whether
+/// its feature is built yet; the remap screen lists them all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LeaderAction {
+    ToggleTree,
+    QuickSwitcher,
+    Search,
+    RecentPages,
+    ResumeSearch,
+    History,
+    ClosePage,
+    Board,
+    Today,
+    TogglePreview,
+    CopyForClaude,
+}
+
+impl LeaderAction {
+    pub const ALL: [Self; 11] = [
+        Self::ToggleTree,
+        Self::QuickSwitcher,
+        Self::Search,
+        Self::RecentPages,
+        Self::ResumeSearch,
+        Self::History,
+        Self::ClosePage,
+        Self::Board,
+        Self::Today,
+        Self::TogglePreview,
+        Self::CopyForClaude,
+    ];
+
+    /// The name in config.toml and over IPC.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ToggleTree => "toggle-tree",
+            Self::QuickSwitcher => "quick-switcher",
+            Self::Search => "search",
+            Self::RecentPages => "recent-pages",
+            Self::ResumeSearch => "resume-search",
+            Self::History => "history",
+            Self::ClosePage => "close-page",
+            Self::Board => "board",
+            Self::Today => "today",
+            Self::TogglePreview => "toggle-preview",
+            Self::CopyForClaude => "copy-for-claude",
+        }
+    }
+
+    /// The keys after the leader, as in the user's Neovim setup.
+    pub fn default_keys(self) -> &'static str {
+        match self {
+            Self::ToggleTree => "e",
+            Self::QuickSwitcher => "ff",
+            Self::Search => "fg",
+            Self::RecentPages => "fb",
+            Self::ResumeSearch => "fr",
+            Self::History => "gg",
+            Self::ClosePage => "q",
+            Self::Board => "bb",
+            Self::Today => "bt",
+            Self::TogglePreview => "p",
+            Self::CopyForClaude => "c",
+        }
+    }
+}
+
+/// Keybindings: the leader (`"space"` or one character, pressed in Vim
+/// normal mode) and the keys typed after it for each action. Every action
+/// is always present: one left out of config.toml takes its default, and
+/// `""` unbinds it. No binding may be the start of another.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Keys {
+    pub leader: String,
+    pub leader_bindings: BTreeMap<LeaderAction, String>,
+}
+
+impl Default for Keys {
+    fn default() -> Self {
+        Self {
+            leader: "space".to_string(),
+            leader_bindings: LeaderAction::ALL
+                .iter()
+                .map(|a| (*a, a.default_keys().to_string()))
+                .collect(),
+        }
+    }
+}
+
+impl Keys {
+    fn check(&self) -> Result<(), String> {
+        if self.leader != "space" && self.leader.chars().count() != 1 {
+            return Err(format!(
+                "leader must be \"space\" or one character, not \"{}\"",
+                self.leader
+            ));
+        }
+        let bound: Vec<(&LeaderAction, &String)> = self
+            .leader_bindings
+            .iter()
+            .filter(|(_, k)| !k.is_empty())
+            .collect();
+        for (i, (a, ka)) in bound.iter().enumerate() {
+            for (b, kb) in &bound[i + 1..] {
+                if ka == kb {
+                    return Err(format!(
+                        "leader bindings {} and {} are both \"{ka}\"",
+                        a.name(),
+                        b.name()
+                    ));
+                }
+                let (short, long) = if ka.len() < kb.len() {
+                    ((a, ka), (b, kb))
+                } else {
+                    ((b, kb), (a, ka))
+                };
+                if long.1.starts_with(short.1.as_str()) {
+                    return Err(format!(
+                        "leader binding {} (\"{}\") is the start of {} (\"{}\"), which could never be typed",
+                        short.0.name(),
+                        short.1,
+                        long.0.name(),
+                        long.1
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<'de> Deserialize<'de> for Keys {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Raw {
+            leader: Option<String>,
+            #[serde(default)]
+            leader_bindings: BTreeMap<LeaderAction, String>,
+        }
+        let raw = Raw::deserialize(d)?;
+        let mut keys = Keys::default();
+        if let Some(leader) = raw.leader {
+            keys.leader = leader;
+        }
+        keys.leader_bindings.extend(raw.leader_bindings);
+        keys.check().map_err(serde::de::Error::custom)?;
+        Ok(keys)
+    }
 }
 
 /// What opens when slate starts (see `session::startup_windows`).
@@ -226,7 +381,7 @@ fn font_size<'de, D: Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
 }
 
 impl SpacesConfig {
-    /// Reads `[appearance]`, `[editor]`, `[preview]` and `[startup]`; a missing file gives
+    /// Reads `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]`; a missing file gives
     /// the defaults.
     pub fn load_settings(&self) -> Result<Settings, SettingsError> {
         let file = self.file();
@@ -240,7 +395,7 @@ impl SpacesConfig {
         toml::from_str(&text).map_err(|source| SettingsError::Parse { file, source })
     }
 
-    /// Writes `[appearance]`, `[editor]`, `[preview]` and `[startup]`, keeping everything else in the
+    /// Writes `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]`, keeping everything else in the
     /// config file (the Spaces), creating the config directory if needed.
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
         let file = self.file();
