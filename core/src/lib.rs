@@ -1,5 +1,6 @@
 //! slate-core: all of slate's logic over a Space. Knows nothing about Tauri or MCP.
 
+pub mod assets;
 pub mod board;
 pub mod cards;
 pub mod claude;

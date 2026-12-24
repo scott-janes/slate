@@ -885,6 +885,31 @@ impl WindowSpace<'_> {
     pub fn for_claude(&self, path: &str) -> CommandResult<String> {
         self.with(|space| Ok(space.for_claude(path).map_err(message)?.to_string()))
     }
+
+    /// Saves a pasted or dropped image (`data`, base64) of kind `ext` beside
+    /// the Page at `path` (`slate_core::assets`); returns its link from the
+    /// Page, `assets/<page-slug>-<n>.<ext>`.
+    pub fn save_image(&self, path: &str, ext: &str, data: &str) -> CommandResult<String> {
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data.trim())
+            .map_err(|e| format!("the pasted image isn't readable: {e}"))?;
+        self.with(|space| Ok(space.save_image(path, ext, &bytes).map_err(message)?.link))
+    }
+
+    /// The image `link` of the Page at `path` as a `data:` URL, for the
+    /// preview (the core keeps it to image files inside the Space).
+    pub fn page_image(&self, path: &str, link: &str) -> CommandResult<String> {
+        use base64::Engine as _;
+        self.with(|space| {
+            let image = space.read_image(path, link).map_err(message)?;
+            Ok(format!(
+                "data:{};base64,{}",
+                image.mime,
+                base64::engine::general_purpose::STANDARD.encode(&image.bytes)
+            ))
+        })
+    }
 }
 
 /// Where a `slate://` link opens: its Space and Page, in the window
@@ -2006,6 +2031,31 @@ mod commands {
         on_space(&window, &state, &space, |s| s.for_claude(&path))
     }
 
+    #[tauri::command]
+    pub fn save_image(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        ext: String,
+        data: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| {
+            s.save_image(&path, &ext, &data)
+        })
+    }
+
+    #[tauri::command]
+    pub fn page_image(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        link: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.page_image(&path, &link))
+    }
+
     /// Opens a `slate://` link (from the preview) as a link clicked anywhere does.
     #[tauri::command]
     pub async fn open_link(app: tauri::AppHandle, link: String) -> CommandResult<()> {
@@ -2206,6 +2256,8 @@ pub fn run(
             commands::pin_page,
             commands::set_pins,
             commands::copy_link,
+            commands::save_image,
+            commands::page_image,
             commands::for_claude,
             commands::open_link,
             commands::open_external,
@@ -3516,6 +3568,40 @@ mod tests {
             format!("---\nuid: {uid}\n---\n# B\n")
         );
         assert_eq!(kept, "slate://notes/page/k3f9x2qa");
+    }
+
+    #[test]
+    fn a_pasted_image_is_saved_beside_its_page_and_read_back_as_a_data_url() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+
+        // "iVBORw0K" is base64 for the PNG signature's first bytes.
+        let first = notes(&config)
+            .save_image("plans/a.md", "png", "iVBORw0K")
+            .unwrap();
+        let second = notes(&config)
+            .save_image("plans/a.md", "png", "iVBORw0K")
+            .unwrap();
+        let shown = notes(&config).page_image("plans/a.md", &first).unwrap();
+        let bad = notes(&config)
+            .save_image("plans/a.md", "png", "not base64!")
+            .unwrap_err();
+        let outside = notes(&config)
+            .page_image("plans/a.md", "../../x.png")
+            .unwrap_err();
+
+        assert_eq!(first, "assets/a-1.png");
+        assert_eq!(second, "assets/a-2.png");
+        assert_eq!(
+            std::fs::read(root.path().join("notes/plans/assets/a-1.png")).unwrap(),
+            b"\x89PNG\r\n"
+        );
+        assert_eq!(shown, "data:image/png;base64,iVBORw0K");
+        assert!(bad.starts_with("the pasted image isn't readable"), "{bad}");
+        assert!(
+            outside.contains("isn't an image file inside Space"),
+            "{outside}"
+        );
     }
 
     #[test]

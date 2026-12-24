@@ -98,7 +98,7 @@ fn markdown_links_in(line: &str) -> Vec<String> {
     found
 }
 
-fn percent_decode(text: &str) -> Option<String> {
+pub(crate) fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -117,7 +117,7 @@ fn percent_decode(text: &str) -> Option<String> {
 
 /// `dest` relative to the folder of the Page at `from`, as a Space-relative
 /// path; `None` if it leaves the Space.
-fn resolve(from: &str, dest: &str) -> Option<String> {
+pub(crate) fn resolve(from: &str, dest: &str) -> Option<String> {
     let mut parts: Vec<&str> = from.split('/').collect();
     parts.pop();
     for part in dest.split('/') {
@@ -134,7 +134,7 @@ fn resolve(from: &str, dest: &str) -> Option<String> {
 
 /// The lines of `text` (1-based) outside fenced code blocks, each with its
 /// inline code spans blanked out.
-fn outside_code(text: &str) -> Vec<(usize, String)> {
+pub(crate) fn outside_code(text: &str) -> Vec<(usize, String)> {
     let mut lines = Vec::new();
     let mut fence: Option<String> = None;
     for (i, line) in text.lines().enumerate() {

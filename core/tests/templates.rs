@@ -438,3 +438,27 @@ fn new_template_refuses_an_existing_page_and_an_empty_name() {
     assert!(empty.to_string().contains("name is empty"), "{empty}");
     assert_eq!(space.contents("templates/Meeting.md"), "mine\n");
 }
+
+#[test]
+fn a_page_made_from_a_template_keeps_its_claude_comments() {
+    let space = TempSpace::new();
+    space.put(
+        "templates/Decision.md",
+        &block("template-claude-comment", "Input"),
+    );
+    std::fs::create_dir_all(space.dir().join("Inbox")).unwrap();
+    let spaces = space.spaces();
+
+    let written = spaces
+        .default_space()
+        .create_from_template(
+            &new_page("Decision", "Cache layer", None),
+            date(2026, 1, 14),
+            Author::User,
+        )
+        .unwrap();
+
+    assert_eq!(written.path(), "Inbox/Cache layer.md");
+    let expected = &example("template-claude-comment-create")[0].text;
+    assert_eq!(&space.contents("Inbox/Cache layer.md"), expected);
+}

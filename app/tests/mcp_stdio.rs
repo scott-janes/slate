@@ -282,6 +282,33 @@ fn read_returns_a_page_from_the_default_or_a_named_space() {
 }
 
 #[test]
+fn read_lists_a_pages_images_with_their_absolute_paths_after_its_text() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let text = "# Idea\n\n![diagram](assets/idea-1.png)\n![](https://example.com/x.png)\n";
+    put(&dirs, "notes/plans/idea.md", text);
+    put(&dirs, "notes/plans/assets/idea-1.png", "png");
+    put(&dirs, "notes/plain.md", "# Plain\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let read = mcp.call_tool("read", json!({ "path": "plans/idea.md" }));
+    let plain = mcp.call_tool("read", json!({ "path": "plain.md" }));
+
+    assert_eq!(read["content"][0]["text"], text, "{read}");
+    let image = dirs.home.join("notes/plans/assets/idea-1.png");
+    assert_eq!(
+        read["content"][1]["text"],
+        format!(
+            "Images in this Page (open them to see them):\n- plans/assets/idea-1.png: {}",
+            image.display()
+        ),
+        "{read}"
+    );
+    assert_eq!(read["content"].as_array().unwrap().len(), 2, "{read}");
+    assert_eq!(plain["content"].as_array().unwrap().len(), 1, "{plain}");
+}
+
+#[test]
 fn write_creates_a_page_attributed_to_the_connected_agent() {
     let dirs = dirs();
     two_spaces(&dirs);

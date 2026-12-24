@@ -545,8 +545,14 @@ impl Space {
     /// deepest part of it that exists (the file, or the folder a new file
     /// goes in), with symlinks followed, must be inside the Space folder.
     fn file(&self, path: &PagePath) -> Result<PathBuf, PageError> {
+        self.inside(path.as_str())
+    }
+
+    /// The file for the checked Space-relative path `path` (a Page or
+    /// another file, such as an image), held to the same rule as `file`.
+    pub(crate) fn inside(&self, path: &str) -> Result<PathBuf, PageError> {
         let root = self.root()?;
-        let file = self.path().join(path.as_str());
+        let file = self.path().join(path);
         let existing = file.ancestors().find(|p| p.exists()).unwrap_or(self.path());
         let inside = existing
             .canonicalize()
@@ -554,7 +560,7 @@ impl Space {
         if !inside {
             return Err(PageError::OutsideSpace {
                 space: self.name().to_string(),
-                page: path.0.clone(),
+                page: path.to_string(),
             });
         }
         Ok(file)

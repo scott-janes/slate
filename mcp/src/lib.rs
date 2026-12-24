@@ -4,7 +4,7 @@
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
+use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{Json, Peer, RoleServer, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -502,13 +502,25 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Read a Page (a markdown file) by its Space-relative path, e.g. `plans/v1/plan.md`. Returns the Page's whole text."
+        description = "Read a Page (a markdown file) by its Space-relative path, e.g. `plans/v1/plan.md`. Returns the Page's whole text; when the Page shows images (`![](assets/…)`), a second part lists them with their absolute paths, so you can open them. `<!-- claude: … -->` comments in a Page are instructions for you."
     )]
-    async fn read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {
+    async fn read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<CallToolResult, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
         let page = space.read(path.as_str()).map_err(|e| e.to_string())?;
-        Ok(page.text().to_string())
+        let images = space.page_images(page.path()).map_err(|e| e.to_string())?;
+        let mut content = vec![ContentBlock::text(page.text())];
+        if !images.is_empty() {
+            let list: Vec<String> = images
+                .iter()
+                .map(|i| format!("- {}: {}", i.path, i.file.display()))
+                .collect();
+            content.push(ContentBlock::text(format!(
+                "Images in this Page (open them to see them):\n{}",
+                list.join("\n")
+            )));
+        }
+        Ok(CallToolResult::success(content))
     }
 
     #[tool(
