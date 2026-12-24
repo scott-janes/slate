@@ -909,6 +909,32 @@ After (add `Call the bank`):
 * [ ] Call the bank
 ```
 
+### Deleting a todo
+
+Deleting a todo (`d` in TODAY's sidebar) removes **only its line** from its
+Page, with the line's ending; the rest of the Page is byte-identical. It
+fails, changing nothing, if the line changed since it was read. Only todos
+(personal Cards) are deleted this way.
+
+#### Example: todo-delete
+
+Before:
+
+```markdown
+# Todo
+
+* [ ] Book dentist
+* [ ] Call the bank
+```
+
+After (delete `Book dentist`):
+
+```markdown
+# Todo
+
+* [ ] Call the bank
+```
+
 ### Making a plan from a todo
 
 **Make plan** on a todo creates a Page from the Plan template (see

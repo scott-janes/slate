@@ -683,6 +683,15 @@ impl WindowSpace<'_> {
         })
     }
 
+    /// Deletes the todo `id` (only its line).
+    pub fn delete_todo(&self, id: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space.delete_todo(id, Author::User).map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
     /// Makes an Inbox plan from the todo `id` and ticks the todo, its text
     /// now a link to the plan; returns the plan's path.
     pub fn make_plan(&self, id: &str, today: Date) -> CommandResult<String> {
@@ -1210,6 +1219,16 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn delete_todo(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        id: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.delete_todo(&id))
+    }
+
+    #[tauri::command]
     pub fn add_ticket(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
@@ -1436,6 +1455,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::push_todo,
             commands::make_plan,
             commands::add_ticket,
+            commands::delete_todo,
             commands::add_grill_round,
             commands::cycle_state,
             commands::today_date,
@@ -2163,6 +2183,11 @@ mod tests {
         let draft = lists[0].today[1].id();
         let pushed = notes.push_todo(&dentist, today).unwrap();
         let made = notes.make_plan(&draft, today).unwrap();
+        notes.add_todo("Gone soon").unwrap();
+        let gone = todos(&config, today).unwrap()[0].today[0].clone();
+        assert_eq!(gone.title, "Gone soon");
+        let gone = gone.id();
+        notes.delete_todo(&gone).unwrap();
 
         assert_eq!(lists.len(), 1);
         assert_eq!(

@@ -108,6 +108,31 @@ impl Space {
         self.append_line(TODO_PAGE, &format!("* [ ] {title}"), by)
     }
 
+    /// Deletes the todo `id`: removes only its line (with its line ending).
+    /// Changes nothing if the line changed since it was read.
+    pub fn delete_todo(&self, id: &str, by: Author) -> Result<Written, CardError> {
+        let card_id = CardId::parse(id)?;
+        let page = self.read(card_id.path)?;
+        let card = parse(self.name(), page.path(), page.text())
+            .into_iter()
+            .find(|c| c.line == card_id.line && line_hash(&c.text) == card_id.hash)
+            .ok_or_else(|| CardError::Changed {
+                page: page.path().to_string(),
+                line: card_id.line,
+            })?;
+        if card.round.is_some() || !card.personal() {
+            return Err(CardError::NotATodo { id: id.to_string() });
+        }
+        let text: String = page
+            .text()
+            .split_inclusive('\n')
+            .enumerate()
+            .filter(|(i, _)| i + 1 != card.line)
+            .map(|(_, l)| l)
+            .collect();
+        Ok(self.write_over(page.path(), page.text(), &text, by)?)
+    }
+
     /// Makes a plan from the todo `id`: a Page from the Plan template in the
     /// Inbox titled with the todo's title and given its project; then the
     /// todo's line (only it) has its text replaced by a link to the plan,

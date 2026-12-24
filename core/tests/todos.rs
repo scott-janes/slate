@@ -377,3 +377,36 @@ fn make_plan_takes_the_plan_back_when_the_todo_cannot_be_written() {
     assert_eq!(env.contents("todo.md"), "* [ ] Draft it\n");
     assert!(!env.dir().join("inbox/Draft it.md").exists());
 }
+
+#[test]
+fn todo_delete() {
+    let env = TempSpace::new();
+    env.put("todo.md", &block("todo-delete", "Before"));
+    let card = first_card(&env, "todo.md");
+
+    notes(&env).delete_todo(&card.id(), Author::User).unwrap();
+
+    assert_eq!(env.contents("todo.md"), block("todo-delete", "After"));
+}
+
+#[test]
+fn deleting_a_todo_keeps_crlf_and_refuses_a_changed_line_or_an_agent_card() {
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] A\r\n* [ ] B\r\n");
+    env.put("plan.md", "* [ ] Agent thing [status: awaiting-you]\n");
+    let a = first_card(&env, "todo.md");
+    let agent = first_card(&env, "plan.md");
+    let space = notes(&env);
+
+    let refused = space.delete_todo(&agent.id(), Author::User).unwrap_err();
+    space.delete_todo(&a.id(), Author::User).unwrap();
+    let stale = space.delete_todo(&a.id(), Author::User).unwrap_err();
+
+    assert_eq!(env.contents("todo.md"), "* [ ] B\r\n");
+    assert!(refused.to_string().contains("isn't a todo"), "{refused}");
+    assert!(stale.to_string().contains("has changed"), "{stale}");
+    assert_eq!(
+        env.contents("plan.md"),
+        "* [ ] Agent thing [status: awaiting-you]\n"
+    );
+}

@@ -498,6 +498,8 @@ pub enum CardError {
     BadPriority { value: u8 },
     #[error("a Card's title is one line of text, not `{title}`")]
     BadTitle { title: String },
+    #[error("Card `{id}` isn't a todo (on `todo.md`, or `status: todo`)")]
+    NotATodo { id: String },
     #[error("nothing to change: give a status, a priority or done")]
     NothingToChange,
     #[error("line {line} of `{page}` isn't a task (`* [ ] …`) outside a code block")]
