@@ -99,3 +99,18 @@ fn bad_links_are_errors_that_name_the_valid_forms() {
         );
     }
 }
+
+#[test]
+fn a_link_names_its_space_unless_it_searches_every_space() {
+    let space = |link: &str| Link::parse(link).unwrap().space().map(str::to_string);
+
+    assert_eq!(
+        space("slate://chalk/page/k3f9x2qa").as_deref(),
+        Some("chalk")
+    );
+    assert_eq!(
+        space("slate://chalk/open/plans/v1/plan").as_deref(),
+        Some("chalk")
+    );
+    assert_eq!(space("slate://page/k3f9x2qa"), None);
+}

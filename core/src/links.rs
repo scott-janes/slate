@@ -45,6 +45,14 @@ impl Link {
         }
     }
 
+    /// The Space the link names; `None` for `slate://page/<uid>`.
+    pub fn space(&self) -> Option<&str> {
+        match self {
+            Self::Page { space, .. } => space.as_deref(),
+            Self::Open { space, .. } => Some(space),
+        }
+    }
+
     pub fn parse(link: &str) -> Result<Self, LinkError> {
         let fail = |problem: &str| LinkError {
             link: link.to_string(),
@@ -201,20 +209,16 @@ impl Space {
     pub fn locate(&self, address: &str) -> Result<PagePath, PageError> {
         if address.starts_with("slate://") {
             let link = Link::parse(address)?;
-            let (link_space, found) = match &link {
-                Link::Page { space, uid } => (space.as_deref(), Located::Uid(uid)),
-                Link::Open { space, path } => (Some(space.as_str()), Located::Path(path)),
-            };
-            if let Some(link_space) = link_space.filter(|s| *s != self.name()) {
+            if let Some(link_space) = link.space().filter(|s| *s != self.name()) {
                 return Err(PageError::OtherSpace {
                     link: address.to_string(),
                     link_space: link_space.to_string(),
                     space: self.name().to_string(),
                 });
             }
-            match found {
-                Located::Uid(uid) => self.only_page_with_uid(uid),
-                Located::Path(path) => PagePath::parse(&format!("{path}.md")),
+            match &link {
+                Link::Page { uid, .. } => self.only_page_with_uid(uid),
+                Link::Open { path, .. } => PagePath::parse(&format!("{path}.md")),
             }
         } else if is_uid(address) {
             self.only_page_with_uid(address)
@@ -296,11 +300,6 @@ impl Space {
     }
 }
 
-enum Located<'a> {
-    Uid(&'a str),
-    Path(&'a str),
-}
-
 pub(crate) fn uid_of(doc: &Document) -> Option<String> {
     doc.value("uid").map(str::to_string)
 }
@@ -320,11 +319,7 @@ impl Spaces {
         } else {
             None
         };
-        let link_space = match &link {
-            Some(Link::Page { space, .. }) => space.as_deref(),
-            Some(Link::Open { space, .. }) => Some(space.as_str()),
-            None => None,
-        };
+        let link_space = link.as_ref().and_then(Link::space);
         if let (Some(link_space), Some(given)) = (link_space, space)
             && link_space != given
         {
