@@ -112,7 +112,9 @@ impl Space {
     /// Inbox titled with the todo's title and given its project; then the
     /// todo's line (only it) has its text replaced by a link to the plan,
     /// keeps its attributes, and is ticked with today's Done date. Changes
-    /// nothing if the line changed since it was read or the plan exists.
+    /// nothing if the line changed since it was read or the plan exists;
+    /// if `todo.md` changed meanwhile (or can't be written), the plan is
+    /// deleted again.
     pub fn make_plan(&self, id: &str, by: Author, today: Date) -> Result<MadePlan, MakePlanError> {
         let card_id = CardId::parse(id)?;
         let page = self.read(card_id.path)?;
@@ -128,24 +130,13 @@ impl Space {
             return Err(MakePlanError::NotATodo { id: id.to_string() });
         }
 
-        let plan_written = self.create_from_template(
-            &NewPage {
-                template: "Plan".to_string(),
-                title: card.title.clone(),
-                project: card.project.clone(),
-                ..Default::default()
-            },
-            today,
-            by.clone(),
-        )?;
-        let plan = plan_written.path().to_string();
-
+        let plan_path = self.plan_path_for(&card.title)?;
         let line = &card.text;
         let task = Task::parse(line).expect("a Card is a task line");
         let mut new = format!(
             "{}[[{}]]",
             &line[..task.text_start],
-            plan.trim_end_matches(".md")
+            plan_path.trim_end_matches(".md")
         );
         for a in task.attributes(line) {
             new.push(' ');
@@ -162,7 +153,30 @@ impl Space {
             .find(|l| l.number == card.line)
             .expect("a Card is on a body line");
         doc.replace_line(body_line.line, &new);
-        let todo_written = self.save(page.path(), doc.as_str(), by)?;
+
+        let plan_written = self.create_from_template(
+            &NewPage {
+                template: "Plan".to_string(),
+                title: card.title.clone(),
+                project: card.project.clone(),
+                path: Some(plan_path),
+                ..Default::default()
+            },
+            today,
+            by.clone(),
+        )?;
+        let plan = plan_written.path().to_string();
+        // Only over the text the todo was read from; else the plan goes again.
+        let todo_written = match self.write_over(page.path(), page.text(), doc.as_str(), by) {
+            Ok(written) => written,
+            Err(e) => {
+                let _ = self.delete_page(&plan);
+                return Err(match e {
+                    PageError::ChangedOnDisk { .. } => changed().into(),
+                    e => e.into(),
+                });
+            }
+        };
         let card = parse(self.name(), page.path(), doc.as_str())
             .into_iter()
             .find(|c| c.line == card.line)
@@ -173,6 +187,18 @@ impl Space {
             plan_written,
             todo_written,
         })
+    }
+}
+
+impl Space {
+    /// Where Make plan puts the plan for a todo titled `title`: the Inbox's
+    /// `<title>.md`, as the Plan template would name it.
+    fn plan_path_for(&self, title: &str) -> Result<String, MakePlanError> {
+        let name = crate::templates::file_name(title);
+        if name.is_empty() {
+            return Err(TemplateError::NoTitle.into());
+        }
+        Ok(format!("{}/{name}.md", self.inbox()))
     }
 }
 

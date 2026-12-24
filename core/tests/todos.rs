@@ -340,3 +340,40 @@ fn make_plan_changes_nothing_if_the_line_changed_or_the_plan_exists() {
     assert_eq!(env.contents("inbox/Exists.md"), "# Mine\n");
     assert!(!env.dir().join("inbox/Draft it.md").exists());
 }
+
+#[test]
+fn make_plan_keeps_an_edit_made_to_another_line_since_the_todo_was_read() {
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] Draft it\n* [ ] Book dentist\n");
+    let card = first_card(&env, "todo.md");
+    env.put("todo.md", "* [ ] Draft it\n* [ ] Book dentist, Friday\n");
+
+    notes(&env)
+        .make_plan(&card.id(), Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        env.contents("todo.md"),
+        "* [x] [[inbox/Draft it]] [done: 2026-01-16]\n* [ ] Book dentist, Friday\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn make_plan_takes_the_plan_back_when_the_todo_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] Draft it\n");
+    std::fs::create_dir(env.dir().join("inbox")).unwrap();
+    let card = first_card(&env, "todo.md");
+    let mode = |m| std::fs::Permissions::from_mode(m);
+    // The Space's root can't take todo.md's new text; its inbox/ can take the plan.
+    std::fs::set_permissions(env.dir(), mode(0o555)).unwrap();
+
+    let made = notes(&env).make_plan(&card.id(), Author::User, day(TODAY));
+
+    std::fs::set_permissions(env.dir(), mode(0o755)).unwrap();
+    assert!(made.is_err());
+    assert_eq!(env.contents("todo.md"), "* [ ] Draft it\n");
+    assert!(!env.dir().join("inbox/Draft it.md").exists());
+}

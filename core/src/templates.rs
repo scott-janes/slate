@@ -254,7 +254,7 @@ fn fill(text: &str, values: &BTreeMap<String, String>) -> String {
 }
 
 /// A title as a file name: `/` and `\` become `-`, leading dots go.
-fn file_name(title: &str) -> String {
+pub(crate) fn file_name(title: &str) -> String {
     title
         .replace(['/', '\\'], "-")
         .trim_start_matches('.')
