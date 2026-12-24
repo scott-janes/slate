@@ -48,7 +48,7 @@ describe("the Space switcher", () => {
     expect(backend.of("open_space")).toEqual([{ cmd: "open_space", args: { name: "work" } }]);
     expect(backend.of("switch_space")).toEqual([]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText("notes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch Space (⌘⇧O): notes" })).toBeInTheDocument();
   });
 
   it("typing filters the Spaces and Enter opens the first", async () => {
@@ -71,7 +71,7 @@ describe("the Space switcher", () => {
     await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
 
     expect(backend.of("switch_space")).toEqual([{ cmd: "switch_space", args: { name: "work" } }]);
-    expect(await screen.findByText("work")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Switch Space (⌘⇧O): work" })).toBeInTheDocument();
     await backend.outside({ "added.md": "" }, "notes");
     expect(backend.of("space")).toHaveLength(1);
     await backend.outside({ "added.md": "" }, "work");

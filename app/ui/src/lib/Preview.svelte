@@ -116,8 +116,9 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
-  class="preview h-full overflow-y-auto"
+  class="preview h-full overflow-y-auto outline-none"
   aria-label="Preview"
+  tabindex="-1"
   data-testid="preview"
   bind:this={host}
   onclick={click}

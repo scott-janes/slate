@@ -72,7 +72,8 @@
 
   /** Follows the Vim mode and keeps the clipboard in step, across Vim being turned on and off. */
   const vimStatus = ViewPlugin.define((view) => {
-    let attached: ReturnType<typeof getCM> = null;
+    // Undefined until first attached; null without Vim.
+    let attached: ReturnType<typeof getCM> | undefined;
     const attach = () => {
       const cm = getCM(view);
       if (cm === attached) return;
