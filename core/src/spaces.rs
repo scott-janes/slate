@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The Space slate uses when no config file exists: `chalk` → `~/chalk`.
 const BUILT_IN_NAME: &str = "chalk";
@@ -34,6 +34,7 @@ impl SpacesConfig {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Spaces {
                     spaces: vec![self.space(BUILT_IN_NAME, BUILT_IN_PATH, true)],
+                    home: self.home.clone(),
                 });
             }
             Err(source) => return Err(SpacesError::Read { file, source }),
@@ -47,7 +48,36 @@ impl SpacesConfig {
             .into_iter()
             .map(|s| self.space(&s.name, &s.path, s.default))
             .collect();
-        Spaces::new(spaces).map_err(|problem| SpacesError::Invalid { file, problem })
+        Spaces::new(spaces, self.home.clone())
+            .map_err(|problem| SpacesError::Invalid { file, problem })
+    }
+
+    /// Writes the Space list, creating the config directory if needed. Paths
+    /// are written as they were given (`~/chalk`, not the expanded path).
+    pub fn save(&self, spaces: &Spaces) -> Result<(), SpacesError> {
+        let file = self.file();
+        let contents = ConfigFile {
+            space: spaces
+                .spaces
+                .iter()
+                .map(|s| SpaceEntry {
+                    name: s.name.clone(),
+                    path: s.written_path.clone(),
+                    default: s.default,
+                })
+                .collect(),
+        };
+        let text = toml::to_string(&contents).expect("the Space list always serialises");
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(&self.dir)?;
+            let partial = self.dir.join(format!("{FILE_NAME}.partial"));
+            std::fs::write(&partial, text)?;
+            std::fs::rename(&partial, &file)
+        };
+        write().map_err(|source| SpacesError::Write {
+            file: file.clone(),
+            source,
+        })
     }
 
     /// The config file: `config.toml` in the config directory.
@@ -59,22 +89,23 @@ impl SpacesConfig {
         Space {
             name: name.to_string(),
             path: expand(path, &self.home),
+            written_path: path.to_string(),
             default,
         }
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct ConfigFile {
     #[serde(default)]
     space: Vec<SpaceEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct SpaceEntry {
     name: String,
     path: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     default: bool,
 }
 
@@ -89,11 +120,12 @@ fn expand(path: &str, home: &Path) -> PathBuf {
 #[derive(Debug, Clone)]
 pub struct Spaces {
     spaces: Vec<Space>,
+    home: PathBuf,
 }
 
 impl Spaces {
     /// Checks the list and marks the first Space default when none is.
-    fn new(mut spaces: Vec<Space>) -> Result<Self, String> {
+    fn new(mut spaces: Vec<Space>, home: PathBuf) -> Result<Self, String> {
         if spaces.is_empty() {
             return Err("it lists no Spaces; add at least one [[space]]".to_string());
         }
@@ -124,7 +156,26 @@ impl Spaces {
                 ));
             }
         }
-        Ok(Self { spaces })
+        Ok(Self { spaces, home })
+    }
+
+    /// Adds a Space (in memory; `SpacesConfig::save` writes it). With
+    /// `default`, it becomes the only default. Fails, changing nothing, if
+    /// the name is taken or invalid.
+    pub fn add(&mut self, name: &str, path: &str, default: bool) -> Result<(), SpacesError> {
+        let mut spaces = self.spaces.clone();
+        if default {
+            spaces.iter_mut().for_each(|s| s.default = false);
+        }
+        spaces.push(Space {
+            name: name.to_string(),
+            path: expand(path, &self.home),
+            written_path: path.to_string(),
+            default,
+        });
+        *self = Spaces::new(spaces, self.home.clone())
+            .map_err(|problem| SpacesError::Rejected { problem })?;
+        Ok(())
     }
 
     pub fn list(&self) -> &[Space] {
@@ -155,6 +206,7 @@ fn is_valid_name(name: &str) -> bool {
 pub struct Space {
     name: String,
     path: PathBuf,
+    written_path: String,
     default: bool,
 }
 
@@ -186,4 +238,11 @@ pub enum SpacesError {
     },
     #[error("the Spaces config {} is invalid: {problem}", file.display())]
     Invalid { file: PathBuf, problem: String },
+    #[error("can't write the Spaces config {}: {source}", file.display())]
+    Write {
+        file: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{problem}")]
+    Rejected { problem: String },
 }

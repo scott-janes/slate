@@ -185,3 +185,59 @@ fn space_names_must_be_valid_in_slate_links() {
         );
     }
 }
+
+#[test]
+fn an_added_space_is_saved_and_loads_back_as_the_new_default() {
+    let env = env();
+    let config = config(&env);
+    let mut spaces = config.load().unwrap();
+
+    spaces.add("work", "~/git/work/notes", true).unwrap();
+    config.save(&spaces).unwrap();
+    let reloaded = config.load().unwrap();
+
+    let listed: Vec<(&str, PathBuf, bool)> = reloaded
+        .list()
+        .iter()
+        .map(|s| (s.name(), s.path().to_path_buf(), s.is_default()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("chalk", env.home.join("chalk"), false),
+            ("work", env.home.join("git/work/notes"), true),
+        ]
+    );
+}
+
+#[test]
+fn saved_paths_keep_the_tilde_so_the_file_stays_hand_editable() {
+    let env = env();
+    let config = config(&env);
+    let spaces = config.load().unwrap();
+
+    config.save(&spaces).unwrap();
+
+    let written = std::fs::read_to_string(env.config_dir.join("config.toml")).unwrap();
+    assert!(written.contains("path = \"~/chalk\""), "{written}");
+}
+
+#[test]
+fn adding_a_space_with_a_taken_or_invalid_name_fails_and_changes_nothing() {
+    let env = env();
+    let mut spaces = config(&env).load().unwrap();
+
+    let taken = spaces.add("chalk", "~/elsewhere", false).unwrap_err();
+    let invalid = spaces.add("My Notes", "~/notes", false).unwrap_err();
+
+    assert!(
+        taken.to_string().contains("`chalk` is listed twice"),
+        "{taken}"
+    );
+    assert!(
+        invalid.to_string().contains("isn't a valid Space name"),
+        "{invalid}"
+    );
+    let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["chalk"]);
+}
