@@ -1,29 +1,43 @@
-//! The desktop app: a Tauri v2 window over the default Space. Each command
-//! is a thin call into slate-core; the UI (`app/ui`) calls them by name
-//! through `invoke`. A watcher on the default Space sends Pages changed
-//! outside slate to the UI as `page-changes` events.
+//! The desktop app: Tauri v2 windows, one Space each. Each command is a
+//! thin call into slate-core on the calling window's Space; the UI
+//! (`app/ui`) calls them by name through `invoke`. Each window has a
+//! watcher on its Space that sends Pages changed outside slate to the UI as
+//! `page-changes` events (tagged with the Space). The windows, their Spaces
+//! and open Pages are saved as the session whenever they change, and
+//! restored on start (see `slate_core::session`).
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::Date;
 use serde::Serialize;
 use slate_core::clock::Clock;
 use slate_core::pages::Author;
+use slate_core::session::{Session, SessionWindow};
 use slate_core::settings::Settings;
-use slate_core::spaces::SpacesConfig;
+use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::watcher::{Change, Origin, Timing, Watcher};
 
 /// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
 /// in `ui/src/lib/api.ts`).
 const PAGE_CHANGES: &str = "page-changes";
 
+/// The window `tauri.conf.json` opens.
+const MAIN_WINDOW: &str = "main";
+
 /// What the app keeps between commands.
 struct State {
     config: SpacesConfig,
     clock: Arc<dyn Clock>,
     fonts: OnceLock<Vec<String>>,
-    /// Watches the default Space; `None` if it couldn't start.
-    watcher: Mutex<Option<Watcher>>,
+    windows: Mutex<Windows>,
+    /// Each window's watcher on its Space, by window label; missing if it
+    /// couldn't start (the Space's folder is missing, say).
+    watchers: Mutex<HashMap<String, Watcher>>,
+    /// Set once the app is quitting: closing windows then leaves the session alone.
+    quitting: AtomicBool,
 }
 
 impl State {
@@ -31,13 +45,136 @@ impl State {
     fn fonts(&self) -> &[String] {
         self.fonts.get_or_init(installed_fonts)
     }
+
+    /// The Space shown in window `label`.
+    fn space_of(&self, label: &str) -> CommandResult<String> {
+        self.windows
+            .lock()
+            .unwrap()
+            .space_of(label)
+            .map(str::to_string)
+            .ok_or_else(|| format!("window `{label}` has no Space"))
+    }
+
+    fn save_session(&self) {
+        let session = self.windows.lock().unwrap().session();
+        if let Err(e) = self.config.save_session(&session) {
+            eprintln!("slate: {e}");
+        }
+    }
 }
 
-/// The default Space as the file tree shows it.
+/// The open windows: each one's Space and open Page, in the order they
+/// opened. The session is this, saved.
+#[derive(Debug, Default)]
+pub struct Windows {
+    open: Vec<(String, SessionWindow)>,
+    opened: usize,
+}
+
+impl Windows {
+    /// Records window `label` showing `space`, with `page` open.
+    pub fn open(&mut self, label: &str, space: &str, page: Option<String>) {
+        self.opened += 1;
+        self.open.retain(|(l, _)| l != label);
+        self.open.push((
+            label.to_string(),
+            SessionWindow {
+                space: space.to_string(),
+                page,
+            },
+        ));
+    }
+
+    /// A label no window has had yet.
+    pub fn new_label(&self) -> String {
+        let mut n = self.opened + 1;
+        loop {
+            let label = format!("space-{n}");
+            if !self.open.iter().any(|(l, _)| *l == label) {
+                return label;
+            }
+            n += 1;
+        }
+    }
+
+    pub fn space_of(&self, label: &str) -> Option<&str> {
+        self.get(label).map(|w| w.space.as_str())
+    }
+
+    pub fn page_of(&self, label: &str) -> Option<&str> {
+        self.get(label).and_then(|w| w.page.as_deref())
+    }
+
+    /// The window showing `space`, if any.
+    pub fn showing(&self, space: &str) -> Option<&str> {
+        self.open
+            .iter()
+            .find(|(_, w)| w.space == space)
+            .map(|(l, _)| l.as_str())
+    }
+
+    /// Window `label` now shows `space`, with no Page open.
+    pub fn switch(&mut self, label: &str, space: &str) {
+        if let Some(w) = self.get_mut(label) {
+            w.space = space.to_string();
+            w.page = None;
+        }
+    }
+
+    pub fn set_page(&mut self, label: &str, page: Option<String>) {
+        if let Some(w) = self.get_mut(label) {
+            w.page = page;
+        }
+    }
+
+    /// Forgets a closed window, unless it is the last one: closing the
+    /// last window ends the session, which reopens as it was.
+    pub fn close(&mut self, label: &str) {
+        if self.open.len() > 1 {
+            self.open.retain(|(l, _)| l != label);
+        }
+    }
+
+    pub fn session(&self) -> Session {
+        Session {
+            windows: self.open.iter().map(|(_, w)| w.clone()).collect(),
+        }
+    }
+
+    fn get(&self, label: &str) -> Option<&SessionWindow> {
+        self.open.iter().find(|(l, _)| l == label).map(|(_, w)| w)
+    }
+
+    fn get_mut(&mut self, label: &str) -> Option<&mut SessionWindow> {
+        self.open
+            .iter_mut()
+            .find(|(l, _)| l == label)
+            .map(|(_, w)| w)
+    }
+}
+
+/// A window's Space as the file tree shows it.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct SpaceView {
     pub name: String,
+    /// The Space's folder.
+    pub path: PathBuf,
+    /// Whether the folder is there; if not, the UI offers to create it.
+    pub exists: bool,
     pub pages: Vec<String>,
+    /// The Page to open: the one the window had open last session.
+    pub page: Option<String>,
+}
+
+/// A configured Space, for the switcher and Settings.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct SpaceInfo {
+    pub name: String,
+    pub path: PathBuf,
+    pub default: bool,
+    pub mcp: McpAccess,
+    pub exists: bool,
 }
 
 /// The settings with what the Settings screen needs to show them.
@@ -61,92 +198,166 @@ pub struct ToggledTask {
     pub text: String,
 }
 
+/// A batch of outside changes in one Space, as sent to the UI.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PageChanges {
+    pub space: String,
+    pub changes: Vec<Change>,
+}
+
 type CommandResult<T> = Result<T, String>;
 
 fn text<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-pub fn space(config: &SpacesConfig) -> CommandResult<SpaceView> {
-    let spaces = config.load().map_err(text)?;
-    let space = spaces.default_space();
-    Ok(SpaceView {
-        name: space.name().to_string(),
-        pages: space.pages().map_err(text)?,
+fn load(config: &SpacesConfig) -> CommandResult<Spaces> {
+    config.load().map_err(text)
+}
+
+fn with_space<T>(
+    config: &SpacesConfig,
+    name: &str,
+    f: impl FnOnce(&Space) -> CommandResult<T>,
+) -> CommandResult<T> {
+    let spaces = load(config)?;
+    f(spaces.get(Some(name)).map_err(text)?)
+}
+
+/// The Space `name` and its Pages (none if its folder is missing).
+pub fn space(config: &SpacesConfig, name: &str, page: Option<&str>) -> CommandResult<SpaceView> {
+    with_space(config, name, |space| {
+        let exists = space.exists();
+        Ok(SpaceView {
+            name: space.name().to_string(),
+            path: space.path().to_path_buf(),
+            exists,
+            pages: if exists {
+                space.pages().map_err(text)?
+            } else {
+                Vec::new()
+            },
+            page: page.map(str::to_string),
+        })
     })
 }
 
-pub fn read_page(config: &SpacesConfig, path: &str) -> CommandResult<String> {
-    let spaces = config.load().map_err(text)?;
-    let page = spaces.default_space().read(path).map_err(text)?;
-    Ok(page.text().to_string())
+pub fn spaces(config: &SpacesConfig) -> CommandResult<Vec<SpaceInfo>> {
+    Ok(infos(&load(config)?))
 }
 
-/// Watches the default Space, calling `send` with each batch of Pages
-/// changed outside slate (slate's own writes, told to the watcher by
-/// `save_page` and `toggle_task`, are left out).
+fn infos(spaces: &Spaces) -> Vec<SpaceInfo> {
+    spaces
+        .list()
+        .iter()
+        .map(|s| SpaceInfo {
+            name: s.name().to_string(),
+            path: s.path().to_path_buf(),
+            default: s.is_default(),
+            mcp: s.mcp_access(),
+            exists: s.exists(),
+        })
+        .collect()
+}
+
+/// Adds the folder `path` as the Space `name`, saved to the config.
+pub fn add_space(config: &SpacesConfig, name: &str, path: &str) -> CommandResult<Vec<SpaceInfo>> {
+    let spaces = config
+        .add_space(name, std::path::Path::new(path))
+        .map_err(text)?;
+    Ok(infos(&spaces))
+}
+
+/// Creates the Space `name`'s folder and `git init`s it.
+pub fn create_space(config: &SpacesConfig, name: &str) -> CommandResult<()> {
+    with_space(config, name, |space| space.create().map_err(text))
+}
+
+pub fn set_mcp_access(
+    config: &SpacesConfig,
+    name: &str,
+    access: McpAccess,
+) -> CommandResult<Vec<SpaceInfo>> {
+    Ok(infos(&config.set_mcp_access(name, access).map_err(text)?))
+}
+
+pub fn read_page(config: &SpacesConfig, space: &str, path: &str) -> CommandResult<String> {
+    with_space(config, space, |space| {
+        Ok(space.read(path).map_err(text)?.text().to_string())
+    })
+}
+
+/// Watches the Space `name` (creating its cache folder), calling `send`
+/// with each batch of Pages changed outside slate (slate's own writes,
+/// told to the watcher by `save_page` and `toggle_task`, are left out).
 pub fn watch(
     config: &SpacesConfig,
+    name: &str,
     timing: Arc<dyn Timing>,
-    send: impl Fn(Vec<Change>) + Send + 'static,
+    send: impl Fn(PageChanges) + Send + 'static,
 ) -> CommandResult<Watcher> {
-    let spaces = config.load().map_err(text)?;
-    let space = spaces.default_space();
-    Watcher::start(
-        space,
-        slate_core::watcher::DEBOUNCE,
-        timing,
-        move |changes| {
-            let outside: Vec<Change> = changes
-                .into_iter()
-                .filter(|c| c.origin == Origin::Outside)
-                .collect();
-            if !outside.is_empty() {
-                send(outside);
-            }
-        },
-    )
-    .map_err(text)
+    with_space(config, name, |space| {
+        config.cache_dir(space).map_err(text)?;
+        let name = space.name().to_string();
+        Watcher::start(
+            space,
+            slate_core::watcher::DEBOUNCE,
+            timing,
+            move |changes| {
+                let outside: Vec<Change> = changes
+                    .into_iter()
+                    .filter(|c| c.origin == Origin::Outside)
+                    .collect();
+                if !outside.is_empty() {
+                    send(PageChanges {
+                        space: name.clone(),
+                        changes: outside,
+                    });
+                }
+            },
+        )
+        .map_err(text)
+    })
 }
 
 pub fn save_page(
     config: &SpacesConfig,
     watcher: Option<&Watcher>,
+    space: &str,
     path: &str,
     text_: &str,
 ) -> CommandResult<()> {
-    let spaces = config.load().map_err(text)?;
-    let written = spaces
-        .default_space()
-        .write(path, text_, Author::User)
-        .map_err(text)?;
-    if let Some(watcher) = watcher {
-        watcher.wrote(&written);
-    }
-    Ok(())
+    with_space(config, space, |space| {
+        let written = space.write(path, text_, Author::User).map_err(text)?;
+        if let Some(watcher) = watcher {
+            watcher.wrote(&written);
+        }
+        Ok(())
+    })
 }
 
-/// Ticks or unticks the task on 1-based `line` of the default Space's Page
-/// at `path`, which must still read `expected` (Cards get their Done date).
+/// Ticks or unticks the task on 1-based `line` of the Page at `path` in
+/// `space`, which must still read `expected` (Cards get their Done date).
 pub fn toggle_task(
     config: &SpacesConfig,
     watcher: Option<&Watcher>,
+    space: &str,
     path: &str,
     line: usize,
     expected: &str,
     today: Date,
 ) -> CommandResult<ToggledTask> {
-    let spaces = config.load().map_err(text)?;
-    let toggled = spaces
-        .default_space()
-        .toggle_task(path, line, expected, Author::User, today)
-        .map_err(text)?;
-    if let Some(watcher) = watcher {
-        watcher.wrote(&toggled.written);
-    }
-    Ok(ToggledTask {
-        done: toggled.done,
-        text: toggled.text,
+    with_space(config, space, |space| {
+        let toggled = space
+            .toggle_task(path, line, expected, Author::User, today)
+            .map_err(text)?;
+        if let Some(watcher) = watcher {
+            watcher.wrote(&toggled.written);
+        }
+        Ok(ToggledTask {
+            done: toggled.done,
+            text: toggled.text,
+        })
     })
 }
 
@@ -169,40 +380,233 @@ pub fn save_settings(
     settings(config, fonts)
 }
 
+/// Starts (or restarts) window `label`'s watcher on its Space. A Space
+/// whose folder is missing gets none until it is created.
+fn start_watching<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    use tauri::{Emitter, Manager};
+    let state = app.state::<State>();
+    let mut watchers = state.watchers.lock().unwrap();
+    watchers.remove(label);
+    let Ok(space) = state.space_of(label) else {
+        return;
+    };
+    let handle = app.clone();
+    let timing = Arc::new(slate_core::watcher::RealTiming::default());
+    match watch(&state.config, &space, timing, move |changes| {
+        let _ = handle.emit(PAGE_CHANGES, changes);
+    }) {
+        Ok(watcher) => {
+            watchers.insert(label.to_string(), watcher);
+        }
+        // The window still works; it just won't see outside changes.
+        Err(e) => eprintln!("slate: not watching `{space}` for outside changes: {e}"),
+    }
+}
+
+fn title(space: &str) -> String {
+    format!("{space} — slate")
+}
+
+/// Opens a new window on `space` with `page` open.
+fn open_window<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    space: &str,
+    page: Option<String>,
+) -> CommandResult<()> {
+    use tauri::Manager;
+    let state = app.state::<State>();
+    let label = {
+        let mut windows = state.windows.lock().unwrap();
+        let label = windows.new_label();
+        windows.open(&label, space, page);
+        label
+    };
+    let built = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::default())
+        .title(title(space))
+        .inner_size(1200.0, 800.0)
+        .min_inner_size(600.0, 400.0)
+        .build();
+    if let Err(e) = built {
+        state.windows.lock().unwrap().close(&label);
+        return Err(e.to_string());
+    }
+    start_watching(app, &label);
+    Ok(())
+}
+
 mod commands {
     use super::*;
+    use tauri::{Manager, WebviewWindow};
 
     #[tauri::command]
-    pub fn space(state: tauri::State<'_, State>) -> CommandResult<SpaceView> {
-        super::space(&state.config)
+    pub fn space(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+    ) -> CommandResult<SpaceView> {
+        let (name, page) = {
+            let windows = state.windows.lock().unwrap();
+            let name = windows.space_of(window.label()).map(str::to_string);
+            (name, windows.page_of(window.label()).map(str::to_string))
+        };
+        let name = name.ok_or_else(|| format!("window `{}` has no Space", window.label()))?;
+        super::space(&state.config, &name, page.as_deref())
     }
 
     #[tauri::command]
-    pub fn read_page(state: tauri::State<'_, State>, path: String) -> CommandResult<String> {
-        super::read_page(&state.config, &path)
+    pub fn spaces(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceInfo>> {
+        super::spaces(&state.config)
+    }
+
+    /// Opens the Space `name` in its own window: the one already showing
+    /// it comes forward, otherwise a new window opens.
+    #[tauri::command]
+    pub async fn open_space(app: tauri::AppHandle, name: String) -> CommandResult<()> {
+        let state = app.state::<State>();
+        with_space(&state.config, &name, |_| Ok(()))?;
+        let showing = state
+            .windows
+            .lock()
+            .unwrap()
+            .showing(&name)
+            .map(str::to_string);
+        match showing.and_then(|label| app.get_webview_window(&label)) {
+            Some(window) => window.set_focus().map_err(text)?,
+            None => open_window(&app, &name, None)?,
+        }
+        state.save_session();
+        Ok(())
+    }
+
+    /// Shows the Space `name` in this window, its watcher following. If
+    /// another window shows it already, that one comes forward instead and
+    /// this returns `None`.
+    #[tauri::command]
+    pub async fn switch_space(
+        window: WebviewWindow,
+        app: tauri::AppHandle,
+        name: String,
+    ) -> CommandResult<Option<SpaceView>> {
+        let state = app.state::<State>();
+        let label = window.label().to_string();
+        with_space(&state.config, &name, |_| Ok(()))?;
+        let elsewhere = state
+            .windows
+            .lock()
+            .unwrap()
+            .showing(&name)
+            .filter(|l| **l != label)
+            .map(str::to_string);
+        if let Some(other) = elsewhere.and_then(|l| app.get_webview_window(&l)) {
+            other.set_focus().map_err(text)?;
+            return Ok(None);
+        }
+        state.windows.lock().unwrap().switch(&label, &name);
+        let _ = window.set_title(&title(&name));
+        start_watching(&app, &label);
+        state.save_session();
+        super::space(&state.config, &name, None).map(Some)
+    }
+
+    /// Creates this window's Space folder and `git init`s it, then watches it.
+    #[tauri::command]
+    pub async fn create_space(
+        window: WebviewWindow,
+        app: tauri::AppHandle,
+    ) -> CommandResult<SpaceView> {
+        let state = app.state::<State>();
+        let name = state.space_of(window.label())?;
+        super::create_space(&state.config, &name)?;
+        start_watching(&app, window.label());
+        super::space(&state.config, &name, None)
+    }
+
+    #[tauri::command]
+    pub fn add_space(
+        state: tauri::State<'_, State>,
+        name: String,
+        path: String,
+    ) -> CommandResult<Vec<SpaceInfo>> {
+        super::add_space(&state.config, &name, &path)
+    }
+
+    #[tauri::command]
+    pub fn set_mcp_access(
+        state: tauri::State<'_, State>,
+        name: String,
+        access: McpAccess,
+    ) -> CommandResult<Vec<SpaceInfo>> {
+        super::set_mcp_access(&state.config, &name, access)
+    }
+
+    /// Asks for a folder with the system dialog; `None` if cancelled.
+    #[tauri::command]
+    pub async fn pick_folder(window: WebviewWindow) -> CommandResult<Option<String>> {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Add a folder as a Space")
+            .blocking_pick_folder();
+        picked
+            .map(|p| p.into_path().map(|p| p.display().to_string()))
+            .transpose()
+            .map_err(text)
+    }
+
+    /// Records the Page open in this window, for the session.
+    #[tauri::command]
+    pub fn set_open_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        path: Option<String>,
+    ) -> CommandResult<()> {
+        state.windows.lock().unwrap().set_page(window.label(), path);
+        state.save_session();
+        Ok(())
+    }
+
+    #[tauri::command]
+    pub fn read_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        path: String,
+    ) -> CommandResult<String> {
+        super::read_page(&state.config, &state.space_of(window.label())?, &path)
     }
 
     #[tauri::command]
     pub fn save_page(
+        window: WebviewWindow,
         state: tauri::State<'_, State>,
         path: String,
         text: String,
     ) -> CommandResult<()> {
-        let watcher = state.watcher.lock().unwrap();
-        super::save_page(&state.config, watcher.as_ref(), &path, &text)
+        let space = state.space_of(window.label())?;
+        let watchers = state.watchers.lock().unwrap();
+        super::save_page(
+            &state.config,
+            watchers.get(window.label()),
+            &space,
+            &path,
+            &text,
+        )
     }
 
     #[tauri::command]
     pub fn toggle_task(
+        window: WebviewWindow,
         state: tauri::State<'_, State>,
         path: String,
         line: usize,
         text: String,
     ) -> CommandResult<ToggledTask> {
-        let watcher = state.watcher.lock().unwrap();
+        let space = state.space_of(window.label())?;
+        let watchers = state.watchers.lock().unwrap();
         super::toggle_task(
             &state.config,
-            watcher.as_ref(),
+            watchers.get(window.label()),
+            &space,
             &path,
             line,
             &text,
@@ -235,38 +639,96 @@ fn installed_fonts() -> Vec<String> {
     families
 }
 
-/// Opens the window and runs until it closes.
+/// The windows to open on start: the last session's or the startup Space
+/// (see `slate_core::session::startup_windows`). With a broken config, one
+/// window on whatever Space the config falls back to, which shows the error.
+fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
+    let Ok(spaces) = config.load() else {
+        return vec![SessionWindow {
+            space: String::new(),
+            page: None,
+        }];
+    };
+    let startup = config.load_settings().unwrap_or_default().startup;
+    let last = config.load_session().unwrap_or_else(|e| {
+        eprintln!("slate: starting a new session: {e}");
+        Session::default()
+    });
+    slate_core::session::startup_windows(&spaces, &startup, &last)
+}
+
+/// Opens the windows and runs until the last one closes.
 pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Error> {
-    tauri::Builder::default()
+    let first = startup_windows(&config);
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(State {
             config,
             clock,
             fonts: OnceLock::new(),
-            watcher: Mutex::new(None),
+            windows: Mutex::new(Windows::default()),
+            watchers: Mutex::new(HashMap::new()),
+            quitting: AtomicBool::new(false),
         })
-        .setup(|app| {
-            use tauri::{Emitter, Manager};
+        .setup(move |app| {
+            use tauri::Manager;
             let handle = app.handle().clone();
-            let state = app.state::<State>();
-            let timing = Arc::new(slate_core::watcher::RealTiming::default());
-            match watch(&state.config, timing, move |changes| {
-                let _ = handle.emit(PAGE_CHANGES, changes);
-            }) {
-                Ok(watcher) => *state.watcher.lock().unwrap() = Some(watcher),
-                // The app still works; it just won't see outside changes.
-                Err(e) => eprintln!("slate: not watching for outside changes: {e}"),
+            let mut windows = first.into_iter();
+            if let Some(main) = windows.next() {
+                let state = app.state::<State>();
+                state
+                    .windows
+                    .lock()
+                    .unwrap()
+                    .open(MAIN_WINDOW, &main.space, main.page);
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    let _ = window.set_title(&title(&main.space));
+                }
+                start_watching(&handle, MAIN_WINDOW);
             }
+            for window in windows {
+                if let Err(e) = open_window(&handle, &window.space, window.page) {
+                    eprintln!("slate: couldn't reopen `{}`: {e}", window.space);
+                }
+            }
+            app.state::<State>().save_session();
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::Destroyed = event {
+                let state = window.state::<State>();
+                state.watchers.lock().unwrap().remove(window.label());
+                if !state.quitting.load(Ordering::Relaxed) {
+                    state.windows.lock().unwrap().close(window.label());
+                    state.save_session();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::space,
+            commands::spaces,
+            commands::open_space,
+            commands::switch_space,
+            commands::create_space,
+            commands::add_space,
+            commands::set_mcp_access,
+            commands::pick_folder,
+            commands::set_open_page,
             commands::read_page,
             commands::save_page,
             commands::toggle_task,
             commands::settings,
             commands::save_settings,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?;
+    app.run(|app, event| {
+        use tauri::Manager;
+        if let tauri::RunEvent::ExitRequested { .. } = event {
+            app.state::<State>().quitting.store(true, Ordering::Relaxed);
+        }
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -288,20 +750,161 @@ mod tests {
         )
         .unwrap();
         SpacesConfig::new(root.join("config"), root.join("home"))
+            .with_cache_root(root.join("cache"))
     }
 
     #[test]
-    fn space_lists_the_default_space_pages() {
+    fn space_lists_a_spaces_pages_and_the_page_to_reopen() {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
 
         assert_eq!(
-            space(&config).unwrap(),
+            space(&config, "notes", Some("b.md")).unwrap(),
             SpaceView {
                 name: "notes".to_string(),
+                path: root.path().join("notes"),
+                exists: true,
                 pages: vec!["b.md".to_string(), "plans/a.md".to_string()],
+                page: Some("b.md".to_string()),
             }
         );
+    }
+
+    #[test]
+    fn a_space_whose_folder_is_missing_has_no_pages_until_created() {
+        let root = tempfile::tempdir().unwrap();
+        let config = SpacesConfig::new(root.path().join("config"), root.path().join("home"))
+            .with_cache_root(root.path().join("cache"));
+
+        let missing = space(&config, "chalk", None).unwrap();
+        create_space(&config, "chalk").unwrap();
+        save_page(&config, None, "chalk", "a.md", "# A\n").unwrap();
+        let created = space(&config, "chalk", None).unwrap();
+
+        assert_eq!((missing.exists, missing.pages.len()), (false, 0));
+        assert_eq!(missing.path, root.path().join("home/chalk"));
+        assert!(created.exists);
+        assert_eq!(created.pages, ["a.md"]);
+        assert!(root.path().join("home/chalk/.git").is_dir());
+    }
+
+    #[test]
+    fn spaces_lists_each_with_its_default_mcp_access_and_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("home/work")).unwrap();
+
+        add_space(
+            &config,
+            "work",
+            &root.path().join("home/work").display().to_string(),
+        )
+        .unwrap();
+        set_mcp_access(&config, "work", McpAccess::ReadOnly).unwrap();
+        let listed = spaces(&config).unwrap();
+
+        assert_eq!(
+            listed,
+            [
+                SpaceInfo {
+                    name: "notes".to_string(),
+                    path: root.path().join("notes"),
+                    default: true,
+                    mcp: McpAccess::ReadWrite,
+                    exists: true,
+                },
+                SpaceInfo {
+                    name: "work".to_string(),
+                    path: root.path().join("home/work"),
+                    default: false,
+                    mcp: McpAccess::ReadOnly,
+                    exists: true,
+                },
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&listed[1]).unwrap()["mcp"],
+            "read-only"
+        );
+    }
+
+    #[test]
+    fn adding_a_space_with_a_taken_name_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+
+        let err = add_space(&config, "notes", &root.path().display().to_string()).unwrap_err();
+
+        assert!(err.contains("`notes` is listed twice"), "{err}");
+    }
+
+    #[test]
+    fn pages_are_read_in_the_named_space() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("home/work")).unwrap();
+        std::fs::write(root.path().join("home/work/b.md"), "# Work B\n").unwrap();
+        add_space(
+            &config,
+            "work",
+            &root.path().join("home/work").display().to_string(),
+        )
+        .unwrap();
+
+        assert_eq!(read_page(&config, "work", "b.md").unwrap(), "# Work B\n");
+        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), "# B\n");
+    }
+
+    #[test]
+    fn windows_track_their_space_and_page_as_the_session() {
+        let mut windows = Windows::default();
+        windows.open("main", "notes", Some("a.md".to_string()));
+        let second = windows.new_label();
+        windows.open(&second, "work", None);
+        windows.set_page(&second, Some("b.md".to_string()));
+
+        assert_eq!(windows.showing("work"), Some(second.as_str()));
+        assert_eq!(windows.showing("gone"), None);
+        assert_ne!(second, "main");
+        assert_eq!(
+            windows.session(),
+            Session {
+                windows: vec![
+                    SessionWindow {
+                        space: "notes".to_string(),
+                        page: Some("a.md".to_string()),
+                    },
+                    SessionWindow {
+                        space: "work".to_string(),
+                        page: Some("b.md".to_string()),
+                    },
+                ],
+            }
+        );
+
+        windows.switch("main", "chalk");
+        assert_eq!(windows.space_of("main"), Some("chalk"));
+        assert_eq!(windows.page_of("main"), None);
+    }
+
+    #[test]
+    fn closing_a_window_drops_it_from_the_session_but_the_last_one_stays() {
+        let mut windows = Windows::default();
+        windows.open("main", "notes", None);
+        let second = windows.new_label();
+        windows.open(&second, "work", None);
+
+        windows.close("main");
+        windows.close(&second);
+
+        assert_eq!(
+            windows.session().windows,
+            [SessionWindow {
+                space: "work".to_string(),
+                page: None,
+            }]
+        );
+        assert_ne!(windows.new_label(), second, "labels aren't reused");
     }
 
     #[test]
@@ -309,10 +912,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
 
-        save_page(&config, None, "plans/a.md", "# A, edited\n").unwrap();
+        save_page(&config, None, "notes", "plans/a.md", "# A, edited\n").unwrap();
 
         assert_eq!(
-            read_page(&config, "plans/a.md").unwrap(),
+            read_page(&config, "notes", "plans/a.md").unwrap(),
             "---\nuid: k3f9x2qa\n---\n# A, edited\n"
         );
     }
@@ -324,6 +927,7 @@ mod tests {
         save_page(
             &config,
             None,
+            "notes",
             "b.md",
             "# B\n* [ ] Ship [status: in-progress]\n- [ ] plain\n",
         )
@@ -333,12 +937,13 @@ mod tests {
         let card = toggle_task(
             &config,
             None,
+            "notes",
             "b.md",
             2,
             "* [ ] Ship [status: in-progress]",
             today,
         );
-        let plain = toggle_task(&config, None, "b.md", 3, "- [ ] plain", today);
+        let plain = toggle_task(&config, None, "notes", "b.md", 3, "- [ ] plain", today);
 
         let after = "# B\n* [x] Ship [status: in-progress] [done: 2026-12-24]\n- [x] plain\n";
         assert_eq!(
@@ -356,7 +961,7 @@ mod tests {
                 text: after.to_string(),
             }
         );
-        assert_eq!(read_page(&config, "b.md").unwrap(), after);
+        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), after);
     }
 
     #[test]
@@ -365,10 +970,10 @@ mod tests {
         let config = config_with_space(root.path());
         let today: Date = "2026-12-24".parse().unwrap();
 
-        let err = toggle_task(&config, None, "b.md", 1, "- [ ] gone", today).unwrap_err();
+        let err = toggle_task(&config, None, "notes", "b.md", 1, "- [ ] gone", today).unwrap_err();
 
         assert!(err.contains("line 1 of `b.md`"), "{err}");
-        assert_eq!(read_page(&config, "b.md").unwrap(), "# B\n");
+        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), "# B\n");
     }
 
     #[test]
@@ -384,7 +989,7 @@ mod tests {
         chosen.appearance.font_family = Some("Menlo".to_string());
         let view = save_settings(&config, &fonts, chosen).unwrap();
         assert_eq!(view.font, "Menlo");
-        assert_eq!(space(&config).unwrap().name, "notes");
+        assert_eq!(spaces(&config).unwrap()[0].name, "notes");
     }
 
     #[test]
@@ -396,14 +1001,30 @@ mod tests {
         let config = config_with_space(root.path());
         let timing = Arc::new(ManualTiming::new());
         let (tx, rx) = std::sync::mpsc::channel();
-        let watcher = watch(&config, timing.clone(), move |c| {
+        let watcher = watch(&config, "notes", timing.clone(), move |c| {
             let _ = tx.send(c);
         })
         .unwrap();
         let today: Date = "2026-12-24".parse().unwrap();
 
-        save_page(&config, Some(&watcher), "b.md", "# B\n- [ ] milk\n").unwrap();
-        toggle_task(&config, Some(&watcher), "b.md", 2, "- [ ] milk", today).unwrap();
+        save_page(
+            &config,
+            Some(&watcher),
+            "notes",
+            "b.md",
+            "# B\n- [ ] milk\n",
+        )
+        .unwrap();
+        toggle_task(
+            &config,
+            Some(&watcher),
+            "notes",
+            "b.md",
+            2,
+            "- [ ] milk",
+            today,
+        )
+        .unwrap();
         std::fs::write(root.path().join("notes/plans/a.md"), "# A, by Claude\n").unwrap();
         let until = Instant::now() + Duration::from_secs(10);
         while watcher.pending() != ["b.md", "plans/a.md"] {
@@ -416,11 +1037,18 @@ mod tests {
         let batch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(
             batch,
-            vec![Change {
-                path: "plans/a.md".to_string(),
-                kind: ChangeKind::Changed,
-                origin: Origin::Outside,
-            }]
+            PageChanges {
+                space: "notes".to_string(),
+                changes: vec![Change {
+                    path: "plans/a.md".to_string(),
+                    kind: ChangeKind::Changed,
+                    origin: Origin::Outside,
+                }],
+            }
+        );
+        assert!(
+            root.path().join("cache/notes").is_dir(),
+            "the Space's cache folder"
         );
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: core events plus slate's own commands.",
-  "windows": ["main"],
+  "description": "Every window (main, and space-N opened per Space): core events plus slate's own commands.",
+  "windows": ["main", "space-*"],
   "permissions": ["core:default"]
 }
