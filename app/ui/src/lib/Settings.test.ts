@@ -32,6 +32,8 @@ describe("Settings", () => {
     expect(screen.getByRole("checkbox", { name: /Wrap at a column/ })).not.toBeChecked();
     expect(screen.getByRole("spinbutton", { name: "Wrap column" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Line numbers" })).toHaveDisplayValue("Relative");
+    expect(screen.getByRole("combobox", { name: "Layout" })).toHaveDisplayValue("Side by side");
+    expect(screen.getByRole("checkbox", { name: "Scroll sync with the editor" })).toBeChecked();
   });
 
   it("offers every built-in theme", () => {
@@ -107,5 +109,23 @@ describe("Settings", () => {
 
     await userEvent.click(screen.getByRole("checkbox", { name: /Wrap at a column/ }));
     expect(onsave.mock.lastCall![0].editor.line_width).toBe("full");
+  });
+
+  it("the preview layout saves as side-by-side, hidden or preview-only", async () => {
+    const onsave = setup();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "Preview only");
+    expect(onsave.mock.lastCall![0].preview).toEqual({ layout: "preview-only", scroll_sync: true });
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "Hidden");
+    expect(onsave.mock.lastCall![0].preview.layout).toBe("hidden");
+  });
+
+  it("scroll sync saves on and off", async () => {
+    const onsave = setup();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Scroll sync with the editor" }));
+
+    expect(onsave.mock.lastCall![0].preview).toEqual({ layout: "side-by-side", scroll_sync: false });
   });
 });

@@ -12,7 +12,7 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 | `core/` (slate-core) | All logic. Knows nothing about Tauri or MCP |
 | `mcp/` (slate-mcp) | Thin rmcp stdio server over slate-core; one function per tool |
 | `app/` | The `slate` binary: no arguments opens the Tauri v2 window, `slate mcp` runs the server (no window). `app/src/app.rs` holds the Tauri commands (thin calls into slate-core). MCP stdio tests live in `app/tests/` because they spawn the binary |
-| `app/ui/` | The UI: Svelte 5 + TypeScript + Vite + Tailwind v4, CodeMirror 6 + Vim. `lib/api.ts` is the only place that calls `invoke`; `lib/themes.ts` holds every theme's colour tokens (chrome, editor, syntax, preview, code, Mermaid, chips) as `--<group>-<token>` CSS variables. Component tests sit beside components as `*.test.ts` |
+| `app/ui/` | The UI: Svelte 5 + TypeScript + Vite + Tailwind v4, CodeMirror 6 + Vim. `lib/api.ts` is the only place that calls `invoke`; `lib/themes.ts` holds every theme's colour tokens (chrome, editor, syntax, preview, code, Mermaid, chips) as `--<group>-<token>` CSS variables. The preview (`lib/Preview.svelte`) renders with markdown-it (`lib/markdown.ts`); Shiki (`lib/highlight.ts`) and Mermaid (`lib/diagrams.ts`) are dynamic imports, loaded only when a Page has such a block: keep them out of the main chunk. Component tests sit beside components as `*.test.ts` |
 | `app/package.json` | pnpm project for the UI and the Tauri CLI (`pnpm tauri …`; there is no global tauri CLI). `tauri.conf.json`, `capabilities/`, `icons/` sit beside it |
 
 ## Commands
@@ -27,5 +27,5 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 
 - Test first, through public interfaces; expected values are literals or format-doc examples. Core tests build Spaces in temp dirs with `TempSpace` (`core/tests/support`).
 - Mock only the clock, UID randomness (`UidSource`), the embedder, watcher timing, `gh`, and Tauri `invoke`. Never the core's own modules or the filesystem (use temp dirs).
-- UI tests fake `invoke` with `mockIPC` through `fakeBackend` (`app/ui/src/test-fakes.ts`). Drive the editor as a user would (keyboard, or `view.dispatch` for typed text); don't test CodeMirror internals or pixels.
+- UI tests fake `invoke` with `mockIPC` through `fakeBackend` (`app/ui/src/test-fakes.ts`). Drive the editor as a user would (keyboard, or `view.dispatch` for typed text); don't test CodeMirror internals or pixels. Mermaid needs real layout, so tests `vi.mock("mermaid")`; Shiki runs for real.
 - Commits: `TICK-NNN: <what>`.

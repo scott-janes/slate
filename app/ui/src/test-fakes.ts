@@ -39,6 +39,17 @@ export function fakeBackend(
       case "save_page":
         pages[args.path as string] = args.text as string;
         return null;
+      case "toggle_task": {
+        // Flips the box like the core does (its Done dates are tested in Rust).
+        const path = args.path as string;
+        const lines = pages[path].split("\n");
+        const i = (args.line as number) - 1;
+        if (lines[i] !== args.text) throw `line ${args.line} of \`${path}\` has changed since it was read`;
+        const done = /^\s*[*+-] \[ \]/.test(lines[i]);
+        lines[i] = lines[i].replace(/\[[ xX]\]/, done ? "[x]" : "[ ]");
+        pages[path] = lines.join("\n");
+        return { done, text: pages[path] };
+      }
       case "settings":
         return view();
       case "save_settings":

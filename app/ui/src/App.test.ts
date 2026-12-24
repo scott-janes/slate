@@ -1,10 +1,14 @@
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { SAVE_DELAY_MS } from "./lib/autosave";
 import { defaultSettings, fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: '<svg data-testid="diagram"></svg>' }) },
+}));
 
 const TICKET = "---\ntype: ticket\nid: TICK-005\n---\n# App shell\n";
 
@@ -171,5 +175,90 @@ describe("App", () => {
     await userEvent.keyboard("x");
     // Without Vim, x is typed.
     await waitFor(() => expect(editorView().state.doc.toString()).toBe("xA\n"));
+  });
+
+  describe("preview", () => {
+    const preview = () => screen.getByRole("article", { name: "Preview" });
+    const editorPane = () => screen.getByTestId("editor-pane");
+
+    it("shows beside the editor by default and updates as you type", async () => {
+      fakeBackend({ "a.md": "# Hello\n" });
+      render(App);
+      await openPage("a");
+
+      expect(within(preview()).getByRole("heading", { level: 1 })).toHaveTextContent("Hello");
+      expect(editorPane()).toBeVisible();
+
+      typeAtEnd("\n- [ ] new task\n");
+
+      expect(await within(preview()).findByRole("checkbox", { name: "new task" })).not.toBeChecked();
+    });
+
+    it("the layout buttons switch the panes and save the layout", async () => {
+      const backend = fakeBackend({ "a.md": "# Hello\n" });
+      render(App);
+      await openPage("a");
+      const layout = screen.getByRole("group", { name: "Layout" });
+      expect(within(layout).getByRole("button", { name: "Split" })).toHaveAttribute("aria-pressed", "true");
+
+      await userEvent.click(within(layout).getByRole("button", { name: "Editor" }));
+      await waitFor(() => expect(screen.queryByRole("article", { name: "Preview" })).toBeNull());
+      expect(editorPane()).toBeVisible();
+
+      await userEvent.click(within(layout).getByRole("button", { name: "Preview" }));
+      await waitFor(() => expect(preview()).toBeInTheDocument());
+      expect(editorPane()).not.toBeVisible();
+      // The editor is only hidden: it still holds the Page.
+      expect(editorView().state.doc.toString()).toBe("# Hello\n");
+
+      expect(backend.of("save_settings").map((c) => (c.args.settings as { preview: unknown }).preview)).toEqual([
+        { layout: "hidden", scroll_sync: true },
+        { layout: "preview-only", scroll_sync: true },
+      ]);
+    });
+
+    it("opens in the saved layout", async () => {
+      fakeBackend(
+        { "a.md": "# Hello\n" },
+        { settings: { ...defaultSettings(), preview: { layout: "hidden", scroll_sync: false } } },
+      );
+      render(App);
+      await openPage("a");
+
+      expect(screen.queryByRole("article", { name: "Preview" })).toBeNull();
+    });
+
+    it("ticking a task saves pending edits, ticks it through the core and shows the result in the editor", async () => {
+      const backend = fakeBackend({ "a.md": "# List\n- [ ] milk\n" });
+      render(App);
+      await openPage("a");
+      typeAtEnd("- [ ] eggs\n");
+
+      await userEvent.click(await within(preview()).findByRole("checkbox", { name: "eggs" }));
+
+      await waitFor(() => expect(backend.of("toggle_task")).toHaveLength(1));
+      expect(backend.of("toggle_task")[0].args).toEqual({ path: "a.md", line: 3, text: "- [ ] eggs" });
+      const order = backend.calls.map((c) => c.cmd).filter((c) => c === "save_page" || c === "toggle_task");
+      expect(order).toEqual(["save_page", "toggle_task"]);
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("# List\n- [ ] milk\n- [x] eggs\n"));
+      expect(within(preview()).getByRole("checkbox", { name: "eggs" })).toBeChecked();
+
+      // The core wrote it: it isn't saved again.
+      await new Promise((r) => setTimeout(r, SAVE_DELAY_MS * 2));
+      expect(backend.of("save_page")).toHaveLength(1);
+      expect(screen.getByText("Saved")).toBeInTheDocument();
+    });
+
+    it("a tick the core refuses is shown and changes nothing", async () => {
+      const backend = fakeBackend({ "a.md": "- [ ] milk\n" });
+      render(App);
+      await openPage("a");
+      backend.pages["a.md"] = "- [ ] changed on disk\n";
+
+      await userEvent.click(within(preview()).getByRole("checkbox", { name: "milk" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't tick the task: line 1 of `a.md` has changed");
+      expect(editorView().state.doc.toString()).toBe("- [ ] milk\n");
+    });
   });
 });

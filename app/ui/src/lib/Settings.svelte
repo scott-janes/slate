@@ -1,7 +1,14 @@
 <script lang="ts">
   // The Settings screen. Every change saves straight away through
   // `onsave`; there is no Save button.
-  import { SYSTEM_MONOSPACE, type LineNumbers, type Settings, type SettingsView, type ThemeId } from "./api";
+  import {
+    SYSTEM_MONOSPACE,
+    type LineNumbers,
+    type PreviewLayout,
+    type Settings,
+    type SettingsView,
+    type ThemeId,
+  } from "./api";
   import { THEMES } from "./themes";
 
   interface Props {
@@ -127,6 +134,32 @@
         <option value="absolute">Absolute</option>
         <option value="off">Off</option>
       </select>
+    </label>
+  </fieldset>
+
+  <fieldset class="space-y-3">
+    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Preview</legend>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Layout</span>
+      <select
+        class="field"
+        value={s.preview.layout}
+        onchange={(e) => save((n) => (n.preview.layout = e.currentTarget.value as PreviewLayout))}
+      >
+        <option value="side-by-side">Side by side</option>
+        <option value="hidden">Hidden</option>
+        <option value="preview-only">Preview only</option>
+      </select>
+    </label>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Scroll sync with the editor</span>
+      <input
+        type="checkbox"
+        checked={s.preview.scroll_sync}
+        onchange={(e) => save((n) => (n.preview.scroll_sync = e.currentTarget.checked))}
+      />
     </label>
   </fieldset>
 </section>
