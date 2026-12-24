@@ -10,7 +10,7 @@ import type { LeaderAction, Settings } from "./api";
 export const LEADER_POPUP_MS = 300;
 
 export const LEADER_ACTIONS: Record<LeaderAction, string> = {
-  "toggle-tree": "Toggle tree",
+  "toggle-tree": "Sidebar",
   "quick-switcher": "Quick switcher",
   search: "Search all Pages",
   "recent-pages": "Open or recent Pages",
@@ -47,6 +47,8 @@ export interface LeaderOption {
   group: boolean;
   /** The action's feature is built (always true for groups). */
   ready: boolean;
+  /** The action it runs (not for groups). */
+  action?: LeaderAction;
 }
 
 export type LeaderStep =
@@ -78,7 +80,7 @@ export function leaderStep(keys: Settings["keys"], prefix: string, handlers: Lea
     if (!k.startsWith(prefix)) continue;
     const key = k[prefix.length];
     if (k.length === prefix.length + 1) {
-      next.set(key, { key, label: LEADER_ACTIONS[action], group: false, ready: ready(action) });
+      next.set(key, { key, label: LEADER_ACTIONS[action], group: false, ready: ready(action), action });
     } else if (!next.has(key)) {
       next.set(key, { key, label: LEADER_GROUPS[prefix + key] ?? `+${prefix + key}`, group: true, ready: true });
     }

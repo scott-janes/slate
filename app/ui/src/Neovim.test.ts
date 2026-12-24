@@ -32,7 +32,7 @@ function editorView(): EditorView {
 const popup = () => screen.queryByRole("dialog", { name: "Leader keys" });
 
 describe("the leader", () => {
-  it("Space shows the next keys after a moment, with features not built yet marked", async () => {
+  it("Space shows the which-key panel after a moment, with features not built yet marked", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
@@ -45,19 +45,19 @@ describe("the leader", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(lines).toEqual([
-      "1 WRITE",
-      "2 PLAN",
-      "3 REVIEW",
-      "4 INSIGHTS",
-      "5 TODAY",
-      "b +Board",
-      "c Copy for Claude not yet",
-      "e Toggle tree",
-      "f +Find",
-      "g +History",
-      "p Toggle preview",
-      "q Close Page",
-      "z Zen",
+      "b → +Board",
+      "f → +Find",
+      "g → +History",
+      "1 → WRITE",
+      "2 → PLAN",
+      "3 → REVIEW",
+      "4 → INSIGHTS",
+      "5 → TODAY",
+      "c → Copy for Claude not yet",
+      "e → Sidebar",
+      "p → Toggle preview",
+      "q → Close Page",
+      "z → Zen",
     ]);
     // Space wasn't passed to Vim (it would move the cursor).
     expect(editorView().state.selection.main.head).toBe(0);
@@ -67,10 +67,10 @@ describe("the leader", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(find).toEqual([
-      "b Open or recent Pages",
-      "f Quick switcher not yet",
-      "g Search all Pages not yet",
-      "r Resume last search not yet",
+      "b → Open or recent Pages",
+      "f → Quick switcher not yet",
+      "g → Search all Pages not yet",
+      "r → Resume last search not yet",
     ]);
 
     await userEvent.keyboard("{Escape}");
@@ -96,7 +96,7 @@ describe("the leader", () => {
     expect(editorView().state.doc.toString()).toBe("hello\n");
   });
 
-  it("e toggles the file tree", async () => {
+  it("e toggles the sidebar", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
