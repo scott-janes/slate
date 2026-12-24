@@ -152,7 +152,7 @@ fn spaces_without_a_config_file_is_chalk_in_home() {
         result["structuredContent"],
         json!({
             "default": "chalk",
-            "spaces": [{ "name": "chalk", "path": chalk, "default": true }]
+            "spaces": [{ "name": "chalk", "path": chalk, "default": true, "mcp": "read-write" }]
         }),
         "{result}"
     );
@@ -173,6 +173,7 @@ path = "~/chalk"
 name = "work"
 path = "/Volumes/work/notes"
 default = true
+mcp = "read-only"
 "#,
     )
     .unwrap();
@@ -185,8 +186,8 @@ default = true
         json!({
             "default": "work",
             "spaces": [
-                { "name": "chalk", "path": dirs.home.join("chalk"), "default": false },
-                { "name": "work", "path": "/Volumes/work/notes", "default": true }
+                { "name": "chalk", "path": dirs.home.join("chalk"), "default": false, "mcp": "read-write" },
+                { "name": "work", "path": "/Volumes/work/notes", "default": true, "mcp": "read-only" }
             ]
         }),
         "{result}"

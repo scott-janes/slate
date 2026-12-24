@@ -51,6 +51,24 @@ pub struct SpaceInfo {
     /// Absolute path of the Space folder.
     pub path: String,
     pub default: bool,
+    /// What `slate mcp` may do in the Space: `read-write`, or `read-only` (every tool that writes refuses).
+    pub mcp: Access,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Access {
+    ReadWrite,
+    ReadOnly,
+}
+
+impl From<McpAccess> for Access {
+    fn from(access: McpAccess) -> Self {
+        match access {
+            McpAccess::ReadWrite => Self::ReadWrite,
+            McpAccess::ReadOnly => Self::ReadOnly,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -358,7 +376,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "List the configured slate Spaces (name, folder path, which is the default). Other tools take an optional `space` name and use the default when it is left out."
+        description = "List the configured slate Spaces (name, folder path, which is the default, and whether MCP may write there: `mcp` is `read-write` or `read-only`). Other tools take an optional `space` name and use the default when it is left out."
     )]
     async fn spaces(&self) -> Result<Json<SpacesList>, String> {
         let spaces = self.config.load().map_err(|e| e.to_string())?;
@@ -371,6 +389,7 @@ impl SlateServer {
                     name: s.name().to_string(),
                     path: s.path().display().to_string(),
                     default: s.is_default(),
+                    mcp: s.mcp_access().into(),
                 })
                 .collect(),
         }))
