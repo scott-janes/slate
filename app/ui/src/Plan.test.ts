@@ -131,6 +131,18 @@ describe("the Board", () => {
     expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week", view: "agent" });
   });
 
+  it("<esc> in the filters goes back to the Board, whose keys work again", async () => {
+    await board();
+
+    await userEvent.keyboard("/");
+    expect(screen.getByRole("combobox", { name: "Project" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.keyboard("j");
+
+    expect(screen.getByRole("combobox", { name: "Project" })).not.toHaveFocus();
+    expect(selectedTitle()).toBe("Fix login");
+  });
+
   it("h/l move between columns and j/k between Cards", async () => {
     await board();
     expect(selectedTitle()).toBe("Draft spec");

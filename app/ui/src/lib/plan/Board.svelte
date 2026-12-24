@@ -316,7 +316,20 @@
   <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-chrome-border px-4 py-1 text-sm">
     <span class="font-semibold">Board</span>
     <span class="text-chrome-muted">{ctx.space ?? ""} · {total} Cards</span>
-    <div role="group" aria-label="Filters" class="flex items-center gap-2 text-xs" bind:this={filters}>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      role="group"
+      aria-label="Filters"
+      class="flex items-center gap-2 text-xs"
+      bind:this={filters}
+      onkeydown={(e) => {
+        // <esc> leaves the filters for the Board (the select keeps every other key).
+        if (e.key === "Escape") {
+          e.preventDefault();
+          host?.focus();
+        }
+      }}
+    >
       <select class={select} aria-label="View" value={filter.view} onchange={(e) => (filter.view = e.currentTarget.value as BoardFilter["view"])}>
         {#each VIEWS as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
       </select>
