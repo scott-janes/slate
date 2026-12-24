@@ -29,6 +29,8 @@ export interface GrillView {
   leave?(): void;
   notice(text: string | null): void;
   report(error: string | null): void;
+  /** "Send answers": the plan's agent session continues the grill; left out, <c-enter> isn't taken. */
+  sendAnswers?(): void;
 }
 
 export function grillControls(round: GrillRound, view: GrillView) {
@@ -62,6 +64,15 @@ export function grillControls(round: GrillRound, view: GrillView) {
         if (r !== "failed") view.reopened();
       }),
     "copy-next": () => void copyNext(),
+    "send-answers": view.sendAnswers
+      ? () => {
+          if (!round.questions.length || round.open > 0) {
+            view.report(`Send answers waits for every question: ${round.open} still open`);
+            return;
+          }
+          view.sendAnswers?.();
+        }
+      : undefined,
     answer: () => view.focusAnswer(),
     normal: () => view.focusView(),
     leave: view.leave,

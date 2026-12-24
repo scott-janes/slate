@@ -12,6 +12,10 @@ Claude reaches your Spaces in two ways, and they mix freely:
 Whichever side writes, the change is the same small edit to the file, so
 slate shows Claude's work as it lands and Claude reads yours from disk.
 
+slate can also run Claude Code or OpenCode itself (`SPC a a`): see
+[Agents](13-agents.md). Settings → Agents → Connect checks and makes the
+connection below for you.
+
 ## Connect slate to Claude (once)
 
 `make install` in the slate repo puts `slate` in `~/.local/bin`. Then:
@@ -45,6 +49,7 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 | `cards` | your todos and other task lines | "my todos" · "what did I finish this week?" |
 | `set_card` | ticks one, or sets its priority | "tick 'Book dentist'" |
 | `answer_grill` | accepts a suggestion, or writes your answer and ticks it | "accept Q1 in round 2" · "answer Q2 with: server-side" |
+| `wait_for_answers` | waits until the user answers a grill round in slate (or the timeout passes; call it again) | used by `/sw:grill`, so you don't type `next` |
 | `resolve` | finds a Page from a path, UID or link; `copy_link` gives its stable `slate://` link | "give me a link to the spec" |
 | `templates` | the built-in and Space templates | "what templates does chalk have?" |
 | `create_from_template` | makes a Page from a template, in the Inbox by default | "make a Plan called 'Word count'" |

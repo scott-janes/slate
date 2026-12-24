@@ -27,9 +27,11 @@
     view: RoundView;
     report: (error: string | null) => void;
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
+    /** "Send answers" (<c-enter>): the plan's agent continues; left out, there is no such button. */
+    onsendanswers?: () => void;
   }
 
-  let { space, root, pages, path, view, report, coreEdit }: Props = $props();
+  let { space, root, pages, path, view, report, coreEdit, onsendanswers }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -113,6 +115,10 @@
     focusView: () => host?.focus(),
     notice: (text) => (notice = text),
     report: (e) => report(e),
+    sendAnswers: () => {
+      if (onsendanswers) onsendanswers();
+      else report("Send answers needs the agent runner");
+    },
   });
 
   const keys = {
@@ -167,6 +173,15 @@
     >
       Copy next <kbd aria-hidden="true">gn</kbd>
     </button>
+    {#if onsendanswers && round.questions.length && round.open === 0}
+      <button
+        class="btn btn-primary btn-sm"
+        title="The plan's agent session continues the grill with your answers"
+        onclick={() => controls.run("send-answers")}
+      >
+        Send answers <kbd aria-hidden="true">⌃↵</kbd>
+      </button>
+    {/if}
   </header>
   {#if notice}
     <p class="mx-auto mb-3 max-w-[720px] text-xs text-chrome-muted" data-testid="grill-notice">{notice}</p>

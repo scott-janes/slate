@@ -67,6 +67,17 @@ Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview.
 
 See [Links and Copy for Claude](07-links-and-copy-for-claude.md).
 
+## Running an agent
+
+| Keys | Does |
+|---|---|
+| `SPC a a` or `⌘↵` | run the open Page's next `/sw:` step with the default agent |
+| `SPC a s` | pick the agent (Claude Code or OpenCode), then run |
+| `SPC a p` | the Agent panel: output, history, Stop `<c-c>`, New session, Open in terminal |
+
+Copying still works the same: running is just another way. See
+[Agents](13-agents.md).
+
 ## Help and settings
 
 | Keys | Does |

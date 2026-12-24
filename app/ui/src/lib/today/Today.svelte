@@ -26,6 +26,7 @@
   import { chipsOf, progressOf } from "../plan/board";
   import { when } from "../time";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
+  import { agentLabel } from "../agent/agents.svelte";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -426,6 +427,34 @@
             </section>
           {/each}
         </section>
+        {#if ctx.agents?.presence.length}
+          <section aria-label="Agent sessions" class={panel}>
+            <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
+              Agents at work <span class="count ml-auto">{ctx.agents.presence.length}</span>
+            </h2>
+            <ul role="list">
+              {#each ctx.agents.presence as p (p.id)}
+                <li>
+                  <button
+                    class={row}
+                    data-session={p.id}
+                    disabled={p.pages[0]?.space !== ctx.space}
+                    onclick={() => p.pages[0] && void ctx.openPage(p.pages[0].path)}
+                  >
+                    <span class="presence">{agentLabel(p.client)}</span>
+                    <span class="flex min-w-0 items-baseline gap-2">
+                      <span class="truncate">{p.pages[0] ? split(p.pages[0].path).name : "connected"}</span>
+                      {#if p.pages[0]}<span class="truncate text-xs text-chrome-muted"
+                          >{p.pages[0].space === ctx.space ? split(p.pages[0].path).dir : p.pages[0].space}</span
+                        >{/if}
+                    </span>
+                    <span class="row-meta font-mono">{p.pages.length} {p.pages.length === 1 ? "Page" : "Pages"}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
         <section aria-label="Harpoon" class={panel}>
           <h2 class="mb-2 flex items-center text-[13px] font-semibold">
             Harpoon <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted"><kbd>SPC h h</kbd> menu</span>

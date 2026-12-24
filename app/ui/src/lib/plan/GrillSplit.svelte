@@ -37,9 +37,11 @@
     report: (error: string | null) => void;
     /** Runs the answer as a core edit of the round's Page (`ModeContext.coreEdit`). */
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
+    /** "Send answers" (<c-enter>): the plan's agent continues. Given, an answered round stays open to offer it. */
+    onsendanswers?: () => void;
   }
 
-  let { space, root, pages, card, onclose, onanswered, report, coreEdit }: Props = $props();
+  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -88,7 +90,10 @@
     },
     // After an answer: on to the next open question, or closed when none is left.
     answered: (r) => {
-      if (r === "done") onclose(`${pageName(card.path)} answered`);
+      if (r === "done" && onsendanswers) {
+        notice = "Every question is answered: Send answers (⌃↵) lets the agent continue";
+        host?.focus();
+      } else if (r === "done") onclose(`${pageName(card.path)} answered`);
       else if (r === "written") void focus();
     },
     reopened: () => void focus(),
@@ -97,6 +102,11 @@
     leave: () => onclose(),
     notice: (text) => (notice = text),
     report: (e) => report(e),
+    sendAnswers: () => {
+      if (!onsendanswers) return report("Send answers needs the agent runner");
+      onsendanswers();
+      onclose("Answers sent: the agent picks up the round");
+    },
   });
 
   const keys = {
@@ -130,6 +140,9 @@
     <span class="truncate text-xs text-chrome-muted">{card.group ?? ""}</span>
     {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
     <span class="ml-auto flex items-center gap-3">
+      {#if onsendanswers && round.questions.length && round.open === 0}
+        <button class="btn btn-primary btn-sm" onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">⌃↵</kbd></button>
+      {/if}
       <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
       <span class="font-mono text-[11px] text-chrome-muted" data-testid="grill-counts">
         <span class="sr-only">{round.questions.length - round.open} answered · {round.open} open</span>

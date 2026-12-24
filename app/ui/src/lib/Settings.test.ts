@@ -280,6 +280,7 @@ describe("Settings: sections, search and reset", () => {
       "Preview",
       "Keybindings",
       "Spaces",
+      "Agents",
       "Startup",
       "Help",
     ]);

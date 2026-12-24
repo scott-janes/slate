@@ -7,10 +7,18 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { attributesOf, titleOf } from "./lib/chips";
 import { resolveRelative } from "./lib/links";
 import {
+  AGENT_EVENT,
   PAGE_CHANGES_EVENT,
   SPACE_CHANGES_EVENT,
+  type AgentEvent,
+  type AgentKind,
+  type AgentRun,
+  type AgentsSettings,
   type AppMode,
   type Board,
+  type ConnectStatus,
+  type RunMode,
+  type Presence,
   type BoardFilter,
   type Card,
   type CardEdit,
@@ -72,14 +80,28 @@ export const defaultSettings = (): Settings => ({
       "new-template": "nT",
       settings: ",",
       help: "?",
+      "agent-run": "aa",
+      "agent-pick": "as",
+      "agent-panel": "ap",
     },
     shortcuts: {
       "quick-switcher": "cmd+p",
       "command-palette": "cmd+shift+p",
       "quick-capture": "cmd+shift+space",
       "toggle-preview": "cmd+\\",
+      "run-agent": "cmd+enter",
     },
   },
+  agents: defaultAgents(),
+});
+
+export const defaultAgents = (): AgentsSettings => ({
+  default: "claude",
+  idle_minutes: 30,
+  terminal: "terminal",
+  sw_skills: "",
+  claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },
+  opencode: { headless: "opencode run <prompt>", interactive: "opencode --prompt <prompt>" },
 });
 
 /** Stand-in for slate-core's leader action labels (`LeaderAction::label`), in its order. */
@@ -115,6 +137,9 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "new-template": "New template",
   settings: "Settings",
   help: "Help",
+  "agent-run": "Run with the default agent",
+  "agent-pick": "Run with an agent…",
+  "agent-panel": "Agent panel",
 };
 
 /** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
@@ -124,6 +149,7 @@ const FAKE_RESERVED: Record<string, string> = {
   "ctrl+h": "focus the pane left",
   "ctrl+o": "jump back",
   "ctrl+y": "accept the grill suggestion",
+  "ctrl+enter": "send a fully answered grill round's answers to its agent",
   "ctrl+q": "open the picker's marked Pages as the Buffers list",
   "cmd+c": "Copy",
 };
@@ -137,6 +163,7 @@ export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_gro
     keys: defaultSettings().keys.leader_bindings[name],
   })),
   leader_groups: [
+    { prefix: "a", label: "Agents" },
     { prefix: "f", label: "Find" },
     { prefix: "g", label: "History" },
     { prefix: "b", label: "Board" },
@@ -203,6 +230,10 @@ export interface FakeOptions {
   images?: Record<string, string>;
   /** How long ago (seconds) Pages were last written, by path: `recent_pages` lists these newest first. */
   ages?: Record<string, number>;
+  /** The agent CLIs found (default: claude only). */
+  agentPaths?: Partial<Record<AgentKind, string>>;
+  /** Agent sessions writing Pages lately (`presence`). */
+  presence?: Presence[];
 }
 
 /** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
@@ -507,6 +538,65 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   /** Page UIDs handed out by `copy_link` so far (`fake0001`, …). */
   let uids = 0;
   const pins: Record<string, string[]> = structuredClone(options.pins ?? {});
+  const agentPaths: Partial<Record<AgentKind, string>> = options.agentPaths ?? { claude: "/opt/homebrew/bin/claude" };
+  const agentRuns: AgentRun[] = [];
+  let presence: Presence[] = options.presence ?? [];
+  /** Connect's state per agent: which checks pass. */
+  const connected: Record<AgentKind, Record<string, boolean>> = {
+    claude: { cli: !!agentPaths.claude, mcp: false, skills: true },
+    opencode: { cli: !!agentPaths.opencode, mcp: false, skills: false },
+  };
+  const connectStatus = (agent: AgentKind): ConnectStatus => ({
+    agent,
+    checks: (["cli", "mcp", "skills"] as const).map((id) => ({
+      id,
+      label: { cli: "CLI found", mcp: "slate MCP connected", skills: "sw skills available" }[id],
+      ok: connected[agent][id],
+      detail: connected[agent][id] ? `${id} ok` : `${id} missing`,
+      fix: connected[agent][id]
+        ? null
+        : {
+            command:
+              id === "mcp" && agent === "claude"
+                ? "/opt/homebrew/bin/claude mcp add --scope user slate -- /Users/me/.local/bin/slate mcp"
+                : id === "skills" && agent === "claude"
+                  ? "/plugin marketplace add ~/git/personal/agentic-workflow\n/plugin install sw@agentic-workflow"
+                  : `fix ${id}`,
+            runnable: id === "mcp",
+            diff: id === "mcp" && agent === "opencode" ? '+     "slate": { "type": "local" }' : null,
+            note: "",
+          },
+    })),
+  });
+  /** The plan.md above a Page, as `Space::plan_of`. */
+  const planOf = (space: string, path: string): string | null => {
+    const parts = path.split("/");
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const plan = [...parts.slice(0, i), "plan.md"].join("/");
+      if (plan in pagesOf(space)) return plan;
+    }
+    return null;
+  };
+  const startRun = (space: string, path: string, agent: AgentKind, mode: RunMode, prompt: string): AgentRun => {
+    const run: AgentRun = {
+      id: agentRuns.length + 1,
+      space,
+      page: path,
+      plan: planOf(space, path),
+      agent,
+      mode,
+      command: `${agent} ${mode === "headless" ? "-p" : ""} ${prompt}`.replace(/  +/g, " "),
+      prompt,
+      session: "u1",
+      started: 1000,
+      ended: mode === "terminal" ? 1000 : null,
+      exit_code: mode === "terminal" ? 0 : null,
+      pages: [],
+      running: mode === "headless",
+    };
+    agentRuns.push(run);
+    return run;
+  };
   const view = (): SettingsView => ({
     settings,
     fonts,
@@ -1234,6 +1324,65 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "set_pins":
         pins[args.space as string] = [...(args.pins as string[])];
         return [...pins[args.space as string]];
+      case "agents":
+        return {
+          settings: settings.agents ?? defaultAgents(),
+          agents: (["claude", "opencode"] as const).map((name) => ({
+            name,
+            label: name === "claude" ? "Claude Code" : "OpenCode",
+            path: agentPaths[name] ?? null,
+            headless:
+              name === "claude"
+                ? "cd '<project repo>' && claude -p --input-format stream-json --output-format stream-json --verbose --session-id '<session id>' --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none"
+                : "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'",
+            interactive: name === "claude" ? "cd '<project repo>' && claude --session-id '<session id>' '<prompt>'" : "cd '<project repo>' && opencode --session '<session id>' --prompt '<prompt>'",
+          })),
+        };
+      case "agent_version": {
+        const agent = args.agent as AgentKind;
+        if (!agentPaths[agent]) throw `${agent} isn't installed`;
+        return `${agentPaths[agent]} --version → 2.1.0`;
+      }
+      case "agent_connect":
+        return connectStatus(args.agent as AgentKind);
+      case "agent_connect_fix": {
+        const agent = args.agent as AgentKind;
+        connected[agent][args.check as string] = true;
+        return connectStatus(agent);
+      }
+      case "agent_run": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const agent = (args.agent as AgentKind | null) ?? settings.agents?.default ?? "claude";
+        if (!agentPaths[agent]) throw `${agent === "claude" ? "Claude Code" : "OpenCode"} isn't installed`;
+        const text = pagesOf(space)[path] ?? "";
+        const kind = front(text, "type");
+        const mode = (args.mode as RunMode | null) ?? (kind === "ticket" ? "terminal" : "headless");
+        return startRun(space, path, agent, mode, `/sw:${kind === "ticket" ? "build" : "grill"} "/Users/me/${space}/${path}"`);
+      }
+      case "agent_send_answers": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const plan = planOf(space, path);
+        if (!plan) throw `\`${path}\` isn't in a plan: Send answers has nothing to continue`;
+        return startRun(space, path, "claude", "headless", `/sw:grill "/Users/me/${space}/${plan}"`);
+      }
+      case "agent_stop":
+      case "agent_new_session":
+      case "agent_open_terminal": {
+        const space = shown(args.space);
+        const plan = planOf(space, args.path as string) ?? (args.path as string);
+        for (const run of agentRuns.filter((r) => r.running && (r.plan ?? r.page) === plan)) {
+          run.running = false;
+          run.ended = 1001;
+        }
+        if (cmd === "agent_open_terminal") return startRun(space, args.path as string, "claude", "terminal", "");
+        return cmd === "agent_stop" ? true : null;
+      }
+      case "agent_history":
+        return agentRuns.map((r) => ({ ...r }));
+      case "presence":
+        return presence;
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -1290,6 +1439,20 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       });
       await emit(PAGE_CHANGES_EVENT, { space, changes });
       await emit(SPACE_CHANGES_EVENT, { space, changes });
+    },
+    /** The runs so far (`agent_run`, …). */
+    agentRuns,
+    /** Sends an agent event, as the app's runner would. */
+    async agentEvent(event: AgentEvent): Promise<void> {
+      if (event.kind === "run") {
+        const i = agentRuns.findIndex((r) => r.id === event.run.id);
+        if (i >= 0) agentRuns[i] = event.run;
+      }
+      await emit(AGENT_EVENT, event);
+    },
+    /** Replaces the agent sessions `presence` lists. */
+    setPresence(next: Presence[]) {
+      presence = next;
     },
   };
 }

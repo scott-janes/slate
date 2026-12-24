@@ -197,6 +197,7 @@ describe("App", () => {
         preview: { layout: "side-by-side", scroll_sync: true },
         startup: { restore_session: true },
         keys: defaultSettings().keys,
+        agents: defaultSettings().agents,
       },
     });
     expect(document.documentElement.style.getPropertyValue("--chrome-bg")).toBe("#e1e2e7");

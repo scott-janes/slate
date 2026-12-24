@@ -21,10 +21,12 @@
     marks?: Record<string, GitPage["status"]>;
     /** Every folder open (while filtering). */
     expandAll?: boolean;
+    /** Pages an agent session is writing now (presence): "Claude · editing". */
+    editing?: Record<string, string>;
     onopen: (path: string) => void;
   }
 
-  let { pages, folders = [], selected, marks = {}, expandAll = false, onopen }: Props = $props();
+  let { pages, folders = [], selected, marks = {}, expandAll = false, editing = {}, onopen }: Props = $props();
 
   const tree = $derived(buildTree(pages, folders));
   const open = new SvelteSet<string>();
@@ -75,6 +77,9 @@
             <span class="tree-chevron" aria-hidden="true"></span>
             <KindIcon kind={kindOf(node.path)} />
             <span class="tree-name truncate">{node.name}</span>
+            {#if editing[node.path]}
+              <span class="presence ml-auto" data-presence={node.path} title="{editing[node.path]} is editing this Page">{editing[node.path]}</span>
+            {/if}
             {#if marks[node.path]}
               <span class="row-meta tree-git font-mono" aria-hidden="true">{marks[node.path][0].toUpperCase()}</span>
             {/if}

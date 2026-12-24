@@ -8,6 +8,7 @@ export const GLOBAL_ACTIONS: Record<GlobalAction, string> = {
   "command-palette": "Command palette",
   "quick-capture": "Quick capture",
   "toggle-preview": "Toggle preview",
+  "run-agent": "Run with the default agent",
 };
 
 const NAMED: Record<string, string> = {

@@ -55,6 +55,7 @@
     UNFILED_TIP,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
+  import PresenceBadge from "../agent/PresenceBadge.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
@@ -602,6 +603,11 @@
         onanswered={() => void load()}
         report={ctx.report}
         coreEdit={ctx.coreEdit}
+        onsendanswers={ctx.agents && ctx.space && ctx.agents.ranFor(ctx.space, grill.path)
+          ? () => {
+              if (ctx.space && grill) void ctx.agents?.sendAnswers(ctx.space, grill.path);
+            }
+          : undefined}
       />
     {/key}
   {:else if approving && ctx.space}
@@ -778,6 +784,7 @@
                 <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
                   <KindIcon kind={kindFor(card)} />
                   {card.page ? KIND_LABELS[kindFor(card)] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
+                  {#if ctx.agents}<PresenceBadge presence={ctx.agents.presence} space={card.space} path={card.path} />{/if}
                   {#if progressOf(card)}
                     <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>
                       <span class="meter" aria-hidden="true"><i style:width="{doneShare(card)}%"></i></span>

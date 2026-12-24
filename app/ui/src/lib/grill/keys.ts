@@ -4,7 +4,8 @@
 // ticked question, `gn` copies "next", <esc> leaves. On it: Enter or <c-s>
 // saves (Shift+Enter is a new line), <c-n>/<c-p> move, <esc> leaves it.
 // Both: <c-s> save, <c-y> accept the suggestion, <c-c> ask Claude to
-// rephrase.
+// rephrase. <c-enter> on a fully answered round sends the answers to
+// the agent (when slate runs one).
 
 export type GrillAction =
   | "next"
@@ -14,6 +15,8 @@ export type GrillAction =
   | "rephrase"
   | "reopen"
   | "copy-next"
+  /** <c-enter> on a fully answered round: the agent continues (the agent runner). */
+  | "send-answers"
   | "answer"
   /** <esc> on the answer box: back to normal. */
   | "normal"
@@ -49,6 +52,7 @@ export function grillKeys(handlers: () => GrillHandlers) {
     /** A key off the answer box; true if taken. */
     normal(e: KeyboardEvent): boolean {
       if (e.metaKey || e.altKey) return false;
+      if (e.ctrlKey && e.key === "Enter") return run("send-answers");
       if (e.ctrlKey) {
         pending = null;
         return run(CTRL[e.key]);
@@ -79,6 +83,7 @@ export function grillKeys(handlers: () => GrillHandlers) {
     /** A key on the answer box; true if taken (the caller prevents its default). */
     line(e: KeyboardEvent): boolean {
       if (e.metaKey || e.altKey) return false;
+      if (e.ctrlKey && e.key === "Enter") return run("send-answers");
       if (e.ctrlKey) {
         if (e.key === "n") return run("next");
         if (e.key === "p") return run("prev");

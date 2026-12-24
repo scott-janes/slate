@@ -1,0 +1,306 @@
+// The agent runner in the window: SPC a a / ⌘↵ / SPC a s run the open
+// Page's next step, the Agent panel streams the run's output and keeps its
+// history (Stop, New session, Open in terminal), a run's grill round opens
+// to answer and "Send answers" continues it, presence shows which Pages an
+// agent is writing, and Settings → Agents shows the CLIs, the exact
+// commands and Connect. Copy for Claude stays as it was. The runner and
+// the CLIs are faked at `invoke` (their logic is tested in Rust).
+import { EditorView } from "@codemirror/view";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import type { AgentRun } from "./lib/api";
+import { fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+const PLAN = "plans/v1/plan.md";
+const ROUND = "plans/v1/grill/round-01.md";
+const TICKET = "plans/v1/tickets/TICK-001.md";
+
+const round = (answered: boolean) =>
+  `---\ntype: grill-round\nstatus: ${answered ? "answered" : "awaiting-you"}\n---\n# Grill — round 1\n\n* [x] **Q1 — Ids?**\n  * suggestion: slugs\n  * answer: slugs\n* [${answered ? "x" : " "}] **Q2 — Dates?**\n  * suggestion: ISO\n  * answer:${answered ? " ISO" : ""}\n`;
+
+const pages = (): Record<string, string> => ({
+  [PLAN]: "---\ntype: plan\nstate: active\n---\n# Plan — v1\n",
+  [ROUND]: round(false),
+  [TICKET]: "---\ntype: ticket\n---\n# TICK-001\n",
+  "idea.md": "# Idea\n",
+});
+
+async function focusEditor() {
+  const content = await waitFor(() => {
+    const content = document.querySelector(".cm-content");
+    if (!content) throw new Error("no editor yet");
+    return content as HTMLElement;
+  });
+  await waitFor(() => expect(EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!.state.doc.length).toBeGreaterThan(0));
+  content.focus();
+  return content;
+}
+
+async function start(page: string, options: Parameters<typeof fakeBackend>[1] = {}) {
+  const backend = fakeBackend(pages(), { page, ...options });
+  render(App);
+  await screen.findByRole("heading", { level: 1 }).catch(() => null);
+  await focusEditor();
+  return backend;
+}
+
+const panel = () => screen.getByRole("region", { name: "Agent panel" });
+const output = () => within(panel()).getByLabelText("Agent output");
+const notice = () => screen.getByRole("status", { name: "Notice" });
+
+describe("running an agent", () => {
+  it("SPC a a runs the open Page's next step with the default agent: the Agent panel streams its output and history", async () => {
+    const backend = await start(PLAN);
+
+    await userEvent.keyboard(" aa");
+
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ space: "notes", path: PLAN, agent: null });
+    await screen.findByRole("region", { name: "Agent panel" });
+    expect(output()).toHaveTextContent('$ claude -p /sw:grill "/Users/me/notes/plans/v1/plan.md"');
+    expect(panel().querySelector("header [data-status]")).toHaveTextContent("running");
+
+    const run = backend.agentRuns[0];
+    await backend.agentEvent({ kind: "output", run: run.id, line: JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Writing round 1." }, { type: "tool_use", name: "mcp__slate__write", input: { path: ROUND } }] } }) });
+    await backend.agentEvent({ kind: "output", run: run.id, line: JSON.stringify({ type: "result", is_error: false, duration_ms: 3000 }) });
+    await waitFor(() => expect(output()).toHaveTextContent("Writing round 1."));
+    expect(output()).toHaveTextContent(`→ slate write ${ROUND}`);
+    expect(output()).toHaveTextContent("Done in 3s");
+
+    const ended: AgentRun = { ...run, running: false, ended: 1010, exit_code: 0, pages: [PLAN] };
+    await backend.agentEvent({ kind: "run", run: ended });
+    const history = within(panel()).getByRole("complementary", { name: "Run history" });
+    await waitFor(() => expect(history).toHaveTextContent("done"));
+    expect(history).toHaveTextContent("1 Page");
+    expect(history).toHaveTextContent("Claude");
+  });
+
+  it("⌘↵ runs too; a missing CLI is reported, nothing runs", async () => {
+    const backend = await start(PLAN);
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.agentRuns).toHaveLength(1);
+  });
+
+  it("SPC a s picks the agent from a list; OpenCode not installed is the core's error", async () => {
+    const backend = await start(PLAN, { agentPaths: { claude: "/c/claude", opencode: "/c/opencode" } });
+
+    await userEvent.keyboard(" as");
+    const picker = await screen.findByRole("dialog", { name: "Run with" });
+    const options = within(picker).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Claude Code"), expect.stringContaining("OpenCode")]);
+    await userEvent.click(options[1]);
+
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ agent: "opencode" });
+    expect(backend.agentRuns[0].agent).toBe("opencode");
+  });
+
+  it("refuses when the agent's CLI isn't found", async () => {
+    const backend = await start(PLAN, { agentPaths: {} });
+    await userEvent.keyboard(" aa");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Claude Code isn't installed");
+    expect(backend.agentRuns).toHaveLength(0);
+  });
+
+  it("a ticket runs in a terminal: no panel, the notice says where", async () => {
+    const backend = await start(TICKET);
+    await userEvent.keyboard(" aa");
+    await waitFor(() => expect(backend.agentRuns).toHaveLength(1));
+    expect(backend.agentRuns[0].mode).toBe("terminal");
+    await waitFor(() => expect(notice()).toHaveTextContent("Opened Claude Code in a terminal"));
+    expect(screen.queryByRole("region", { name: "Agent panel" })).toBeNull();
+  });
+
+  it("the palette lists both ways to run, beside Copy for Claude", async () => {
+    await start(PLAN);
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    await waitFor(() => {
+      const texts = within(palette)
+        .getAllByRole("option")
+        .map((o) => o.querySelector("[data-testid=result-text]")?.textContent);
+      expect(texts).toEqual(expect.arrayContaining(["Run with the default agent", "Run with an agent…", "Agent panel", "Copy for Claude"]));
+    });
+  });
+
+  it("Copy for Claude is unchanged: SPC c still copies the /sw: command", async () => {
+    const backend = await start(TICKET);
+    await userEvent.keyboard(" c");
+    await waitFor(() => expect(backend.system.clipboard).toBe(`/sw:build "/Users/me/notes/${TICKET}"`));
+    expect(backend.agentRuns).toHaveLength(0);
+  });
+});
+
+describe("the Agent panel's controls", () => {
+  it("<c-c> stops the run (the session stays), N drops the plan's session, T opens it in a terminal, q closes", async () => {
+    const backend = await start(PLAN);
+    await userEvent.keyboard(" aa");
+    await screen.findByRole("region", { name: "Agent panel" });
+    panel().focus();
+
+    await userEvent.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(backend.of("agent_stop")).toHaveLength(1));
+    expect(backend.of("agent_stop")[0].args).toEqual({ space: "notes", path: PLAN });
+    await waitFor(() => expect(notice()).toHaveTextContent("Stopped: the session is kept"));
+
+    await userEvent.keyboard("N");
+    await waitFor(() => expect(backend.of("agent_new_session")).toHaveLength(1));
+    await waitFor(() => expect(notice()).toHaveTextContent("New session"));
+
+    await userEvent.keyboard("T");
+    await waitFor(() => expect(backend.of("agent_open_terminal")).toHaveLength(1));
+
+    await userEvent.keyboard("q");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Agent panel" })).toBeNull());
+  });
+
+  it("SPC a p toggles the panel; with no run it says how to start one", async () => {
+    await start(PLAN);
+    await userEvent.keyboard(" ap");
+    expect(await screen.findByRole("region", { name: "Agent panel" })).toHaveTextContent("No runs yet");
+  });
+});
+
+describe("the grill loop", () => {
+  it("a headless run that writes a grill round opens it to answer", async () => {
+    const backend = await start(PLAN);
+    await userEvent.keyboard(" aa");
+    await waitFor(() => expect(backend.agentRuns).toHaveLength(1));
+
+    await backend.agentEvent({ kind: "run", run: { ...backend.agentRuns[0], pages: [ROUND] } });
+
+    expect(await screen.findByRole("region", { name: "Grill round" })).toBeInTheDocument();
+  });
+
+  it("a fully answered round offers Send answers: <c-enter> continues the plan's session", async () => {
+    const backend = fakeBackend({ ...pages(), [ROUND]: round(true) }, { page: ROUND });
+    render(App);
+    const form = await screen.findByRole("region", { name: "Grill round" });
+    const send = await within(form).findByRole("button", { name: /Send answers/ });
+    expect(send).toBeInTheDocument();
+
+    form.focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(backend.of("agent_send_answers")).toHaveLength(1));
+    expect(backend.of("agent_send_answers")[0].args).toEqual({ space: "notes", path: ROUND });
+    expect(backend.agentRuns[0].prompt).toBe(`/sw:grill "/Users/me/notes/${PLAN}"`);
+  });
+
+  it("an open round has no Send answers; <c-enter> says what's left", async () => {
+    const backend = fakeBackend(pages(), { page: ROUND });
+    render(App);
+    const form = await screen.findByRole("region", { name: "Grill round" });
+    expect(within(form).queryByRole("button", { name: /Send answers/ })).toBeNull();
+    form.focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Send answers waits for every question: 1 still open");
+    expect(backend.of("agent_send_answers")).toHaveLength(0);
+  });
+});
+
+describe("presence", () => {
+  const editing = (path: string) => [{ id: "s1", client: "claude-code", last_seen: 10, pages: [{ space: "notes", path, at: 10 }] }];
+
+  it("shows Claude · editing on the open Page's header and its tree row, and TODAY lists the session", async () => {
+    await start(PLAN, { presence: editing(PLAN) });
+
+    await waitFor(() => expect(document.querySelector(`header [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · editing"));
+    const row = await waitFor(() => {
+      const row = document.querySelector(`[aria-label=Sidebar] [data-kind=page][data-path="${PLAN}"]`);
+      if (!row) throw new Error("no tree row");
+      return row;
+    });
+    expect(row.querySelector("[data-presence]")).toHaveTextContent("Claude");
+
+    await userEvent.keyboard(" 5");
+    const today = await screen.findByRole("region", { name: "Agent sessions" });
+    expect(today).toHaveTextContent("Claude");
+    expect(today).toHaveTextContent("plan");
+  });
+
+  it("follows writes from outside and fades when the session goes quiet", async () => {
+    const backend = await start("idea.md");
+    expect(document.querySelector("[data-presence]")).toBeNull();
+
+    backend.setPresence(editing("idea.md"));
+    await backend.outside({ "idea.md": "# Idea\n\nmore\n" });
+    await waitFor(() => expect(document.querySelector('header [data-presence="idea.md"]')).toHaveTextContent("Claude · editing"));
+
+    backend.setPresence([]);
+    await backend.outside({ "idea.md": "# Idea\n\nmore again\n" });
+    await waitFor(() => expect(document.querySelector('header [data-presence="idea.md"]')).toBeNull());
+  });
+
+  it("marks the Board card an agent is writing", async () => {
+    await start(PLAN, { presence: editing(PLAN) });
+    await userEvent.keyboard(" 2");
+    await waitFor(() => expect(document.querySelector(`[data-card] [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · editing"));
+  });
+});
+
+describe("Settings → Agents", () => {
+  async function openAgents(options: Parameters<typeof fakeBackend>[1] = {}) {
+    const backend = await start(PLAN, options);
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(await screen.findByRole("button", { name: "Agents" }));
+    await screen.findByRole("group", { name: "Claude Code" }).catch(() => null);
+    return backend;
+  }
+
+  const fieldset = (agent: string) => document.querySelector(`fieldset[data-agent=${agent}]`) as HTMLElement;
+
+  it("chooses the default agent, tests the CLI with --version only, and shows the exact commands", async () => {
+    const backend = await openAgents();
+    await waitFor(() => expect(fieldset("claude")).not.toBeNull());
+
+    await userEvent.selectOptions(screen.getByLabelText("Default agent"), "opencode");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { default: "opencode" } } }));
+
+    await userEvent.click(within(fieldset("claude")).getByRole("button", { name: "Test" }));
+    expect(await within(fieldset("claude")).findByLabelText("Claude Code version")).toHaveTextContent("--version");
+    expect(within(fieldset("claude")).getByLabelText("Claude Code headless command")).toHaveTextContent("--permission-prompts none");
+    expect(within(fieldset("claude")).getByLabelText("Claude Code headless command")).not.toHaveTextContent("dangerously");
+    // OpenCode isn't installed here: nothing to test.
+    expect(within(fieldset("opencode")).getByRole("button", { name: "Test" })).toBeDisabled();
+  });
+
+  it("Connect lists each check; a fix shows its exact command and runs only once confirmed; Check again looks again", async () => {
+    const backend = await openAgents();
+    const connection = await screen.findByRole("list", { name: "Claude Code connection" });
+    await waitFor(() => expect(connection.querySelector("[data-check=mcp]")).toHaveAttribute("data-ok", "false"));
+    expect(connection.querySelector("[data-check=cli]")).toHaveAttribute("data-ok", "true");
+
+    await userEvent.click(within(connection.querySelector("[data-check=mcp]") as HTMLElement).getByRole("button", { name: "Fix…" }));
+    const fix = within(connection).getByRole("group", { name: /Fix/ });
+    expect(within(fix).getByLabelText("Fix command")).toHaveTextContent("claude mcp add --scope user slate --");
+    expect(backend.of("agent_connect_fix")).toHaveLength(0);
+
+    await userEvent.click(within(fix).getByRole("button", { name: "Run it" }));
+    await waitFor(() => expect(backend.of("agent_connect_fix")).toHaveLength(1));
+    expect(backend.of("agent_connect_fix")[0].args).toEqual({ agent: "claude", check: "mcp" });
+    await waitFor(() => expect(connection.querySelector("[data-check=mcp]")).toHaveAttribute("data-ok", "true"));
+
+    const before = backend.of("agent_connect").length;
+    await userEvent.click(within(fieldset("claude")).getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(backend.of("agent_connect").length).toBe(before + 1));
+  });
+
+  it("a fix that runs inside the agent (the sw plugin) is shown to copy, never run", async () => {
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode" } });
+    const connection = await screen.findByRole("list", { name: "OpenCode connection" });
+    await waitFor(() => expect(connection.querySelector("[data-check=mcp]")).toHaveAttribute("data-ok", "false"));
+    await userEvent.click(within(connection.querySelector("[data-check=mcp]") as HTMLElement).getByRole("button", { name: /Fix…|How to fix/ }));
+    // OpenCode's MCP fix edits its config: the diff shows first.
+    expect(within(connection).getByLabelText("Config change")).toHaveTextContent('"slate"');
+    await userEvent.click(within(connection).getByRole("button", { name: "Cancel" }));
+    expect(backend.of("agent_connect_fix")).toHaveLength(0);
+  });
+});

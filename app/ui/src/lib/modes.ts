@@ -14,6 +14,7 @@ import type { AppMode, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
 import type { Harpoon } from "./harpoon.svelte";
 import type { TodoStore } from "./todoStore.svelte";
+import type { AgentStore } from "./agent/agents.svelte";
 import Today from "./today/Today.svelte";
 
 /** What a mode's view gets from the window. */
@@ -46,6 +47,8 @@ export interface ModeContext {
   readonly harpoon: Harpoon;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
+  /** The agent runner (runs, presence); left out in views that don't need it. */
+  readonly agents?: AgentStore;
   /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */
   fileToProject(path: string): void;
   /** Bumped after each filing, so views read their Pages again. */

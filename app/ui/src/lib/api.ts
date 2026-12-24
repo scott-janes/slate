@@ -22,7 +22,7 @@ export type PreviewLayout = "side-by-side" | "hidden" | "preview-only";
 export type LeaderAction = string;
 
 /** A shortcut that works anywhere in the window (slate-core `GlobalAction`). */
-export type GlobalAction = "quick-switcher" | "command-palette" | "quick-capture" | "toggle-preview";
+export type GlobalAction = "quick-switcher" | "command-palette" | "quick-capture" | "toggle-preview" | "run-agent";
 
 /** What a window shows (slate-core `session::AppMode`); kept per window in the session. */
 export type AppMode = "write" | "plan" | "review" | "insights" | "today";
@@ -61,6 +61,97 @@ export interface Settings {
     /** Global shortcuts such as `"cmd+shift+p"` (modifiers cmd, ctrl, alt, shift in that order); `""` is unbound. */
     shortcuts: Record<GlobalAction, string>;
   };
+  /** `[agents]`: the agent runner (slate-core `AgentsSettings`). Left out: the defaults. */
+  agents?: AgentsSettings;
+}
+
+/** An agent CLI slate can run (slate-core `AgentKind`). */
+export type AgentKind = "claude" | "opencode";
+
+export type AgentTerminal = "terminal" | "ghostty" | "iterm";
+
+/** How a run happens: headless (streamed into the Agent panel) or in a terminal. */
+export type RunMode = "headless" | "terminal";
+
+export interface AgentsSettings {
+  default: AgentKind;
+  /** A live session's process ends after this many idle minutes. */
+  idle_minutes: number;
+  terminal: AgentTerminal;
+  /** The sw plugin's `skills/` folder, for OpenCode (which can't run `/sw:` commands). */
+  sw_skills: string;
+  claude: { headless: string; interactive: string };
+  opencode: { headless: string; interactive: string };
+}
+
+/** One agent in Settings → Agents. */
+export interface AgentInfo {
+  name: AgentKind;
+  label: string;
+  /** Its CLI, if found. */
+  path: string | null;
+  /** The exact headless command a plan's first run uses. */
+  headless: string;
+  /** The exact terminal command. */
+  interactive: string;
+}
+
+export interface AgentsView {
+  agents: AgentInfo[];
+  settings: AgentsSettings;
+}
+
+/** One Connect check: CLI found, slate MCP connected, sw skills available. */
+export interface ConnectCheck {
+  id: "cli" | "mcp" | "skills";
+  label: string;
+  ok: boolean;
+  detail: string;
+  fix: {
+    /** The exact command (one per line). */
+    command: string;
+    /** slate runs it after you confirm; otherwise it is shown to copy. */
+    runnable: boolean;
+    /** A config file edit, as a diff. */
+    diff: string | null;
+    note: string;
+  } | null;
+}
+
+export interface ConnectStatus {
+  agent: AgentKind;
+  checks: ConnectCheck[];
+}
+
+/** One agent run (app `RunRecord`). */
+export interface AgentRun {
+  id: number;
+  space: string;
+  page: string;
+  plan: string | null;
+  agent: AgentKind;
+  mode: RunMode;
+  command: string;
+  prompt: string;
+  session: string | null;
+  /** Unix seconds. */
+  started: number;
+  ended: number | null;
+  exit_code: number | null;
+  /** Pages changed outside slate while it ran. */
+  pages: string[];
+  running: boolean;
+}
+
+export type AgentEvent = { kind: "run"; run: AgentRun } | { kind: "output"; run: number; line: string };
+
+/** An agent session writing Pages lately (slate-core `SessionPresence`). */
+export interface Presence {
+  id: string;
+  /** The MCP client's name, e.g. `claude-code`. */
+  client: string;
+  last_seen: number;
+  pages: { space: string; path: string; at: number }[];
 }
 
 export interface SettingsView {
@@ -392,6 +483,9 @@ export const OPEN_LINK_EVENT = "open-link";
 /** The Tauri event every window gets each batch of changes in any Space on (for Today). */
 export const SPACE_CHANGES_EVENT = "space-changes";
 
+/** The event agent runs are reported on (`AGENT_EVENT` in app.rs). */
+export const AGENT_EVENT = "agent-event";
+
 export const api = {
   /** This window's Space. */
   space: () => invoke<SpaceView>("space"),
@@ -530,6 +624,33 @@ export const api = {
 
   onSpaceChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<PageChanges>(SPACE_CHANGES_EVENT, (e) => handler(e.payload)),
+
+  // The agent runner: an alternative to Copy for Claude, never a replacement.
+  /** Settings → Agents: the agents, their CLIs and the exact commands. */
+  agents: () => invoke<AgentsView>("agents"),
+  /** "Test": runs the agent's `--version` and nothing else. */
+  agentVersion: (agent: AgentKind) => invoke<string>("agent_version", { agent }),
+  /** Connect: what is set up for `agent` (read-only). */
+  agentConnect: (agent: AgentKind) => invoke<ConnectStatus>("agent_connect", { agent }),
+  /** Runs the fix for one Connect check (after the user confirmed its command). */
+  agentConnectFix: (agent: AgentKind, check: string) => invoke<ConnectStatus>("agent_connect_fix", { agent, check }),
+  /** Runs the Page's next sw step with `agent` (else the default), headless or in a terminal (else the step's default). */
+  agentRun: (space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null) =>
+    invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null }),
+  /** "Send answers": the grill skill again on the round's plan, in its session. */
+  agentSendAnswers: (space: string, path: string) => invoke<AgentRun>("agent_send_answers", { space, path }),
+  /** Stop: ends the plan's process; its session is kept for the next run. */
+  agentStop: (space: string, path: string) => invoke<boolean>("agent_stop", { space, path }),
+  /** New session: stops the plan's process and drops its `agent_session:`. */
+  agentNewSession: (space: string, path: string) => invoke<void>("agent_new_session", { space, path }),
+  /** Open in terminal: the plan's session, interactively. */
+  agentOpenTerminal: (space: string, path: string) => invoke<AgentRun>("agent_open_terminal", { space, path }),
+  /** This slate's runs, oldest first. */
+  agentHistory: () => invoke<AgentRun[]>("agent_history"),
+  /** The agent sessions writing Pages lately. */
+  presence: () => invoke<Presence[]>("presence"),
+  onAgentEvent: (handler: (event: AgentEvent) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<AgentEvent>(AGENT_EVENT, (e) => handler(e.payload)),
 };
 
 /** The CSS generic family for the system monospace font (matches slate-core). */

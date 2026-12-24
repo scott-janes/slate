@@ -3,10 +3,13 @@ import type { Component } from "svelte";
 import type { Backlink, GitState, SpaceView } from "../api";
 import type { Harpoon } from "../harpoon.svelte";
 import type { TodoStore } from "../todoStore.svelte";
+import type { AgentStore } from "../agent/agents.svelte";
 
 /** The window's state and actions a sidebar works with. */
 export interface SidebarContext {
   readonly space: SpaceView | null;
+  /** The agent runner's presence: which Pages agent sessions are writing. */
+  readonly agents?: AgentStore;
   /** Null when the Space isn't a git repository. */
   readonly git: GitState | null;
   /** Pages opened in this window, most recent first. */

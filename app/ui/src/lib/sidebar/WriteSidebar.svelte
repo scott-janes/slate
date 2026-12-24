@@ -32,6 +32,7 @@
   import KindIcon, { kindOf } from "../KindIcon.svelte";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   import { rowNav } from "./rowNav";
+  import { editingMap } from "../agent/agents.svelte";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -61,6 +62,8 @@
   const buffers = $derived(ctx.buffers.filter(matches));
   const gitPages = $derived((ctx.git?.pages ?? []).filter((p) => matches(p.path)));
   const marks = $derived(Object.fromEntries((ctx.git?.pages ?? []).map((p) => [p.path, p.status])));
+  /** Pages an agent session is writing now: "Claude", "OpenCode". */
+  const editing = $derived(editingMap(ctx.agents?.presence ?? [], ctx.space?.name ?? null));
 
   const STATUS_LETTER = { modified: "M", new: "N", deleted: "D", renamed: "R" } as const;
 
@@ -269,6 +272,7 @@
           {folders}
           selected={ctx.current}
           {marks}
+          {editing}
           expandAll={!!filter}
           onopen={(path) => void ctx.open(path)}
         />

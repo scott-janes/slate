@@ -28,6 +28,7 @@ under another (the **Raw markdown** toggle shows the file).
 | `o` | reopen an answered question |
 | `<C-c>` | ask Claude to rephrase the question |
 | `gn` | copy the next command for Claude |
+| `<C-enter>` | Send answers: when every question is answered, the plan's agent carries on (see [Agents](13-agents.md)) |
 | `<esc>` | back to the Board |
 
 ## What an answer means
@@ -39,7 +40,8 @@ under another (the **Raw markdown** toggle shows the file).
 | leave it unticked | still open: it is asked again |
 
 When the last question is answered, say `next` in Claude (or press `gn` and
-paste). Claude reads the file again and writes the next round, or, when
+paste). If the grill runs through slate's `wait_for_answers`, Claude
+notices on its own; if slate ran it (`SPC a a`), press Send answers. Claude reads the file again and writes the next round, or, when
 nothing is left to ask, writes the plan's `## Decisions` and sets
 `state: grilled`.
 

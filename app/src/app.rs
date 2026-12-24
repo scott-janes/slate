@@ -2352,6 +2352,32 @@ mod commands {
         Ok(status)
     }
 
+    /// Settings → Agents' "Test": the agent's `--version`, and nothing else.
+    #[tauri::command]
+    pub async fn agent_version(
+        state: tauri::State<'_, State>,
+        agent: String,
+    ) -> CommandResult<String> {
+        let agent = agent_named(&agent)?;
+        let settings = state.config.load_settings().map_err(message)?.agents;
+        let env = &state.agent_env;
+        let cli = env
+            .find(&settings, agent)
+            .ok_or_else(|| format!("{} isn't installed", agent.label()))?;
+        let line = slate_core::agents::CommandLine {
+            program: cli.display().to_string(),
+            args: vec!["--version".to_string()],
+            cwd: env.home.clone(),
+            env: vec![("PATH".to_string(), env.child_path())],
+            stdin: None,
+        };
+        let (code, out) = state.agents.runner().output(&line)?;
+        if code != 0 {
+            return Err(format!("`{line}` failed: {}", out.trim()));
+        }
+        Ok(format!("{line} → {}", out.trim()))
+    }
+
     /// Settings → Agents → Connect: what is set up (read-only detection).
     #[tauri::command]
     pub async fn agent_connect(
@@ -2855,6 +2881,7 @@ pub fn run(
             commands::open_link,
             commands::open_external,
             commands::agents,
+            commands::agent_version,
             commands::agent_connect,
             commands::agent_connect_fix,
             commands::agent_run,

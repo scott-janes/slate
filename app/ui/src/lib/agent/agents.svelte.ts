@@ -1,0 +1,196 @@
+// The agent runner for one window: runs started from here (SPC a a, SPC a
+// s, ⌘↵, Send answers), every run's streamed output (the app reports runs
+// from every window on `agent-event`), the run history, and presence (which
+// agent sessions are writing which Pages). Running an agent is an
+// alternative to Copy for Claude, never a replacement: both work.
+import { type AgentEvent, type AgentKind, type AgentRun, type Presence, type RunMode, api } from "../api";
+import { message } from "../pageSession.svelte";
+import { type OutputLine, describe } from "./stream";
+
+/** At most this many output lines are kept per run. */
+const KEPT_LINES = 2000;
+
+export interface AgentHost {
+  report(error: string | null): void;
+  notice(text: string): void;
+  /** A run wrote Pages it hadn't before (newest last). */
+  wrote?(run: AgentRun, pages: string[]): void;
+}
+
+/** The agent sessions writing `path` in `space` lately. */
+export function editingSessions(presence: Presence[], space: string, path: string): Presence[] {
+  return presence.filter((p) => p.pages.some((t) => t.space === space && t.path === path));
+}
+
+/** Each Page of `space` agent sessions are writing, with who: `{ "plans/v1/plan.md": "Claude" }`. */
+export function editingMap(presence: Presence[], space: string | null): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const p of presence)
+    for (const t of p.pages)
+      if (t.space === space) {
+        const who = agentLabel(p.client);
+        map[t.path] = map[t.path] && map[t.path] !== who ? `${map[t.path]}, ${who}` : who;
+      }
+  return map;
+}
+
+/** How a session is named: `claude-code` → Claude, else its client name. */
+export function agentLabel(client: string): string {
+  if (/claude/i.test(client)) return "Claude";
+  if (/opencode/i.test(client)) return "OpenCode";
+  return client;
+}
+
+export class AgentStore {
+  runs = $state<AgentRun[]>([]);
+  /** Each run's output, as the panel shows it. */
+  output = $state<Record<number, OutputLine[]>>({});
+  presence = $state<Presence[]>([]);
+  /** The Agent panel is showing. */
+  open = $state(false);
+  /** The run the panel shows (the latest when null). */
+  selected = $state<number | null>(null);
+
+  constructor(private host: AgentHost) {}
+
+  /** The run the panel shows. */
+  get current(): AgentRun | null {
+    return this.runs.find((r) => r.id === this.selected) ?? this.runs.at(-1) ?? null;
+  }
+
+  /** An agent ran in this window's history on the plan `path` belongs to (its folder holds `path`). */
+  ranFor(space: string, path: string): boolean {
+    return this.runs.some((r) => {
+      if (r.space !== space || !r.plan) return false;
+      const folder = r.plan.slice(0, r.plan.lastIndexOf("/") + 1);
+      return path.startsWith(folder);
+    });
+  }
+
+  /** Listens for runs and loads what happened so far; returns the unlisten. */
+  async start(): Promise<() => void> {
+    const unlisten = await api.onAgentEvent((e) => this.handle(e));
+    try {
+      this.runs = await api.agentHistory();
+    } catch {
+      // No history: nothing ran yet.
+    }
+    await this.refreshPresence();
+    return unlisten;
+  }
+
+  handle(event: AgentEvent) {
+    if (event.kind === "output") {
+      const lines = describe(event.line);
+      if (!lines.length) return;
+      const kept = [...(this.output[event.run] ?? []), ...lines];
+      this.output[event.run] = kept.slice(-KEPT_LINES);
+      return;
+    }
+    const run = event.run;
+    const i = this.runs.findIndex((r) => r.id === run.id);
+    const before = i >= 0 ? this.runs[i].pages : [];
+    if (i >= 0) this.runs[i] = run;
+    else this.runs.push(run);
+    const added = run.pages.filter((p) => !before.includes(p));
+    if (added.length) this.host.wrote?.(run, added);
+  }
+
+  async refreshPresence() {
+    try {
+      this.presence = await api.presence();
+    } catch {
+      this.presence = [];
+    }
+  }
+
+  /** Runs the Page's next sw step with `agent` (else the default). */
+  async run(space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null): Promise<AgentRun | null> {
+    try {
+      const run = await api.agentRun(space, path, agent, mode);
+      this.started(run);
+      this.host.notice(
+        run.mode === "terminal"
+          ? `Opened ${run.agent === "claude" ? "Claude Code" : "OpenCode"} in a terminal`
+          : `${run.agent === "claude" ? "Claude" : "OpenCode"} is working on ${path}`,
+      );
+      return run;
+    } catch (e) {
+      this.host.report(message(e));
+      return null;
+    }
+  }
+
+  /** "Send answers": the round's plan continues in its session. */
+  async sendAnswers(space: string, path: string): Promise<AgentRun | null> {
+    try {
+      const run = await api.agentSendAnswers(space, path);
+      this.started(run);
+      this.host.notice("Answers sent: the agent picks up the round");
+      return run;
+    } catch (e) {
+      this.host.report(message(e));
+      return null;
+    }
+  }
+
+  private started(run: AgentRun) {
+    if (!this.runs.some((r) => r.id === run.id)) this.runs.push(run);
+    this.selected = run.id;
+    if (run.mode === "headless") this.open = true;
+  }
+
+  /** The Page a panel action acts on: the shown run's plan, else its Page. */
+  private target(): { space: string; path: string } | null {
+    const run = this.current;
+    if (!run) {
+      this.host.report("No agent run yet: SPC a a runs one on the open Page");
+      return null;
+    }
+    return { space: run.space, path: run.plan ?? run.page };
+  }
+
+  /** Stop: ends the process; the session is kept for the next run. */
+  async stop() {
+    const t = this.target();
+    if (!t) return;
+    try {
+      const stopped = await api.agentStop(t.space, t.path);
+      this.host.notice(stopped ? "Stopped: the session is kept, the next run resumes it" : "Nothing is running there");
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
+  /** New session: the plan's next run starts afresh. */
+  async newSession() {
+    const t = this.target();
+    if (!t) return;
+    try {
+      await api.agentNewSession(t.space, t.path);
+      this.host.notice("New session: the plan's next run starts a fresh one");
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
+  /** Open in terminal: take over the plan's session interactively. */
+  async openInTerminal() {
+    const t = this.target();
+    if (!t) return;
+    try {
+      const run = await api.agentOpenTerminal(t.space, t.path);
+      this.host.notice(`Opened in a terminal: ${run.command}`);
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
+  /** Shows the run before (-1) or after (1) the one shown. */
+  step(by: number) {
+    if (!this.runs.length) return;
+    const at = this.runs.findIndex((r) => r.id === this.current?.id);
+    const next = Math.max(0, Math.min(this.runs.length - 1, at + by));
+    this.selected = this.runs[next].id;
+  }
+}

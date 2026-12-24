@@ -35,6 +35,7 @@ describe("globalActionOf", () => {
       "command-palette": "cmd+shift+p",
       "quick-capture": "",
       "toggle-preview": "cmd+\\",
+      "run-agent": "cmd+enter",
     } as const;
     expect(globalActionOf(key({ key: "p", code: "KeyP", metaKey: true }), shortcuts)).toBe("quick-switcher");
     expect(globalActionOf(key({ key: "P", code: "KeyP", metaKey: true, shiftKey: true }), shortcuts)).toBe("command-palette");

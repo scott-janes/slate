@@ -26,6 +26,7 @@
   import { onMount, tick, untrack } from "svelte";
   import {
     api,
+    type AgentKind,
     type AppMode,
     type Backlink,
     type GitState,
@@ -70,6 +71,10 @@
   import Switcher from "./lib/Switcher.svelte";
   import { applyFont, applyTheme } from "./lib/themes";
   import WhichKey from "./lib/WhichKey.svelte";
+  import { AgentStore } from "./lib/agent/agents.svelte";
+  import AgentPanel from "./lib/agent/AgentPanel.svelte";
+  import PresenceBadge from "./lib/agent/PresenceBadge.svelte";
+  import { fuzzySource } from "./lib/picker/source";
 
   /** How long after the last edit the status bar recounts the Page's open Cards. */
   const COUNTS_DELAY_MS = 200;
@@ -131,6 +136,21 @@
   let jumps: AppMode[] = [];
   const MAX_JUMPS = 20;
 
+  /** The agent runner: runs, their output, presence (an alternative to Copy for Claude). */
+  const agents = new AgentStore({
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+    wrote: (run, pages) => {
+      if (run.space !== space?.name || run.mode !== "headless") return;
+      // A grill round the run wrote opens to answer; other Pages open when
+      // you are on the Page the run is for.
+      const round = [...pages].reverse().find((p) => /\/grill\/[^/]+\.md$/.test(p));
+      if (round) void openFromView(round);
+      else if (session.page?.path === run.page || session.page?.path === run.plan) void openFromView(pages[pages.length - 1]);
+    },
+  });
+  let agentPanel = $state<ReturnType<typeof AgentPanel>>();
+
   const session = new PageSession({
     space: () => space?.name ?? null,
     editor: () => editorPane,
@@ -154,10 +174,14 @@
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("focus", refreshGit);
     const unlisten = api.onPageChanges((changes) => outsideChanges(changes));
+    const stopAgents = agents.start();
+    // Presence fades on its own: look again now and then.
+    const presenceTimer = window.setInterval(() => void agents.refreshPresence(), 15_000);
     // A slate:// link for this Space was followed elsewhere: open its Page here.
     const unlistenLinks = api.onOpenLink((path) => void openFollowed(path));
     // The links graph follows every change in the Space, slate's own too.
     const unlistenAll = api.onSpaceChanges((batch) => {
+      if (batch.changes.some((c) => c.origin === "outside")) void agents.refreshPresence();
       if (batch.space !== space?.name) return;
       loadBacklinks();
       // A pinned Page gone outside slate is no longer listed.
@@ -171,6 +195,8 @@
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenAll.then((stop) => stop()).catch(() => {});
       unlistenLinks.then((stop) => stop()).catch(() => {});
+      stopAgents.then((stop) => stop()).catch(() => {});
+      window.clearInterval(presenceTimer);
       void session.flush();
     };
   });
@@ -568,7 +594,41 @@
     "command-palette": () => pickers.commandPalette(),
     "quick-capture": () => (notice = "Quick capture comes with TICK-016"),
     "toggle-preview": togglePreview,
+    "run-agent": () => void runAgent(null),
   };
+
+  /** Runs the open Page's next sw step with `agent` (else the default): SPC a a, ⌘↵, SPC a s. */
+  async function runAgent(agent: AgentKind | null) {
+    const name = space?.name;
+    const path = session.page?.path;
+    if (!name || !path) {
+      error = "Open a Page to run an agent on it";
+      return;
+    }
+    await session.flush();
+    await agents.run(name, path, agent);
+  }
+
+  /** SPC a s: pick the agent (a Telescope list), then run. */
+  function pickAgent() {
+    showPicker(
+      fuzzySource({
+        title: "Run with",
+        noun: "agents",
+        placeholder: "Agent",
+        items: () => [
+          { id: "claude", text: "Claude Code", detail: "claude" },
+          { id: "opencode", text: "OpenCode", detail: "opencode" },
+        ],
+        open: (item) => void runAgent(item.id as AgentKind),
+      }),
+    );
+  }
+
+  function toggleAgentPanel() {
+    agents.open = !agents.open;
+    void tick().then(() => (agents.open ? agentPanel?.focus() : focusMain()));
+  }
 
   /** Opens Settings at `section` (focused, so its keys work); closes it if it shows that already. */
   async function openSettings(section: SettingsSection, toggle = true) {
@@ -699,6 +759,9 @@
     zen: toggleZen,
     settings: () => void openSettings("appearance"),
     help: () => void openSettings("help"),
+    "agent-run": () => void runAgent(null),
+    "agent-pick": pickAgent,
+    "agent-panel": toggleAgentPanel,
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
@@ -739,6 +802,7 @@
     get space() {
       return space;
     },
+    agents,
     get git() {
       return git;
     },
@@ -791,6 +855,7 @@
     todos,
     harpoon,
     report: (e) => (error = e),
+    agents,
     fileToProject,
     get filed() {
       return filed;
@@ -1046,6 +1111,7 @@
             <span class={i === session.page.path.split("/").length - 1 ? "text-chrome-fg" : "text-chrome-muted"}>{part}</span>
           {/each}
         </span>
+        <PresenceBadge presence={agents.presence} space={space?.name ?? null} path={session.page.path} />
         {#if /^[iI]nbox\//.test(session.page.path)}
           <button class="badge hover:bg-chrome-hover" data-unfiled title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(session.page?.path ?? null)}>
             <span class="badge-dot" aria-hidden="true"></span>Unfiled
@@ -1123,6 +1189,9 @@
                 view={grillRound.round}
                 report={(e) => (error = e)}
                 coreEdit={(paths, run) => session.coreEdit(paths, run)}
+                onsendanswers={() => {
+                  if (space && grillRound) void agents.sendAnswers(space.name, grillRound.path);
+                }}
               />
             {:else}
               <Preview
@@ -1168,6 +1237,17 @@
     {/if}
   </main>
 </div>
+{#if agents.open}
+  <AgentPanel
+    bind:this={agentPanel}
+    {agents}
+    onopen={(path) => void openFromView(path)}
+    onclose={() => {
+      agents.open = false;
+      void tick().then(focusMain);
+    }}
+  />
+{/if}
 <StatusBar
   mode={current}
   pending={leader.prefix === null || !settings

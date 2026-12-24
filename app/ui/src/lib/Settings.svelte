@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** Settings' sections, in the order the list shows them. */
-  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "startup" | "help";
+  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "agents" | "startup" | "help";
 
   export const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "appearance", label: "Appearance" },
@@ -8,6 +8,7 @@
     { id: "preview", label: "Preview" },
     { id: "keybindings", label: "Keybindings" },
     { id: "spaces", label: "Spaces" },
+    { id: "agents", label: "Agents" },
     { id: "startup", label: "Startup" },
     { id: "help", label: "Help" },
   ];
@@ -24,6 +25,7 @@
     layout: { section: "preview", group: "Preview", label: "Layout", help: "Where the rendered Page sits beside the editor." },
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
+    agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code or OpenCode from slate: the default agent, terminal, idle sessions, the exact commands, and Connect (MCP, sw skills)." },
     first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
     start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },
     restore: { section: "startup", group: "When slate starts", label: "Reopen last session's windows and Pages", help: "Each window comes back with its Space, Page and mode." },
@@ -53,6 +55,8 @@
   } from "./api";
   import Help from "./help/Help.svelte";
   import Keybindings from "./Keybindings.svelte";
+  import AgentSettings from "./agent/AgentSettings.svelte";
+  import AgentsIcon from "@lucide/svelte/icons/bot";
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
   import { THEMES } from "./themes";
@@ -71,6 +75,7 @@
     preview: PreviewIcon,
     keybindings: KeysIcon,
     spaces: SpacesIcon,
+    agents: AgentsIcon,
     startup: StartupIcon,
     help: HelpIcon,
   } as const;
@@ -165,12 +170,12 @@
       const keys = $state.snapshot(view.default_keys) as Settings["keys"];
       if (onsavekeys) await onsavekeys(keys);
       else save((n) => (n.keys = keys));
-    } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup") {
+    } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup" || section === "agents") {
       const part = section;
       save((n) => Object.assign(n, { [part]: $state.snapshot(d[part]) }));
     }
   }
-  const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings"].includes(section) && !words.length);
+  const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings", "agents"].includes(section) && !words.length);
 
   function navKey(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -440,6 +445,10 @@
                 return null;
               }}
             />
+          {/if}
+
+          {#if shown(R.agents)}
+            <AgentSettings settings={s} defaults={view.defaults.agents!} {onsave} />
           {/if}
 
           {#if groupShown(MCP_GROUP) || (section === "spaces" && !words.length)}

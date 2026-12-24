@@ -45,6 +45,7 @@ describe("the leader", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(lines).toEqual([
+      "a → +Agents",
       "b → +Board",
       "f → +Find",
       "g → +History",

@@ -1,0 +1,209 @@
+<script lang="ts">
+  // Settings → Agents: which agent SPC a a runs, where terminal runs open,
+  // how long an idle session lives, OpenCode's sw skills folder; per agent
+  // its CLI (Test runs `--version`, nothing else), the exact commands slate
+  // runs (shown before the first run), and Connect: is the CLI found, is
+  // slate's MCP server connected, are the sw skills there. A check that
+  // fails has a fix: its exact command (or a config file's diff) shown
+  // first, run only once you confirm; commands that run inside Claude Code
+  // are shown to copy. Detection only reads.
+  import { onMount } from "svelte";
+  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type Settings, api } from "../api";
+  import { message } from "../pageSession.svelte";
+  import SettingRow from "../SettingRow.svelte";
+
+  interface Props {
+    settings: Settings;
+    defaults: AgentsSettings;
+    onsave: (settings: Settings) => void;
+  }
+
+  let { settings, defaults, onsave }: Props = $props();
+
+  const agentsSettings = $derived(settings.agents ?? defaults);
+  let view = $state<AgentsView | null>(null);
+  let status = $state<Partial<Record<AgentKind, ConnectStatus>>>({});
+  let checking = $state<Partial<Record<AgentKind, boolean>>>({});
+  let tested = $state<Partial<Record<AgentKind, string>>>({});
+  /** The fix waiting for confirmation: agent and check id. */
+  let confirming = $state<{ agent: AgentKind; check: string } | null>(null);
+  let error = $state<string | null>(null);
+
+  async function load() {
+    try {
+      view = await api.agents();
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  async function check(agent: AgentKind) {
+    checking[agent] = true;
+    try {
+      status[agent] = await api.agentConnect(agent);
+    } catch (e) {
+      error = message(e);
+    } finally {
+      checking[agent] = false;
+    }
+  }
+
+  async function test(agent: AgentKind) {
+    try {
+      tested[agent] = await api.agentVersion(agent);
+    } catch (e) {
+      tested[agent] = message(e);
+    }
+  }
+
+  async function fix(agent: AgentKind, id: string) {
+    confirming = null;
+    checking[agent] = true;
+    try {
+      status[agent] = await api.agentConnectFix(agent, id);
+      error = null;
+    } catch (e) {
+      error = message(e);
+    } finally {
+      checking[agent] = false;
+    }
+  }
+
+  function save(change: (next: AgentsSettings) => void) {
+    const next = $state.snapshot(settings) as Settings;
+    next.agents = structuredClone($state.snapshot(agentsSettings)) as AgentsSettings;
+    change(next.agents);
+    onsave(next);
+    void load();
+  }
+
+  onMount(() => {
+    void load().then(() => {
+      for (const a of view?.agents ?? []) void check(a.name);
+    });
+  });
+
+  const select = "field min-w-48";
+</script>
+
+{#if error}<p role="alert" class="text-sm text-chrome-danger">{error}</p>{/if}
+
+<p class="text-xs text-chrome-muted">
+  slate can run Claude Code or OpenCode for you, one session per plan. Copy for Claude (<kbd>SPC c</kbd>) and the copy actions still
+  work as before: use whichever suits.
+</p>
+
+<fieldset>
+  <legend class="mb-2 text-[13px] font-semibold">Running agents</legend>
+  <div class="panel">
+    <SettingRow label="Default agent" help="What SPC a a and ⌘↵ run. SPC a s asks each time." for="setting-agent">
+      <select
+        id="setting-agent"
+        class={select}
+        value={agentsSettings.default}
+        onchange={(e) => save((a) => (a.default = e.currentTarget.value as AgentKind))}
+      >
+        <option value="claude">Claude Code</option>
+        <option value="opencode">OpenCode</option>
+      </select>
+    </SettingRow>
+    <SettingRow label="Terminal" help="Where terminal runs (build, Open in terminal) open." for="setting-terminal">
+      <select
+        id="setting-terminal"
+        class={select}
+        value={agentsSettings.terminal}
+        onchange={(e) => save((a) => (a.terminal = e.currentTarget.value as AgentTerminal))}
+      >
+        <option value="terminal">Terminal</option>
+        <option value="ghostty">Ghostty</option>
+        <option value="iterm">iTerm</option>
+      </select>
+    </SettingRow>
+    <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it." for="setting-idle">
+      <input
+        id="setting-idle"
+        class="field w-20"
+        type="number"
+        min="1"
+        max="1440"
+        value={agentsSettings.idle_minutes}
+        onchange={(e) => save((a) => (a.idle_minutes = Math.max(1, Math.round(e.currentTarget.valueAsNumber || 30))))}
+      />
+      <span class="text-xs text-chrome-muted">minutes</span>
+    </SettingRow>
+    <SettingRow label="sw skills folder" help="The sw plugin's skills/ folder. OpenCode can't run /sw: commands, so its prompt names the skill's SKILL.md here." for="setting-skills">
+      <input
+        id="setting-skills"
+        class="field w-72 font-mono"
+        placeholder="~/git/personal/agentic-workflow/skills"
+        value={agentsSettings.sw_skills}
+        onchange={(e) => save((a) => (a.sw_skills = e.currentTarget.value.trim()))}
+      />
+    </SettingRow>
+  </div>
+</fieldset>
+
+{#each view?.agents ?? [] as agent (agent.name)}
+  <fieldset data-agent={agent.name}>
+    <legend class="mb-2 flex w-full items-center gap-2 text-[13px] font-semibold">
+      {agent.label}
+      {#if agentsSettings.default === agent.name}<span class="badge">default</span>{/if}
+    </legend>
+    <div class="panel">
+      <SettingRow label="CLI" help={agent.path ?? `No ${agent.name} on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin.`}>
+        <button class="btn btn-secondary btn-sm" disabled={!agent.path} onclick={() => void test(agent.name)}>Test</button>
+      </SettingRow>
+      {#if tested[agent.name]}
+        <p class="px-4 pb-2 font-mono text-[11px] text-chrome-muted" aria-label="{agent.label} version">{tested[agent.name]}</p>
+      {/if}
+      <div class="space-y-2 px-4 py-3">
+        <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
+        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} headless command">{agent.headless}</pre>
+        <p class="text-xs text-chrome-muted">In a terminal:</p>
+        <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} terminal command">{agent.interactive}</pre>
+      </div>
+    </div>
+
+    <div class="mt-3 mb-2 flex items-center gap-2">
+      <h4 class="text-[13px] font-semibold">Connect</h4>
+      <button class="btn btn-quiet btn-sm ml-auto" disabled={checking[agent.name]} onclick={() => void check(agent.name)}>
+        {checking[agent.name] ? "Checking…" : "Check again"}
+      </button>
+    </div>
+    <ul class="panel" aria-label="{agent.label} connection">
+      {#each status[agent.name]?.checks ?? [] as c (c.id)}
+        <li class="px-4 py-2.5" data-check={c.id} data-ok={c.ok}>
+          <div class="flex items-center gap-2 text-sm">
+            <span class="dot" style:--dot={c.ok ? "var(--chips-done, var(--chrome-accent))" : "var(--chrome-danger)"} aria-hidden="true"></span>
+            <span class="font-medium">{c.label}</span>
+            <span class="min-w-0 truncate text-xs text-chrome-muted" title={c.detail}>{c.detail}</span>
+            {#if c.fix && !(confirming?.agent === agent.name && confirming.check === c.id)}
+              <button class="btn btn-secondary btn-sm ml-auto" onclick={() => (confirming = { agent: agent.name, check: c.id })}>
+                {c.fix.runnable ? "Fix…" : "How to fix"}
+              </button>
+            {/if}
+          </div>
+          {#if c.fix && confirming?.agent === agent.name && confirming.check === c.id}
+            <div class="mt-2 space-y-2" role="group" aria-label="Fix {c.label}">
+              <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="Fix command">{c.fix.command}</pre>
+              {#if c.fix.diff}
+                <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2" aria-label="Config change">{c.fix.diff}</pre>
+              {/if}
+              {#if c.fix.note}<p class="text-xs text-chrome-muted">{c.fix.note}</p>{/if}
+              <div class="flex gap-2">
+                {#if c.fix.runnable}
+                  <button class="btn btn-primary btn-sm" onclick={() => void fix(agent.name, c.id)}>Run it</button>
+                {:else}
+                  <button class="btn btn-secondary btn-sm" onclick={() => void api.setClipboardText(c.fix?.command ?? "")}>Copy</button>
+                {/if}
+                <button class="btn btn-quiet btn-sm" onclick={() => (confirming = null)}>Cancel</button>
+              </div>
+            </div>
+          {/if}
+        </li>
+      {:else}
+        <li class="px-4 py-2.5 text-xs text-chrome-muted">{checking[agent.name] ? "Checking…" : "Not checked yet"}</li>
+      {/each}
+    </ul>
+  </fieldset>
+{/each}
