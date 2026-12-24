@@ -58,6 +58,18 @@ impl SpacesConfig {
         })
     }
 
+    /// Where agent sessions publish their presence (`crate::presence`):
+    /// `<cache root>/.presence`, beside the Spaces' cache folders and in
+    /// none of them (a Space can't be named with a leading `.`).
+    pub fn presence_dir(&self) -> PathBuf {
+        self.cache_root.join(".presence")
+    }
+
+    /// The home directory `~/` expands to.
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
     /// `space`'s cache folder, `<cache root>/<space name>`, created if missing.
     pub fn cache_dir(&self, space: &Space) -> Result<PathBuf, SpacesError> {
         let dir = self.cache_root.join(space.name());
@@ -384,7 +396,8 @@ impl McpAccess {
     }
 }
 
-fn expand(path: &str, home: &Path) -> PathBuf {
+/// `path` with a leading `~/` as `home`.
+pub fn expand(path: &str, home: &Path) -> PathBuf {
     match path.strip_prefix("~/") {
         Some(rest) => home.join(rest),
         None => PathBuf::from(path),

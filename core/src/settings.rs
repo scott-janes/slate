@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]` and `[agents]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -30,6 +30,8 @@ pub struct Settings {
     pub startup: Startup,
     #[serde(default)]
     pub keys: Keys,
+    #[serde(default)]
+    pub agents: crate::agents::AgentsSettings,
 }
 
 /// What a leader binding does. The UI holds each one's label and whether
@@ -80,10 +82,16 @@ pub enum LeaderAction {
     Settings,
     /// Open Help, the bundled docs (`SPC ?`; also F1).
     Help,
+    /// Run the open Page's next sw step with the default agent (`SPC a a`).
+    AgentRun,
+    /// Pick the agent, then run (`SPC a s`).
+    AgentPick,
+    /// Show or hide the Agent panel (`SPC a p`).
+    AgentPanel,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 34] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -115,6 +123,9 @@ impl LeaderAction {
         Self::NewTemplate,
         Self::Settings,
         Self::Help,
+        Self::AgentRun,
+        Self::AgentPick,
+        Self::AgentPanel,
     ];
 
     /// The name in config.toml and over IPC.
@@ -151,6 +162,9 @@ impl LeaderAction {
             Self::NewTemplate => "new-template",
             Self::Settings => "settings",
             Self::Help => "help",
+            Self::AgentRun => "agent-run",
+            Self::AgentPick => "agent-pick",
+            Self::AgentPanel => "agent-panel",
         }
     }
 
@@ -188,6 +202,9 @@ impl LeaderAction {
             Self::NewTemplate => "nT",
             Self::Settings => ",",
             Self::Help => "?",
+            Self::AgentRun => "aa",
+            Self::AgentPick => "as",
+            Self::AgentPanel => "ap",
         }
     }
 }
@@ -228,13 +245,17 @@ impl LeaderAction {
             Self::NewTemplate => "New template",
             Self::Settings => "Settings",
             Self::Help => "Help",
+            Self::AgentRun => "Run with the default agent",
+            Self::AgentPick => "Run with an agent…",
+            Self::AgentPanel => "Agent panel",
         }
     }
 }
 
 /// Names for the first keys of multi-key leader bindings (which-key
 /// groups), by the default bindings.
-pub const LEADER_GROUPS: [(&str, &str); 6] = [
+pub const LEADER_GROUPS: [(&str, &str); 7] = [
+    ("a", "Agents"),
     ("f", "Find"),
     ("g", "History"),
     ("b", "Board"),
@@ -258,14 +279,17 @@ pub enum GlobalAction {
     /// The quick-capture window (comes with notifications and capture).
     QuickCapture,
     TogglePreview,
+    /// Run the open Page's next sw step with the default agent.
+    RunAgent,
 }
 
 impl GlobalAction {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::QuickSwitcher,
         Self::CommandPalette,
         Self::QuickCapture,
         Self::TogglePreview,
+        Self::RunAgent,
     ];
 
     /// The name in config.toml and over IPC.
@@ -275,6 +299,7 @@ impl GlobalAction {
             Self::CommandPalette => "command-palette",
             Self::QuickCapture => "quick-capture",
             Self::TogglePreview => "toggle-preview",
+            Self::RunAgent => "run-agent",
         }
     }
 
@@ -284,6 +309,7 @@ impl GlobalAction {
             Self::CommandPalette => "cmd+shift+p",
             Self::QuickCapture => "cmd+shift+space",
             Self::TogglePreview => "cmd+\\",
+            Self::RunAgent => "cmd+enter",
         }
     }
 }
@@ -291,7 +317,7 @@ impl GlobalAction {
 /// slate's fixed shortcuts (the app's, the grill's and the picker's) and
 /// the macOS editing ones, which no global shortcut may take: what each
 /// does. The Keybindings screen lists them (`SettingsView`).
-pub const RESERVED_SHORTCUTS: [(&str, &str); 25] = [
+pub const RESERVED_SHORTCUTS: [(&str, &str); 26] = [
     ("cmd+,", "Settings"),
     ("cmd+shift+o", "the Space switcher"),
     ("ctrl+h", "focus the pane left"),
@@ -308,8 +334,12 @@ pub const RESERVED_SHORTCUTS: [(&str, &str); 25] = [
     ("ctrl+s", "save the grill answer"),
     ("ctrl+y", "accept the grill suggestion"),
     (
+        "ctrl+enter",
+        "send a fully answered grill round's answers to its agent",
+    ),
+    (
         "ctrl+c",
-        "ask Claude to rephrase a grill question, or close the picker",
+        "ask Claude to rephrase a grill question, stop the Agent panel's run, or close the picker",
     ),
     (
         "ctrl+n",

@@ -62,6 +62,9 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("new-template", "nT"),
             ("settings", ","),
             ("help", "?"),
+            ("agent-run", "aa"),
+            ("agent-pick", "as"),
+            ("agent-panel", "ap"),
         ]
     );
 }
@@ -79,7 +82,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 31);
+    assert_eq!(keys.leader_bindings.len(), 34);
 }
 
 #[test]
@@ -239,6 +242,7 @@ fn the_global_shortcuts_default_to_the_switcher_palette_capture_and_preview_keys
             ("command-palette", "cmd+shift+p"),
             ("quick-capture", "cmd+shift+space"),
             ("toggle-preview", "cmd+\\"),
+            ("run-agent", "cmd+enter"),
         ]
     );
 }
@@ -369,7 +373,7 @@ fn a_shortcut_needs_cmd_ctrl_or_alt_with_its_modifiers_in_order_and_a_known_key(
         "alt+shift+f5",
         "cmd+/",
         "cmd++",
-        "ctrl+enter",
+        "alt+enter",
     ] {
         let mut keys = Keys::default();
         keys.shortcuts

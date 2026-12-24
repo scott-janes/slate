@@ -42,6 +42,7 @@ fn custom() -> Settings {
             mode: AppMode::Write,
         },
         keys: Keys::default(),
+        agents: Default::default(),
     }
 }
 
@@ -74,6 +75,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
                 mode: AppMode::Today,
             },
             keys: Keys::default(),
+            agents: Default::default(),
         }
     );
     assert!(
@@ -308,6 +310,10 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
     // `keys` has its own test (tests/keys.rs).
     let keys = json.as_object_mut().unwrap().remove("keys").unwrap();
     assert_eq!(keys["leader"], "space");
+    // `agents` has its own test (tests/agents.rs).
+    let agents = json.as_object_mut().unwrap().remove("agents").unwrap();
+    assert_eq!(agents["default"], "claude");
+    assert_eq!(agents["opencode"]["headless"], "opencode run <prompt>");
 
     assert_eq!(
         json,

@@ -234,6 +234,8 @@ fn bullet_content(line: &str) -> Option<&str> {
 pub enum GrillError {
     #[error(transparent)]
     Page(#[from] PageError),
+    #[error("can't watch the round for answers: {0}")]
+    Watch(String),
     #[error("`{page}` isn't a grill round (frontmatter `type: grill-round`)")]
     NotARound { page: String },
     /// `open` reads `open: Q3`, or `all answered`.

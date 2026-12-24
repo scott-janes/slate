@@ -1,5 +1,6 @@
 //! slate-core: all of slate's logic over a Space. Knows nothing about Tauri or MCP.
 
+pub mod agents;
 pub mod assets;
 pub mod board;
 pub mod cards;
@@ -9,11 +10,13 @@ pub mod filing;
 pub mod format;
 pub mod git;
 pub mod grill;
+pub mod grill_wait;
 pub mod links;
 pub mod page_cards;
 pub mod pages;
 pub mod pins;
 pub mod plans;
+pub mod presence;
 pub mod session;
 pub mod settings;
 pub mod spaces;

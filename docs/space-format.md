@@ -1651,6 +1651,85 @@ state: draft
 # Auth
 ```
 
+### A plan's agent session
+
+When slate runs an agent on a plan (or on a Page inside one: a grill
+round, spec or ticket), every run for that plan continues **one agent
+session**, kept on the plan's `plan.md` as frontmatter `agent_session:
+<agent>:<id>`: `claude:<uuid>` for Claude Code, `opencode:<id>` for
+OpenCode. slate adds it (as the last key) on the plan's first run and
+removes it on "New session"; only that line changes. A Page belongs to
+the deepest plan folder above it. A value whose agent isn't `claude` or
+`opencode`, or with no id, reads as no session. Pages outside a plan get
+no session. Which agent session is writing which Page right now
+(presence) is never stored in a Space: see the Help's Agents topic.
+
+#### Example: plan-agent-session
+
+Page: `plans/2026-01-14-auth/plan.md`
+
+Before:
+
+```markdown
+---
+type: plan
+state: draft
+---
+# Auth
+```
+
+After (the plan's first Claude run):
+
+```markdown
+---
+type: plan
+state: draft
+agent_session: claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
+---
+# Auth
+```
+
+Reads as:
+
+```yaml
+agent_session:
+  agent: claude
+  id: 0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
+```
+
+### Where an agent run starts
+
+An agent run on a Page starts in its project's repo: the Page's project
+(its `projects/<slug>/` folder, else frontmatter `project:`) is looked up
+in the Space's `_config.md` project map, the first markdown table with a
+`Slug` column and a column whose header contains `Repo` (`Repo path`);
+that row's repo (`~/` is the home folder) is the folder, if it exists.
+Otherwise the run starts in the Space's folder.
+
+#### Example: agent-run-folder
+
+Page: `_config.md`
+
+Input:
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+```
+
+Reads as:
+
+```yaml
+slate: ~/git/personal/slate
+aeris: none
+```
+
 ## Page cards
 
 The Board's Agent view shows **Page cards**: one card per Page, not one per
