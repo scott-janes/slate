@@ -91,3 +91,45 @@ pub fn page_of(id: &str) -> String {
         .unwrap_or_else(|| panic!("example `{id}` has no `Page:` line"))
         .to_string()
 }
+
+/// One Space, `notes`, in a temp dir, with its config.
+pub struct TempSpace {
+    root: tempfile::TempDir,
+}
+
+impl TempSpace {
+    pub fn new() -> Self {
+        let root = tempfile::TempDir::new().unwrap();
+        let config_dir = root.path().join("config");
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::write(
+            config_dir.join("config.toml"),
+            format!(
+                "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+                root.path().join("notes").display()
+            ),
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.path().join("notes")).unwrap();
+        Self { root }
+    }
+
+    pub fn spaces(&self) -> slate_core::spaces::Spaces {
+        slate_core::spaces::SpacesConfig::new(
+            self.root.path().join("config"),
+            self.root.path().join("home"),
+        )
+        .load()
+        .unwrap()
+    }
+
+    pub fn put(&self, path: &str, text: &str) {
+        let file = self.root.path().join("notes").join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    pub fn contents(&self, path: &str) -> String {
+        std::fs::read_to_string(self.root.path().join("notes").join(path)).unwrap()
+    }
+}

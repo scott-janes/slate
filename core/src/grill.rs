@@ -6,6 +6,8 @@ use jiff::civil::Date;
 
 use crate::cards::Task;
 use crate::format::{BodyLine, Document};
+use crate::pages::{Author, PageError, Written};
+use crate::spaces::Space;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuestionState {
@@ -99,6 +101,8 @@ pub(crate) fn round_of(doc: &Document) -> Option<Round> {
 /// A question and where its parts are in the file.
 pub(crate) struct QuestionLayout {
     pub(crate) question: Question,
+    /// Byte offset of the question's box mark in the file.
+    pub(crate) mark: usize,
     /// The `answer:` bullet and its continuation lines.
     pub(crate) answer: Option<(BodyLine, Vec<BodyLine>)>,
     /// The last line that belongs to the question (its last nested line).
@@ -133,6 +137,7 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 notes: Vec::new(),
                 line: lines[i].number,
             },
+            mark: lines[i].line.start + task.mark,
             answer: None,
             last: lines[i],
             bullet: "  * ".to_string(),
@@ -212,4 +217,132 @@ fn bullet_content(line: &str) -> Option<&str> {
         .iter()
         .find_map(|b| rest.strip_prefix(b))
         .map(|c| c.trim_start())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GrillError {
+    #[error(transparent)]
+    Page(#[from] PageError),
+    #[error("`{page}` isn't a grill round (frontmatter `type: grill-round`)")]
+    NotARound { page: String },
+    #[error("no question `{question}` in `{page}`; its questions are {all} (open: {open})")]
+    UnknownQuestion {
+        page: String,
+        question: String,
+        all: String,
+        open: String,
+    },
+    #[error("`{question}` in `{page}` is already answered; the open questions are {open}")]
+    AlreadyAnswered {
+        page: String,
+        question: String,
+        open: String,
+    },
+    #[error("`{question}` in `{page}` has no suggestion to accept; give an answer")]
+    NoSuggestion { page: String, question: String },
+}
+
+impl Space {
+    /// Answers question `question` (`Q3`, `q3` or `3`) of the grill round at
+    /// `path`: with no `answer`, accepts the suggestion by ticking it;
+    /// otherwise writes the `answer:` line (adding one as the last nested
+    /// bullet if there is none), then ticks it. When every question is
+    /// ticked, the round becomes `status: answered` with `done: <today>`.
+    pub fn answer_grill(
+        &self,
+        path: &str,
+        question: &str,
+        answer: Option<&str>,
+        by: Author,
+        today: Date,
+    ) -> Result<Written, GrillError> {
+        let page = self.read(path)?;
+        let page_name = page.path().to_string();
+        let mut doc = Document::parse(page.text());
+        if !is_round(&doc) {
+            return Err(GrillError::NotARound { page: page_name });
+        }
+        let questions = layout(&doc);
+        let open = || {
+            let open: Vec<&str> = questions
+                .iter()
+                .filter(|q| q.question.state == QuestionState::Open)
+                .map(|q| q.question.id.as_str())
+                .collect();
+            if open.is_empty() {
+                "none".to_string()
+            } else {
+                open.join(", ")
+            }
+        };
+        let wanted = question.trim().to_uppercase();
+        let wanted = if wanted.chars().all(|c| c.is_ascii_digit()) {
+            format!("Q{wanted}")
+        } else {
+            wanted
+        };
+        let Some(q) = questions.iter().find(|q| q.question.id == wanted) else {
+            return Err(GrillError::UnknownQuestion {
+                page: page_name,
+                question: question.to_string(),
+                all: questions
+                    .iter()
+                    .map(|q| q.question.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                open: open(),
+            });
+        };
+        if q.question.state != QuestionState::Open {
+            return Err(GrillError::AlreadyAnswered {
+                page: page_name,
+                question: q.question.id.clone(),
+                open: open(),
+            });
+        }
+        let answer = answer.map(str::trim).filter(|a| !a.is_empty());
+        if answer.is_none() && q.question.suggestion.is_none() {
+            return Err(GrillError::NoSuggestion {
+                page: page_name,
+                question: q.question.id.clone(),
+            });
+        }
+
+        // The answer comes after the question line, so write it first and
+        // the question's offsets stay put.
+        if let Some(answer) = answer {
+            let eol = doc.line_ending();
+            let indent: String = q.bullet.chars().take_while(|c| c.is_whitespace()).collect();
+            let mut block = format!("{}answer:", q.bullet);
+            for (i, part) in answer.lines().enumerate() {
+                let part = part.trim();
+                if i == 0 {
+                    block.push(' ');
+                } else {
+                    block.push_str(&format!("{eol}{indent}  "));
+                }
+                block.push_str(part);
+            }
+            match &q.answer {
+                Some((bullet, more)) => {
+                    let end = more.last().unwrap_or(bullet).line.end;
+                    doc.replace(bullet.line.start..end, &block);
+                }
+                None => {
+                    let at = q.last.line.end;
+                    doc.replace(at..at, &format!("{eol}{block}"));
+                }
+            }
+        }
+        doc.replace(q.mark..q.mark + 1, "x");
+
+        let all_ticked = layout(&doc)
+            .iter()
+            .all(|q| q.question.state != QuestionState::Open);
+        if all_ticked {
+            doc.set("status", "answered");
+            doc.set("done", &today.to_string());
+        }
+        Ok(self.save(page.path(), doc.as_str(), by)?)
+    }
 }

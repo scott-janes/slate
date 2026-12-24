@@ -160,3 +160,233 @@ fn other_cards_on_a_grill_round_page_are_kind_grill() {
 fn not_a_grill_round_without_the_type() {
     assert!(grill::parse_round(&block("card-minimal", "Input")).is_none());
 }
+
+// Answering, through the core API on a temp Space.
+
+use slate_core::pages::Author;
+use support::TempSpace;
+
+const ROUND: &str = "projects/aeris/plans/p/grill/round-01.md";
+const FRONTMATTER: &str =
+    "---\ntype: grill-round\nproject: aeris\nround: 1\nstatus: awaiting-you\n---\n# Grill\n\n";
+/// A second open question, so answering the example's doesn't finish the round.
+const STILL_OPEN: &str = "* [ ] **Q9 — Still open?**\n  * suggestion: yes\n  * answer:\n";
+
+fn answer(
+    space: &TempSpace,
+    question: &str,
+    text: Option<&str>,
+    today: &str,
+) -> Result<(), String> {
+    space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .answer_grill(
+            ROUND,
+            question,
+            text,
+            Author::Agent("tests".into()),
+            today.parse().unwrap(),
+        )
+        .map(|written| assert_eq!(written.path(), ROUND))
+        .map_err(|e| e.to_string())
+}
+
+/// The example's question with another open one after it, so the round stays open.
+fn round_with(question: &str) -> String {
+    format!("{FRONTMATTER}{question}{STILL_OPEN}")
+}
+
+#[test]
+fn grill_accept() {
+    let space = TempSpace::new();
+    space.put(ROUND, &round_with(&block("grill-accept", "Before")));
+
+    answer(&space, "Q3", None, "2026-01-15").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with(&block("grill-accept", "After"))
+    );
+}
+
+#[test]
+fn grill_answer() {
+    let space = TempSpace::new();
+    space.put(ROUND, &round_with(&block("grill-answer", "Before")));
+
+    answer(
+        &space,
+        "Q3",
+        Some("12 characters minimum, no other rules"),
+        "2026-01-15",
+    )
+    .unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with(&block("grill-answer", "After"))
+    );
+}
+
+#[test]
+fn grill_round_answered() {
+    let id = "grill-round-answered";
+    let space = TempSpace::new();
+    space.put(ROUND, &block(id, "Before"));
+
+    answer(&space, "Q2", None, "2026-01-15").unwrap();
+
+    assert_eq!(space.contents(ROUND), block(id, "After"));
+}
+
+#[test]
+fn a_multiline_answer_is_written_as_the_format_doc_reads_it() {
+    let space = TempSpace::new();
+    space.put(
+        ROUND,
+        &round_with("* [ ] **Q1 — Which database?**\n  * suggestion: SQLite\n  * answer:\n"),
+    );
+
+    answer(
+        &space,
+        "Q1",
+        Some("Postgres, because:\nthe reporting team already runs it\nand backups are solved"),
+        "2026-01-15",
+    )
+    .unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with(&block("grill-multiline-answer", "Input"))
+    );
+}
+
+#[test]
+fn answering_replaces_an_earlier_unticked_answer_and_its_continuation_lines() {
+    let space = TempSpace::new();
+    space.put(
+        ROUND,
+        &round_with("* [ ] **Q1 — Which?**\n  * answer: maybe\n    not sure\n  * why: cost\n"),
+    );
+
+    answer(&space, "q1", Some("SQLite"), "2026-01-15").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with("* [x] **Q1 — Which?**\n  * answer: SQLite\n  * why: cost\n")
+    );
+}
+
+#[test]
+fn a_question_without_an_answer_bullet_gets_one_as_its_last_nested_bullet() {
+    let space = TempSpace::new();
+    space.put(
+        ROUND,
+        &round_with("- [ ] **Q1 — Which?**\n    - options: a · b\n    - suggestion: a\n\n"),
+    );
+
+    answer(&space, "Q1", Some("b"), "2026-01-15").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with(
+            "- [x] **Q1 — Which?**\n    - options: a · b\n    - suggestion: a\n    - answer: b\n\n"
+        )
+    );
+}
+
+#[test]
+fn answering_the_last_question_on_a_crlf_page_keeps_crlf() {
+    let id = "grill-round-answered";
+    let space = TempSpace::new();
+    space.put(ROUND, &block(id, "Before").replace('\n', "\r\n"));
+
+    answer(&space, "Q2", Some("NIST"), "2026-01-15").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        block(id, "After")
+            .replace(
+                "* [x] **Q2 — Password rules?**\n  * suggestion: NIST 800-63B\n  * answer:",
+                "* [x] **Q2 — Password rules?**\n  * suggestion: NIST 800-63B\n  * answer: NIST"
+            )
+            .replace('\n', "\r\n")
+    );
+}
+
+#[test]
+fn compat_questions_with_attributes_are_answered_without_touching_them() {
+    let space = TempSpace::new();
+    let before = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill\n\n\
+                  * [ ] **Q1 — Spaces?** [status: awaiting-you] [kind: grill] [id: Q1]\n  * suggestion: yes\n  * answer:\n";
+    space.put(ROUND, before);
+
+    answer(&space, "Q1", None, "2026-12-24").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        "---\ntype: grill-round\nstatus: answered\ndone: 2026-12-24\n---\n# Grill\n\n\
+         * [x] **Q1 — Spaces?** [status: awaiting-you] [kind: grill] [id: Q1]\n  * suggestion: yes\n  * answer:\n"
+    );
+}
+
+#[test]
+fn answer_errors_name_the_problem_and_the_options() {
+    let space = TempSpace::new();
+    let text = block("grill-round", "Input");
+    space.put(ROUND, &text);
+    space.put("plain.md", "# Not a round\n");
+    space.put(
+        "projects/aeris/plans/p/grill/round-02.md",
+        "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — Which?**\n  * answer:\n",
+    );
+
+    let unknown = answer(&space, "Q7", None, "2026-01-15").unwrap_err();
+    let ticked = answer(&space, "Q1", None, "2026-01-15").unwrap_err();
+    let not_round = space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .answer_grill(
+            "plain.md",
+            "Q1",
+            None,
+            Author::User,
+            "2026-01-15".parse().unwrap(),
+        )
+        .unwrap_err()
+        .to_string();
+    let no_suggestion = space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .answer_grill(
+            "projects/aeris/plans/p/grill/round-02.md",
+            "Q1",
+            None,
+            Author::User,
+            "2026-01-15".parse().unwrap(),
+        )
+        .unwrap_err()
+        .to_string();
+
+    assert_eq!(
+        unknown,
+        format!("no question `Q7` in `{ROUND}`; its questions are Q1, Q2, Q3 (open: Q3)")
+    );
+    assert_eq!(
+        ticked,
+        format!("`Q1` in `{ROUND}` is already answered; the open questions are Q3")
+    );
+    assert_eq!(
+        not_round,
+        "`plain.md` isn't a grill round (frontmatter `type: grill-round`)"
+    );
+    assert_eq!(
+        no_suggestion,
+        "`Q1` in `projects/aeris/plans/p/grill/round-02.md` has no suggestion to accept; give an answer"
+    );
+    assert_eq!(space.contents(ROUND), text);
+}

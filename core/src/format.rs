@@ -105,7 +105,12 @@ impl Document {
 
     /// Replaces the content of `line` (not its line ending) with `new`.
     pub(crate) fn replace_line(&mut self, line: Line, new: &str) {
-        self.text.replace_range(line.start..line.end, new);
+        self.replace(line.start..line.end, new);
+    }
+
+    /// Replaces the bytes in `range` with `new`.
+    pub(crate) fn replace(&mut self, range: std::ops::Range<usize>, new: &str) {
+        self.text.replace_range(range, new);
     }
 
     /// Every line after the frontmatter, marking those in fenced code blocks.
