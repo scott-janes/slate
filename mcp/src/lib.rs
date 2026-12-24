@@ -19,6 +19,7 @@ use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{Column, PageCard, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
 use slate_core::presence::SessionPresence;
+use slate_core::search::SearchIndex;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::templates::{NewPage, TemplateSource};
 
@@ -424,6 +425,46 @@ pub struct RoundInfo {
     pub status: String,
     pub open: usize,
     pub total: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SearchArgs {
+    /// Words to find (every one must match, in any case). `"a phrase"` matches the words together, `-word` or `-"a phrase"` leaves Pages with it out, `title:word` and `path:word` look only in the title or path; `TICK-013` matches as a phrase.
+    pub query: String,
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
+    /// `text` (full-text, the default). `semantic` is not built yet.
+    pub mode: Option<SearchMode>,
+    /// The most hits to return, best first (default 20, at most 100). `total` counts them all.
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    Text,
+    Semantic,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchInfo {
+    pub space: String,
+    /// How many Pages matched in all.
+    pub total: usize,
+    /// The best matches first.
+    pub hits: Vec<SearchHitInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchHitInfo {
+    /// Space-relative path: pass to `read`.
+    pub path: String,
+    /// The Page's first `# ` heading, else its file name.
+    pub title: String,
+    /// The 1-based line of `snippet`.
+    pub line: usize,
+    /// The line that best shows the match (a long one cut, with `…`).
+    pub snippet: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -921,6 +962,49 @@ impl SlateServer {
     }
 
     #[tool(
+        description = "Full-text search of one Space's Pages (`mode: text`, the default): every word must match, in any case; `\"a phrase\"`, `-word` to leave Pages out, `title:`/`path:` to look only there. Returns the best Pages first, each with its title and the line that best shows the match (number and text), and how many matched in all. Kept current as files change; read a hit with `read`."
+    )]
+    async fn search(
+        &self,
+        Parameters(args): Parameters<SearchArgs>,
+    ) -> Result<Json<SearchInfo>, String> {
+        if args.mode == Some(SearchMode::Semantic) {
+            return Err(
+                "semantic search isn't built yet: search with `mode: text` (the default)"
+                    .to_string(),
+            );
+        }
+        let spaces = self.load_spaces()?;
+        let space = space(&spaces, args.space.as_deref())?.clone();
+        let config = self.config.clone();
+        let limit = args.limit.unwrap_or(20).clamp(1, 100);
+        let query = args.query;
+        let results = tokio::task::spawn_blocking(move || {
+            SearchIndex::open(&config, &space)
+                .and_then(|index| index.search(&query, limit))
+                .map(|results| (space.name().to_string(), results))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+        let (space, results) = results;
+        Ok(Json(SearchInfo {
+            space,
+            total: results.total,
+            hits: results
+                .hits
+                .into_iter()
+                .map(|h| SearchHitInfo {
+                    path: h.path,
+                    title: h.title,
+                    line: h.line,
+                    snippet: h.snippet,
+                })
+                .collect(),
+        }))
+    }
+
+    #[tool(
         description = "List the templates a Space offers: the built-ins (Plan, Grill round, Spec, Ticket, Review, Retro, Handoff, ADR) and the Space's own Pages in `templates/` with `type: template`, which override a built-in of the same name. Create a Page from one with `create_from_template`."
     )]
     async fn templates(
@@ -1060,7 +1144,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`/`state:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them. `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`/`state:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
             )
     }
 }

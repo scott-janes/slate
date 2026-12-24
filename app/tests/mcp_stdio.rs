@@ -1631,3 +1631,95 @@ fn walk(dir: &Path) -> Vec<String> {
     }
     out
 }
+
+// Full-text search.
+
+#[test]
+fn lists_the_search_tool_with_a_query_and_an_optional_space_and_mode() {
+    let dirs = dirs();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let response = mcp.request("tools/list", json!({}));
+
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let tool = tools
+        .iter()
+        .find(|t| t["name"] == "search")
+        .unwrap_or_else(|| panic!("no `search` tool: {response}"));
+    let schema = &tool["inputSchema"];
+    for property in ["query", "space", "mode", "limit"] {
+        assert!(schema["properties"][property].is_object(), "{schema}");
+    }
+    assert_eq!(schema["required"], json!(["query"]), "{schema}");
+}
+
+#[test]
+fn search_finds_pages_in_the_default_or_a_named_space_with_snippets() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/plans/v1/plan.md",
+        "# Search plan\n\nUse tantivy for full-text search.\n",
+    );
+    put(
+        &dirs,
+        "notes/Inbox/cat.md",
+        "# Cat\n\nA garden for the cat.\n",
+    );
+    put(&dirs, "work/report.md", "# Report\n\ntantivy at work\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let notes = mcp.call_tool("search", json!({ "query": "tantivy", "mode": "text" }));
+    let work = mcp.call_tool("search", json!({ "query": "tantivy", "space": "work" }));
+
+    let found = &notes["structuredContent"];
+    assert_eq!(found["space"], "notes", "{notes}");
+    assert_eq!(found["total"], 1, "{notes}");
+    let hit = &found["hits"][0];
+    assert_eq!(hit["path"], "plans/v1/plan.md");
+    assert_eq!(hit["title"], "Search plan");
+    assert_eq!(hit["line"], 3);
+    assert_eq!(hit["snippet"], "Use tantivy for full-text search.");
+    assert_eq!(
+        work["structuredContent"]["hits"][0]["path"], "report.md",
+        "{work}"
+    );
+    // The index is in the cache, not the Space.
+    assert!(dirs.home.join("Library/Caches/slate/notes/search").is_dir());
+    assert!(!dirs.home.join("notes/search").exists());
+}
+
+#[test]
+fn search_sees_pages_written_since_the_last_search_and_takes_a_limit() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    put(&dirs, "notes/a.md", "heron one\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+    mcp.call_tool("search", json!({ "query": "heron" }));
+
+    mcp.call_tool("write", json!({ "path": "b.md", "text": "heron two\n" }));
+    put(&dirs, "notes/c.md", "heron three\n");
+    let result = mcp.call_tool("search", json!({ "query": "heron", "limit": 2 }));
+
+    assert_eq!(result["structuredContent"]["total"], 3, "{result}");
+    assert_eq!(
+        result["structuredContent"]["hits"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2,
+        "{result}"
+    );
+}
+
+#[test]
+fn search_in_semantic_mode_says_it_is_not_there_yet() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool("search", json!({ "query": "x", "mode": "semantic" }));
+
+    assert!(error_text(&result).contains("mode: text"), "{result}");
+}
