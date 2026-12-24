@@ -1,8 +1,8 @@
 //! Pages: read, write and exact-replace edit of the markdown files in a Space.
 //!
-//! Every operation takes the Page's **address** as a string. Today an address
-//! is a Space-relative path (`plans/TICK-002.md`); `slate://` links resolve
-//! through the same argument later, so callers won't change.
+//! Every operation takes the Page's **address** as a string: a Space-relative
+//! path (`plans/TICK-002.md`), a Page UID (`k3f9x2qa`) or a `slate://` link
+//! to a Page in this Space (see `links`).
 
 use std::path::PathBuf;
 
@@ -160,12 +160,42 @@ pub enum PageError {
         page: String,
         source: std::io::Error,
     },
+    #[error(transparent)]
+    BadLink(#[from] crate::links::LinkError),
+    #[error(transparent)]
+    Space(#[from] crate::spaces::SpacesError),
+    #[error("`{link}` is a link to Space `{link_space}`, not `{space}`; leave out `space` or give `{link_space}`")]
+    OtherSpace {
+        link: String,
+        link_space: String,
+        space: String,
+    },
+    #[error("no Page has uid `{uid}` in {}", spaces_phrase(spaces))]
+    UidNotFound { uid: String, spaces: Vec<String> },
+    #[error(
+        "uid `{uid}` is on more than one Page ({}), so the link is ambiguous; \
+         give the Page's path, or change one Page's `uid:`",
+        pages.join(", ")
+    )]
+    DuplicateUid { uid: String, pages: Vec<String> },
+    #[error("can't list the Pages of Space `{space}`: {source}")]
+    List {
+        space: String,
+        source: std::io::Error,
+    },
+}
+
+fn spaces_phrase(spaces: &[String]) -> String {
+    match spaces {
+        [one] => format!("Space `{one}`"),
+        many => format!("any Space ({})", many.join(", ")),
+    }
 }
 
 impl Space {
     /// Reads the Page at `address` (see the module docs).
     pub fn read(&self, address: &str) -> Result<Page, PageError> {
-        let path = PagePath::parse(address)?;
+        let path = self.locate(address)?;
         let file = self.file(&path);
         match std::fs::read_to_string(&file) {
             Ok(text) => Ok(Page {
@@ -187,7 +217,7 @@ impl Space {
     /// Writes `text` as the whole Page at `address`, creating it (and its
     /// folders) if needed. The file is replaced atomically.
     pub fn write(&self, address: &str, text: &str, by: Author) -> Result<Written, PageError> {
-        let path = PagePath::parse(address)?;
+        let path = self.locate(address)?;
         let created = !self.file(&path).exists();
         self.put(&path, text)?;
         Ok(Written {

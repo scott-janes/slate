@@ -1,9 +1,12 @@
 //! `slate://` links (see "slate:// links" in `docs/space-format.md`):
-//! parsing and building. Resolving a link to a Page is in `pages`.
+//! parsing, building, Page UIDs, and finding the Page an address names.
 
 use std::fmt;
 
-use crate::spaces::is_valid_name;
+use crate::cards::walk;
+use crate::format::Document;
+use crate::pages::{Author, PageError, PagePath};
+use crate::spaces::{Space, Spaces, is_valid_name};
 
 const FORMS: &str =
     "use slate://<space>/page/<uid>, slate://page/<uid> or slate://<space>/open/<path>";
@@ -143,4 +146,230 @@ fn decode(segment: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
+}
+
+/// Where new Page UIDs come from. Injected so tests can fix them.
+pub trait UidSource {
+    /// A candidate UID: 8 characters from `0-9a-z`.
+    fn next_uid(&mut self) -> String;
+}
+
+/// Random UIDs, for the app and `slate mcp`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RandomUids;
+
+impl UidSource for RandomUids {
+    fn next_uid(&mut self) -> String {
+        use std::hash::{BuildHasher, RandomState};
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let mut n = RandomState::new().hash_one(COUNTER.fetch_add(1, Ordering::Relaxed));
+        (0..8)
+            .map(|_| {
+                let digit = (n % 36) as u32;
+                n /= 36;
+                char::from_digit(digit, 36).expect("a base-36 digit")
+            })
+            .collect()
+    }
+}
+
+/// A bare Page UID as an address: 8 characters from `0-9a-z`.
+fn is_uid(address: &str) -> bool {
+    address.len() == 8
+        && address
+            .chars()
+            .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
+}
+
+/// The result of [`Space::ensure_uid`].
+#[derive(Debug, Clone)]
+pub struct EnsuredUid {
+    pub uid: String,
+    /// `slate://<space>/page/<uid>`.
+    pub link: Link,
+    /// The Page's Space-relative path.
+    pub path: String,
+    /// True when this call added the `uid:` (false: it already had one).
+    pub added: bool,
+}
+
+impl Space {
+    /// Turns a Page address (path, bare UID, or `slate://` link to this
+    /// Space) into the Page's path. UIDs are looked up in this Space.
+    pub fn locate(&self, address: &str) -> Result<PagePath, PageError> {
+        if address.starts_with("slate://") {
+            let link = Link::parse(address)?;
+            let (link_space, found) = match &link {
+                Link::Page { space, uid } => (space.as_deref(), Located::Uid(uid)),
+                Link::Open { space, path } => (Some(space.as_str()), Located::Path(path)),
+            };
+            if let Some(link_space) = link_space.filter(|s| *s != self.name()) {
+                return Err(PageError::OtherSpace {
+                    link: address.to_string(),
+                    link_space: link_space.to_string(),
+                    space: self.name().to_string(),
+                });
+            }
+            match found {
+                Located::Uid(uid) => self.only_page_with_uid(uid),
+                Located::Path(path) => PagePath::parse(&format!("{path}.md")),
+            }
+        } else if is_uid(address) {
+            self.only_page_with_uid(address)
+        } else {
+            PagePath::parse(address)
+        }
+    }
+
+    /// Gives the Page at `address` a UID if it has none, keeping any it has,
+    /// and returns it with the Page's stable link. A new UID is unique in
+    /// the Space and added as the last frontmatter key (see "Page UIDs" in
+    /// `docs/space-format.md`).
+    pub fn ensure_uid(
+        &self,
+        address: &str,
+        uids: &mut dyn UidSource,
+        by: Author,
+    ) -> Result<EnsuredUid, PageError> {
+        let page = self.read(address)?;
+        let ensured = |uid: String, added| EnsuredUid {
+            link: Link::page(self.name(), &uid),
+            path: page.path().to_string(),
+            uid,
+            added,
+        };
+        if let Some(uid) = uid_of(page.frontmatter()) {
+            return Ok(ensured(uid, false));
+        }
+        let taken = self.uids()?;
+        let uid = (0..100)
+            .map(|_| uids.next_uid())
+            .find(|uid| !taken.iter().any(|(_, t)| t == uid))
+            .expect("a free UID within 100 tries");
+        let mut doc = Document::parse(page.text());
+        doc.set("uid", &uid);
+        self.save(page.path(), doc.as_str(), by)?;
+        Ok(ensured(uid, true))
+    }
+
+    fn only_page_with_uid(&self, uid: &str) -> Result<PagePath, PageError> {
+        let mut found = self.pages_with_uid(uid)?;
+        match found.len() {
+            1 => Ok(found.remove(0)),
+            0 => Err(PageError::UidNotFound {
+                uid: uid.to_string(),
+                spaces: vec![self.name().to_string()],
+            }),
+            _ => Err(PageError::DuplicateUid {
+                uid: uid.to_string(),
+                pages: found.iter().map(|p| format!("`{}`", p.as_str())).collect(),
+            }),
+        }
+    }
+
+    fn pages_with_uid(&self, uid: &str) -> Result<Vec<PagePath>, PageError> {
+        Ok(self
+            .uids()?
+            .into_iter()
+            .filter(|(_, u)| u == uid)
+            .map(|(path, _)| path)
+            .collect())
+    }
+
+    /// Every Page in the Space that has a UID, with it.
+    fn uids(&self) -> Result<Vec<(PagePath, String)>, PageError> {
+        let mut paths = Vec::new();
+        walk(self.path(), "", &mut paths).map_err(|source| PageError::List {
+            space: self.name().to_string(),
+            source,
+        })?;
+        Ok(paths
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(self.path().join(&path)).ok()?;
+                let uid = uid_of(&Document::parse(text))?;
+                Some((PagePath::parse(&path).ok()?, uid))
+            })
+            .collect())
+    }
+}
+
+enum Located<'a> {
+    Uid(&'a str),
+    Path(&'a str),
+}
+
+fn uid_of(doc: &Document) -> Option<String> {
+    let uid = doc.get("uid")?.trim().trim_matches(['"', '\'']);
+    (!uid.is_empty()).then(|| uid.to_string())
+}
+
+impl Spaces {
+    /// Finds the Space and path a Page address names. `space` is the
+    /// caller's Space (`None`: the default). A link naming a Space uses
+    /// that Space (and must agree with `space` if given); `slate://page/<uid>`
+    /// or a bare UID without `space` searches every Space, default first.
+    pub fn locate(
+        &self,
+        address: &str,
+        space: Option<&str>,
+    ) -> Result<(&Space, PagePath), PageError> {
+        let link = if address.starts_with("slate://") {
+            Some(Link::parse(address)?)
+        } else {
+            None
+        };
+        let link_space = match &link {
+            Some(Link::Page { space, .. }) => space.as_deref(),
+            Some(Link::Open { space, .. }) => Some(space.as_str()),
+            None => None,
+        };
+        if let (Some(link_space), Some(given)) = (link_space, space) {
+            if link_space != given {
+                return Err(PageError::OtherSpace {
+                    link: address.to_string(),
+                    link_space: link_space.to_string(),
+                    space: given.to_string(),
+                });
+            }
+        }
+        let any_space_uid = match &link {
+            Some(Link::Page { space: None, uid }) => Some(uid.as_str()),
+            None if is_uid(address) => Some(address),
+            _ => None,
+        };
+        match (any_space_uid, space) {
+            (Some(uid), None) => self.search_uid(uid),
+            _ => {
+                let space = self.get(link_space.or(space))?;
+                Ok((space, space.locate(address)?))
+            }
+        }
+    }
+
+    fn search_uid(&self, uid: &str) -> Result<(&Space, PagePath), PageError> {
+        let default = self.default_space();
+        let order = std::iter::once(default).chain(self.list().iter().filter(|s| *s != default));
+        let mut found = Vec::new();
+        for space in order.filter(|s| s.path().is_dir()) {
+            for path in space.pages_with_uid(uid)? {
+                found.push((space, path));
+            }
+        }
+        match found.len() {
+            1 => Ok(found.remove(0)),
+            0 => Err(PageError::UidNotFound {
+                uid: uid.to_string(),
+                spaces: self.list().iter().map(|s| s.name().to_string()).collect(),
+            }),
+            _ => Err(PageError::DuplicateUid {
+                uid: uid.to_string(),
+                pages: found
+                    .iter()
+                    .map(|(s, p)| format!("`{}` in Space `{}`", p.as_str(), s.name()))
+                    .collect(),
+            }),
+        }
+    }
 }
