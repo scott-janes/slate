@@ -1640,6 +1640,72 @@ links:
   - { target: projects/aeris/plans/2026-01-14-auth/plan, text: the auth plan }
 ```
 
+A wiki link's target may end in `#<heading>`, which is ignored when
+finding the Page (`[[plans/v1/plan#Goals]]` links to `plans/v1/plan`). A
+trailing `.md` is accepted. Wiki links inside fenced code blocks or inline
+code aren't links.
+
+#### Example: wiki-links-in-code
+
+Input:
+
+````markdown
+[[Inbox/ideas#Later]] and `[[not/a/link]]`
+
+```text
+[[also/not/a/link]]
+```
+````
+
+Reads as:
+
+```yaml
+links:
+  - { target: Inbox/ideas, text: null }
+```
+
+### Backlinks
+
+A Page's backlinks are the Pages linking to it, by a wiki link to its name
+or by a markdown link to its `.md` file relative to the linking Page's
+folder (`[the plan](../plan.md)`; a link with a scheme such as `https:` or
+`slate:`, or starting with `/`, isn't relative). Links in code don't count, nor
+do links that leave the Space. Each backlink is the linking Page and the
+1-based line the link is on, by path then line; a Page linking to itself
+isn't listed.
+
+#### Example: backlinks
+
+Input (`plans/v1/plan.md`):
+
+```markdown
+# v1
+```
+
+Input (`plans/v1/tickets/TICK-001.md`):
+
+```markdown
+# TICK-001
+
+Part of [the plan](../plan.md).
+```
+
+Input (`Inbox/ideas.md`):
+
+```markdown
+See [[plans/v1/plan|the v1 plan]].
+Also [[plans/v1/plan]] again.
+```
+
+Reads as:
+
+```yaml
+backlinks of plans/v1/plan.md:
+  - { path: Inbox/ideas.md, line: 1 }
+  - { path: Inbox/ideas.md, line: 2 }
+  - { path: plans/v1/tickets/TICK-001.md, line: 3 }
+```
+
 ## slate:// links
 
 Three forms. `<space>` is a Space name from the Spaces config.

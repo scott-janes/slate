@@ -15,3 +15,4 @@ pub mod spaces;
 pub mod templates;
 pub mod todos;
 pub mod watcher;
+pub mod wiki;
