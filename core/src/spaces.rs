@@ -104,13 +104,7 @@ impl SpacesConfig {
     }
 
     fn space(&self, name: &str, path: &str, default: bool, mcp: McpAccess) -> Space {
-        Space {
-            name: name.to_string(),
-            path: expand(path, &self.home),
-            written_path: path.to_string(),
-            default,
-            mcp,
-        }
+        Space::new(name, path, &self.home, default, mcp)
     }
 }
 
@@ -204,13 +198,13 @@ impl Spaces {
         if default {
             spaces.iter_mut().for_each(|s| s.default = false);
         }
-        spaces.push(Space {
-            name: name.to_string(),
-            path: expand(path, &self.home),
-            written_path: path.to_string(),
+        spaces.push(Space::new(
+            name,
+            path,
+            &self.home,
             default,
-            mcp: McpAccess::ReadWrite,
-        });
+            McpAccess::ReadWrite,
+        ));
         *self = Spaces::new(spaces, self.home.clone())
             .map_err(|problem| SpacesError::Rejected { problem })?;
         Ok(())
@@ -264,6 +258,17 @@ pub struct Space {
 }
 
 impl Space {
+    /// A Space at `path` as written in the config (`~/` is `home`).
+    fn new(name: &str, path: &str, home: &Path, default: bool, mcp: McpAccess) -> Self {
+        Self {
+            name: name.to_string(),
+            path: expand(path, home),
+            written_path: path.to_string(),
+            default,
+            mcp,
+        }
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
