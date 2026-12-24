@@ -9,3 +9,4 @@ pub mod pages;
 pub mod settings;
 pub mod spaces;
 pub mod templates;
+pub mod watcher;

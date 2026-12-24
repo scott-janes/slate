@@ -10,6 +10,7 @@ serde = { version = "1", features = ["derive"] }
 toml = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 jiff = "1"
+notify = "8"
 
 [dev-dependencies]
 tempfile = "3"

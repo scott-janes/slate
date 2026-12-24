@@ -110,6 +110,7 @@ pub struct Written {
     path: PagePath,
     by: Author,
     created: bool,
+    text: String,
 }
 
 impl Written {
@@ -128,6 +129,11 @@ impl Written {
     /// True when the write made a new Page.
     pub fn created(&self) -> bool {
         self.created
+    }
+
+    /// The Page's whole text as written (with any `uid:` slate kept).
+    pub fn text(&self) -> &str {
+        &self.text
     }
 }
 
@@ -277,6 +283,7 @@ impl Space {
             path,
             by,
             created,
+            text: new.as_str().to_string(),
         })
     }
 
@@ -332,6 +339,7 @@ impl Space {
             path: page.path,
             by,
             created: false,
+            text: edited,
         })
     }
 
@@ -345,6 +353,7 @@ impl Space {
             path,
             by,
             created: false,
+            text: text.to_string(),
         })
     }
 
