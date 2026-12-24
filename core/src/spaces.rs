@@ -217,7 +217,7 @@ impl Spaces {
 }
 
 /// Space names appear in `slate://<space>/…` links (see `docs/space-format.md`).
-fn is_valid_name(name: &str) -> bool {
+pub(crate) fn is_valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     let starts_well = chars
         .next()
