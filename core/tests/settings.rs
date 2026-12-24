@@ -44,6 +44,7 @@ fn custom() -> Settings {
         keys: Keys::default(),
         agents: Default::default(),
         notifications: Default::default(),
+        history: Default::default(),
     }
 }
 
@@ -78,6 +79,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             keys: Keys::default(),
             agents: Default::default(),
             notifications: Default::default(),
+            history: Default::default(),
         }
     );
     assert!(
@@ -336,7 +338,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
             "preview": { "layout": "preview-only", "scroll_sync": false },
-            "startup": { "space": "work", "restore_session": false, "mode": "write" }
+            "startup": { "space": "work", "restore_session": false, "mode": "write" },
+            "history": { "quiet_seconds": 60, "off": [] }
         })
     );
     json["keys"] = keys;
@@ -451,4 +454,23 @@ fn a_fresh_start_opens_in_the_start_mode_today_unless_changed() {
         AppMode::Plan
     );
     assert_eq!(Startup::default().mode, AppMode::Today);
+}
+
+#[test]
+fn history_commits_every_space_after_a_minute_unless_set_otherwise() {
+    let env = TempSpace::empty();
+    let defaults = env.config().load_settings().unwrap().history;
+    assert_eq!(defaults.quiet(), std::time::Duration::from_secs(60));
+    assert!(defaults.auto_commit("notes"));
+
+    write_config(&env, "[history]\nquiet_seconds = 1\noff = [\"work\"]\n");
+    let history = env.config().load_settings().unwrap().history;
+
+    assert_eq!(
+        history.quiet(),
+        std::time::Duration::from_secs(5),
+        "at least 5 s"
+    );
+    assert!(!history.auto_commit("work"));
+    assert!(history.auto_commit("notes"));
 }

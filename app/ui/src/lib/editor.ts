@@ -27,6 +27,7 @@ import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
 import { cardChips, changedLines, claudeComments, jumpedLines } from "./decorations";
 import { hideFrontmatter } from "./frontmatter";
+import { gitSigns } from "./gitsigns";
 import { markdownPairs, surroundKeymap } from "./pairs";
 import { configureVim } from "./vimrc";
 
@@ -184,6 +185,8 @@ export class EditorConfig {
     return [
       // Vim must come before the other keymaps.
       this.vim.of(editor.vim ? vim() : []),
+      // The sign column, left of the numbers (as in nvim).
+      gitSigns(),
       this.numbers.of(lineNumbersFor(editor.line_numbers)),
       this.width.of(lineWidthFor(editor.line_width)),
       this.frontmatter.of(showFrontmatter ? [] : hideFrontmatter()),

@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]` and `[notifications]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]` and `[history]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -34,6 +34,40 @@ pub struct Settings {
     pub agents: crate::agents::AgentsSettings,
     #[serde(default)]
     pub notifications: crate::notify::NotificationSettings,
+    #[serde(default)]
+    pub history: History,
+}
+
+/// `[history]`: auto-commit. Each Space's Pages are committed once no
+/// change has come for `quiet_seconds` (at least 5), unless the Space is in
+/// `off`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct History {
+    pub quiet_seconds: u32,
+    /// Spaces (by name) slate never commits.
+    pub off: Vec<String>,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            quiet_seconds: crate::history::DEFAULT_QUIET.as_secs() as u32,
+            off: Vec::new(),
+        }
+    }
+}
+
+impl History {
+    /// The quiet period, at least 5 seconds.
+    pub fn quiet(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(u64::from(self.quiet_seconds.max(5)))
+    }
+
+    /// Whether slate commits the Space `space`'s Pages.
+    pub fn auto_commit(&self, space: &str) -> bool {
+        !self.off.iter().any(|s| s == space)
+    }
 }
 
 /// What a leader binding does. The UI holds each one's label and whether
@@ -90,10 +124,12 @@ pub enum LeaderAction {
     AgentPick,
     /// Show or hide the Agent panel (`SPC a p`).
     AgentPanel,
+    /// REVIEW's diff side by side or inline (`SPC g d`).
+    DiffInline,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -128,6 +164,7 @@ impl LeaderAction {
         Self::AgentRun,
         Self::AgentPick,
         Self::AgentPanel,
+        Self::DiffInline,
     ];
 
     /// The name in config.toml and over IPC.
@@ -167,6 +204,7 @@ impl LeaderAction {
             Self::AgentRun => "agent-run",
             Self::AgentPick => "agent-pick",
             Self::AgentPanel => "agent-panel",
+            Self::DiffInline => "diff-inline",
         }
     }
 
@@ -207,6 +245,7 @@ impl LeaderAction {
             Self::AgentRun => "aa",
             Self::AgentPick => "as",
             Self::AgentPanel => "ap",
+            Self::DiffInline => "gd",
         }
     }
 }
@@ -250,6 +289,7 @@ impl LeaderAction {
             Self::AgentRun => "Run with the default agent",
             Self::AgentPick => "Run with an agent…",
             Self::AgentPanel => "Agent panel",
+            Self::DiffInline => "Diff inline / side by side",
         }
     }
 }

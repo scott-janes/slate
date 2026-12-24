@@ -22,9 +22,11 @@
     counts: OpenCounts | null;
     /** Null with no Page open. */
     editor: EditorStatus | null;
+    /** In REVIEW: pending and reverted Pages, the file and hunk in hand ([n, of]). */
+    review?: { pending: number; reverted: number; file: [number, number] | null; hunk: [number, number] | null } | null;
   }
 
-  let { mode, pending = null, space, git, path, counts, editor }: Props = $props();
+  let { mode, pending = null, space, git, path, counts, editor, review = null }: Props = $props();
 
   const colour = $derived(`var(--modes-${mode.id})`);
 
@@ -80,6 +82,14 @@
     {#if pending !== null}
       <span data-testid="status-leader" class="font-mono text-chrome-accent">{pending}</span>
     {/if}
+    {#if review}
+      <span data-testid="status-review" class="inline-flex items-center gap-3">
+        {#if review.pending}<span class="text-chrome-fg">{review.pending} pending</span>{/if}
+        {#if review.reverted}<span class="text-chrome-danger">{review.reverted} reverted</span>{/if}
+        {#if review.file}<span>file {review.file[0]}/{review.file[1]}</span>{/if}
+        {#if review.hunk}<span class="font-mono text-chrome-fg">hunk {review.hunk[0]}/{review.hunk[1]}</span>{/if}
+      </span>
+    {/if}
     {#if counts && counts.cards > 0}
       <span data-testid="status-cards" class="inline-flex items-center gap-1.5" title="open Cards on this Page"
         ><span class="dot" style:--dot="var(--chips-in-progress)"></span>{plural(counts.cards, "open Card", "open Cards")}</span
@@ -90,7 +100,7 @@
         ><span class="dot" style:--dot="var(--chips-awaiting-you)"></span>{plural(counts.questions, "open question", "open questions")}</span
       >
     {/if}
-    {#if pending === null && !(counts && (counts.cards || counts.questions)) && !editor}
+    {#if pending === null && !(counts && (counts.cards || counts.questions)) && !editor && !review}
       <span data-testid="status-hint" class="inline-flex items-center gap-1.5"><kbd>SPC</kbd> keys <kbd>?</kbd> help</span>
     {/if}
   </span>

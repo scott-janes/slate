@@ -4,6 +4,7 @@ import type { Backlink, GitState, SpaceView } from "../api";
 import type { Harpoon } from "../harpoon.svelte";
 import type { TodoStore } from "../todoStore.svelte";
 import type { AgentStore } from "../agent/agents.svelte";
+import type { ReviewStore } from "../review/reviewStore.svelte";
 
 /** The window's state and actions a sidebar works with. */
 export interface SidebarContext {
@@ -48,6 +49,8 @@ export interface SidebarContext {
   readonly todos: TodoStore;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
+  /** REVIEW's state: the changed Pages, the diff, the history (shared with the view). */
+  readonly review: ReviewStore;
 }
 
 export interface SidebarProps {
@@ -68,7 +71,7 @@ export interface SidebarSource {
   id: string;
   label: string;
   /** A `RailIcon` name. */
-  icon: "files" | "buffers" | "git" | "pins" | "links" | "plans" | "grill" | "tickets" | "lists" | "done";
+  icon: "files" | "buffers" | "git" | "pins" | "links" | "plans" | "grill" | "tickets" | "lists" | "done" | "changed" | "history";
 }
 
 /** A mode's sidebar: its sources (switched with < >), component and footer hints. */

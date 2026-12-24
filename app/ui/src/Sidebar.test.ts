@@ -80,7 +80,9 @@ describe("the sidebar", () => {
     expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
 
     await userEvent.keyboard(" 3");
-    expect(sidebar()).toHaveTextContent("TICK-015");
+    expect(screen.getByRole("tab", { name: "Changed", selected: true })).toBeInTheDocument();
+    await userEvent.keyboard(" 4");
+    expect(sidebar()).toHaveTextContent("TICK-020");
     await userEvent.keyboard(" 5");
     expect(screen.getByRole("tab", { name: "Lists", selected: true })).toBeInTheDocument();
 

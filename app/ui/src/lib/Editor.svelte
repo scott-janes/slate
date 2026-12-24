@@ -21,6 +21,7 @@
     vimTakesAppKeys,
   } from "./vimrc";
   import { wikiLinkCompletion } from "./wikiComplete";
+  import { type GitInfo, setGitInfo } from "./gitsigns";
 
   interface Props {
     /** The open Page: a new object means a newly opened Page. */
@@ -45,6 +46,8 @@
      * resolve to its link from the Page, or null if it wasn't saved.
      */
     onimage?: (file: File) => Promise<string | null>;
+    /** The Page at its last commit and its blame, for gitsigns (gutter marks, "Claude, 14m ago"). */
+    git?: GitInfo | null;
   }
 
   let {
@@ -58,6 +61,7 @@
     pages = [],
     onopenlink,
     onimage,
+    git = null,
   }: Props = $props();
 
   /** Marks a change the core already wrote, so it isn't saved again. */
@@ -351,6 +355,13 @@
       view.setState(stateFor(page));
       view.focus();
     }
+  });
+
+  // gitsigns: the base and blame for the open Page, as the app reads them.
+  $effect(() => {
+    const info = git;
+    void page;
+    if (view) view.dispatch({ effects: setGitInfo.of(info ?? { base: null, blame: [] }) });
   });
 
   $effect(() => {

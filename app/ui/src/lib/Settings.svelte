@@ -27,6 +27,7 @@
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code or OpenCode from slate: the default agent, terminal, idle sessions, the exact commands, and Connect (MCP, sw skills)." },
+    commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
     notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a Card arrives in Awaiting you, in any Space. Clicking it opens the Card." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only Cards with priority 1 notify; the rest wait in TODAY." },
@@ -154,13 +155,23 @@
   type Row = { section: SettingsSection; group: string; label: string; help: string };
   const R: Record<keyof typeof FIXED_ROWS, Row> = FIXED_ROWS;
   const MCP_GROUP = "Claude's access (MCP)";
+  const AUTO_GROUP = "Auto-commit";
   const NOTIFY_GROUP = "Spaces that notify";
   /** Every row, the Spaces' too, for the section list and search. */
   const rows = $derived<Row[]>([
     ...Object.values(R),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
+    ...spaces.map((sp) => ({ section: "spaces" as const, group: AUTO_GROUP, label: `Auto-commit ${sp.name}`, help: "Keep this Space's history in git without thinking about it." })),
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
+  const history = $derived(s.history ?? { quiet_seconds: 60, off: [] });
+  /** Turns auto-commit on or off for one Space (`[history] off`). */
+  function autoCommit(name: string, on: boolean) {
+    save((n) => {
+      const h = (n.history ??= { quiet_seconds: 60, off: [] });
+      h.off = on ? h.off.filter((x) => x !== name) : [...h.off.filter((x) => x !== name), name];
+    });
+  }
   const notifications = $derived<NotificationSettings>(s.notifications ?? defaultNotifications());
 
   /** Changes `[notifications]` and saves. */
@@ -493,6 +504,41 @@
                   {/if}
                 {:else}
                   <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(R.commitQuiet.group) || groupShown(AUTO_GROUP)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">History</legend>
+              <div class="panel">
+                {#if shown(R.commitQuiet)}
+                  <SettingRow label={R.commitQuiet.label} help={R.commitQuiet.help} for="setting-commit-quiet">
+                    <input
+                      id="setting-commit-quiet"
+                      class="field w-20"
+                      type="number"
+                      min="5"
+                      max="3600"
+                      value={history.quiet_seconds}
+                      onchange={(e) =>
+                        save((n) => (n.history = { ...history, quiet_seconds: clamp(e.currentTarget.valueAsNumber, 5, 3600, 60) }))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#each spaces as space (space.name)}
+                  {#if shown(rows.find((r) => r.group === AUTO_GROUP && r.label === `Auto-commit ${space.name}`))}
+                    <SettingRow label={`Auto-commit ${space.name}`} help="Keep its history in git without thinking about it." for={`auto-commit-${space.name}`}>
+                      <input
+                        id={`auto-commit-${space.name}`}
+                        class="toggle"
+                        type="checkbox"
+                        checked={!history.off.includes(space.name)}
+                        onchange={(e) => autoCommit(space.name, e.currentTarget.checked)}
+                      />
+                    </SettingRow>
+                  {/if}
                 {/each}
               </div>
             </fieldset>

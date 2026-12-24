@@ -86,6 +86,53 @@ export const OPTIONS: FakeOptions = {
   },
 };
 
+const NOW = Math.floor(Date.now() / 1000);
+const PLAN_BEFORE = PAGES[`${V1}/plan.md`]
+  .replace("- [ ] Build TICK-009 [status: in-progress] [priority: 1]", "- [ ] Build TICK-009 [status: todo]")
+  .replace("- [ ] Wire MCP diff [status: blocked]", "- [ ] Wire MCP diff")
+  .replace("- [ ] Board filters [status: todo] [agent: claude]\n", "")
+  .replace("Inbox --> Plan --> Board", "Inbox --> Board");
+const commit = (short: string, by: "you" | "claude", subject: string, ago: number) => ({
+  hash: `${short}${"0".repeat(33)}`,
+  short,
+  by,
+  author: "Scott Janes",
+  subject,
+  time: NOW - ago,
+});
+const done = (added: number, removed: number, state: "accepted" | "reverted" = "accepted") => ({ state, added, removed });
+
+/** REVIEW's history: what Claude changed, what was reviewed, the plan's commits and blame. */
+OPTIONS.history = {
+  heads: { [`${V1}/plan.md`]: PLAN_BEFORE },
+  commits: {
+    [`${V1}/plan.md`]: [
+      commit("a5bed79", "you", "Add per-project TESTING.md profile", minutes(62)),
+      commit("fac3038", "claude", "slate (claude): Package skills as the sw plugin", minutes(60 * 30)),
+      commit("c2aeea7", "you", "slate: plan-folder refactor, triage skill", minutes(60 * 75)),
+    ],
+  },
+  blame: {
+    [`${V1}/plan.md`]: [{ line: 12, by: "claude", who: "Claude", time: NOW - minutes(14), short: "fac3038" }],
+  },
+  review: {
+    [`${V1}/plan.md`]: { base: PLAN_BEFORE, by: "claude", who: "Claude", time: NOW - minutes(2) },
+    [`${V1}/tickets/TICK-009-board-filters.md`]: {
+      base: PAGES[`${V1}/tickets/TICK-009-board-filters.md`].replace("- [x] Agent\n", "").replace("[x] Kind", "[ ] Kind"),
+      by: "claude",
+      who: "Claude",
+      time: NOW - minutes(14),
+    },
+    [`${V1}/grill/round-02.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(31) },
+    [`${V1}/spec/SPEC-001.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60), reviewed: done(3, 1) },
+    "todo.md": { base: PAGES["todo.md"].replace("- [ ] Book dentist\n", ""), by: "outside", who: "Scott Janes", time: NOW - minutes(120) },
+    [`${V1}/tickets/TICK-013-lualine-counts.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(180) },
+    [`${V1}/tickets/TICK-007-picker.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 26), reviewed: done(40, 12) },
+    "README.md": { base: "", by: "outside", who: "Scott Janes", time: NOW - minutes(60 * 27), reviewed: done(1, 5, "reverted") },
+    [`${V1}/tickets/TICK-011-themes.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 28), reviewed: done(7, 2) },
+  },
+};
+
 const T0 = Date.UTC(2026, 11, 24, 9, 12) / 1000;
 
 /** The Agent panel shot's earlier runs (`agents=1`). */

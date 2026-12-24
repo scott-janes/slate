@@ -151,13 +151,15 @@ describe("the leader", () => {
     expect(screen.queryByRole("dialog", { name: "Open or recent Pages" })).toBeNull();
   });
 
-  it("bindings for features not built yet do nothing", async () => {
+  // Every leader action is built now (SPC g g, the last, is History), so
+  // what's left to check is a leader key bound to nothing.
+  it("a leader key bound to nothing does nothing", async () => {
     const backend = fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
     const before = backend.calls.length;
 
-    await userEvent.keyboard(" gg");
+    await userEvent.keyboard(" x");
 
     expect(popup()).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();

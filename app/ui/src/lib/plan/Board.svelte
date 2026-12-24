@@ -231,7 +231,7 @@
 
   /**
    * Enter or a click on a card: its action when it has one (a grill round
-   * full screen, a spec to approve, a ticket or Page to review in WRITE),
+   * full screen, a spec to approve, a ticket to review in REVIEW),
    * else a plan with tickets expands or collapses, else its Page opens at
    * its top in WRITE (a todo at its line).
    */
@@ -245,6 +245,10 @@
     if (action === "approve") {
       approving = card;
       await tick();
+      return;
+    }
+    if (action === "review") {
+      ctx.reviewPage(card.path);
       return;
     }
     if (!action && hasTickets(card)) {

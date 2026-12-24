@@ -223,8 +223,8 @@ describe("the command palette", () => {
     expect(option("Quick switcher")).toHaveTextContent("SPC f f ⌘P");
     expect(texts).toContain("Search all Pages");
     expect(texts).toContain("Resume last search");
+    expect(texts).toContain("History");
     // Commands not built yet aren't listed.
-    expect(texts).not.toContain("History");
     expect(texts).not.toContain("Quick capture");
 
     await userEvent.keyboard("zen{Enter}");

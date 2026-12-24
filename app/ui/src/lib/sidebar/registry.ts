@@ -7,6 +7,7 @@ import { type KeyBinding, footerHints, keyHints } from "../keymap";
 import type { SidebarSpec } from "./types";
 import PlanSidebar, { PLAN_KEYS } from "./PlanSidebar.svelte";
 import TodaySidebar, { TODAY_SIDEBAR_KEYS } from "./TodaySidebar.svelte";
+import ReviewSidebar, { REVIEW_SIDEBAR_HINTS } from "./ReviewSidebar.svelte";
 import WriteSidebar, { WRITE_KEYS } from "./WriteSidebar.svelte";
 
 /** A sidebar's footer: its keys' hints (from the same table its keys run from), as many as fit its one line. */
@@ -34,6 +35,14 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
     ],
     component: PlanSidebar,
     hints: footer(PLAN_KEYS),
+  },
+  review: {
+    sources: [
+      { id: "changed", label: "Changed", icon: "changed" },
+      { id: "history", label: "History", icon: "history" },
+    ],
+    component: ReviewSidebar,
+    hints: [REVIEW_SIDEBAR_HINTS.slice(0, 3), [...REVIEW_SIDEBAR_HINTS.slice(3), ["< >", "source"]]],
   },
   today: {
     sources: [

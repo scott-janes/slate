@@ -21,8 +21,14 @@ first. With `[editor] vim = false` there is no leader; use `⌘P`, `⌘⇧P` and
 ## A key says "not yet"
 
 which-key marks a binding **not yet** when its feature is not built; the
-command palette leaves those out. REVIEW (`SPC 3`) and INSIGHTS (`SPC 4`)
-show an empty state for now.
+command palette leaves those out. INSIGHTS (`SPC 4`) shows an empty state
+for now.
+
+## slate isn't committing
+
+Auto-commit needs the Space to be a git repository (REVIEW offers `git
+init`) and to be on in Settings → Spaces → History. It waits for the quiet
+period after the last change, 60 seconds by default.
 
 ## A card is missing from the Board
 

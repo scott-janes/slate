@@ -320,3 +320,53 @@ describe("links", () => {
     expect(cursor()).toEqual({ line: 1, column: 15 });
   });
 });
+
+describe("gitsigns", () => {
+  const BASE = "# Plan\none\ntwo\nthree\n";
+  const NOW = 1_800_000_000;
+
+  function withGit(text: string, blame: import("./api").LineBlame[] = []) {
+    fakeBackend({});
+    const editor = { ...defaultSettings().editor, vim: true };
+    render(Editor, {
+      props: {
+        page: { path: "a.md", text },
+        editor,
+        showFrontmatter: true,
+        onchange: () => {},
+        git: { base: BASE, blame, now: NOW },
+      },
+    });
+  }
+
+  const marks = () =>
+    Array.from(document.querySelectorAll<HTMLElement>(".cm-gitsigns [data-sign]")).map((m) => m.dataset.sign);
+
+  it("bar the lines added or changed since the last commit and mark removed ones, as you type", async () => {
+    withGit("# Plan\nONE\ntwo\nnew\nthree\n");
+    await waitFor(() => expect(marks()).toEqual(["changed", "added"]));
+
+    view().dispatch({ changes: { from: 0, to: view().state.doc.length, insert: "# Plan\none\nthree\n" } });
+    await waitFor(() => expect(marks()).toEqual(["removed"]));
+  });
+
+  it("show nothing for a Page with no commit", async () => {
+    fakeBackend({});
+    render(Editor, {
+      props: { page: { path: "a.md", text: "new\n" }, editor: defaultSettings().editor, showFrontmatter: true, onchange: () => {}, git: { base: null, blame: [] } },
+    });
+    await waitFor(() => expect(view()).toBeTruthy());
+    expect(marks()).toEqual([]);
+  });
+
+  it("name who last changed the cursor line outside slate, dimly: Claude, 14m ago", async () => {
+    withGit(BASE, [{ line: 3, by: "claude", who: "Claude", time: NOW - 14 * 60, short: "a5bed79" }]);
+    await waitFor(() => expect(view()).toBeTruthy());
+    expect(document.querySelector("[data-testid=blame]")).toBeNull();
+
+    cursorTo(3, 0);
+    await waitFor(() => expect(document.querySelector("[data-testid=blame]")).toHaveTextContent("Claude, 14m ago"));
+    cursorTo(2, 0);
+    await waitFor(() => expect(document.querySelector("[data-testid=blame]")).toBeNull());
+  });
+});

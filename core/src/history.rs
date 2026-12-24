@@ -1,0 +1,631 @@
+//! A Space's history: slate commits Pages a quiet period after their last
+//! change ([`AutoCommit`]), each commit's subject saying who changed them
+//! (`slate: 2 pages` for you, `slate (claude): 1 page` for `slate mcp`,
+//! `slate (outside): …` for changes the app saw come from elsewhere), with
+//! the paths in the body. Per Page: its history ([`Space::page_history`]),
+//! its text at a commit, a commit's diff, a restore, and who last changed
+//! each line ([`Space::page_blame`]). Plus the Space's remote and push.
+//!
+//! Everything runs the `git` CLI in the Space's folder (which may be a
+//! folder inside a bigger repository). Auto-commits skip hooks and signing
+//! (they happen without you), and use `slate <slate@localhost>` only when
+//! the repository has no identity configured.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Duration;
+
+use serde::Serialize;
+
+use crate::diff::{self, Hunk};
+use crate::pages::{Author, PageError, Written};
+use crate::spaces::Space;
+
+/// The quiet period after a Page's last change before it is committed.
+pub const DEFAULT_QUIET: Duration = Duration::from_secs(60);
+
+/// Who made a change, as slate's commit subjects say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    /// You, in slate (`slate: …`).
+    You,
+    /// Claude (or another agent) through `slate mcp` (`slate (claude): …`).
+    Claude,
+    /// Anything else: another editor, git, a commit slate didn't make.
+    Outside,
+}
+
+impl By {
+    /// The prefix of slate's commit subjects for changes by this.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::You => "slate",
+            Self::Claude => "slate (claude)",
+            Self::Outside => "slate (outside)",
+        }
+    }
+
+    /// Who a commit is by, from its subject.
+    pub fn of_subject(subject: &str) -> Self {
+        if subject.starts_with("slate: ") {
+            Self::You
+        } else if subject.starts_with("slate (claude): ") {
+            Self::Claude
+        } else {
+            Self::Outside
+        }
+    }
+}
+
+/// One commit in a Page's history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Commit {
+    pub hash: String,
+    /// The abbreviated hash, e.g. `a5bed79`.
+    pub short: String,
+    pub by: By,
+    /// The commit's author name, as git has it.
+    pub author: String,
+    pub subject: String,
+    /// Seconds since the Unix epoch.
+    pub time: i64,
+}
+
+/// A commit in the Space's log, with the Pages it changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LogEntry {
+    #[serde(flatten)]
+    pub commit: Commit,
+    pub pages: Vec<String>,
+}
+
+/// Who last changed one line of a Page, outside slate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LineBlame {
+    /// 1-based, in the Page as it is on disk.
+    pub line: usize,
+    pub by: By,
+    /// `Claude` for slate (claude) commits, else the author's name.
+    pub who: String,
+    pub time: i64,
+    pub short: String,
+}
+
+/// A commit's change to one Page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitDiff {
+    pub commit: Commit,
+    pub before: String,
+    pub after: String,
+    pub hunks: Vec<Hunk>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HistoryError {
+    #[error("`{}` isn't in a git repository", .0.display())]
+    NotARepo(PathBuf),
+    #[error("git {args} failed: {problem}")]
+    Git { args: String, problem: String },
+    #[error("no commit `{0}` changes this Page")]
+    NoSuchCommit(String),
+    #[error("there is no hunk {0} to review: the Page changed, look again")]
+    NoHunk(usize),
+    #[error("can't keep what you reviewed in {}: {problem}", file.display())]
+    Store { file: PathBuf, problem: String },
+    #[error(transparent)]
+    Page(#[from] PageError),
+}
+
+/// Runs git in `dir`, never taking the index lock from under the user's
+/// own git and never running a repository's fsmonitor.
+fn git(dir: &Path, args: &[&str]) -> Result<Output, HistoryError> {
+    Command::new("git")
+        .args(["-c", "core.fsmonitor=false"])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| HistoryError::Git {
+            args: args.join(" "),
+            problem: e.to_string(),
+        })
+}
+
+/// Git's output, or its error.
+fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
+    let out = git(dir, args)?;
+    if !out.status.success() {
+        return Err(HistoryError::Git {
+            args: args.join(" "),
+            problem: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// `N page(s)`.
+fn pages(n: usize) -> String {
+    if n == 1 {
+        "1 page".to_string()
+    } else {
+        format!("{n} pages")
+    }
+}
+
+impl Space {
+    /// Whether the Space's folder is in a git repository.
+    pub fn is_repo(&self) -> bool {
+        git(self.path(), &["rev-parse", "--is-inside-work-tree"])
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    fn repo(&self) -> Result<&Path, HistoryError> {
+        if self.is_repo() {
+            Ok(self.path())
+        } else {
+            Err(HistoryError::NotARepo(self.path().to_path_buf()))
+        }
+    }
+
+    /// Commits the Pages at `paths` (Space-relative) that changed since the
+    /// last commit, as changed `by`: `slate: N pages` with the paths in the
+    /// body. Only those paths go in, whatever else is staged. `None` when
+    /// none of them changed.
+    pub fn commit_pages(&self, paths: &[String], by: By) -> Result<Option<Commit>, HistoryError> {
+        self.commit_with(paths, by, None)
+    }
+
+    /// Commits `paths` with `subject` (else `<prefix>: N pages`).
+    fn commit_with(
+        &self,
+        paths: &[String],
+        by: By,
+        subject: Option<String>,
+    ) -> Result<Option<Commit>, HistoryError> {
+        let dir = self.repo()?;
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let mut args = vec![
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--",
+        ];
+        args.extend(paths.iter().map(String::as_str));
+        let status = git_ok(dir, &args)?;
+        let prefix = git_ok(dir, &["rev-parse", "--show-prefix"])?;
+        let prefix = prefix.trim_end();
+        let mut changed: Vec<String> = Vec::new();
+        let mut entries = status.split('\0').filter(|e| !e.is_empty());
+        while let Some(entry) = entries.next() {
+            let (code, path) = entry.split_at(entry.len().min(3));
+            if code.starts_with('R') || code.starts_with('C') {
+                entries.next();
+            }
+            let path = path.strip_prefix(prefix).unwrap_or(path).to_string();
+            if paths.contains(&path) && !changed.contains(&path) {
+                changed.push(path);
+            }
+        }
+        if changed.is_empty() {
+            return Ok(None);
+        }
+        changed.sort();
+        let mut add = vec!["add", "-A", "--"];
+        add.extend(changed.iter().map(String::as_str));
+        git_ok(dir, &add)?;
+        let subject =
+            subject.unwrap_or_else(|| format!("{}: {}", by.prefix(), pages(changed.len())));
+        let body = changed.join("\n");
+        let identity = self.identity()?;
+        let mut commit: Vec<&str> = identity.iter().map(String::as_str).collect();
+        commit.extend([
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "-m",
+            &subject,
+            "-m",
+            &body,
+            "--",
+        ]);
+        commit.extend(changed.iter().map(String::as_str));
+        git_ok(dir, &commit)?;
+        Ok(self.log(&["-1"], None)?.into_iter().next())
+    }
+
+    /// `-c user.name=… -c user.email=…` when the repository has no identity.
+    fn identity(&self) -> Result<Vec<String>, HistoryError> {
+        let has = |key: &str| {
+            git(self.path(), &["config", key])
+                .map(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+                .unwrap_or(false)
+        };
+        let mut args = Vec::new();
+        if !has("user.name") {
+            args.extend(["-c".to_string(), "user.name=slate".to_string()]);
+        }
+        if !has("user.email") {
+            args.extend(["-c".to_string(), "user.email=slate@localhost".to_string()]);
+        }
+        Ok(args)
+    }
+
+    /// Commits from `git log <extra> [-- path]`, newest first.
+    fn log(&self, extra: &[&str], path: Option<&str>) -> Result<Vec<Commit>, HistoryError> {
+        let dir = self.repo()?;
+        let mut args = vec!["log", "--format=%H%x1f%h%x1f%an%x1f%ct%x1f%s%x1e"];
+        args.extend(extra);
+        if let Some(path) = path {
+            args.extend(["--follow", "--", path]);
+        }
+        let out = git(dir, &args)?;
+        // A repository with no commits yet has no history.
+        if !out.status.success() {
+            return Ok(Vec::new());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .split('\x1e')
+            .filter_map(parse_commit)
+            .collect())
+    }
+
+    /// The commits that changed the Page at `path` (following renames),
+    /// newest first, at most `limit`.
+    pub fn page_history(&self, path: &str, limit: usize) -> Result<Vec<Commit>, HistoryError> {
+        let n = format!("-{limit}");
+        self.log(&[&n], Some(path))
+    }
+
+    /// The Space's latest commits, newest first, at most `limit`, each with
+    /// the Pages it changed (Space-relative).
+    pub fn space_history(&self, limit: usize) -> Result<Vec<LogEntry>, HistoryError> {
+        let dir = self.repo()?;
+        let n = format!("-{limit}");
+        let out = git(
+            dir,
+            &[
+                "log",
+                &n,
+                "--relative",
+                "--name-only",
+                "--format=%x1e%H%x1f%h%x1f%an%x1f%ct%x1f%s",
+                "--",
+                ".",
+            ],
+        )?;
+        if !out.status.success() {
+            return Ok(Vec::new());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .split('\x1e')
+            .filter_map(|record| {
+                let mut lines = record.lines();
+                let commit = parse_commit(lines.next()?)?;
+                let pages = lines
+                    .filter(|l| l.to_lowercase().ends_with(".md"))
+                    .map(str::to_string)
+                    .collect();
+                Some(LogEntry { commit, pages })
+            })
+            .collect())
+    }
+
+    /// The Page's text at commit `rev` (`HEAD`, a hash, `<hash>^`); `None`
+    /// when it wasn't there.
+    pub fn page_at(&self, path: &str, rev: &str) -> Result<Option<String>, HistoryError> {
+        let dir = self.repo()?;
+        let spec = format!("{rev}:./{path}");
+        let out = git(dir, &["show", &spec])?;
+        Ok(out
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
+    }
+
+    /// What commit `hash` changed in the Page at `path`.
+    pub fn commit_diff(&self, path: &str, hash: &str) -> Result<CommitDiff, HistoryError> {
+        let commit = self
+            .log(&["-1", hash], None)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
+        let after = self.page_at(path, &commit.hash)?.unwrap_or_default();
+        let before = self
+            .page_at(path, &format!("{}^", commit.hash))?
+            .unwrap_or_default();
+        let hunks = diff::diff(&before, &after);
+        Ok(CommitDiff {
+            commit,
+            before,
+            after,
+            hunks,
+        })
+    }
+
+    /// Writes the Page at `path` back to its text at commit `hash` and
+    /// commits that at once (`slate: restore <path> to <short>`). The old
+    /// text comes back as a new commit; nothing is rewritten.
+    pub fn restore_page(&self, path: &str, hash: &str) -> Result<(Written, Commit), HistoryError> {
+        let commit = self
+            .log(&["-1", hash], None)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
+        let text = self
+            .page_at(path, &commit.hash)?
+            .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
+        let written = self.write(path, &text, Author::User)?;
+        let subject = format!("slate: restore {path} to {}", commit.short);
+        let made = self
+            .commit_with(&[written.path().to_string()], By::You, Some(subject))?
+            .unwrap_or(commit);
+        Ok((written, made))
+    }
+
+    /// Who last changed each line of the Page (as it is on disk) in a
+    /// commit slate didn't make for you: Claude's and outside changes.
+    /// Lines not committed yet, and your own, are left out.
+    pub fn page_blame(&self, path: &str) -> Result<Vec<LineBlame>, HistoryError> {
+        let dir = self.repo()?;
+        let out = git(dir, &["blame", "--line-porcelain", "--", path])?;
+        if !out.status.success() {
+            // Not committed yet: nobody to blame.
+            return Ok(Vec::new());
+        }
+        Ok(parse_blame(&String::from_utf8_lossy(&out.stdout)))
+    }
+
+    /// Whether the Space's repository has a remote to push to.
+    pub fn has_remote(&self) -> bool {
+        self.repo()
+            .ok()
+            .and_then(|dir| git_ok(dir, &["remote"]).ok())
+            .is_some_and(|out| !out.trim().is_empty())
+    }
+
+    /// Pushes the current branch to its upstream (or `origin`, setting it).
+    pub fn push(&self) -> Result<(), HistoryError> {
+        let dir = self.repo()?;
+        let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
+        if upstream.status.success() {
+            git_ok(dir, &["push", "--quiet"])?;
+        } else {
+            let remotes = git_ok(dir, &["remote"])?;
+            let remote = remotes
+                .lines()
+                .find(|r| *r == "origin")
+                .or_else(|| remotes.lines().next())
+                .unwrap_or("origin")
+                .to_string();
+            git_ok(dir, &["push", "--quiet", "--set-upstream", &remote, "HEAD"])?;
+        }
+        Ok(())
+    }
+}
+
+fn parse_commit(record: &str) -> Option<Commit> {
+    let record = record.trim_start_matches('\n');
+    let mut parts = record.split('\x1f');
+    let hash = parts.next()?.to_string();
+    if hash.is_empty() {
+        return None;
+    }
+    let short = parts.next()?.to_string();
+    let author = parts.next()?.to_string();
+    let time = parts.next()?.parse().ok()?;
+    let subject = parts.next()?.trim_end().to_string();
+    Some(Commit {
+        hash,
+        short,
+        by: By::of_subject(&subject),
+        author,
+        subject,
+        time,
+    })
+}
+
+/// Reads `git blame --line-porcelain`, keeping Claude's and outside lines.
+fn parse_blame(out: &str) -> Vec<LineBlame> {
+    let mut lines = Vec::new();
+    let mut hash = String::new();
+    let mut line = 0usize;
+    let mut author = String::new();
+    let mut time = 0i64;
+    for row in out.lines() {
+        if row.starts_with('\t') {
+            continue;
+        }
+        let mut words = row.splitn(2, ' ');
+        let head = words.next().unwrap_or_default();
+        let rest = words.next().unwrap_or_default();
+        if head.len() == 40 && head.bytes().all(|b| b.is_ascii_hexdigit()) {
+            hash = head.to_string();
+            line = rest
+                .split(' ')
+                .nth(1)
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+        } else if head == "author" {
+            author = rest.to_string();
+        } else if head == "author-time" {
+            time = rest.parse().unwrap_or(0);
+        } else if head == "summary" {
+            // Uncommitted lines are all zeros.
+            if hash.bytes().all(|b| b == b'0') {
+                continue;
+            }
+            let by = By::of_subject(rest);
+            if by == By::You {
+                continue;
+            }
+            lines.push(LineBlame {
+                line,
+                by,
+                who: if by == By::Claude {
+                    "Claude".to_string()
+                } else {
+                    author.clone()
+                },
+                time,
+                short: hash[..7].to_string(),
+            });
+        }
+    }
+    lines
+}
+
+/// One Space's Pages waiting for their quiet period, by who changed them.
+#[derive(Debug, Clone)]
+struct Waiting {
+    space: Space,
+    paths: BTreeMap<String, (By, Duration)>,
+    /// The latest change's time.
+    last: Duration,
+}
+
+/// The Pages changed since their last commit, committed once no change has
+/// come for the quiet period: one commit per Space and per who changed
+/// them. Outside changes (seen by the app's watcher) wait twice the quiet
+/// period, so `slate mcp` commits its own writes first, as Claude's.
+///
+/// The caller gives the time (since the Unix epoch, so it can be shown),
+/// and calls [`AutoCommit::due`] now and then.
+#[derive(Debug, Clone)]
+pub struct AutoCommit {
+    quiet: Duration,
+    waiting: BTreeMap<PathBuf, Waiting>,
+}
+
+/// A commit [`AutoCommit`] made, or the error it met (its Pages are
+/// dropped: they go in with the next change).
+#[derive(Debug)]
+pub struct Flushed {
+    pub space: String,
+    pub result: Result<Option<Commit>, HistoryError>,
+}
+
+impl Default for AutoCommit {
+    fn default() -> Self {
+        Self::new(DEFAULT_QUIET)
+    }
+}
+
+impl AutoCommit {
+    pub fn new(quiet: Duration) -> Self {
+        Self {
+            quiet,
+            waiting: BTreeMap::new(),
+        }
+    }
+
+    pub fn set_quiet(&mut self, quiet: Duration) {
+        self.quiet = quiet;
+    }
+
+    /// The Page at `path` in `space` changed (by `by`) at `now`.
+    pub fn note(&mut self, space: &Space, path: &str, by: By, now: Duration) {
+        let waiting = self
+            .waiting
+            .entry(space.path().to_path_buf())
+            .or_insert_with(|| Waiting {
+                space: space.clone(),
+                paths: BTreeMap::new(),
+                last: now,
+            });
+        waiting.last = waiting.last.max(now);
+        // Your change to a Page wins over who changed it before.
+        let entry = waiting.paths.entry(path.to_string()).or_insert((by, now));
+        if by == By::You || entry.0 != By::You {
+            entry.0 = by;
+        }
+        entry.1 = now;
+    }
+
+    /// Outside changes in `space` not committed yet: path and when.
+    pub fn outside(&self, space: &Space) -> Vec<(String, Duration)> {
+        self.waiting
+            .get(space.path())
+            .map(|w| {
+                w.paths
+                    .iter()
+                    .filter(|(_, (by, _))| *by != By::You)
+                    .map(|(p, (_, at))| (p.clone(), *at))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Commits each Space whose quiet period has passed at `now`.
+    pub fn due(&mut self, now: Duration) -> Vec<Flushed> {
+        let quiet = self.quiet;
+        let mut flushed = Vec::new();
+        for waiting in self.waiting.values_mut() {
+            if now < waiting.last + quiet {
+                continue;
+            }
+            let outside_due = now >= waiting.last + quiet * 2;
+            flushed.extend(commit_waiting(waiting, |by| {
+                by == By::You || by == By::Claude || outside_due
+            }));
+        }
+        self.waiting.retain(|_, w| !w.paths.is_empty());
+        flushed
+    }
+
+    /// Commits everything waiting (on quit).
+    pub fn flush(&mut self) -> Vec<Flushed> {
+        let mut flushed = Vec::new();
+        for waiting in self.waiting.values_mut() {
+            flushed.extend(commit_waiting(waiting, |_| true));
+        }
+        self.waiting.clear();
+        flushed
+    }
+
+    /// Forgets what waits in `space` (auto-commit turned off there).
+    pub fn forget(&mut self, space: &Space) {
+        self.waiting.remove(space.path());
+    }
+
+    /// Whether anything waits.
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+}
+
+fn commit_waiting(waiting: &mut Waiting, take: impl Fn(By) -> bool) -> Vec<Flushed> {
+    let mut by_who: BTreeMap<By, Vec<String>> = BTreeMap::new();
+    for (path, (by, _)) in &waiting.paths {
+        if take(*by) {
+            by_who.entry(*by).or_default().push(path.clone());
+        }
+    }
+    let mut flushed = Vec::new();
+    for (by, paths) in by_who {
+        let result = waiting.space.commit_pages(&paths, by);
+        for p in &paths {
+            waiting.paths.remove(p);
+        }
+        flushed.push(Flushed {
+            space: waiting.space.name().to_string(),
+            result,
+        });
+    }
+    flushed
+}
+
+/// The time since the Unix epoch, as [`AutoCommit`] takes it.
+pub fn now() -> Duration {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+}

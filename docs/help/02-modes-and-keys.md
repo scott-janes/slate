@@ -11,7 +11,7 @@ for the which-key panel, which lists the keys that can follow.
 |---|---|---|
 | `SPC 1` | WRITE | the editor and its preview |
 | `SPC 2` | PLAN | the Board, with plans, grill rounds and tickets in the sidebar |
-| `SPC 3` | REVIEW | what Claude changed (coming) |
+| `SPC 3` | REVIEW | what changed outside slate, a hunk at a time, and the history |
 | `SPC 4` | INSIGHTS | dashboards (coming) |
 | `SPC 5` | TODAY | your todos and what is waiting on you |
 
@@ -69,6 +69,16 @@ Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview. See
 | `SPC c` | Copy for Claude: the `/sw:` command for the open Page |
 
 See [Links and Copy for Claude](07-links-and-copy-for-claude.md).
+
+## History and review
+
+| Keys | Does |
+|---|---|
+| `SPC g g` | the Space's history (REVIEW's History list) |
+| `SPC g d` | REVIEW's diff inline or side by side |
+| `]c` `[c` `ga` `gr` `gA` `]g` | in REVIEW: next/previous hunk, accept, revert, accept the Page, next Page |
+
+See [History and REVIEW](15-history-and-review.md).
 
 ## Running an agent
 

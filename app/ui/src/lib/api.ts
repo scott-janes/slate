@@ -63,6 +63,8 @@ export interface Settings {
   };
   /** `[agents]`: the agent runner (slate-core `AgentsSettings`). Left out: the defaults. */
   agents?: AgentsSettings;
+  /** `[history]`: auto-commit (slate-core `settings::History`). Left out: the defaults. */
+  history?: HistorySettings;
   /** `[notifications]` (slate-core `NotificationSettings`). Left out: the defaults. */
   notifications?: NotificationSettings;
 }
@@ -249,6 +251,86 @@ export interface GitState {
   uncommitted: number;
   /** Those Pages, Space-relative, sorted by path. */
   pages: GitPage[];
+}
+
+/** `[history]`: Pages are committed once no change has come for `quiet_seconds` (at least 5), except in the Spaces in `off`. */
+export interface HistorySettings {
+  quiet_seconds: number;
+  off: string[];
+}
+
+/** Who made a change, as slate's commit subjects say (slate-core `history::By`). */
+export type ChangedBy = "you" | "claude" | "outside";
+
+/** A commit (slate-core `history::Commit`); `time` in seconds since the epoch. */
+export interface Commit {
+  hash: string;
+  short: string;
+  by: ChangedBy;
+  author: string;
+  subject: string;
+  time: number;
+}
+
+/** A commit in the Space's log, with the Pages it changed (slate-core `history::LogEntry`). */
+export interface LogEntry extends Commit {
+  pages: string[];
+}
+
+/** One run of changed lines (slate-core `diff::Hunk`): 0-based line indexes, lines without endings. */
+export interface Hunk {
+  old_start: number;
+  old: string[];
+  new_start: number;
+  new: string[];
+}
+
+/** What a commit changed in one Page. */
+export interface CommitDiff {
+  commit: Commit;
+  before: string;
+  after: string;
+  hunks: Hunk[];
+}
+
+/** Who last changed a line, outside slate (slate-core `history::LineBlame`); `line` 1-based. */
+export interface LineBlame {
+  line: number;
+  by: ChangedBy;
+  who: string;
+  time: number;
+  short: string;
+}
+
+export type ReviewState = "pending" | "accepted" | "reverted";
+
+/** A Page changed outside slate, in REVIEW's list (slate-core `review::ReviewEntry`). */
+export interface ReviewEntry {
+  path: string;
+  by: ChangedBy;
+  /** `Claude`, an author's name, or `outside slate`. */
+  who: string;
+  time: number;
+  added: number;
+  removed: number;
+  state: ReviewState;
+}
+
+/** A Page's change to review: what you last reviewed (`base`), the text now and the hunks between. */
+export interface ReviewDiff {
+  entry: ReviewEntry;
+  /** `HEAD a5bed79`, `a5bed79` or `last reviewed`. */
+  base_label: string;
+  base: string;
+  current: string;
+  hunks: Hunk[];
+}
+
+/** The Space's repository, as REVIEW and History need it. */
+export interface HistoryInfo {
+  repo: boolean;
+  remote: boolean;
+  auto_commit: boolean;
 }
 
 /** An uncommitted Page (slate-core `git::GitPage`). */
@@ -532,6 +614,9 @@ export const OPEN_LINK_EVENT = "open-link";
 /** The Tauri event every window gets each batch of changes in any Space on (for Today). */
 export const SPACE_CHANGES_EVENT = "space-changes";
 
+/** The event every window gets when slate committed in a Space: the Space's name (`HISTORY_EVENT` in app.rs). */
+export const HISTORY_EVENT = "history-changed";
+
 /** The event agent runs are reported on (`AGENT_EVENT` in app.rs). */
 export const AGENT_EVENT = "agent-event";
 
@@ -577,6 +662,33 @@ export const api = {
     invoke<string>("keep_conflict", { space, path, text }),
   /** This window's Space's git branch and uncommitted Pages; null when it isn't a git repo. */
   gitState: () => invoke<GitState | null>("git_state"),
+  /** Whether the Space is a git repository, has a remote, and is auto-committed. */
+  historyInfo: (space: string) => invoke<HistoryInfo>("history_info", { space }),
+  /** `git init` in a Space that isn't a repository yet. */
+  gitInit: (space: string) => invoke<void>("git_init", { space }),
+  /** Pushes the Space's branch to its remote. */
+  push: (space: string) => invoke<void>("push", { space }),
+  /** The commits that changed a Page, newest first. */
+  pageHistory: (space: string, path: string) => invoke<Commit[]>("page_history", { space, path }),
+  /** The Space's latest commits, newest first. */
+  spaceHistory: (space: string) => invoke<LogEntry[]>("space_history", { space }),
+  /** What commit `hash` changed in a Page. */
+  commitDiff: (space: string, path: string, hash: string) => invoke<CommitDiff>("commit_diff", { space, path, hash }),
+  /** The Page's text at its last commit (null: not committed), for the gutter marks. */
+  pageHead: (space: string, path: string) => invoke<string | null>("page_head", { space, path }),
+  /** Who last changed each line outside slate (Claude's and outside commits). */
+  pageBlame: (space: string, path: string) => invoke<LineBlame[]>("page_blame", { space, path }),
+  /** Writes the Page back to its text at `hash`, as a new commit. */
+  restorePage: (space: string, path: string, hash: string) => invoke<Commit>("restore_page", { space, path, hash }),
+  /** REVIEW's list: Pages changed outside slate this week, newest first. */
+  reviewList: (space: string) => invoke<ReviewEntry[]>("review_list", { space }),
+  reviewDiff: (space: string, path: string) => invoke<ReviewDiff>("review_diff", { space, path }),
+  /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */
+  reviewAccept: (space: string, path: string, hunk: number | null) =>
+    invoke<ReviewDiff>("review_accept", { space, path, hunk }),
+  /** `gr` on hunk `hunk` (0-based), or the whole file (null): written back as your change. */
+  reviewRevert: (space: string, path: string, hunk: number | null) =>
+    invoke<ReviewDiff>("review_revert", { space, path, hunk }),
   /** The open Cards and grill questions in `text`, the Page at `path`. */
   pageCounts: (path: string, text: string) => invoke<OpenCounts>("page_counts", { path, text }),
   /** The system clipboard's text. */
@@ -678,6 +790,9 @@ export const api = {
 
   onSpaceChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<PageChanges>(SPACE_CHANGES_EVENT, (e) => handler(e.payload)),
+  /** Calls `handler` with a Space's name each time slate commits there. */
+  onHistory: (handler: (space: string) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<string>(HISTORY_EVENT, (e) => handler(e.payload)),
 
   // The agent runner: an alternative to Copy for Claude, never a replacement.
   /** Settings → Agents: the agents, their CLIs and the exact commands. */

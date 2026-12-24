@@ -75,20 +75,18 @@ describe("app modes", () => {
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "plan" }]);
   });
 
-  it("REVIEW and INSIGHTS are SPC 3 and 4, each naming its ticket; TODAY is SPC 5", async () => {
+  it("REVIEW is SPC 3, INSIGHTS SPC 4 naming its ticket; TODAY is SPC 5", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
 
-    for (const [key, label, ticket] of [
-      ["3", "REVIEW", "TICK-015"],
-      ["4", "INSIGHTS", "TICK-020"],
-    ]) {
-      await userEvent.keyboard(` ${key}`);
-      expect(appMode()).toHaveTextContent(label);
-      expect(view()).toHaveAccessibleName(label);
-      expect(view()).toHaveTextContent(ticket);
-    }
+    await userEvent.keyboard(" 3");
+    expect(appMode()).toHaveTextContent("REVIEW");
+    expect(view()).toHaveAccessibleName("REVIEW");
+    expect(within(view()).getByRole("region", { name: "Review" })).toBeInTheDocument();
+    await userEvent.keyboard(" 4");
+    expect(appMode()).toHaveTextContent("INSIGHTS");
+    expect(view()).toHaveTextContent("TICK-020");
     await userEvent.keyboard(" 5");
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByRole("img", { name: "slate" })).toBeInTheDocument();
