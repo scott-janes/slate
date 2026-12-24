@@ -6,4 +6,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+rmcp = { version = "3.17", features = ["server", "transport-io", "macros"] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 slate-core.workspace = true
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "io-std"] }

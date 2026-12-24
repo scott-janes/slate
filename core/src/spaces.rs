@@ -26,6 +26,18 @@ impl SpacesConfig {
         }
     }
 
+    /// The config the binary uses: `$SLATE_CONFIG_DIR` if set, otherwise
+    /// `~/.config/slate`, with `~` from `$HOME`.
+    pub fn from_env() -> Result<Self, SpacesError> {
+        let home = std::env::var_os("HOME").ok_or(SpacesError::NoHome)?;
+        let home = PathBuf::from(home);
+        let dir = match std::env::var_os("SLATE_CONFIG_DIR") {
+            Some(dir) => PathBuf::from(dir),
+            None => home.join(".config/slate"),
+        };
+        Ok(Self::new(dir, home))
+    }
+
     /// Reads the Space list. A missing config file gives the built-in `chalk`.
     pub fn load(&self) -> Result<Spaces, SpacesError> {
         let file = self.file();
@@ -245,4 +257,6 @@ pub enum SpacesError {
     },
     #[error("{problem}")]
     Rejected { problem: String },
+    #[error("$HOME isn't set, so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)")]
+    NoHome,
 }

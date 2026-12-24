@@ -12,3 +12,8 @@ path = "src/main.rs"
 [dependencies]
 slate-core.workspace = true
 slate-mcp.workspace = true
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3.27.0"

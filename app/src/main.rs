@@ -15,9 +15,28 @@ fn main() -> ExitCode {
             println!("slate: the app isn't built yet. Run `slate mcp` for the MCP server.");
             ExitCode::SUCCESS
         }
+        Some("mcp") => run_mcp(),
         Some(other) => {
             eprintln!("slate: unknown command: {other}\n{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+fn run_mcp() -> ExitCode {
+    let result = slate_core::spaces::SpacesConfig::from_env()
+        .map_err(Into::into)
+        .and_then(|config| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?
+                .block_on(slate_mcp::serve_stdio(config))
+        });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("slate mcp: {e}");
+            ExitCode::FAILURE
         }
     }
 }
