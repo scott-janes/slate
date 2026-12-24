@@ -145,6 +145,32 @@ export function vimIdle(view: EditorView): boolean {
   );
 }
 
+/** Whether the app may take a key now: Vim idle in normal mode, or in visual mode with nothing typed towards a command (the leader works on a selection). */
+export function vimTakesAppKeys(view: EditorView): boolean {
+  const vim = getCM(view)?.state.vim;
+  if (!vim?.visualMode) return vimIdle(view);
+  const input = vim.inputState;
+  return !input.operator && !input.motion && input.keyBuffer.length === 0 && input.prefixRepeat.length === 0 && !input.registerName;
+}
+
+/** The lines (1-based) the Vim visual selection covers, or the cursor's line; whether it was visual. */
+export function selectedLineRange(view: EditorView): { from: number; to: number; visual: boolean } {
+  const vim = getCM(view)?.state.vim;
+  if (vim?.visualMode) {
+    const a = vim.sel.anchor.line + 1;
+    const b = vim.sel.head.line + 1;
+    return { from: Math.min(a, b), to: Math.max(a, b), visual: true };
+  }
+  const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+  return { from: line, to: line, visual: false };
+}
+
+/** Leaves Vim's visual mode, if it is in it. */
+export function leaveVisual(view: EditorView): void {
+  const cm = getCM(view);
+  if (cm?.state.vim?.visualMode) Vim.exitVisualMode(cm as Parameters<typeof Vim.exitVisualMode>[0], false);
+}
+
 export function vimMode(view: EditorView): "normal" | "insert" | "visual" | null {
   const vim = getCM(view)?.state.vim;
   if (!vim) return null;

@@ -25,7 +25,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
-import { cardChips, changedLines, jumpedLines } from "./decorations";
+import { cardChips, changedLines, claudeComments, jumpedLines } from "./decorations";
 import { hideFrontmatter } from "./frontmatter";
 import { markdownPairs, surroundKeymap } from "./pairs";
 import { configureVim } from "./vimrc";
@@ -83,6 +83,7 @@ const theme = EditorView.theme({
     padding: "0 16px",
     userSelect: "none",
   },
+  ".cm-claude-comment": { opacity: "0.55", fontStyle: "italic" },
   ".cm-changed-line": {
     backgroundColor: `color-mix(in srgb, ${v("chrome-accent")} 22%, transparent)`,
     transition: "background-color 0.4s",
@@ -197,6 +198,7 @@ export class EditorConfig {
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(highlight),
       cardChips(),
+      claudeComments(),
       changedLines(),
       jumpedLines(),
       EditorView.lineWrapping,

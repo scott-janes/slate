@@ -10,7 +10,16 @@
   import { FLASH_MS, flashLines, jumpLine } from "./decorations";
   import { EditorConfig, type EditorStatus, diffChange } from "./editor";
   import { linkAt } from "./links";
-  import { beforeVimKey, followLink, modeName, pullClipboard, pushClipboard, vimIdle } from "./vimrc";
+  import {
+    beforeVimKey,
+    followLink,
+    leaveVisual,
+    modeName,
+    pullClipboard,
+    pushClipboard,
+    selectedLineRange,
+    vimTakesAppKeys,
+  } from "./vimrc";
   import { wikiLinkCompletion } from "./wikiComplete";
 
   interface Props {
@@ -31,10 +40,25 @@
     pages?: readonly string[];
     /** `gd` on a link: open the Page at Space-relative `path`. */
     onopenlink?: (path: string) => void;
+    /**
+     * An image was pasted or dropped: save it (through the core) and
+     * resolve to its link from the Page, or null if it wasn't saved.
+     */
+    onimage?: (file: File) => Promise<string | null>;
   }
 
-  let { page, editor, showFrontmatter, onchange, onscrollline, onnormalkey, onstatus, pages = [], onopenlink }: Props =
-    $props();
+  let {
+    page,
+    editor,
+    showFrontmatter,
+    onchange,
+    onscrollline,
+    onnormalkey,
+    onstatus,
+    pages = [],
+    onopenlink,
+    onimage,
+  }: Props = $props();
 
   /** Marks a change the core already wrote, so it isn't saved again. */
   const fromCore = Annotation.define<boolean>();
@@ -50,16 +74,57 @@
   }
   const inFlight = new Set<CoreEdit>();
 
-  /** Keys for the app (the leader, focus moves) and the Vim tweaks Vim must not see first. */
+  /** The image files among `files`, if any. */
+  const imagesIn = (files: FileList | File[] | undefined | null): File[] =>
+    Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
+
+  /** Saves each image (through `onimage`) and inserts `![](link)` at `at`, in order. */
+  async function insertImages(view: EditorView, files: File[], at: number) {
+    for (const file of files) {
+      const link = await onimage?.(file);
+      if (!link || view.state.doc.length < at) continue;
+      const insert = `![](${link})`;
+      view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, userEvent: "input.paste" });
+      at += insert.length;
+    }
+  }
+
+  /**
+   * Keys for the app (the leader, focus moves; in normal mode, and in
+   * visual mode so the leader acts on the selection) and the Vim tweaks
+   * Vim must not see first; pasted and dropped images.
+   */
   const beforeVim = Prec.highest(
     EditorView.domEventHandlers({
       keydown(e, view) {
-        if (vimIdle(view) && onnormalkey?.(e)) {
+        if (vimTakesAppKeys(view) && onnormalkey?.(e)) {
           e.preventDefault();
           return true;
         }
         beforeVimKey(view, e);
         return false;
+      },
+      paste(e, view) {
+        const files = imagesIn(e.clipboardData?.files);
+        if (!files.length || !onimage) return false;
+        e.preventDefault();
+        const { from, to } = view.state.selection.main;
+        if (from !== to) view.dispatch({ changes: { from, to }, selection: { anchor: from } });
+        void insertImages(view, files, from);
+        return true;
+      },
+      drop(e, view) {
+        const files = imagesIn(e.dataTransfer?.files);
+        if (!files.length || !onimage) return false;
+        e.preventDefault();
+        let at = view.state.selection.main.head;
+        try {
+          at = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? at;
+        } catch {
+          // No layout to place the drop by (jsdom): the cursor it is.
+        }
+        void insertImages(view, files, at);
+        return true;
       },
     }),
   );
@@ -179,6 +244,19 @@
     });
     clearTimeout(clearJump);
     if (line > 1) clearJump = setTimeout(() => view?.dispatch({ effects: jumpLine.of(null) }), FLASH_MS * 2);
+  }
+
+  /**
+   * The lines (1-based) of the Vim visual selection, or the cursor's line,
+   * with their text; leaves visual mode, as a yank does.
+   */
+  export function takeSelection(): { from: number; to: number; visual: boolean; text: string } | null {
+    if (!view) return null;
+    const range = selectedLineRange(view);
+    const doc = view.state.doc;
+    const text = doc.sliceString(doc.line(range.from).from, doc.line(range.to).to);
+    leaveVisual(view);
+    return { ...range, text };
   }
 
   /** The text in the editor now. */

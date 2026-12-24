@@ -1,6 +1,7 @@
 // Editor decorations: Card attributes shown as chips (the raw text comes
-// back on the line the cursor is on), and lines changed outside slate
-// flashed briefly after a reload, and the line a jump lands on.
+// back on the line the cursor is on), `<!-- claude: … -->` agent
+// instructions dimmed, and lines changed outside slate flashed briefly
+// after a reload, and the line a jump lands on.
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { attributesOf, chip, chipElement } from "./chips";
@@ -128,4 +129,45 @@ const jumpField = StateField.define<DecorationSet>({
 /** The line jumped to, highlighted until cleared. */
 export function jumpedLines(): Extension {
   return jumpField;
+}
+
+/** A `<!-- claude: … -->` comment, over several lines too. */
+const CLAUDE_COMMENT = /<!--\s*claude:[\s\S]*?-->/g;
+
+const claudeMark = Decoration.mark({ class: "cm-claude-comment" });
+
+function claudeDecorations(state: EditorState): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  // The document's fenced code, as [from, to) ranges: comments there are code.
+  const code: [number, number][] = [];
+  let fence: { mark: string; from: number } | null = null;
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n);
+    const open = FENCE.exec(line.text);
+    if (fence) {
+      if (open && open[1][0] === fence.mark[0] && open[1].length >= fence.mark.length) {
+        code.push([fence.from, line.to]);
+        fence = null;
+      }
+    } else if (open) fence = { mark: open[1], from: line.from };
+  }
+  if (fence) code.push([fence.from, state.doc.length]);
+  const text = state.doc.toString();
+  for (const m of text.matchAll(CLAUDE_COMMENT)) {
+    const from = m.index;
+    if (code.some(([a, b]) => from >= a && from < b)) continue;
+    builder.add(from, from + m[0].length, claudeMark);
+  }
+  return builder.finish();
+}
+
+const claudeField = StateField.define<DecorationSet>({
+  create: claudeDecorations,
+  update: (value, tr) => (tr.docChanged ? claudeDecorations(tr.state) : value),
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** `<!-- claude: … -->` agent instructions, dimmed. */
+export function claudeComments(): Extension {
+  return claudeField;
 }

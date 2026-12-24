@@ -54,6 +54,7 @@
   import { type Ask, createPickers, windowCommands } from "./lib/picker/commands";
   import type { PickerSource } from "./lib/picker/source";
   import { createCopyActions } from "./lib/copy";
+  import { base64Of } from "./lib/images";
   import { globalActionOf } from "./lib/shortcuts";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
@@ -500,7 +501,26 @@
     mode: () => mode,
     report: (e) => (error = e),
     notice: (text) => (notice = text),
+    root: () => space?.path ?? null,
+    takeSelection: () => editorPane?.takeSelection() ?? null,
   });
+
+  /** A pasted or dropped image: saved beside the open Page through the core; its link, or null (and why). */
+  async function saveImage(file: File): Promise<string | null> {
+    const name = space?.name;
+    const path = session.page?.path;
+    if (!name || !path) return null;
+    const subtype = file.type.replace(/^image\//, "").toLowerCase();
+    const ext = subtype === "jpeg" ? "jpg" : subtype;
+    try {
+      const link = await api.saveImage(name, path, ext, await base64Of(file));
+      error = null;
+      return link;
+    } catch (e) {
+      error = message(e);
+      return null;
+    }
+  }
 
   function showPicker(source: PickerSource) {
     keys.cancel();
@@ -667,6 +687,8 @@
     "close-page": () => void closePage(),
     "toggle-preview": togglePreview,
     "copy-link": () => void copy.copyLink(),
+    "copy-file-ref": () => void copy.copyFileRef(),
+    "copy-code": () => void copy.copyCode(),
     "copy-for-claude": () => void copy.copyForClaude(),
     zen: toggleZen,
     settings: () => void openSettings("appearance"),
@@ -1056,6 +1078,7 @@
             onstatus={(s) => (editorStatus = s)}
             pages={space?.pages ?? []}
             onopenlink={openLink}
+            onimage={saveImage}
           />
         </div>
         {#if showPreview}
@@ -1084,6 +1107,7 @@
                 font={settings.font}
                 ontoggle={(line, text) => void session.toggleTask(line, text)}
                 path={session.page.path}
+                space={space?.name ?? null}
                 pages={space?.pages ?? []}
                 onopen={openLink}
                 onslate={(link) => api.openLink(link).catch((e) => (error = message(e)))}

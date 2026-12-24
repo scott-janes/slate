@@ -418,6 +418,11 @@ export const api = {
   copyLink: (space: string, path: string) => invoke<string>("copy_link", { space, path }),
   /** "Copy for Claude": the `/sw:<command> "<absolute path>"` for the Page's type. */
   forClaude: (space: string, path: string) => invoke<string>("for_claude", { space, path }),
+  /** Saves an image (`data`, base64, of kind `ext`) beside the Page through the core; its link from the Page, `assets/<page-slug>-<n>.<ext>`. */
+  saveImage: (space: string, path: string, ext: string, data: string) =>
+    invoke<string>("save_image", { space, path, ext, data }),
+  /** The Page's image `link` as a `data:` URL (only image files inside the Space). */
+  pageImage: (space: string, path: string, link: string) => invoke<string>("page_image", { space, path, link }),
   /** Opens a `slate://` link: the window showing its Space, or a new one. */
   openLink: (link: string) => invoke<void>("open_link", { link }),
   /** Opens an http(s) or mailto link in the default browser or mail app. */

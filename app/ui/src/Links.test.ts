@@ -1,4 +1,4 @@
-// Links out of and into slate (TICK-012): Copy link (SPC y, the palette)
+// Links out of and into slate (TICK-012): Copy link (SPC y y, the palette)
 // gives the open Page a UID through the core and copies its stable
 // `slate://` link; Copy for Claude (SPC c) copies the core's `/sw:` command
 // for it; links in the preview open outside slate (http(s), mailto) or in
@@ -38,12 +38,12 @@ const docText = () =>
 const notice = () => screen.getByRole("status", { name: "Notice" });
 
 describe("Copy link", () => {
-  it("SPC y gives the open Page a uid through the core, shows it in place, and copies its stable link", async () => {
+  it("SPC y y gives the open Page a uid through the core, shows it in place, and copies its stable link", async () => {
     const backend = fakeBackend({ "a.md": "# A\n" });
     render(App);
     await openPage("a.md");
 
-    await userEvent.keyboard(" y");
+    await userEvent.keyboard(" yy");
 
     await waitFor(() => expect(backend.system.clipboard).toBe("slate://notes/page/fake0001"));
     expect(backend.pages["a.md"]).toBe("---\nuid: fake0001\n---\n# A\n");
@@ -60,7 +60,7 @@ describe("Copy link", () => {
     await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
     const palette = await screen.findByRole("dialog", { name: "Commands" });
     const option = await waitFor(() => within(palette).getAllByRole("option").find((o) => o.textContent?.includes("Copy link"))!);
-    expect(option).toHaveTextContent("SPC y");
+    expect(option).toHaveTextContent("SPC y y");
     expect(option).not.toHaveTextContent("not yet");
     await userEvent.keyboard("copy link{Enter}");
 
@@ -73,7 +73,7 @@ describe("Copy link", () => {
     render(App);
     await screen.findByRole("button", { name: "a" });
 
-    await userEvent.keyboard(" y");
+    await userEvent.keyboard(" yy");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Open a Page to copy its link");
     expect(backend.of("copy_link")).toEqual([]);

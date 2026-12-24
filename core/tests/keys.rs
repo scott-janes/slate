@@ -42,7 +42,9 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("today", "bt"),
             ("toggle-preview", "p"),
             ("copy-for-claude", "c"),
-            ("copy-link", "y"),
+            ("copy-link", "yy"),
+            ("copy-file-ref", "yf"),
+            ("copy-code", "yc"),
             ("mode-write", "1"),
             ("mode-plan", "2"),
             ("mode-review", "3"),
@@ -77,7 +79,32 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 29);
+    assert_eq!(keys.leader_bindings.len(), 31);
+}
+
+#[test]
+fn copy_link_saved_on_its_old_default_y_reads_as_y_y_so_the_y_group_can_be_typed() {
+    let env = TempSpace::empty();
+    // As slate saved every binding before `SPC y` became the Copy group.
+    write_config(
+        &env,
+        "[keys.leader_bindings]\ncopy-for-claude = \"c\"\ncopy-link = \"y\"\n",
+    );
+
+    let keys = env.config().load_settings().unwrap().keys;
+
+    assert_eq!(binding(&keys, LeaderAction::CopyLink), "yy");
+    assert_eq!(binding(&keys, LeaderAction::CopyFileRef), "yf");
+    assert_eq!(binding(&keys, LeaderAction::CopyCode), "yc");
+    assert_eq!(
+        LeaderAction::CopyFileRef.label(),
+        "Copy file:line reference"
+    );
+    assert_eq!(
+        LeaderAction::CopyCode.label(),
+        "Copy selection as code block"
+    );
+    assert!(LEADER_GROUPS.contains(&("y", "Copy")));
 }
 
 #[test]

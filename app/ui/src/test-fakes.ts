@@ -51,7 +51,9 @@ export const defaultSettings = (): Settings => ({
       today: "bt",
       "toggle-preview": "p",
       "copy-for-claude": "c",
-      "copy-link": "y",
+      "copy-link": "yy",
+      "copy-file-ref": "yf",
+      "copy-code": "yc",
       "mode-write": "1",
       "mode-plan": "2",
       "mode-review": "3",
@@ -93,6 +95,8 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "toggle-preview": "Toggle preview",
   "copy-for-claude": "Copy for Claude",
   "copy-link": "Copy link",
+  "copy-file-ref": "Copy file:line reference",
+  "copy-code": "Copy selection as code block",
   "mode-write": "WRITE",
   "mode-plan": "PLAN",
   "mode-review": "REVIEW",
@@ -137,6 +141,7 @@ export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_gro
     { prefix: "b", label: "Board" },
     { prefix: "h", label: "Harpoon" },
     { prefix: "n", label: "New" },
+    { prefix: "y", label: "Copy" },
   ],
   reserved_shortcuts: Object.entries(FAKE_RESERVED).map(([shortcut, what]) => ({ shortcut, what })),
 });
@@ -193,6 +198,8 @@ export interface FakeOptions {
   spacePages?: Record<string, Record<string, string>>;
   /** Harpoon pins by Space name. */
   pins?: Record<string, string[]>;
+  /** Image files in the first Space, by Space-relative path: their base64 data. */
+  images?: Record<string, string>;
 }
 
 /** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
@@ -428,6 +435,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   let mode: AppMode = options.mode ?? "write";
   let git = options.git ?? null;
   const system = { clipboard: options.clipboard ?? "" };
+  const images: Record<string, string> = { ...options.images };
   /** Page UIDs handed out by `copy_link` so far (`fake0001`, …). */
   let uids = 0;
   const pins: Record<string, string[]> = structuredClone(options.pins ?? {});
@@ -1108,6 +1116,28 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         }
         return [...list];
       }
+      case "save_image": {
+        // Rough stand-in for slate-core's `save_image` (tested in Rust).
+        shown(args.space);
+        const page = args.path as string;
+        const ext = (args.ext as string).toLowerCase();
+        if (!["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) throw `slate saves png, jpg, jpeg, gif and webp images, not \`${ext}\``;
+        const folder = page.slice(0, page.lastIndexOf("/") + 1);
+        const slug = page.slice(folder.length, -3).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page";
+        let n = 1;
+        while (Object.keys(images).some((p) => p.startsWith(`${folder}assets/${slug}-${n}.`))) n++;
+        images[`${folder}assets/${slug}-${n}.${ext}`] = args.data as string;
+        return `assets/${slug}-${n}.${ext}`;
+      }
+      case "page_image": {
+        shown(args.space);
+        const page = args.path as string;
+        const path = page.slice(0, page.lastIndexOf("/") + 1) + decodeURIComponent(args.link as string);
+        const data = images[path];
+        if (data === undefined) throw `\`${args.link}\` isn't an image file inside Space \`${args.space}\``;
+        const ext = path.slice(path.lastIndexOf(".") + 1);
+        return `data:image/${ext === "jpg" ? "jpeg" : ext};base64,${data}`;
+      }
       case "set_pins":
         pins[args.space as string] = [...(args.pins as string[])];
         return [...pins[args.space as string]];
@@ -1127,6 +1157,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     kept,
     /** Harpoon pins by Space name. */
     pins,
+    /** Image files saved in the first Space, by Space-relative path (base64). */
+    images,
     /** The system clipboard. */
     system,
     /** Changes the Space's git state (as a commit or edit outside slate would). */

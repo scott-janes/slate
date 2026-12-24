@@ -20,6 +20,21 @@ describe("renderMarkdown", () => {
     expect(Array.from(host.querySelectorAll("td")).map((c) => c.textContent)).toEqual(["1", "2"]);
   });
 
+  it("hides <!-- claude: --> instructions, on their own lines or inline, but not in code", () => {
+    const host = dom(
+      "# Title\n\n<!-- claude: list the options;\ndon't pick one -->\n## Options\n\n<!-- claude: keep it short --> Write here.\n\n```\n<!-- claude: in code -->\n```\n\n<!-- not for claude -->\n",
+    );
+
+    expect(host).not.toHaveTextContent("list the options");
+    expect(host).not.toHaveTextContent("don't pick one");
+    expect(host).not.toHaveTextContent("keep it short");
+    expect(host.querySelector("h2")).toHaveTextContent("Options");
+    expect(host.querySelector("h2")).toHaveAttribute("data-line", "5");
+    expect(host.querySelectorAll("p")[0]).toHaveTextContent(/^Write here\.$/);
+    expect(host.querySelector("pre")).toHaveTextContent("<!-- claude: in code -->");
+    expect(host).toHaveTextContent("<!-- not for claude -->");
+  });
+
   it("leaves the frontmatter out but numbers blocks by their line in the file", () => {
     const host = dom("---\ntype: ticket\n---\n# Title\n\nBody\n");
 

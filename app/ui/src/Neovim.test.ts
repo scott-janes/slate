@@ -50,6 +50,7 @@ describe("the leader", () => {
       "g → +History",
       "h → +Harpoon",
       "n → +New",
+      "y → +Copy",
       "1 → WRITE",
       "2 → PLAN",
       "3 → REVIEW",
@@ -62,7 +63,6 @@ describe("the leader", () => {
       "e → Sidebar",
       "p → Toggle preview",
       "q → Close Page",
-      "y → Copy link",
       "z → Zen",
     ]);
     // Space wasn't passed to Vim (it would move the cursor).

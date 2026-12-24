@@ -62,6 +62,13 @@ function typeText(text: string) {
 }
 
 describe("Vim conveniences", () => {
+  it("dims <!-- claude: --> instructions, over several lines too, but not other comments or code", () => {
+    setup("# T\n\n<!-- claude: list the options;\ndon't pick one -->\nText <!-- claude: short --> here\n<!-- note -->\n```\n<!-- claude: code -->\n```\n");
+
+    const dimmed = Array.from(document.querySelectorAll(".cm-claude-comment")).map((e) => e.textContent);
+    expect(dimmed).toEqual(["<!-- claude: list the options;", "don't pick one -->", "<!-- claude: short -->"]);
+  });
+
   it("search ignores case unless the query has a capital (smartcase)", async () => {
     setup("start\nFOO\nfoo\nFoo\n");
 

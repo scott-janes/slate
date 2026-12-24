@@ -4,9 +4,11 @@
 // line; Mermaid and other fenced code are marked for the diagram renderer
 // and the highlighter (see Preview.svelte), which run after. `[[wiki
 // links]]` become links carrying the Page they name (`data-page`), marked
-// missing when the Space has no such Page.
+// missing when the Space has no such Page. `<!-- claude: … -->` agent
+// instructions are left out.
 import MarkdownIt from "markdown-it";
 import { attributesIn, chip, chipHtml, titleOf } from "./chips";
+import { isLocalImage } from "./images";
 import { wikiPath } from "./links";
 
 /** A line the core reads as a task (cards.rs `Task::parse`). */
@@ -95,6 +97,58 @@ md.inline.ruler.before("link", "wiki_link", (state, silent) => {
   state.pos = end + 2;
   return true;
 });
+
+// `<!-- claude: … -->` comments are instructions for an agent (see "Agent
+// instructions in templates" in the format doc): the preview leaves them
+// out, a whole block of them or one inside a paragraph. In code they stay.
+const CLAUDE_COMMENT = /^<!--\s*claude:[\s\S]*?-->/;
+
+md.block.ruler.before(
+  "blockquote",
+  "claude_comment",
+  (state, startLine, endLine, silent) => {
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    const text = (line: number) => state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
+    if (!/^<!--\s*claude:/.test(text(startLine))) return false;
+    let line = startLine;
+    let close = text(line).indexOf("-->");
+    while (close < 0) {
+      line++;
+      if (line >= endLine) return false;
+      close = text(line).indexOf("-->");
+    }
+    // Text after it on its last line makes it part of a paragraph (the inline rule).
+    if (text(line).slice(close + 3).trim()) return false;
+    if (!silent) state.line = line + 1;
+    return true;
+  },
+  { alt: ["paragraph", "reference", "blockquote", "list"] },
+);
+
+md.inline.ruler.before("autolink", "claude_comment", (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3c) return false;
+  const match = CLAUDE_COMMENT.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  if (!silent) state.push("claude_comment", "", 0);
+  state.pos += match[0].length;
+  return true;
+});
+
+md.renderer.rules.claude_comment = () => "";
+
+// Local images (a path relative to the Page) carry their link in
+// `data-image` and no `src`: the preview fills it with a `data:` URL read
+// through the core. Others keep their `src` (the CSP decides).
+const defaultImage = md.renderer.rules.image!;
+md.renderer.rules.image = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  const src = String(token.attrGet("src") ?? "");
+  if (isLocalImage(src)) {
+    token.attrSet("data-image", src);
+    token.attrs = (token.attrs ?? []).filter(([name]) => name !== "src");
+  }
+  return defaultImage(tokens, idx, options, env, self);
+};
 
 md.renderer.rules.wiki_link = (tokens, idx, _options, env) => {
   const { path, text } = tokens[idx].meta as { path: string; text: string };

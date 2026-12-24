@@ -50,6 +50,10 @@ pub enum LeaderAction {
     CopyForClaude,
     /// "Copy link": the open Page's stable `slate://` link.
     CopyLink,
+    /// `<absolute path>#L<line>` (a range in visual mode), for an agent.
+    CopyFileRef,
+    /// The visual selection as a fenced block headed `<path>:<a>-<b>`.
+    CopyCode,
     /// Switch the window to an app mode (`session::AppMode`).
     ModeWrite,
     ModePlan,
@@ -79,7 +83,7 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 31] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -92,6 +96,8 @@ impl LeaderAction {
         Self::TogglePreview,
         Self::CopyForClaude,
         Self::CopyLink,
+        Self::CopyFileRef,
+        Self::CopyCode,
         Self::ModeWrite,
         Self::ModePlan,
         Self::ModeReview,
@@ -126,6 +132,8 @@ impl LeaderAction {
             Self::TogglePreview => "toggle-preview",
             Self::CopyForClaude => "copy-for-claude",
             Self::CopyLink => "copy-link",
+            Self::CopyFileRef => "copy-file-ref",
+            Self::CopyCode => "copy-code",
             Self::ModeWrite => "mode-write",
             Self::ModePlan => "mode-plan",
             Self::ModeReview => "mode-review",
@@ -160,7 +168,9 @@ impl LeaderAction {
             Self::Today => "bt",
             Self::TogglePreview => "p",
             Self::CopyForClaude => "c",
-            Self::CopyLink => "y",
+            Self::CopyLink => "yy",
+            Self::CopyFileRef => "yf",
+            Self::CopyCode => "yc",
             Self::ModeWrite => "1",
             Self::ModePlan => "2",
             Self::ModeReview => "3",
@@ -199,6 +209,8 @@ impl LeaderAction {
             Self::TogglePreview => "Toggle preview",
             Self::CopyForClaude => "Copy for Claude",
             Self::CopyLink => "Copy link",
+            Self::CopyFileRef => "Copy file:line reference",
+            Self::CopyCode => "Copy selection as code block",
             Self::ModeWrite => "WRITE",
             Self::ModePlan => "PLAN",
             Self::ModeReview => "REVIEW",
@@ -222,13 +234,19 @@ impl LeaderAction {
 
 /// Names for the first keys of multi-key leader bindings (which-key
 /// groups), by the default bindings.
-pub const LEADER_GROUPS: [(&str, &str); 5] = [
+pub const LEADER_GROUPS: [(&str, &str); 6] = [
     ("f", "Find"),
     ("g", "History"),
     ("b", "Board"),
     ("h", "Harpoon"),
     ("n", "New"),
+    ("y", "Copy"),
 ];
+
+/// Bindings slate once had by default that now clash with a newer one:
+/// a saved binding still on one of these reads as the action's default.
+/// (`SPC y` was Copy link until it became the Copy group.)
+const RETIRED_DEFAULTS: [(LeaderAction, &str); 1] = [(LeaderAction::CopyLink, "y")];
 
 /// A shortcut that works anywhere in the window (with ⌘, Ctrl or Alt), not
 /// after the leader.
@@ -495,7 +513,11 @@ impl<'de> Deserialize<'de> for Keys {
         if let Some(leader) = raw.leader {
             keys.leader = leader;
         }
-        keys.leader_bindings.extend(raw.leader_bindings);
+        keys.leader_bindings.extend(
+            raw.leader_bindings
+                .into_iter()
+                .filter(|(action, k)| !RETIRED_DEFAULTS.contains(&(*action, k.as_str()))),
+        );
         keys.shortcuts.extend(raw.shortcuts);
         keys.validate().map_err(serde::de::Error::custom)?;
         Ok(keys)
