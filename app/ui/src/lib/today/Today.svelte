@@ -15,6 +15,7 @@
   import { api, type Card, type RecentPage, type SpaceToday, type TodoList } from "../api";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
+  import { latest } from "../latest";
   import { chipsOf } from "../plan/board";
   import { TODO_PAGE, grillCommand } from "../todos";
 
@@ -73,9 +74,15 @@
   const indexOfPage = (path: string) => items.findIndex((i) => i.kind === "page" && i.path === path);
   const waiting = $derived(groups.reduce((n, g) => n + g.awaiting.length, 0));
 
+  const todayReads = latest();
+  const recentReads = latest();
+
   async function loadToday() {
+    const newest = todayReads.start();
     try {
-      [groups, lists] = await Promise.all([api.today(), api.todos()]);
+      const [g, l] = await Promise.all([api.today(), api.todos()]);
+      if (!newest()) return;
+      [groups, lists] = [g, l];
     } catch (e) {
       ctx.report(message(e));
     }
@@ -143,9 +150,10 @@
   async function loadRecent() {
     const space = ctx.space;
     if (!space) return;
+    const newest = recentReads.start();
     try {
       const pages = await api.recentPages(space, RECENT);
-      if (ctx.space === space) recent = pages;
+      if (ctx.space === space && newest()) recent = pages;
     } catch (e) {
       ctx.report(message(e));
     }

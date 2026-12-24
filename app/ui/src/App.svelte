@@ -32,6 +32,7 @@
     type SpaceView,
   } from "./lib/api";
   import Editor from "./lib/Editor.svelte";
+  import { createFileOps } from "./lib/fileOps";
   import type { EditorStatus } from "./lib/editor";
   import { type LeaderState, type Pane, createAppKeys } from "./lib/keys";
   import { type LeaderHandlers, leaderStep } from "./lib/leader";
@@ -362,28 +363,23 @@
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
-  /** Runs a Page file change through slate-core, then re-reads the Space and git state. */
-  async function fileChange(change: () => Promise<unknown>): Promise<boolean> {
-    notice = null;
-    try {
-      await change();
-      error = null;
-      return true;
-    } catch (e) {
-      error = message(e);
-      return false;
-    } finally {
+  const files = createFileOps({
+    session,
+    space: () => space?.name ?? null,
+    refresh: async () => {
       await reloadSpace();
       refreshGit();
-    }
-  }
-
-  /** The open Page is about to be moved or deleted: its edits saved first. False if a conflict waits. */
-  async function settleOpen(path: string): Promise<boolean> {
-    if (session.page?.path !== path) return true;
-    await session.flush();
-    return !session.blockedByConflict();
-  }
+    },
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+    open: (path) => open(path),
+    moved: (from, to) => (recent = to === null ? recent.filter((p) => p !== from) : recent.map((p) => (p === from ? to : p))),
+    closed: () => {
+      editorStatus = null;
+      // Only for the next session: nothing to show if it isn't recorded.
+      api.setOpenPage(null).catch(() => {});
+    },
+  });
 
   const sidebarCtx: SidebarContext = {
     get space() {
@@ -402,38 +398,7 @@
     open: (path) => (mode === "write" ? open(path) : openFromView(path)),
     coreEdit: (paths, run) => session.coreEdit(paths, run),
     report: (e) => (error = e),
-    files: {
-      createPage: (path) => fileChange(() => api.createPage(space!.name, path)),
-      createFolder: (path) => fileChange(() => api.createFolder(space!.name, path)),
-      movePage: async (from, to) => {
-        if (!(await settleOpen(from))) return false;
-        const wasOpen = session.page?.path === from;
-        const moved = await fileChange(() => api.movePage(space!.name, from, to));
-        if (!moved) return false;
-        recent = recent.map((p) => (p === from ? to : p));
-        if (wasOpen) {
-          session.clear();
-          await open(to);
-        }
-        return true;
-      },
-      deletePage: async (path) => {
-        if (!(await settleOpen(path))) return false;
-        const wasOpen = session.page?.path === path;
-        let copy = "";
-        const deleted = await fileChange(async () => (copy = await api.deletePage(space!.name, path)));
-        if (!deleted) return false;
-        notice = `Deleted ${path}; a copy is kept at ${copy}`;
-        recent = recent.filter((p) => p !== path);
-        if (wasOpen) {
-          session.clear();
-          editorStatus = null;
-          // Only for the next session: nothing to show if it isn't recorded.
-          api.setOpenPage(null).catch(() => {});
-        }
-        return true;
-      },
-    },
+    files,
   };
 
   const modeCtx: ModeContext = {

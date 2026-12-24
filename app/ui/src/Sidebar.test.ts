@@ -2,11 +2,12 @@
 // expand it, content per app mode, WRITE's Files / Buffers / Git sources
 // switched with < and >, inline keys for Page files (through slate-core
 // commands), and SPC z zen.
+import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { fakeBackend } from "./test-fakes";
+import { fakeBackend, spaceInfo } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -248,6 +249,53 @@ describe("the sidebar's inline keys", () => {
 
     await waitFor(() => expect(document.querySelector(".cm-editor")).toBeNull());
     expect(backend.of("set_open_page").at(-1)?.args).toEqual({ path: null });
+  });
+
+  it("the open Page isn't deleted or moved while its edits can't be saved", async () => {
+    const backend = fakeBackend({ "a.md": "A\n" });
+    render(App);
+    await openPage("a");
+    backend.fail("save_page", "the disk is full");
+    const view = EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "typed" } });
+    focusRow("a.md");
+
+    await userEvent.keyboard("dy");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("the disk is full"));
+    focusRow("a.md");
+    await userEvent.keyboard("m");
+    const to = within(sidebar()).getByRole("textbox", { name: "Move to" });
+    await userEvent.clear(to);
+    await userEvent.type(to, "b.md{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(backend.of("delete_page")).toEqual([]);
+    expect(backend.of("move_page")).toEqual([]);
+    expect(view.state.doc.toString()).toBe("A\ntyped");
+    expect(backend.pages["a.md"]).toBe("A\n");
+  });
+
+  it("a delete waiting on the open Page's save acts on the Space it was asked in, even if the window switches meanwhile", async () => {
+    const backend = fakeBackend(
+      { "a.md": "notes A\n" },
+      { spaces: [spaceInfo("notes", { default: true }), spaceInfo("work")], spacePages: { work: { "a.md": "work A\n" } } },
+    );
+    render(App);
+    await openPage("a");
+    const release = backend.hold("save_page");
+    const view = EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "typed" } });
+    focusRow("a.md");
+    await userEvent.keyboard("dy");
+    await userEvent.keyboard("{Meta>}{Shift>}o{/Shift}{/Meta}");
+    await screen.findByRole("dialog", { name: "Switch Space" });
+    await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
+
+    release();
+
+    await waitFor(() => expect(backend.of("delete_page")).toHaveLength(1));
+    expect(backend.of("delete_page")[0].args).toEqual({ space: "notes", path: "a.md" });
+    expect(backend.pagesOf("work")["a.md"]).toBe("work A\n");
   });
 
   it("a refused change is shown and changes nothing", async () => {

@@ -268,11 +268,14 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
 
   /** Commands held until released (see `hold`). */
   const held = new Map<string, Promise<void>>();
+  /** Commands refused with an error (see `fail`). */
+  const failing = new Map<string, string>();
 
   mockIPC(async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     calls.push({ cmd, args });
     await held.get(cmd);
+    if (failing.has(cmd)) throw failing.get(cmd);
     switch (cmd) {
       case "space":
         return spaceView();
@@ -640,6 +643,11 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     },
     /** The calls of one command. */
     of: (cmd: string) => calls.filter((c) => c.cmd === cmd),
+    /** Refuses every `cmd` call with `error` (null: works again), as a failing disk would. */
+    fail(cmd: string, error: string | null) {
+      if (error === null) failing.delete(cmd);
+      else failing.set(cmd, error);
+    },
     /** Holds every `cmd` call until the returned function is called. */
     hold(cmd: string): () => void {
       let release = () => {};

@@ -9,6 +9,7 @@
   import { onMount } from "svelte";
   import { api, type Card, type TodoList } from "../api";
   import { message } from "../pageSession.svelte";
+  import { latest } from "../latest";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -22,9 +23,13 @@
   /** Today's todos in a list, open and done. */
   const totalOf = (list: TodoList) => list.today.length + list.done_today.length;
 
+  const reads = latest();
+
   async function load() {
+    const newest = reads.start();
     try {
-      lists = await api.todos();
+      const next = await api.todos();
+      if (newest()) lists = next;
     } catch (e) {
       ctx.report(message(e));
     }

@@ -21,6 +21,7 @@
   import { INBOX_CARDS, TODO_PAGE, grillCommand } from "../todos";
   import { type ColumnId, DONE_WINDOWS, VIEWS, chipsOf, columnsFor, moveChange, nextChange, pageName } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
+  import { latest } from "../latest";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -52,14 +53,17 @@
     board ? board.todo.length + board.awaiting.length + board.in_progress.length + board.blocked.length : 0,
   );
 
+  const reads = latest();
+
   /** Reads the Board again, keeping the selection on the Card at `follow` if given. */
   async function load(follow?: { path: string; line: number }) {
     const space = ctx.space;
     if (!space) return;
     const keep = follow ?? (selected ? { path: selected.path, line: selected.line } : null);
+    const newest = reads.start();
     try {
       const next = await api.board(space, $state.snapshot(filter));
-      if (ctx.space !== space) return;
+      if (ctx.space !== space || !newest()) return;
       board = next;
     } catch (e) {
       ctx.report(message(e));

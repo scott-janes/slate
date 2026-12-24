@@ -9,6 +9,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { api, type Plan } from "../api";
   import { message } from "../pageSession.svelte";
+  import { latest } from "../latest";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -85,12 +86,15 @@
     return out;
   });
 
+  const reads = latest();
+
   async function load() {
     const space = ctx.space?.name;
     if (!space || !ctx.space?.exists) return;
+    const newest = reads.start();
     try {
       const next = await api.plans(space);
-      if (ctx.space?.name === space) plans = next;
+      if (ctx.space?.name === space && newest()) plans = next;
     } catch (e) {
       ctx.report(message(e));
     }

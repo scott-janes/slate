@@ -393,6 +393,26 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(backend.pages["Inbox/ask.md"]).toBe("* [x] Ask Sam [status: todo] [done: 2026-12-24]\n");
   });
 
+  it("a Board read that answers late doesn't replace a newer one", async () => {
+    const backend = await todoBoard();
+    const before = backend.of("board").length;
+    const releaseOld = backend.hold("board");
+    await backend.outside({ "inbox/new.md": "* [ ] New [status: blocked]\n" });
+    await waitFor(() => expect(backend.of("board").length).toBeGreaterThan(before));
+    await new Promise((r) => setTimeout(r, 20));
+    const asked = backend.of("board").length;
+    const releaseNew = backend.hold("board");
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(backend.of("board")).toHaveLength(asked + 1));
+
+    releaseNew();
+    await waitFor(() => expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]));
+    releaseOld();
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]);
+  });
+
   it("a in the Personal view adds a plain task to todo.md", async () => {
     const backend = await personal();
 
