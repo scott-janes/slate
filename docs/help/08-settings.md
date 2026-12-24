@@ -9,7 +9,7 @@ section you are on back as slate ships it.
 
 | Section | Holds |
 |---|---|
-| Appearance | the theme and the editor font and size |
+| Appearance | the theme and the editor font, and its size (a stepper: `−` and `+`, or type it) |
 | Editor | Vim keys, wrapping and line numbers |
 | Preview | where the preview sits and whether it follows the editor |
 | Keybindings | the leader, every leader binding and the global shortcuts |

@@ -7,18 +7,21 @@ question is answered.
 
 ## Answering in slate
 
-`<cr>` on the round's card opens it full screen: the questions down the
-left (a tick when answered, a dot while open; click one to go to it), and
-one question at a time on the right, with its suggestion, its options as
-numbered rows when Claude wrote an `options:` line (click one to take it as
-your answer), and the answer box. **Save and next** saves and moves to the
-next open question; **Skip** moves on without answering. A round opened in
-WRITE shows the same questions one under another (the **Raw markdown**
-toggle shows the file).
+`<cr>` on the round's card ("Grill: CSV import #2 · Answer 3 questions")
+opens it full screen: the questions down the left (a tick when answered, a
+dot while open; click one to go to it), and one question at a time on the
+right. Claude's suggestion sits under **Claude suggests**, with its reason
+beneath it. When Claude wrote an `options:` line the options are numbered
+rows: `1`–`3` (or a click) takes one as your answer, on an empty answer box
+or off it. Under the answer box, on one line: **Save and next** (`ctrl-s`),
+**Accept suggestion** (`ctrl-y`), **Skip** (`]q`) and **Ask Claude to
+rephrase** (`ctrl-c`). A round opened in WRITE shows the same questions one
+under another (the **Raw markdown** toggle shows the file).
 
 | Key | Does |
 |---|---|
 | `]q` `[q` | next and previous question |
+| `1` `2` `3` | take that option as your answer |
 | `i` | write your answer |
 | `<C-s>` | save the answer, tick the question, go to the next open one |
 | `<C-y>` | accept the suggestion |

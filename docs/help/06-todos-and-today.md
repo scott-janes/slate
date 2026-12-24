@@ -8,10 +8,12 @@ card.
 ## TODAY (`SPC 5`)
 
 The start screen: this Space's todos first, then, for every Space, the Page
-cards in the Board's Awaiting you column (a draft plan, a ticket in review,
-an open grill round, with their type and progress) and the agent cards that
-are Awaiting you, In progress or Blocked, then recent Pages. `<cr>` on a Page
-card opens the Page.
+cards in the Board's Awaiting you column (a spec in draft, a ticket in
+review, a grill round with open questions, a Page with `status:
+awaiting-you`), each with the Board's action ("Answer 3 questions",
+"Approve spec", "Review TICK-011"; a grill round titled after its plan),
+and the agent cards that are Awaiting you, In progress or Blocked, then
+recent Pages. `<cr>` on a Page card opens the Page.
 
 | Key | Does |
 |---|---|
