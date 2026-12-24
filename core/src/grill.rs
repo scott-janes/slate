@@ -9,7 +9,8 @@ use crate::format::{BodyLine, Document};
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum QuestionState {
     /// The box is unticked.
     Open,
@@ -19,7 +20,7 @@ pub enum QuestionState {
     Answered,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Question {
     /// `Qn` from the start of the bold text, else the 1-based position.
     pub id: String,

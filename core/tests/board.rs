@@ -1,0 +1,436 @@
+//! The Board (one Space's Cards in columns, filtered), the plans tree,
+//! Today across every Space, recent Pages and adding a Card, through
+//! slate-core's public API on temp dirs. The clock is the `today` argument;
+//! modification times are set on the files.
+
+mod support;
+
+use std::time::{Duration, SystemTime};
+
+use jiff::civil::Date;
+use slate_core::board::{BoardFilter, DoneWindow};
+use slate_core::cards::Card;
+use slate_core::pages::Author;
+use support::{TempSpace, block};
+
+fn day(s: &str) -> Date {
+    s.parse().unwrap()
+}
+
+/// 2026-01-16 is a Friday; its week starts Monday 2026-01-12.
+const TODAY: &str = "2026-01-16";
+
+fn titles(cards: &[Card]) -> Vec<&str> {
+    cards.iter().map(|c| c.title.as_str()).collect()
+}
+
+/// Sets a file's modification time to `secs` seconds after the epoch.
+fn touch(env: &TempSpace, space: &str, path: &str, secs: u64) {
+    let file = std::fs::File::options()
+        .write(true)
+        .open(env.dir_of(space).join(path))
+        .unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+        .unwrap();
+}
+
+/// A plan (the priority example), a ticket in project `slate` for agent
+/// `scott`, a blocked Card, a grill round and the Done-dates example.
+fn fixture(env: &TempSpace) {
+    env.put(
+        "projects/aeris/plans/p/plan.md",
+        &format!("---\ntype: plan\n---\n{}", block("card-priority", "Input")),
+    );
+    env.put(
+        "Inbox/TICK-001.md",
+        "---\ntype: ticket\nproject: slate\n---\n* [ ] Build TICK-001 [status: in-progress] [agent: scott]\n",
+    );
+    env.put(
+        "projects/aeris/notes/today.md",
+        &block("card-indented-and-in-code", "Input"),
+    );
+    env.put(
+        "projects/aeris/plans/p/grill/round-01.md",
+        &block("grill-round", "Input"),
+    );
+    env.put("done.md", &block("done-undated", "Input"));
+    env.put(
+        "more-done.md",
+        "* [x] Done Wednesday [status: blocked] [done: 2026-01-14]\n* [x] Done Monday [status: in-progress] [done: 2026-01-12]\n",
+    );
+}
+
+#[test]
+fn the_board_puts_open_cards_in_status_columns_awaiting_you_in_priority_order() {
+    let env = TempSpace::new();
+    fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes.board(&BoardFilter::default(), day(TODAY)).unwrap();
+
+    assert_eq!(
+        titles(&board.awaiting),
+        [
+            "Fix the login loop",
+            "Rename the env vars",
+            "Grill — round 1 (auth flow): 1 of 3 open",
+            "Write the changelog",
+            "Tidy the README",
+        ]
+    );
+    assert_eq!(titles(&board.in_progress), ["Build TICK-001"]);
+    assert_eq!(titles(&board.blocked), ["Renew the cert"]);
+    assert!(board.awaiting[2].round.is_some(), "the round is one Card");
+}
+
+#[test]
+fn done_is_this_week_by_default_newest_first() {
+    let env = TempSpace::new();
+    fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes.board(&BoardFilter::default(), day(TODAY)).unwrap();
+
+    assert_eq!(
+        titles(&board.done),
+        ["Done Wednesday", "Done this week", "Done Monday"]
+    );
+}
+
+#[test]
+fn done_last_week_and_all_follow_the_format_doc_with_undated_cards_only_under_all() {
+    let env = TempSpace::new();
+    env.put("done.md", &block("done-undated", "Input"));
+    let notes = env.spaces().get(None).unwrap().clone();
+    let done = |window| {
+        let filter = BoardFilter {
+            done: window,
+            ..Default::default()
+        };
+        notes
+            .board(&filter, day(TODAY))
+            .unwrap()
+            .done
+            .into_iter()
+            .map(|c| c.title)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(done(DoneWindow::ThisWeek), ["Done this week"]);
+    assert_eq!(done(DoneWindow::LastWeek), ["Done last week"]);
+    // Newest first; the undated Card last.
+    assert_eq!(
+        done(DoneWindow::All),
+        ["Done this week", "Done last week", "Old card"]
+    );
+}
+
+#[test]
+fn filters_by_project_agent_and_kind_apply_to_every_column() {
+    let env = TempSpace::new();
+    fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+    let board = |filter: BoardFilter| notes.board(&filter, day(TODAY)).unwrap();
+
+    let slate = board(BoardFilter {
+        project: Some("slate".into()),
+        ..Default::default()
+    });
+    assert!(slate.awaiting.is_empty() && slate.blocked.is_empty() && slate.done.is_empty());
+    assert_eq!(titles(&slate.in_progress), ["Build TICK-001"]);
+
+    let scott = board(BoardFilter {
+        agent: Some("scott".into()),
+        ..Default::default()
+    });
+    assert_eq!(titles(&scott.in_progress), ["Build TICK-001"]);
+    assert!(scott.awaiting.is_empty());
+
+    let grill = board(BoardFilter {
+        kind: Some("grill".into()),
+        ..Default::default()
+    });
+    assert_eq!(
+        titles(&grill.awaiting),
+        ["Grill — round 1 (auth flow): 1 of 3 open"]
+    );
+    assert!(grill.in_progress.is_empty());
+}
+
+#[test]
+fn the_board_lists_the_projects_agents_and_kinds_to_filter_by_whatever_the_filter() {
+    let env = TempSpace::new();
+    fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+    let filter = BoardFilter {
+        project: Some("slate".into()),
+        ..Default::default()
+    };
+
+    let board = notes.board(&filter, day(TODAY)).unwrap();
+
+    assert_eq!(board.facets.projects, ["aeris", "slate"]);
+    assert_eq!(board.facets.agents, ["claude", "scott"]);
+    assert_eq!(board.facets.kinds, ["grill", "plan", "ticket"]);
+}
+
+#[test]
+fn recently_modified_lists_open_cards_from_the_newest_pages_first() {
+    let env = TempSpace::new();
+    fixture(&env);
+    touch(&env, "notes", "projects/aeris/plans/p/plan.md", 1_000);
+    touch(&env, "notes", "Inbox/TICK-001.md", 3_000);
+    touch(&env, "notes", "projects/aeris/notes/today.md", 2_000);
+    touch(
+        &env,
+        "notes",
+        "projects/aeris/plans/p/grill/round-01.md",
+        500,
+    );
+    touch(&env, "notes", "done.md", 4_000);
+    touch(&env, "notes", "more-done.md", 5_000);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes.board(&BoardFilter::default(), day(TODAY)).unwrap();
+
+    // Done Cards are left out; a Page's Cards keep their order.
+    assert_eq!(
+        titles(&board.recent),
+        [
+            "Build TICK-001",
+            "Renew the cert",
+            "Fix the login loop",
+            "Rename the env vars",
+            "Write the changelog",
+            "Tidy the README",
+            "Grill — round 1 (auth flow): 1 of 3 open",
+        ]
+    );
+}
+
+#[test]
+fn a_card_serialises_with_its_id_and_done_date_for_the_app() {
+    let env = TempSpace::new();
+    env.put("done.md", &block("done-undated", "Input"));
+    let notes = env.spaces().get(None).unwrap().clone();
+    let board = notes.board(&BoardFilter::default(), day(TODAY)).unwrap();
+
+    let json = serde_json::to_value(&board.done[0]).unwrap();
+
+    assert_eq!(json["id"], board.done[0].id());
+    assert_eq!(json["title"], "Done this week");
+    assert_eq!(json["done_date"], "2026-01-12");
+    assert_eq!(json["line"], 2);
+    assert_eq!(json["round"], serde_json::Value::Null);
+}
+
+// --- Plans -----------------------------------------------------------------
+
+/// Two plans in different places, one holding a nested folder of tickets.
+fn plans_fixture(env: &TempSpace) {
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/plan.md",
+        "---\ntype: plan\nproject: slate\nstate: grilled\n---\n# Plan — slate v1\n",
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/spec/SPEC-001-slate-v1.md",
+        "---\ntype: spec\n---\n# SPEC-001 — slate v1\n",
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/grill/round-02.md",
+        "---\ntype: grill-round\nround: 2\nstatus: awaiting-you\n---\n# Grill — round 2\n\n* [x] **Q1 — A?**\n  * suggestion: a\n* [ ] **Q2 — B?**\n  * suggestion: b\n* [ ] **Q3 — C?**\n  * suggestion: c\n",
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/grill/round-01.md",
+        &block("grill-round-answered", "After"),
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/tickets/TICK-002-pages.md",
+        "---\ntype: ticket\nid: TICK-002\nstate: todo\n---\n# TICK-002: Pages\n",
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-24-v1/tickets/TICK-001-scaffold.md",
+        "---\ntype: ticket\nstate: done\n---\n# TICK-001: Scaffold\n",
+    );
+    env.put(
+        "Projects/slate/plans/2026-12-10-sw-plugin/plan.md",
+        "---\ntype: plan\nstate: done\n---\n",
+    );
+    env.put("notes/plan-ideas.md", "# Not a plan folder\n");
+}
+
+#[test]
+fn plans_are_folders_holding_a_plan_md_anywhere_newest_first() {
+    let env = TempSpace::new();
+    plans_fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let plans = notes.plans().unwrap();
+
+    let folders: Vec<&str> = plans.iter().map(|p| p.folder.as_str()).collect();
+    assert_eq!(
+        folders,
+        [
+            "Projects/slate/plans/2026-12-24-v1",
+            "Projects/slate/plans/2026-12-10-sw-plugin"
+        ]
+    );
+    assert_eq!(plans[0].path, "Projects/slate/plans/2026-12-24-v1/plan.md");
+    assert_eq!(plans[0].title, "Plan — slate v1");
+    assert_eq!(plans[0].state.as_deref(), Some("grilled"));
+    // No heading: the folder's name stands in.
+    assert_eq!(plans[1].title, "2026-12-10-sw-plugin");
+    assert_eq!(plans[1].state.as_deref(), Some("done"));
+}
+
+#[test]
+fn a_plan_has_its_spec_grill_rounds_with_open_counts_and_tickets_with_their_state() {
+    let env = TempSpace::new();
+    plans_fixture(&env);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let plans = notes.plans().unwrap();
+    let v1 = &plans[0];
+
+    let specs: Vec<&str> = v1.specs.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(specs, ["SPEC-001 — slate v1"]);
+
+    let rounds: Vec<(&str, usize, usize, &str)> = v1
+        .rounds
+        .iter()
+        .map(|r| (r.title.as_str(), r.open, r.total, r.status.as_str()))
+        .collect();
+    assert_eq!(
+        rounds,
+        [
+            ("Grill — round 1 (auth flow)", 0, 2, "answered"),
+            ("Grill — round 2", 2, 3, "awaiting-you"),
+        ]
+    );
+
+    let tickets: Vec<(&str, &str, Option<&str>)> = v1
+        .tickets
+        .iter()
+        .map(|t| (t.id.as_str(), t.title.as_str(), t.state.as_deref()))
+        .collect();
+    assert_eq!(
+        tickets,
+        [
+            ("TICK-001", "TICK-001: Scaffold", Some("done")),
+            ("TICK-002", "TICK-002: Pages", Some("todo")),
+        ]
+    );
+    assert!(plans[1].rounds.is_empty() && plans[1].tickets.is_empty());
+}
+
+// --- Today -----------------------------------------------------------------
+
+#[test]
+fn today_lists_open_awaiting_in_progress_and_blocked_cards_of_every_space_grouped_by_space() {
+    let env = TempSpace::with(&["notes", "work", "gone"]);
+    std::fs::remove_dir(env.dir_of("gone")).unwrap();
+    fixture(&env);
+    env.put_in(
+        "work",
+        "inbox/todo.md",
+        "* [ ] Work thing [status: blocked] [priority: 2]\n* [ ] Ship it [status: awaiting-you]\n* [x] Shipped [status: awaiting-you] [done: 2026-01-16]\n* [ ] Odd one [status: someday]\n",
+    );
+
+    let today = env.spaces().today(day(TODAY)).unwrap();
+
+    let spaces: Vec<&str> = today.iter().map(|s| s.space.as_str()).collect();
+    assert_eq!(spaces, ["notes", "work"], "missing folders are skipped");
+    assert_eq!(titles(&today[0].awaiting)[0], "Fix the login loop");
+    assert_eq!(titles(&today[0].in_progress), ["Build TICK-001"]);
+    assert_eq!(titles(&today[0].blocked), ["Renew the cert"]);
+    assert_eq!(titles(&today[1].awaiting), ["Ship it"]);
+    assert_eq!(titles(&today[1].in_progress), Vec::<&str>::new());
+    assert_eq!(titles(&today[1].blocked), ["Work thing"]);
+    assert!(today[1].blocked.iter().all(|c| c.space == "work"));
+}
+
+// --- Recent Pages ----------------------------------------------------------
+
+#[test]
+fn recent_pages_are_the_most_recently_modified_first_up_to_a_limit() {
+    let env = TempSpace::new();
+    env.put("a.md", "# A\n");
+    env.put("plans/b.md", "# B\n");
+    env.put("c.md", "# C\n");
+    env.put(".hidden/d.md", "# D\n");
+    touch(&env, "notes", "a.md", 2_000);
+    touch(&env, "notes", "plans/b.md", 3_000);
+    touch(&env, "notes", "c.md", 1_000);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let recent = notes.recent_pages(2).unwrap();
+
+    let got: Vec<(&str, i64)> = recent
+        .iter()
+        .map(|p| (p.path.as_str(), p.modified))
+        .collect();
+    assert_eq!(got, [("plans/b.md", 3_000), ("a.md", 2_000)]);
+}
+
+// --- Adding a Card ---------------------------------------------------------
+
+#[test]
+fn adding_a_card_appends_it_to_the_page_awaiting_you_making_the_page_if_needed() {
+    let env = TempSpace::new();
+    env.put(
+        "inbox/cards.md",
+        "# Cards\n\n* [ ] First [status: blocked]\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    notes
+        .add_card("inbox/cards.md", "  Second one  ", Author::User)
+        .unwrap();
+    notes
+        .add_card("inbox/new.md", "Third", Author::User)
+        .unwrap();
+
+    assert_eq!(
+        env.contents("inbox/cards.md"),
+        "# Cards\n\n* [ ] First [status: blocked]\n* [ ] Second one [status: awaiting-you]\n"
+    );
+    assert_eq!(
+        env.contents("inbox/new.md"),
+        "* [ ] Third [status: awaiting-you]\n"
+    );
+}
+
+#[test]
+fn a_card_title_must_be_one_non_empty_line() {
+    let env = TempSpace::new();
+    env.put("inbox/cards.md", "x");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    assert!(
+        notes
+            .add_card("inbox/cards.md", "  ", Author::User)
+            .is_err()
+    );
+    assert!(
+        notes
+            .add_card("inbox/cards.md", "two\nlines", Author::User)
+            .is_err()
+    );
+    assert_eq!(env.contents("inbox/cards.md"), "x");
+}
+
+#[test]
+fn a_card_is_added_on_its_own_line_when_the_page_has_no_final_newline() {
+    let env = TempSpace::new();
+    env.put("inbox/cards.md", "# Cards");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    notes
+        .add_card("inbox/cards.md", "New", Author::User)
+        .unwrap();
+
+    assert_eq!(
+        env.contents("inbox/cards.md"),
+        "# Cards\n* [ ] New [status: awaiting-you]\n"
+    );
+}

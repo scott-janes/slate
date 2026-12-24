@@ -3,6 +3,8 @@
 
 mod support;
 
+use slate_core::session::AppMode;
+
 use slate_core::settings::{
     Appearance, Editor, Keys, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE,
     Settings, Startup, Theme, default_font,
@@ -37,6 +39,7 @@ fn custom() -> Settings {
         startup: Startup {
             space: Some("work".to_string()),
             restore_session: false,
+            mode: AppMode::Write,
         },
         keys: Keys::default(),
     }
@@ -68,6 +71,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             startup: Startup {
                 space: None,
                 restore_session: true,
+                mode: AppMode::Today,
             },
             keys: Keys::default(),
         }
@@ -108,6 +112,7 @@ scroll_sync = false
 [startup]
 space = "work"
 restore_session = false
+mode = "write"
 "#,
     );
 
@@ -198,7 +203,7 @@ fn saved_settings_load_back_and_read_as_toml() {
             "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
              [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
              [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n\n\
-             [startup]\nspace = \"work\"\nrestore_session = false\n\n[keys]\n"
+             [startup]\nspace = \"work\"\nrestore_session = false\nmode = \"write\"\n\n[keys]\n"
         ),
         "{}",
         config_text(&env)
@@ -310,7 +315,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
             "preview": { "layout": "preview-only", "scroll_sync": false },
-            "startup": { "space": "work", "restore_session": false }
+            "startup": { "space": "work", "restore_session": false, "mode": "write" }
         })
     );
     json["keys"] = keys;
@@ -357,6 +362,7 @@ fn startup_opens_the_default_space_and_restores_the_session_unless_changed() {
         Startup {
             space: Some("work".to_string()),
             restore_session: true,
+            mode: AppMode::Today,
         }
     );
 }
@@ -369,7 +375,7 @@ fn the_default_startup_space_is_not_written() {
 
     let text = config_text(&env);
     assert!(
-        text.contains("[startup]\nrestore_session = true\n\n[keys]"),
+        text.contains("[startup]\nrestore_session = true\nmode = \"today\"\n\n[keys]"),
         "{text}"
     );
 }
@@ -411,4 +417,16 @@ fn settings_and_spaces_saved_from_two_threads_at_once_keep_each_others_changes()
         .collect();
     assert_eq!(listed.len(), 21, "{listed:?}");
     assert_eq!(config.load_settings().unwrap().appearance.font_size, 29);
+}
+
+#[test]
+fn a_fresh_start_opens_in_the_start_mode_today_unless_changed() {
+    let env = TempSpace::empty();
+    write_config(&env, "[startup]\nmode = \"plan\"\n");
+
+    assert_eq!(
+        env.config().load_settings().unwrap().startup.mode,
+        AppMode::Plan
+    );
+    assert_eq!(Startup::default().mode, AppMode::Today);
 }

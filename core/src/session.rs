@@ -46,7 +46,8 @@ pub enum AppMode {
 /// The windows to open on start. With `restore_session`, the last
 /// session's windows on Spaces still configured (one per Space, the first
 /// kept); otherwise, or when none is left, one window on the startup Space
-/// (the default Space unless `startup.space` names a configured one).
+/// (the default Space unless `startup.space` names a configured one), in
+/// the start mode `startup.mode`.
 pub fn startup_windows(spaces: &Spaces, startup: &Startup, last: &Session) -> Vec<SessionWindow> {
     if startup.restore_session {
         let mut windows: Vec<SessionWindow> = Vec::new();
@@ -68,7 +69,7 @@ pub fn startup_windows(spaces: &Spaces, startup: &Startup, last: &Session) -> Ve
     vec![SessionWindow {
         space: space.name().to_string(),
         page: None,
-        mode: None,
+        mode: Some(startup.mode),
     }]
 }
 

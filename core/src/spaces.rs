@@ -79,11 +79,43 @@ impl SpacesConfig {
         text: &str,
         at: jiff::civil::DateTime,
     ) -> Result<PathBuf, SpacesError> {
+        self.keep_copy(space, "conflicts", path, text, at)
+    }
+
+    /// Deletes the Page at `path` after keeping a copy of it in `space`'s
+    /// cache folder as `trash/<path without .md>.<at as
+    /// YYYY-MM-DDTHH-MM-SS>.md` (named as [`keep_conflict`](Self::keep_conflict)
+    /// names its copies). Nothing is kept or deleted if the Page can't be read.
+    pub fn trash_page(
+        &self,
+        space: &Space,
+        path: &str,
+        at: jiff::civil::DateTime,
+    ) -> Result<Trashed, SpacesError> {
+        let rejected = |e: crate::pages::PageError| SpacesError::Rejected {
+            problem: e.to_string(),
+        };
+        let page = space.read(path).map_err(rejected)?;
+        let copy = self.keep_copy(space, "trash", page.path(), page.text(), at)?;
+        let path = space.delete_page(page.path()).map_err(rejected)?;
+        Ok(Trashed { path, copy })
+    }
+
+    /// Writes `text` under `space`'s cache folder as
+    /// `<folder>/<path without .md>.<stamp>.md`, numbered if that is taken.
+    fn keep_copy(
+        &self,
+        space: &Space,
+        folder: &str,
+        path: &str,
+        text: &str,
+        at: jiff::civil::DateTime,
+    ) -> Result<PathBuf, SpacesError> {
         let page = crate::pages::PagePath::parse(path).map_err(|e| SpacesError::Rejected {
             problem: e.to_string(),
         })?;
         let stamp = at.strftime("%Y-%m-%dT%H-%M-%S").to_string();
-        let base = self.cache_dir(space)?.join("conflicts").join(page.name());
+        let base = self.cache_dir(space)?.join(folder).join(page.name());
         let failed = |path: &Path, source| SpacesError::Cache {
             path: path.to_path_buf(),
             source,
@@ -454,6 +486,14 @@ pub(crate) fn is_valid_name(name: &str) -> bool {
     starts_well
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !matches!(name, "page" | "open")
+}
+
+/// A Page deleted by [`SpacesConfig::trash_page`]: its path and where its
+/// copy is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trashed {
+    pub path: crate::pages::PagePath,
+    pub copy: PathBuf,
 }
 
 /// One Space: a name and the folder it lives in.

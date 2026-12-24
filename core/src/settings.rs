@@ -218,6 +218,8 @@ pub struct Startup {
     pub space: Option<String>,
     /// Reopen the last session's windows and their open Pages.
     pub restore_session: bool,
+    /// The app mode a window opened fresh (not restored) starts in.
+    pub mode: crate::session::AppMode,
 }
 
 impl Default for Startup {
@@ -225,6 +227,7 @@ impl Default for Startup {
         Self {
             space: None,
             restore_session: true,
+            mode: crate::session::AppMode::Today,
         }
     }
 }

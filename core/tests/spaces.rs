@@ -557,3 +557,40 @@ fn a_conflict_copy_needs_a_page_path() {
 
     assert!(err.to_string().contains("`..`"), "{err}");
 }
+
+#[test]
+fn deleting_a_page_to_the_trash_keeps_a_copy_in_the_cache_folder_first() {
+    let env = TempSpace::with(&["notes"]);
+    env.put("plans/a.md", "# A\n");
+    env.put("plans/b.md", "# B\n");
+    let config = env.config().with_cache_root(env.root().join("cache"));
+    let spaces = config.load().unwrap();
+    let space = spaces.get(None).unwrap();
+    let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
+
+    let trashed = config.trash_page(space, "plans/a.md", at).unwrap();
+
+    assert_eq!(trashed.path.as_str(), "plans/a.md");
+    assert_eq!(
+        trashed.copy,
+        env.root()
+            .join("cache/notes/trash/plans/a.2026-12-24T13-05-09.md")
+    );
+    assert_eq!(std::fs::read_to_string(&trashed.copy).unwrap(), "# A\n");
+    assert_eq!(space.pages().unwrap(), ["plans/b.md"]);
+}
+
+#[test]
+fn trashing_a_page_that_is_not_there_keeps_nothing() {
+    let env = TempSpace::with(&["notes"]);
+    let config = env.config().with_cache_root(env.root().join("cache"));
+    let spaces = config.load().unwrap();
+    let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
+
+    let err = config
+        .trash_page(spaces.get(None).unwrap(), "plans/gone.md", at)
+        .unwrap_err();
+
+    assert!(err.to_string().contains("plans/gone.md"), "{err}");
+    assert!(!env.root().join("cache/notes/trash").exists());
+}

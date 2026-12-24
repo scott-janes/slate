@@ -24,7 +24,16 @@ fn session(windows: &[SessionWindow]) -> Session {
 const RESTORE: Startup = Startup {
     space: None,
     restore_session: true,
+    mode: AppMode::Today,
 };
+
+/// A window opened fresh (not restored): in the start mode.
+fn fresh(space: &str) -> SessionWindow {
+    SessionWindow {
+        mode: Some(AppMode::Today),
+        ..window(space, None)
+    }
+}
 
 #[test]
 fn without_a_session_file_the_session_is_empty() {
@@ -95,7 +104,7 @@ fn with_no_session_startup_opens_the_default_space() {
 
     let windows = startup_windows(&env.spaces(), &RESTORE, &Session::default());
 
-    assert_eq!(windows, [window("notes", None)]);
+    assert_eq!(windows, [fresh("notes")]);
 }
 
 #[test]
@@ -105,11 +114,12 @@ fn without_restoring_startup_opens_the_chosen_space_only() {
     let startup = Startup {
         space: Some("work".to_string()),
         restore_session: false,
+        mode: AppMode::Today,
     };
 
     let windows = startup_windows(&env.spaces(), &startup, &last);
 
-    assert_eq!(windows, [window("work", None)]);
+    assert_eq!(windows, [fresh("work")]);
 }
 
 #[test]
@@ -118,11 +128,12 @@ fn a_chosen_startup_space_no_longer_configured_falls_back_to_the_default() {
     let startup = Startup {
         space: Some("gone".to_string()),
         restore_session: false,
+        mode: AppMode::Today,
     };
 
     let windows = startup_windows(&env.spaces(), &startup, &Session::default());
 
-    assert_eq!(windows, [window("notes", None)]);
+    assert_eq!(windows, [fresh("notes")]);
 }
 
 #[test]
@@ -198,4 +209,20 @@ fn every_app_mode_reads_by_its_name() {
             Some(mode)
         );
     }
+}
+
+#[test]
+fn a_fresh_start_opens_in_the_start_mode_and_a_restored_window_keeps_its_own() {
+    let env = TempSpace::with(&["notes", "work"]);
+    let write_start = Startup {
+        mode: AppMode::Write,
+        ..RESTORE
+    };
+
+    let fresh_windows = startup_windows(&env.spaces(), &write_start, &Session::default());
+    let restored = startup_windows(&env.spaces(), &RESTORE, &session(&[window("work", None)]));
+
+    assert_eq!(fresh_windows[0].mode, Some(AppMode::Write));
+    // Restored: its own mode (none written is WRITE), not the start mode.
+    assert_eq!(restored, [window("work", None)]);
 }

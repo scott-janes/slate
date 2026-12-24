@@ -13,9 +13,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::{Date, DateTime};
 use serde::Serialize;
-use slate_core::cards::OpenCounts;
+use slate_core::board::{Board, BoardFilter, Plan, RecentPage, SpaceToday};
+use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
 use slate_core::git::GitState;
+use slate_core::grill::Question;
 use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
@@ -25,6 +27,10 @@ use slate_core::watcher::{Change, Origin, Timing, Watcher};
 /// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
 /// in `ui/src/lib/api.ts`).
 const PAGE_CHANGES: &str = "page-changes";
+
+/// The event every window gets each batch of changes in any Space on
+/// (`SPACE_CHANGES_EVENT` in `ui/src/lib/api.ts`), for Today across Spaces.
+const SPACE_CHANGES: &str = "space-changes";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
@@ -38,6 +44,8 @@ struct State {
     /// Each window's watcher on its Space, by window label; missing if it
     /// couldn't start (the Space's folder is missing, say).
     watchers: Mutex<HashMap<String, Watcher>>,
+    /// A watcher on every configured Space, by Space name, for Today.
+    space_watchers: Mutex<HashMap<String, Watcher>>,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
 }
@@ -235,6 +243,24 @@ pub struct ToggledTask {
     pub done: bool,
     /// The Page's whole text as written, for the editor to show.
     pub text: String,
+}
+
+/// A change to a Card from the Board: fields left out stay as they are.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct CardChange {
+    pub status: Option<String>,
+    pub priority: Option<u8>,
+    pub done: Option<bool>,
+}
+
+impl From<CardChange> for CardEdit {
+    fn from(c: CardChange) -> Self {
+        CardEdit {
+            status: c.status,
+            priority: c.priority,
+            done: c.done,
+        }
+    }
 }
 
 /// A batch of outside changes in one Space, as sent to the UI.
@@ -447,13 +473,15 @@ impl<'a> WindowSpace<'a> {
         })
     }
 
-    pub fn delete_page(&self, path: &str) -> CommandResult<()> {
+    /// Deletes the Page at `path`, keeping a copy in the Space's cache
+    /// folder (`trash/`) first; returns where the copy is.
+    pub fn delete_page(&self, path: &str, at: DateTime) -> CommandResult<PathBuf> {
         self.with(|space| {
-            let gone = space.delete_page(path).map_err(message)?;
+            let trashed = self.config.trash_page(space, path, at).map_err(message)?;
             if let Some(watcher) = self.watcher {
-                watcher.removed(gone.as_str());
+                watcher.removed(trashed.path.as_str());
             }
-            Ok(())
+            Ok(trashed.copy)
         })
     }
 
@@ -497,6 +525,86 @@ impl<'a> WindowSpace<'a> {
     pub fn git_state(&self) -> CommandResult<Option<GitState>> {
         self.with(|space| Ok(space.git_state()))
     }
+
+    /// The Board: the Space's Cards matching `filter`, in columns.
+    pub fn board(&self, filter: &BoardFilter, today: Date) -> CommandResult<Board> {
+        self.with(|space| space.board(filter, today).map_err(message))
+    }
+
+    /// The plans tree: every folder holding a `plan.md`.
+    pub fn plans(&self) -> CommandResult<Vec<Plan>> {
+        self.with(|space| space.plans().map_err(message))
+    }
+
+    /// The `limit` most recently modified Pages.
+    pub fn recent_pages(&self, limit: usize) -> CommandResult<Vec<RecentPage>> {
+        self.with(|space| space.recent_pages(limit).map_err(message))
+    }
+
+    /// Changes the Card `id` (its status, priority or box), rewriting only
+    /// its line; returns the Card as it is now.
+    pub fn set_card(&self, id: &str, edit: &CardEdit, today: Date) -> CommandResult<Card> {
+        self.with(|space| {
+            let edited = space
+                .set_card(id, edit, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&edited.written);
+            Ok(edited.card)
+        })
+    }
+
+    /// The questions of the grill round at `path`.
+    pub fn grill_questions(&self, path: &str) -> CommandResult<Vec<Question>> {
+        self.with(|space| {
+            let page = space.read(path).map_err(message)?;
+            if slate_core::grill::parse_round(page.text()).is_none() {
+                return Err(format!(
+                    "`{}` isn't a grill round (frontmatter `type: grill-round`)",
+                    page.path()
+                ));
+            }
+            Ok(slate_core::grill::questions(page.text()))
+        })
+    }
+
+    /// Answers `question` of the grill round at `path` (no `answer`:
+    /// accepts its suggestion); returns the round's questions as they are now.
+    pub fn answer_grill(
+        &self,
+        path: &str,
+        question: &str,
+        answer: Option<&str>,
+        today: Date,
+    ) -> CommandResult<Vec<Question>> {
+        self.with(|space| {
+            let written = space
+                .answer_grill(path, question, answer, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(slate_core::grill::questions(written.text()))
+        })
+    }
+
+    /// Adds a Card titled `title`, awaiting you, to the Space's
+    /// `<inbox>/cards.md`; returns that Page's path.
+    pub fn add_card(&self, title: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let path = format!("{}/{CARDS_PAGE}", space.inbox());
+            let written = space
+                .add_card(&path, title, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(path)
+        })
+    }
+}
+
+/// The Page in the Inbox the Board's `a` adds Cards to.
+const CARDS_PAGE: &str = "cards.md";
+
+/// Today: every Space's open Cards waiting on someone, by Space.
+pub fn today(config: &SpacesConfig, today: Date) -> CommandResult<Vec<SpaceToday>> {
+    load(config)?.today(today).map_err(message)
 }
 
 /// The system clipboard's text (empty when it holds none), through `pbpaste`.
@@ -571,6 +679,34 @@ fn start_watching<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
         }
         // The window still works; it just won't see outside changes.
         Err(e) => eprintln!("slate: not watching `{space}` for outside changes: {e}"),
+    }
+}
+
+/// Watches every configured Space not watched yet, sending each batch of
+/// changes to every window as `space-changes`, so Today (across Spaces)
+/// stays live. These watchers aren't told of slate's own writes: Today
+/// just reads again.
+fn watch_every_space<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::{Emitter, Manager};
+    let state = app.state::<State>();
+    let Ok(spaces) = state.config.load() else {
+        return;
+    };
+    let mut watchers = state.space_watchers.lock().unwrap();
+    for space in spaces.list() {
+        if watchers.contains_key(space.name()) || !space.exists() {
+            continue;
+        }
+        let handle = app.clone();
+        let timing = Arc::new(slate_core::watcher::RealTiming::default());
+        match watch(&state.config, space.name(), timing, move |changes| {
+            let _ = handle.emit(SPACE_CHANGES, changes);
+        }) {
+            Ok(watcher) => {
+                watchers.insert(space.name().to_string(), watcher);
+            }
+            Err(e) => eprintln!("slate: Today won't follow `{}`: {e}", space.name()),
+        }
     }
 }
 
@@ -704,17 +840,21 @@ mod commands {
         let name = state.space_of(window.label())?;
         super::create_space(&state.config, &name)?;
         start_watching(&app, window.label());
+        watch_every_space(&app);
         let mode = state.windows.lock().unwrap().mode_of(window.label());
         super::space(&state.config, &name, None, mode)
     }
 
     #[tauri::command]
     pub fn add_space(
+        app: tauri::AppHandle,
         state: tauri::State<'_, State>,
         name: String,
         path: String,
     ) -> CommandResult<Vec<SpaceInfo>> {
-        super::add_space(&state.config, &name, &path)
+        let added = super::add_space(&state.config, &name, &path)?;
+        watch_every_space(&app);
+        Ok(added)
     }
 
     #[tauri::command]
@@ -848,14 +988,101 @@ mod commands {
         on_space(&window, &state, &space, |s| s.move_page(&from, &to))
     }
 
+    /// Deletes a Page, keeping a copy in the Space's cache folder; returns where.
     #[tauri::command]
     pub fn delete_page(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
         space: String,
         path: String,
-    ) -> CommandResult<()> {
-        on_space(&window, &state, &space, |s| s.delete_page(&path))
+    ) -> CommandResult<PathBuf> {
+        let now = state.clock.now();
+        on_space(&window, &state, &space, |s| s.delete_page(&path, now))
+    }
+
+    #[tauri::command]
+    pub fn board(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        filter: BoardFilter,
+    ) -> CommandResult<Board> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.board(&filter, today))
+    }
+
+    #[tauri::command]
+    pub fn plans(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<Plan>> {
+        on_space(&window, &state, &space, |s| s.plans())
+    }
+
+    #[tauri::command]
+    pub fn recent_pages(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        limit: usize,
+    ) -> CommandResult<Vec<RecentPage>> {
+        on_space(&window, &state, &space, |s| s.recent_pages(limit))
+    }
+
+    #[tauri::command]
+    pub fn set_card(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        id: String,
+        edit: CardChange,
+    ) -> CommandResult<Card> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.set_card(&id, &edit.into(), today)
+        })
+    }
+
+    #[tauri::command]
+    pub fn grill_questions(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<Question>> {
+        on_space(&window, &state, &space, |s| s.grill_questions(&path))
+    }
+
+    #[tauri::command]
+    pub fn answer_grill(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        question: String,
+        answer: Option<String>,
+    ) -> CommandResult<Vec<Question>> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.answer_grill(&path, &question, answer.as_deref(), today)
+        })
+    }
+
+    #[tauri::command]
+    pub fn add_card(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        title: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.add_card(&title))
+    }
+
+    /// Today across every Space (not only this window's).
+    #[tauri::command]
+    pub fn today(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceToday>> {
+        super::today(&state.config, state.clock.today())
     }
 
     #[tauri::command]
@@ -965,6 +1192,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             fonts: OnceLock::new(),
             windows: Mutex::new(Windows::default()),
             watchers: Mutex::new(HashMap::new()),
+            space_watchers: Mutex::new(HashMap::new()),
             quitting: AtomicBool::new(false),
         })
         .setup(move |app| {
@@ -989,6 +1217,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
                 }
             }
             app.state::<State>().save_session();
+            watch_every_space(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1020,6 +1249,14 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::create_page,
             commands::move_page,
             commands::delete_page,
+            commands::board,
+            commands::plans,
+            commands::recent_pages,
+            commands::set_card,
+            commands::grill_questions,
+            commands::answer_grill,
+            commands::add_card,
+            commands::today,
             commands::create_folder,
             commands::git_state,
             commands::page_counts,
@@ -1387,7 +1624,15 @@ mod tests {
         notes.create_page("inbox/idea.md").unwrap();
         notes.create_folder("archive/2026").unwrap();
         notes.move_page("plans/a.md", "archive/a.md").unwrap();
-        notes.delete_page("b.md").unwrap();
+        let copy = notes
+            .delete_page("b.md", "2026-12-24T09:30:00".parse().unwrap())
+            .unwrap();
+        assert_eq!(
+            copy,
+            root.path()
+                .join("cache/notes/trash/b.2026-12-24T09-30-00.md")
+        );
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# B\n");
 
         let view = space(&config, "notes", None, AppMode::Write).unwrap();
         assert_eq!(view.pages, ["archive/a.md", "inbox/idea.md"]);
@@ -1529,5 +1774,151 @@ mod tests {
             root.path().join("cache/notes").is_dir(),
             "the Space's cache folder"
         );
+    }
+
+    #[test]
+    fn the_boards_commands_move_tick_and_prioritise_cards_and_answer_grill_rounds() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(
+            root.path().join("notes/b.md"),
+            "# B\n* [ ] Ship [status: awaiting-you]\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join("notes/plans/round-01.md"),
+            "---\ntype: grill-round\n---\n# Round\n\n* [ ] **Q1 — A?**\n  * suggestion: yes\n* [ ] **Q2 — B?**\n  * suggestion: no\n",
+        )
+        .unwrap();
+        let notes = notes(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+        let board = notes.board(&BoardFilter::default(), today).unwrap();
+        let ship = board.awaiting.iter().find(|c| c.title == "Ship").unwrap();
+
+        let moved = notes
+            .set_card(
+                &ship.id(),
+                &CardChange {
+                    status: Some("blocked".into()),
+                    priority: Some(1),
+                    ..Default::default()
+                }
+                .into(),
+                today,
+            )
+            .unwrap();
+        let ticked = notes
+            .set_card(
+                &moved.id(),
+                &CardEdit {
+                    done: Some(true),
+                    ..Default::default()
+                },
+                today,
+            )
+            .unwrap();
+        let questions = notes
+            .answer_grill("plans/round-01.md", "Q2", Some("maybe"), today)
+            .unwrap();
+        let added = notes.add_card("Call the bank").unwrap();
+
+        assert!(ticked.done);
+        assert_eq!(
+            notes.read_page("b.md").unwrap(),
+            "# B\n* [x] Ship [status: blocked] [priority: 1] [done: 2026-12-24]\n"
+        );
+        assert_eq!(
+            questions
+                .iter()
+                .map(|q| (q.id.as_str(), q.answer.as_str()))
+                .collect::<Vec<_>>(),
+            [("Q1", ""), ("Q2", "maybe")]
+        );
+        assert_eq!(
+            notes.grill_questions("plans/round-01.md").unwrap(),
+            questions
+        );
+        assert!(notes.grill_questions("b.md").is_err());
+        assert_eq!(added, "inbox/cards.md");
+        assert_eq!(
+            notes.read_page("inbox/cards.md").unwrap(),
+            "* [ ] Call the bank [status: awaiting-you]\n"
+        );
+        let plans = notes.plans().unwrap();
+        assert!(plans.is_empty());
+        let today_all = today_fn(&config, today);
+        assert_eq!(today_all[0].space, "notes");
+        let titles: Vec<&str> = today_all[0]
+            .awaiting
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect();
+        assert_eq!(titles, ["Call the bank", "Round: 1 of 2 open"]);
+    }
+
+    fn today_fn(config: &SpacesConfig, day: Date) -> Vec<SpaceToday> {
+        today(config, day).unwrap()
+    }
+
+    #[test]
+    fn a_board_filter_and_card_change_read_from_the_uis_json() {
+        let filter: BoardFilter =
+            serde_json::from_value(serde_json::json!({ "project": "slate", "done": "last-week" }))
+                .unwrap();
+        let change: CardChange =
+            serde_json::from_value(serde_json::json!({ "priority": 2 })).unwrap();
+
+        assert_eq!(filter.project.as_deref(), Some("slate"));
+        assert_eq!(filter.done, slate_core::board::DoneWindow::LastWeek);
+        assert_eq!(CardEdit::from(change).priority, Some(2));
+    }
+
+    #[test]
+    fn the_boards_writes_are_the_apps_own_and_not_sent_back_as_outside_changes() {
+        use slate_core::watcher::ManualTiming;
+        use std::time::{Duration, Instant};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(
+            root.path().join("notes/b.md"),
+            "* [ ] Ship [status: awaiting-you]\n",
+        )
+        .unwrap();
+        std::fs::create_dir(root.path().join("notes/inbox")).unwrap();
+        let timing = Arc::new(ManualTiming::new());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let watcher = watch(&config, "notes", timing.clone(), move |c| {
+            let _ = tx.send(c);
+        })
+        .unwrap();
+        let today: Date = "2026-12-24".parse().unwrap();
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        let ship = notes
+            .board(&BoardFilter::default(), today)
+            .unwrap()
+            .awaiting[0]
+            .id();
+
+        notes
+            .set_card(
+                &ship,
+                &CardEdit {
+                    status: Some("in-progress".into()),
+                    ..Default::default()
+                },
+                today,
+            )
+            .unwrap();
+        notes.add_card("Another").unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while watcher.pending() != ["b.md", "inbox/cards.md"] {
+            assert!(Instant::now() < until, "pending: {:?}", watcher.pending());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        timing.advance(slate_core::watcher::DEBOUNCE);
+
+        assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
     }
 }

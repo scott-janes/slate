@@ -42,8 +42,47 @@ pub struct Card {
     pub round: Option<RoundCount>,
 }
 
+/// A Card as the app gets it: its fields, its `id`, and its Done date as
+/// `YYYY-MM-DD` (the line's text and attributes are left out).
+impl serde::Serialize for Card {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Out<'a> {
+            id: String,
+            space: &'a str,
+            path: &'a str,
+            line: usize,
+            title: &'a str,
+            done: bool,
+            status: &'a str,
+            project: Option<&'a str>,
+            kind: Option<&'a str>,
+            agent: &'a str,
+            priority: Option<u8>,
+            done_date: Option<String>,
+            round: Option<RoundCount>,
+        }
+        Out {
+            id: self.id(),
+            space: &self.space,
+            path: &self.path,
+            line: self.line,
+            title: &self.title,
+            done: self.done,
+            status: &self.status,
+            project: self.project.as_deref(),
+            kind: self.kind.as_deref(),
+            agent: &self.agent,
+            priority: self.priority,
+            done_date: self.done_date.map(|d| d.to_string()),
+            round: self.round,
+        }
+        .serialize(serializer)
+    }
+}
+
 /// A grill round's open and total question counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct RoundCount {
     pub open: usize,
     pub total: usize,
@@ -341,6 +380,8 @@ pub enum CardError {
     BadStatus { value: String },
     #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
     BadPriority { value: u8 },
+    #[error("a Card's title is one line of text, not `{title}`")]
+    BadTitle { title: String },
     #[error("nothing to change: give a status, a priority or done")]
     NothingToChange,
     #[error("line {line} of `{page}` isn't a task (`* [ ] …`) outside a code block")]
