@@ -449,3 +449,14 @@ fn the_built_in_grill_round_template_makes_a_question_that_must_be_answered() {
         format!("`Q1` in `{ROUND}` has no suggestion to accept; give an answer")
     );
 }
+
+#[test]
+fn a_round_with_no_questions_and_no_status_is_awaiting_you() {
+    let empty = "---\ntype: grill-round\n---\n# Grill\n";
+
+    let cards = cards::parse("notes", "grill/round-01.md", empty);
+
+    assert_eq!(cards[0].status, "awaiting-you");
+    assert!(!cards[0].done);
+    assert_eq!(cards[0].title, "Grill: 0 of 0 open");
+}

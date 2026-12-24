@@ -746,8 +746,8 @@ A grill round shows as **one Card**, not one per question:
 
 - status: frontmatter `status:`; `answered` means the Card is done, with
   frontmatter `done:` as its Done date (none → All only). A round without
-  `status:` reads as `answered` when every question is ticked, otherwise
-  `awaiting-you`. The status is taken as written even when it disagrees
+  `status:` reads as `answered` when it has questions and every one is
+  ticked, otherwise `awaiting-you` (a round with no questions yet included). The status is taken as written even when it disagrees
   with the boxes.
 - title: the Page's first `# ` heading, with the open count:
   `<heading>: <open> of <total> open`. Without a heading, the Page's name

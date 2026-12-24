@@ -76,7 +76,9 @@ pub(crate) fn round_of(doc: &Document) -> Option<Round> {
         return None;
     }
     let questions: Vec<Question> = layout(doc).into_iter().map(|q| q.question).collect();
-    let all_ticked = questions.iter().all(|q| q.state != QuestionState::Open);
+    // A round with no questions yet is still waiting for them.
+    let all_ticked =
+        !questions.is_empty() && questions.iter().all(|q| q.state != QuestionState::Open);
     let status = match doc.get("status").map(str::trim) {
         Some(s) if !s.is_empty() => s.to_string(),
         _ if all_ticked => "answered".to_string(),
