@@ -147,8 +147,8 @@ export interface OpenCounts {
   questions: number;
 }
 
-/** The statuses a Card can be set to (slate-core `cards::STATUSES`). */
-export const STATUSES = ["awaiting-you", "in-progress", "blocked"] as const;
+/** The statuses a Card can be set to (slate-core `cards::STATUSES`); `todo` is a personal todo. */
+export const STATUSES = ["awaiting-you", "in-progress", "blocked", "todo"] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** A Card (slate-core `cards::Card`): a task line with a status, or a whole grill round. */
@@ -170,8 +170,30 @@ export interface Card {
   priority: 1 | 2 | 3 | null;
   /** `YYYY-MM-DD`. */
   done_date: string | null;
+  /** `YYYY-MM-DD`: the day a todo is for (`[due: …]`). */
+  due: string | null;
+  /** On `todo.md`: the heading the todo is under. */
+  group: string | null;
+  /** A personal todo (on `todo.md`, or `status: todo`) rather than an agent Card. */
+  personal: boolean;
   /** For a grill round's Card: its open and total questions. */
   round: { open: number; total: number } | null;
+}
+
+/** Whose Cards the Board shows (slate-core `board::BoardView`). */
+export type BoardView = "agent" | "personal" | "all";
+
+/** One Space's todos as TODAY shows them (slate-core `todos::TodoList`). */
+export interface TodoList {
+  space: string;
+  /** `todo.md` (it may not exist yet). */
+  path: string;
+  /** Open, with no due date or due today or earlier: `todo.md`'s in file order first. */
+  today: Card[];
+  /** Open and due after today, soonest first. */
+  upcoming: Card[];
+  /** Ticked today. */
+  done_today: Card[];
 }
 
 export type DoneWindow = "this-week" | "last-week" | "all";
@@ -182,10 +204,13 @@ export interface BoardFilter {
   agent: string | null;
   kind: string | null;
   done: DoneWindow;
+  view: BoardView;
 }
 
 /** One Space's Cards in columns (slate-core `board::Board`). */
 export interface Board {
+  /** Open todos (Personal: every open todo not in progress; All: `status: todo`; Agent: none). */
+  todo: Card[];
   /** Priority order. */
   awaiting: Card[];
   in_progress: Card[];
@@ -324,6 +349,14 @@ export const api = {
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
   /** Today across every Space. */
   today: () => invoke<SpaceToday[]>("today"),
+  /** Every Space's todos: today's, upcoming and done today. */
+  todos: () => invoke<TodoList[]>("todos"),
+  /** Appends a plain task to the Space's `todo.md` (made if missing); returns `todo.md`. */
+  addTodo: (space: string, title: string) => invoke<string>("add_todo", { space, title }),
+  /** Sets a todo due tomorrow; returns it as it is now. */
+  pushTodo: (space: string, id: string) => invoke<Card>("push_todo", { space, id }),
+  /** Makes an Inbox plan from a todo (Plan template) and ticks the todo, its text now a link; returns the plan's path. */
+  makePlan: (space: string, id: string) => invoke<string>("make_plan", { space, id }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   /** Calls `handler` with each batch of Pages changed outside slate in this window's Space (sent to this window only). */

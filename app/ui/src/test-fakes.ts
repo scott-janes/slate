@@ -134,6 +134,9 @@ export function fakeQuestions(text: string): Question[] {
   return out;
 }
 
+/** The day after the fake's today. */
+export const FAKE_TOMORROW = "2026-12-25";
+
 /** Rough stand-in for the core's Card parsing (tested in Rust): every Card of a Page. */
 export function fakeCards(space: string, path: string, text: string): Card[] {
   const type = front(text, "type");
@@ -160,14 +163,21 @@ export function fakeCards(space: string, path: string, text: string): Card[] {
       agent: "claude",
       priority: null,
       done_date: front(text, "done"),
+      due: null,
+      group: null,
+      personal: false,
       round: { open, total: questions.length },
     });
   }
+  const todoList = path === "todo.md";
+  let group: string | null = null;
   lines.forEach((line, i) => {
+    if (todoList && /^#{1,6} /.test(line)) group = line.replace(/^#+ /, "").trim();
     if (type === "grill-round" && /^[-*+] /.test(line)) return;
     const task = /^\s*[-*+] \[( |x|X)\]/.exec(line);
     if (!task) return;
     const attrs = Object.fromEntries(attributesOf(line).map((a) => [a.key, a.value]));
+    if (todoList) attrs.status ??= "todo";
     if (!attrs.status) return;
     const text = line.replace(/^\s*[-*+] \[.\] ?/, "");
     cards.push({
@@ -183,6 +193,9 @@ export function fakeCards(space: string, path: string, text: string): Card[] {
       agent: attrs.agent ?? "claude",
       priority: /^[123]$/.test(attrs.priority ?? "") ? (Number(attrs.priority) as 1 | 2 | 3) : null,
       done_date: attrs.done ?? null,
+      due: attrs.due ?? null,
+      group: todoList ? group : null,
+      personal: todoList || attrs.status === "todo",
       round: null,
     });
   });
@@ -370,7 +383,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const filter = args.filter as BoardFilter;
         const here = pagesOf(space);
         const all = Object.entries(here).flatMap(([path, text]) => fakeCards(space, path, text));
+        const view = filter.view ?? "agent";
         const match = (c: Card) =>
+          (view === "all" || c.personal === (view === "personal")) &&
           (!filter.project || c.project === filter.project) &&
           (!filter.agent || c.agent === filter.agent) &&
           (!filter.kind || c.kind === filter.kind);
@@ -387,10 +402,14 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const recent = Object.keys(here)
           .reverse()
           .flatMap((path) => fakeCards(space, path, here[path]).filter((c) => match(c) && !c.done));
+        const personal = view === "personal";
         const board: Board = {
-          awaiting: open("awaiting-you"),
+          todo: personal
+            ? cards.filter((c) => !c.done && c.status !== "in-progress").sort(byPriority)
+            : open("todo"),
+          awaiting: personal ? [] : open("awaiting-you"),
           in_progress: open("in-progress"),
-          blocked: open("blocked"),
+          blocked: personal ? [] : open("blocked"),
           done: cards
             .filter((c) => c.done && inWindow(c))
             .sort((a, b) => (b.done_date ?? "").localeCompare(a.done_date ?? "")),
@@ -520,10 +539,68 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
           .map((s) => {
             const cards = Object.entries(pagesOf(s.name))
               .flatMap(([path, text]) => fakeCards(s.name, path, text))
-              .filter((c) => !c.done);
+              .filter((c) => !c.done && !c.personal);
             const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
             return { space: s.name, awaiting: open("awaiting-you"), in_progress: open("in-progress"), blocked: open("blocked") };
           });
+      case "todos":
+        // Rough stand-in for the core's todo lists (tested in Rust).
+        return spaces
+          .filter((s) => s.exists)
+          .map((s) => {
+            const here = pagesOf(s.name);
+            const paths = Object.keys(here).sort((a, b) => Number(a !== "todo.md") - Number(b !== "todo.md") || a.localeCompare(b));
+            const cards = paths.flatMap((path) => fakeCards(s.name, path, here[path])).filter((c) => c.personal);
+            return {
+              space: s.name,
+              path: "todo.md",
+              today: cards.filter((c) => !c.done && (!c.due || c.due <= FAKE_TODAY)),
+              upcoming: cards
+                .filter((c) => !c.done && !!c.due && c.due > FAKE_TODAY)
+                .sort((a, b) => a.due!.localeCompare(b.due!)),
+              done_today: cards.filter((c) => c.done && c.done_date === FAKE_TODAY),
+            };
+          });
+      case "add_todo": {
+        const here = pagesOf(shown(args.space));
+        const title = (args.title as string).trim();
+        if (!title) throw "a Card's title is one line of text, not ``";
+        const before = here["todo.md"] ?? "";
+        delete here["todo.md"];
+        here["todo.md"] = `${before}* [ ] ${title}\n`;
+        return "todo.md";
+      }
+      case "push_todo": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const id = args.id as string;
+        const path = id.split(":")[0];
+        const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
+        if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
+        const lines = here[path].split("\n");
+        lines[card.line - 1] = setAttr(lines[card.line - 1], "due", FAKE_TOMORROW);
+        here[path] = lines.join("\n");
+        return fakeCards(space, path, here[path]).find((c) => c.line === card.line);
+      }
+      case "make_plan": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const id = args.id as string;
+        const path = id.split(":")[0];
+        const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
+        if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
+        const plan = `inbox/${card.title}.md`;
+        if (plan in here) throw `\`${plan}\` already exists in Space \`${space}\`; give another title or \`path\``;
+        here[plan] = `---\ntype: plan\nstate: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n`;
+        const lines = here[path].split("\n");
+        const attrs = attributesOf(lines[card.line - 1]).filter((a) => a.key !== "done");
+        lines[card.line - 1] =
+          `${/^\s*[-*+] /.exec(lines[card.line - 1])![0]}[x] [[${plan.slice(0, -3)}]]` +
+          attrs.map((a) => ` [${a.key}: ${a.value}]`).join("") +
+          ` [done: ${FAKE_TODAY}]`;
+        here[path] = lines.join("\n");
+        return plan;
+      }
       case "settings":
         return view();
       case "save_settings":

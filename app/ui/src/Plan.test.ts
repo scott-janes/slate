@@ -128,7 +128,7 @@ describe("the Board", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
     await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill — round 2: 2 of 3 open"]));
     expect(titles("Blocked")).toEqual([]);
-    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week" });
+    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week", view: "agent" });
   });
 
   it("h/l move between columns and j/k between Cards", async () => {
@@ -268,6 +268,116 @@ describe("the Board", () => {
 
     await waitFor(() => expect(titles("Blocked")).toEqual(["Review the diff", "Wire MCP"]));
     expect(selectedTitle()).toBe("Draft spec");
+  });
+});
+
+describe("the Board's Agent, Personal and All views", () => {
+  const TODOS = "# Todo\n\n* [ ] Book dentist\n* [ ] Paint the shed [status: in-progress]\n* [x] Buy milk [done: 2026-12-23]\n";
+
+  async function todoBoard() {
+    const backend = fakeBackend(
+      { ...pages(), "todo.md": TODOS, "Inbox/ask.md": "* [ ] Ask Sam [status: todo]\n" },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    return backend;
+  }
+
+  async function personal() {
+    const backend = await todoBoard();
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]));
+    return backend;
+  }
+
+  it("Agent (the default) leaves todos out; v switches to Personal (To do, Doing, Done) then All (every Card by status)", async () => {
+    const backend = await todoBoard();
+    expect(screen.queryByRole("list", { name: "To do" })).toBeNull();
+    expect(titles("In progress")).toEqual(["Build board"]);
+    expect(titles("Done")).toEqual(["Shipped Wednesday", "Shipped Monday"]);
+
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]));
+    expect(titles("Doing")).toEqual(["Paint the shed"]);
+    expect(titles("Done")).toEqual(["Buy milk"]);
+    expect(screen.queryByRole("list", { name: "Awaiting you" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Blocked" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "View" })).toHaveValue("personal");
+
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]);
+    expect(titles("In progress")).toEqual(["Build board", "Paint the shed"]);
+    expect(titles("Blocked")).toEqual(["Wire MCP"]);
+    expect(titles("Done")).toEqual(["Shipped Wednesday", "Buy milk", "Shipped Monday"]);
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "View" }), "Agent");
+    await waitFor(() => expect(screen.queryByRole("list", { name: "To do" })).toBeNull());
+    expect(backend.of("board").map((c) => (c.args.filter as { view: string }).view)).toEqual([
+      "agent",
+      "personal",
+      "all",
+      "agent",
+    ]);
+  });
+
+  it("drag, > and x work on todos as on Cards: Doing sets in-progress, x ticks with the Done date", async () => {
+    const backend = await personal();
+
+    await userEvent.keyboard(">");
+    await waitFor(() => expect(titles("Doing")).toEqual(["Book dentist", "Paint the shed"]));
+    await fireEvent.dragStart(card("Paint the shed"));
+    await fireEvent.drop(screen.getByRole("region", { name: "To do" }));
+    await waitFor(() => expect(titles("To do")).toEqual(["Paint the shed", "Ask Sam"]));
+    await fireEvent.dragStart(card("Ask Sam"));
+    await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
+    await waitFor(() => expect(titles("Done")).toContain("Ask Sam"));
+
+    expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([
+      { status: "in-progress" },
+      { status: "todo" },
+      { done: true },
+    ]);
+    expect(backend.pages["todo.md"]).toContain("* [ ] Book dentist [status: in-progress]\n");
+    expect(backend.pages["Inbox/ask.md"]).toBe("* [x] Ask Sam [status: todo] [done: 2026-12-24]\n");
+  });
+
+  it("a in the Personal view adds a plain task to todo.md", async () => {
+    const backend = await personal();
+
+    await userEvent.keyboard("a");
+    await userEvent.type(screen.getByRole("textbox", { name: "New todo" }), "Call the bank{Enter}");
+
+    await waitFor(() => expect(titles("To do")).toContain("Call the bank"));
+    expect(backend.of("add_todo").map((c) => c.args)).toEqual([{ space: "notes", title: "Call the bank" }]);
+    expect(backend.pages["todo.md"]).toBe(`${TODOS}* [ ] Call the bank\n`);
+    expect(selectedTitle()).toBe("Call the bank");
+  });
+
+  it("P makes a plan from the todo: an Inbox plan, the todo ticked with a link to it", async () => {
+    const backend = await personal();
+
+    await userEvent.keyboard("P");
+
+    await waitFor(() => expect(titles("Done")).toContain("[[inbox/Book dentist]]"));
+    expect(backend.of("make_plan").map((c) => c.args)).toEqual([{ space: "notes", id: "todo.md:3:* [ ] Book dentist" }]);
+    expect(backend.pages["inbox/Book dentist.md"]).toContain("type: plan");
+    expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent("Made the plan inbox/Book dentist.md");
+  });
+
+  it("G copies /sw:grill with the todo's slate link; P and G are for todos only", async () => {
+    const backend = await personal();
+
+    await userEvent.keyboard("G");
+    await waitFor(() => expect(backend.system.clipboard).toBe("/sw:grill slate://notes/open/todo Book dentist"));
+
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    await userEvent.keyboard("l");
+    await userEvent.keyboard("P");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Make plan and Grill with Claude work on todos");
+    expect(backend.of("make_plan")).toEqual([]);
   });
 });
 

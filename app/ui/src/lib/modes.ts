@@ -95,7 +95,6 @@ export const MODES: Mode[] = [
     action: "mode-today",
     view: Today,
     ticket: "TICK-009",
-    sidebarTicket: "TICK-018",
     about: "Today's todos, what awaits you, Harpoon and recent Pages.",
   },
 ];

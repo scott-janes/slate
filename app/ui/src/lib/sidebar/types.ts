@@ -45,7 +45,7 @@ export interface SidebarSource {
   id: string;
   label: string;
   /** A `RailIcon` name. */
-  icon: "files" | "buffers" | "git" | "plans" | "grill" | "tickets";
+  icon: "files" | "buffers" | "git" | "plans" | "grill" | "tickets" | "lists" | "done";
 }
 
 /** A mode's sidebar: its sources (switched with < >), component and footer hints. */

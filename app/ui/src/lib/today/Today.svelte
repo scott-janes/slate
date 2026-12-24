@@ -1,24 +1,29 @@
 <script lang="ts">
-  // TODAY, the start screen (alpha style): an ASCII slate header, today's
-  // todos (TICK-018) and Harpoon 1-4 (TICK-011) as empty states, Today
-  // (Awaiting you, In progress and Blocked across every Space, grouped by
-  // Space) and this Space's recent Pages. Each item has a single-key action
-  // shown beside it; j/k and <cr> work too, and n makes a new Page. A Card
-  // in this Space opens at its line in WRITE (<C-o> comes back); one in
-  // another Space brings that Space's window forward. Live: it reads again
-  // whenever any Space changes.
+  // TODAY, the start screen (alpha style): an ASCII slate header, this
+  // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
+  // in file order, then those done today), Harpoon 1-4 (TICK-011) as an
+  // empty state, Today (Awaiting you, In progress and Blocked agent Cards
+  // across every Space, grouped by Space) and this Space's recent Pages.
+  // j/k move through every item, todos first; <cr> opens the one under the
+  // cursor. On a todo: x toggles it (with its Done date), > pushes it to
+  // tomorrow, P makes a plan from it, G copies "Grill with Claude"; a (or
+  // t) adds a todo. Every Card and Page also has a single-key action shown
+  // beside it, and n makes a new Page. A Card in this Space opens at its
+  // line in WRITE (<C-o> comes back); one in another Space brings that
+  // Space's window forward. Live: it reads again whenever any Space changes.
   import { onMount, tick } from "svelte";
-  import { api, type Card, type RecentPage, type SpaceToday } from "../api";
+  import { api, type Card, type RecentPage, type SpaceToday, type TodoList } from "../api";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { chipsOf } from "../plan/board";
+  import { grillCommand } from "../todos";
 
   let { ctx }: ModeViewProps = $props();
 
   /** How many recent Pages show. */
   const RECENT = 6;
-  /** The keys items get, in order (j, k, n, x, c, q, t, h, l and / are kept for other things). */
-  const KEYS = "asdfgwertyuiopzvbm".split("");
+  /** The keys Cards and Pages get, in order (a, j, k, n, x, c, q, t, h, l and / are kept for other things). */
+  const KEYS = "sdfgwertyuiopzvbm".split("");
 
   const ASCII = [
     "     _       _",
@@ -29,13 +34,20 @@
   ].join("\n");
 
   let groups = $state<SpaceToday[]>([]);
+  let lists = $state<TodoList[]>([]);
+  /** The new todo's title while `a` asks for it. */
+  let adding = $state<string | null>(null);
+  let addInput = $state<HTMLInputElement>();
   let recent = $state<RecentPage[]>([]);
   let cursor = $state(0);
   let creating = $state<string | null>(null);
   let createInput = $state<HTMLInputElement>();
   let notice = $state<string | null>(null);
 
-  type Item = { kind: "card"; card: Card; key?: string } | { kind: "page"; path: string; modified: number; key?: string };
+  type Item =
+    | { kind: "todo"; card: Card; key?: string }
+    | { kind: "card"; card: Card; key?: string }
+    | { kind: "page"; path: string; modified: number; key?: string };
 
   const SECTIONS = [
     { field: "awaiting", label: "Awaiting you" },
@@ -43,24 +55,89 @@
     { field: "blocked", label: "Blocked" },
   ] as const;
 
-  /** Every item in key order: Today's Cards by Space, then recent Pages. */
+  /** This Space's todos. */
+  const mine = $derived(lists.find((l) => l.space === ctx.space) ?? null);
+  const todos = $derived(mine ? [...mine.today, ...mine.done_today] : []);
+
+  /** Every item in cursor order: todos (no key), Today's Cards by Space, then recent Pages (keyed). */
   const items = $derived.by(() => {
-    const out: Item[] = [];
-    for (const g of groups) for (const s of SECTIONS) for (const card of g[s.field]) out.push({ kind: "card", card });
-    for (const p of recent) out.push({ kind: "page", path: p.path, modified: p.modified });
-    return out.map((item, i) => ({ ...item, key: KEYS[i] }));
+    const keyed: Item[] = [];
+    for (const g of groups) for (const s of SECTIONS) for (const card of g[s.field]) keyed.push({ kind: "card", card });
+    for (const p of recent) keyed.push({ kind: "page", path: p.path, modified: p.modified });
+    return [
+      ...todos.map((card): Item => ({ kind: "todo", card })),
+      ...keyed.map((item, i) => ({ ...item, key: KEYS[i] })),
+    ];
   });
-  const indexOfCard = (card: Card) => items.findIndex((i) => i.kind === "card" && i.card.id === card.id);
+  const indexOfCard = (card: Card) => items.findIndex((i) => i.kind !== "page" && i.card.id === card.id);
   const indexOfPage = (path: string) => items.findIndex((i) => i.kind === "page" && i.path === path);
   const waiting = $derived(groups.reduce((n, g) => n + g.awaiting.length, 0));
 
   async function loadToday() {
     try {
-      groups = await api.today();
+      [groups, lists] = await Promise.all([api.today(), api.todos()]);
     } catch (e) {
       ctx.report(message(e));
     }
     cursor = Math.min(cursor, Math.max(0, items.length - 1));
+  }
+
+  /** The todo under the cursor, if the cursor is on one. */
+  const todoAtCursor = () => {
+    const item = items[cursor];
+    return item?.kind === "todo" ? item.card : null;
+  };
+
+  /** Runs a todo command on this Space, then reads everything again. */
+  async function onTodo(run: (space: string) => Promise<string | void>) {
+    const space = ctx.space;
+    if (!space) return;
+    try {
+      const said = await run(space);
+      notice = said ?? null;
+      ctx.report(null);
+    } catch (e) {
+      ctx.report(message(e));
+    }
+    await loadToday();
+  }
+
+  const toggle = (card: Card) =>
+    onTodo(async (space) => {
+      await api.setCard(space, card.id, { done: !card.done });
+    });
+  const pushToTomorrow = (card: Card) =>
+    onTodo(async (space) => {
+      await api.pushTodo(space, card.id);
+      return `${card.title}: tomorrow`;
+    });
+  const makePlan = (card: Card) => onTodo(async (space) => `Made the plan ${await api.makePlan(space, card.id)}`);
+  const grillWithClaude = (card: Card) =>
+    onTodo(async () => {
+      const command = grillCommand(card);
+      await api.setClipboardText(command);
+      return `Copied: ${command}`;
+    });
+
+  async function addTodo() {
+    const title = adding?.trim() ?? "";
+    adding = null;
+    if (!title) return;
+    await onTodo(async (space) => {
+      await api.addTodo(space, title);
+    });
+    const at = items.findIndex((i) => i.kind === "todo" && !i.card.done && i.card.title === title);
+    if (at >= 0) cursor = at;
+  }
+
+  function addKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void addTodo();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      adding = null;
+    }
   }
 
   async function loadRecent() {
@@ -98,6 +175,8 @@
   async function act(item: Item) {
     if (item.kind === "page") {
       await ctx.openPage(item.path);
+    } else if (item.kind === "todo") {
+      await ctx.openPage(item.card.path, item.card.line);
     } else if (item.card.space === ctx.space) {
       await ctx.openPage(item.card.path, item.card.line);
     } else {
@@ -143,6 +222,24 @@
         creating = "";
         void tick().then(() => createInput?.focus());
         return true;
+      case "a":
+      case "t":
+        adding = "";
+        void tick().then(() => addInput?.focus());
+        return true;
+      case "x":
+      case ">":
+      case "P":
+      case "G": {
+        const card = todoAtCursor();
+        if (!card) return true;
+        if (e.key === "x") void toggle(card);
+        else if (e.key === ">") {
+          if (!card.done) void pushToTomorrow(card);
+        } else if (e.key === "P") void makePlan(card);
+        else void grillWithClaude(card);
+        return true;
+      }
     }
     const item = items.find((i) => i.key === e.key);
     if (!item) return false;
@@ -172,10 +269,14 @@
     <header class="text-center">
       <pre role="img" aria-label="slate" class="inline-block text-left leading-tight" style:color="var(--modes-today)">{ASCII}</pre>
       <p class="mt-2 text-sm">
-        {today} · <span class="text-chrome-muted">{ctx.space ?? ""} · {waiting} awaiting you</span>
+        {today} ·
+        <span class="text-chrome-muted">
+          {ctx.space ?? ""} · {mine?.done_today.length ?? 0} of {todos.length} done · {waiting} awaiting you
+        </span>
       </p>
       <p class="mt-1 flex justify-center gap-4 text-xs text-chrome-muted" aria-label="Start keys">
         <span><kbd class="text-chrome-fg">n</kbd> new Page</span>
+        <span><kbd class="text-chrome-fg">a</kbd> add todo</span>
         <span><kbd class="text-chrome-fg">j/k</kbd> move</span>
         <span><kbd class="text-chrome-fg">&lt;cr&gt;</kbd> open</span>
         <span><kbd class="text-chrome-fg">SPC 2</kbd> board</span>
@@ -192,8 +293,44 @@
 
     <div class="grid gap-4 md:grid-cols-2">
       <section aria-label="Todos" class={panel}>
-        <h2 class="mb-1 text-sm font-semibold">Today's todos</h2>
-        <p class="text-sm text-chrome-muted">Today's todos come with TICK-018.</p>
+        <h2 class="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+          Today
+          <span class="ml-auto text-xs font-normal text-chrome-muted">
+            <kbd class="text-chrome-fg">a</kbd> add · <kbd class="text-chrome-fg">x</kbd> toggle ·
+            <kbd class="text-chrome-fg">&gt;</kbd> tomorrow · <kbd class="text-chrome-fg">P</kbd> plan ·
+            <kbd class="text-chrome-fg">G</kbd> grill
+          </span>
+        </h2>
+        {#if adding !== null}
+          <label class="mb-1 flex items-center gap-2 text-sm">
+            <span class="text-chrome-muted">New todo</span>
+            <input class="field min-w-0 flex-1" aria-label="New todo" bind:this={addInput} bind:value={adding} onkeydown={addKey} />
+          </label>
+        {/if}
+        <ul role="list" aria-label="Today's todos">
+          {#each todos as card (card.id)}
+            <li>
+              <button
+                class={[row, indexOfCard(card) === cursor && "bg-chrome-selected"]}
+                aria-current={indexOfCard(card) === cursor ? "true" : undefined}
+                data-card={card.id}
+                onclick={() => (cursor = indexOfCard(card))}
+                ondblclick={() => void act(items[indexOfCard(card)])}
+              >
+                <span data-box class={card.done ? "text-chrome-accent" : "text-chrome-muted"}>{card.done ? "[x]" : "[ ]"}</span>
+                <span data-title class={["truncate", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
+                {#each chipsOf(card).filter((c) => c.key !== "status") as c (c.key)}
+                  <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
+                {/each}
+              </button>
+            </li>
+          {:else}
+            <li class="px-2 text-sm text-chrome-muted">Nothing for today: a adds a todo to todo.md.</li>
+          {/each}
+        </ul>
+        {#if mine?.upcoming.length}
+          <p class="mt-1 px-2 text-xs text-chrome-muted">{mine.upcoming.length} upcoming</p>
+        {/if}
       </section>
       <section aria-label="Harpoon" class={panel}>
         <h2 class="mb-1 text-sm font-semibold">Harpoon</h2>

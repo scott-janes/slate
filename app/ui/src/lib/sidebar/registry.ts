@@ -5,6 +5,7 @@
 import type { AppMode } from "../api";
 import type { SidebarSpec } from "./types";
 import PlanSidebar from "./PlanSidebar.svelte";
+import TodaySidebar from "./TodaySidebar.svelte";
 import WriteSidebar from "./WriteSidebar.svelte";
 
 export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
@@ -41,6 +42,21 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
         ["<cr>", "open"],
         ["h l", "fold"],
         ["/", "filter"],
+        ["< >", "source"],
+      ],
+    ],
+  },
+  today: {
+    sources: [
+      { id: "lists", label: "Lists", icon: "lists" },
+      { id: "done", label: "Done", icon: "done" },
+    ],
+    component: TodaySidebar,
+    hints: [
+      [
+        ["<cr>", "open"],
+        ["x", "toggle"],
+        ["j k", "move"],
         ["< >", "source"],
       ],
     ],

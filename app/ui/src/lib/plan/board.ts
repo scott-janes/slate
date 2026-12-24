@@ -1,8 +1,8 @@
-// The Board's columns, what `>` does to a Card, and a Card's chips.
-import { STATUSES, type Board, type Card, type CardChange, type DoneWindow } from "../api";
+// The Board's columns (per view), what `>` does to a Card, and a Card's chips.
+import { STATUSES, type Board, type BoardView, type Card, type CardChange, type DoneWindow } from "../api";
 import { type Chip, chip } from "../chips";
 
-export type ColumnId = "awaiting-you" | "in-progress" | "blocked" | "done" | "recent";
+export type ColumnId = "todo" | "awaiting-you" | "in-progress" | "blocked" | "done" | "recent";
 
 export interface Column {
   id: ColumnId;
@@ -15,12 +15,34 @@ export interface Column {
 
 /** Left to right. Done is narrow (titles only); Recently modified shows with `r`. */
 export const COLUMNS: Column[] = [
+  { id: "todo", label: "To do", field: "todo", token: "fg" },
   { id: "awaiting-you", label: "Awaiting you", field: "awaiting", token: "awaiting-you" },
   { id: "in-progress", label: "In progress", field: "in_progress", token: "in-progress" },
   { id: "blocked", label: "Blocked", field: "blocked", token: "blocked" },
   { id: "done", label: "Done", field: "done", token: "done" },
   { id: "recent", label: "Recently modified", field: "recent", token: "fg" },
 ];
+
+/** The views, in the order `v` cycles them. */
+export const VIEWS: { id: BoardView; label: string }[] = [
+  { id: "agent", label: "Agent" },
+  { id: "personal", label: "Personal" },
+  { id: "all", label: "All" },
+];
+
+/**
+ * The columns a view shows: Agent has no To do; Personal is To do, Doing
+ * (in progress) and Done; All has every column.
+ */
+export function columnsFor(view: BoardView, recent: boolean): Column[] {
+  return COLUMNS.filter((c) => c.id !== "recent" || recent)
+    .filter((c) => {
+      if (view === "agent") return c.id !== "todo";
+      if (view === "personal") return c.id !== "awaiting-you" && c.id !== "blocked";
+      return true;
+    })
+    .map((c) => (view === "personal" && c.id === "in-progress" ? { ...c, label: "Doing" } : c));
+}
 
 export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
   { id: "this-week", label: "This week" },
@@ -41,13 +63,15 @@ export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardChange
 }
 
 /**
- * `>`, the next state: Awaiting you → In progress → done (ticked);
- * Blocked → In progress; any other status → Awaiting you. Null when done.
+ * `>`, the next state: Awaiting you or To do → In progress → done
+ * (ticked); Blocked → In progress; any other status → Awaiting you. Null
+ * when done.
  */
 export function nextChange(card: Card): CardChange | null {
   if (card.done) return null;
   switch (card.status) {
     case "awaiting-you":
+    case "todo":
     case "blocked":
       return { status: "in-progress" };
     case "in-progress":

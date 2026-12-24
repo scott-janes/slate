@@ -1,26 +1,31 @@
 <script lang="ts">
-  // PLAN's main view: the Board for this window's Space. Columns Awaiting
-  // you (priority order), In progress, Blocked, Done (narrow, titles only;
-  // This week / Last week / All, newest first) and, with `r`, Recently
-  // modified. Filters by project, agent and kind. Keys: h/l column, j/k
-  // Card, m then h/l moves the Card a column, > next state, p then 1/2/3
+  // PLAN's main view: the Board for this window's Space, in three views
+  // (`v` cycles them): Agent, agent Cards in Awaiting you (priority order),
+  // In progress, Blocked and Done (narrow, titles only; This week / Last
+  // week / All, newest first); Personal, the todos (`todo.md` and `status:
+  // todo`) in To do, Doing and Done; All, both, To do first. With `r`,
+  // Recently modified. Filters by project, agent and kind. Keys: h/l column,
+  // j/k Card, m then h/l moves the Card a column, > next state, p then 1/2/3
   // priority, x ticks (adding the Done date), <cr> opens the Page at the
   // Card's line in WRITE (<C-o> comes back) or, on a grill round, the answer
-  // split below the Board, a adds a Card to the Inbox, / filters, d cycles
-  // the Done window. Cards drag between columns too. Every change goes
-  // through slate-core (set_card, answer_grill, add_card); the Board reads
-  // again on each, and on changes the watcher reports.
+  // split below the Board, a adds a Card to the Inbox (a todo to `todo.md`
+  // in Personal), P makes a plan from a todo, G copies "Grill with Claude"
+  // for it, / filters, d cycles the Done window. Cards drag between columns
+  // too. Every change goes through slate-core (set_card, answer_grill,
+  // add_card, add_todo, make_plan); the Board reads again on each, and on
+  // changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardChange } from "../api";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { COLUMNS, type ColumnId, DONE_WINDOWS, chipsOf, moveChange, nextChange, pageName } from "./board";
+  import { grillCommand } from "../todos";
+  import { type ColumnId, DONE_WINDOWS, VIEWS, chipsOf, columnsFor, moveChange, nextChange, pageName } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
 
   let { ctx }: ModeViewProps = $props();
 
   let board = $state<Board | null>(null);
-  let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week" });
+  let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
   let showRecent = $state(false);
   /** The selected column and Card in it. */
   let col = $state(0);
@@ -39,10 +44,13 @@
   /** The Card being dragged and the column it came from. */
   let dragged: { card: Card; from: ColumnId } | null = null;
 
-  const columns = $derived(COLUMNS.filter((c) => c.id !== "recent" || showRecent));
+  const columns = $derived(columnsFor(filter.view, showRecent));
+  const personalView = $derived(filter.view === "personal");
   const cardsIn = (i: number): Card[] => (board && columns[i] ? board[columns[i].field] : []);
   const selected = $derived(cardsIn(col)[row] ?? null);
-  const total = $derived(board ? board.awaiting.length + board.in_progress.length + board.blocked.length : 0);
+  const total = $derived(
+    board ? board.todo.length + board.awaiting.length + board.in_progress.length + board.blocked.length : 0,
+  );
 
   /** Reads the Board again, keeping the selection on the Card at `follow` if given. */
   async function load(follow?: { path: string; line: number }) {
@@ -135,13 +143,15 @@
     const space = ctx.space;
     if (title && space) {
       try {
-        const page = await api.addCard(space, title);
+        const todo = personalView;
+        const page = todo ? await api.addTodo(space, title) : await api.addCard(space, title);
         notice = `Added "${title}" to ${page}`;
         ctx.report(null);
         await load();
-        const at = board?.awaiting.findIndex((c) => c.title === title && c.path === page) ?? -1;
+        const id = todo ? "todo" : "awaiting-you";
+        const at = board?.[todo ? "todo" : "awaiting"].findIndex((c) => c.title === title && c.path === page) ?? -1;
         if (at >= 0) {
-          col = columns.findIndex((c) => c.id === "awaiting-you");
+          col = columns.findIndex((c) => c.id === id);
           row = at;
         }
       } catch (e) {
@@ -166,6 +176,44 @@
     grill = null;
     notice = why ?? null;
     host?.focus();
+  }
+
+  /** The selected Card if it is a todo, else says P and G are for todos. */
+  function todoOrSay(card: Card | null): Card | null {
+    if (card?.personal && !card.round) return card;
+    if (card) ctx.report("Make plan and Grill with Claude work on todos (Personal view, or To do)");
+    return null;
+  }
+
+  /** P: an Inbox plan from the todo (Plan template); the todo is ticked with a link to it. */
+  async function makePlan(card: Card) {
+    const space = ctx.space;
+    if (!space) return;
+    try {
+      const plan = await api.makePlan(space, card.id);
+      notice = `Made the plan ${plan}`;
+      ctx.report(null);
+      await load({ path: card.path, line: card.line });
+    } catch (e) {
+      ctx.report(message(e));
+    }
+  }
+
+  /** G: copies `/sw:grill <slate link>` for the todo. */
+  async function grillWithClaude(card: Card) {
+    const command = grillCommand(card);
+    try {
+      await api.setClipboardText(command);
+      notice = `Copied: ${command}`;
+      ctx.report(null);
+    } catch (e) {
+      ctx.report(message(e));
+    }
+  }
+
+  function cycleView() {
+    const i = VIEWS.findIndex((v) => v.id === filter.view);
+    filter.view = VIEWS[(i + 1) % VIEWS.length].id;
   }
 
   function cycleDone() {
@@ -220,11 +268,24 @@
         void tick().then(() => addInput?.focus());
         return true;
       case "/":
-        filters?.querySelector<HTMLElement>("select")?.focus();
+        filters?.querySelector<HTMLElement>("select[aria-label=Project]")?.focus();
         return true;
       case "d":
         cycleDone();
         return true;
+      case "v":
+        cycleView();
+        return true;
+      case "P": {
+        const todo = todoOrSay(card);
+        if (todo) void makePlan(todo);
+        return true;
+      }
+      case "G": {
+        const todo = todoOrSay(card);
+        if (todo) void grillWithClaude(todo);
+        return true;
+      }
       case "r":
         showRecent = !showRecent;
         clamp();
@@ -247,6 +308,9 @@
     <span class="font-semibold">Board</span>
     <span class="text-chrome-muted">{ctx.space ?? ""} · {total} Cards</span>
     <div role="group" aria-label="Filters" class="flex items-center gap-2 text-xs" bind:this={filters}>
+      <select class={select} aria-label="View" value={filter.view} onchange={(e) => (filter.view = e.currentTarget.value as BoardFilter["view"])}>
+        {#each VIEWS as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
+      </select>
       <select class={select} aria-label="Project" value={filter.project ?? ""} onchange={(e) => (filter.project = e.currentTarget.value || null)}>
         <option value="">all projects</option>
         {#each board?.facets.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
@@ -271,6 +335,7 @@
       {:else}
         <span><kbd class="text-chrome-fg">h/l</kbd> column</span>
         <span><kbd class="text-chrome-fg">j/k</kbd> card</span>
+        <span><kbd class="text-chrome-fg">v</kbd> view</span>
         <span><kbd class="text-chrome-fg">a</kbd> add</span>
         <span><kbd class="text-chrome-fg">/</kbd> filter</span>
         <span><kbd class="text-chrome-fg">d</kbd> done</span>
@@ -283,8 +348,14 @@
   {/if}
   {#if adding !== null}
     <label class="flex items-center gap-2 border-b border-chrome-border px-4 py-1 text-sm">
-      <span class="text-chrome-muted">New Card (Inbox)</span>
-      <input class="field min-w-0 flex-1" aria-label="New Card" bind:this={addInput} bind:value={adding} onkeydown={addKey} />
+      <span class="text-chrome-muted">{personalView ? "New todo (todo.md)" : "New Card (Inbox)"}</span>
+      <input
+        class="field min-w-0 flex-1"
+        aria-label={personalView ? "New todo" : "New Card"}
+        bind:this={addInput}
+        bind:value={adding}
+        onkeydown={addKey}
+      />
     </label>
   {/if}
 
@@ -330,7 +401,9 @@
                   <span class="block truncate" title={card.title}>{card.title}</span>
                 {:else}
                   <span class="block font-medium">{card.title}</span>
-                  <span class="block text-xs text-chrome-muted">{pageName(card.path)} · {card.agent}</span>
+                  <span class="block text-xs text-chrome-muted">
+                    {card.personal ? (card.group ?? pageName(card.path)) : `${pageName(card.path)} · ${card.agent}`}
+                  </span>
                   {#if chipsOf(card).length}
                     <span class="mt-1 flex flex-wrap gap-1">
                       {#each chipsOf(card) as c (c.key)}
@@ -344,6 +417,9 @@
                       {#if !card.round}
                         · <kbd class="text-chrome-fg">&gt;</kbd> next · <kbd class="text-chrome-fg">m</kbd> move ·
                         <kbd class="text-chrome-fg">p</kbd> priority · <kbd class="text-chrome-fg">x</kbd> tick
+                      {/if}
+                      {#if card.personal}
+                        · <kbd class="text-chrome-fg">P</kbd> make plan · <kbd class="text-chrome-fg">G</kbd> grill with Claude
                       {/if}
                     </span>
                   {/if}
