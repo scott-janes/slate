@@ -31,6 +31,7 @@ export type LeaderAction =
   | "today"
   | "toggle-preview"
   | "copy-for-claude"
+  | "copy-link"
   | "mode-write"
   | "mode-plan"
   | "mode-review"
@@ -336,6 +337,9 @@ export interface PageChange {
 /** The Tauri event the app sends each debounced batch of outside changes on. */
 export const PAGE_CHANGES_EVENT = "page-changes";
 
+/** The event a window gets when a `slate://` link for its Space was followed: the Page's path (`OPEN_LINK` in `app.rs`). */
+export const OPEN_LINK_EVENT = "open-link";
+
 /** The Tauri event every window gets each batch of changes in any Space on (for Today). */
 export const SPACE_CHANGES_EVENT = "space-changes";
 
@@ -383,6 +387,14 @@ export const api = {
   /** The system clipboard's text. */
   clipboardText: () => invoke<string>("clipboard_text"),
   setClipboardText: (text: string) => invoke<void>("set_clipboard_text", { text }),
+  /** "Copy link": gives the Page a uid if it has none (a core write); returns `slate://<space>/page/<uid>`. */
+  copyLink: (space: string, path: string) => invoke<string>("copy_link", { space, path }),
+  /** "Copy for Claude": the `/sw:<command> "<absolute path>"` for the Page's type. */
+  forClaude: (space: string, path: string) => invoke<string>("for_claude", { space, path }),
+  /** Opens a `slate://` link: the window showing its Space, or a new one. */
+  openLink: (link: string) => invoke<void>("open_link", { link }),
+  /** Opens an http(s) or mailto link in the default browser or mail app. */
+  openExternal: (url: string) => invoke<void>("open_external", { url }),
   /** The Board: the Space's Cards matching `filter`, in columns. */
   board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
   /** The plans tree: every folder holding a plan.md. */
@@ -447,6 +459,9 @@ export const api = {
   onPageChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<PageChanges>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
   /** Calls `handler` with each batch of changes in any Space (slate's own included). */
+  onOpenLink: (handler: (path: string) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<string>(OPEN_LINK_EVENT, (e) => handler(e.payload)),
+
   onSpaceChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<PageChanges>(SPACE_CHANGES_EVENT, (e) => handler(e.payload)),
 };

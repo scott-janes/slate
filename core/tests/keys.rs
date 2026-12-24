@@ -40,6 +40,7 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("today", "bt"),
             ("toggle-preview", "p"),
             ("copy-for-claude", "c"),
+            ("copy-link", "y"),
             ("mode-write", "1"),
             ("mode-plan", "2"),
             ("mode-review", "3"),
@@ -72,7 +73,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 26);
+    assert_eq!(keys.leader_bindings.len(), 27);
 }
 
 #[test]

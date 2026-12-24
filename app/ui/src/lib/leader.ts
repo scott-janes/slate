@@ -21,6 +21,7 @@ export const LEADER_ACTIONS: Record<LeaderAction, string> = {
   today: "Today",
   "toggle-preview": "Toggle preview",
   "copy-for-claude": "Copy for Claude",
+  "copy-link": "Copy link",
   "mode-write": "WRITE",
   "mode-plan": "PLAN",
   "mode-review": "REVIEW",

@@ -49,6 +49,7 @@ export const defaultSettings = (): Settings => ({
       today: "bt",
       "toggle-preview": "p",
       "copy-for-claude": "c",
+      "copy-link": "y",
       "mode-write": "1",
       "mode-plan": "2",
       "mode-review": "3",
@@ -288,6 +289,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   let mode: AppMode = options.mode ?? "write";
   let git = options.git ?? null;
   const system = { clipboard: options.clipboard ?? "" };
+  /** Page UIDs handed out by `copy_link` so far (`fake0001`, …). */
+  let uids = 0;
   const pins: Record<string, string[]> = structuredClone(options.pins ?? {});
   const view = (): SettingsView => ({
     settings,
@@ -430,6 +433,38 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
           questions: round ? lines.filter((l) => /^[-*+] \[ \] /.test(l)).length : 0,
         };
       }
+      // Rough stand-ins for Copy link, Copy for Claude and links (the core's rules are tested in Rust).
+      case "copy_link": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const path = args.path as string;
+        if (!(path in here)) throw `no Page \`${path}\` in Space \`${space}\``;
+        let uid = front(here[path], "uid");
+        if (!uid) {
+          uid = `fake${String(++uids).padStart(4, "0")}`;
+          here[path] = here[path].startsWith("---\n")
+            ? here[path].replace(/\n---\n/, `\nuid: ${uid}\n---\n`)
+            : `---\nuid: ${uid}\n---\n${here[path]}`;
+        }
+        return `slate://${space}/page/${uid}`;
+      }
+      case "for_claude": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const text = pagesOf(space)[path] ?? "";
+        const type = front(text, "type");
+        const state = front(text, "state") ?? front(text, "status");
+        const plan = type === "plan" ? ({ draft: "grill", grilled: "spec" } as Record<string, string>)[state ?? ""] : undefined;
+        const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
+        const command = plan ?? byType[type ?? ""] ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
+        if (!command)
+          throw `Copy for Claude has no \`/sw:\` command for \`${path}\` (${type ? `\`type: ${type}\`` : "no `type:`"}); it knows draft and grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages`;
+        const root = spaces.find((s) => s.name === space)!.path;
+        return `/sw:${command} "${root}/${path}"`;
+      }
+      case "open_link":
+      case "open_external":
+        return null;
       case "clipboard_text":
         return system.clipboard;
       case "set_clipboard_text":

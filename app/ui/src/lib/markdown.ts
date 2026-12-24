@@ -14,6 +14,14 @@ const TASK_LINE = /^[ \t]*[*+-] \[( |x|X)\](?: |$)/;
 const BOX = /^\[[ xX]\] ?/;
 
 const md = new MarkdownIt({ html: false, linkify: true });
+// Bare `slate://` links are links too: up to whitespace or a bracket,
+// without trailing punctuation.
+md.linkify.add("slate:", {
+  validate: (text: string, pos: number) => {
+    const link = /^\/\/[a-z0-9][a-z0-9-]*\/[^\s<>()[\]"'`]+/.exec(text.slice(pos))?.[0] ?? "";
+    return link.replace(/[.,;:!?]+$/, "").length;
+  },
+});
 type Token = ReturnType<typeof md.parse>[number];
 type TokenClass = new (type: string, tag: string, nesting: -1 | 0 | 1) => Token;
 const escape = md.utils.escapeHtml;

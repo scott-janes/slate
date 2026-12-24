@@ -143,6 +143,8 @@
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("focus", refreshGit);
     const unlisten = api.onPageChanges((changes) => outsideChanges(changes));
+    // A slate:// link for this Space was followed elsewhere: open its Page here.
+    const unlistenLinks = api.onOpenLink((path) => void openFollowed(path));
     // The links graph follows every change in the Space, slate's own too.
     const unlistenAll = api.onSpaceChanges((batch) => {
       if (batch.space === space?.name) loadBacklinks();
@@ -154,6 +156,7 @@
       // The window is going away: nothing to do if stopping fails.
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenAll.then((stop) => stop()).catch(() => {});
+      unlistenLinks.then((stop) => stop()).catch(() => {});
       void session.flush();
     };
   });
@@ -451,6 +454,58 @@
     void openAnywhere(path);
   }
 
+  /** A `slate://` link to `path` in this Space was followed outside the window: open it in WRITE. */
+  async function openFollowed(path: string) {
+    if (!space?.pages.includes(path)) await reloadSpace();
+    await openAnywhere(path);
+  }
+
+  /** The open Page, for Copy link and Copy for Claude; null (and says so) when none is open in WRITE. */
+  function pageToCopy(what: string): { space: string; path: string } | null {
+    const name = space?.name;
+    const path = session.page?.path;
+    if (!name || !path) {
+      error = `Open a Page to copy ${what}`;
+      return null;
+    }
+    if (mode !== "write") {
+      error = `Copy ${what === "its link" ? "link" : "for Claude"} works on the Page open in WRITE (SPC 1)`;
+      return null;
+    }
+    return { space: name, path };
+  }
+
+  /** Copies `text` and says so. */
+  async function copied(text: string) {
+    await api.setClipboardText(text);
+    error = null;
+    notice = `Copied: ${text}`;
+  }
+
+  /** Copy link: the open Page gets a uid if it has none (shown in place), then its stable link is copied. */
+  async function copyLink() {
+    const page = pageToCopy("its link");
+    if (!page) return;
+    try {
+      const link = await session.coreEdit([page.path], () => api.copyLink(page.space, page.path));
+      if (link !== undefined) await copied(link);
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  /** Copy for Claude: the `/sw:` command that takes the open Page on, from the core. */
+  async function copyForClaude() {
+    const page = pageToCopy("it for Claude");
+    if (!page) return;
+    try {
+      await session.flush();
+      await copied(await api.forClaude(page.space, page.path));
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
   function showPicker(source: PickerSource) {
     keys.cancel();
     harpoonOpen = false;
@@ -608,6 +663,8 @@
     "harpoon-4": () => jumpToPin(4),
     "close-page": () => void closePage(),
     "toggle-preview": togglePreview,
+    "copy-link": () => void copyLink(),
+    "copy-for-claude": () => void copyForClaude(),
     zen: toggleZen,
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
@@ -974,6 +1031,8 @@
                 path={session.page.path}
                 pages={space?.pages ?? []}
                 onopen={openLink}
+                onslate={(link) => api.openLink(link).catch((e) => (error = message(e)))}
+                onexternal={(url) => api.openExternal(url).catch((e) => (error = message(e)))}
               />
             {/if}
           </div>

@@ -4,7 +4,9 @@
   // each loaded only when the Page has such a block. Ticking a task asks
   // the app (`ontoggle`) to tick it through the core; the box itself only
   // changes when the new text comes back. Clicking a `[[wiki link]]` or a
-  // relative `.md` link opens that Page (`onopen`).
+  // relative `.md` link opens that Page (`onopen`); a `slate://` link goes
+  // to `onslate` and an http(s) or mailto link to `onexternal` (the
+  // default browser); nothing else navigates.
   import type { ThemeId } from "./api";
   import { renderMermaid } from "./diagrams";
   import { highlight } from "./highlight";
@@ -26,9 +28,13 @@
     pages?: readonly string[];
     /** A link to the Page at Space-relative `path` was clicked. */
     onopen?: (path: string) => void;
+    /** A `slate://` link was clicked. */
+    onslate?: (link: string) => void;
+    /** An http(s) or mailto link was clicked. */
+    onexternal?: (url: string) => void;
   }
 
-  let { text, theme, font, ontoggle, path = null, pages, onopen }: Props = $props();
+  let { text, theme, font, ontoggle, path = null, pages, onopen, onslate, onexternal }: Props = $props();
 
   let host: HTMLElement;
   const html = $derived(renderMarkdown(text, pages));
@@ -111,10 +117,15 @@
     const link = target.closest("a");
     if (!link) return;
     e.preventDefault();
-    const page = link.classList.contains("wiki-link")
-      ? link.dataset.page
-      : path && resolveRelative(path, link.getAttribute("href") ?? "");
-    if (page) onopen?.(page);
+    const href = link.getAttribute("href") ?? "";
+    if (link.classList.contains("wiki-link")) {
+      if (link.dataset.page) onopen?.(link.dataset.page);
+    } else if (href.startsWith("slate://")) onslate?.(href);
+    else if (/^(https?:\/\/|mailto:)/i.test(href)) onexternal?.(href);
+    else {
+      const page = path && resolveRelative(path, href);
+      if (page) onopen?.(page);
+    }
   }
 
   /** Scrolls so the block holding 1-based `line` is at the top. */

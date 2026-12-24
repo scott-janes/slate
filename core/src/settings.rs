@@ -48,6 +48,8 @@ pub enum LeaderAction {
     Today,
     TogglePreview,
     CopyForClaude,
+    /// "Copy link": the open Page's stable `slate://` link.
+    CopyLink,
     /// Switch the window to an app mode (`session::AppMode`).
     ModeWrite,
     ModePlan,
@@ -73,7 +75,7 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -85,6 +87,7 @@ impl LeaderAction {
         Self::Today,
         Self::TogglePreview,
         Self::CopyForClaude,
+        Self::CopyLink,
         Self::ModeWrite,
         Self::ModePlan,
         Self::ModeReview,
@@ -116,6 +119,7 @@ impl LeaderAction {
             Self::Today => "today",
             Self::TogglePreview => "toggle-preview",
             Self::CopyForClaude => "copy-for-claude",
+            Self::CopyLink => "copy-link",
             Self::ModeWrite => "mode-write",
             Self::ModePlan => "mode-plan",
             Self::ModeReview => "mode-review",
@@ -148,6 +152,7 @@ impl LeaderAction {
             Self::Today => "bt",
             Self::TogglePreview => "p",
             Self::CopyForClaude => "c",
+            Self::CopyLink => "y",
             Self::ModeWrite => "1",
             Self::ModePlan => "2",
             Self::ModeReview => "3",
