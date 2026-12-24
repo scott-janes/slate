@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 use slate_core::cards::{Card, CardEdit, CardFilter, DoneRange};
 use slate_core::clock::Clock;
-use slate_core::pages::{Author, Written};
-use slate_core::spaces::{Space, Spaces, SpacesConfig};
+use slate_core::links::{Link, RandomUids};
+use slate_core::pages::{Author, PagePath, Written};
+use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
+use slate_core::templates::{NewPage, TemplateSource};
 
 /// Runs the MCP server on stdin/stdout until the client disconnects.
 pub async fn serve_stdio(
@@ -53,31 +55,31 @@ pub struct SpaceInfo {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ReadArgs {
-    /// Space-relative path of the Page, ending in `.md`, e.g. `plans/v1/plan.md`.
+    /// The Page: a Space-relative path ending in `.md` (`plans/v1/plan.md`), a Page UID (`k3f9x2qa`) or a `slate://` link.
     pub path: String,
-    /// Space name (see `spaces`). Leave out for the default Space.
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WriteArgs {
-    /// Space-relative path of the Page, ending in `.md`. Missing folders are created.
+    /// The Page: a Space-relative path ending in `.md`, a Page UID or a `slate://` link. Missing folders are created.
     pub path: String,
     /// The whole new text of the Page.
     pub text: String,
-    /// Space name (see `spaces`). Leave out for the default Space.
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct EditArgs {
-    /// Space-relative path of the Page, ending in `.md`.
+    /// The Page: a Space-relative path ending in `.md`, a Page UID or a `slate://` link.
     pub path: String,
     /// Text to replace. Must be in the Page exactly once, matching exactly.
     pub old: String,
     /// Replacement text.
     pub new: String,
-    /// Space name (see `spaces`). Leave out for the default Space.
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
 }
 
@@ -203,13 +205,13 @@ pub struct SetCardResult {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AnswerGrillArgs {
-    /// Space-relative path of the grill round Page, e.g. `plans/v1/grill/round-01.md`.
+    /// The grill round Page: a Space-relative path (`plans/v1/grill/round-01.md`), a Page UID or a `slate://` link.
     pub path: String,
     /// The question: `Q3` (or `3`).
     pub question: String,
     /// The user's own answer. Leave out to accept the question's suggestion.
     pub answer: Option<String>,
-    /// Space name (see `spaces`). Leave out for the default Space.
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
 }
 
@@ -226,6 +228,76 @@ pub struct RoundInfo {
     pub status: String,
     pub open: usize,
     pub total: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ResolveArgs {
+    /// The Page: a Space-relative path ending in `.md`, a Page UID (`k3f9x2qa`) or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names; a bare UID without `space` is searched in every Space.
+    pub space: Option<String>,
+    /// Like "Copy link" in the app: give the Page a `uid:` if it has none, so `link` is the stable `slate://<space>/page/<uid>`. Writes the Page the first time.
+    #[serde(default)]
+    pub copy_link: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ResolveResult {
+    pub space: String,
+    /// Space-relative path, e.g. `plans/v1/plan.md`.
+    pub path: String,
+    /// The Page's name: its path without `.md` (what `[[wiki links]]` use).
+    pub name: String,
+    /// The Page UID (frontmatter `uid:`), if it has one.
+    pub uid: Option<String>,
+    /// `slate://<space>/page/<uid>` when the Page has a UID (survives renames), otherwise `slate://<space>/open/<path>`.
+    pub link: String,
+    /// False when the path names no Page yet.
+    pub exists: bool,
+    /// True when this call added the `uid:` (`copy_link`).
+    pub uid_added: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TemplatesArgs {
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TemplatesResult {
+    pub templates: Vec<TemplateInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TemplateInfo {
+    /// Pass to `create_from_template` (case doesn't matter).
+    pub name: String,
+    /// `built-in`, or `space` for a Page in the Space's `templates/` folder (which overrides a built-in of the same name).
+    pub source: String,
+    /// The template Page's path, for a Space template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The `type:` of Pages made from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateFromTemplateArgs {
+    /// Template name from `templates`, e.g. `Ticket` or `Grill round` (case doesn't matter).
+    pub template: String,
+    /// The new Page's title: fills `{{title}}` and names the file `<title>.md`.
+    pub title: String,
+    /// Project slug: fills `{{project}}` (empty when left out).
+    pub project: Option<String>,
+    /// Other placeholders to fill, e.g. `{"id": "TICK-003", "plan": "2026-01-14-auth", "round": "2", "spec": "SPEC-001", "branch": "main"}`. `{{date}}` is always today.
+    #[serde(default)]
+    pub values: BTreeMap<String, String>,
+    /// Where to create it: a Space-relative `.md` path, or a folder to put `<title>.md` in. Leave out for the Space's Inbox (`inbox/`, or `Inbox/` when only that exists).
+    pub path: Option<String>,
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
 }
 
 /// The `write` and `edit` tools' result.
@@ -306,8 +378,8 @@ impl SlateServer {
     )]
     async fn read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {
         let spaces = self.load_spaces()?;
-        let space = space(&spaces, args.space.as_deref())?;
-        let page = space.read(&args.path).map_err(|e| e.to_string())?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        let page = space.read(path.as_str()).map_err(|e| e.to_string())?;
         Ok(page.text().to_string())
     }
 
@@ -320,9 +392,10 @@ impl SlateServer {
         peer: Peer<RoleServer>,
     ) -> Result<Json<WriteResult>, String> {
         let spaces = self.load_spaces()?;
-        let space = space(&spaces, args.space.as_deref())?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        self.writable(space)?;
         let written = space
-            .write(&args.path, &args.text, agent(&peer))
+            .write(path.as_str(), &args.text, agent(&peer))
             .map_err(|e| e.to_string())?;
         Ok(Json(written.into()))
     }
@@ -336,9 +409,10 @@ impl SlateServer {
         peer: Peer<RoleServer>,
     ) -> Result<Json<WriteResult>, String> {
         let spaces = self.load_spaces()?;
-        let space = space(&spaces, args.space.as_deref())?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        self.writable(space)?;
         let written = space
-            .edit(&args.path, &args.old, &args.new, agent(&peer))
+            .edit(path.as_str(), &args.old, &args.new, agent(&peer))
             .map_err(|e| e.to_string())?;
         Ok(Json(written.into()))
     }
@@ -380,6 +454,7 @@ impl SlateServer {
     ) -> Result<Json<SetCardResult>, String> {
         let spaces = self.load_spaces()?;
         let space = space(&spaces, args.space.as_deref())?;
+        self.writable(space)?;
         let edit = CardEdit {
             status: args.status,
             priority: args.priority,
@@ -418,10 +493,11 @@ impl SlateServer {
         peer: Peer<RoleServer>,
     ) -> Result<Json<AnswerGrillResult>, String> {
         let spaces = self.load_spaces()?;
-        let space = space(&spaces, args.space.as_deref())?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        self.writable(space)?;
         let written = space
             .answer_grill(
-                &args.path,
+                path.as_str(),
                 &args.question,
                 args.answer.as_deref(),
                 agent(&peer),
@@ -441,13 +517,125 @@ impl SlateServer {
         }))
     }
 
+    #[tool(
+        description = "Find a Page from a path, Page UID or `slate://` link: its Space, path, name, UID and link. With `copy_link: true` (like the app's Copy link) the Page gets a `uid:` if it has none, and `link` is the stable `slate://<space>/page/<uid>`, which survives renames; use it to link Pages from elsewhere."
+    )]
+    async fn resolve(
+        &self,
+        Parameters(args): Parameters<ResolveArgs>,
+    ) -> Result<Json<ResolveResult>, String> {
+        let spaces = self.load_spaces()?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        let page = match space.read(path.as_str()) {
+            Ok(page) => Some(page),
+            Err(slate_core::pages::PageError::NotFound { .. }) if !args.copy_link => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut uid = page.as_ref().and_then(|p| p.uid());
+        let mut uid_added = false;
+        if args.copy_link && uid.is_none() {
+            self.writable(space)?;
+            let ensured = space
+                .ensure_uid(path.as_str(), &mut RandomUids, Author::Slate)
+                .map_err(|e| e.to_string())?;
+            uid_added = ensured.added;
+            uid = Some(ensured.uid);
+        }
+        let link = match &uid {
+            Some(uid) => Link::page(space.name(), uid),
+            None => Link::open(space.name(), path.as_str()),
+        };
+        Ok(Json(ResolveResult {
+            space: space.name().to_string(),
+            path: path.as_str().to_string(),
+            name: path.name().to_string(),
+            uid,
+            link: link.to_string(),
+            exists: page.is_some(),
+            uid_added,
+        }))
+    }
+
+    #[tool(
+        description = "List the templates a Space offers: the built-ins (Plan, Grill round, Spec, Ticket, Review, Retro, Handoff, ADR) and the Space's own Pages in `templates/` with `type: template`, which override a built-in of the same name. Create a Page from one with `create_from_template`."
+    )]
+    async fn templates(
+        &self,
+        Parameters(args): Parameters<TemplatesArgs>,
+    ) -> Result<Json<TemplatesResult>, String> {
+        let spaces = self.load_spaces()?;
+        let space = space(&spaces, args.space.as_deref())?;
+        let templates = space.templates().map_err(|e| e.to_string())?;
+        Ok(Json(TemplatesResult {
+            templates: templates
+                .iter()
+                .map(|t| TemplateInfo {
+                    name: t.name().to_string(),
+                    source: match t.source() {
+                        TemplateSource::BuiltIn => "built-in",
+                        TemplateSource::Space => "space",
+                    }
+                    .to_string(),
+                    path: t.path().map(str::to_string),
+                    page_type: t.page_type().map(str::to_string),
+                })
+                .collect(),
+        }))
+    }
+
+    #[tool(
+        description = "Create a Page from a template (see `templates`), filling `{{title}}`, `{{date}}` (today), `{{project}}` and any `values` (other `{{placeholders}}`; unfilled ones stay as written). Goes to the Space's Inbox unless `path` gives a `.md` path or a folder. Never replaces an existing Page."
+    )]
+    async fn create_from_template(
+        &self,
+        Parameters(args): Parameters<CreateFromTemplateArgs>,
+        peer: Peer<RoleServer>,
+    ) -> Result<Json<WriteResult>, String> {
+        let spaces = self.load_spaces()?;
+        let space = space(&spaces, args.space.as_deref())?;
+        self.writable(space)?;
+        let new = NewPage {
+            template: args.template,
+            title: args.title,
+            project: args.project,
+            values: args.values,
+            path: args.path,
+        };
+        let written = space
+            .create_from_template(&new, self.clock.today(), agent(&peer))
+            .map_err(|e| e.to_string())?;
+        Ok(Json(written.into()))
+    }
+
     fn load_spaces(&self) -> Result<Spaces, String> {
         self.config.load().map_err(|e| e.to_string())
+    }
+
+    /// Refuses a write in a Space whose Spaces config says `mcp = "read-only"`.
+    fn writable(&self, space: &Space) -> Result<(), String> {
+        match space.mcp_access() {
+            McpAccess::ReadWrite => Ok(()),
+            McpAccess::ReadOnly => Err(format!(
+                "Space `{}` is read-only for MCP (`mcp = \"read-only\"` in the Spaces config {}); \
+                 reading works, but to write here set `mcp = \"read-write\"` for it",
+                space.name(),
+                self.config.file().display()
+            )),
+        }
     }
 }
 
 fn space<'a>(spaces: &'a Spaces, name: Option<&str>) -> Result<&'a Space, String> {
     spaces.get(name).map_err(|e| e.to_string())
+}
+
+/// The Space and path a Page address (path, UID or link) names.
+fn locate<'a>(
+    spaces: &'a Spaces,
+    address: &str,
+    space: Option<&str>,
+) -> Result<(&'a Space, PagePath), String> {
+    spaces.locate(address, space).map_err(|e| e.to_string())
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -456,7 +644,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`): `read` one, `edit` it to change part of it, `write` to create or replace it. `cards` lists Cards (task lines with a status) across Spaces; `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces; `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
             )
     }
 }

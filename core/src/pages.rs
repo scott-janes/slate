@@ -31,6 +31,11 @@ impl Page {
         self.document.as_str()
     }
 
+    /// The Page UID (frontmatter `uid:`), if it has one.
+    pub fn uid(&self) -> Option<String> {
+        crate::links::uid_of(&self.document)
+    }
+
     /// The parsed Page, for reading its frontmatter.
     pub fn frontmatter(&self) -> &Document {
         &self.document

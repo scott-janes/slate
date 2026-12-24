@@ -963,6 +963,11 @@ Three forms. `<space>` is a Space name from the Spaces config.
   `slate://page/<uid>` is never read as a Space called `page`.
 - "Copy link" always produces the first form, adding a `uid` if the Page has
   none.
+- Wherever slate takes a Page (the `slate mcp` tools), it accepts a
+  Space-relative path (`plans/v1/plan.md`), a bare Page UID (`k3f9x2qa`) or
+  any of these links. A link that names a Space uses that Space; a bare UID
+  or `slate://page/<uid>` with no Space given is searched in every Space.
+  A link naming a different Space from the one the caller gave is an error.
 
 #### Example: link-space-page
 

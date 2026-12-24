@@ -239,7 +239,7 @@ impl Space {
             uid,
             added,
         };
-        if let Some(uid) = uid_of(page.frontmatter()) {
+        if let Some(uid) = page.uid() {
             return Ok(ensured(uid, false));
         }
         let taken = self.uids()?;
@@ -300,7 +300,7 @@ enum Located<'a> {
     Path(&'a str),
 }
 
-fn uid_of(doc: &Document) -> Option<String> {
+pub(crate) fn uid_of(doc: &Document) -> Option<String> {
     let uid = doc.get("uid")?.trim().trim_matches(['"', '\'']);
     (!uid.is_empty()).then(|| uid.to_string())
 }
