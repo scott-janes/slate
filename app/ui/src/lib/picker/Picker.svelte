@@ -356,7 +356,8 @@
             <span aria-hidden="true" class="w-2 shrink-0 text-center font-semibold text-chrome-accent">{marked.has(result.item.id) ? "+" : ""}</span>
             {#if result.item.text.endsWith(".md")}<KindIcon kind={kindOf(result.item.text)} />{/if}
             <!-- The directory comes first in the text (it reads as the path) but shows after the name. -->
-            <span class="flex min-w-0 items-baseline gap-2" data-testid="result-text"
+            <!-- On a row with a snippet (which wraps), the text shrinks so its line stays whole. -->
+            <span class={["flex min-w-0 items-baseline gap-2", result.item.snippet && "flex-1 basis-0"]} data-testid="result-text"
               ><span class="order-2 truncate text-xs text-chrome-muted">{@render parts(segments(result).dir)}</span
               ><span class="order-1 shrink-0">{@render parts(segments(result).name)}</span></span
             >

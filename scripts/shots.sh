@@ -51,6 +51,7 @@ SCREENS="
 03e-board-done|mode=plan&steps=focus:view,key:l,key:l,key:l,key:l,key:l,key:l,key:l
 04-grill|mode=write&page=$V1/grill/round-02.md
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR,wait:300
+05b-search|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:g,wait:300,type:grill,wait:400
 05-picker|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:f,wait:300,type:plan
 06-whichkey|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,wait:900
 07-settings|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300
