@@ -37,7 +37,8 @@ async function openPage(path: string) {
 const view = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
 const docText = () => view().state.doc.toString();
 const cursorTo = (line: number) => view().dispatch({ selection: { anchor: view().state.doc.line(line).from } });
-const notice = () => screen.getByRole("status", { name: "Notice" });
+/** The newest notice toast. */
+const notice = () => screen.getAllByRole("status", { name: "Notice" }).at(-1);
 
 /** The fake Space's folder (`spaceInfo`'s path for `notes`). */
 const ROOT = "/Users/me/notes";

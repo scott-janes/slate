@@ -269,6 +269,78 @@ describe("Settings: Spaces and startup", () => {
   });
 });
 
+describe("Settings: notifications", () => {
+  const spaces = [spaceInfo("notes", { default: true }), spaceInfo("work")];
+
+  function setupNotify(notifications: Partial<NonNullable<SettingsData["notifications"]>> = {}) {
+    const onsave = vi.fn();
+    const settings = { ...defaultSettings() };
+    settings.notifications = { ...settings.notifications!, ...notifications };
+    render(Settings, {
+      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace", default_keys: defaultSettings().keys, ...fakeCatalog() },
+      spaces,
+      onsave,
+      onmcp: vi.fn(),
+      onclose: vi.fn(),
+      section: "notifications",
+    });
+    /** The `[notifications]` saved last. */
+    const saved = () => (onsave.mock.lastCall![0] as SettingsData).notifications;
+    return { onsave, saved };
+  }
+
+  it("shows on/off, agent runs, priority 1 only, quiet hours and each Space, all on by default but quiet hours", () => {
+    setupNotify();
+
+    expect(screen.getByRole("checkbox", { name: "Notify me" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "When an agent run finishes" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Priority 1 only" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Quiet hours" })).not.toBeChecked();
+    expect(screen.getByLabelText("Quiet from")).toHaveValue("22:00");
+    expect(screen.getByLabelText("Quiet to")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "notes" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "work" })).toBeChecked();
+  });
+
+  it("each saves into [notifications]", async () => {
+    const { saved } = setupNotify();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Priority 1 only" }));
+    expect(saved()?.priority_one_only).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "When an agent run finishes" }));
+    expect(saved()?.agent_runs).toBe(false);
+    await userEvent.click(screen.getByRole("checkbox", { name: "work" }));
+    expect(saved()?.muted_spaces).toEqual(["work"]);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Quiet hours" }));
+    expect(saved()?.quiet_hours).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Notify me" }));
+    expect(saved()?.enabled).toBe(false);
+  });
+
+  it("quiet hours save their times; a muted Space is unticked, and ticking it unmutes it", async () => {
+    const { saved } = setupNotify({ quiet_hours: true, muted_spaces: ["work"] });
+
+    const from = screen.getByLabelText("Quiet from");
+    await userEvent.clear(from);
+    await userEvent.type(from, "21:30");
+    from.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(saved()?.quiet_from).toBe("21:30");
+    expect(saved()?.quiet_to).toBe("08:00");
+
+    expect(screen.getByRole("checkbox", { name: "work" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: "work" }));
+    expect(saved()?.muted_spaces).toEqual([]);
+  });
+
+  it("off greys out the rest", () => {
+    setupNotify({ enabled: false });
+
+    expect(screen.getByRole("checkbox", { name: "Notify me" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Priority 1 only" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "notes" })).toBeDisabled();
+  });
+});
+
 describe("Settings: sections, search and reset", () => {
   it("lists the sections, Appearance open first; j/k in the list move between them", async () => {
     setup();
@@ -281,6 +353,7 @@ describe("Settings: sections, search and reset", () => {
       "Keybindings",
       "Spaces",
       "Agents",
+      "Notifications",
       "Startup",
       "Help",
     ]);

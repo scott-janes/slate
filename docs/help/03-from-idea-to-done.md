@@ -6,7 +6,7 @@ drive any step: what slate writes, Claude reads, and the other way round.
 
 | Step | In slate | In Claude | Page | Board |
 |---|---|---|---|---|
-| 1. Idea | `a` in TODAY | none | `todo.md` or `inbox/` | not on the Board |
+| 1. Idea | `a` in TODAY, or `⌘⇧Space` from anywhere | none | `todo.md` or `inbox/` | not on the Board |
 | 2. Inbox | `SPC 2`, **Unfiled** | `/sw:triage` | `inbox/*.md` | not on the Board |
 | 3. Plan | `SPC n t` (Plan), or `P` on a todo | none | `inbox/<slug>.md`, `state: draft` | To do, Unfiled |
 | 4. Grill + project | `f` files it, `<cr>` on the round answers | `/sw:grill "<path>"` | `projects/<p>/plans/<slug>/` | Awaiting you, then Done |

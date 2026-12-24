@@ -10,6 +10,9 @@ import {
   AGENT_EVENT,
   PAGE_CHANGES_EVENT,
   SPACE_CHANGES_EVENT,
+  QUICK_CAPTURE_EVENT,
+  defaultNotifications,
+  type Capture,
   type AgentEvent,
   type AgentKind,
   type AgentRun,
@@ -93,6 +96,7 @@ export const defaultSettings = (): Settings => ({
     },
   },
   agents: defaultAgents(),
+  notifications: defaultNotifications(),
 });
 
 export const defaultAgents = (): AgentsSettings => ({
@@ -1381,6 +1385,33 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       }
       case "agent_history":
         return agentRuns.map((r) => ({ ...r }));
+      case "capture_target":
+      case "capture": {
+        // Rough stand-in for slate-core's quick capture (tested in Rust):
+        // the default Space's todo.md, or its Inbox's slug-named note.
+        const capture = args.capture as Capture;
+        const text = capture.text.trim();
+        if (!text || text.includes("\n")) throw `a Card's title is one line of text, not \`${text}\``;
+        const space = (spaces.find((s) => s.default) ?? spaces[0]).name;
+        const here = pagesOf(space);
+        let path = "todo.md";
+        if (capture.kind === "note") {
+          const inbox = Object.keys(here).some((p) => p.startsWith("Inbox/")) ? "Inbox" : "inbox";
+          const name = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "note";
+          path = `${inbox}/${name}.md`;
+          for (let n = 2; path in here; n++) path = `${inbox}/${name}-${n}.md`;
+        }
+        if (cmd === "capture") {
+          if (capture.kind === "todo") {
+            const before = here["todo.md"] ?? "";
+            delete here["todo.md"];
+            here["todo.md"] = `${before}* [ ] ${text}\n`;
+          } else {
+            here[path] = `---\ntype: note\nstate: needs-triage\ncategory: note\ncreated: 2026-12-24\n---\n# ${text}\n`;
+          }
+        }
+        return { space, path };
+      }
       case "presence":
         return presence;
       default:
@@ -1449,6 +1480,10 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         if (i >= 0) agentRuns[i] = event.run;
       }
       await emit(AGENT_EVENT, event);
+    },
+    /** The system-wide quick-capture shortcut, pressed: the app tells this window. */
+    async quickCapture(): Promise<void> {
+      await emit(QUICK_CAPTURE_EVENT);
     },
     /** Replaces the agent sessions `presence` lists. */
     setPresence(next: Presence[]) {

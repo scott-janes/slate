@@ -35,7 +35,8 @@ async function openPage(path: string) {
 
 const docText = () =>
   EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!.state.doc.toString();
-const notice = () => screen.getByRole("status", { name: "Notice" });
+/** The newest notice toast. */
+const notice = () => screen.getAllByRole("status", { name: "Notice" }).at(-1);
 
 describe("Copy link", () => {
   it("SPC y y gives the open Page a uid through the core, shows it in place, and copies its stable link", async () => {

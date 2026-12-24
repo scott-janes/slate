@@ -364,7 +364,7 @@ describe("Harpoon", () => {
     await userEvent.keyboard(" ha");
     await openPage("todo");
     await userEvent.keyboard(" ha");
-    expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent("Pinned todo.md as 2");
+    await waitFor(() => expect(screen.getAllByRole("status", { name: "Notice" }).at(-1)).toHaveTextContent("Pinned todo.md as 2"));
 
     await userEvent.keyboard(" h1");
     await waitFor(() => expect(docText()).toBe("# v1 plan\n"));
@@ -441,18 +441,6 @@ describe("Harpoon", () => {
 
     await waitFor(() => expect(pins()).toHaveTextContent("w.md"));
     expect(pins()).not.toHaveTextContent("todo.md");
-  });
-});
-
-describe("quick capture", () => {
-  it("its shortcut says it comes later", async () => {
-    fakeBackend(PAGES);
-    render(App);
-    await openPage("todo");
-
-    await userEvent.keyboard("{Meta>}{Shift>} {/Shift}{/Meta}");
-
-    expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent("TICK-016");
   });
 });
 

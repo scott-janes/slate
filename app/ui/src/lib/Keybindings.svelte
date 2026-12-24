@@ -122,7 +122,7 @@
     <tbody>
       {#each GLOBALS as [action, label] (action)}
         <tr class={row}>
-          <th scope="row" class="flex-1 text-left font-normal">{label}{action === "quick-capture" ? " (comes with TICK-016)" : ""}</th>
+          <th scope="row" class="flex-1 text-left font-normal">{label}</th>
           <td><kbd aria-label="Shortcut: {label}">{showShortcut(keys.shortcuts[action] ?? "")}</kbd></td>
           <td class="flex gap-1">
             {@render recorder(`shortcut ${label}`, "shortcut", () => start({ kind: "shortcut", action }), action)}

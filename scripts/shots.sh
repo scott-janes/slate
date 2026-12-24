@@ -59,6 +59,8 @@ SCREENS="
 10-palette|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key::,wait:300
 11-zen|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:z
 12-agent-panel|mode=write&page=$V1/plan.md&agents=1&presence=1&steps=focus:editor,key:SPACE,key:a,key:a,wait:300,agent:demo
+14-capture|mode=today&steps=focus:view,key:meta%2Bshift%2BSPACE,wait:300,type:Plan%20a%20CSV%20import%20for%20the%20budget%20app,wait:400
+15-settings-notifications|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dnotifications%5D,wait:400
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 "
 
