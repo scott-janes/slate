@@ -35,7 +35,6 @@
     type PageChanges,
     type PreviewLayout,
     type GlobalAction,
-    type LeaderAction,
     type Settings as SettingsData,
     type SettingsView,
     type SpaceInfo,
@@ -51,9 +50,11 @@
   import HarpoonMenu from "./lib/HarpoonMenu.svelte";
   import Picker from "./lib/picker/Picker.svelte";
   import Prompt from "./lib/picker/Prompt.svelte";
+  import { type Ask, GRILL_COMMANDS, createPickers } from "./lib/picker/commands";
   import type { PickerSource } from "./lib/picker/source";
-  import { type Command, commandSource, pageSource, templateSource } from "./lib/picker/sources";
-  import { GLOBAL_ACTIONS, globalActionOf, showShortcut } from "./lib/shortcuts";
+  import type { Command } from "./lib/picker/sources";
+  import { createCopyActions } from "./lib/copy";
+  import { globalActionOf } from "./lib/shortcuts";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
   import GrillForm from "./lib/grill/GrillForm.svelte";
@@ -97,7 +98,7 @@
   /** The picker's source while it is open. */
   let picker = $state<PickerSource | null>(null);
   /** A one-line question (a new Page's title, a template's name) while it is asked. */
-  let prompt = $state<{ title: string; label: string; hint: string; submit: (value: string) => void } | null>(null);
+  let prompt = $state<Ask | null>(null);
   let harpoonOpen = $state(false);
   /** The Pages linking to the open Page. */
   let backlinks = $state<Backlink[]>([]);
@@ -463,51 +464,13 @@
     await openAnywhere(path);
   }
 
-  /** The open Page, for Copy link and Copy for Claude; null (and says so) when none is open in WRITE. */
-  function pageToCopy(what: string): { space: string; path: string } | null {
-    const name = space?.name;
-    const path = session.page?.path;
-    if (!name || !path) {
-      error = `Open a Page to copy ${what}`;
-      return null;
-    }
-    if (mode !== "write") {
-      error = `Copy ${what === "its link" ? "link" : "for Claude"} works on the Page open in WRITE (SPC 1)`;
-      return null;
-    }
-    return { space: name, path };
-  }
-
-  /** Copies `text` and says so. */
-  async function copied(text: string) {
-    await api.setClipboardText(text);
-    error = null;
-    notice = `Copied: ${text}`;
-  }
-
-  /** Copy link: the open Page gets a uid if it has none (shown in place), then its stable link is copied. */
-  async function copyLink() {
-    const page = pageToCopy("its link");
-    if (!page) return;
-    try {
-      const link = await session.coreEdit([page.path], () => api.copyLink(page.space, page.path));
-      if (link !== undefined) await copied(link);
-    } catch (e) {
-      error = message(e);
-    }
-  }
-
-  /** Copy for Claude: the `/sw:` command that takes the open Page on, from the core. */
-  async function copyForClaude() {
-    const page = pageToCopy("it for Claude");
-    if (!page) return;
-    try {
-      await session.flush();
-      await copied(await api.forClaude(page.space, page.path));
-    } catch (e) {
-      error = message(e);
-    }
-  }
+  const copy = createCopyActions({
+    session,
+    space: () => space?.name ?? null,
+    mode: () => mode,
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+  });
 
   function showPicker(source: PickerSource) {
     keys.cancel();
@@ -523,26 +486,8 @@
     });
   }
 
-  const read = (path: string) => (space ? api.readPage(space.name, path) : Promise.resolve(""));
-
-  function quickSwitcher() {
-    if (picker?.title === "Find Pages") return closePicker();
-    showPicker(pageSource({ title: "Find Pages", pages: () => space?.pages ?? [], read, open: (p) => void openAnywhere(p) }));
-  }
-
-  function recentPages() {
-    showPicker(
-      pageSource({ title: labels.actions["recent-pages"] ?? "Open or recent Pages", pages: () => pageList, read, open: (p) => void openAnywhere(p) }),
-    );
-  }
-
-  function commandPalette() {
-    if (picker?.title === "Commands") return closePicker();
-    showPicker(commandSource(commands));
-  }
-
   /** Asks a one-line question; `submit` gets the answer. */
-  function ask(next: NonNullable<typeof prompt>) {
+  function ask(next: Ask) {
     keys.cancel();
     picker = null;
     prompt = next;
@@ -555,47 +500,6 @@
     });
   }
 
-  /** Makes a Page, then shows the Space again and opens it. */
-  async function made(run: (space: string) => Promise<string>) {
-    const name = space?.name;
-    if (!name) return;
-    closePrompt();
-    try {
-      const path = await run(name);
-      error = null;
-      await reloadSpace();
-      await openAnywhere(path);
-    } catch (e) {
-      error = message(e);
-    }
-  }
-
-  function newFromTemplate() {
-    const name = space?.name;
-    if (!name) return;
-    showPicker(
-      templateSource(
-        () => api.templates(name),
-        (t) =>
-          ask({
-            title: `New from ${t.name}`,
-            label: "Title",
-            hint: "Goes to the Inbox",
-            submit: (title) => void made((s) => api.createFromTemplate(s, t.name, title)),
-          }),
-      ),
-    );
-  }
-
-  function newTemplate() {
-    ask({
-      title: "New template",
-      label: "Template name",
-      hint: "Makes templates/<name>.md (type: template)",
-      submit: (name) => void made((s) => api.createTemplate(s, name)),
-    });
-  }
-
   function jumpToPin(n: number) {
     const path = harpoon.at(n);
     if (!path) error = `No pin ${n}: SPC h a pins the open Page`;
@@ -604,45 +508,95 @@
 
   /** What the global shortcuts do (`[keys.shortcuts]`). */
   const globalHandlers: Record<GlobalAction, () => void> = {
-    "quick-switcher": quickSwitcher,
-    "command-palette": commandPalette,
+    "quick-switcher": () => pickers.quickSwitcher(),
+    "command-palette": () => pickers.commandPalette(),
     "quick-capture": () => (notice = "Quick capture comes with TICK-016"),
     "toggle-preview": togglePreview,
   };
 
-  /** Extra commands for the palette beyond the leader and global actions. */
-  const EXTRA_COMMANDS: { id: string; label: string; keys: string[]; run: () => void }[] = [
-    { id: "settings", label: "Settings", keys: ["⌘,"], run: () => (settingsOpen = !settingsOpen) },
-    { id: "switch-space", label: "Switch Space", keys: ["⌘⇧O"], run: () => openSwitcher() },
-    { id: "toggle-frontmatter", label: "Toggle frontmatter", keys: [], run: () => (showFrontmatter = !showFrontmatter) },
-  ];
-
-  /** Every slate action for the palette: leader actions (with any global shortcut), the global ones, then the rest. */
-  function commands(): Command[] {
-    const k = settings?.settings.keys;
-    const leaderKey = k?.leader === "space" ? "SPC" : (k?.leader ?? "SPC");
-    const leaderKeys = (a: LeaderAction) => (k?.leader_bindings[a] ? [`${leaderKey} ${[...k.leader_bindings[a]].join(" ")}`] : []);
-    const shortcutKeys = (a: GlobalAction) => (k?.shortcuts?.[a] ? [showShortcut(k.shortcuts[a])] : []);
-    const list: Command[] = (Object.keys(labels.actions) as LeaderAction[])
-      .filter((a) => a !== "command-palette")
-      .map((a) => ({
-        id: a,
-        label: labels.actions[a],
-        keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : [])],
-        ready: a in leaderHandlers,
-        run: () => leaderHandlers[a]?.(),
-      }));
-    list.push({
-      id: "quick-capture",
-      label: GLOBAL_ACTIONS["quick-capture"],
-      keys: shortcutKeys("quick-capture"),
-      ready: false,
-      about: "A small window that saves a thought to the default Space's Inbox (TICK-016).",
-      run: () => {},
-    });
-    list.push(...EXTRA_COMMANDS.map((c) => ({ ...c, ready: true })));
-    return list;
+  /** Runs `run` on the open Page; says so when none is open. */
+  function onOpenPage(run: (path: string) => void) {
+    const path = session.page?.path;
+    if (path) run(path);
+    else error = "Open a Page first";
   }
+
+  /** Opens Settings at the Keybindings screen. */
+  async function openKeybindings() {
+    settingsOpen = true;
+    await tick();
+    document.getElementById("keybindings-title")?.scrollIntoView?.({ block: "start" });
+  }
+
+  /** The palette's commands beyond the leader and global actions: the window's own. */
+  function extraCommands(): Command[] {
+    const command = (id: string, label: string, run: () => void, keys: string[] = []): Command => ({ id, label, keys, ready: true, run });
+    const answered = (then: (value: string) => void) => (value: string) => {
+      closePrompt();
+      then(value);
+    };
+    return [
+      command("settings", "Settings", () => (settingsOpen = !settingsOpen), ["⌘,"]),
+      command("keybindings", "Keybindings", () => void openKeybindings()),
+      command("switch-space", "Switch Space", () => openSwitcher(), ["⌘⇧O"]),
+      command("toggle-frontmatter", "Toggle frontmatter", () => (showFrontmatter = !showFrontmatter)),
+      command("new-page", "New Page", () => pickers.newPage()),
+      command("new-folder", "New folder", () =>
+        ask({ title: "New folder", label: "Path", hint: "Space-relative", submit: answered((path) => void files.createFolder(path)) }),
+      ),
+      command("move-page", "Move or rename Page", () =>
+        onOpenPage((path) =>
+          ask({
+            title: "Move or rename Page",
+            label: "Move to",
+            hint: "Space-relative; never over a Page",
+            value: path,
+            submit: answered((to) => void files.movePage(path, to)),
+          }),
+        ),
+      ),
+      command("delete-page", "Delete Page", () =>
+        onOpenPage((path) =>
+          ask({
+            title: "Delete Page",
+            label: `Delete ${path}? y deletes`,
+            hint: "A copy is kept in the Space's cache folder",
+            submit: answered((answer) => {
+              if (answer.toLowerCase() === "y") void files.deletePage(path);
+            }),
+          }),
+        ),
+      ),
+      ...GRILL_COMMANDS.map(({ action, label, keys }) =>
+        command(`grill-${action}`, label, () => {
+          if (!(mode === "write" && grillRound && grillForm?.run(action)))
+            error = "Open a grill round in WRITE to answer it from the palette";
+        }, [keys]),
+      ),
+    ];
+  }
+
+  const pickers = createPickers({
+    current: () => picker,
+    show: showPicker,
+    close: closePicker,
+    ask,
+    closePrompt,
+    space: () => space?.name ?? null,
+    pages: () => space?.pages ?? [],
+    recent: () => pageList,
+    read: (path) => (space ? api.readPage(space.name, path) : Promise.resolve("")),
+    open: (path) => void openAnywhere(path),
+    reload: reloadSpace,
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+    settings: () => settings?.settings ?? null,
+    labels: () => labels,
+    get leaderHandlers() {
+      return leaderHandlers;
+    },
+    extra: extraCommands,
+  });
 
   /** The leader actions' and groups' labels, from slate-core. */
   const labels = $derived(leaderLabels(settings));
@@ -652,11 +606,11 @@
     board: () => void setMode("plan"),
     today: () => void setMode("today"),
     "toggle-tree": toggleSidebar,
-    "quick-switcher": quickSwitcher,
-    "recent-pages": recentPages,
-    "command-palette": commandPalette,
-    "new-from-template": newFromTemplate,
-    "new-template": newTemplate,
+    "quick-switcher": () => pickers.quickSwitcher(),
+    "recent-pages": () => pickers.recentPages(),
+    "command-palette": () => pickers.commandPalette(),
+    "new-from-template": () => pickers.newFromTemplate(),
+    "new-template": () => pickers.newTemplate(),
     "harpoon-add": () => void harpoon.add(session.page?.path ?? null),
     "harpoon-menu": () => {
       keys.cancel();
@@ -669,8 +623,8 @@
     "harpoon-4": () => jumpToPin(4),
     "close-page": () => void closePage(),
     "toggle-preview": togglePreview,
-    "copy-link": () => void copyLink(),
-    "copy-for-claude": () => void copyForClaude(),
+    "copy-link": () => void copy.copyLink(),
+    "copy-for-claude": () => void copy.copyForClaude(),
     zen: toggleZen,
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
@@ -869,7 +823,14 @@
 {/if}
 
 {#if prompt}
-  <Prompt title={prompt.title} label={prompt.label} hint={prompt.hint} onsubmit={prompt.submit} onclose={closePrompt} />
+  <Prompt
+    title={prompt.title}
+    label={prompt.label}
+    hint={prompt.hint}
+    initial={prompt.value}
+    onsubmit={prompt.submit}
+    onclose={closePrompt}
+  />
 {/if}
 
 {#if harpoonOpen}

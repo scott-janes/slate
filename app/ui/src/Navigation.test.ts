@@ -123,6 +123,104 @@ describe("the command palette", () => {
     await waitFor(() => expect(screen.getByTestId("editor-pane")).toHaveAttribute("data-zen", "true"));
   });
 
+  /** Opens the palette and runs the command labelled `label`. */
+  async function runCommand(label: string) {
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    await waitFor(() => expect(resultTexts(palette)).toContain(label));
+    const option = within(palette)
+      .getAllByRole("option")
+      .find((o) => o.querySelector("[data-testid=result-text]")?.textContent === label)!;
+    await userEvent.click(option);
+  }
+
+  it("lists new Page, Keybindings, the file actions and the grill actions too", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    await waitFor(() => expect(resultTexts(palette)).toContain("Zen"));
+    for (const label of [
+      "New Page",
+      "New folder",
+      "Keybindings",
+      "Move or rename Page",
+      "Delete Page",
+      "Grill: accept suggestion",
+      "Grill: save answer",
+      "Grill: reopen",
+      "Grill: ask Claude to rephrase",
+      "Grill: copy next",
+      "Grill: next question",
+      "Grill: previous question",
+    ])
+      expect(resultTexts(palette)).toContain(label);
+  });
+
+  it("New Page asks for its path, makes it and opens it", async () => {
+    const backend = fakeBackend({ ...PAGES });
+    render(App);
+    await openPage("todo");
+
+    await runCommand("New Page");
+    const prompt = await screen.findByRole("dialog", { name: "New Page" });
+    await userEvent.type(within(prompt).getByRole("textbox"), "Inbox/fresh{Enter}");
+
+    await waitFor(() => expect(backend.of("create_page").map((c) => c.args.path)).toEqual(["Inbox/fresh.md"]));
+    await waitFor(() => expect(backend.of("set_open_page").at(-1)?.args).toEqual({ path: "Inbox/fresh.md" }));
+  });
+
+  it("Move or rename Page moves the open Page, which follows; Delete Page deletes it once confirmed", async () => {
+    const backend = fakeBackend({ ...PAGES });
+    render(App);
+    await openPage("todo");
+
+    await runCommand("Move or rename Page");
+    const to = within(await screen.findByRole("dialog", { name: "Move or rename Page" })).getByRole("textbox");
+    expect(to).toHaveValue("todo.md");
+    await userEvent.clear(to);
+    await userEvent.type(to, "done/todo.md{Enter}");
+    await waitFor(() => expect(backend.of("set_open_page").at(-1)?.args).toEqual({ path: "done/todo.md" }));
+
+    await runCommand("Delete Page");
+    const confirm = within(await screen.findByRole("dialog", { name: "Delete Page" })).getByRole("textbox");
+    await userEvent.type(confirm, "n{Enter}");
+    expect(backend.of("delete_page")).toEqual([]);
+    await runCommand("Delete Page");
+    await userEvent.type(within(await screen.findByRole("dialog", { name: "Delete Page" })).getByRole("textbox"), "y{Enter}");
+    await waitFor(() => expect(backend.of("delete_page").map((c) => c.args.path)).toEqual(["done/todo.md"]));
+    await waitFor(() => expect(document.querySelector(".cm-editor")).toBeNull());
+  });
+
+  it("Keybindings opens Settings at the Keybindings screen", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await runCommand("Keybindings");
+
+    expect(await screen.findByRole("table", { name: "Leader keys" })).toBeInTheDocument();
+  });
+
+  it("the grill commands act on the grill round open in WRITE, and say so when there is none", async () => {
+    const backend = fakeBackend({
+      ...PAGES,
+      "grill/round-01.md": "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — Which?**\n  * suggestion: yes\n  * answer:\n",
+    });
+    render(App);
+    await openPage("todo");
+    await runCommand("Grill: accept suggestion");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Open a grill round in WRITE"));
+
+    await openPage("grill/round-01");
+    await screen.findByTestId("grill-form");
+    await runCommand("Grill: accept suggestion");
+
+    await waitFor(() => expect(backend.of("answer_grill").map((c) => [c.args.question, c.args.answer])).toEqual([["Q1", null]]));
+  });
+
   it("SPC : opens it too", async () => {
     fakeBackend(PAGES);
     render(App);

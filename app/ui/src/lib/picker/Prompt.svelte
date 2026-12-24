@@ -6,11 +6,13 @@
     label: string;
     /** Under the field: where the answer goes. */
     hint?: string;
+    /** The answer to start from (a Page's path to move). */
+    initial?: string;
     onsubmit: (value: string) => void;
     onclose: () => void;
   }
 
-  let { title, label, hint, onsubmit, onclose }: Props = $props();
+  let { title, label, hint, initial = "", onsubmit, onclose }: Props = $props();
   let value = $state("");
 
   function keydown(e: KeyboardEvent) {
@@ -22,6 +24,7 @@
   }
 
   function autofocus(node: HTMLInputElement) {
+    value = initial;
     node.focus();
   }
 </script>
