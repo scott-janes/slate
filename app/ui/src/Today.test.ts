@@ -145,7 +145,7 @@ describe("TODAY", () => {
     render(App);
     await screen.findByText("Card 9");
 
-    const keys = screen.getAllByRole("button").flatMap((b) => (b.querySelector("kbd.w-5")?.textContent ? [b.querySelector("kbd.w-5")!.textContent] : []));
+    const keys = screen.getAllByRole("button").flatMap((b) => (b.querySelector("kbd.today-key")?.textContent ? [b.querySelector("kbd.today-key")!.textContent] : []));
     expect(keys.length).toBeGreaterThanOrEqual(16);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).not.toContain("t");
@@ -388,7 +388,7 @@ describe("the TODAY sidebar", () => {
 
     expect(screen.getByRole("tab", { name: "Done", selected: true })).toBeInTheDocument();
     const done = await within(sidebar()).findByRole("list", { name: "Done today" });
-    expect(rowTexts(done)).toEqual(["✓ Buy milk notes"]);
+    expect(rowTexts(done)).toEqual(["Buy milk notes"]);
     within(done).getAllByRole("button")[0].focus();
     await userEvent.keyboard("x");
     await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Buy milk\n"));

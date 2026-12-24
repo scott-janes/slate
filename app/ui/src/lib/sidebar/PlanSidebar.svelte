@@ -20,6 +20,9 @@
 </script>
 
 <script lang="ts">
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import KindIcon, { kindOf } from "../KindIcon.svelte";
   // PLAN's sidebar: the plans tree (each folder holding a plan.md: its
   // plan.md, spec, grill rounds with "6/6" or "3 open", and tickets with
   // their state), or every grill round, or every ticket (sources switched
@@ -339,6 +342,10 @@
   }
 </script>
 
+{#snippet guides(depth: number)}
+  {#if depth}<span class="guides" aria-hidden="true">{#each { length: depth }, i (i)}<i></i>{/each}</span>{/if}
+{/snippet}
+
 <div class="flex min-h-0 flex-1 flex-col" bind:this={host}>
   {#if filtering || filter}
     <label class="mx-2 mb-1 flex items-center gap-1 text-sm">
@@ -356,10 +363,7 @@
         {#each unfiledShown as u (u.path)}
           <li>
             <button
-              class={[
-                "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none",
-                u.path === ctx.current && "bg-chrome-selected",
-              ]}
+              class={["row", u.path === ctx.current && "selected"]}
               data-row={u.path}
               data-path={u.path}
               data-kind="page"
@@ -367,10 +371,11 @@
               title={u.path}
               onclick={() => void ctx.open(u.path)}
             >
+              <KindIcon kind={kindOf(u.path, u.kind)} />
               <span class="truncate">{u.title}</span>
-              <span class="ml-auto shrink-0 text-xs text-chrome-muted" style:color={u.state && TONES[u.state] ? `var(--chips-${TONES[u.state]})` : undefined}
-                >{u.state ?? u.kind}</span
-              >
+              <span class="row-meta flex items-center gap-1.5">
+                {#if u.state && TONES[u.state]}<span class="dot" style:--dot="var(--chips-{TONES[u.state]})"></span>{/if}{u.state ?? u.kind}
+              </span>
             </button>
           </li>
         {/each}
@@ -384,30 +389,39 @@
     {#each rows as row (row.id)}
       <li>
         {#if row.kind === "group"}
-          <p class="px-2 py-0.5 text-chrome-muted" style:padding-left={`${0.5 + row.depth}rem`} data-row={row.id}>▾ {row.label}</p>
+          <p class="row tree-row text-chrome-muted" data-row={row.id}>
+            {@render guides(row.depth)}
+            <span class="tree-chevron" aria-hidden="true"><ChevronDown size={12} strokeWidth={1.5} /></span>
+            <KindIcon kind="folder-open" />
+            <span class="truncate">{row.label}</span>
+          </p>
         {:else}
           <button
-            class={[
-              "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none",
-              row.path === ctx.current && "bg-chrome-selected",
-            ]}
-            style:padding-left={`${0.5 + row.depth}rem`}
+            class={["row tree-row", row.path === ctx.current && "selected"]}
             data-row={row.id}
             data-path={row.path}
             data-kind={row.kind}
             aria-expanded={row.kind === "folder" ? !folded.has(row.path ?? "") : undefined}
             onclick={() => activate(row)}
           >
-            {#if row.kind === "folder"}<span aria-hidden="true">{folded.has(row.path ?? "") ? "▸" : "▾"}</span>{/if}
+            {@render guides(row.depth)}
+            <span class="tree-chevron" aria-hidden="true">
+              {#if row.kind === "folder"}
+                {#if folded.has(row.path ?? "")}<ChevronRight size={12} strokeWidth={1.5} />{:else}<ChevronDown size={12} strokeWidth={1.5} />{/if}
+              {/if}
+            </span>
+            <KindIcon kind={row.kind === "folder" ? "plan" : kindOf(row.path ?? "")} />
             <span class="truncate">{row.label}</span>
             {#if row.right}
-              <span class="ml-auto shrink-0 text-xs" style:color={row.tone ? `var(--chips-${row.tone})` : undefined}>{row.right}</span>
+              <span class="row-meta flex items-center gap-1.5">
+                {#if row.tone}<span class="dot" style:--dot="var(--chips-{row.tone})"></span>{/if}{row.right}
+              </span>
             {/if}
           </button>
         {/if}
       </li>
     {:else}
-      <li class="px-3 py-2 text-chrome-muted">
+      <li class="empty-state m-2">
         {source === "grill" ? "No grill rounds yet." : source === "tickets" ? "No tickets yet." : "No plans: a plan is a folder holding a plan.md."}
       </li>
     {/each}

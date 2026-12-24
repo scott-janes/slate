@@ -217,7 +217,7 @@ html[data-vibrancy] body {
   .hint-footer {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     height: 28px;
     flex-shrink: 0;
     padding: 0 12px;
@@ -916,4 +916,19 @@ html[data-vibrancy] .sidebar {
 .tree-row[data-git="renamed"] .tree-name,
 .tree-row[data-git="renamed"] .tree-git {
   color: var(--git-renamed);
+}
+
+/* TODAY (TICK-025): a 22px list rhythm; the jump letters as quiet keycaps. */
+.today-row {
+  height: 22px;
+}
+.today-key {
+  min-width: 18px;
+  height: 16px;
+  font-size: 10px;
+  color: var(--chrome-muted);
+  flex-shrink: 0;
+}
+.today-row[aria-current="true"] .today-key {
+  color: var(--chrome-fg);
 }

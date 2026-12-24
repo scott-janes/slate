@@ -15,6 +15,9 @@
 </script>
 
 <script lang="ts">
+  import CalendarIcon from "@lucide/svelte/icons/calendar";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import KindIcon from "../KindIcon.svelte";
   // TODAY's sidebar: the todo lists. Lists (each Space's `todo.md` with
   // today's done count, then this Space's upcoming todos with their due
   // dates) or Done (every Space's todos ticked today); sources switched with
@@ -164,9 +167,8 @@
     return dispatchKey(TODAY_SIDEBAR_KEYS, handlers, e);
   }
 
-  const rowClass =
-    "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none";
-  const heading = "px-2 pt-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted";
+  const rowClass = "row";
+  const heading = "section-label px-2 pt-3 pb-1";
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-2 text-sm" bind:this={host}>
@@ -176,9 +178,9 @@
       {#each doneToday as card (`${card.space}:${card.id}`)}
         <li>
           <button class={rowClass} data-row data-card={card.id} data-space={card.space} onclick={() => void openTodo(card)}>
-            <span aria-hidden="true" style:color="var(--chips-done)">✓</span>
+            <CheckIcon size={14} strokeWidth={1.5} class="text-[var(--chips-done)]" aria-hidden="true" />
             <span class="truncate text-chrome-muted">{card.title}</span>
-            <span class="ml-auto shrink-0 text-xs text-chrome-muted">{card.space}</span>
+            <span class="row-meta">{card.space}</span>
           </button>
         </li>
       {:else}
@@ -191,13 +193,14 @@
       {#each lists as list (list.space)}
         <li>
           <button
-            class={[rowClass, list.space === here && "bg-chrome-selected"]}
+            class={[rowClass, list.space === here && "selected"]}
             data-row
             data-space={list.space}
             onclick={() => void openList(list)}
           >
+            <KindIcon kind="todo" />
             <span class="truncate">{list.space}/{list.path}</span>
-            <span class="ml-auto shrink-0 text-xs" style:color={totalOf(list) && list.done_today.length === totalOf(list) ? "var(--chips-done)" : undefined}
+            <span class="row-meta font-mono" style:color={totalOf(list) && list.done_today.length === totalOf(list) ? "var(--chips-done)" : undefined}
             >
               {list.done_today.length}/{totalOf(list)}
             </span>
@@ -210,8 +213,9 @@
       {#each mine?.upcoming ?? [] as card (card.id)}
         <li>
           <button class={rowClass} data-row data-card={card.id} data-space={card.space} onclick={() => void openTodo(card)}>
+            <CalendarIcon size={14} strokeWidth={1.5} aria-hidden="true" />
             <span class="truncate">{card.title}</span>
-            <span class="ml-auto shrink-0 text-xs text-chrome-muted">{card.due?.slice(5)}</span>
+            <span class="row-meta">{card.due?.slice(5)}</span>
           </button>
         </li>
       {:else}

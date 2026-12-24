@@ -24,7 +24,8 @@
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { chipsOf, progressOf } from "../plan/board";
-  import { ago } from "../time";
+  import { when } from "../time";
+  import KindIcon, { kindOf } from "../KindIcon.svelte";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -292,30 +293,32 @@
   const longDate = (d: string) =>
     new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const panel = "panel p-4";
-  const row = "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-chrome-hover";
+  const row = "row today-row";
+  /** `a/b/c.md` as its name, then its folder (muted). */
+  const split = (path: string) => ({ name: path.slice(path.lastIndexOf("/") + 1), dir: path.slice(0, path.lastIndexOf("/") + 1) });
 </script>
 
 {#snippet keycap(key: string | undefined)}
-  <kbd class="w-5 shrink-0 text-chrome-accent">{key ?? ""}</kbd>
+  <kbd class="today-key">{key ?? ""}</kbd>
 {/snippet}
 
 {#snippet cardRow(card: Card, todo: boolean, at = indexOfCard(card))}
   <button
-    class={[row, at === cursor && "bg-chrome-selected"]}
+    class={row}
     aria-current={at === cursor ? "true" : undefined}
     data-card={card.id}
     onclick={() => choose(at)}
   >
     {@render keycap(items[at]?.key)}
     {#if todo}
-      <span data-box class={card.done ? "text-chrome-accent" : "text-chrome-muted"}>{card.done ? "[x]" : "[ ]"}</span>
+      <span data-box class={["font-mono text-xs", card.done ? "text-[var(--chips-done)]" : "text-chrome-muted"]}>{card.done ? "[x]" : "[ ]"}</span>
     {/if}
     <span data-title class={["truncate", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
     {#each chipsOf(card).filter((c) => c.key !== "status") as c (c.key)}
       <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
     {/each}
     {#if progressOf(card)}
-      <span class="ml-auto shrink-0 text-xs tabular-nums text-chrome-muted" data-testid="progress">{progressOf(card)}</span>
+      <span class="row-meta font-mono tabular-nums" data-testid="progress">{progressOf(card)}</span>
     {/if}
   </button>
 {/snippet}
@@ -323,34 +326,39 @@
 {#snippet pageRow(page: RecentPage, at: number)}
   <li>
     <button
-      class={[row, at === cursor && "bg-chrome-selected"]}
+      class={row}
       aria-current={at === cursor ? "true" : undefined}
       data-path={page.path}
+      title={page.path}
       onclick={() => choose(at)}
     >
       {@render keycap(items[at]?.key)}
-      <span class="truncate">{page.path}</span>
-      <span class="ml-auto text-xs text-chrome-muted">{ago(page.modified)}</span>
+      <KindIcon kind={kindOf(page.path)} />
+      <span class="flex min-w-0 items-baseline gap-2"
+        ><span class="order-2 truncate text-xs text-chrome-muted">{split(page.path).dir}</span
+        ><span class="order-1 shrink-0">{split(page.path).name}</span></span
+      >
+      <span class="row-meta font-mono">{when(page.modified)}</span>
     </button>
   </li>
 {/snippet}
 
 <div class="min-h-0 flex-1 overflow-y-auto">
-  <div class="mx-auto max-w-5xl space-y-4 p-6">
+  <div class="mx-auto max-w-[960px] space-y-4 px-6 pt-10 pb-6">
     <header class="text-center">
       <pre role="img" aria-label="slate" class="inline-block text-left leading-tight" style:color="var(--modes-today)">{ASCII}</pre>
-      <p class="mt-2 text-sm">
+      <p class="mt-3 text-[13px]">
         <span data-testid="today-date">{date ? longDate(date) : ""}</span> ·
         <span class="text-chrome-muted">
           {ctx.space ?? ""} · {mine?.done_today.length ?? 0} of {todos.length} done · {waiting} awaiting you
         </span>
       </p>
-      <p class="mt-1 flex justify-center gap-4 text-xs text-chrome-muted" aria-label="Start keys">
+      <p class="mt-3 flex justify-center gap-5 text-xs text-chrome-muted" aria-label="Start keys">
         {#each START_HINTS as [k, label] (k)}
-          <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+          <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
         {/each}
-        <span><kbd class="text-chrome-fg">SPC 2</kbd> board</span>
-        <span><kbd class="text-chrome-fg">SPC 1</kbd> write</span>
+        <span class="inline-flex items-center gap-1.5"><kbd>SPC 2</kbd> board</span>
+        <span class="inline-flex items-center gap-1.5"><kbd>SPC 1</kbd> write</span>
       </p>
       {#if creating !== null}
         <label class="mx-auto mt-2 flex max-w-sm items-center gap-2 text-sm">
@@ -361,13 +369,13 @@
       {#if notice}<p role="status" class="mt-1 text-sm text-chrome-muted">{notice}</p>{/if}
     </header>
 
-    <div class="grid gap-4 md:grid-cols-2">
+    <div class="grid items-start gap-4 md:grid-cols-2">
       <section aria-label="Todos" class={panel}>
-        <h2 class="mb-1 flex items-baseline gap-2 text-sm font-semibold">
+        <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
           Today
-          <span class="ml-auto text-xs font-normal text-chrome-muted" aria-label="Todo keys">
+          <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted" aria-label="Todo keys">
             {#each TODO_HINTS as [k, label], i (k)}
-              {#if i}·{/if} <kbd class="text-chrome-fg">{k}</kbd> {label}
+              {#if i}<span aria-hidden="true">·</span>{/if} <kbd>{k}</kbd> {label}
             {/each}
           </span>
         </h2>
@@ -391,12 +399,12 @@
 
       <div class="space-y-4">
         <section aria-label="Awaiting you" class={panel}>
-          <h2 class="mb-1 flex text-sm font-semibold" style:color="var(--chips-awaiting-you)">
-            Awaiting you <span class="ml-auto font-normal text-chrome-muted">{waiting}</span>
+          <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
+            <span class="dot" style:--dot="var(--chips-awaiting-you)"></span>Awaiting you <span class="count ml-auto">{waiting}</span>
           </h2>
           {#each groups as group (group.space)}
             <section aria-label={group.space} class="mt-2">
-              <h3 class="text-xs font-semibold uppercase tracking-wide text-chrome-muted">
+              <h3 class="section-label px-2">
                 {group.space}{group.space === ctx.space ? " (this Space)" : ""}
               </h3>
               {#if !group.pages.length && !group.awaiting.length && !group.in_progress.length && !group.blocked.length}
@@ -405,7 +413,7 @@
               {#each SECTIONS as s (s.field)}
                 {#if section(group, s.field).length}
                   <ul role="list" aria-label={s.label} class="mt-1">
-                    <li class="px-2 text-xs text-chrome-muted" aria-hidden="true">{s.label}</li>
+                    <li class="px-2 pt-1 text-[11px] text-chrome-muted" aria-hidden="true">{s.label}</li>
                     {#each section(group, s.field) as card (card.id)}
                       <li>{@render cardRow(card, false)}</li>
                     {/each}
@@ -416,16 +424,20 @@
           {/each}
         </section>
         <section aria-label="Harpoon" class={panel}>
-          <h2 class="mb-1 flex text-sm font-semibold">
-            Harpoon <span class="ml-auto text-xs font-normal text-chrome-muted">SPC h h menu</span>
+          <h2 class="mb-2 flex items-center text-[13px] font-semibold">
+            Harpoon <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted"><kbd>SPC h h</kbd> menu</span>
           </h2>
-          <ol class="text-sm">
+          <ol>
             {#each ctx.harpoon.pins as path, i (path)}
               <li>
                 <button class={row} data-pin={i + 1} onclick={() => void ctx.openPage(path)}>
                   {@render keycap(String(i + 1))}
-                  <span class="truncate">{path}</span>
-                  <span class="ml-auto text-xs text-chrome-muted">SPC h{i + 1}</span>
+                  <KindIcon kind={kindOf(path)} />
+                  <span class="flex min-w-0 items-baseline gap-2"
+                    ><span class="order-2 truncate text-xs text-chrome-muted">{split(path).dir}</span
+                    ><span class="order-1 shrink-0">{split(path).name}</span></span
+                  >
+                  <span class="row-meta font-mono">SPC h{i + 1}</span>
                 </button>
               </li>
             {:else}
@@ -437,7 +449,7 @@
     </div>
 
     <section aria-label="Recent Pages" class={panel}>
-      <h2 class="mb-1 text-sm font-semibold">Recent Pages</h2>
+      <h2 class="mb-2 text-[13px] font-semibold">Recent Pages</h2>
       <ul role="list" class="grid gap-x-6 md:grid-cols-2">
         {#each recent as page (page.path)}
           {@render pageRow(page, indexOfPage(page.path))}
@@ -446,5 +458,9 @@
         {/each}
       </ul>
     </section>
+
+    <p class="pt-2 text-center font-mono text-[11px] text-chrome-muted" data-testid="today-stats">
+      {ctx.space ?? ""} · {todos.length} todos · {waiting} awaiting you · {ctx.harpoon.pins.length} pins · {recent.length} recent Pages
+    </p>
   </div>
 </div>

@@ -759,7 +759,8 @@ describe("the plans sidebar", () => {
     const rows = within(plans)
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["▾ v1 active", "plan.md", "▾ grill rounds", "round-02 2 open", "▾ tickets", "TICK-001 doing"]);
+    expect(rows).toEqual(["v1 active", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 doing"]);
+    expect(within(plans).getByRole("button", { name: /v1/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens a Page in WRITE from the tree; <C-o> comes back to PLAN", async () => {
@@ -816,7 +817,7 @@ describe("the plans sidebar", () => {
     const sidebar = await onRow(/^v1/);
 
     await userEvent.keyboard("s");
-    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("▾ v1 paused"));
+    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("v1 paused"));
     (await within(sidebar).findByRole("button", { name: /TICK-001/ })).focus();
     await userEvent.keyboard("s");
     await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 todo"));
