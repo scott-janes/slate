@@ -221,14 +221,12 @@ impl Space {
                 Link::Open { path, .. } => PagePath::parse(&format!("{path}.md")),
             }
         } else if is_uid(address) {
-            self.only_page_with_uid(address).or_else(|e| {
-                let path = page_path(address)?;
-                if self.path().join(path.as_str()).is_file() {
-                    Ok(path)
-                } else {
-                    Err(e)
-                }
-            })
+            // A UID no Page has is the Page of that name, there or not (so
+            // a new Page can be written at `scratch1`).
+            match self.only_page_with_uid(address) {
+                Err(PageError::UidNotFound { .. }) => page_path(address),
+                found => found,
+            }
         } else {
             page_path(address)
         }
@@ -352,15 +350,15 @@ impl Spaces {
             _ => None,
         };
         match (any_space_uid, space) {
-            // A bare UID-shaped address no Page has as its uid may still be
-            // a Page name (`scratch1`): try it in the default Space.
-            (Some(uid), None) if link.is_none() => self.search_uid(uid).or_else(|e| {
-                let space = self.default_space();
-                match space.locate(address) {
-                    Ok(path) if space.path().join(path.as_str()).is_file() => Ok((space, path)),
-                    _ => Err(e),
+            // A bare UID-shaped address no Page has as its uid is a Page
+            // name (`scratch1`) in the default Space, there or not.
+            (Some(uid), None) if link.is_none() => match self.search_uid(uid) {
+                Err(PageError::UidNotFound { .. }) => {
+                    let space = self.default_space();
+                    Ok((space, page_path(address)?))
                 }
-            }),
+                found => found,
+            },
             (Some(uid), None) => self.search_uid(uid),
             _ => {
                 let space = self.get(link_space.or(space))?;

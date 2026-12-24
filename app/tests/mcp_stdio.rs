@@ -934,6 +934,7 @@ fn page_tools_take_a_path_without_md_as_links_do() {
         json!({ "path": "grill/round-01", "question": "Q1", "space": "work" }),
     );
     let resolved = mcp.call_tool("resolve", json!({ "path": "plans/v1/plan" }));
+    let uid_shaped = mcp.call_tool("write", json!({ "path": "scratch1", "text": "# S\n" }));
 
     assert_eq!(read["content"][0]["text"], "# Plan\n", "{read}");
     assert_eq!(
@@ -955,6 +956,11 @@ fn page_tools_take_a_path_without_md_as_links_do() {
         resolved["structuredContent"]["path"], "plans/v1/plan.md",
         "{resolved}"
     );
+    assert_eq!(
+        uid_shaped["structuredContent"]["path"], "scratch1.md",
+        "a new Page at a UID-shaped name: {uid_shaped}"
+    );
+    assert_eq!(contents(&dirs, "notes/scratch1.md"), "# S\n");
 }
 
 #[test]

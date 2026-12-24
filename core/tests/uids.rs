@@ -401,3 +401,54 @@ fn a_uid_shaped_name_without_md_is_a_page_when_no_page_has_that_uid() {
     let (_, path) = spaces.locate("k3f9x2qa", None).unwrap();
     assert_eq!(path.as_str(), "other.md");
 }
+
+#[test]
+fn a_new_page_can_be_written_at_a_uid_shaped_name_without_md() {
+    let env = env();
+    env.put_in("notes", "other.md", "---\nuid: k3f9x2qa\n---\n");
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    notes.write("scratch2", "# Two\n", Author::User).unwrap();
+    let (found, path) = spaces.locate("scratch3", None).unwrap();
+    assert_eq!((found.name(), path.as_str()), ("notes", "scratch3.md"));
+    let (found, path) = spaces.locate("scratch4", Some("notes")).unwrap();
+    assert_eq!((found.name(), path.as_str()), ("notes", "scratch4.md"));
+
+    assert_eq!(env.contents_in("notes", "scratch2.md"), "# Two\n");
+    // A UID some Page has is still that Page.
+    assert_eq!(notes.locate("k3f9x2qa").unwrap().as_str(), "other.md");
+}
+
+#[test]
+fn page_addresses_resolve_as_the_format_doc_example_says() {
+    let env = TempSpace::new();
+    env.put("plans/v1/plan.md", "# Plan\n");
+    env.put("other.md", "---\nuid: k3f9x2qa\n---\n");
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    let addresses: Vec<String> = block("page-address", "Input")
+        .lines()
+        .map(String::from)
+        .collect();
+    let want: Vec<(String, String)> = block("page-address", "Reads as")
+        .lines()
+        .map(|l| {
+            let (address, path) = l.rsplit_once(": ").unwrap();
+            (address.to_string(), path.to_string())
+        })
+        .collect();
+
+    assert_eq!(addresses.len(), want.len());
+    for (address, path) in &want {
+        assert!(addresses.contains(address), "{address}");
+        assert_eq!(notes.locate(address).unwrap().as_str(), path, "{address}");
+        let (space, found) = spaces.locate(address, None).unwrap();
+        assert_eq!(
+            (space.name(), found.as_str()),
+            ("notes", path.as_str()),
+            "{address}"
+        );
+    }
+}

@@ -1733,6 +1733,35 @@ Three forms. `<space>` is a Space name from the Spaces config.
   or `slate://page/<uid>` with no Space given is searched in every Space.
   A link naming a different Space from the one the caller gave is an error.
 
+#### Example: page-address
+
+Space `notes` holds `plans/v1/plan.md` and `other.md` (with `uid: k3f9x2qa`);
+there is no `scratch1.md` yet. Each address on its own line:
+
+Input:
+
+```text
+plans/v1/plan.md
+plans/v1/plan
+k3f9x2qa
+scratch1
+slate://notes/open/plans/v1/plan
+slate://notes/page/k3f9x2qa
+```
+
+`scratch1` is where a write would create it.
+
+Reads as (address → the Page's path):
+
+```yaml
+plans/v1/plan.md: plans/v1/plan.md
+plans/v1/plan: plans/v1/plan.md
+k3f9x2qa: other.md
+scratch1: scratch1.md
+slate://notes/open/plans/v1/plan: plans/v1/plan.md
+slate://notes/page/k3f9x2qa: other.md
+```
+
 #### Example: link-space-page
 
 Input:
