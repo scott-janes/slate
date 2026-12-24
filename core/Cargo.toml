@@ -13,6 +13,7 @@ thiserror = "2"
 jiff = "1"
 notify = "8"
 tempfile = "3"
+tantivy = "0.27.0"
 
 [dev-dependencies]
 tempfile = "3"

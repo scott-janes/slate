@@ -17,6 +17,7 @@ pub mod pages;
 pub mod pins;
 pub mod plans;
 pub mod presence;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod spaces;
