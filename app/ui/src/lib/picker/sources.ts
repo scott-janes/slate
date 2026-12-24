@@ -1,6 +1,7 @@
 // The picker's sources: Pages (the quick switcher, and open/recent Pages),
-// slate's commands (the palette) and templates ("New from template").
-import type { Template } from "../api";
+// full-text search, slate's commands (the palette) and templates ("New
+// from template").
+import type { SearchResults, Template } from "../api";
 import { fuzzyFilter } from "../fuzzy";
 import { type OpenHow, type PickerSource, fuzzySource } from "./source";
 
@@ -86,4 +87,70 @@ export function templateSource(templates: () => Promise<Template[]>, choose: (te
       });
     },
   };
+}
+
+/**
+ * Full-text search (`SPC f g`): slate-core finds the Pages; each lists with
+ * the line that best shows the match, its words marked, and previews at that
+ * line. One source per window keeps its query and selection for `SPC f r`.
+ */
+export function searchSource(spec: {
+  search: (query: string) => Promise<SearchResults>;
+  read: (path: string) => Promise<string>;
+  open: (path: string, line: number, how: OpenHow) => void;
+  openList?: (paths: string[]) => void;
+}): PickerSource {
+  /** The last hits by path: the line and words to preview and open at. */
+  let shown = new Map<string, { line: number; words: string[] }>();
+  const { openList } = spec;
+  return {
+    title: "Search all Pages",
+    noun: "Pages",
+    placeholder: 'Words, "a phrase", -word, title:, path:…',
+    empty: (query) => (query.trim() ? "No Pages match." : 'Type to search every Page: words, "a phrase", -word, title:, path:'),
+    memory: { query: "", active: 0 },
+    async results(query) {
+      if (!query.trim()) {
+        shown = new Map();
+        return { results: [], total: 0 };
+      }
+      const found = await spec.search(query);
+      shown = new Map(
+        found.hits.map((h) => {
+          const chars = Array.from(h.snippet);
+          const words = [...new Set(h.ranges.map(([from, to]) => chars.slice(from, to).join("").toLowerCase()))];
+          return [h.path, { line: h.line, words }];
+        }),
+      );
+      return {
+        results: found.hits.map((h) => ({
+          item: { id: h.path, text: h.path, detail: `line ${h.line}`, snippet: { text: h.snippet, ranges: h.ranges } },
+          positions: [],
+        })),
+        total: found.total,
+      };
+    },
+    async preview(item) {
+      const hit = shown.get(item.id);
+      const markdown = await spec.read(item.id);
+      return hit ? { title: `${item.id}:${hit.line}`, markdown, line: hit.line, words: hit.words } : { title: item.id, markdown };
+    },
+    open: (item, how) => spec.open(item.id, shown.get(item.id)?.line ?? 1, how),
+    openList: openList && ((items) => openList(items.map((i) => i.id))),
+  };
+}
+
+/** `text` in parts, those in `ranges` (`[from, to)` in code points) marked as matches. */
+export function rangeParts(text: string, ranges: [number, number][]): { text: string; match: boolean }[] {
+  const chars = Array.from(text);
+  const parts: { text: string; match: boolean }[] = [];
+  let at = 0;
+  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    if (from < at) continue;
+    if (from > at) parts.push({ text: chars.slice(at, from).join(""), match: false });
+    parts.push({ text: chars.slice(from, to).join(""), match: true });
+    at = to;
+  }
+  if (at < chars.length) parts.push({ text: chars.slice(at).join(""), match: false });
+  return parts;
 }

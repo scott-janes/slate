@@ -10,14 +10,19 @@
   // Buffers list), <c-u>/<c-d> scroll the preview, <c-p>/<c-n> cycle the
   // prompt history, <c-c> closes and <esc> goes to normal mode. There j/k,
   // gg/G, H/M/L move, the same ctrl keys and <tab> work, i/a type again and
-  // <esc> closes. What it lists is a `PickerSource`.
+  // <esc> closes. What it lists is a `PickerSource`; one with a `memory`
+  // (full-text search) opens again where it was left (SPC f r). A result
+  // with a snippet (a search hit) shows it on a second line with its words
+  // marked, and its preview is scrolled to the hit's line, marked too.
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { highlightParts } from "../fuzzy";
   import { pickerHistory } from "./history";
   import { latest } from "../latest";
   import { renderMarkdown } from "../markdown";
+  import { clearMarks, markLine, markWords } from "./highlight";
   import type { OpenHow, PickerPreview, PickerResult, PickerSource } from "./source";
+  import { rangeParts } from "./sources";
   import SearchIcon from "@lucide/svelte/icons/search";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
 
@@ -28,7 +33,11 @@
 
   let { source, onclose }: Props = $props();
 
-  let query = $state("");
+  // svelte-ignore state_referenced_locally
+  let query = $state(source.memory?.query ?? "");
+  /** The selection to go back to when the first results come (a resumed picker). */
+  // svelte-ignore state_referenced_locally
+  let resumeAt: number | null = source.memory?.active ?? null;
   let results = $state<PickerResult[]>([]);
   let total = $state(0);
   let active = $state(0);
@@ -55,9 +64,18 @@
       if (!newest()) return;
       results = r.results;
       total = r.total;
-      active = 0;
+      active = resumeAt !== null ? Math.max(0, Math.min(r.results.length - 1, resumeAt)) : 0;
+      resumeAt = null;
     });
   });
+
+  $effect(() => {
+    if (!source.memory) return;
+    source.memory.query = query;
+    source.memory.active = active;
+  });
+
+  const emptyText = $derived(typeof source.empty === "function" ? source.empty(query) : (source.empty ?? "Nothing matches."));
 
   const selected = $derived(results[active]?.item ?? null);
 
@@ -81,6 +99,20 @@
   $effect(() => {
     void active;
     list?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" });
+  });
+
+  /** A search hit's preview: its line marked and in view, its words marked. */
+  $effect(() => {
+    const p = preview;
+    if (!p || !("markdown" in p) || (!p.line && !p.words?.length)) return;
+    void tick().then(() => {
+      const root = previewPane?.querySelector<HTMLElement>("[data-testid=picker-preview]");
+      if (!root || preview !== p) return;
+      clearMarks(root);
+      markWords(root, p.words ?? []);
+      const block = p.line ? markLine(root, p.line) : null;
+      block?.scrollIntoView?.({ block: "center" });
+    });
   });
 
   function move(by: number) {
@@ -309,7 +341,11 @@
             aria-selected={i === active}
             data-marked={marked.has(result.item.id) || undefined}
             aria-disabled={result.item.disabled || undefined}
-            class={["row h-8 cursor-default", result.item.disabled && "text-chrome-muted"]}
+            class={[
+              "row cursor-default",
+              result.item.snippet ? "h-auto flex-wrap gap-y-0.5 py-1.5" : "h-8",
+              result.item.disabled && "text-chrome-muted",
+            ]}
             onclick={() => {
               active = i;
               open("open");
@@ -330,9 +366,14 @@
                 {#each result.item.keys as k (k)}<kbd>{k}</kbd>{" "}{/each}
               </span>
             {/if}
+            {#if result.item.snippet}
+              <span class="basis-full truncate pl-[30px] font-mono text-[11px] text-chrome-muted" data-testid="result-snippet"
+                >{@render parts(rangeParts(result.item.snippet.text, result.item.snippet.ranges))}</span
+              >
+            {/if}
           </li>
         {:else}
-          <li class="px-3 py-2 text-chrome-muted">{source.empty ?? "Nothing matches."}</li>
+          <li class="px-3 py-2 text-chrome-muted">{emptyText}</li>
         {/each}
       </ul>
       {#if withPreview}

@@ -7,7 +7,7 @@ import { fakeBackend } from "../../test-fakes";
 import { pickerHistory } from "./history";
 import Picker from "./Picker.svelte";
 import type { PickerSource } from "./source";
-import { commandSource, pageSource, templateSource } from "./sources";
+import { commandSource, pageSource, searchSource, templateSource } from "./sources";
 
 const PAGES = {
   "plans/2026-12-24-v1/plan.md": "---\nstate: active\n---\n# slate v1 plan\n",
@@ -291,5 +291,103 @@ describe("a source that matches on its own (as full-text search will)", () => {
 
     await waitFor(() => expect(results()).toEqual(["a.md: cache here"]));
     expect(screen.getByLabelText("Matches")).toHaveTextContent("1 / 10");
+  });
+});
+
+describe("the picker over full-text search (SPC f g)", () => {
+  const TEXTS = {
+    "plans/v1/plan.md": "---\ntype: plan\n---\n# Search plan\n\nUse tantivy for full-text search.\n\nThe cat naps.\n",
+    "Inbox/pets.md": "# Pets\n\nA garden for the cat.\n",
+    "todo.md": "# Todo\n",
+  };
+
+  function search(open = vi.fn(), openList = vi.fn()) {
+    const backend = fakeBackend(TEXTS);
+    const source = searchSource({
+      search: (q) => api.search("notes", q),
+      read: (path) => api.readPage("notes", path),
+      open,
+      openList,
+    });
+    return { source, open, openList, backend };
+  }
+
+  const snippets = () =>
+    within(screen.getByRole("listbox", { name: "Results" }))
+      .queryAllByRole("option")
+      .map((o) => o.querySelector("[data-testid=result-snippet]")?.textContent);
+
+  it("asks the core as you type and lists each Page with its line, the words marked", async () => {
+    const { source, backend } = search();
+    render(Picker, { source, onclose: vi.fn() });
+    const dialog = screen.getByRole("dialog", { name: "Search all Pages" });
+    expect(within(dialog).getByRole("listbox", { name: "Results" })).toHaveTextContent("Type to search");
+    expect(backend.of("search")).toEqual([]);
+
+    await userEvent.keyboard("cat");
+
+    await waitFor(() => expect(results()).toEqual(["Inbox/pets.md", "plans/v1/plan.md"]));
+    expect(snippets()).toEqual(["A garden for the cat.", "The cat naps."]);
+    expect(within(dialog).getByLabelText("Matches")).toHaveTextContent("2 / 2");
+    const first = within(dialog).getAllByRole("option")[0];
+    expect(first).toHaveTextContent("line 3");
+    const snippet = first.querySelector("[data-testid=result-snippet]")!;
+    expect([...snippet.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["cat"]);
+    expect(backend.of("search").at(-1)?.args).toEqual({ space: "notes", query: "cat", limit: undefined });
+  });
+
+  it("says when nothing matches", async () => {
+    const { source } = search();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("heron");
+
+    await waitFor(() => expect(screen.getByRole("listbox", { name: "Results" })).toHaveTextContent("No Pages match."));
+  });
+
+  it("previews the Page at the hit's line with the words marked", async () => {
+    const { source } = search();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("naps");
+
+    const preview = await screen.findByTestId("picker-preview");
+    await waitFor(() => expect(preview.querySelector(".picker-preview-line")).toHaveTextContent("The cat naps."));
+    expect([...preview.querySelectorAll("mark.match")].map((m) => m.textContent)).toEqual(["naps"]);
+    expect(screen.getByRole("region", { name: "Preview of the selected result" })).toHaveTextContent("plans/v1/plan.md:8");
+  });
+
+  it("<cr> opens the Page at the hit's line; <c-q> opens the hits as Buffers", async () => {
+    const { source, open, openList } = search();
+    const onclose = vi.fn();
+    const { unmount } = render(Picker, { source, onclose });
+    await userEvent.keyboard("cat");
+    await waitFor(() => expect(results()).toHaveLength(2));
+
+    await userEvent.keyboard("{Control>}j{/Control}{Enter}");
+    expect(open).toHaveBeenCalledWith("plans/v1/plan.md", 8, "open");
+    unmount();
+
+    render(Picker, { source, onclose });
+    await waitFor(() => expect(results()).toHaveLength(2));
+    await userEvent.keyboard("{Control>}q{/Control}");
+    expect(openList).toHaveBeenCalledWith(["Inbox/pets.md", "plans/v1/plan.md"]);
+  });
+
+  it("opened again it resumes with the last query and selection (SPC f r)", async () => {
+    const { source } = search();
+    const { unmount } = render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("cat");
+    await waitFor(() => expect(results()).toHaveLength(2));
+    await userEvent.keyboard("{Control>}j{/Control}");
+    unmount();
+
+    render(Picker, { source, onclose: vi.fn() });
+
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("cat");
+    await waitFor(() => expect(selected()).toBe("plans/v1/plan.md"));
+    await userEvent.keyboard(" garden");
+    await waitFor(() => expect(results()).toEqual(["Inbox/pets.md"]));
+    expect(selected()).toBe("Inbox/pets.md");
   });
 });

@@ -1274,6 +1274,44 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         return path;
       }
       // Stand-in for the core's links graph (tested in Rust): wiki links and relative .md links.
+      case "search": {
+        // A rough stand-in for slate-core's index (its rules are tested in
+        // Rust): every word must be in the Page (any case, the last as a
+        // prefix); the hit's line is the first with the most of them.
+        const here = pagesOf(shown(args.space));
+        const query = (args.query as string).toLowerCase();
+        const words = query.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        const typing = !/\s$/.test(query);
+        if (!words.length) return { hits: [], total: 0 };
+        const tokens = (line: string) => [...line.matchAll(/[\p{L}\p{N}]+/gu)];
+        const hits = Object.entries(here)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .flatMap(([path, text]) => {
+            const is = (token: string, w: number) =>
+              token === words[w] || (typing && w === words.length - 1 && token.startsWith(words[w]));
+            const lines = text.split("\n");
+            const found = (line: string) => new Set(tokens(line.toLowerCase()).flatMap((t) => words.flatMap((_, w) => (is(t[0], w) ? [w] : []))));
+            const all = found(`${path} ${text}`);
+            if (all.size < words.length) return [];
+            let best = -1;
+            lines.forEach((line, i) => {
+              if (found(line).size > (best < 0 ? 0 : found(lines[best]).size)) best = i;
+            });
+            const raw = lines[Math.max(best, 0)];
+            const snippet = raw.trim();
+            const lead = Array.from(raw).length - Array.from(raw.trimStart()).length;
+            const ranges = tokens(raw.toLowerCase())
+              .filter((t) => words.some((_, w) => is(t[0], w)))
+              .map((t) => {
+                const from = Array.from(raw.slice(0, t.index)).length - lead;
+                return [from, from + Array.from(t[0]).length] as [number, number];
+              });
+            const heading = lines.find((l) => l.startsWith("# "));
+            const title = heading ? heading.slice(2).trim() : (path.split("/").pop() ?? path).replace(/\.md$/, "");
+            return [{ path, title, line: Math.max(best, 0) + 1, snippet, ranges, score: 1 }];
+          });
+        return { hits: hits.slice(0, (args.limit as number | undefined) ?? 50), total: hits.length };
+      }
       case "backlinks": {
         const here = pagesOf(shown(args.space));
         const target = (args.path as string).replace(/(\.md)?$/, ".md");

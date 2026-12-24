@@ -111,7 +111,8 @@
   /** Whether the sidebar was expanded before zen. */
   let sidebarBeforeZen = true;
   /** The picker's source while it is open. */
-  let picker = $state<PickerSource | null>(null);
+  // Raw: a source keeps its own memory (a search to resume), which a proxy would copy.
+  let picker = $state.raw<PickerSource | null>(null);
   /** A one-line question (a new Page's title, a template's name) while it is asked. */
   let prompt = $state<Ask | null>(null);
   let harpoonOpen = $state(false);
@@ -355,6 +356,7 @@
     skippedCreate = false;
     editorStatus = null;
     recent = [];
+    pickers.forgetSearch();
     space = next;
     refreshGit();
   }
@@ -494,11 +496,12 @@
     }
   }
 
-  /** Opens a Page from the picker, a pin or a link: in place in WRITE, else in WRITE with <C-o> back. */
-  async function openAnywhere(path: string) {
-    if (mode !== "write") return openFromView(path);
+  /** Opens a Page from the picker, a pin or a link: in place in WRITE, else in WRITE with <C-o> back; at `line` if given. */
+  async function openAnywhere(path: string, line?: number) {
+    if (mode !== "write") return openFromView(path, line);
     await open(path);
     await tick();
+    if (line && session.page?.path === path) editorPane?.goToLine(line);
     editorPane?.focus();
   }
 
@@ -714,7 +717,7 @@
     pages: () => space?.pages ?? [],
     recent: () => pageList,
     read: (path) => (space ? api.readPage(space.name, path) : Promise.resolve("")),
-    open: (path) => void openAnywhere(path),
+    open: (path, line) => void openAnywhere(path, line),
     openList: (paths) => void openAsBuffers(paths),
     reload: reloadSpace,
     report: (e) => (error = e),
@@ -737,6 +740,8 @@
     "toggle-tree": toggleSidebar,
     "quick-switcher": () => pickers.quickSwitcher(),
     "recent-pages": () => pickers.recentPages(),
+    search: () => pickers.search(),
+    "resume-search": () => pickers.resumeSearch(),
     "command-palette": () => pickers.commandPalette(),
     "new-from-template": () => pickers.newFromTemplate(),
     "new-template": () => pickers.newTemplate(),

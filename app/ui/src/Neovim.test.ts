@@ -76,8 +76,8 @@ describe("the leader", () => {
     expect(find).toEqual([
       "b → Open or recent Pages",
       "f → Quick switcher",
-      "g → Search all Pages not yet",
-      "r → Resume last search not yet",
+      "g → Search all Pages",
+      "r → Resume last search",
     ]);
 
     await userEvent.keyboard("{Escape}");
@@ -157,7 +157,7 @@ describe("the leader", () => {
     await openPage("a");
     const before = backend.calls.length;
 
-    await userEvent.keyboard(" fg");
+    await userEvent.keyboard(" gg");
 
     expect(popup()).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();

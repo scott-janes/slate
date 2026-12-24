@@ -626,6 +626,17 @@ html[data-vibrancy] body {
 .preview.picker-preview :is(code, pre) {
   font-size: 12px;
 }
+/* Full-text search's preview: the hit's block, and the matched words. */
+.preview.picker-preview .picker-preview-line {
+  background: var(--select);
+  box-shadow: -8px 0 0 var(--select), 8px 0 0 var(--select);
+  border-radius: 2px;
+}
+.preview.picker-preview mark.match {
+  background: color-mix(in srgb, var(--chrome-accent) 22%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
 .preview :is(h1, h2, h3, h4, h5, h6) {
   color: var(--preview-heading);
   font-weight: 600;

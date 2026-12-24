@@ -114,6 +114,78 @@ describe("the quick switcher", () => {
   });
 });
 
+describe("full-text search", () => {
+  const TEXTS = {
+    "plans/v1/plan.md": "# v1 plan\n\nUse tantivy.\n\nThe heron waits.\n",
+    "Inbox/ideas.md": "# Ideas\n\nA heron by the pond.\n",
+    "todo.md": "# Todo\n",
+  };
+  const cursorLine = () => editorView().state.doc.lineAt(editorView().state.selection.main.head).number;
+
+  it("SPC f g searches every Page and <cr> opens the hit at its line", async () => {
+    const backend = fakeBackend(TEXTS);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("heron");
+    await waitFor(() => expect(resultTexts(picker)).toEqual(["Inbox/ideas.md", "plans/v1/plan.md"]));
+    expect(backend.of("search").at(-1)?.args).toMatchObject({ space: "notes", query: "heron" });
+    await userEvent.keyboard("{Control>}j{/Control}{Enter}");
+
+    await waitFor(() => expect(docText()).toBe(TEXTS["plans/v1/plan.md"]));
+    expect(screen.queryByRole("dialog", { name: "Search all Pages" })).toBeNull();
+    await waitFor(() => expect(cursorLine()).toBe(5));
+  });
+
+  it("opens a hit from another mode in WRITE, at its line", async () => {
+    const backend = fakeBackend(TEXTS, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(backend.of("board").length).toBeGreaterThan(0));
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("pond");
+    await waitFor(() => expect(resultTexts(picker)).toEqual(["Inbox/ideas.md"]));
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(docText()).toBe(TEXTS["Inbox/ideas.md"]));
+    await waitFor(() => expect(cursorLine()).toBe(3));
+  });
+
+  it("SPC f r resumes the last search with its query and selection; SPC f g starts afresh", async () => {
+    fakeBackend(TEXTS);
+    render(App);
+    await openPage("todo");
+    await userEvent.keyboard(" fr");
+    // Nothing to resume yet: an empty search.
+    let picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    expect(within(picker).getByRole("textbox", { name: "Prompt" })).toHaveValue("");
+    await userEvent.keyboard("heron");
+    await waitFor(() => expect(resultTexts(picker)).toHaveLength(2));
+    await userEvent.keyboard("{Control>}j{/Control}{Control>}c{/Control}");
+    expect(screen.queryByRole("dialog", { name: "Search all Pages" })).toBeNull();
+
+    await focusEditor();
+    await userEvent.keyboard(" fr");
+
+    picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    expect(within(picker).getByRole("textbox", { name: "Prompt" })).toHaveValue("heron");
+    await waitFor(() =>
+      expect(within(picker).getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")).toHaveTextContent(
+        "plans/v1/plan.md",
+      ),
+    );
+    await userEvent.keyboard("{Control>}c{/Control}");
+
+    await focusEditor();
+    await userEvent.keyboard(" fg");
+    picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    expect(within(picker).getByRole("textbox", { name: "Prompt" })).toHaveValue("");
+  });
+});
+
 describe("the picker's marked Pages", () => {
   it("<tab> marks Pages in the quick switcher and <c-q> opens them as the Buffers list, the first in WRITE", async () => {
     fakeBackend(PAGES);
@@ -149,8 +221,10 @@ describe("the command palette", () => {
       expect(texts).toContain(label);
     const option = (label: string) => within(palette).getAllByRole("option").find((o) => o.textContent?.includes(label))!;
     expect(option("Quick switcher")).toHaveTextContent("SPC f f ⌘P");
+    expect(texts).toContain("Search all Pages");
+    expect(texts).toContain("Resume last search");
     // Commands not built yet aren't listed.
-    expect(texts).not.toContain("Search all Pages");
+    expect(texts).not.toContain("History");
     expect(texts).not.toContain("Quick capture");
 
     await userEvent.keyboard("zen{Enter}");

@@ -442,6 +442,26 @@ export interface CardEdit {
 }
 
 /** A Page linking to another (slate-core `wiki::Backlink`). */
+/** One Page full-text search found (slate-core `SearchHit`). */
+export interface SearchHit {
+  path: string;
+  /** Its first `# ` heading, else its file name. */
+  title: string;
+  /** The 1-based line of `snippet`. */
+  line: number;
+  /** That line, trimmed (a long one cut around the match, with `…`). */
+  snippet: string;
+  /** The matched words in `snippet`: `[from, to)` in characters (code points, not UTF-16 units). */
+  ranges: [number, number][];
+  score: number;
+}
+
+export interface SearchResults {
+  hits: SearchHit[];
+  /** How many Pages matched in all. */
+  total: number;
+}
+
 export interface Backlink {
   /** The linking Page. */
   path: string;
@@ -607,6 +627,8 @@ export const api = {
   createTemplate: (space: string, name: string) => invoke<string>("create_template", { space, name }),
   /** The Pages linking to the Page at `path` (wiki links and relative `.md` links). */
   backlinks: (space: string, path: string) => invoke<Backlink[]>("backlinks", { space, path }),
+  /** Full-text search of the Space's Pages (words, "phrases", -word, title:, path:; the last word as a prefix). */
+  search: (space: string, query: string, limit?: number) => invoke<SearchResults>("search", { space, query, limit }),
   /** The Space's Harpoon pins, in order (kept beside the config, not in the Space). */
   pins: (space: string) => invoke<string[]>("pins", { space }),
   /** Pins a Page after the others (at most four); returns the pins. */

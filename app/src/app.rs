@@ -24,6 +24,7 @@ use slate_core::grill::Question;
 use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};
+use slate_core::search::{SearchIndex, SearchResults};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
@@ -62,6 +63,8 @@ struct State {
     watchers: Mutex<SpaceWatchers>,
     /// Each Space's links graph, for backlinks (see `SpaceLinks`).
     links: SpaceLinks,
+    /// Each Space's full-text index (see `SpaceSearch`).
+    search: SpaceSearch,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
     /// The agent runs (see `crate::agent`), shared by every window.
@@ -555,6 +558,74 @@ impl SpaceLinks {
                 graph.update(s, &batch.changes);
                 Ok(())
             });
+        }
+    }
+}
+
+/// Each Space's full-text index (slate-core `SearchIndex`, in the Space's
+/// cache folder), opened the first time it is searched or warmed (when its
+/// watcher starts) and then kept current from the watcher's batches. Each
+/// Space's index has its own lock, so building one (a first open over many
+/// Pages) holds up only that Space, and a batch arriving meanwhile waits
+/// for it rather than being lost.
+#[derive(Default)]
+pub struct SpaceSearch(Mutex<HashMap<String, Arc<Mutex<Option<SearchIndex>>>>>);
+
+impl SpaceSearch {
+    fn slot(&self, space: &str) -> Arc<Mutex<Option<SearchIndex>>> {
+        self.0
+            .lock()
+            .unwrap()
+            .entry(space.to_string())
+            .or_default()
+            .clone()
+    }
+
+    /// The Pages of Space `space` matching `query`, best first.
+    pub fn search(
+        &self,
+        config: &SpacesConfig,
+        space: &str,
+        query: &str,
+        limit: usize,
+    ) -> CommandResult<SearchResults> {
+        let slot = self.slot(space);
+        let mut index = slot.lock().unwrap();
+        if index.is_none() {
+            *index = Some(with_space(config, space, |s| {
+                SearchIndex::open(config, s).map_err(message)
+            })?);
+        }
+        index
+            .as_ref()
+            .expect("opened above")
+            .search(query, limit)
+            .map_err(message)
+    }
+
+    /// Opens Space `space`'s index (building or catching it up) if it isn't open.
+    pub fn warm(&self, config: &SpacesConfig, space: &str) -> CommandResult<()> {
+        self.search(config, space, "", 1).map(|_| ())
+    }
+
+    /// Closes Space `space`'s index; the next search opens it again.
+    pub fn forget(&self, space: &str) {
+        self.0.lock().unwrap().remove(space);
+    }
+
+    /// Follows a batch of changes in one Space (nothing until its index is open).
+    pub fn follow(&self, config: &SpacesConfig, batch: &PageChanges) {
+        let Some(slot) = self.0.lock().unwrap().get(&batch.space).cloned() else {
+            return;
+        };
+        let mut index = slot.lock().unwrap();
+        if let Some(index) = index.as_mut() {
+            let updated = with_space(config, &batch.space, |s| {
+                index.update(s, &batch.changes).map_err(message)
+            });
+            if let Err(e) = updated {
+                eprintln!("slate: search index of `{}` not updated: {e}", batch.space);
+            }
         }
     }
 }
@@ -1209,6 +1280,17 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     watchers.sync(
         &spaces,
         &mut |name| {
+            // Changes made while unwatched were never followed: the index
+            // is opened again (catching up with the disk), off this thread.
+            state.search.forget(name);
+            let warm = (app.clone(), name.to_string());
+            std::thread::spawn(move || {
+                let (handle, name) = warm;
+                let state = handle.state::<State>();
+                if let Err(e) = state.search.warm(&state.config, &name) {
+                    eprintln!("slate: search index of `{name}` not built: {e}");
+                }
+            });
             let handle = app.clone();
             let timing = Arc::new(slate_core::watcher::RealTiming::default());
             watch(&state.config, name, timing, move |batch| {
@@ -1216,6 +1298,7 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                 let routed = {
                     let state = handle.state::<State>();
                     state.links.follow(&state.config, &batch);
+                    state.search.follow(&state.config, &batch);
                     let outside: Vec<String> = batch
                         .changes
                         .iter()
@@ -2280,6 +2363,24 @@ mod commands {
         state.links.backlinks(&state.config, space, &path)
     }
 
+    /// Full-text search of the Space's Pages (see slate-core `search`).
+    #[tauri::command]
+    pub async fn search(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        query: String,
+        limit: Option<usize>,
+    ) -> CommandResult<SearchResults> {
+        let space = {
+            let windows = state.windows.lock().unwrap();
+            windows.space_checked(window.label(), &space)?.to_string()
+        };
+        state
+            .search
+            .search(&state.config, &space, &query, limit.unwrap_or(50).min(200))
+    }
+
     /// The Space's Harpoon pins, in order.
     #[tauri::command]
     pub fn pins(
@@ -2746,6 +2847,7 @@ pub fn run(
             windows: Mutex::new(Windows::default()),
             watchers: Mutex::new(SpaceWatchers::default()),
             links: SpaceLinks::default(),
+            search: SpaceSearch::default(),
             quitting: AtomicBool::new(false),
             agents,
             agent_env,
@@ -2828,6 +2930,7 @@ pub fn run(
             commands::set_open_page,
             commands::set_mode,
             commands::read_page,
+            commands::search,
             commands::save_page,
             commands::toggle_task,
             commands::keep_conflict,
@@ -3531,6 +3634,55 @@ mod tests {
                 text: "See [[b]].".to_string(),
             }]
         );
+    }
+
+    #[test]
+    fn search_follows_the_watchers_batches_including_the_apps_own_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let (watcher, timing, rx) = watched(&config);
+        let search = SpaceSearch::default();
+        let paths = |query: &str| -> Vec<String> {
+            search
+                .search(&config, "notes", query, 10)
+                .unwrap()
+                .hits
+                .into_iter()
+                .map(|h| h.path)
+                .collect()
+        };
+        assert_eq!(paths("heron"), Vec::<String>::new());
+
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        notes
+            .save_page("b.md", "# B\n", "# B\n\nA heron.\n")
+            .unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["b.md"]);
+        search.follow(&config, &batch);
+        assert_eq!(paths("heron"), ["b.md"]);
+
+        notes.move_page("b.md", "plans/c.md").unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["b.md", "plans/c.md"]);
+        search.follow(&config, &batch);
+        assert_eq!(paths("heron"), ["plans/c.md"]);
+        assert!(root.path().join("cache/notes/search").is_dir());
+    }
+
+    #[test]
+    fn a_forgotten_search_index_catches_up_when_opened_again() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let search = SpaceSearch::default();
+        search.warm(&config, "notes").unwrap();
+
+        // Changed while nothing watched.
+        std::fs::write(root.path().join("notes/d.md"), "A heron.\n").unwrap();
+        search.forget("notes");
+
+        let found = search.search(&config, "notes", "heron", 10).unwrap();
+        assert_eq!(found.total, 1);
+        assert_eq!(found.hits[0].path, "d.md");
+        assert!(search.search(&config, "nowhere", "heron", 10).is_err());
     }
 
     #[test]

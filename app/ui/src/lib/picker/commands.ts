@@ -1,5 +1,6 @@
 // The picker's openers for one window (the quick switcher, open/recent
-// Pages, the command palette, New from template, New template, New Page)
+// Pages, full-text search and its resume, the command palette, New from
+// template, New template, New Page)
 // and the palette's commands: every slate action, from slate-core's leader
 // actions (with any global shortcut), the global ones, then the window's
 // own (Settings, Keybindings, the Space switcher, the file actions on the
@@ -11,7 +12,7 @@ import { message } from "../pageSession.svelte";
 import type { SidebarContext } from "../sidebar/types";
 import { GLOBAL_ACTIONS, showShortcut } from "../shortcuts";
 import type { PickerSource } from "./source";
-import { type Command, commandSource, pageSource, templateSource } from "./sources";
+import { type Command, commandSource, pageSource, searchSource, templateSource } from "./sources";
 
 /** A one-line question (`Prompt.svelte`): `submit` gets the answer. */
 export interface Ask {
@@ -35,8 +36,8 @@ export interface PickerHost {
   pages(): string[];
   recent(): string[];
   read(path: string): Promise<string>;
-  /** Opens a Page in WRITE (from another mode, with <C-o> back). */
-  open(path: string): void;
+  /** Opens a Page in WRITE (from another mode, with <C-o> back), at a 1-based line if given. */
+  open(path: string, line?: number): void;
   /** Opens Pages as the Buffers list (the picker's <c-q>), the first in WRITE. */
   openList(paths: string[]): void;
   /** Reads the Space again (a Page was made). */
@@ -74,8 +75,27 @@ export function createPickers(host: PickerHost) {
   const pages = (title: string, list: () => string[]) =>
     pageSource({ title, pages: list, read: host.read, open: (p) => host.open(p), openList: (ps) => host.openList(ps) });
 
+  /** The window's last full-text search, kept for SPC f r (its query and selection live in it). */
+  let lastSearch: PickerSource | null = null;
+  const newSearch = () =>
+    (lastSearch = searchSource({
+      search: (query) => {
+        const space = host.space();
+        return space ? api.search(space, query) : Promise.resolve({ hits: [], total: 0 });
+      },
+      read: host.read,
+      open: (path, line) => host.open(path, line),
+      openList: (paths) => host.openList(paths),
+    }));
+
   return {
     quickSwitcher: () => toggle("Find Pages", () => pages("Find Pages", host.pages)),
+    /** SPC f g: a new full-text search. */
+    search: () => host.show(newSearch()),
+    /** SPC f r: the last search as it was left (a new one if none). */
+    resumeSearch: () => host.show(lastSearch ?? newSearch()),
+    /** The Space changed: a search over the old one isn't resumed. */
+    forgetSearch: () => (lastSearch = null),
     recentPages: () => host.show(pages(host.labels().actions["recent-pages"] ?? "Open or recent Pages", host.recent)),
     commandPalette: () => toggle("Commands", () => commandSource(() => paletteCommands(host))),
     newFromTemplate() {

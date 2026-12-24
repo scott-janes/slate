@@ -1,8 +1,8 @@
 // What the picker (Picker.svelte) shows: a source of results for a query,
 // a preview of the selected one, and what opening one does. The quick
 // switcher, open/recent Pages, the command palette and "New from template"
-// are sources; full-text search (TICK-013) plugs in as another, matching
-// on its own instead of with `fuzzySource`.
+// are sources; full-text search is another (`searchSource`), matching in
+// slate-core instead of with `fuzzySource`.
 import { fuzzyFilter } from "../fuzzy";
 
 export interface PickerItem {
@@ -15,6 +15,8 @@ export interface PickerItem {
   keys?: string[];
   /** Can't be opened yet; `detail` says why. */
   disabled?: boolean;
+  /** A line under it (full-text search: the line that matched), with its matched words. */
+  snippet?: { text: string; ranges: [number, number][] };
 }
 
 export interface PickerResult {
@@ -26,8 +28,12 @@ export interface PickerResult {
 /** How a result was opened: <cr>, <c-v> (vertical split) or <c-x> (horizontal split). */
 export type OpenHow = "open" | "vsplit" | "split";
 
-/** The preview pane: a title and markdown (rendered like the preview), or plain text. */
-export type PickerPreview = { title: string; markdown: string } | { title: string; text: string };
+/**
+ * The preview pane: a title and markdown (rendered like the preview), or
+ * plain text. Markdown may name a 1-based `line` to show (scrolled to and
+ * marked) and `words` to mark wherever they appear.
+ */
+export type PickerPreview = { title: string; markdown: string; line?: number; words?: string[] } | { title: string; text: string };
 
 export interface PickerSource {
   /** The prompt's titled border, and the dialog's name: "Find Pages". */
@@ -42,8 +48,13 @@ export interface PickerSource {
   open(item: PickerItem, how: OpenHow): void;
   /** Opens several results as a list (<c-q>: Telescope's quickfix list; for Pages, the Buffers list). */
   openList?(items: PickerItem[]): void;
-  /** Shown when nothing matches. */
-  empty?: string;
+  /** Shown when nothing matches (for the query typed). */
+  empty?: string | ((query: string) => string);
+  /**
+   * Where the picker keeps its query and selection while open, so opening
+   * the same source again resumes them (Telescope's resume, `SPC f r`).
+   */
+  memory?: { query: string; active: number };
 }
 
 /** A source over a fixed list, fuzzy-matched on each item's text. */
