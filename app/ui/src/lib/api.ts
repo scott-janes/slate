@@ -12,8 +12,9 @@ export type ThemeId =
 
 export type LineWidth = "full" | number;
 export type LineNumbers = "absolute" | "relative" | "off";
+export type PreviewLayout = "side-by-side" | "hidden" | "preview-only";
 
-/** The `[appearance]` and `[editor]` sections of config.toml. */
+/** The `[appearance]`, `[editor]` and `[preview]` sections of config.toml. */
 export interface Settings {
   appearance: {
     theme: ThemeId;
@@ -25,6 +26,11 @@ export interface Settings {
     vim: boolean;
     line_width: LineWidth;
     line_numbers: LineNumbers;
+  };
+  preview: {
+    layout: PreviewLayout;
+    /** The preview follows the editor's scroll position. */
+    scroll_sync: boolean;
   };
 }
 

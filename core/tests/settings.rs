@@ -1,10 +1,11 @@
-//! App settings (`[appearance]`, `[editor]`) in the same `config.toml` as the
+//! App settings (`[appearance]`, `[editor]`, `[preview]`) in the same `config.toml` as the
 //! Spaces, through slate-core's public API, on temp dirs only.
 
 mod support;
 
 use slate_core::settings::{
-    Appearance, Editor, LineNumbers, LineWidth, SYSTEM_MONOSPACE, Settings, Theme, default_font,
+    Appearance, Editor, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE, Settings,
+    Theme, default_font,
 };
 use support::TempSpace;
 
@@ -29,6 +30,10 @@ fn custom() -> Settings {
             line_width: LineWidth::Column(80),
             line_numbers: LineNumbers::Absolute,
         },
+        preview: Preview {
+            layout: PreviewLayout::PreviewOnly,
+            scroll_sync: false,
+        },
     }
 }
 
@@ -50,6 +55,10 @@ fn without_a_config_file_the_settings_are_the_defaults() {
                 vim: true,
                 line_width: LineWidth::Full,
                 line_numbers: LineNumbers::Relative,
+            },
+            preview: Preview {
+                layout: PreviewLayout::SideBySide,
+                scroll_sync: true,
             },
         }
     );
@@ -81,6 +90,10 @@ font_size = 16
 vim = false
 line_width = 80
 line_numbers = "absolute"
+
+[preview]
+layout = "preview-only"
+scroll_sync = false
 "#,
     );
 
@@ -167,7 +180,8 @@ fn saved_settings_load_back_and_read_as_toml() {
     assert_eq!(
         config_text(&env),
         "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
-         [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n"
+         [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
+         [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n"
     );
 }
 
@@ -271,9 +285,37 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
         json,
         serde_json::json!({
             "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
-            "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" }
+            "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
+            "preview": { "layout": "preview-only", "scroll_sync": false }
         })
     );
     let back: Settings = serde_json::from_value(json).unwrap();
     assert_eq!(back, custom());
+}
+
+#[test]
+fn every_preview_layout_reads_by_its_kebab_case_name() {
+    for (name, layout) in [
+        ("side-by-side", PreviewLayout::SideBySide),
+        ("hidden", PreviewLayout::Hidden),
+        ("preview-only", PreviewLayout::PreviewOnly),
+    ] {
+        let env = TempSpace::empty();
+        write_config(&env, &format!("[preview]\nlayout = \"{name}\"\n"));
+
+        let settings = env.config().load_settings().unwrap();
+
+        assert_eq!(settings.preview.layout, layout, "{name}");
+        assert!(settings.preview.scroll_sync, "{name}");
+    }
+}
+
+#[test]
+fn an_unknown_preview_layout_is_an_error_naming_it() {
+    let env = TempSpace::empty();
+    write_config(&env, "[preview]\nlayout = \"stacked\"\n");
+
+    let err = env.config().load_settings().unwrap_err().to_string();
+
+    assert!(err.contains("stacked"), "error was: {err}");
 }

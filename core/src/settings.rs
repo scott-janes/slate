@@ -1,6 +1,7 @@
-//! App settings: `[appearance]` and `[editor]` in the same `config.toml` as
-//! the Spaces (see `spaces`). Every key is optional; a missing file or key
-//! takes the default. Saving rewrites only these two sections.
+//! App settings: `[appearance]`, `[editor]` and `[preview]` in the same
+//! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
+//! missing file or key takes the default. Saving rewrites only these
+//! sections.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -21,6 +22,8 @@ pub struct Settings {
     pub appearance: Appearance,
     #[serde(default)]
     pub editor: Editor,
+    #[serde(default)]
+    pub preview: Preview,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +105,36 @@ impl Default for Editor {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preview {
+    pub layout: PreviewLayout,
+    /// The preview follows the editor's scroll position.
+    pub scroll_sync: bool,
+}
+
+impl Default for Preview {
+    fn default() -> Self {
+        Self {
+            layout: PreviewLayout::SideBySide,
+            scroll_sync: true,
+        }
+    }
+}
+
+/// How the rendered Page shows beside the editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PreviewLayout {
+    /// Editor and preview side by side.
+    #[default]
+    SideBySide,
+    /// The editor alone.
+    Hidden,
+    /// The preview alone.
+    PreviewOnly,
+}
+
 /// Where editor lines wrap: at the window edge (`"full"`), or at a column
 /// (40 to 240), written as the number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -171,7 +204,8 @@ fn font_size<'de, D: Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
 }
 
 impl SpacesConfig {
-    /// Reads `[appearance]` and `[editor]`; a missing file gives the defaults.
+    /// Reads `[appearance]`, `[editor]` and `[preview]`; a missing file gives
+    /// the defaults.
     pub fn load_settings(&self) -> Result<Settings, SettingsError> {
         let file = self.file();
         let Some(text) = self.read_text().map_err(|source| SettingsError::Read {
@@ -184,7 +218,7 @@ impl SpacesConfig {
         toml::from_str(&text).map_err(|source| SettingsError::Parse { file, source })
     }
 
-    /// Writes `[appearance]` and `[editor]`, keeping everything else in the
+    /// Writes `[appearance]`, `[editor]` and `[preview]`, keeping everything else in the
     /// config file (the Spaces), creating the config directory if needed.
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
         let file = self.file();

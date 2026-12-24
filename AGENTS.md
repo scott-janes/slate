@@ -20,7 +20,7 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 - `make check` — fmt, clippy (`-D warnings`), cargo tests, then `pnpm check` (svelte-check) and `pnpm vitest run` in `app/`. Must be green before every commit. Installs `app/node_modules` if missing.
 - `make test` · single test: `cargo test -p slate-core <name>` · UI: `cd app && pnpm vitest run ui/src/App.test.ts`
 - `make dev` — the app with hot reload (`pnpm tauri dev`). `make app` — `pnpm tauri build --debug` → `target/debug/bundle/macos/slate.app`. Agents can't see the window: verify through tests and that the build succeeds.
-- Settings (`[appearance]`, `[editor]`) live in the same `config.toml` as the Spaces (`core/src/settings.rs`); saving either keeps the other.
+- Settings (`[appearance]`, `[editor]`, `[preview]`) live in the same `config.toml` as the Spaces (`core/src/settings.rs`); saving either keeps the other.
 - Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp dirs. `SLATE_TODAY=YYYY-MM-DD` fixes `slate mcp`'s clock; the core takes `today` as an argument.
 
 ## Rules

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import App from "./App.svelte";
 import { SAVE_DELAY_MS } from "./lib/autosave";
-import { fakeBackend } from "./test-fakes";
+import { defaultSettings, fakeBackend } from "./test-fakes";
 
 const TICKET = "---\ntype: ticket\nid: TICK-005\n---\n# App shell\n";
 
@@ -132,8 +132,8 @@ describe("App", () => {
       {},
       {
         settings: {
+          ...defaultSettings(),
           appearance: { theme: "catppuccin-latte", font_family: "Menlo", font_size: 18 },
-          editor: { vim: true, line_width: "full", line_numbers: "relative" },
         },
       },
     );
@@ -160,6 +160,7 @@ describe("App", () => {
       settings: {
         appearance: { theme: "tokyo-night-day", font_size: 14 },
         editor: { vim: false, line_width: "full", line_numbers: "relative" },
+        preview: { layout: "side-by-side", scroll_sync: true },
       },
     });
     expect(document.documentElement.style.getPropertyValue("--chrome-bg")).toBe("#e1e2e7");

@@ -11,6 +11,7 @@ export interface Call {
 export const defaultSettings = (): Settings => ({
   appearance: { theme: "tokyo-night-moon", font_size: 14 },
   editor: { vim: true, line_width: "full", line_numbers: "relative" },
+  preview: { layout: "side-by-side", scroll_sync: true },
 });
 
 export function fakeBackend(
