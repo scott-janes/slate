@@ -12,7 +12,7 @@ use crate::cards::{Card, CardError, CardFilter, CardStatus, DoneRange, parse};
 use crate::format::Document;
 use crate::grill;
 pub use crate::page_cards::BoardCard;
-use crate::page_cards::{Column, PageCard};
+use crate::page_cards::{Column, PageCard, ticket_id};
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::{Space, Spaces};
 
@@ -347,7 +347,7 @@ impl Space {
         let mut pages: Vec<(PageCard, i64)> = match filter.view {
             BoardView::Personal => Vec::new(),
             _ => self
-                .page_cards()?
+                .linked_page_cards()?
                 .into_iter()
                 .map(|card| {
                     let modified = std::fs::metadata(self.path().join(&card.path))
@@ -366,8 +366,10 @@ impl Space {
         let eq = |want: &Option<String>, got: Option<&str>| {
             want.as_deref().is_none_or(|w| Some(w) == got)
         };
+        // The Board rule: rolled-up tickets are on their plan's card.
         pages.retain(|(c, _)| {
-            eq(&filter.project, c.project.as_deref())
+            !c.rolled_up
+                && eq(&filter.project, c.project.as_deref())
                 && eq(&filter.agent, Some(&c.agent))
                 && eq(&filter.kind, c.kind.as_deref())
         });
@@ -385,7 +387,11 @@ impl Space {
         let mut done: Vec<&PageCard> = pages
             .iter()
             .map(|(c, _)| c)
-            .filter(|c| window.includes(c.done(), c.done_date, today))
+            .filter(|c| match filter.done {
+                // The Board rule: until 7 days after `done:`.
+                DoneWindow::ThisWeek => c.done_this_week(today),
+                _ => window.includes(c.done(), c.done_date, today),
+            })
             .collect();
         done.sort_by(|a, b| b.done_date.cmp(&a.done_date));
         let mut recent: Vec<&(PageCard, i64)> = pages.iter().filter(|(c, _)| !c.done()).collect();
@@ -625,13 +631,6 @@ fn state(doc: &Document) -> Option<String> {
         .map(str::to_string)
 }
 
-/// `TICK-NNN` from the start of a file name.
-fn ticket_id(stem: &str) -> Option<String> {
-    let rest = stem.strip_prefix("TICK-")?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    (!digits.is_empty()).then(|| format!("TICK-{digits}"))
-}
-
 impl Spaces {
     /// Today: each Space's Page cards awaiting you, and its open
     /// `awaiting-you`, `in-progress` and `blocked` agent Cards (a grill
@@ -649,7 +648,7 @@ impl Spaces {
                 continue;
             }
             let mut pages: Vec<PageCard> = space
-                .page_cards()?
+                .board_cards(today, false)?
                 .into_iter()
                 .filter(|p| p.column == Column::AwaitingYou)
                 .collect();

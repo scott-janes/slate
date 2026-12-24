@@ -1686,9 +1686,9 @@ Its column comes from its frontmatter:
 
 The columns, left to right: Awaiting you, To do, In progress, Blocked, Done,
 and Recently modified (open Page cards, the most recently modified Page
-first). Each column but Done lists priorities first (1, 2, 3, then none),
-then path order; Done lists the newest Done date first, and the Board's
-Done window applies to it as to line Cards.
+first; hidden until `r`). Each column but Done lists priorities first (1,
+2, 3, then none), then path order; Done lists the newest Done date first.
+Which Page cards the Board shows at all is [the Board rule](#the-board-rule).
 
 ### What a Page card shows
 
@@ -1784,6 +1784,264 @@ page_cards:
   - { path: plans/auth/plan.md, title: Auth, kind: plan, column: todo, priority: 2, progress: 2/3 }
   - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, kind: spec, column: blocked, progress: 0/0 }
   - { path: plans/auth/tickets/TICK-001-schema.md, title: "TICK-001: Schema", kind: ticket, column: in-progress, progress: 1/2 }
+```
+
+### The Board rule
+
+The Board shows work that needs the user or is moving, not every Page:
+
+> A Page is a Page card if it has frontmatter `status:`, or its `type` is
+> `plan`, `spec`, `grill-round` or `ticket`. A ticket is shown as its own
+> card only when its column is Awaiting you, In progress or Blocked;
+> otherwise it is counted on its plan's card and listed when the plan card
+> is expanded. A Page card in Done is shown until 7 days after its `done:`
+> date; a plan's tickets and grill rounds leave Done with the plan. No
+> other Page appears on the Board.
+
+- **A ticket's or grill round's plan** is the plan whose folder is named by
+  its frontmatter `plan:` (`plan: 2026-01-14-auth` is the plan in a folder
+  `2026-01-14-auth`), else the plan folder it is in (the deepest folder
+  above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
+  plan is always its own card, in its own column.
+- **A plan card rolls up its tickets**: it counts them ("8/25 tickets
+  open": open is every ticket not in Done) and lists each with its state.
+  A plan with no tickets counts its own task lines instead.
+- **Done** is the frontmatter `done:` only (never when a file was
+  modified): a Page card without one isn't shown in Done. A plan's tickets
+  and grill rounds in Done aren't shown while the plan is in Done: they are
+  under the plan's card. (The Board's other Done windows, Last week and
+  All, place cards by the same `done:` date and leave the same ones out.)
+- **A grill round with a plan is titled after it**: `Grill: <plan title>
+  #<n>`, `<n>` being its frontmatter `round:`, else the number its file
+  name ends in (`round-02.md`), else its place among the plan's rounds.
+- **Awaiting you means Claude is stopped until the user acts**: a spec in
+  `draft`, a ticket in `review`, a grill round with open questions, or an
+  explicit `status: awaiting-you` (a plan in `draft` too, by its state).
+  Each card there has one **action**, the same wherever it is shown (the
+  Board, TODAY, MCP `page_cards`):
+
+  | Page card | Action | Label |
+  |---|---|---|
+  | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
+  | spec | `approve` | `Approve spec` |
+  | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
+  | plan | `review` | `Review plan` |
+  | any other | `open` | `Open page` |
+
+#### Example: board-rule
+
+Today: `2026-01-16`
+
+Page `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+state: active
+---
+# Auth
+```
+
+Page `plans/auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: doing
+---
+# TICK-001: Schema
+```
+
+Page `plans/auth/tickets/TICK-002-login.md`:
+
+```markdown
+---
+type: ticket
+state: review
+---
+# TICK-002: Login
+```
+
+Page `plans/auth/tickets/TICK-003-logout.md`:
+
+```markdown
+---
+type: ticket
+state: todo
+---
+# TICK-003: Logout
+```
+
+Page `plans/auth/tickets/TICK-004-tokens.md`:
+
+```markdown
+---
+type: ticket
+state: done
+done: 2026-01-14
+---
+# TICK-004: Tokens
+```
+
+Page `plans/auth/grill/round-02.md`:
+
+```markdown
+---
+type: grill-round
+status: awaiting-you
+---
+# Grill — round 2
+
+* [ ] **Q1 — Expiry?**
+  * answer:
+* [ ] **Q2 — Refresh?**
+  * answer:
+```
+
+Page `plans/auth/spec/SPEC-001.md`:
+
+```markdown
+---
+type: spec
+state: draft
+---
+# SPEC-001 — Auth
+```
+
+Page `inbox/stray-ticket.md`:
+
+```markdown
+---
+type: ticket
+plan: 2026-01-01-gone
+state: todo
+---
+# Stray ticket
+```
+
+Page `notes/release.md`:
+
+```markdown
+---
+status: done
+done: 2026-01-09
+---
+# Release notes
+```
+
+Page `notes/old.md`:
+
+```markdown
+---
+status: done
+done: 2026-01-08
+---
+# Old notes
+```
+
+Page `notes/scratch.md`:
+
+```markdown
+# Not on the Board: no type, no status
+```
+
+Board:
+
+```yaml
+awaiting-you:
+  - { path: plans/auth/grill/round-02.md, title: "Grill: Auth #2", action: "Answer 2 questions" }
+  - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, action: "Approve spec" }
+  - { path: plans/auth/tickets/TICK-002-login.md, title: "TICK-002: Login", action: "Review TICK-002" }
+todo:
+  - { path: inbox/stray-ticket.md }   # its plan isn't in the Space: its own card
+in-progress:
+  - { path: plans/auth/plan.md, tickets: "3/4 tickets open" }
+  - { path: plans/auth/tickets/TICK-001-schema.md }
+done:
+  - { path: notes/release.md }        # 7 days after 2026-01-09 is today
+# Not shown: TICK-003 (To do) and TICK-004 (Done) are counted on the plan;
+# notes/old.md left Done on 2026-01-15; notes/scratch.md is no Page card.
+```
+
+#### Example: board-rule-plan-done
+
+A plan in Done takes its tickets and grill rounds with it.
+
+Today: `2026-01-16`
+
+Page `plans/billing/plan.md`:
+
+```markdown
+---
+type: plan
+state: done
+done: 2026-01-15
+---
+# Billing
+```
+
+Page `plans/billing/tickets/TICK-010-invoices.md`:
+
+```markdown
+---
+type: ticket
+state: done
+done: 2026-01-14
+---
+# TICK-010: Invoices
+```
+
+Page `plans/billing/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: answered
+done: 2026-01-13
+---
+# Grill — round 1
+
+* [x] **Q1 — Currency?**
+  * answer: GBP
+```
+
+Board:
+
+```yaml
+done:
+  - { path: plans/billing/plan.md, tickets: "0/1 tickets open" }
+```
+
+### Approving a spec
+
+Approve (Enter on a spec in Awaiting you, then Approve) sets the spec's
+`state: ready`, which moves it to To do. A `status:` it has is removed, as
+it would otherwise still name its column. Only a `type: spec` Page can be
+approved.
+
+#### Example: approve-spec
+
+Page: `plans/auth/spec/SPEC-001.md`
+
+Before:
+
+```markdown
+---
+type: spec
+state: draft
+---
+# SPEC-001 — Auth
+```
+
+After:
+
+```markdown
+---
+type: spec
+state: ready
+---
+# SPEC-001 — Auth
 ```
 
 ### Moving a Page card

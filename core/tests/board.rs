@@ -500,7 +500,7 @@ fn today_lists_the_page_cards_awaiting_you_with_their_kind_and_progress_and_a_ro
         pages,
         [
             ("Plan B", Some("plan"), 0, 0),
-            ("Grill — round 1 (auth flow)", Some("grill"), 1, 3),
+            ("Grill: Plan A #1", Some("grill"), 1, 3),
             ("Plan A", Some("plan"), 1, 2),
             ("TICK-002", Some("ticket"), 0, 0),
         ]

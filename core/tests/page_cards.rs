@@ -180,7 +180,7 @@ fn the_agent_board_has_page_cards_in_columns_priorities_first_and_done_in_its_wi
     let env = TempSpace::new();
     put_pages(&env, "page-cards");
     env.put(
-        "plans/auth/tickets/TICK-002-urgent.md",
+        "notes/TICK-002-urgent.md",
         "---\ntype: ticket\nstate: todo\npriority: 1\n---\n# TICK-002\n",
     );
     env.put(
@@ -197,10 +197,7 @@ fn the_agent_board_has_page_cards_in_columns_priorities_first_and_done_in_its_wi
     assert_eq!(paths(&board.awaiting), ["plans/auth/grill/round-01.md"]);
     assert_eq!(
         paths(&board.todo),
-        [
-            "plans/auth/tickets/TICK-002-urgent.md",
-            "plans/auth/plan.md"
-        ]
+        ["notes/TICK-002-urgent.md", "plans/auth/plan.md"]
     );
     assert_eq!(
         paths(&board.in_progress),
@@ -323,7 +320,7 @@ fn the_personal_view_keeps_todos_one_card_per_line_and_all_has_both() {
         titles(&all.in_progress),
         ["TICK-001: Schema", "Paint the shed"]
     );
-    assert_eq!(titles(&all.awaiting), ["Grill — round 1"]);
+    assert_eq!(titles(&all.awaiting), ["Grill: Auth #1"]);
 }
 
 #[test]

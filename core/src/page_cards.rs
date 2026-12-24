@@ -98,6 +98,49 @@ fn state_word(page_type: Option<&str>, column: Column) -> Option<&'static str> {
     })
 }
 
+/// What Enter does on a Page card in Awaiting you (see "The Board rule" in
+/// `docs/space-format.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ActionKind {
+    /// Answer a grill round's open questions.
+    Answer,
+    /// Approve a spec (`state: ready`).
+    Approve,
+    /// Review a ticket or plan.
+    Review,
+    /// Open the Page.
+    Open,
+}
+
+/// A Page card's one action, in plain words: "Answer 3 questions",
+/// "Approve spec", "Review TICK-011". Only in Awaiting you.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Action {
+    pub kind: ActionKind,
+    pub label: String,
+}
+
+/// A plan card's tickets: how many are open (not in Done) of all of them,
+/// and each, in path order.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Rollup {
+    pub open: usize,
+    pub total: usize,
+    pub tickets: Vec<RolledTicket>,
+}
+
+/// One ticket listed on its plan's card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RolledTicket {
+    pub path: String,
+    pub id: String,
+    pub title: String,
+    /// Frontmatter `state:` (or `status:`), as written.
+    pub state: Option<String>,
+    pub column: Column,
+}
+
 /// Open and total task lines (outside code) on a Page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Progress {
@@ -127,6 +170,22 @@ pub struct PageCard {
     pub progress: Progress,
     /// For a grill round: its open and total questions.
     pub round: Option<RoundCount>,
+    /// A ticket's `id:`, else the `TICK-NNN` its file name starts with.
+    pub ticket_id: Option<String>,
+    /// Frontmatter `plan:` as written (a plan folder's name).
+    pub plan_key: Option<String>,
+    /// A grill round's frontmatter `round:`.
+    pub round_number: Option<u32>,
+    /// Its one action, when in Awaiting you.
+    pub action: Option<Action>,
+    /// The `plan.md` of the plan it belongs to (a ticket, grill round or
+    /// spec), set by [`Space::board_cards`].
+    pub plan: Option<String>,
+    /// For a plan with tickets: them, counted ([`Space::board_cards`]).
+    pub tickets: Option<Rollup>,
+    /// Counted on its plan's card rather than shown as its own (the Board
+    /// rule; [`Space::board_cards`]).
+    pub rolled_up: bool,
 }
 
 impl PageCard {
@@ -156,6 +215,18 @@ impl PageCard {
         .unwrap_or(Column::Todo);
         let context = PageContext::new(path, &doc);
         let file = path.rsplit('/').next().unwrap_or(path);
+        let stem = file.trim_end_matches(".md");
+        let title = heading(&doc).unwrap_or_else(|| stem.to_string());
+        let kind = context
+            .kind()
+            .map(str::to_string)
+            .or_else(|| plan_md.then(|| "plan".to_string()));
+        let ticket_id = (kind.as_deref() == Some("ticket")).then(|| {
+            doc.value("id")
+                .map(str::to_string)
+                .or_else(|| ticket_id(stem))
+        });
+        let ticket_id = ticket_id.flatten();
         let progress = match &round {
             Some(r) => Progress {
                 open: r.open(),
@@ -163,14 +234,28 @@ impl PageCard {
             },
             None => tasks(&doc),
         };
+        let action = (column == Column::AwaitingYou).then(|| {
+            let (kind, label) = match kind.as_deref() {
+                Some("grill") => {
+                    let n = round.as_ref().map_or(0, |r| r.open());
+                    let s = if n == 1 { "" } else { "s" };
+                    (ActionKind::Answer, format!("Answer {n} question{s}"))
+                }
+                Some("spec") => (ActionKind::Approve, "Approve spec".to_string()),
+                Some("ticket") => (
+                    ActionKind::Review,
+                    format!("Review {}", ticket_id.as_deref().unwrap_or(&title)),
+                ),
+                Some("plan") => (ActionKind::Review, "Review plan".to_string()),
+                _ => (ActionKind::Open, "Open page".to_string()),
+            };
+            Action { kind, label }
+        });
         Some(PageCard {
             space: space.to_string(),
             path: path.to_string(),
-            title: heading(&doc).unwrap_or_else(|| file.trim_end_matches(".md").to_string()),
-            kind: context
-                .kind()
-                .map(str::to_string)
-                .or_else(|| plan_md.then(|| "plan".to_string())),
+            title,
+            kind,
             project: context.project().map(str::to_string),
             agent: doc
                 .value("agent")
@@ -193,11 +278,139 @@ impl PageCard {
                 open: r.open(),
                 total: r.questions.len(),
             }),
+            ticket_id,
+            plan_key: doc.value("plan").map(str::to_string),
+            round_number: doc.value("round").and_then(|n| n.parse().ok()),
+            action,
+            plan: None,
+            tickets: None,
+            rolled_up: false,
         })
+    }
+
+    /// Whether the Board's default Done window shows it: in Done, until 7
+    /// days after its `done:` date (never without one).
+    pub fn done_this_week(&self, today: Date) -> bool {
+        self.done()
+            && self
+                .done_date
+                .is_some_and(|d| today <= d.saturating_add(jiff::Span::new().days(7)))
     }
 
     pub fn done(&self) -> bool {
         self.column == Column::Done
+    }
+}
+
+/// `TICK-NNN` from the start of a file name.
+pub(crate) fn ticket_id(stem: &str) -> Option<String> {
+    let rest = stem.strip_prefix("TICK-")?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    (!digits.is_empty()).then(|| format!("TICK-{digits}"))
+}
+
+/// The number a file name ends in (`round-02` → 2).
+fn trailing_number(stem: &str) -> Option<u32> {
+    let digits: String = stem
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    digits.parse().ok()
+}
+
+/// The folder of a `plan.md`, if `path` is one (`""` for the Space's own).
+fn plan_folder(path: &str) -> Option<&str> {
+    if path == "plan.md" {
+        Some("")
+    } else {
+        path.strip_suffix("/plan.md")
+    }
+}
+
+/// Links Page cards as the Board rule does: each ticket, grill round and
+/// spec to its plan, a grill round titled after it, a plan's tickets
+/// counted on it, and which cards are rolled up.
+fn link(cards: &mut [PageCard]) {
+    let plans: Vec<(String, String, String)> = cards
+        .iter()
+        .filter_map(|c| {
+            let folder = plan_folder(&c.path)?;
+            let name = folder.rsplit('/').next().unwrap_or(folder);
+            Some((c.path.clone(), folder.to_string(), name.to_string()))
+        })
+        .collect();
+    let owner = |card: &PageCard| -> Option<String> {
+        if let Some(key) = card.plan_key.as_deref()
+            && let Some((path, ..)) = plans.iter().find(|(_, _, name)| name == key)
+        {
+            return Some(path.clone());
+        }
+        plans
+            .iter()
+            .filter(|(_, folder, _)| {
+                folder.is_empty() || card.path.starts_with(&format!("{folder}/"))
+            })
+            .max_by_key(|(_, folder, _)| folder.len())
+            .map(|(path, ..)| path.clone())
+    };
+    for card in cards.iter_mut() {
+        if matches!(card.kind.as_deref(), Some("ticket" | "grill" | "spec"))
+            && plan_folder(&card.path).is_none()
+        {
+            card.plan = owner(card);
+        }
+    }
+    let by_path: std::collections::HashMap<String, (String, Column)> = cards
+        .iter()
+        .filter(|c| plan_folder(&c.path).is_some())
+        .map(|c| (c.path.clone(), (c.title.clone(), c.column)))
+        .collect();
+    // A grill round's number: `round:`, its file name's, else its place.
+    let mut place: std::collections::HashMap<String, u32> = Default::default();
+    for card in cards.iter_mut() {
+        let Some(plan) = card.plan.clone() else {
+            continue;
+        };
+        let (plan_title, plan_column) = by_path[&plan].clone();
+        let kind = card.kind.as_deref();
+        if kind == Some("grill") {
+            let seen = place.entry(plan).or_default();
+            *seen += 1;
+            let stem = card.path.rsplit('/').next().unwrap_or(&card.path);
+            let n = card
+                .round_number
+                .or_else(|| trailing_number(stem.trim_end_matches(".md")))
+                .unwrap_or(*seen);
+            card.title = format!("Grill: {plan_title} #{n}");
+        }
+        card.rolled_up = match kind {
+            Some("ticket") => matches!(card.column, Column::Todo | Column::Done),
+            Some("grill") => card.done() && plan_column == Column::Done,
+            _ => false,
+        };
+    }
+    let mut rollups: std::collections::HashMap<String, Rollup> = Default::default();
+    for card in cards.iter().filter(|c| c.kind.as_deref() == Some("ticket")) {
+        let Some(plan) = &card.plan else { continue };
+        let r = rollups.entry(plan.clone()).or_default();
+        r.total += 1;
+        if !card.done() {
+            r.open += 1;
+        }
+        r.tickets.push(RolledTicket {
+            path: card.path.clone(),
+            id: card.ticket_id.clone().unwrap_or_else(|| card.title.clone()),
+            title: card.title.clone(),
+            state: card.state.clone().or_else(|| card.status.clone()),
+            column: card.column,
+        });
+    }
+    for card in cards.iter_mut() {
+        card.tickets = rollups.remove(&card.path);
     }
 }
 
@@ -228,6 +441,10 @@ impl Serialize for PageCard {
             status: Option<&'a str>,
             state: Option<&'a str>,
             progress: Progress,
+            action: Option<&'a Action>,
+            plan: Option<&'a str>,
+            tickets: Option<&'a Rollup>,
+            rolled_up: bool,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -272,6 +489,10 @@ impl Serialize for PageCard {
                 status: self.status.as_deref(),
                 state: self.state.as_deref(),
                 progress: self.progress,
+                action: self.action.as_ref(),
+                plan: self.plan.as_deref(),
+                tickets: self.tickets.as_ref(),
+                rolled_up: self.rolled_up,
             },
         }
         .serialize(serializer)
@@ -312,6 +533,8 @@ pub enum PageCardError {
     BadPriority { value: u8 },
     #[error("nothing to change: give a column (status), a priority or done")]
     NothingToChange,
+    #[error("`{page}` isn't a spec (`type: spec`): only a spec is approved")]
+    NotASpec { page: String },
     #[error("a Page card's title is one line of text, not `{title}`")]
     BadTitle { title: String },
 }
@@ -327,6 +550,52 @@ impl Space {
                 PageCard::read(self.name(), &path, &text)
             })
             .collect())
+    }
+
+    /// Every Page card, linked as the Board rule does (see "The Board rule"
+    /// in `docs/space-format.md`): tickets, grill rounds and specs to their
+    /// plans, grill rounds titled after them, plans counting their tickets.
+    /// Rolled-up tickets (and a Done plan's Done children) are left out
+    /// unless `rolled_up`; so is a card in Done past 7 days after its
+    /// `done:` (from `today`). Path order.
+    pub fn board_cards(&self, today: Date, rolled_up: bool) -> Result<Vec<PageCard>, PageError> {
+        Ok(self
+            .linked_page_cards()?
+            .into_iter()
+            .filter(|c| {
+                if c.rolled_up {
+                    rolled_up
+                } else {
+                    !c.done() || c.done_this_week(today)
+                }
+            })
+            .collect())
+    }
+
+    /// Every Page card, linked as the Board rule does, none left out.
+    pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
+        let mut cards = self.page_cards()?;
+        link(&mut cards);
+        Ok(cards)
+    }
+
+    /// Approves the spec at `path`: `state: ready` (its `status:`, if any,
+    /// removed), so it leaves Awaiting you for To do. Only a spec.
+    pub fn approve_spec(&self, path: &str, by: Author) -> Result<EditedPage, PageCardError> {
+        let page = self.read(path)?;
+        let doc = page.document();
+        if doc.value("type") != Some("spec") {
+            return Err(PageCardError::NotASpec {
+                page: page.path().to_string(),
+            });
+        }
+        let mut new = doc.clone();
+        new.set("state", "ready");
+        new.remove("status");
+        let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
+        let card =
+            PageCard::read(self.name(), page.path(), new.as_str()).expect("a spec is a Page card");
+        Ok(EditedPage { card, written })
     }
 
     /// Moves the Page card at `path` to `edit.column` (or ticks it into, or
