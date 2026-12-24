@@ -11,16 +11,21 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 | `docs/space-format.md` | Before parsing or writing anything in a Space. It is the contract; its `#### Example:` blocks are test fixtures |
 | `core/` (slate-core) | All logic. Knows nothing about Tauri or MCP |
 | `mcp/` (slate-mcp) | Thin rmcp stdio server over slate-core; one function per tool |
-| `app/` | The `slate` binary: `slate mcp` runs the server; the Tauri app goes here (TICK-005). MCP stdio tests live in `app/tests/` because they spawn the binary |
+| `app/` | The `slate` binary: no arguments opens the Tauri v2 window, `slate mcp` runs the server (no window). `app/src/app.rs` holds the Tauri commands (thin calls into slate-core). MCP stdio tests live in `app/tests/` because they spawn the binary |
+| `app/ui/` | The UI: Svelte 5 + TypeScript + Vite + Tailwind v4, CodeMirror 6 + Vim. `lib/api.ts` is the only place that calls `invoke`; `lib/themes.ts` holds every theme's colour tokens (chrome, editor, syntax, preview, code, Mermaid, chips) as `--<group>-<token>` CSS variables. Component tests sit beside components as `*.test.ts` |
+| `app/package.json` | pnpm project for the UI and the Tauri CLI (`pnpm tauri …`; there is no global tauri CLI). `tauri.conf.json`, `capabilities/`, `icons/` sit beside it |
 
 ## Commands
 
-- `make check` — fmt, clippy (`-D warnings`), tests. Must be green before every commit.
-- `make test` · single test: `cargo test -p slate-core <name>`
+- `make check` — fmt, clippy (`-D warnings`), cargo tests, then `pnpm check` (svelte-check) and `pnpm vitest run` in `app/`. Must be green before every commit. Installs `app/node_modules` if missing.
+- `make test` · single test: `cargo test -p slate-core <name>` · UI: `cd app && pnpm vitest run ui/src/App.test.ts`
+- `make dev` — the app with hot reload (`pnpm tauri dev`). `make app` — `pnpm tauri build --debug` → `target/debug/bundle/macos/slate.app`. Agents can't see the window: verify through tests and that the build succeeds.
+- Settings (`[appearance]`, `[editor]`) live in the same `config.toml` as the Spaces (`core/src/settings.rs`); saving either keeps the other.
 - Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp dirs. `SLATE_TODAY=YYYY-MM-DD` fixes `slate mcp`'s clock; the core takes `today` as an argument.
 
 ## Rules
 
 - Test first, through public interfaces; expected values are literals or format-doc examples. Core tests build Spaces in temp dirs with `TempSpace` (`core/tests/support`).
 - Mock only the clock, UID randomness (`UidSource`), the embedder, watcher timing, `gh`, and Tauri `invoke`. Never the core's own modules or the filesystem (use temp dirs).
+- UI tests fake `invoke` with `mockIPC` through `fakeBackend` (`app/ui/src/test-fakes.ts`). Drive the editor as a user would (keyboard, or `view.dispatch` for typed text); don't test CodeMirror internals or pixels.
 - Commits: `TICK-NNN: <what>`.
