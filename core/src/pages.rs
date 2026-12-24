@@ -248,7 +248,8 @@ impl Space {
         let mut new = Document::parse(text);
         let old_uid = match self.read(path.as_str()) {
             Ok(page) => page.uid(),
-            Err(PageError::NotFound { .. }) => None,
+            // A Page that isn't there, or isn't UTF-8 text, has no uid to keep.
+            Err(PageError::NotFound { .. } | PageError::Read { .. }) => None,
             Err(e) => return Err(e),
         };
         if let Some(uid) = old_uid {
