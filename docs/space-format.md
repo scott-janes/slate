@@ -292,7 +292,8 @@ uid: 7m2p0zcd
 
 A **Card** is a task line that carries a `[status: …]` attribute, or any
 task line in a Space's `todo.md` (see [Todos](#todos-todomd)). It is what
-the Board and Today show.
+Today, the Board's Personal view and the `cards` tool show; the Board's
+Agent view shows whole Pages instead (see [Page cards](#page-cards)).
 
 ### Task lines
 
@@ -644,8 +645,9 @@ without:
 
 A Card is **personal** (a todo) when it is on `todo.md` or has
 `status: todo`, wherever it is; every other Card is an **agent** Card. The
-Board's Agent view shows agent Cards, its Personal view personal ones (To
-do, Doing, Done) and its All view both.
+Board's Personal view shows personal Cards, one per line (To do, Doing,
+Done); its Agent view shows Page cards (see [Page cards](#page-cards)), and
+its All view both.
 
 #### Example: todo-list
 
@@ -1305,8 +1307,8 @@ question:
 ## Plans
 
 A **plan** is a folder holding a `plan.md`, anywhere in the Space (the
-Space's root too). PLAN mode's sidebar lists them; the Board adds Cards to
-the Inbox.
+Space's root too). PLAN mode's sidebar lists them; the Board adds Page
+cards to the Inbox.
 
 - The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
   name; its **state** is `plan.md`'s frontmatter `state:` (or `status:`),
