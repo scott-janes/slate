@@ -13,6 +13,7 @@
 // The token mapping follows how those projects colour the same things in
 // Neovim (headings, search, cursor line, line numbers).
 import type { ThemeId } from "./api";
+import { contrast, readable } from "./contrast";
 
 export interface ThemeTokens {
   dark: boolean;
@@ -795,6 +796,38 @@ const slateLight: ThemeTokens = {
   },
 };
 
+/**
+ * The theme with every text token reaching 4.5:1 on what slate draws it on
+ * (the contrast test's pairs): a text colour that falls short moves toward
+ * white (dark themes) or black (light ones) just far enough; a fill that
+ * text sits on (selection, table header) moves the other way. Official
+ * palettes keep their colours wherever they pass already. Line numbers
+ * are left at the palette's quieter ~3:1.
+ */
+function legible(t: ThemeTokens): ThemeTokens {
+  const ink = t.dark ? "#ffffff" : "#000000";
+  const paper = t.dark ? "#000000" : "#ffffff";
+  const c = { ...t.chrome };
+  c.fg = readable(c.fg, [c.bg, c.sidebar, c.selected, c.hover], ink);
+  c.muted = readable(c.muted, [c.bg, c.sidebar, c.hover], ink);
+  c.accent = readable(c.accent, [c.bg, c.sidebar], ink);
+  if (contrast(c.accentFg, c.accent) < 4.5) c.accentFg = readable(c.accentFg, [c.accent], paper);
+  c.danger = readable(c.danger, [c.bg, c.sidebar], ink);
+  const e = { ...t.editor };
+  e.fg = readable(e.fg, [e.bg], ink);
+  e.selection = readable(e.selection, [e.fg], paper);
+  const p = { ...t.preview };
+  p.fg = readable(p.fg, [p.bg], ink);
+  p.tableHeaderBg = readable(p.tableHeaderBg, [p.fg], paper);
+  for (const k of ["heading", "link", "quoteFg"] as const) p[k] = readable(p[k], [p.bg], ink);
+  p.codeFg = readable(p.codeFg, [p.codeBg], ink);
+  const code = { ...t.code, fg: readable(t.code.fg, [t.code.bg], ink) };
+  const chips = { ...t.chips };
+  for (const k of ["fg", "awaitingYou", "inProgress", "blocked", "done", "priority1", "priority2", "priority3", "agent", "project"] as const)
+    chips[k] = readable(chips[k], [chips.bg, e.bg], ink);
+  return { ...t, chrome: c, editor: e, preview: p, code, chips };
+}
+
 export interface Theme {
   id: ThemeId;
   label: string;
@@ -803,25 +836,25 @@ export interface Theme {
 
 /** Every built-in theme, the default (Tokyo Night Moon) first. */
 export const THEMES: Theme[] = [
-  { id: "tokyo-night-moon", label: "Tokyo Night Moon", tokens: tokyonight(tokyoMoon, true) },
-  { id: "tokyo-night-storm", label: "Tokyo Night Storm", tokens: tokyonight(tokyoStorm, true) },
-  { id: "tokyo-night-night", label: "Tokyo Night Night", tokens: tokyonight(tokyoNight, true) },
-  { id: "tokyo-night-day", label: "Tokyo Night Day", tokens: tokyonight(tokyoDay, false, tokyoDayModes) },
-  { id: "catppuccin-mocha", label: "Catppuccin Mocha", tokens: catppuccin(mocha, true) },
+  { id: "tokyo-night-moon", label: "Tokyo Night Moon", tokens: legible(tokyonight(tokyoMoon, true)) },
+  { id: "tokyo-night-storm", label: "Tokyo Night Storm", tokens: legible(tokyonight(tokyoStorm, true)) },
+  { id: "tokyo-night-night", label: "Tokyo Night Night", tokens: legible(tokyonight(tokyoNight, true)) },
+  { id: "tokyo-night-day", label: "Tokyo Night Day", tokens: legible(tokyonight(tokyoDay, false, tokyoDayModes)) },
+  { id: "catppuccin-mocha", label: "Catppuccin Mocha", tokens: legible(catppuccin(mocha, true)) },
   {
     id: "catppuccin-latte",
     label: "Catppuccin Latte",
-    tokens: catppuccin(latte, false, {
+    tokens: legible(catppuccin(latte, false, {
       fg: mocha.crust,
       write: latte.lavender,
       plan: latte.pink,
       review: latte.peach,
       insights: latte.sky,
       today: latte.green,
-    }),
+    })),
   },
-  { id: "slate-dark", label: "Slate Dark", tokens: slateDark },
-  { id: "slate-light", label: "Slate Light", tokens: slateLight },
+  { id: "slate-dark", label: "Slate Dark", tokens: legible(slateDark) },
+  { id: "slate-light", label: "Slate Light", tokens: legible(slateLight) },
 ];
 
 export function theme(id: ThemeId): Theme {

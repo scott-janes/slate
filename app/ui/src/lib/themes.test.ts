@@ -121,7 +121,8 @@ describe("themes", () => {
 
     expect(root.style.getPropertyValue("--syntax-heading-1")).toBe("#2e7de9");
     expect(root.style.getPropertyValue("--mermaid-primary-border-color")).toBe("#2e7de9");
-    expect(root.style.getPropertyValue("--chips-in-progress")).toBe("#2e7de9");
+    // Chip text darkened to reach 4.5:1 on the chips and the editor (see `legible`).
+    expect(root.style.getPropertyValue("--chips-in-progress")).toBe("#1e539a");
     expect(root.style.colorScheme).toBe("light");
   });
 });
