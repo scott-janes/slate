@@ -346,7 +346,7 @@ fn every_built_in_makes_its_sw_type_with_title_date_and_project_filled() {
             .unwrap();
 
         let page = notes.read(written.path()).unwrap();
-        let fm = page.frontmatter();
+        let fm = page.document();
         assert_eq!(fm.get("type"), Some(page_type), "{name}");
         assert_eq!(fm.get("project"), Some("aeris"), "{name}");
         assert_eq!(fm.get("page_type"), None, "{name}");

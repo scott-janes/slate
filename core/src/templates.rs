@@ -215,13 +215,13 @@ impl Space {
             .filter(|p| !p[FOLDER.len() + 1..].contains('/'))
             .filter_map(|path| {
                 let page = self.read(&path).ok()?;
-                if page.frontmatter().get("type") != Some("template") {
+                if page.document().get("type") != Some("template") {
                     return None;
                 }
                 Some(Template {
                     name: page.name()[FOLDER.len() + 1..].to_string(),
                     source: TemplateSource::Space,
-                    document: page.frontmatter().clone(),
+                    document: page.document().clone(),
                     path: Some(path),
                 })
             })

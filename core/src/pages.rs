@@ -37,7 +37,7 @@ impl Page {
     }
 
     /// The parsed Page, for reading its frontmatter.
-    pub fn frontmatter(&self) -> &Document {
+    pub fn document(&self) -> &Document {
         &self.document
     }
 }

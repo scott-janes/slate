@@ -26,7 +26,7 @@ fn reads_a_page_by_path_in_a_named_space_or_the_default() {
         .unwrap();
     assert_eq!(page.text(), ticket);
     assert_eq!(page.name(), "plans/TICK-002");
-    assert_eq!(page.frontmatter().get("id"), Some("TICK-002"));
+    assert_eq!(page.document().get("id"), Some("TICK-002"));
 
     let page = spaces.get(None).unwrap().read("scratch.md").unwrap();
     assert_eq!(page.text(), "# Scratch\n");
