@@ -773,7 +773,8 @@ bullet gets one, added as the last nested bullet, when an answer is written.
 A written answer replaces any earlier `answer:` text and its continuation
 lines; further lines of a multi-line answer are indented two spaces deeper
 than the `answer:` bullet. Only open questions can be answered, and a
-question without a `suggestion:` can't be accepted, only answered.
+question without a `suggestion:`, or with a blank one, can't be accepted,
+only answered.
 
 #### Example: grill-round
 

@@ -26,6 +26,7 @@ pub struct Question {
     /// The task text without attributes.
     pub text: String,
     pub state: QuestionState,
+    /// The `suggestion:` text; `None` without one or when it is blank.
     pub suggestion: Option<String>,
     /// The `answer:` text, continuation lines joined with `\n`; empty if none.
     pub answer: String,
@@ -183,7 +184,9 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 q.answer = Some((bullet_line, more));
                 continue;
             } else if let Some(suggestion) = content.strip_prefix("suggestion:") {
-                q.question.suggestion = Some(suggestion.trim().to_string());
+                // A blank `suggestion:` is no suggestion: nothing to accept.
+                let suggestion = suggestion.trim();
+                q.question.suggestion = (!suggestion.is_empty()).then(|| suggestion.to_string());
             } else {
                 q.question.notes.push(content.trim_end().to_string());
             }

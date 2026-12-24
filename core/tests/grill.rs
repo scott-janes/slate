@@ -404,3 +404,48 @@ fn a_round_without_status_or_heading_infers_both() {
     assert_eq!(ticked[0].status, "answered");
     assert!(ticked[0].done);
 }
+
+#[test]
+fn a_blank_suggestion_is_no_suggestion_and_cannot_be_accepted() {
+    let space = TempSpace::new();
+    let text = round_with("* [ ] **Q1 — Which?**\n  * suggestion:   \n  * answer:\n");
+    space.put(ROUND, &text);
+
+    let question = &grill::parse_round(&text).unwrap().questions[0];
+    let err = answer(&space, "Q1", None, "2026-01-15").unwrap_err();
+
+    assert_eq!(question.suggestion, None);
+    assert_eq!(
+        err,
+        format!("`Q1` in `{ROUND}` has no suggestion to accept; give an answer")
+    );
+    assert_eq!(space.contents(ROUND), text);
+}
+
+#[test]
+fn the_built_in_grill_round_template_makes_a_question_that_must_be_answered() {
+    let space = TempSpace::new();
+    let spaces = space.spaces();
+    let notes = spaces.get(None).unwrap();
+    let written = notes
+        .create_from_template(
+            &slate_core::templates::NewPage {
+                template: "Grill round".into(),
+                title: "auth".into(),
+                path: Some(ROUND.into()),
+                ..Default::default()
+            },
+            "2026-01-15".parse().unwrap(),
+            Author::User,
+        )
+        .unwrap();
+
+    let round = grill::parse_round(&space.contents(written.path())).unwrap();
+    let err = answer(&space, "Q1", None, "2026-01-15").unwrap_err();
+
+    assert_eq!(round.questions[0].suggestion, None);
+    assert_eq!(
+        err,
+        format!("`Q1` in `{ROUND}` has no suggestion to accept; give an answer")
+    );
+}
