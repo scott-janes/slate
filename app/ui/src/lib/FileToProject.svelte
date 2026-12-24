@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PlusIcon from "@lucide/svelte/icons/plus";
+  import KindIcon from "./KindIcon.svelte";
   // "File to project": the projects (the folders in `projects/`) to file a
   // plan into, filtered as you type, and "New project…" (`<C-n>`), which
   // asks for its name. j/k or <C-j>/<C-k> (and the arrows) move, <cr>
@@ -70,22 +72,25 @@
   const name = $derived(plan.endsWith("/plan.md") ? plan.slice(0, -"/plan.md".length) : plan);
 </script>
 
-<div class="fixed inset-0 z-40 flex items-start justify-center bg-black/30 pt-[12vh]" role="presentation" onclick={onclose}>
+<div class="scrim z-40 flex items-start justify-center pt-[18vh]" role="presentation" onclick={onclose}>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     role="dialog"
     aria-modal="true"
     aria-label="File to project"
     tabindex="-1"
-    class="dialog w-[440px] overflow-hidden"
+    class="dialog w-[480px] overflow-hidden"
     onclick={(e) => e.stopPropagation()}
   >
-    <header class="px-4 pt-3 pb-2">
-      <h2 class="font-semibold">File to project</h2>
-      <p class="truncate text-xs text-chrome-muted" title={name}>Moves {name} to projects/&lt;project&gt;/plans/, with <code>project:</code> set</p>
+    <header class="px-4 pt-4 pb-3">
+      <h2 class="pane-title">File to project</h2>
+      <p class="mt-0.5 text-xs text-chrome-muted">
+        Moves <span class="font-mono text-[11px] break-all text-chrome-fg">{name}</span> to
+        <span class="font-mono text-[11px]">projects/&lt;project&gt;/plans/</span>, with <code class="font-mono text-[11px]">project:</code> set.
+      </p>
     </header>
     {#if naming === null}
-      <div class="px-3 pb-2">
+      <div class="px-4 pb-3">
         <input
           class="field w-full"
           placeholder="Filter projects"
@@ -96,7 +101,7 @@
           {@attach (n) => n.focus()}
         />
       </div>
-      <ul role="listbox" aria-label="Projects" class="max-h-72 overflow-y-auto border-t border-chrome-border py-1">
+      <ul role="listbox" aria-label="Projects" class="max-h-72 overflow-y-auto border-t border-chrome-border p-1.5">
         {#if projects === null}
           <li class="px-4 py-2 text-xs text-chrome-muted">Reading projects…</li>
         {/if}
@@ -104,36 +109,36 @@
           <li
             role="option"
             aria-selected={i === at}
-            class={["mx-1 flex items-center gap-2 rounded-md px-3 py-1.5", i === at ? "bg-chrome-selected" : "hover:bg-chrome-hover"]}
+            class="row h-8"
             onmousemove={() => (at = i)}
             onclick={() => choose(i)}
             onkeydown={() => {}}
           >
-            <svg viewBox="0 0 16 16" class="h-4 w-4 text-chrome-muted" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" /></svg>
-            <span class="flex-1 truncate font-medium">{p.name}</span>
-            <span class="text-xs text-chrome-muted">{p.plans} {p.plans === 1 ? "plan" : "plans"}</span>
+            <KindIcon kind="project" />
+            <span class="flex-1 truncate">{p.name}</span>
+            <span class="row-meta">{p.plans} {p.plans === 1 ? "plan" : "plans"}</span>
           </li>
         {/each}
         <li
           role="option"
           aria-selected={at === shown.length}
-          class={["mx-1 flex items-center gap-2 rounded-md border-t border-chrome-border px-3 py-1.5", at === shown.length ? "bg-chrome-selected" : "hover:bg-chrome-hover"]}
+          class="row h-8"
           onmousemove={() => (at = shown.length)}
           onclick={newProject}
           onkeydown={() => {}}
         >
-          <span class="w-4 text-center text-chrome-muted" aria-hidden="true">+</span>
+          <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />
           <span class="flex-1">New project…</span>
           <kbd>ctrl-n</kbd>
         </li>
       </ul>
     {:else}
-      <label class="block px-3 pb-3">
+      <label class="block px-4 pb-4">
         <span class="mb-1 block text-xs text-chrome-muted">New project: makes projects/&lt;name&gt;/</span>
         <input class="field w-full" aria-label="New project name" bind:value={naming} onkeydown={nameKey} {@attach (n) => n.focus()} />
       </label>
     {/if}
-    <footer class="flex items-center justify-end gap-2 border-t border-chrome-border px-3 py-2">
+    <footer class="flex items-center justify-end gap-2 border-t border-chrome-border px-4 py-3">
       <button class="btn btn-quiet" onclick={onclose}>Cancel <kbd aria-hidden="true">esc</kbd></button>
       <button
         class="btn btn-primary"

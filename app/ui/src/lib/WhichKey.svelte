@@ -1,9 +1,9 @@
 <script lang="ts">
   // The which-key panel, along the bottom of the window as in the user's
   // Neovim setup: the keys that can follow the leader (and what has been
-  // typed after it so far), in columns: groups first (in the accent; they
-  // open the next panel), then the app modes in their mode colours, then
-  // the other actions. Features not built yet are listed, marked "not yet".
+  // typed after it so far), in columns: groups first (+name in the accent;
+  // they open the next panel), then the app modes, then the other actions,
+  // in plain text. Features not built yet are listed, marked "not yet".
   import type { LeaderOption } from "./leader";
   import { modeForAction } from "./modes";
 
@@ -30,31 +30,29 @@
   role="dialog"
   aria-label="Leader keys"
   data-placement="bottom"
-  class="dialog fixed inset-x-3 bottom-8 z-30 px-6 pt-3 pb-2 text-sm"
+  class="dialog fixed inset-x-4 bottom-8 z-30 px-5 pt-3 pb-1"
 >
-  <h2 class="mb-2 flex items-center gap-2 text-xs text-chrome-muted">
-    <kbd class="rounded bg-chrome-accent px-1.5 font-semibold text-chrome-accent-fg">{leader}</kbd>
+  <h2 class="mb-2 flex items-center gap-2 text-[11px] text-chrome-muted">
+    <kbd>{leader}</kbd>
     <span>{prefix ? prefix.split("").join(" ") : "leader"} · {options.length} {options.length === 1 ? "key" : "keys"}</span>
   </h2>
-  <ul class="grid grid-flow-col grid-rows-4 gap-x-8 gap-y-0.5" style:grid-auto-columns="minmax(10rem, 1fr)">
-    {#each sorted as { option, mode } (option.key)}
-      <li class="flex items-baseline gap-2">
-        <kbd class="w-4 font-mono text-chrome-accent">{option.key}</kbd>
+  <ul class="grid grid-flow-col grid-rows-6 gap-x-8" style:grid-auto-columns="minmax(11rem, 1fr)">
+    {#each sorted as { option } (option.key)}
+      <li class="flex h-6 items-center gap-2 text-[13px]">
+        <kbd class="min-w-[22px]">{option.key}</kbd>
         <span class="text-chrome-muted" aria-hidden="true">→</span>
         {#if option.group}
-          <span class="text-chrome-accent">+{option.label}</span>
-        {:else if mode}
-          <span style:color="var(--modes-{mode.id})">{option.label}</span>
+          <span class="font-medium text-chrome-accent">+{option.label}</span>
         {:else}
-          <span class={option.ready ? "" : "text-chrome-muted"}>{option.label}</span>
+          <span class={option.ready ? "text-chrome-fg" : "text-chrome-muted"}>{option.label}</span>
         {/if}
         {#if !option.ready}
-          <span class="text-xs text-chrome-muted">not yet</span>
+          <span class="text-[11px] text-chrome-muted">not yet</span>
         {/if}
       </li>
     {/each}
   </ul>
-  <p class="mt-2 text-center text-xs text-chrome-muted">
-    <kbd class="text-chrome-fg">&lt;esc&gt;</kbd> close · <kbd class="text-chrome-fg">&lt;bs&gt;</kbd> back
+  <p class="hint-footer -mx-5 mt-2 justify-center border-chrome-border">
+    <span><kbd>&lt;esc&gt;</kbd> close</span><span><kbd>&lt;bs&gt;</kbd> back</span>
   </p>
 </div>

@@ -45,14 +45,15 @@ describe("the which-key panel", () => {
     expect(panel).toHaveTextContent("<bs> back");
   });
 
-  it("shows mode keys in their mode colours and groups in the accent", () => {
+  it("shows the labels in plain text (modes too) and groups in the accent", () => {
     render(WhichKey, { leader: "Space", prefix: "", options: OPTIONS });
 
     const label = (text: string) => screen.getByText(text);
-    expect(label("WRITE").style.color).toBe("var(--modes-write)");
-    expect(label("PLAN").style.color).toBe("var(--modes-plan)");
+    expect(label("WRITE")).toHaveClass("text-chrome-fg");
+    expect(label("WRITE").style.color).toBe("");
+    expect(label("PLAN")).toHaveClass("text-chrome-fg");
     expect(label("+Board")).toHaveClass("text-chrome-accent");
-    expect(label("Sidebar").style.color).toBe("");
+    expect(label("Sidebar")).toHaveClass("text-chrome-fg");
   });
 
   it("names the keys typed so far", () => {

@@ -235,7 +235,7 @@ describe("the picker over Pages (the quick switcher)", () => {
 });
 
 describe("the picker over commands (the palette)", () => {
-  it("lists every command with its keys, runs a built one and won't run one not built yet", async () => {
+  it("lists the built commands with their keys (not those not built yet), with no preview, and runs one", async () => {
     const run = vi.fn();
     const later = vi.fn();
     const onclose = vi.fn();
@@ -244,18 +244,13 @@ describe("the picker over commands (the palette)", () => {
       { id: "search", label: "Search all Pages", keys: ["SPC f g"], ready: false, run: later },
     ]);
     render(Picker, { source, onclose });
-    await waitFor(() => expect(results()).toEqual(["Zen", "Search all Pages"]));
-    expect(screen.getAllByRole("option")[1]).toHaveTextContent("not yet");
-    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() => expect(results()).toEqual(["Zen"]));
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("SPC z");
+    expect(screen.queryByRole("region", { name: "Preview of the selected result" })).toBeNull();
 
-    await userEvent.keyboard("search{Enter}");
-    expect(later).not.toHaveBeenCalled();
-    expect(onclose).not.toHaveBeenCalled();
-
-    await userEvent.clear(screen.getByRole("textbox", { name: "Prompt" }));
     await userEvent.keyboard("zen{Enter}");
     expect(run).toHaveBeenCalled();
-    expect(await screen.findByTestId("picker-preview")).toHaveTextContent("Keys: SPC z");
+    expect(later).not.toHaveBeenCalled();
   });
 });
 

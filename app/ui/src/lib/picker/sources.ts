@@ -39,7 +39,7 @@ export interface Command {
   run: () => void;
 }
 
-/** Every slate action; those not built yet are listed but can't run. */
+/** Every slate action that is built (one not built yet isn't listed), with its keys; no preview. */
 export function commandSource(commands: () => Command[]): PickerSource {
   const byId = () => new Map(commands().map((c) => [c.id, c]));
   return fuzzySource({
@@ -48,18 +48,9 @@ export function commandSource(commands: () => Command[]): PickerSource {
     placeholder: "Command…",
     empty: "No commands match.",
     items: () =>
-      commands().map((c) => ({
-        id: c.id,
-        text: c.label,
-        detail: c.ready ? c.keys.join("  ") : "not yet",
-        disabled: !c.ready,
-      })),
-    preview: (item) => {
-      const c = byId().get(item.id);
-      if (!c) return null;
-      const keys = c.keys.length ? c.keys.join(" or ") : "no keys bound";
-      return { title: c.label, text: `${c.about ?? c.label}\n\nKeys: ${keys}${c.ready ? "" : "\n\nNot built yet."}` };
-    },
+      commands()
+        .filter((c) => c.ready)
+        .map((c) => ({ id: c.id, text: c.label, keys: c.keys })),
     open: (item) => byId().get(item.id)?.run(),
   });
 }

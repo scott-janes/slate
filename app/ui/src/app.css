@@ -559,24 +559,43 @@ html[data-vibrancy] body {
 .preview {
   background: var(--preview-bg);
   color: var(--preview-fg);
-  font-family: var(--font-mono);
-  font-size: var(--font-size);
-  line-height: 1.6;
-  padding: 16px 24px 50vh;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 24px;
+  padding: 28px 40px 50vh;
   user-select: text;
+}
+/* A readable measure: 72 characters. */
+.preview > * {
+  max-width: 72ch;
 }
 .preview > :first-child {
   margin-top: 0;
 }
+.preview :is(code, pre, kbd, samp) {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+/* The picker's preview: the same, smaller. */
+.preview.picker-preview {
+  background: transparent;
+  font-size: 13px;
+  line-height: 20px;
+  padding: 16px 20px;
+}
+.preview.picker-preview :is(code, pre) {
+  font-size: 12px;
+}
 .preview :is(h1, h2, h3, h4, h5, h6) {
   color: var(--preview-heading);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
-  margin: 1.4em 0 0.5em;
+  letter-spacing: -0.01em;
+  margin: 1.5em 0 0.5em;
 }
-.preview h1 { font-size: 1.6em; }
-.preview h2 { font-size: 1.35em; }
-.preview h3 { font-size: 1.15em; }
+.preview h1 { font-size: 1.6em; letter-spacing: -0.02em; }
+.preview h2 { font-size: 1.25em; }
+.preview h3 { font-size: 1.07em; }
 .preview :is(p, ul, ol, table, blockquote, pre, .mermaid-block) {
   margin: 0 0 0.9em;
 }

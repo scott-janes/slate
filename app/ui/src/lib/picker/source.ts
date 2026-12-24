@@ -9,8 +9,10 @@ export interface PickerItem {
   id: string;
   /** What is shown, and what the query matches. */
   text: string;
-  /** Dim text after it (a key, where it lives). */
+  /** Dim text after it (where it lives). */
   detail?: string;
+  /** Its shortcuts, shown as keycaps on the right (a command's `SPC z`, `⌘P`). */
+  keys?: string[];
   /** Can't be opened yet; `detail` says why. */
   disabled?: boolean;
 }

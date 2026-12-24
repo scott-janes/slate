@@ -95,12 +95,12 @@
   aria-modal="true"
   aria-label="Switch Space"
   tabindex="-1"
-  class="fixed inset-0 z-20 flex items-start justify-center bg-black/30 pt-24"
+  class="scrim z-20 flex items-start justify-center pt-[18vh]"
   onkeydown={keydown}
 >
-  <div class="dialog w-[28rem] overflow-hidden">
+  <div class="dialog w-[480px] overflow-hidden">
     {#if adding}
-      <form class="space-y-3 p-3" onsubmit={add}>
+      <form class="space-y-3 p-4" onsubmit={add}>
         <p class="text-xs text-chrome-muted">Add as a Space</p>
         <p class="truncate text-sm" title={adding.path}>{adding.path}</p>
         <label class="flex items-center gap-3">
@@ -118,7 +118,7 @@
       </form>
     {:else}
       <input
-        class="w-full border-b border-chrome-border bg-transparent px-3 py-2 outline-none"
+        class="h-12 w-full border-b border-chrome-border bg-transparent px-4 text-[15px] outline-none placeholder:text-chrome-muted"
         type="text"
         aria-label="Filter Spaces"
         placeholder="Open a Space…"
@@ -126,22 +126,22 @@
         oninput={() => (active = 0)}
         {@attach autofocus}
       />
-      <ul role="listbox" aria-label="Spaces" class="max-h-80 overflow-y-auto py-1">
+      <ul role="listbox" aria-label="Spaces" class="max-h-80 overflow-y-auto p-1.5">
         {#each shown as space, i (space.name)}
           <li
             role="option"
             aria-selected={i === active}
-            class="flex cursor-default items-baseline gap-2 px-3 py-1 aria-selected:bg-chrome-selected"
+            class="row h-8 cursor-default"
             onclick={(e) => onchoose(space.name, e.metaKey)}
             onkeydown={() => {}}
             onmousemove={() => (active = i)}
           >
             <span>{space.name}</span>
-            <span class="truncate text-xs text-chrome-muted">{space.path}</span>
+            <span class="truncate font-mono text-[11px] text-chrome-muted">{space.path}</span>
             {#if space.name === current}
-              <span class="ml-auto text-xs text-chrome-muted">this window</span>
+              <span class="row-meta">this window</span>
             {:else if !space.exists}
-              <span class="ml-auto text-xs text-chrome-danger">missing</span>
+              <span class="row-meta !text-chrome-danger">missing</span>
             {/if}
           </li>
         {/each}
@@ -149,9 +149,10 @@
       {#if error}
         <p role="alert" class="px-3 py-1 text-sm text-chrome-danger">{error}</p>
       {/if}
-      <footer class="flex items-center border-t border-chrome-border px-1 py-1 text-xs text-chrome-muted">
+      <footer class="flex items-center gap-4 border-t border-chrome-border px-3 py-2 text-[11px] text-chrome-muted">
         <button class="btn btn-secondary btn-sm" onclick={pick}>Add space…</button>
-        <span class="ml-auto px-2">↵ own window · ⌘↵ this window</span>
+        <span class="ml-auto inline-flex items-center gap-1.5"><kbd>↵</kbd> own window</span>
+        <span class="inline-flex items-center gap-1.5"><kbd>⌘↵</kbd> this window</span>
       </footer>
     {/if}
   </div>

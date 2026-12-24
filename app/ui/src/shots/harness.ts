@@ -53,6 +53,14 @@ async function step(s: string) {
     el?.focus();
     return;
   }
+  if (kind === "type") {
+    const el = document.activeElement as HTMLInputElement | null;
+    if (el && "value" in el) {
+      el.value = arg;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
   if (kind === "click") {
     document.querySelector<HTMLElement>(arg)?.click();
     return;

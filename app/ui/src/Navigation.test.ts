@@ -136,7 +136,7 @@ describe("the picker's marked Pages", () => {
 });
 
 describe("the command palette", () => {
-  it("⌘⇧P lists every slate action with its keys, marks the ones not built yet, and runs one", async () => {
+  it("⌘⇧P lists every built slate action with its keys (not the ones not built yet), and runs one", async () => {
     fakeBackend(PAGES);
     render(App);
     await openPage("todo");
@@ -145,11 +145,13 @@ describe("the command palette", () => {
     const palette = await screen.findByRole("dialog", { name: "Commands" });
     await waitFor(() => expect(resultTexts(palette)).toContain("Zen"));
     const texts = resultTexts(palette);
-    for (const label of ["Quick switcher", "Open or recent Pages", "Pin this Page", "New from template", "Board", "Quick capture", "Settings"])
+    for (const label of ["Quick switcher", "Open or recent Pages", "Pin this Page", "New from template", "Board", "Settings"])
       expect(texts).toContain(label);
     const option = (label: string) => within(palette).getAllByRole("option").find((o) => o.textContent?.includes(label))!;
     expect(option("Quick switcher")).toHaveTextContent("SPC f f ⌘P");
-    expect(option("Search all Pages")).toHaveTextContent("not yet");
+    // Commands not built yet aren't listed.
+    expect(texts).not.toContain("Search all Pages");
+    expect(texts).not.toContain("Quick capture");
 
     await userEvent.keyboard("zen{Enter}");
 

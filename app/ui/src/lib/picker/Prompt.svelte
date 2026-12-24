@@ -35,19 +35,23 @@
   aria-modal="true"
   aria-label={title}
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-start justify-center bg-black/30 pt-32"
+  class="scrim z-30 flex items-start justify-center pt-[18vh]"
   onkeydown={keydown}
 >
-  <div class="dialog relative w-[32rem] px-3 pb-2 pt-4">
-    <span class="absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold text-chrome-accent">{title}</span>
+  <div class="dialog w-[480px] p-4">
+    <h2 class="pane-title mb-3">{title}</h2>
     <input
-      class="w-full bg-transparent outline-none"
+      class="field w-full"
       type="text"
       aria-label={label}
       placeholder={label}
       bind:value
       {@attach autofocus}
     />
-    {#if hint}<p class="mt-1 text-xs text-chrome-muted">{hint} · <kbd>&lt;cr&gt;</kbd> make · <kbd>&lt;esc&gt;</kbd> close</p>{/if}
+    <p class="mt-3 flex items-center gap-4 text-[11px] text-chrome-muted">
+      {#if hint}<span class="mr-auto">{hint}</span>{/if}
+      <span class="inline-flex items-center gap-1.5"><kbd>&lt;cr&gt;</kbd> make</span>
+      <span class="inline-flex items-center gap-1.5"><kbd>&lt;esc&gt;</kbd> close</span>
+    </p>
   </div>
 </div>

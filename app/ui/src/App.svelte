@@ -1046,7 +1046,7 @@
           {/each}
         </span>
         {#if /^[iI]nbox\//.test(session.page.path)}
-          <button class="badge hover:bg-chrome-hover" title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(session.page?.path ?? null)}>
+          <button class="badge hover:bg-chrome-hover" data-unfiled title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(session.page?.path ?? null)}>
             <span class="badge-dot" aria-hidden="true"></span>Unfiled
           </button>
         {/if}

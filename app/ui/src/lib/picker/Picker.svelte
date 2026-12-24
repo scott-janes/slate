@@ -18,6 +18,8 @@
   import { latest } from "../latest";
   import { renderMarkdown } from "../markdown";
   import type { OpenHow, PickerPreview, PickerResult, PickerSource } from "./source";
+  import SearchIcon from "@lucide/svelte/icons/search";
+  import KindIcon, { kindOf } from "../KindIcon.svelte";
 
   interface Props {
     source: PickerSource;
@@ -227,20 +229,36 @@
     node.focus();
   }
 
-  const HINTS = $derived<[string, string][]>([
+  const HINTS = $derived<[string, string][]>(!source.preview ? [
+    ["<c-j>/<c-k>", "move"],
+    ["<cr>", "run"],
+    mode === "insert" ? ["<esc>", "normal"] : ["<esc>", "close"],
+  ] : [
     ["<c-j>/<c-k>", "move"],
     ["<cr>", "open"],
     ["<c-v>/<c-x>", "open (no splits yet)"],
     ["<tab>", "mark"],
-    ...(source.openList ? [["<c-q>", "open marked as Buffers"] as [string, string]] : []),
-    ["<c-u>/<c-d>", "scroll preview"],
-    ["<c-p>/<c-n>", "history"],
+    ...(source.openList ? [["<c-q>", "open marked as Buffers"] as [string, string]] : [["<c-u>/<c-d>", "scroll preview"] as [string, string]]),
     mode === "insert" ? ["<esc>", "normal"] : ["<esc>", "close"],
   ]);
 
-  const box = "relative rounded-md border border-chrome-border";
-  const label = "absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold";
+  /** The picker with a preview (Pages, templates) is 1040 x 560; without (the palette) 640 x 440. */
+  const withPreview = $derived(!!source.preview);
+
+  /** A result's text split at its last `/`: the directory, then the name, with the matched letters of each. */
+  function segments(result: PickerResult) {
+    const text = result.item.text;
+    const cut = text.lastIndexOf("/") + 1;
+    const part = (from: number, to: number) =>
+      highlightParts(
+        text.slice(from, to),
+        result.positions.filter((p) => p >= from && p < to).map((p) => p - from),
+      );
+    return { dir: cut ? part(0, cut) : [], name: part(cut, text.length) };
+  }
 </script>
+
+{#snippet parts(list: { text: string; match: boolean }[])}{#each list as part, j (j)}{#if part.match}<mark class="match bg-transparent">{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -248,87 +266,95 @@
   aria-modal="true"
   aria-label={source.title}
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-center justify-center bg-black/30 focus:outline-none"
+  class="scrim z-30 focus:outline-none"
   onkeydown={keydown}
   bind:this={dialog}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
 >
-  <div class="dialog flex h-[78vh] w-[min(92vw,80rem)] flex-col gap-3 p-4">
-    <div class="flex min-h-0 flex-1 gap-3">
-      <div class="flex min-w-0 flex-[45] flex-col gap-4">
-        <div class="{box} mt-2 flex items-center gap-2 px-3 py-2">
-          <span class="{label} text-chrome-accent">{source.title}</span>
-          <span aria-hidden="true" class="text-chrome-danger">›</span>
-          <input
-            class="min-w-0 flex-1 bg-transparent outline-none"
-            type="text"
-            aria-label="Prompt"
-            placeholder={source.placeholder ?? ""}
-            spellcheck="false"
-            autocomplete="off"
-            bind:value={query}
-            bind:this={input}
-            readonly={mode === "normal"}
-            onfocus={() => (mode = "insert")}
-            {@attach autofocus}
-          />
-          <span class="text-xs text-chrome-muted" aria-label="Picker mode">{mode === "insert" ? "INSERT" : "NORMAL"}</span>
-          <span class="text-xs text-chrome-muted" aria-label="Matches">{results.length} / {total}</span>
-        </div>
-        <div class="{box} min-h-0 flex-1 pt-3">
-          <span class="{label} text-chrome-accent">Results</span>
-          <ul role="listbox" aria-label="Results" class="h-full overflow-y-auto pb-1" bind:this={list}>
-            {#each results as result, i (result.item.id)}
-              <li
-                role="option"
-                aria-selected={i === active}
-                data-marked={marked.has(result.item.id) || undefined}
-                aria-disabled={result.item.disabled || undefined}
-                class={[
-                  "flex cursor-default items-center gap-2 truncate px-2 py-0.5",
-                  i === active && "bg-chrome-selected",
-                  result.item.disabled && "text-chrome-muted",
-                ]}
-                onclick={() => {
-                  active = i;
-                  open("open");
-                }}
-                onkeydown={() => {}}
-                onmousemove={() => (active = i)}
-              >
-                <span aria-hidden="true" class="w-2 text-chrome-danger">{i === active ? "›" : ""}</span>
-                <span aria-hidden="true" class="w-2 text-chrome-accent">{marked.has(result.item.id) ? "+" : ""}</span>
-                <span class="truncate" data-testid="result-text"
-                  >{#each highlightParts(result.item.text, result.positions) as part, j (j)}{#if part.match}<mark
-                        class="bg-transparent font-bold text-chrome-accent">{part.text}</mark
-                      >{:else}{part.text}{/if}{/each}</span
-                >
-                {#if result.item.detail}<span class="ml-auto shrink-0 pl-2 text-xs text-chrome-muted">{result.item.detail}</span>{/if}
-              </li>
-            {:else}
-              <li class="px-3 py-1 text-chrome-muted">{source.empty ?? "Nothing matches."}</li>
-            {/each}
-          </ul>
-        </div>
-      </div>
-      <section class="{box} mt-2 flex min-w-0 flex-[55] flex-col pt-3" aria-label="Preview of the selected result">
-        {#if preview}
-          <span class="{label} max-w-[90%] truncate text-chrome-fg">{preview.title}</span>
-          <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-3" data-testid="picker-preview-scroll" bind:this={previewPane}>
-            {#if "markdown" in preview}
-              <div class="preview text-sm" data-testid="picker-preview">{@html renderMarkdown(preview.markdown)}</div>
-            {:else}
-              <pre class="whitespace-pre-wrap text-sm" data-testid="picker-preview">{preview.text}</pre>
-            {/if}
-          </div>
-        {/if}
-      </section>
+  <div
+    class="dialog absolute top-[18vh] left-1/2 flex -translate-x-1/2 flex-col overflow-hidden"
+    style:width={withPreview ? "min(1040px, 94vw)" : "min(640px, 94vw)"}
+    style:height={withPreview ? "min(560px, 76vh)" : "min(440px, 76vh)"}
+  >
+    <div class="flex h-12 shrink-0 items-center gap-3 border-b border-chrome-border px-4">
+      <SearchIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
+      <input
+        class="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-chrome-muted"
+        type="text"
+        aria-label="Prompt"
+        placeholder={source.placeholder ?? source.title}
+        spellcheck="false"
+        autocomplete="off"
+        bind:value={query}
+        bind:this={input}
+        readonly={mode === "normal"}
+        onfocus={() => (mode = "insert")}
+        {@attach autofocus}
+      />
+      <span class="font-mono text-[11px] text-chrome-muted" aria-label="Picker mode">{mode === "insert" ? "INSERT" : "NORMAL"}</span>
+      <span class="font-mono text-[11px] text-chrome-muted tabular-nums" aria-label="Matches">{results.length} / {total}</span>
     </div>
-    <p class="flex flex-wrap justify-center gap-x-4 text-xs text-chrome-muted" aria-label="Picker keys">
+    <div class="flex min-h-0 flex-1">
+      <ul
+        role="listbox"
+        aria-label="Results"
+        class={["min-h-0 overflow-y-auto p-1.5", withPreview ? "w-[440px] shrink-0 border-r border-chrome-border" : "flex-1"]}
+        bind:this={list}
+      >
+        {#each results as result, i (result.item.id)}
+          <li
+            role="option"
+            aria-selected={i === active}
+            data-marked={marked.has(result.item.id) || undefined}
+            aria-disabled={result.item.disabled || undefined}
+            class={["row h-8 cursor-default", result.item.disabled && "text-chrome-muted"]}
+            onclick={() => {
+              active = i;
+              open("open");
+            }}
+            onkeydown={() => {}}
+            onmousemove={() => (active = i)}
+          >
+            <span aria-hidden="true" class="w-2 shrink-0 text-center font-semibold text-chrome-accent">{marked.has(result.item.id) ? "+" : ""}</span>
+            {#if result.item.text.endsWith(".md")}<KindIcon kind={kindOf(result.item.text)} />{/if}
+            <!-- The directory comes first in the text (it reads as the path) but shows after the name. -->
+            <span class="flex min-w-0 items-baseline gap-2" data-testid="result-text"
+              ><span class="order-2 truncate text-xs text-chrome-muted">{@render parts(segments(result).dir)}</span
+              ><span class="order-1 shrink-0">{@render parts(segments(result).name)}</span></span
+            >
+            {#if result.item.detail}<span class="row-meta">{result.item.detail}</span>{/if}
+            {#if result.item.keys?.length}
+              <span class="ml-auto flex shrink-0 gap-1 pl-2">
+                {#each result.item.keys as k (k)}<kbd>{k}</kbd>{" "}{/each}
+              </span>
+            {/if}
+          </li>
+        {:else}
+          <li class="px-3 py-2 text-chrome-muted">{source.empty ?? "Nothing matches."}</li>
+        {/each}
+      </ul>
+      {#if withPreview}
+        <section class="flex min-w-0 flex-1 flex-col" aria-label="Preview of the selected result">
+          {#if preview}
+            <header class="flex h-9 shrink-0 items-center border-b border-chrome-border px-5 font-mono text-[11px] text-chrome-muted">
+              <span class="truncate">{preview.title}</span>
+            </header>
+            <div class="min-h-0 flex-1 overflow-y-auto" data-testid="picker-preview-scroll" bind:this={previewPane}>
+              {#if "markdown" in preview}
+                <div class="preview picker-preview" data-testid="picker-preview">{@html renderMarkdown(preview.markdown)}</div>
+              {:else}
+                <pre class="px-5 py-4 font-mono text-xs whitespace-pre-wrap" data-testid="picker-preview">{preview.text}</pre>
+              {/if}
+            </div>
+          {/if}
+        </section>
+      {/if}
+    </div>
+    <p class="hint-footer justify-center" aria-label="Picker keys">
       {#each HINTS as [keys, what] (keys)}
-        <span><kbd class="text-chrome-fg">{keys}</kbd> {what}</span>
+        <span><kbd>{keys}</kbd> {what}</span>
       {/each}
     </p>
   </div>

@@ -21,6 +21,7 @@
   // one, <esc> closes.
   import type { Harpoon } from "./harpoon.svelte";
   import { type KeyHandlers, dispatchKey, keyHints } from "./keymap";
+  import KindIcon, { kindOf } from "./KindIcon.svelte";
 
   interface Props {
     harpoon: Harpoon;
@@ -82,32 +83,36 @@
   aria-modal="true"
   aria-label="Harpoon"
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-start justify-center bg-black/30 pt-32 outline-none"
+  class="scrim z-30 flex items-start justify-center pt-[18vh] outline-none"
   onkeydown={keydown}
   {@attach autofocus}
 >
-  <div class="dialog relative w-[32rem] px-2 pb-2 pt-4">
-    <span class="absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold text-chrome-accent">Harpoon</span>
-    <ol role="listbox" aria-label="Pins" class="text-sm">
+  <div class="dialog w-[480px] overflow-hidden">
+    <h2 class="pane-title px-4 pt-4 pb-2">Harpoon</h2>
+    <ol role="listbox" aria-label="Pins" class="px-1.5 pb-1.5">
       {#each harpoon.pins as path, i (path)}
         <li
           role="option"
           aria-selected={i === active}
-          class={["flex cursor-default items-center gap-2 rounded-md px-2 py-1", i === active && "bg-chrome-selected"]}
+          class="row h-8 cursor-default"
           onclick={() => onopen(path)}
           onkeydown={() => {}}
           onmousemove={() => (active = i)}
         >
-          <span class="w-4 text-chrome-accent">{i + 1}</span>
-          <span class="truncate">{path}</span>
+          <kbd>{i + 1}</kbd>
+          <KindIcon kind={kindOf(path)} />
+          <span class="flex min-w-0 items-baseline gap-2"
+            ><span class="order-2 truncate text-xs text-chrome-muted">{path.slice(0, path.lastIndexOf("/") + 1)}</span
+            ><span class="order-1 shrink-0">{path.slice(path.lastIndexOf("/") + 1)}</span></span
+          >
         </li>
       {:else}
-        <li class="px-2 py-1 text-chrome-muted">No pins yet: SPC h a pins the open Page.</li>
+        <li class="px-3 py-2 text-chrome-muted">No pins yet: SPC h a pins the open Page.</li>
       {/each}
     </ol>
-    <p class="mt-2 flex flex-wrap gap-x-3 px-2 text-xs text-chrome-muted" aria-label="Harpoon keys">
+    <p class="hint-footer justify-center" aria-label="Harpoon keys">
       {#each keyHints(HARPOON_KEYS) as [keys, what] (keys)}
-        <span><kbd class="text-chrome-fg">{keys}</kbd> {what}</span>
+        <span><kbd>{keys}</kbd> {what}</span>
       {/each}
     </p>
   </div>
