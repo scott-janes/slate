@@ -3,7 +3,6 @@
 
 use std::fmt;
 
-use crate::cards::walk;
 use crate::format::Document;
 use crate::pages::{Author, PageError, PagePath};
 use crate::spaces::{Space, Spaces, is_valid_name};
@@ -279,8 +278,7 @@ impl Space {
 
     /// Every Page in the Space that has a UID, with it.
     fn uids(&self) -> Result<Vec<(PagePath, String)>, PageError> {
-        let mut paths = Vec::new();
-        walk(self.path(), "", &mut paths).map_err(|source| PageError::List {
+        let paths = self.page_paths("").map_err(|source| PageError::List {
             space: self.name().to_string(),
             source,
         })?;

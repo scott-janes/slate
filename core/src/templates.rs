@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use jiff::civil::Date;
 
-use crate::cards::walk;
 use crate::format::Document;
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
@@ -205,11 +204,12 @@ impl Space {
         if !folder.is_dir() {
             return Ok(Vec::new());
         }
-        let mut paths = Vec::new();
-        walk(self.path(), FOLDER, &mut paths).map_err(|source| TemplateError::List {
-            space: self.name().to_string(),
-            source,
-        })?;
+        let paths = self
+            .page_paths(FOLDER)
+            .map_err(|source| TemplateError::List {
+                space: self.name().to_string(),
+                source,
+            })?;
         let mut templates: Vec<Template> = paths
             .into_iter()
             .filter(|p| !p[FOLDER.len() + 1..].contains('/'))

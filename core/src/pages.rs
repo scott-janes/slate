@@ -314,9 +314,44 @@ impl Space {
         })
     }
 
+    /// The Space-relative paths of the `.md` files in `folder` (`""` for
+    /// the whole Space) and below, sorted, skipping hidden names and
+    /// symlinked folders.
+    pub(crate) fn page_paths(&self, folder: &str) -> std::io::Result<Vec<String>> {
+        let mut out = Vec::new();
+        walk(self.path(), folder, &mut out)?;
+        Ok(out)
+    }
+
     fn file(&self, path: &PagePath) -> PathBuf {
         self.path().join(path.as_str())
     }
+}
+
+/// Collects the Space-relative paths of the `.md` files under `dir`, sorted,
+/// skipping hidden names and symlinked folders.
+fn walk(root: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+    let mut entries: Vec<_> = std::fs::read_dir(root.join(prefix))?.collect::<Result<_, _>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = if prefix.is_empty() {
+            name.to_string()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            walk(root, &path, out)?;
+        } else if name.ends_with(".md") && std::fs::metadata(entry.path())?.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// How many times `needle` starts in `text`, counting overlapping matches.

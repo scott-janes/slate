@@ -380,12 +380,13 @@ impl crate::spaces::Space {
     }
 
     fn unsorted_cards(&self, filter: &CardFilter, today: Date) -> Result<Vec<Card>, CardError> {
-        let mut pages = Vec::new();
-        walk(self.path(), "", &mut pages).map_err(|source| CardError::SpaceFolder {
-            space: self.name().to_string(),
-            path: self.path().display().to_string(),
-            source,
-        })?;
+        let pages = self
+            .page_paths("")
+            .map_err(|source| CardError::SpaceFolder {
+                space: self.name().to_string(),
+                path: self.path().display().to_string(),
+                source,
+            })?;
         Ok(pages
             .into_iter()
             .filter_map(|path| {
@@ -411,36 +412,6 @@ impl crate::spaces::Spaces {
         sort(&mut cards);
         Ok(cards)
     }
-}
-
-/// Collects the Space-relative paths of the `.md` files under `dir`, sorted,
-/// skipping hidden names and symlinked folders.
-pub(crate) fn walk(
-    root: &std::path::Path,
-    prefix: &str,
-    out: &mut Vec<String>,
-) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(root.join(prefix))?.collect::<Result<_, _>>()?;
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = if prefix.is_empty() {
-            name.to_string()
-        } else {
-            format!("{prefix}/{name}")
-        };
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            walk(root, &path, out)?;
-        } else if name.ends_with(".md") && std::fs::metadata(entry.path())?.is_file() {
-            out.push(path);
-        }
-    }
-    Ok(())
 }
 
 /// A change to one Card. Fields left `None` stay as they are.
