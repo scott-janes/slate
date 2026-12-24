@@ -370,3 +370,31 @@ describe("Settings: sections, search and reset", () => {
     expect(screen.getByRole("article", { name: "Grill rounds" })).toBeInTheDocument();
   });
 });
+
+describe("History settings", () => {
+  it("set the quiet period before slate commits, and turn auto-commit off for a Space", async () => {
+    const onsave = vi.fn();
+    const view: SettingsView = {
+      settings: defaultSettings(),
+      fonts: ["Menlo"],
+      font: "Menlo",
+      default_font: "Menlo",
+      default_keys: defaultSettings().keys,
+      ...fakeCatalog(),
+    };
+    render(Settings, { view, spaces: [spaceInfo("notes", { default: true })], onsave, onmcp: vi.fn(), onclose: vi.fn() });
+    await openSection("Spaces");
+
+    const quiet = screen.getByRole("spinbutton", { name: "Commit after a quiet period" });
+    expect(quiet).toHaveValue(60);
+    await userEvent.clear(quiet);
+    await userEvent.type(quiet, "120{Tab}");
+    const toggle = screen.getByRole("checkbox", { name: "Auto-commit notes" });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+
+    const saved = onsave.mock.calls.map((c) => (c[0] as SettingsData).history);
+    expect(saved).toContainEqual({ quiet_seconds: 120, off: [] });
+    expect(saved.at(-1)).toEqual({ quiet_seconds: 60, off: ["notes"] });
+  });
+});

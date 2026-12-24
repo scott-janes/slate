@@ -995,6 +995,10 @@ html[data-vibrancy] .sidebar {
 
 /* The file tree (TICK-025): chevrons, git colours on the name. */
 :root {
+  /* Diffs: REVIEW, History and the editor's gitsigns marks. */
+  --diff-add: var(--code-string);
+  --diff-del: var(--chrome-danger);
+  --diff-change: var(--modes-review);
   --git-modified: var(--chips-awaiting-you);
   --git-new: var(--chips-done);
   --git-deleted: var(--chrome-danger);

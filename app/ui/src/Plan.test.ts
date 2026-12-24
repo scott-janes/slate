@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { fakeBackend } from "./test-fakes";
+import { type FakeOptions, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -474,8 +474,8 @@ describe("the Board rule", () => {
     "notes/scratch.md": "# Just a file\n",
   });
 
-  async function ruleBoard(extra: Record<string, string> = {}) {
-    const backend = fakeBackend({ ...rulePages(), ...extra }, { mode: "plan" });
+  async function ruleBoard(extra: Record<string, string> = {}, options: FakeOptions = {}) {
+    const backend = fakeBackend({ ...rulePages(), ...extra }, { mode: "plan", ...options });
     render(App);
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
     return backend;
@@ -551,8 +551,8 @@ describe("the Board rule", () => {
     expect(titles("Awaiting you")).not.toContain("SPEC-002 — CSV");
   });
 
-  it("<cr> on a grill round answers it full screen; on a ticket in review it opens the ticket", async () => {
-    await ruleBoard();
+  it("<cr> on a grill round answers it full screen; on a ticket in review it opens REVIEW on the ticket", async () => {
+    const backend = await ruleBoard({}, { git: { branch: "main", uncommitted: 0, pages: [] } });
 
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByRole("region", { name: "Grill answers" })).toBeInTheDocument();
@@ -562,8 +562,10 @@ describe("the Board rule", () => {
     await userEvent.keyboard("jj");
     expect(selectedTitle()).toBe("TICK-011: Themes");
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
-    await waitFor(() => expect(editorView().state.doc.toString()).toBe(rulePages()[`${V2}/tickets/TICK-011-themes.md`]));
+    await waitFor(() => expect(appMode()).toHaveTextContent("REVIEW"));
+    const review = screen.getByRole("region", { name: "Review" });
+    await waitFor(() => expect(within(review).getByTitle(`${V2}/tickets/TICK-011-themes.md`)).toHaveTextContent("TICK-011-themes.md"));
+    expect(backend.of("review_diff").map((c) => c.args.path)).toContain(`${V2}/tickets/TICK-011-themes.md`);
   });
 
   it("Done shows its count; l into it, or a click on it, shows its cards, 7 days after done: at most", async () => {

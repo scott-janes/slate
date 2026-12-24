@@ -8,6 +8,7 @@
 // `ModeViewProps` and exporting `ModeViewExports`); until then the window
 // shows an empty state naming `ticket`. Its sidebar is registered
 // separately (`sidebar/registry.ts`). PLAN is the Board (`plan/Board.svelte`),
+// REVIEW the diff of what changed outside slate (`review/Review.svelte`),
 // TODAY the start screen (`today/Today.svelte`).
 import type { Component } from "svelte";
 import type { AppMode, LeaderAction } from "./api";
@@ -16,6 +17,8 @@ import type { Harpoon } from "./harpoon.svelte";
 import type { TodoStore } from "./todoStore.svelte";
 import type { AgentStore } from "./agent/agents.svelte";
 import Today from "./today/Today.svelte";
+import Review from "./review/Review.svelte";
+import type { ReviewStore } from "./review/reviewStore.svelte";
 
 /** What a mode's view gets from the window. */
 export interface ModeContext {
@@ -53,6 +56,10 @@ export interface ModeContext {
   fileToProject(path: string): void;
   /** Bumped after each filing, so views read their Pages again. */
   readonly filed: number;
+  /** REVIEW's state (shared with its sidebar). */
+  readonly review: ReviewStore;
+  /** Opens REVIEW on the Page at `path` (a ticket in review on the Board). */
+  reviewPage(path: string): void;
 }
 
 export interface ModeViewProps {
@@ -98,9 +105,9 @@ export const MODES: Mode[] = [
     id: "review",
     label: "REVIEW",
     action: "mode-review",
-    view: null,
+    view: Review,
     ticket: "TICK-015",
-    about: "Review what Claude changed.",
+    about: "Review what changed outside slate, hunk by hunk, and each Page's history.",
   },
   {
     id: "insights",

@@ -75,6 +75,8 @@
   import AgentPanel from "./lib/agent/AgentPanel.svelte";
   import PresenceBadge from "./lib/agent/PresenceBadge.svelte";
   import { fuzzySource } from "./lib/picker/source";
+  import { ReviewStore } from "./lib/review/reviewStore.svelte";
+  import type { GitInfo } from "./lib/gitsigns";
 
   /** How long after the last edit the status bar recounts the Page's open Cards. */
   const COUNTS_DELAY_MS = 200;
@@ -158,6 +160,66 @@
     wrote: () => refreshGit(),
   });
 
+  /** REVIEW's state, shared by its view and sidebar. */
+  const review = new ReviewStore({
+    space: () => space?.name ?? null,
+    coreEdit: (paths, run) => session.coreEdit(paths, run),
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+  });
+
+  /** The open Page's last commit and blame, for the editor's gitsigns. */
+  let gitInfo = $state<GitInfo | null>(null);
+  const gitReads = latest();
+
+  function loadGitInfo() {
+    const name = space?.name;
+    const path = session.page?.path;
+    const newest = gitReads.start();
+    if (!name || !path || !space?.exists) {
+      gitInfo = null;
+      return;
+    }
+    Promise.all([api.pageHead(name, path), api.pageBlame(name, path)]).then(
+      ([base, blame]) => {
+        if (newest() && session.page?.path === path) gitInfo = { base, blame };
+      },
+      () => {
+        if (newest()) gitInfo = null;
+      },
+    );
+  }
+
+  $effect(() => {
+    void session.page?.path;
+    void space?.name;
+    untrack(loadGitInfo);
+  });
+
+  /** SPC g d: REVIEW's diff side by side or inline (in REVIEW). */
+  function toggleInline() {
+    if (mode !== "review") {
+      void setMode("review");
+      return;
+    }
+    review.inline = !review.inline;
+  }
+
+  /** SPC g g: the Space's full log, in REVIEW's sidebar. */
+  async function showHistory() {
+    await setMode("review");
+    sidebarOpen = true;
+    await tick();
+    sidebar?.showSource("history");
+    void tick().then(() => sidebar?.focus());
+  }
+
+  /** The Board's review action: REVIEW on that Page. */
+  async function reviewPage(path: string) {
+    await setMode("review");
+    await review.select(path);
+  }
+
   onMount(() => {
     api.settings().then((v) => (settings = v), (e) => (error = message(e)));
     api.space().then(
@@ -174,6 +236,12 @@
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("focus", refreshGit);
     const unlisten = api.onPageChanges((changes) => outsideChanges(changes));
+    // slate committed: the status bar, gitsigns and REVIEW follow.
+    const unlistenHistory = api.onHistory((name) => {
+      if (name !== space?.name) return;
+      refreshGit();
+      loadGitInfo();
+    });
     const stopAgents = agents.start();
     // Presence fades on its own: look again now and then.
     const presenceTimer = window.setInterval(() => void agents.refreshPresence(), 15_000);
@@ -193,6 +261,7 @@
       window.removeEventListener("focus", refreshGit);
       // The window is going away: nothing to do if stopping fails.
       unlisten.then((stop) => stop()).catch(() => {});
+      unlistenHistory.then((stop) => stop()).catch(() => {});
       unlistenAll.then((stop) => stop()).catch(() => {});
       unlistenLinks.then((stop) => stop()).catch(() => {});
       stopAgents.then((stop) => stop()).catch(() => {});
@@ -762,6 +831,8 @@
     "agent-run": () => void runAgent(null),
     "agent-pick": pickAgent,
     "agent-panel": toggleAgentPanel,
+    "diff-inline": toggleInline,
+    history: () => void showHistory(),
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
@@ -833,6 +904,7 @@
     get filed() {
       return filed;
     },
+    review,
   };
 
   const modeCtx: ModeContext = {
@@ -860,6 +932,8 @@
     get filed() {
       return filed;
     },
+    review,
+    reviewPage: (path) => void reviewPage(path),
   };
 
   const current = $derived(modeOf(mode));
@@ -1170,6 +1244,7 @@
             pages={space?.pages ?? []}
             onopenlink={openLink}
             onimage={saveImage}
+            git={gitInfo}
           />
         </div>
         {#if showPreview}
@@ -1258,5 +1333,13 @@
   path={session.page?.path ?? null}
   counts={session.page ? counts : null}
   editor={session.page ? editorStatus : null}
+  review={mode === "review" && review.loaded
+    ? {
+        pending: review.pending,
+        reverted: review.reverted,
+        file: review.index >= 0 ? [review.index + 1, review.entries.length] : null,
+        hunk: review.diff?.hunks.length ? [review.hunk + 1, review.diff.hunks.length] : null,
+      }
+    : null}
 />
 </div>

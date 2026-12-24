@@ -8,6 +8,7 @@ import { attributesOf, titleOf } from "./lib/chips";
 import { resolveRelative } from "./lib/links";
 import {
   AGENT_EVENT,
+  HISTORY_EVENT,
   PAGE_CHANGES_EVENT,
   SPACE_CHANGES_EVENT,
   type AgentEvent,
@@ -34,7 +35,14 @@ import {
   type SettingsView,
   type SpaceInfo,
   type SpaceView,
+  type ChangedBy,
+  type Commit,
+  type LineBlame,
+  type ReviewDiff,
+  type ReviewEntry,
+  type ReviewState,
 } from "./lib/api";
+import { applyHunk, countLines, diffLines, revertHunk } from "./lib/diff";
 
 export interface Call {
   cmd: string;
@@ -83,6 +91,7 @@ export const defaultSettings = (): Settings => ({
       "agent-run": "aa",
       "agent-pick": "as",
       "agent-panel": "ap",
+      "diff-inline": "gd",
     },
     shortcuts: {
       "quick-switcher": "cmd+p",
@@ -140,6 +149,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-run": "Run with the default agent",
   "agent-pick": "Run with an agent…",
   "agent-panel": "Agent panel",
+  "diff-inline": "Diff inline / side by side",
 };
 
 /** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
@@ -234,6 +244,28 @@ export interface FakeOptions {
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Agent sessions writing Pages lately (`presence`). */
   presence?: Presence[];
+  /** The first Space's history (absent: no commits; `git` decides whether it is a repo). */
+  history?: FakeHistory;
+}
+
+/**
+ * The first Space's history, as rough stand-ins for slate-core's history
+ * and REVIEW (tested in Rust against real git): the Pages' text at their
+ * last commit, their commits, blame, and REVIEW's changed Pages with the
+ * text you last reviewed.
+ */
+export interface FakeHistory {
+  /** Each Page's text at HEAD (null for none: the gutter shows no marks). */
+  heads?: Record<string, string>;
+  /** Each Page's commits, newest first; `space_history` lists them all. */
+  commits?: Record<string, Commit[]>;
+  /** A commit's text of a Page: `<hash>:<path>`. */
+  texts?: Record<string, string>;
+  blame?: Record<string, LineBlame[]>;
+  /** Pages changed outside slate: what you last reviewed and who changed it. */
+  review?: Record<string, { base: string; by: ChangedBy; who: string; time: number }>;
+  /** The repository has a remote (Push shows). */
+  remote?: boolean;
 }
 
 /** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
@@ -541,6 +573,43 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const agentPaths: Partial<Record<AgentKind, string>> = options.agentPaths ?? { claude: "/opt/homebrew/bin/claude" };
   const agentRuns: AgentRun[] = [];
   let presence: Presence[] = options.presence ?? [];
+  const history: FakeHistory = structuredClone(options.history ?? {});
+  /** REVIEW's state per Page once you acted on it: what you reviewed, and how. */
+  const reviewed: Record<string, { base: string; state: ReviewState; added: number; removed: number }> = {};
+  const reviewDiff = (path: string): ReviewDiff => {
+    const change = history.review?.[path];
+    const text = pagesOf(current)[path] ?? "";
+    const done = reviewed[path];
+    const base = done?.base ?? change?.base ?? history.heads?.[path] ?? "";
+    const hunks = diffLines(base, text);
+    const { added, removed } = countLines(hunks);
+    const state: ReviewState = hunks.length ? "pending" : (done?.state ?? "accepted");
+    return {
+      entry: {
+        path,
+        by: change?.by ?? "you",
+        who: change?.who ?? "you",
+        time: change?.time ?? 0,
+        added: state === "pending" ? added : (done?.added ?? 0),
+        removed: state === "pending" ? removed : (done?.removed ?? 0),
+        state,
+      },
+      base_label: done ? "last reviewed" : "HEAD a5bed79",
+      base,
+      current: text,
+      hunks: state === "pending" ? hunks : [],
+    };
+  };
+  /** Marks a REVIEW action, keeping the counts the change had. */
+  const reviewing = (path: string, d: ReviewDiff, patch: Partial<{ base: string; state: ReviewState }>) => {
+    const before = reviewed[path];
+    reviewed[path] = {
+      base: patch.base ?? before?.base ?? d.base,
+      state: before?.state === "accepted" || patch.state === "accepted" ? "accepted" : (patch.state ?? before?.state ?? "accepted"),
+      added: before?.added ?? d.entry.added,
+      removed: before?.removed ?? d.entry.removed,
+    };
+  };
   /** Connect's state per agent: which checks pass. */
   const connected: Record<AgentKind, Record<string, boolean>> = {
     claude: { cli: !!agentPaths.claude, mcp: false, skills: true },
@@ -735,6 +804,83 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       }
       case "git_state":
         return git;
+      case "history_info":
+        shown(args.space);
+        return { repo: !!git, remote: !!history.remote, auto_commit: !(settings.history?.off ?? []).includes(current) };
+      case "git_init":
+        shown(args.space);
+        git = { branch: "main", uncommitted: 0, pages: [] };
+        return null;
+      case "push":
+        shown(args.space);
+        return null;
+      case "page_history":
+        shown(args.space);
+        return history.commits?.[args.path as string] ?? [];
+      case "space_history": {
+        shown(args.space);
+        const all = Object.entries(history.commits ?? {}).flatMap(([path, list]) => list.map((c) => ({ ...c, path })));
+        return all
+          .filter((c, i) => all.findIndex((o) => o.hash === c.hash) === i)
+          .sort((a, b) => b.time - a.time)
+          .map(({ path: _path, ...c }) => ({ ...c, pages: all.filter((o) => o.hash === c.hash).map((o) => o.path).sort() }));
+      }
+      case "commit_diff": {
+        shown(args.space);
+        const path = args.path as string;
+        const list = history.commits?.[path] ?? [];
+        const at = list.findIndex((c) => c.hash === args.hash);
+        if (at < 0) throw `no commit \`${args.hash}\` changes this Page`;
+        const after = history.texts?.[`${list[at].hash}:${path}`] ?? "";
+        const before = list[at + 1] ? (history.texts?.[`${list[at + 1].hash}:${path}`] ?? "") : "";
+        return { commit: list[at], before, after, hunks: diffLines(before, after) };
+      }
+      case "page_head":
+        shown(args.space);
+        return history.heads?.[args.path as string] ?? null;
+      case "page_blame":
+        shown(args.space);
+        return history.blame?.[args.path as string] ?? [];
+      case "restore_page": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const commit = (history.commits?.[path] ?? []).find((c) => c.hash === args.hash);
+        if (!commit) throw `no commit \`${args.hash}\` changes this Page`;
+        pagesOf(space)[path] = history.texts?.[`${commit.hash}:${path}`] ?? "";
+        const made: Commit = { ...commit, hash: "restored0000", short: "restore", by: "you", subject: `slate: restore ${path} to ${commit.short}`, time: commit.time + 1 };
+        (history.commits ??= {})[path] = [made, ...(history.commits[path] ?? [])];
+        return made;
+      }
+      case "review_list": {
+        shown(args.space);
+        return Object.keys(history.review ?? {})
+          .filter((p) => p in pagesOf(current))
+          .map((p) => reviewDiff(p).entry)
+          .filter((e) => e.state !== "pending" || e.added + e.removed > 0)
+          .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path)) satisfies ReviewEntry[];
+      }
+      case "review_diff":
+        shown(args.space);
+        return reviewDiff(args.path as string);
+      case "review_accept": {
+        shown(args.space);
+        const path = args.path as string;
+        const d = reviewDiff(path);
+        const hunk = args.hunk as number | null;
+        if (hunk !== null && !d.hunks[hunk]) throw `there is no hunk ${hunk + 1} to review: the Page changed, look again`;
+        reviewing(path, d, { base: hunk === null ? d.current : applyHunk(d.base, d.hunks[hunk]), state: "accepted" });
+        return reviewDiff(path);
+      }
+      case "review_revert": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const d = reviewDiff(path);
+        const hunk = args.hunk as number | null;
+        if (hunk !== null && !d.hunks[hunk]) throw `there is no hunk ${hunk + 1} to review: the Page changed, look again`;
+        pagesOf(space)[path] = hunk === null ? d.base : revertHunk(d.current, d.hunks[hunk]);
+        reviewing(path, d, { state: "reverted" });
+        return reviewDiff(path);
+      }
       case "page_counts": {
         // Rough stand-ins for the core's Card and grill parsing (tested in Rust).
         const lines = (args.text as string).split("\n");
@@ -1449,6 +1595,12 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         if (i >= 0) agentRuns[i] = event.run;
       }
       await emit(AGENT_EVENT, event);
+    },
+    /** The Space's history (heads, commits, REVIEW's changed Pages): change it as a commit would. */
+    history,
+    /** Sends `history-changed` for the Space, as the app does after a commit. */
+    async committed(space = current): Promise<void> {
+      await emit(HISTORY_EVENT, space);
     },
     /** Replaces the agent sessions `presence` lists. */
     setPresence(next: Presence[]) {

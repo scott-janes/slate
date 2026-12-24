@@ -257,6 +257,26 @@ fn a_pages_history_lists_its_commits_newest_first_with_who_made_each() {
     assert_eq!(change.hunks.len(), 1);
     let first = space.commit_diff("plan.md", &history[2].hash).unwrap();
     assert_eq!(first.before, "");
+
+    let log = space.space_history(10).unwrap();
+    let shown: Vec<(&str, Vec<&str>)> = log
+        .iter()
+        .map(|e| {
+            (
+                e.commit.subject.as_str(),
+                e.pages.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("slate: 1 page", vec!["plan.md"]),
+            ("slate: 1 page", vec!["other.md"]),
+            ("slate (claude): 1 page", vec!["plan.md"]),
+            ("Start", vec!["other.md", "plan.md"]),
+        ]
+    );
 }
 
 #[test]

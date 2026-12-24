@@ -122,10 +122,12 @@ pub enum LeaderAction {
     AgentPick,
     /// Show or hide the Agent panel (`SPC a p`).
     AgentPanel,
+    /// REVIEW's diff side by side or inline (`SPC g d`).
+    DiffInline,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -160,6 +162,7 @@ impl LeaderAction {
         Self::AgentRun,
         Self::AgentPick,
         Self::AgentPanel,
+        Self::DiffInline,
     ];
 
     /// The name in config.toml and over IPC.
@@ -199,6 +202,7 @@ impl LeaderAction {
             Self::AgentRun => "agent-run",
             Self::AgentPick => "agent-pick",
             Self::AgentPanel => "agent-panel",
+            Self::DiffInline => "diff-inline",
         }
     }
 
@@ -239,6 +243,7 @@ impl LeaderAction {
             Self::AgentRun => "aa",
             Self::AgentPick => "as",
             Self::AgentPanel => "ap",
+            Self::DiffInline => "gd",
         }
     }
 }
@@ -282,6 +287,7 @@ impl LeaderAction {
             Self::AgentRun => "Run with the default agent",
             Self::AgentPick => "Run with an agent…",
             Self::AgentPanel => "Agent panel",
+            Self::DiffInline => "Diff inline / side by side",
         }
     }
 }

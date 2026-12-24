@@ -73,6 +73,14 @@ pub struct Commit {
     pub time: i64,
 }
 
+/// A commit in the Space's log, with the Pages it changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LogEntry {
+    #[serde(flatten)]
+    pub commit: Commit,
+    pub pages: Vec<String>,
+}
+
 /// Who last changed one line of a Page, outside slate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LineBlame {
@@ -277,10 +285,38 @@ impl Space {
         self.log(&[&n], Some(path))
     }
 
-    /// The Space's latest commits (any Page), newest first, at most `limit`.
-    pub fn space_history(&self, limit: usize) -> Result<Vec<Commit>, HistoryError> {
+    /// The Space's latest commits, newest first, at most `limit`, each with
+    /// the Pages it changed (Space-relative).
+    pub fn space_history(&self, limit: usize) -> Result<Vec<LogEntry>, HistoryError> {
+        let dir = self.repo()?;
         let n = format!("-{limit}");
-        self.log(&[&n, "--", "."], None)
+        let out = git(
+            dir,
+            &[
+                "log",
+                &n,
+                "--relative",
+                "--name-only",
+                "--format=%x1e%H%x1f%h%x1f%an%x1f%ct%x1f%s",
+                "--",
+                ".",
+            ],
+        )?;
+        if !out.status.success() {
+            return Ok(Vec::new());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .split('\x1e')
+            .filter_map(|record| {
+                let mut lines = record.lines();
+                let commit = parse_commit(lines.next()?)?;
+                let pages = lines
+                    .filter(|l| l.to_lowercase().ends_with(".md"))
+                    .map(str::to_string)
+                    .collect();
+                Some(LogEntry { commit, pages })
+            })
+            .collect())
     }
 
     /// The Page's text at commit `rev` (`HEAD`, a hash, `<hash>^`); `None`

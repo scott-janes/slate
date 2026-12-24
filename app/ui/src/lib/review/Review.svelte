@@ -1,0 +1,392 @@
+<script lang="ts">
+  // REVIEW (SPC 3): what changed outside slate, hunk by hunk, gitsigns
+  // style. The Page under review (chosen in the sidebar's Changed list, or
+  // the newest pending one) diffed against what you last reviewed: side by
+  // side by default (old left, new right, changed words highlighted),
+  // inline with SPC g d. `]c` `[c` walk hunks (the one in hand carries a
+  // small float of its keys), `ga` accepts it, `gr` reverts it (written
+  // back through slate-core as your change), `gA` accepts the file, `]g`
+  // `[g` the next or previous Page. The Page's git History is underneath:
+  // a click shows that commit's change, `R` restores it as a new commit,
+  // <esc> comes back. A Space that isn't a git repository is offered
+  // `git init`. The state is the window's `ReviewStore` (`ctx.review`),
+  // read again whenever slate commits or a Page changes outside slate.
+  import FileDiffIcon from "@lucide/svelte/icons/file-diff";
+  import HistoryIcon from "@lucide/svelte/icons/history";
+  import { onMount, tick } from "svelte";
+  import { api } from "../api";
+  import type { ModeViewProps } from "../modes";
+  import { when } from "../time";
+  import { HUNK_KEYS, VIEW_KEYS, hintsOf, reviewKeys } from "./keys";
+  import { inlineRows, sideBySide } from "./rows";
+
+  let { ctx }: ModeViewProps = $props();
+  const review = $derived(ctx.review);
+
+  /** Line height of the diff rows (px), for placing the hunk float. */
+  const LINE = 22;
+
+  onMount(() => {
+    void review.load();
+    const stops = [
+      api.onHistory((space) => {
+        if (space === ctx.space) void review.load();
+      }),
+      api.onPageChanges((batch) => {
+        if (batch.space === ctx.space) void review.load();
+      }),
+    ];
+    return () => {
+      // The view is going away: nothing to do if stopping fails.
+      for (const stop of stops) stop.then((s) => s()).catch(() => {});
+    };
+  });
+
+  /** A commit shown from History, else the review's diff. */
+  const shown = $derived.by(() => {
+    if (review.showing) {
+      const d = review.showing.diff;
+      return { base: d.before, current: d.after, hunks: d.hunks, left: `${d.commit.short}^`, right: d.commit.short };
+    }
+    const d = review.diff;
+    if (!d) return null;
+    return { base: d.base, current: d.current, hunks: d.hunks, left: d.base_label, right: "working tree" };
+  });
+  const rows = $derived(shown ? sideBySide(shown.base, shown.current, shown.hunks) : []);
+  const inline = $derived(shown ? inlineRows(shown.base, shown.current, shown.hunks) : []);
+  const hunks = $derived(shown?.hunks.length ?? 0);
+  const entry = $derived(review.diff?.entry ?? null);
+  const counts = $derived(
+    (shown?.hunks ?? []).reduce((c, h) => ({ added: c.added + h.new.length, removed: c.removed + h.old.length }), { added: 0, removed: 0 }),
+  );
+  const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  /** `2m ago`, `3h ago`, else the day (`Tue`) or date. */
+  const age = (t: number) => {
+    const w = when(t);
+    return /\d[mh]$/.test(w) ? `${w} ago` : w;
+  };
+  const byline = (by: string, who: string) => (by === "claude" ? "Claude via MCP" : by === "you" ? "you" : who);
+
+  /** The last row (0-based) of the hunk in hand, for the float under it. */
+  const floatRow = $derived.by(() => {
+    const list = review.inline ? inline : rows;
+    let last = -1;
+    list.forEach((r, i) => {
+      if (r.hunk === review.hunk) last = i;
+    });
+    return last;
+  });
+
+  let scroller = $state<HTMLElement>();
+
+  // Keep the hunk in hand in view.
+  $effect(() => {
+    void review.hunk;
+    void review.selected;
+    void review.inline;
+    void tick().then(() => {
+      const el = scroller?.querySelector<HTMLElement>("[data-current-hunk]");
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center" });
+    });
+  });
+
+  const handle = reviewKeys(
+    () => VIEW_KEYS,
+    (action) => {
+      switch (action) {
+        case "next-hunk":
+          return review.moveHunk(1);
+        case "prev-hunk":
+          return review.moveHunk(-1);
+        case "accept-hunk":
+          if (review.showing) return false;
+          void review.accept(review.hunk);
+          return;
+        case "revert-hunk":
+          if (review.showing) return false;
+          void review.revert(review.hunk);
+          return;
+        case "accept-file":
+          if (review.showing) return false;
+          void review.accept(null);
+          return;
+        case "next-file":
+          void review.moveFile(1);
+          return;
+        case "prev-file":
+          void review.moveFile(-1);
+          return;
+        case "restore":
+          if (!review.showing) return false;
+          void review.restore(review.showing.diff.commit.hash);
+          return;
+        case "back":
+          return review.back();
+      }
+      return false;
+    },
+  );
+
+  export function key(e: KeyboardEvent): boolean {
+    return handle(e);
+  }
+
+  const marker = { same: " ", del: "-", add: "+" } as const;
+</script>
+
+<div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review">
+  {#if review.info && !review.info.repo}
+    <div role="region" aria-label="Not a git repository" class="m-auto max-w-md space-y-3 text-center">
+      <p><strong>{ctx.space}</strong> isn't a git repository yet.</p>
+      <p class="text-sm text-chrome-muted">slate keeps each Space's history in git: it commits your changes and Claude's, and REVIEW shows what changed outside slate.</p>
+      <button class="btn btn-primary" onclick={() => void review.gitInit()}>Make it a repository (git init)</button>
+    </div>
+  {:else}
+    <header class="flex h-11 shrink-0 items-center gap-2.5 border-b border-chrome-border px-[18px] text-[13px]">
+      <FileDiffIcon size={16} strokeWidth={1.5} class="text-[var(--modes-review)]" aria-hidden="true" />
+      {#if review.showing}
+        <span class="font-semibold text-chrome-fg">{name(review.showing.path)}</span>
+        <span class="truncate text-chrome-muted" data-testid="review-byline"
+          >{review.showing.diff.commit.short} · {byline(review.showing.diff.commit.by, review.showing.diff.commit.author)} · {review.showing.diff.commit.subject}</span
+        >
+        <span class="flex-1"></span>
+        <button class="btn btn-secondary btn-sm" onclick={() => review.showing && void review.restore(review.showing.diff.commit.hash)}>Restore <kbd>R</kbd></button>
+        <button class="btn btn-quiet btn-sm" onclick={() => review.back()}>Back <kbd>&lt;esc&gt;</kbd></button>
+      {:else if entry && review.selected}
+        <span class="font-semibold text-chrome-fg" title={review.selected}>{name(review.selected)}</span>
+        <span class="truncate text-chrome-muted" data-testid="review-byline"
+          >{entry.time ? `${byline(entry.by, entry.who)} · ${age(entry.time)}` : "since the last commit"}</span
+        >
+        <span class="flex-1"></span>
+        {#if hunks}
+          <span class="review-badge font-mono" data-testid="review-counts">+{counts.added} -{counts.removed}</span>
+        {/if}
+        <span class="font-mono text-[11px] text-chrome-muted"><kbd>SPC gd</kbd> {review.inline ? "side by side" : "inline"}</span>
+      {:else}
+        <span class="text-chrome-muted">{review.loaded ? "Nothing changed outside slate this week." : "Reading the history…"}</span>
+      {/if}
+    </header>
+
+    <div class="relative min-h-0 flex-1 overflow-auto" bind:this={scroller} data-testid="diff" data-layout={review.inline ? "inline" : "side-by-side"}>
+      {#if shown && !review.inline}
+        <div class="flex min-w-full font-mono text-[12.5px] leading-[22px]">
+          {#each ["left", "right"] as const as side (side)}
+            <div class={["min-w-0 flex-1", side === "left" && "border-r border-chrome-border"]} aria-label={side === "left" ? "Before" : "After"} role="group">
+              <div class="sticky top-0 z-[1] flex h-7 items-center gap-2 border-b border-chrome-border bg-chrome-bg px-3 text-[11px] text-chrome-muted">
+                {#if side === "left"}
+                  <span class="text-chrome-fg">{shown.left.split(" ")[0]}</span> {shown.left.split(" ").slice(1).join(" ")}
+                {:else}
+                  <span class="text-chrome-fg">{shown.right}</span> {entry && !review.showing ? (entry.by === "claude" ? "Claude" : entry.who) : ""}
+                {/if}
+              </div>
+              <div class="py-2">
+                {#each rows as row, i (i)}
+                  <div
+                    class={["diff-row", row.hunk !== null && (row[side] ? (side === "left" ? "del" : "add") : "gap"), row.hunk === review.hunk && "current"]}
+                    data-hunk={row.hunk ?? undefined}
+                    data-current-hunk={row.hunk === review.hunk && (i === 0 || rows[i - 1].hunk !== row.hunk) ? "" : undefined}
+                  >
+                    <span class="diff-n">{row[side]?.n ?? ""}</span>
+                    <span class="diff-mark">{row.hunk !== null && row[side] ? (side === "left" ? "-" : "+") : " "}</span>
+                    <span class="diff-text"
+                      >{#if row[side]?.pieces}{#each row[side].pieces as p, k (k)}<span class={p.changed ? "word" : undefined}>{p.text}</span>{/each}{:else}{row[side]?.text ?? ""}{/if}</span
+                    >
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else if shown}
+        <div class="py-2 font-mono text-[12.5px] leading-[22px]" role="group" aria-label="Inline diff">
+          {#each inline as row, i (i)}
+            <div
+              class={["diff-row", row.kind !== "same" && row.kind, row.hunk === review.hunk && "current"]}
+              data-hunk={row.hunk ?? undefined}
+              data-current-hunk={row.hunk === review.hunk && (i === 0 || inline[i - 1].hunk !== row.hunk) ? "" : undefined}
+            >
+              <span class="diff-n">{row.n}</span>
+              <span class="diff-mark">{marker[row.kind]}</span>
+              <span class="diff-text"
+                >{#if row.pieces}{#each row.pieces as p, k (k)}<span class={p.changed ? "word" : undefined}>{p.text}</span>{/each}{:else}{row.text}{/if}</span
+              >
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if shown && hunks && !review.showing && floatRow >= 0}
+        <div
+          class="hunk-float"
+          role="note"
+          aria-label="Hunk keys"
+          style:top={`${(floatRow + 1) * LINE + (review.inline ? 8 : 36)}px`}
+        >
+          <b>hunk {review.hunk + 1}/{hunks}</b>
+          {#each hintsOf(HUNK_KEYS) as [k, label] (k)}{" "}<span><kbd>{k}</kbd> {label}</span>{/each}
+        </div>
+      {/if}
+    </div>
+
+    {#if review.selected || review.showing}
+      <section class="shrink-0 border-t border-chrome-border bg-chrome-sidebar px-[18px] py-2.5 font-mono text-xs" aria-label="History">
+        <div class="mb-1 flex items-center gap-2.5 text-[11px] text-chrome-muted">
+          <HistoryIcon size={13} strokeWidth={1.5} class="text-[var(--modes-review)]" aria-hidden="true" />
+          <span class="text-chrome-fg">History · {name(review.showing?.path ?? review.selected ?? "")}</span>
+          <span class="flex-1"></span>
+          <span><kbd>SPC gg</kbd>&nbsp;full log&emsp;<kbd>&lt;cr&gt;</kbd>&nbsp;show commit</span>
+        </div>
+        <ul class="max-h-[132px] overflow-y-auto">
+          {#if entry && entry.state === "pending" && review.diff && review.history[0]?.time !== entry.time}
+            <li class="history-row" data-testid="history-working">
+              <span class="hash">working</span> <span class={["who", entry.by]}>{entry.by === "claude" ? "Claude" : entry.who}</span>
+              <span class="subject">not committed yet</span> <span class="age">{entry.time ? when(entry.time) : ""}</span>
+            </li>
+          {/if}
+          {#each review.history as c (c.hash)}
+            <li>
+              <button
+                class={["history-row w-full text-left", review.showing?.diff.commit.hash === c.hash && "selected"]}
+                data-commit={c.hash}
+                onclick={() => void review.showCommit(c.hash)}
+              >
+                <span class="hash">{c.short}</span> <span class={["who", c.by]}>{c.by === "claude" ? "Claude" : c.by === "you" ? "you" : c.author}</span>
+                <span class="subject">{c.subject}</span> <span class="age">{when(c.time)}</span>
+              </button>
+            </li>
+          {:else}
+            <li class="text-chrome-muted">No commits of this Page yet.</li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .diff-row {
+    display: flex;
+    white-space: pre;
+    height: 22px;
+  }
+  .diff-n {
+    width: 40px;
+    flex: none;
+    text-align: right;
+    padding-right: 8px;
+    color: var(--chrome-muted);
+  }
+  .diff-mark {
+    width: 16px;
+    flex: none;
+  }
+  .diff-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--editor-fg);
+  }
+  .diff-row.del {
+    background: color-mix(in srgb, var(--diff-del) 16%, transparent);
+  }
+  .diff-row.del .diff-mark {
+    color: var(--diff-del);
+  }
+  .diff-row.add {
+    background: color-mix(in srgb, var(--diff-add) 13%, transparent);
+  }
+  .diff-row.add .diff-mark {
+    color: var(--diff-add);
+  }
+  .diff-row.gap {
+    background: var(--chrome-sidebar);
+  }
+  .diff-row.current .diff-n {
+    box-shadow: inset 3px 0 0 var(--diff-change);
+  }
+  .diff-row.del .word {
+    background: color-mix(in srgb, var(--diff-del) 35%, transparent);
+    border-radius: 2px;
+  }
+  .diff-row.add .word {
+    background: color-mix(in srgb, var(--diff-add) 32%, transparent);
+    border-radius: 2px;
+  }
+  .hunk-float {
+    position: absolute;
+    left: 52px;
+    z-index: 2;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    white-space: nowrap;
+    background: var(--chrome-sidebar);
+    border: 1px solid var(--diff-change);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font: 11px/18px var(--font-mono);
+    color: var(--chrome-muted);
+    box-shadow: var(--shadow-float, 0 10px 30px rgba(0, 0, 0, 0.45));
+  }
+  .hunk-float b {
+    background: var(--diff-change);
+    color: var(--modes-fg);
+    border-radius: 4px;
+    padding: 0 6px;
+  }
+  .hunk-float kbd,
+  section kbd {
+    color: var(--chrome-fg);
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+  }
+  .review-badge {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--diff-change);
+    color: var(--modes-fg);
+  }
+  .history-row {
+    display: flex;
+    gap: 12px;
+    height: 24px;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+  button.history-row:hover,
+  .history-row.selected {
+    background: var(--chrome-hover);
+  }
+  .history-row .hash {
+    color: var(--code-number);
+    width: 56px;
+    flex: none;
+  }
+  .history-row .who {
+    width: 60px;
+    flex: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--chrome-muted);
+  }
+  .history-row .who.claude {
+    color: var(--syntax-link);
+  }
+  .history-row .who.you {
+    color: var(--diff-add);
+  }
+  .history-row .subject {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--chrome-fg);
+  }
+  .history-row .age {
+    color: var(--chrome-muted);
+  }
+</style>

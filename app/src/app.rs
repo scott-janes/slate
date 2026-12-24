@@ -21,9 +21,11 @@ use slate_core::clock::Clock;
 use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;
+use slate_core::history::{AutoCommit, By, Commit, CommitDiff, LineBlame, LogEntry};
 use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};
+use slate_core::review::{Review, ReviewDiff, ReviewEntry, Uncommitted};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
@@ -48,6 +50,10 @@ const OPEN_LINK: &str = "open-link";
 /// The event agent runs are reported on (`AGENT_EVENT` in `ui/src/lib/api.ts`).
 const AGENT_EVENT: &str = "agent-event";
 
+/// The event every window gets when slate committed in a Space: the
+/// Space's name (`HISTORY_EVENT` in `ui/src/lib/api.ts`).
+const HISTORY_EVENT: &str = "history-changed";
+
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
 
@@ -67,6 +73,9 @@ struct State {
     /// The agent runs (see `crate::agent`), shared by every window.
     agents: crate::agent::AgentRuns,
     agent_env: AgentEnv,
+    /// Pages waiting for their quiet period before slate commits them
+    /// (see `slate_core::history::AutoCommit`), fed by the watchers.
+    history: Mutex<AutoCommit>,
 }
 
 impl State {
@@ -722,6 +731,139 @@ impl<'a> WindowSpace<'a> {
     pub fn git_state(&self) -> CommandResult<Option<GitState>> {
         self.with(|space| Ok(space.git_state()))
     }
+}
+
+/// What REVIEW and History need to know of the Space's repository.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HistoryInfo {
+    /// The Space's folder is in a git repository (else `git init` is offered).
+    pub repo: bool,
+    /// The repository has a remote (Push is shown only then).
+    pub remote: bool,
+    /// slate commits this Space (`[history] off` doesn't name it).
+    pub auto_commit: bool,
+}
+
+/// History and REVIEW: thin calls into `slate_core::history` and
+/// `slate_core::review`. `uncommitted` is the outside changes the app's
+/// auto-commit holds for the Space (see `uncommitted`).
+impl WindowSpace<'_> {
+    pub fn history_info(&self) -> CommandResult<HistoryInfo> {
+        let settings = self.config.load_settings().map_err(message)?;
+        self.with(|space| {
+            Ok(HistoryInfo {
+                repo: space.is_repo(),
+                remote: space.has_remote(),
+                auto_commit: settings.history.auto_commit(space.name()),
+            })
+        })
+    }
+
+    /// `git init` in the Space's folder.
+    pub fn git_init(&self) -> CommandResult<()> {
+        self.with(|space| space.create().map_err(message))
+    }
+
+    pub fn page_history(&self, path: &str) -> CommandResult<Vec<Commit>> {
+        self.with(|space| space.page_history(path, 100).map_err(message))
+    }
+
+    pub fn space_history(&self) -> CommandResult<Vec<LogEntry>> {
+        self.with(|space| space.space_history(200).map_err(message))
+    }
+
+    pub fn commit_diff(&self, path: &str, hash: &str) -> CommandResult<CommitDiff> {
+        self.with(|space| space.commit_diff(path, hash).map_err(message))
+    }
+
+    /// The Page's text at its last commit (null: not committed), for the
+    /// editor's gutter marks.
+    pub fn page_head(&self, path: &str) -> CommandResult<Option<String>> {
+        self.with(|space| {
+            if !space.is_repo() {
+                return Ok(None);
+            }
+            space.page_at(path, "HEAD").map_err(message)
+        })
+    }
+
+    pub fn page_blame(&self, path: &str) -> CommandResult<Vec<LineBlame>> {
+        self.with(|space| {
+            if !space.is_repo() {
+                return Ok(Vec::new());
+            }
+            space.page_blame(path).map_err(message)
+        })
+    }
+
+    /// Writes the Page back to its text at `hash`, committed at once.
+    pub fn restore_page(&self, path: &str, hash: &str) -> CommandResult<Commit> {
+        self.with(|space| {
+            let (written, commit) = space.restore_page(path, hash).map_err(message)?;
+            self.wrote(&written);
+            Ok(commit)
+        })
+    }
+
+    fn review<T>(&self, f: impl FnOnce(&Review) -> CommandResult<T>) -> CommandResult<T> {
+        self.with(|space| {
+            let cache = self.config.cache_dir(space).map_err(message)?;
+            f(&Review::new(space, &cache))
+        })
+    }
+
+    pub fn review_list(
+        &self,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> CommandResult<Vec<ReviewEntry>> {
+        self.review(|r| Ok(r.list(now, uncommitted)))
+    }
+
+    pub fn review_diff(
+        &self,
+        path: &str,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> CommandResult<ReviewDiff> {
+        self.review(|r| Ok(r.diff(path, now, uncommitted)))
+    }
+
+    /// `ga` (a hunk) or `gA` (the file, `hunk` null).
+    pub fn review_accept(
+        &self,
+        path: &str,
+        hunk: Option<usize>,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> CommandResult<ReviewDiff> {
+        self.review(|r| {
+            match hunk {
+                Some(i) => r.accept_hunk(path, i, now, uncommitted),
+                None => r.accept_file(path, now, uncommitted),
+            }
+            .map_err(message)
+        })
+    }
+
+    /// `gr` (a hunk) or the whole file (`hunk` null): written as your change.
+    pub fn review_revert(
+        &self,
+        path: &str,
+        hunk: Option<usize>,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> CommandResult<ReviewDiff> {
+        self.review(|r| {
+            let (written, left) = match hunk {
+                Some(i) => r.revert_hunk(path, i, now, uncommitted),
+                None => r.revert_file(path, now, uncommitted),
+            }
+            .map_err(message)?;
+            self.wrote(&written);
+            Ok(left)
+        })
+    }
 
     /// The Board: the Space's Page cards (Agent view), todos (Personal) or
     /// both (All) matching `filter`, in columns.
@@ -1196,6 +1338,102 @@ pub fn save_settings(
     settings(config, fonts)
 }
 
+/// Notes a batch of changes for auto-commit (unless it is off for the
+/// Space): your own writes as yours, outside ones as Claude's when an MCP
+/// session wrote that Page lately (presence), else as outside changes.
+fn note_changes(state: &State, batch: &PageChanges) {
+    let settings = state.config.load_settings().unwrap_or_default().history;
+    if !settings.auto_commit(&batch.space) {
+        return;
+    }
+    let Ok(spaces) = state.config.load() else {
+        return;
+    };
+    let Ok(space) = spaces.get(Some(&batch.space)) else {
+        return;
+    };
+    let presence = slate_core::presence::read_active(
+        &state.config.presence_dir(),
+        slate_core::presence::now_seconds(),
+    );
+    let now = slate_core::history::now();
+    let mut history = state.history.lock().unwrap();
+    history.set_quiet(settings.quiet());
+    for change in &batch.changes {
+        let by = match change.origin {
+            Origin::Own => By::You,
+            Origin::Outside if claude_wrote(&presence, &batch.space, &change.path) => By::Claude,
+            Origin::Outside => By::Outside,
+        };
+        history.note(space, &change.path, by, now);
+    }
+}
+
+/// Whether an MCP session wrote the Page lately.
+fn claude_wrote(
+    presence: &[slate_core::presence::SessionPresence],
+    space: &str,
+    path: &str,
+) -> bool {
+    presence
+        .iter()
+        .any(|s| s.pages.iter().any(|t| t.space == space && t.path == path))
+}
+
+/// The outside changes in `space` slate hasn't committed yet, for REVIEW.
+fn uncommitted(state: &State, space: &str) -> Vec<Uncommitted> {
+    let Ok(spaces) = state.config.load() else {
+        return Vec::new();
+    };
+    let Ok(space) = spaces.get(Some(space)) else {
+        return Vec::new();
+    };
+    let presence = slate_core::presence::read_active(
+        &state.config.presence_dir(),
+        slate_core::presence::now_seconds(),
+    );
+    state
+        .history
+        .lock()
+        .unwrap()
+        .outside(space)
+        .into_iter()
+        .map(|(path, at)| Uncommitted {
+            by: if claude_wrote(&presence, space.name(), &path) {
+                By::Claude
+            } else {
+                By::Outside
+            },
+            path,
+            time: at.as_secs() as i64,
+        })
+        .collect()
+}
+
+/// Commits what auto-commit holds (all of it when `all`), telling every
+/// window which Spaces changed (`history-changed`).
+fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool) {
+    use tauri::{Emitter, Manager};
+    let state = app.state::<State>();
+    let flushed = {
+        let mut history = state.history.lock().unwrap();
+        if all {
+            history.flush()
+        } else {
+            history.due(slate_core::history::now())
+        }
+    };
+    for f in flushed {
+        match f.result {
+            Ok(Some(_)) => {
+                let _ = app.emit(HISTORY_EVENT, &f.space);
+            }
+            Ok(None) | Err(slate_core::history::HistoryError::NotARepo(_)) => {}
+            Err(e) => eprintln!("slate: can't commit in `{}`: {e}", f.space),
+        }
+    }
+}
+
 /// Brings the Space watchers in line with the config (see
 /// `SpaceWatchers::sync`); each sends its batches through [`route`].
 fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -1216,6 +1454,7 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                 let routed = {
                     let state = handle.state::<State>();
                     state.links.follow(&state.config, &batch);
+                    note_changes(&state, &batch);
                     let outside: Vec<String> = batch
                         .changes
                         .iter()
@@ -2210,6 +2449,159 @@ mod commands {
         WindowSpace::new(&state.config, &space, None).git_state()
     }
 
+    /// Whether the Space is a repository, has a remote, and is auto-committed.
+    #[tauri::command]
+    pub fn history_info(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<HistoryInfo> {
+        on_space(&window, &state, &space, |s| s.history_info())
+    }
+
+    /// `git init` in a Space that isn't a repository yet.
+    #[tauri::command]
+    pub fn git_init(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.git_init())
+    }
+
+    /// Pushes the Space's branch (off the main thread: it can take a while).
+    #[tauri::command]
+    pub async fn push(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<()> {
+        state
+            .windows
+            .lock()
+            .unwrap()
+            .space_checked(window.label(), &space)?;
+        with_space(&state.config, &space, |s| s.push().map_err(message))
+    }
+
+    #[tauri::command]
+    pub fn page_history(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<Commit>> {
+        on_space(&window, &state, &space, |s| s.page_history(&path))
+    }
+
+    #[tauri::command]
+    pub fn space_history(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<LogEntry>> {
+        on_space(&window, &state, &space, |s| s.space_history())
+    }
+
+    #[tauri::command]
+    pub fn commit_diff(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        hash: String,
+    ) -> CommandResult<CommitDiff> {
+        on_space(&window, &state, &space, |s| s.commit_diff(&path, &hash))
+    }
+
+    #[tauri::command]
+    pub fn page_head(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Option<String>> {
+        on_space(&window, &state, &space, |s| s.page_head(&path))
+    }
+
+    #[tauri::command]
+    pub fn page_blame(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<LineBlame>> {
+        on_space(&window, &state, &space, |s| s.page_blame(&path))
+    }
+
+    #[tauri::command]
+    pub fn restore_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        hash: String,
+    ) -> CommandResult<Commit> {
+        on_space(&window, &state, &space, |s| s.restore_page(&path, &hash))
+    }
+
+    #[tauri::command]
+    pub fn review_list(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<ReviewEntry>> {
+        let held = uncommitted(&state, &space);
+        let now = slate_core::presence::now_seconds();
+        on_space(&window, &state, &space, |s| s.review_list(now, &held))
+    }
+
+    #[tauri::command]
+    pub fn review_diff(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<ReviewDiff> {
+        let held = uncommitted(&state, &space);
+        let now = slate_core::presence::now_seconds();
+        on_space(&window, &state, &space, |s| {
+            s.review_diff(&path, now, &held)
+        })
+    }
+
+    /// `ga` on hunk `hunk` (0-based), or `gA` the file (`hunk` null).
+    #[tauri::command]
+    pub fn review_accept(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        hunk: Option<usize>,
+    ) -> CommandResult<ReviewDiff> {
+        let held = uncommitted(&state, &space);
+        let now = slate_core::presence::now_seconds();
+        on_space(&window, &state, &space, |s| {
+            s.review_accept(&path, hunk, now, &held)
+        })
+    }
+
+    /// `gr` on hunk `hunk` (0-based), or the whole file (`hunk` null).
+    #[tauri::command]
+    pub fn review_revert(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        hunk: Option<usize>,
+    ) -> CommandResult<ReviewDiff> {
+        let held = uncommitted(&state, &space);
+        let now = slate_core::presence::now_seconds();
+        on_space(&window, &state, &space, |s| {
+            s.review_revert(&path, hunk, now, &held)
+        })
+    }
+
     /// The grill round in a Page's text (the open Page as typed), for
     /// WRITE's grill form; null when the text isn't a grill round.
     #[tauri::command]
@@ -2749,6 +3141,7 @@ pub fn run(
             quitting: AtomicBool::new(false),
             agents,
             agent_env,
+            history: Mutex::new(AutoCommit::default()),
         })
         .setup(move |app| {
             use tauri::Manager;
@@ -2769,6 +3162,16 @@ pub fn run(
                         state
                             .agents
                             .reap_idle(slate_core::presence::now_seconds(), idle);
+                    }
+                });
+            }
+            {
+                // Auto-commit: Pages go in once their quiet period passes.
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        commit_due(&handle, false);
                     }
                 });
             }
@@ -2862,6 +3265,19 @@ pub fn run(
             commands::today_date,
             commands::create_folder,
             commands::git_state,
+            commands::history_info,
+            commands::git_init,
+            commands::push,
+            commands::page_history,
+            commands::space_history,
+            commands::commit_diff,
+            commands::page_head,
+            commands::page_blame,
+            commands::restore_page,
+            commands::review_list,
+            commands::review_diff,
+            commands::review_accept,
+            commands::review_revert,
             commands::page_counts,
             commands::clipboard_text,
             commands::set_clipboard_text,
@@ -2900,7 +3316,11 @@ pub fn run(
                 app.state::<State>().quitting.store(true, Ordering::Relaxed);
             }
             // Quitting ends every agent process; the next run resumes by id.
-            tauri::RunEvent::Exit => app.state::<State>().agents.stop_all(),
+            tauri::RunEvent::Exit => {
+                app.state::<State>().agents.stop_all();
+                // What waits for its quiet period goes in now.
+                commit_due(app, true);
+            }
             _ => {}
         }
     });
