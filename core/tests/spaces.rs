@@ -315,3 +315,202 @@ fn saving_keeps_a_read_only_space_and_leaves_the_default_unwritten() {
         McpAccess::ReadOnly
     );
 }
+
+// Creating a Space's folder, adding a folder as a Space, cache folders and
+// MCP access changes (TICK-008).
+
+#[test]
+fn a_missing_space_folder_is_created_and_git_initialised_when_asked() {
+    let env = env();
+    let spaces = config(&env).load().unwrap();
+    let chalk = spaces.default_space();
+    assert!(!chalk.exists());
+
+    chalk.create().unwrap();
+
+    assert!(chalk.exists());
+    assert!(env.home().join("chalk/.git").is_dir());
+    let inside = std::process::Command::new("git")
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .current_dir(env.home().join("chalk"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&inside.stdout), "true\n");
+}
+
+#[test]
+fn creating_a_space_that_exists_keeps_its_files_and_its_repo() {
+    let env = env();
+    let spaces = config(&env).load().unwrap();
+    let chalk = spaces.default_space();
+    chalk.create().unwrap();
+    std::fs::write(env.home().join("chalk/a.md"), "# A\n").unwrap();
+    std::fs::write(env.home().join("chalk/.git/marker"), "kept").unwrap();
+
+    chalk.create().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(env.home().join("chalk/a.md")).unwrap(),
+        "# A\n"
+    );
+    assert!(env.home().join("chalk/.git/marker").exists());
+}
+
+#[test]
+fn a_space_that_cannot_be_created_is_an_error_naming_its_folder() {
+    let env = env();
+    std::fs::create_dir_all(env.home()).unwrap();
+    std::fs::write(env.home().join("chalk"), "a file, not a folder").unwrap();
+    let spaces = config(&env).load().unwrap();
+
+    let err = spaces.default_space().create().unwrap_err().to_string();
+
+    assert!(err.contains("chalk"), "{err}");
+    assert!(err.starts_with("can't create the Space `chalk`"), "{err}");
+}
+
+#[test]
+fn adding_a_folder_saves_it_with_its_home_path_as_a_tilde() {
+    let env = env();
+    let folder = env.home().join("git/work-notes");
+    std::fs::create_dir_all(&folder).unwrap();
+
+    let spaces = config(&env).add_space("work", &folder).unwrap();
+
+    let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["chalk", "work"]);
+    assert_eq!(spaces.default_space().name(), "chalk");
+    let written = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
+    assert_eq!(
+        written,
+        "[[space]]\nname = \"chalk\"\npath = \"~/chalk\"\ndefault = true\n\n\
+         [[space]]\nname = \"work\"\npath = \"~/git/work-notes\"\n"
+    );
+    let reloaded = config(&env).load().unwrap();
+    assert_eq!(reloaded.get(Some("work")).unwrap().path(), folder);
+}
+
+#[test]
+fn adding_a_folder_outside_home_saves_its_full_path() {
+    let env = env();
+    let folder = env.root().join("elsewhere");
+    std::fs::create_dir_all(&folder).unwrap();
+
+    config(&env).add_space("elsewhere", &folder).unwrap();
+
+    let reloaded = config(&env).load().unwrap();
+    assert_eq!(reloaded.get(Some("elsewhere")).unwrap().path(), folder);
+}
+
+#[test]
+fn adding_a_space_is_refused_for_a_bad_name_a_missing_folder_or_a_folder_already_a_space() {
+    let env = env();
+    let folder = env.home().join("notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    config(&env).add_space("notes", &folder).unwrap();
+    let before = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
+
+    let refused = [
+        config(&env).add_space("page", &folder),
+        config(&env).add_space("Notes Two", &env.home()),
+        config(&env).add_space("chalk", &env.home()),
+        config(&env).add_space("gone", &env.home().join("gone")),
+        config(&env).add_space("again", &folder),
+    ]
+    .map(|r| r.unwrap_err().to_string());
+
+    assert!(
+        refused[0].contains("isn't a valid Space name"),
+        "{}",
+        refused[0]
+    );
+    assert!(
+        refused[1].contains("isn't a valid Space name"),
+        "{}",
+        refused[1]
+    );
+    assert!(
+        refused[2].contains("`chalk` is listed twice"),
+        "{}",
+        refused[2]
+    );
+    assert_eq!(
+        refused[3],
+        format!("{} isn't a folder", env.home().join("gone").display())
+    );
+    assert_eq!(
+        refused[4],
+        format!("{} is already the Space `notes`", folder.display())
+    );
+    let after = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
+    assert_eq!(after, before);
+}
+
+#[test]
+fn each_space_has_its_own_cache_folder_created_on_asking() {
+    let env = env();
+    let config = config(&env);
+    let spaces = config.load().unwrap();
+
+    let cache = config.cache_dir(spaces.default_space()).unwrap();
+
+    assert_eq!(cache, env.home().join("Library/Caches/slate/chalk"));
+    assert!(cache.is_dir());
+}
+
+#[test]
+fn the_cache_root_can_be_moved() {
+    let env = env();
+    let config = config(&env).with_cache_root(env.root().join("cache"));
+    let spaces = config.load().unwrap();
+
+    let cache = config.cache_dir(spaces.default_space()).unwrap();
+
+    assert_eq!(cache, env.root().join("cache/chalk"));
+    assert!(cache.is_dir());
+    assert!(!env.home().join("Library").exists());
+}
+
+#[test]
+fn changing_a_spaces_mcp_access_saves_only_that_space() {
+    let env = env();
+    write_config(
+        &env,
+        "[[space]]\nname = \"chalk\"\npath = \"~/chalk\"\n\n\
+         [[space]]\nname = \"work\"\npath = \"~/work\"\n",
+    );
+
+    let spaces = config(&env)
+        .set_mcp_access("work", McpAccess::ReadOnly)
+        .unwrap();
+
+    assert_eq!(
+        spaces.get(Some("work")).unwrap().mcp_access(),
+        McpAccess::ReadOnly
+    );
+    let written = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
+    assert_eq!(
+        written,
+        "[[space]]\nname = \"chalk\"\npath = \"~/chalk\"\ndefault = true\n\n\
+         [[space]]\nname = \"work\"\npath = \"~/work\"\nmcp = \"read-only\"\n"
+    );
+
+    config(&env)
+        .set_mcp_access("work", McpAccess::ReadWrite)
+        .unwrap();
+    let written = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
+    assert!(!written.contains("mcp"), "{written}");
+}
+
+#[test]
+fn changing_mcp_access_of_an_unknown_space_is_an_error() {
+    let env = env();
+
+    let err = config(&env)
+        .set_mcp_access("work", McpAccess::ReadOnly)
+        .unwrap_err()
+        .to_string();
+
+    assert_eq!(err, "no Space named `work`; the Spaces are: chalk");
+    assert!(!env.config_dir().exists());
+}

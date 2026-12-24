@@ -1150,3 +1150,33 @@ fn a_read_only_space_refuses_every_mcp_write_and_still_reads() {
     );
     assert_eq!(other["structuredContent"]["created"], false, "{other}");
 }
+
+#[test]
+fn a_space_made_read_only_from_settings_refuses_the_next_mcp_write() {
+    use slate_core::spaces::{McpAccess, SpacesConfig};
+    let dirs = dirs();
+    std::fs::create_dir_all(&dirs.config_dir).unwrap();
+    std::fs::write(
+        dirs.config_dir.join("config.toml"),
+        "[[space]]\nname = \"notes\"\npath = \"~/notes\"\n",
+    )
+    .unwrap();
+    put(&dirs, "notes/a.md", "# A\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+    let before = mcp.call_tool(
+        "write",
+        json!({ "path": "a.md", "text": "# A, by Claude\n" }),
+    );
+    assert_eq!(before["structuredContent"]["created"], false, "{before}");
+
+    SpacesConfig::new(&dirs.config_dir, &dirs.home)
+        .set_mcp_access("notes", McpAccess::ReadOnly)
+        .unwrap();
+    let after = mcp.call_tool("write", json!({ "path": "a.md", "text": "# A, again\n" }));
+
+    assert!(
+        error_text(&after).starts_with("Space `notes` is read-only for MCP"),
+        "{after}"
+    );
+    assert_eq!(contents(&dirs, "notes/a.md"), "# A, by Claude\n");
+}

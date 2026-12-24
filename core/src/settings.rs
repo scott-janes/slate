@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]` and `[preview]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]` and `[startup]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -24,6 +24,28 @@ pub struct Settings {
     pub editor: Editor,
     #[serde(default)]
     pub preview: Preview,
+    #[serde(default)]
+    pub startup: Startup,
+}
+
+/// What opens when slate starts (see `session::startup_windows`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Startup {
+    /// The Space that opens first; `None` means the default Space.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<String>,
+    /// Reopen the last session's windows and their open Pages.
+    pub restore_session: bool,
+}
+
+impl Default for Startup {
+    fn default() -> Self {
+        Self {
+            space: None,
+            restore_session: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,7 +226,7 @@ fn font_size<'de, D: Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
 }
 
 impl SpacesConfig {
-    /// Reads `[appearance]`, `[editor]` and `[preview]`; a missing file gives
+    /// Reads `[appearance]`, `[editor]`, `[preview]` and `[startup]`; a missing file gives
     /// the defaults.
     pub fn load_settings(&self) -> Result<Settings, SettingsError> {
         let file = self.file();
@@ -218,7 +240,7 @@ impl SpacesConfig {
         toml::from_str(&text).map_err(|source| SettingsError::Parse { file, source })
     }
 
-    /// Writes `[appearance]`, `[editor]` and `[preview]`, keeping everything else in the
+    /// Writes `[appearance]`, `[editor]`, `[preview]` and `[startup]`, keeping everything else in the
     /// config file (the Spaces), creating the config directory if needed.
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
         let file = self.file();

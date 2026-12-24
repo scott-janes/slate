@@ -10,24 +10,40 @@ use serde::{Deserialize, Serialize};
 const BUILT_IN_NAME: &str = "chalk";
 const BUILT_IN_PATH: &str = "~/chalk";
 const FILE_NAME: &str = "config.toml";
+/// Where the Spaces' cache folders go, under the home directory.
+const CACHE_ROOT: &str = "Library/Caches/slate";
 
-/// Where the Spaces config lives, and the home directory `~/` expands to.
+/// Where the Spaces config lives, the home directory `~/` expands to, and
+/// where each Space's cache folder goes.
 #[derive(Debug, Clone)]
 pub struct SpacesConfig {
     dir: PathBuf,
     home: PathBuf,
+    cache_root: PathBuf,
 }
 
 impl SpacesConfig {
+    /// Caches go under `~/Library/Caches/slate` (see `with_cache_root`).
     pub fn new(dir: impl Into<PathBuf>, home: impl Into<PathBuf>) -> Self {
+        let home = home.into();
         Self {
             dir: dir.into(),
-            home: home.into(),
+            cache_root: home.join(CACHE_ROOT),
+            home,
+        }
+    }
+
+    /// Puts the Spaces' cache folders under `root` instead.
+    pub fn with_cache_root(self, root: impl Into<PathBuf>) -> Self {
+        Self {
+            cache_root: root.into(),
+            ..self
         }
     }
 
     /// The config the binary uses: `$SLATE_CONFIG_DIR` if set, otherwise
-    /// `~/.config/slate`, with `~` from `$HOME`.
+    /// `~/.config/slate`, with `~` from `$HOME`; caches under
+    /// `$SLATE_CACHE_DIR` if set, otherwise `~/Library/Caches/slate`.
     pub fn from_env() -> Result<Self, SpacesError> {
         let home = std::env::var_os("HOME").ok_or(SpacesError::NoHome)?;
         let home = PathBuf::from(home);
@@ -35,7 +51,65 @@ impl SpacesConfig {
             Some(dir) => PathBuf::from(dir),
             None => home.join(".config/slate"),
         };
-        Ok(Self::new(dir, home))
+        let config = Self::new(dir, home);
+        Ok(match std::env::var_os("SLATE_CACHE_DIR") {
+            Some(root) => config.with_cache_root(root),
+            None => config,
+        })
+    }
+
+    /// `space`'s cache folder, `<cache root>/<space name>`, created if missing.
+    pub fn cache_dir(&self, space: &Space) -> Result<PathBuf, SpacesError> {
+        let dir = self.cache_root.join(space.name());
+        std::fs::create_dir_all(&dir).map_err(|source| SpacesError::Cache {
+            path: dir.clone(),
+            source,
+        })?;
+        Ok(dir)
+    }
+
+    /// Adds the existing folder `folder` as the Space `name` and saves the
+    /// config. A folder under the home directory is written as `~/…`.
+    /// Fails, changing nothing, if the name is invalid or taken, the folder
+    /// isn't one, or it already is a Space.
+    pub fn add_space(&self, name: &str, folder: &Path) -> Result<Spaces, SpacesError> {
+        let rejected = |problem: String| SpacesError::Rejected { problem };
+        let mut spaces = self.load()?;
+        let written = match folder.strip_prefix(&self.home) {
+            Ok(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
+            _ => folder.display().to_string(),
+        };
+        let before = spaces.list().to_vec();
+        spaces.add(name, &written, false)?;
+        if !folder.is_dir() {
+            return Err(rejected(format!("{} isn't a folder", folder.display())));
+        }
+        let same = |p: &Path| match (p.canonicalize(), folder.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => p == folder,
+        };
+        if let Some(existing) = before.iter().find(|s| same(s.path())) {
+            return Err(rejected(format!(
+                "{} is already the Space `{}`",
+                folder.display(),
+                existing.name()
+            )));
+        }
+        self.save(&spaces)?;
+        Ok(spaces)
+    }
+
+    /// Sets what `slate mcp` may do in the Space `name` and saves the config.
+    pub fn set_mcp_access(&self, name: &str, access: McpAccess) -> Result<Spaces, SpacesError> {
+        let mut spaces = self.load()?;
+        spaces.get(Some(name))?;
+        for space in &mut spaces.spaces {
+            if space.name == name {
+                space.mcp = access;
+            }
+        }
+        self.save(&spaces)?;
+        Ok(spaces)
     }
 
     /// Reads the Space list. A missing config file, or one with no
@@ -118,10 +192,21 @@ impl SpacesConfig {
     /// Replaces the config file with `table`, atomically.
     pub(crate) fn write_table(&self, table: &toml::Table) -> std::io::Result<()> {
         let text = toml::to_string(table).expect("a TOML table always serialises");
+        self.write_file(FILE_NAME, &text)
+    }
+
+    /// Replaces the file `name` in the config directory with `text`,
+    /// atomically, creating the directory if needed.
+    pub(crate) fn write_file(&self, name: &str, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
-        let partial = self.dir.join(format!("{FILE_NAME}.partial"));
+        let partial = self.dir.join(format!("{name}.partial"));
         std::fs::write(&partial, text)?;
-        std::fs::rename(&partial, self.file())
+        std::fs::rename(&partial, self.dir.join(name))
+    }
+
+    /// The file `name` in the config directory.
+    pub(crate) fn file_named(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
     }
 
     /// The config file: `config.toml` in the config directory.
@@ -316,6 +401,38 @@ impl Space {
     pub fn mcp_access(&self) -> McpAccess {
         self.mcp
     }
+
+    /// Whether the Space's folder is there.
+    pub fn exists(&self) -> bool {
+        self.path.is_dir()
+    }
+
+    /// Creates the Space's folder (and its parents) and makes it a git
+    /// repository with `git init`, unless it already is one. Files already
+    /// there are kept.
+    pub fn create(&self) -> Result<(), SpacesError> {
+        let failed = |problem: String| SpacesError::Create {
+            name: self.name.clone(),
+            path: self.path.clone(),
+            problem,
+        };
+        std::fs::create_dir_all(&self.path).map_err(|e| failed(e.to_string()))?;
+        if self.path.join(".git").exists() {
+            return Ok(());
+        }
+        let out = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(&self.path)
+            .output()
+            .map_err(|e| failed(format!("can't run git: {e}")))?;
+        if !out.status.success() {
+            return Err(failed(format!(
+                "git init failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -341,6 +458,17 @@ pub enum SpacesError {
     UnknownSpace { name: String, known: Vec<String> },
     #[error("{problem}")]
     Rejected { problem: String },
+    #[error("can't create the Space `{name}` at {}: {problem}", path.display())]
+    Create {
+        name: String,
+        path: PathBuf,
+        problem: String,
+    },
+    #[error("can't create the cache folder {}: {source}", path.display())]
+    Cache {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     #[error("$HOME isn't set, so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)")]
     NoHome,
 }

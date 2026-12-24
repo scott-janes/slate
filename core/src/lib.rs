@@ -6,6 +6,7 @@ pub mod format;
 pub mod grill;
 pub mod links;
 pub mod pages;
+pub mod session;
 pub mod settings;
 pub mod spaces;
 pub mod templates;

@@ -5,7 +5,7 @@ mod support;
 
 use slate_core::settings::{
     Appearance, Editor, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE, Settings,
-    Theme, default_font,
+    Startup, Theme, default_font,
 };
 use support::TempSpace;
 
@@ -34,6 +34,10 @@ fn custom() -> Settings {
             layout: PreviewLayout::PreviewOnly,
             scroll_sync: false,
         },
+        startup: Startup {
+            space: Some("work".to_string()),
+            restore_session: false,
+        },
     }
 }
 
@@ -59,6 +63,10 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             preview: Preview {
                 layout: PreviewLayout::SideBySide,
                 scroll_sync: true,
+            },
+            startup: Startup {
+                space: None,
+                restore_session: true,
             },
         }
     );
@@ -94,6 +102,10 @@ line_numbers = "absolute"
 [preview]
 layout = "preview-only"
 scroll_sync = false
+
+[startup]
+space = "work"
+restore_session = false
 "#,
     );
 
@@ -181,7 +193,8 @@ fn saved_settings_load_back_and_read_as_toml() {
         config_text(&env),
         "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
          [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
-         [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n"
+         [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n\n\
+         [startup]\nspace = \"work\"\nrestore_session = false\n"
     );
 }
 
@@ -286,7 +299,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
         serde_json::json!({
             "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
-            "preview": { "layout": "preview-only", "scroll_sync": false }
+            "preview": { "layout": "preview-only", "scroll_sync": false },
+            "startup": { "space": "work", "restore_session": false }
         })
     );
     let back: Settings = serde_json::from_value(json).unwrap();
@@ -318,4 +332,33 @@ fn an_unknown_preview_layout_is_an_error_naming_it() {
     let err = env.config().load_settings().unwrap_err().to_string();
 
     assert!(err.contains("stacked"), "error was: {err}");
+}
+
+#[test]
+fn startup_opens_the_default_space_and_restores_the_session_unless_changed() {
+    let env = TempSpace::empty();
+    write_config(&env, "[startup]\nspace = \"work\"\n");
+
+    let startup = env.config().load_settings().unwrap().startup;
+
+    assert_eq!(
+        startup,
+        Startup {
+            space: Some("work".to_string()),
+            restore_session: true,
+        }
+    );
+}
+
+#[test]
+fn the_default_startup_space_is_not_written() {
+    let env = TempSpace::empty();
+
+    env.config().save_settings(&Settings::default()).unwrap();
+
+    let text = config_text(&env);
+    assert!(
+        text.ends_with("[startup]\nrestore_session = true\n"),
+        "{text}"
+    );
 }
