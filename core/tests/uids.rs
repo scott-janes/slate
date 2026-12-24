@@ -239,3 +239,19 @@ fn locating_errors_name_the_problem() {
     let e = error("slate://notes/nope", None);
     assert!(e.contains("slate://<space>/page/<uid>"), "{e}");
 }
+
+#[test]
+fn a_dangling_symlink_does_not_break_uid_lookup() {
+    let env = env();
+    env.put_in("notes", "spec.md", "---\nuid: k3f9x2qa\n---\n# Spec\n");
+    std::os::unix::fs::symlink(
+        env.root().join("nowhere.md"),
+        env.dir_of("notes").join("broken.md"),
+    )
+    .unwrap();
+    let spaces = env.spaces();
+
+    let (space, path) = spaces.locate("k3f9x2qa", None).unwrap();
+
+    assert_eq!((space.name(), path.as_str()), ("notes", "spec.md"));
+}

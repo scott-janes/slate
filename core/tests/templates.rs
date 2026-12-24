@@ -363,3 +363,18 @@ fn every_built_in_makes_its_sw_type_with_title_date_and_project_filled() {
         assert!(page.text().contains(&format!("{name} page")), "{name}");
     }
 }
+
+#[test]
+fn a_dangling_symlink_in_templates_does_not_break_the_list() {
+    let space = TempSpace::new();
+    space.put(&page_of("template-page"), &block("template-page", "Input"));
+    std::os::unix::fs::symlink(
+        space.root().join("nowhere.md"),
+        space.dir().join("templates/Broken.md"),
+    )
+    .unwrap();
+
+    let templates = space.spaces().default_space().templates().unwrap();
+
+    assert!(templates.iter().any(|t| t.name() == "Decision"));
+}

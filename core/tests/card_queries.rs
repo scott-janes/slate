@@ -256,3 +256,28 @@ fn cards_in_files_symlinked_from_outside_the_space_are_not_listed() {
     let titles: Vec<&str> = cards.iter().map(|c| c.title.as_str()).collect();
     assert_eq!(titles, ["Mine"]);
 }
+
+#[test]
+fn a_dangling_symlink_is_skipped_not_an_error() {
+    let env = env();
+    env.put_in("notes", "mine.md", "* [ ] Mine [status: awaiting-you]\n");
+    std::os::unix::fs::symlink(
+        env.root().join("nowhere.md"),
+        env.dir_of("notes").join("broken.md"),
+    )
+    .unwrap();
+
+    let one = env
+        .spaces()
+        .get(Some("notes"))
+        .unwrap()
+        .cards(&CardFilter::default(), day("2026-01-16"))
+        .unwrap();
+    let every = env
+        .spaces()
+        .cards(&CardFilter::default(), day("2026-01-16"))
+        .unwrap();
+
+    assert_eq!(one.len(), 1);
+    assert_eq!(every.len(), 1);
+}

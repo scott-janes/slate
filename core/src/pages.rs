@@ -367,15 +367,20 @@ impl Space {
 }
 
 /// Collects the Space-relative paths of the `.md` files under `space/prefix`,
-/// sorted, skipping hidden names, symlinked folders and symlinks whose
-/// target isn't inside `root` (the Space folder with symlinks resolved).
+/// sorted, skipping hidden names, symlinked folders, dangling symlinks and
+/// symlinks whose target isn't inside `root` (the Space folder with
+/// symlinks resolved).
 fn walk(
     space: &std::path::Path,
     root: &std::path::Path,
     prefix: &str,
     out: &mut Vec<String>,
 ) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(space.join(prefix))?.collect::<Result<_, _>>()?;
+    // Entries that can't be read (a dangling symlink, a file removed
+    // mid-walk) are skipped, so one bad entry doesn't hide the Space.
+    let mut entries: Vec<_> = std::fs::read_dir(space.join(prefix))?
+        .filter_map(Result::ok)
+        .collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let name = entry.file_name();
@@ -388,14 +393,17 @@ fn walk(
         } else {
             format!("{prefix}/{name}")
         };
-        let kind = entry.file_type()?;
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         if kind.is_dir() {
             walk(space, root, &path, out)?;
-        } else if name.ends_with(".md") {
-            let target = entry.path().canonicalize()?;
-            if target.starts_with(root) && target.is_file() {
-                out.push(path);
-            }
+        } else if name.ends_with(".md")
+            && let Ok(target) = entry.path().canonicalize()
+            && target.starts_with(root)
+            && target.is_file()
+        {
+            out.push(path);
         }
     }
     Ok(())
