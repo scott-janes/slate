@@ -151,6 +151,16 @@ pub enum PageError {
         page: String,
         times: usize,
     },
+    #[error(
+        "`{page}` has uid `{uid}`, and a Page UID never changes; \
+         write it with `uid: {uid}`, or leave `uid:` out and slate keeps it"
+    )]
+    UidChanged { page: String, uid: String },
+    #[error(
+        "this edit changes the `uid: {uid}` of `{page}`, and a Page UID \
+         never changes; leave that line as it is"
+    )]
+    UidEdited { page: String, uid: String },
     #[error("the text to replace is empty; give text that is in `{page}` exactly once")]
     EmptyEdit { page: String },
     #[error("can't write `{page}` in Space `{space}`: {source}")]
@@ -229,11 +239,28 @@ impl Space {
     }
 
     /// Writes `text` as the whole Page at `address`, creating it (and its
-    /// folders) if needed. The file is replaced atomically.
+    /// folders) if needed. The file is replaced atomically. A Page's `uid:`
+    /// never changes: if `text` leaves it out, it is kept (added as the last
+    /// frontmatter key); a different one is refused.
     pub fn write(&self, address: &str, text: &str, by: Author) -> Result<Written, PageError> {
         let path = self.locate(address)?;
         let created = !self.file(&path)?.exists();
-        self.put(&path, text)?;
+        let mut new = Document::parse(text);
+        let old_uid = match self.read(path.as_str()) {
+            Ok(page) => page.uid(),
+            Err(PageError::NotFound { .. }) => None,
+            Err(e) => return Err(e),
+        };
+        if let Some(uid) = old_uid {
+            match crate::links::uid_of(&new) {
+                None => new.set("uid", &uid),
+                Some(given) if given == uid => {}
+                Some(_) => {
+                    return Err(PageError::UidChanged { page: path.0, uid });
+                }
+            }
+        }
+        self.put(&path, new.as_str())?;
         Ok(Written {
             space: self.name().to_string(),
             path,
@@ -244,7 +271,8 @@ impl Space {
 
     /// Replaces `old` with `new` in the Page at `address`. `old` must be in
     /// the Page exactly once; otherwise nothing changes. On a `\r\n` Page,
-    /// `\n` line breaks in `old` and `new` are taken as `\r\n`.
+    /// `\n` line breaks in `old` and `new` are taken as `\r\n`. An edit
+    /// that changes or removes the Page's `uid:` is refused.
     pub fn edit(
         &self,
         address: &str,
@@ -278,7 +306,16 @@ impl Space {
                 });
             }
         }
-        self.put(&page.path, &text.replacen(&old, &new, 1))?;
+        let edited = text.replacen(&old, &new, 1);
+        if let Some(uid) = page.uid()
+            && crate::links::uid_of(&Document::parse(edited.as_str())).as_ref() != Some(&uid)
+        {
+            return Err(PageError::UidEdited {
+                page: page.path.0,
+                uid,
+            });
+        }
+        self.put(&page.path, &edited)?;
         Ok(Written {
             space: self.name().to_string(),
             path: page.path,

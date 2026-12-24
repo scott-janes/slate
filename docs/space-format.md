@@ -230,6 +230,11 @@ resolve to, so a link keeps working when the Page is renamed or moved.
   through MCP), never before, so Pages nobody links stay untouched. If the
   Page has no frontmatter, slate adds a frontmatter block holding only `uid:`.
 - Once set it never changes. Moving or renaming the Page keeps it.
+  Rewriting a whole Page (MCP `write`) keeps it too: if the new text has no
+  `uid:`, slate adds the Page's uid back (as the last frontmatter key, or in
+  a new frontmatter block); new text with a different `uid:` is refused. An
+  exact-replace edit (MCP `edit`) that changes or removes the `uid:` line is
+  refused.
 - `uid:` and `id:` are different things: `id: SPEC-001` names the artifact
   and is only unique inside a plan; `uid:` names the file across the Space.
   Never use one for the other.

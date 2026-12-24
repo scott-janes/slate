@@ -255,3 +255,101 @@ fn a_dangling_symlink_does_not_break_uid_lookup() {
 
     assert_eq!((space.name(), path.as_str()), ("notes", "spec.md"));
 }
+
+#[test]
+fn writing_a_page_keeps_its_uid_when_the_new_text_leaves_it_out() {
+    let env = env();
+    env.put_in(
+        "notes",
+        "spec.md",
+        &block("uid-added-to-frontmatter", "After"),
+    );
+    env.put_in(
+        "notes",
+        "scratch.md",
+        &block("uid-added-without-frontmatter", "After"),
+    );
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    notes
+        .write("spec.md", "---\ntype: spec\n---\n# New\n", Author::User)
+        .unwrap();
+    notes
+        .write("scratch.md", "# Just text\n", Author::User)
+        .unwrap();
+
+    assert_eq!(
+        env.contents_in("notes", "spec.md"),
+        "---\ntype: spec\nuid: k3f9x2qa\n---\n# New\n"
+    );
+    assert_eq!(
+        env.contents_in("notes", "scratch.md"),
+        "---\nuid: 7m2p0zcd\n---\n# Just text\n"
+    );
+}
+
+#[test]
+fn writing_a_page_with_its_own_uid_is_fine_and_another_uid_is_refused() {
+    let env = env();
+    let before = block("uid-added-to-frontmatter", "After");
+    env.put_in("notes", "spec.md", &before);
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    let err = notes
+        .write("spec.md", "---\nuid: zzzzzzzz\n---\n# New\n", Author::User)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`spec.md` has uid `k3f9x2qa`, and a Page UID never changes; \
+         write it with `uid: k3f9x2qa`, or leave `uid:` out and slate keeps it"
+    );
+    assert_eq!(env.contents_in("notes", "spec.md"), before);
+
+    notes
+        .write("spec.md", "---\nuid: k3f9x2qa\n---\n# New\n", Author::User)
+        .unwrap();
+    assert_eq!(
+        env.contents_in("notes", "spec.md"),
+        "---\nuid: k3f9x2qa\n---\n# New\n"
+    );
+}
+
+#[test]
+fn an_edit_that_changes_or_removes_the_uid_is_refused() {
+    let env = env();
+    let before = block("uid-added-to-frontmatter", "After");
+    env.put_in("notes", "spec.md", &before);
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    let changed = notes
+        .edit("spec.md", "uid: k3f9x2qa", "uid: zzzzzzzz", Author::User)
+        .unwrap_err();
+    let removed = notes
+        .edit("spec.md", "uid: k3f9x2qa\n", "", Author::User)
+        .unwrap_err();
+
+    for err in [changed, removed] {
+        assert_eq!(
+            err.to_string(),
+            "this edit changes the `uid: k3f9x2qa` of `spec.md`, and a Page UID \
+             never changes; leave that line as it is"
+        );
+    }
+    assert_eq!(env.contents_in("notes", "spec.md"), before);
+
+    notes
+        .edit(
+            "spec.md",
+            "# SPEC-001 — Auth flow",
+            "# SPEC-001 — Login",
+            Author::User,
+        )
+        .unwrap();
+    assert!(
+        env.contents_in("notes", "spec.md")
+            .contains("uid: k3f9x2qa\n")
+    );
+}

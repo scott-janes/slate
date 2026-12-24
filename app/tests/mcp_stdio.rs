@@ -352,6 +352,38 @@ fn write_and_read_refuse_a_symlink_out_of_the_space() {
 }
 
 #[test]
+fn write_keeps_a_pages_uid_and_edit_refuses_to_change_it() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    std::fs::write(
+        dirs.home.join("notes/spec.md"),
+        "---\ntype: spec\nuid: k3f9x2qa\n---\n# Spec\n",
+    )
+    .unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let write = mcp.call_tool(
+        "write",
+        json!({ "path": "spec.md", "text": "# Rewritten\n" }),
+    );
+    let edit = mcp.call_tool(
+        "edit",
+        json!({ "path": "spec.md", "old": "uid: k3f9x2qa", "new": "uid: zzzzzzzz" }),
+    );
+
+    assert_eq!(write["isError"], false, "{write}");
+    assert_eq!(
+        std::fs::read_to_string(dirs.home.join("notes/spec.md")).unwrap(),
+        "---\nuid: k3f9x2qa\n---\n# Rewritten\n"
+    );
+    assert_eq!(
+        error_text(&edit),
+        "this edit changes the `uid: k3f9x2qa` of `spec.md`, and a Page UID \
+         never changes; leave that line as it is"
+    );
+}
+
+#[test]
 fn edit_replaces_text_found_once() {
     let dirs = dirs();
     two_spaces(&dirs);
