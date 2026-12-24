@@ -14,12 +14,12 @@
   let { label, help, for: control, children }: Props = $props();
 </script>
 
-<div class="flex min-h-14 items-center gap-6 border-b border-chrome-border px-4 py-3 last:border-b-0" data-setting={label}>
+<div class="flex min-h-[52px] items-center gap-6 border-b border-chrome-border px-4 py-2.5 last:border-b-0" data-setting={label}>
   <div class="min-w-0 flex-1">
     {#if control}
-      <label for={control} class="block font-medium">{label}</label>
+      <label for={control} class="block text-[13px] font-medium">{label}</label>
     {:else}
-      <span class="block font-medium">{label}</span>
+      <span class="block text-[13px] font-medium">{label}</span>
     {/if}
     <p class="text-xs text-chrome-muted">{help}</p>
   </div>

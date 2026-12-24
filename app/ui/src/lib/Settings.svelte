@@ -56,6 +56,24 @@
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
   import { THEMES } from "./themes";
+  import AppearanceIcon from "@lucide/svelte/icons/eye";
+  import EditorIcon from "@lucide/svelte/icons/type";
+  import PreviewIcon from "@lucide/svelte/icons/file";
+  import KeysIcon from "@lucide/svelte/icons/keyboard";
+  import SpacesIcon from "@lucide/svelte/icons/folder";
+  import StartupIcon from "@lucide/svelte/icons/power";
+  import HelpIcon from "@lucide/svelte/icons/circle-help";
+  import SearchIcon from "@lucide/svelte/icons/search";
+
+  const ICONS = {
+    appearance: AppearanceIcon,
+    editor: EditorIcon,
+    preview: PreviewIcon,
+    keybindings: KeysIcon,
+    spaces: SpacesIcon,
+    startup: StartupIcon,
+    help: HelpIcon,
+  } as const;
 
   interface Props {
     view: SettingsView;
@@ -71,9 +89,11 @@
     section?: SettingsSection;
     /** The Help topic shown first, when `section` is Help. */
     topic?: string;
+    /** Told the section shown, as it changes (for the window's title). */
+    onsection?: (section: SettingsSection) => void;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -88,6 +108,7 @@
   /** Opens section `next` (and, for Help, topic `topicId`). */
   export async function show(next: SettingsSection, topicId?: string) {
     section = next;
+    onsection?.(next);
     query = "";
     await tick();
     if (topicId) void help?.open(topicId);
@@ -176,35 +197,27 @@
   const select = "field min-w-48";
 </script>
 
-{#snippet icon(id: SettingsSection)}
-  <svg viewBox="0 0 16 16" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    {#if id === "appearance"}<circle cx="8" cy="8" r="5.5" /><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" />
-    {:else if id === "editor"}<path d="M3.5 3.5h9M8 3.5v9" />
-    {:else if id === "preview"}<path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" />
-    {:else if id === "keybindings"}<rect x="2" y="4.5" width="12" height="7" rx="1.5" /><path d="M5 9.5h6M4.5 7h.01M7 7h.01M9 7h.01M11.5 7h.01" />
-    {:else if id === "spaces"}<path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
-    {:else if id === "startup"}<path d="M8 2.5v5" /><path d="M4.8 4.6a4.5 4.5 0 1 0 6.4 0" />
-    {:else}<circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1v.3M8 11h.01" />{/if}
-  </svg>
+{#snippet glyph(Icon: (typeof ICONS)[SettingsSection])}
+  <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section aria-labelledby="settings-title" class="flex h-full min-h-0" onkeydown={rootKey}>
-  <div class="flex w-60 shrink-0 flex-col gap-3 border-r border-chrome-border bg-chrome-sidebar p-3">
+  <div class="sidebar flex w-[220px] shrink-0 flex-col gap-3 border-r border-chrome-border p-2.5">
     <h1 id="settings-title" class="sr-only">Settings</h1>
     <label class="relative block">
       <span class="sr-only">Search settings</span>
-      <svg viewBox="0 0 16 16" class="pointer-events-none absolute top-2 left-2.5 h-4 w-4 text-chrome-muted" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+      <SearchIcon size={14} strokeWidth={1.5} class="pointer-events-none absolute top-[7px] left-2.5 text-chrome-muted" aria-hidden="true" />
       <input class="field w-full pl-8" type="search" placeholder="Search" aria-label="Search settings" bind:value={query} />
     </label>
     <nav aria-label="Settings sections" bind:this={nav}>
       <ul class="space-y-px">
         {#each SECTIONS as x (x.id)}
-          {#if x.id === "help"}<li class="my-2 border-t border-chrome-border" aria-hidden="true"></li>{/if}
+          {#if x.id === "help"}<li class="mx-2 my-2 border-t border-chrome-border" aria-hidden="true"></li>{/if}
           <li>
             <button
               class={[
-                "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-chrome-hover",
+                "settings-nav-row group flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left hover:bg-chrome-hover",
                 x.id === section && !words.length ? "bg-chrome-selected font-medium" : "",
               ]}
               data-section={x.id}
@@ -212,7 +225,7 @@
               onclick={() => void show(x.id)}
               onkeydown={navKey}
             >
-              <span class="flex h-6 w-6 items-center justify-center rounded-md border border-chrome-border bg-chrome-bg text-chrome-muted">{@render icon(x.id)}</span>
+              <span class={["flex h-[22px] w-[22px] items-center justify-center rounded-[5px]", x.id === section && !words.length ? "bg-chrome-accent text-chrome-accent-fg" : "bg-surface-2 text-chrome-muted"]}>{@render glyph(ICONS[x.id])}</span>
               {x.label}
             </button>
           </li>
@@ -224,23 +237,23 @@
   <div class="flex min-w-0 flex-1 flex-col">
     {#if section === "help" && !words.length}
       <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
-        <h2 class="text-lg font-semibold">Help</h2>
-        <span class="ml-auto flex items-center gap-2 text-xs text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>esc</kbd> close</span>
+        <h2 class="pane-title">Help</h2>
+        <span class="ml-auto flex items-center gap-2 text-[11px] text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>esc</kbd> close</span>
       </header>
       <Help bind:this={help} {topic} />
     {:else}
       <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
-        <h2 class="text-lg font-semibold">{words.length ? `Search: ${query.trim()}` : sectionLabel}</h2>
+        <h2 class="pane-title">{words.length ? `Search: ${query.trim()}` : sectionLabel}</h2>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        <div class="max-w-3xl space-y-6">
+        <div class="max-w-[720px] space-y-6">
           {#if hits === 0}
             <p class="empty-state">No setting matches "{query.trim()}". Help has its own search.</p>
           {/if}
 
           {#if groupShown("Theme")}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">Theme</legend>
+              <legend class="mb-2 text-[13px] font-semibold">Theme</legend>
               <div class="panel">
                 {#if shown(R.theme)}
                   <SettingRow label={R.theme.label} help={R.theme.help} for="setting-theme">
@@ -261,7 +274,7 @@
                     <span class="flex flex-wrap items-center gap-3 text-xs text-chrome-muted">
                       {#each MODES as m (m.id)}
                         <span class="flex items-center gap-1.5">
-                          <span class="h-3 w-3 rounded-xs" style:background={`var(--modes-${m.id})`} aria-hidden="true"></span>{m.label}
+                          <span class="h-2.5 w-2.5 rounded-[3px]" style:background={`var(--modes-${m.id})`} aria-hidden="true"></span>{m.label[0] + m.label.slice(1).toLowerCase()}
                         </span>
                       {/each}
                     </span>
@@ -273,7 +286,7 @@
 
           {#if groupShown("Type")}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">Type</legend>
+              <legend class="mb-2 text-[13px] font-semibold">Type</legend>
               <div class="panel">
                 {#if shown(R.font)}
                   <SettingRow label={R.font.label} help={R.font.help} for="setting-font">
@@ -312,7 +325,7 @@
 
           {#if groupShown("Editing")}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">Editing</legend>
+              <legend class="mb-2 text-[13px] font-semibold">Editing</legend>
               <div class="panel">
                 {#if shown(R.vim)}
                   <SettingRow label={R.vim.label} help={R.vim.help} for="setting-vim">
@@ -367,7 +380,7 @@
 
           {#if groupShown("Preview")}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">Preview</legend>
+              <legend class="mb-2 text-[13px] font-semibold">Preview</legend>
               <div class="panel">
                 {#if shown(R.layout)}
                   <SettingRow label={R.layout.label} help={R.layout.help} for="setting-layout">
@@ -414,7 +427,7 @@
 
           {#if groupShown(MCP_GROUP) || (section === "spaces" && !words.length)}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">{MCP_GROUP}</legend>
+              <legend class="mb-2 text-[13px] font-semibold">{MCP_GROUP}</legend>
               <p class="mb-2 text-xs text-chrome-muted">What <code>slate mcp</code> may do in each Space. Read-only refuses every write.</p>
               <div class="panel">
                 {#each spaces as space (space.name)}
@@ -440,7 +453,7 @@
 
           {#if groupShown(R.first.group)}
             <fieldset>
-              <legend class="mb-2 text-sm font-semibold">{R.first.group}</legend>
+              <legend class="mb-2 text-[13px] font-semibold">{R.first.group}</legend>
               <div class="panel">
                 {#if shown(R.first)}
                   <SettingRow label={R.first.label} help={R.first.help} for="setting-open-first">
@@ -489,6 +502,7 @@
       </div>
     {/if}
 
+    {#if section !== "help" || words.length}
     <footer class="flex h-14 shrink-0 items-center gap-2 border-t border-chrome-border px-6">
       <span class="text-xs text-chrome-muted">Saved as you change it, to <code>~/.config/slate/config.toml</code></span>
       {#if resettable}
@@ -496,5 +510,6 @@
       {/if}
       <button class={["btn btn-primary", !resettable && "ml-auto"]} onclick={onclose}>Done <kbd aria-hidden="true">esc</kbd></button>
     </footer>
+    {/if}
   </div>
 </section>

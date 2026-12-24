@@ -50,8 +50,8 @@ SCREENS="
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR
 05-picker|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:f,wait:300,type:plan
 06-whichkey|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,wait:900
-07-settings|mode=write&page=$V1/plan.md&steps=key:meta+COMMA
-08-help|mode=plan&steps=key:F1
+07-settings|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300
+08-help|mode=plan&steps=focus:view,key:SPACE,key:?,wait:300
 09-file|mode=write&page=inbox/csv-import.md&steps=click:[data-unfiled]
 10-palette|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key::,wait:300
 11-zen|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:z

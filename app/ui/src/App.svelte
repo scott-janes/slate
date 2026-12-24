@@ -1003,6 +1003,7 @@
         <Settings
           bind:this={settingsPane}
           section={settingsSection}
+          onsection={(next) => (settingsSection = next)}
           view={settings}
           {spaces}
           onsave={saveSettings}

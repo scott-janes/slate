@@ -180,7 +180,7 @@
   </div>
 
   {#if shown?.headings.length}
-    <nav aria-label="On this page" class="hidden w-52 shrink-0 p-4 lg:block">
+    <nav aria-label="On this page" class="hidden w-52 shrink-0 p-4 min-[1600px]:block">
       <p class="section-label mb-2">On this page</p>
       <ul class="space-y-1 border-l border-chrome-border text-xs">
         {#each shown.headings as h (h.id)}
