@@ -1676,6 +1676,31 @@ do links that leave the Space. Each backlink is the linking Page and the
 1-based line the link is on, by path then line; a Page linking to itself
 isn't listed.
 
+#### Example: link-targets
+
+The Page each link names, from the Page it is on. slate-core's links graph
+and the UI's preview and `gd` follow the same rule. Each line is the linking
+Page, the link and the Page it names (`none`: not a link to a Page), split
+by ` → `.
+
+Input:
+
+```text
+plans/v1/tickets/TICK-001.md → [the plan](../plan.md) → plans/v1/plan.md
+Inbox/x.md → [a](auth%20flow.md#top) → Inbox/auth flow.md
+a.md → [c](./b/c.md) → b/c.md
+a.md → [c](<b/c d.md>) → b/c d.md
+a.md → [x](https://e.com/x.md) → none
+a.md → [x](slate://notes/open/x.md) → none
+a.md → [x](/x.md) → none
+a.md → [x](x.png) → none
+b/a.md → [x](../../x.md) → none
+a.md → [[Projects/slate/GLOSSARY]] → Projects/slate/GLOSSARY.md
+a.md → [[plans/v1/plan#Goals|the plan]] → plans/v1/plan.md
+a.md → [[notes/idea.md]] → notes/idea.md
+a.md → [[ |x]] → none
+```
+
 #### Example: backlinks
 
 Input (`plans/v1/plan.md`):

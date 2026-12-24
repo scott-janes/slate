@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
+import FORMAT_DOC from "../../../../docs/space-format.md?raw";
 import { linkAt, resolveRelative, wikiPath } from "./links";
+
+/** The text of the first fenced block of the format doc's example `id`. */
+function example(id: string): string {
+  const after = FORMAT_DOC.split(`#### Example: ${id}\n`)[1];
+  if (!after) throw new Error(`no example ${id}`);
+  return after.split("```text\n")[1].split("\n```")[0];
+}
+
+describe("the format doc's link-targets example (slate-core's links graph is tested on it too)", () => {
+  for (const line of example("link-targets").split("\n")) {
+    const [from, link, want] = line.split(" → ");
+    it(`${link} from ${from} is ${want}`, () => {
+      expect(linkAt(link, 0, from)).toBe(want === "none" ? null : want);
+    });
+  }
+});
 
 describe("wikiPath", () => {
   it("is the Page name with .md, without a heading or label", () => {

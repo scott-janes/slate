@@ -1,7 +1,10 @@
 // Links between Pages, as the preview and the editor follow them: a wiki
 // link (`[[Page]]`, `[[folder/Page#heading|text]]`) names a Page by its
 // Space-relative name; a markdown link to a relative `.md` file names one
-// relative to the linking Page's folder (slate-core's rules, `wiki.rs`).
+// relative to the linking Page's folder. slate-core's rules (`wiki.rs`
+// `link_targets`), kept in step by testing both on the format doc's
+// `link-targets` example; the preview and `gd` need them synchronously, so
+// they aren't asked of the core over IPC.
 
 /** The Page path a wiki link's inside (`Page#heading|text`) names: `Page.md`. */
 export function wikiPath(inner: string): string | null {

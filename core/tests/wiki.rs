@@ -169,3 +169,20 @@ fn the_graph_follows_the_watchers_batches() {
         [backlink("notes/new.md", 1, "Linking [[plans/v1/plan]].")]
     );
 }
+
+#[test]
+fn each_link_names_the_page_the_format_doc_example_says() {
+    for line in support::block("link-targets", "Input").lines() {
+        let parts: Vec<&str> = line.split(" → ").collect();
+        let [from, link, want] = parts[..] else {
+            panic!("{line}")
+        };
+        let want: Vec<String> = if want == "none" {
+            vec![]
+        } else {
+            vec![want.to_string()]
+        };
+
+        assert_eq!(slate_core::wiki::link_targets(from, link), want, "{line}");
+    }
+}

@@ -271,6 +271,18 @@ impl LinksGraph {
     }
 }
 
+/// The Pages the links on `line` of the Page at `from` name, in order:
+/// wiki links, then relative `.md` links not leaving the Space (the
+/// format doc's `link-targets` example; the UI's `lib/links.ts` follows
+/// the same rule, tested on the same example).
+pub fn link_targets(from: &str, line: &str) -> Vec<String> {
+    let wiki = wiki_links_in(line).into_iter().map(|l| l.path());
+    let relative = markdown_links_in(line)
+        .into_iter()
+        .filter_map(|dest| resolve(from, &dest));
+    wiki.chain(relative).collect()
+}
+
 /// The links (target path, line, line text) of the Page at `path`: wiki
 /// links and relative `.md` links, outside code, not leaving the Space.
 fn links_from(path: &str, text: &str) -> Vec<(String, usize, String)> {
@@ -278,13 +290,8 @@ fn links_from(path: &str, text: &str) -> Vec<(String, usize, String)> {
     let lines: Vec<&str> = text.lines().collect();
     for (n, line) in outside_code(text) {
         let context = lines[n - 1].trim().to_string();
-        for link in wiki_links_in(&line) {
-            links.push((link.path(), n, context.clone()));
-        }
-        for dest in markdown_links_in(&line) {
-            if let Some(target) = resolve(path, &dest) {
-                links.push((target, n, context.clone()));
-            }
+        for target in link_targets(path, &line) {
+            links.push((target, n, context.clone()));
         }
     }
     links
