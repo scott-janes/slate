@@ -1,9 +1,11 @@
 // Spaces in the app: the ⌘⇧O switcher, adding a folder as a Space, the
 // offer to create a missing Space folder, and the session's open Page.
+import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
+import { SAVE_DELAY_MS } from "./lib/autosave";
 import { fakeBackend, spaceInfo } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -109,6 +111,83 @@ describe("the Space switcher", () => {
   });
 });
 
+describe("switching Spaces while the Page is busy", () => {
+  async function openPage(name: string) {
+    await userEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => {
+      if (!document.querySelector(".cm-content")) throw new Error("no editor yet");
+    });
+  }
+  const view = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+  const typeAtEnd = (text: string) =>
+    view().dispatch({ changes: { from: view().state.doc.length, insert: text }, userEvent: "input.type" });
+
+  it("a save still in flight lands in the Space it was typed in before the window switches", async () => {
+    const backend = fakeBackend(
+      { "a.md": "notes A\n" },
+      { spaces: SPACES, spacePages: { work: { "a.md": "work A\n" } } },
+    );
+    render(App);
+    await openPage("a");
+    const release = backend.hold("save_page");
+    typeAtEnd("typed");
+    await waitFor(() => expect(backend.of("save_page")).toHaveLength(1), { timeout: SAVE_DELAY_MS * 3 });
+
+    await openSwitcher();
+    await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(backend.of("switch_space")).toEqual([]);
+    release();
+
+    expect(await screen.findByRole("button", { name: "Switch Space (⌘⇧O): work" })).toBeInTheDocument();
+    expect(backend.pagesOf("notes")["a.md"]).toBe("notes A\ntyped");
+    expect(backend.pagesOf("work")["a.md"]).toBe("work A\n");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a pending save is made in the old Space before switching", async () => {
+    const backend = fakeBackend(
+      { "a.md": "notes A\n" },
+      { spaces: SPACES, spacePages: { work: { "a.md": "work A\n" } } },
+    );
+    render(App);
+    await openPage("a");
+    typeAtEnd("typed");
+
+    await openSwitcher();
+    await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
+
+    expect(await screen.findByRole("button", { name: "Switch Space (⌘⇧O): work" })).toBeInTheDocument();
+    expect(backend.of("save_page").map((c) => c.args.space)).toEqual(["notes"]);
+    expect(backend.pagesOf("notes")["a.md"]).toBe("notes A\ntyped");
+    expect(backend.pagesOf("work")["a.md"]).toBe("work A\n");
+  });
+
+  it("an outside change read back after a switch isn't shown in the new Space's Page", async () => {
+    const backend = fakeBackend(
+      { "a.md": "notes A\n" },
+      { spaces: SPACES, spacePages: { work: { "a.md": "work A\n" } } },
+    );
+    render(App);
+    await openPage("a");
+    const release = backend.hold("read_page");
+    await backend.outside({ "a.md": "notes A, by Claude\n" });
+    await waitFor(() => expect(backend.of("read_page")).toHaveLength(2));
+
+    await openSwitcher();
+    await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
+    await screen.findByRole("button", { name: "Switch Space (⌘⇧O): work" });
+    release();
+    await openPage("a");
+    await waitFor(() => expect(view().state.doc.toString()).toBe("work A\n"));
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(view().state.doc.toString()).toBe("work A\n");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Changed outside slate" })).toBeNull();
+  });
+});
+
 describe("adding a Space", () => {
   it("picks a folder, suggests a name from it, saves both and opens the new Space", async () => {
     const backend = fakeBackend({ "a.md": "" }, { spaces: SPACES, picked: "/Users/me/git/Work Notes" });
@@ -173,7 +252,7 @@ describe("a Space whose folder is missing (first run: ~/chalk)", () => {
   });
 
   it("skipping creates nothing; another Space then opens in this window", async () => {
-    const backend = fakeBackend({ "w.md": "" }, { spaces: CHALK });
+    const backend = fakeBackend({}, { spaces: CHALK, spacePages: { work: { "w.md": "" } } });
     render(App);
     const offer = await screen.findByRole("region", { name: "Create Space" });
 

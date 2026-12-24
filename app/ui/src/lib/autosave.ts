@@ -7,7 +7,7 @@ export const SAVE_DELAY_MS = 400;
 export interface Autosave {
   /** The Page at `path` now reads `text`; save it once typing pauses. */
   change(path: string, text: string): void;
-  /** Save any pending change now (e.g. before opening another Page). */
+  /** Save any pending change now, and wait for a save already under way (e.g. before opening another Page). */
   flush(): Promise<void>;
   /** Drop any pending change without saving it (e.g. reloading from disk). */
   cancel(): void;
@@ -20,18 +20,24 @@ export function createAutosave(
 ): Autosave {
   let pending: { path: string; text: string } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The save under way, if any: saves run one at a time. */
+  let saving: Promise<void> = Promise.resolve();
 
-  async function flush(): Promise<void> {
+  function flush(): Promise<void> {
     clearTimeout(timer);
     timer = undefined;
     const change = pending;
     pending = null;
-    if (!change) return;
-    try {
-      await save(change.path, change.text);
-    } catch (error) {
-      onError(error);
+    if (change) {
+      saving = saving.then(async () => {
+        try {
+          await save(change.path, change.text);
+        } catch (error) {
+          onError(error);
+        }
+      });
     }
+    return saving;
   }
 
   return {

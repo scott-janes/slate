@@ -1,6 +1,7 @@
 <script lang="ts">
   // CodeMirror 6 over one Page. Opening another Page (a new `page`) replaces
   // the document; settings and the frontmatter toggle reconfigure in place.
+  import { isolateHistory } from "@codemirror/commands";
   import { Annotation, ChangeSet, EditorState, Prec } from "@codemirror/state";
   import { EditorView, ViewPlugin } from "@codemirror/view";
   import { getCM } from "@replit/codemirror-vim";
@@ -152,12 +153,19 @@
     return edit;
   }
 
+  /** Forgets a core write that won't be shown (the Page it was for has closed). */
+  export function cancelCoreEdit(edit: CoreEdit) {
+    inFlight.delete(edit);
+  }
+
   /**
    * Shows `written`, the text the core wrote from `edit.before`, merged
    * with whatever was typed meanwhile. If something typed meanwhile touched
    * 1-based line `line` of the text it started from, nothing is merged and
-   * this returns false. Merged text isn't saved again unless it differs
-   * from what the core wrote (the caller checks with `text()`).
+   * this returns false: the typed text stays, with the core's text one undo
+   * step back, so undo brings the core's write back rather than losing it.
+   * Merged text isn't saved again unless it differs from what the core
+   * wrote (the caller checks with `text()`).
    */
   export function finishCoreEdit(edit: CoreEdit, written: string, line?: number): boolean {
     inFlight.delete(edit);
@@ -165,7 +173,16 @@
     if (line !== undefined) {
       const start = lineStart(edit.before, line);
       const end = start + (edit.before.split("\n")[line - 1]?.length ?? 0);
-      if (edit.since.touchesRange(start, end)) return false;
+      if (edit.since.touchesRange(start, end)) {
+        const mine = view.state.doc.toString();
+        const selection = view.state.selection;
+        view.dispatch({
+          changes: diffChange(mine, written),
+          annotations: [fromCore.of(true), isolateHistory.of("full")],
+        });
+        view.dispatch({ changes: diffChange(written, mine), selection, annotations: isolateHistory.of("full") });
+        return false;
+      }
     }
     const core = ChangeSet.of(diffChange(edit.before, written), edit.before.length);
     view.dispatch({ changes: core.map(edit.since), annotations: fromCore.of(true) });

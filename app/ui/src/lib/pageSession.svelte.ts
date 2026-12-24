@@ -1,0 +1,264 @@
+// The Page open in a window: opening and closing it, saving as you type,
+// changes made outside slate, the conflict between them, and ticking tasks
+// from the preview.
+//
+// A save is based on the text the app last knew was on disk; the core
+// refuses it if the disk has something else by then, and that is a
+// conflict like an outside change arriving while there are unsaved edits:
+// the edits stay in the editor, saving waits, and the notice offers
+// "Reload from disk" or "Keep my edits". Either button first keeps the
+// side it drops in the Space's cache folder, and says where.
+import { api, type PageChange } from "./api";
+import { SAVE_DELAY_MS, createAutosave, type Autosave } from "./autosave";
+import type Editor from "./Editor.svelte";
+
+type EditorPane = ReturnType<typeof Editor>;
+
+export interface PageText {
+  path: string;
+  text: string;
+}
+
+/** What the session needs from the window around it. */
+export interface PageSessionHost {
+  /** This window's Space now; null until it has loaded. */
+  space(): string | null;
+  /** The editor showing the Page, once it is on screen. */
+  editor(): EditorPane | undefined;
+  /** Shows an error, or clears it with null. */
+  report(error: string | null): void;
+  /** slate wrote the Page (its git state may have changed). */
+  wrote(): void;
+}
+
+export const message = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
+
+export class PageSession {
+  /** The open Page as opened: a new object means a newly opened Page. */
+  page = $state<PageText | null>(null);
+  /** The open Page's text as it is in the editor now (the preview shows it). */
+  liveText = $state("");
+  saveState = $state<"saved" | "unsaved" | "saving">("saved");
+  /** The open Page changed on disk while it had unsaved edits: the disk's text. */
+  conflict = $state<PageText | null>(null);
+  /** Where the side a conflict button dropped was kept. */
+  notice = $state<string | null>(null);
+
+  readonly #host: PageSessionHost;
+  readonly #autosave: Autosave;
+  /** The open Page's Space and its text as the app last knew it on disk (read, saved or written by the core). */
+  #synced: (PageText & { space: string }) | null = null;
+
+  constructor(host: PageSessionHost) {
+    this.#host = host;
+    this.#autosave = createAutosave(
+      (path, text) => this.#save(path, text),
+      SAVE_DELAY_MS,
+      (e) => {
+        this.saveState = "unsaved";
+        this.#host.report(`Couldn't save: ${message(e)}`);
+      },
+    );
+  }
+
+  /** True, with a reminder shown, while the conflict notice waits for a choice. */
+  blockedByConflict(): boolean {
+    if (!this.conflict) return false;
+    this.#host.report(`First choose "Reload from disk" or "Keep my edits" for ${this.conflict.path}`);
+    return true;
+  }
+
+  /** Saves pending edits now, waiting for any save under way. */
+  flush(): Promise<void> {
+    return this.#autosave.flush();
+  }
+
+  /** Opens the Page at `path`, saving the open one first. False if it didn't open. */
+  async open(path: string): Promise<boolean> {
+    if (this.page?.path === path || this.blockedByConflict()) return false;
+    await this.flush();
+    if (this.blockedByConflict()) return false;
+    const space = this.#host.space();
+    if (!space) return false;
+    try {
+      const text = await api.readPage(space, path);
+      if (this.#host.space() !== space) return false;
+      this.page = { path, text };
+      this.liveText = text;
+      this.#synced = { space, path, text };
+      this.saveState = "saved";
+      this.notice = null;
+      this.#host.report(null);
+      return true;
+    } catch (e) {
+      this.#host.report(message(e));
+      return false;
+    }
+  }
+
+  /** Closes the open Page, saving it first. False if it couldn't (a conflict waits). */
+  async close(): Promise<boolean> {
+    if (!this.page || this.blockedByConflict()) return false;
+    await this.flush();
+    if (this.blockedByConflict()) return false;
+    this.clear();
+    return true;
+  }
+
+  /** Forgets the open Page, without saving (e.g. once the window shows another Space). */
+  clear() {
+    this.#autosave.cancel();
+    this.page = null;
+    this.#synced = null;
+    this.liveText = "";
+    this.saveState = "saved";
+    this.conflict = null;
+    this.notice = null;
+  }
+
+  /** The editor's text changed: save it once typing pauses. */
+  changed(path: string, text: string) {
+    this.saveState = "unsaved";
+    this.liveText = text;
+    this.#autosave.change(path, text);
+  }
+
+  async #save(path: string, text: string) {
+    // Held while a conflict is unresolved; the edits stay in the editor.
+    if (this.conflict?.path === path) return;
+    const synced = this.#synced;
+    if (synced?.path !== path) throw `${path} isn't open any more`;
+    this.saveState = "saving";
+    const saved = await api.savePage(synced.space, path, synced.text, text);
+    if (saved.kind === "changed" && saved.disk !== text) {
+      if (this.#synced === synced) {
+        this.conflict = { path, text: saved.disk };
+        this.saveState = "unsaved";
+      } else {
+        // The Page closed meanwhile: keep the edits rather than drop them.
+        const file = await api.keepConflict(synced.space, path, text);
+        this.#host.report(`${path} changed outside slate, so your last edits weren't saved; they are kept at ${file}`);
+      }
+      return;
+    }
+    if (this.#synced === synced) {
+      this.#synced = { ...synced, text };
+      this.saveState = this.liveText === text ? "saved" : "unsaved";
+    }
+    this.#host.report(null);
+    this.#host.wrote();
+  }
+
+  /** Pages changed outside slate in `space`: the open one reloads in place, or, with unsaved edits, becomes a conflict. */
+  async outside(space: string, changes: PageChange[]) {
+    const path = this.page?.path;
+    const mine = changes.find((c) => c.path === path);
+    if (!path || !mine || this.#synced?.space !== space) return;
+    if (mine.kind === "removed") {
+      this.#host.report(`${path} was deleted or moved outside slate; its text is still here, and typing saves it again`);
+      return;
+    }
+    // The window may have moved on (another Page or Space) while reading.
+    const stillOpen = () => this.page?.path === path && this.#synced?.space === space && this.#host.space() === space;
+    let disk: string;
+    try {
+      disk = await api.readPage(space, path);
+    } catch (e) {
+      if (stillOpen()) this.#host.report(message(e));
+      return;
+    }
+    if (!stillOpen()) return;
+    const editor = this.#host.editor()?.text() ?? this.liveText;
+    // Already showing it, or it's slate's own write coming back.
+    if (disk === editor || (this.#synced?.text === disk && !this.conflict)) {
+      this.#synced = { space, path, text: disk };
+      if (disk === editor) this.conflict = null;
+      return;
+    }
+    if (this.saveState !== "saved" || this.conflict) {
+      this.conflict = { path, text: disk };
+      return;
+    }
+    this.#host.editor()?.reload(disk);
+    this.liveText = disk;
+    this.#synced = { space, path, text: disk };
+  }
+
+  /** Takes the disk's text over the unsaved edits, keeping the edits in the cache folder first. */
+  async reloadFromDisk() {
+    const conflict = this.conflict;
+    const synced = this.#synced;
+    if (!conflict || !synced || synced.path !== conflict.path) return;
+    const mine = this.#host.editor()?.text() ?? this.liveText;
+    const file = await this.#keep(synced.space, conflict.path, mine, "your edits");
+    if (!file || this.conflict !== conflict) return;
+    this.#autosave.cancel();
+    this.#host.editor()?.reload(conflict.text);
+    this.liveText = conflict.text;
+    this.#synced = { space: synced.space, ...conflict };
+    this.conflict = null;
+    this.saveState = "saved";
+    this.notice = `Your edits are kept at ${file}`;
+  }
+
+  /** Saves the unsaved edits over the outside change, keeping the disk's text in the cache folder first. */
+  async keepMyEdits() {
+    const conflict = this.conflict;
+    const synced = this.#synced;
+    if (!conflict || !synced || synced.path !== conflict.path) return;
+    const file = await this.#keep(synced.space, conflict.path, conflict.text, "the version from disk");
+    if (!file || this.conflict !== conflict) return;
+    // Saved over the disk's text as it was shown; if it changed again, that is a new conflict.
+    this.#synced = { space: synced.space, ...conflict };
+    this.conflict = null;
+    this.notice = `The version from disk is kept at ${file}`;
+    this.#autosave.change(conflict.path, this.#host.editor()?.text() ?? this.liveText);
+    await this.flush();
+  }
+
+  /** Keeps `text` in the Space's cache folder; null (with the error shown) if that failed, so nothing is dropped. */
+  async #keep(space: string, path: string, text: string, what: string): Promise<string | null> {
+    try {
+      return await api.keepConflict(space, path, text);
+    } catch (e) {
+      this.#host.report(`Couldn't keep ${what}, so nothing was dropped: ${message(e)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Ticks a task from the preview through the core, then shows its text,
+   * merged with anything typed while the tick was in flight. If the task's
+   * own line was edited meanwhile, the typed text stays (and is saved),
+   * with the tick one undo step back.
+   */
+  async toggleTask(line: number, lineText: string) {
+    const editor = this.#host.editor();
+    if (!this.page || !editor || this.blockedByConflict()) return;
+    const path = this.page.path;
+    await this.flush();
+    const space = this.#synced?.space;
+    if (!space || this.page?.path !== path || this.blockedByConflict()) return;
+    const edit = editor.startCoreEdit();
+    try {
+      const toggled = await api.toggleTask(space, path, line, lineText);
+      if (this.page?.path !== path || this.#synced?.space !== space) {
+        editor.cancelCoreEdit(edit);
+        return;
+      }
+      this.#synced = { space, path, text: toggled.text };
+      const merged = editor.finishCoreEdit(edit, toggled.text, line);
+      const now = editor.text();
+      this.liveText = now;
+      if (now !== toggled.text) this.changed(path, now);
+      this.#host.report(
+        merged
+          ? null
+          : "Didn't tick the task: its line was edited while it was being ticked; tick it again (undo brings the tick back)",
+      );
+    } catch (e) {
+      editor.cancelCoreEdit(edit);
+      this.#host.report(`Couldn't tick the task: ${message(e)}`);
+    }
+  }
+}

@@ -1,7 +1,8 @@
 // The app's Tauri commands (app/src/app.rs), typed. Everything the UI asks
 // of slate-core goes through here; component tests fake it with mockIPC.
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 export type ThemeId =
   | "tokyo-night-moon"
@@ -103,6 +104,9 @@ export interface ToggledTask {
   text: string;
 }
 
+/** What became of a save: written, or refused because the Page changed on disk since the text it was based on. */
+export type Saved = { kind: "saved" } | { kind: "changed"; /** The Page's text on disk now. */ disk: string };
+
 /** A Space's git state (slate-core `git::GitState`). */
 export interface GitState {
   branch: string;
@@ -151,11 +155,18 @@ export const api = {
   pickFolder: () => invoke<string | null>("pick_folder"),
   /** Records the Page open in this window, for the next session. */
   setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
-  readPage: (path: string) => invoke<string>("read_page", { path }),
-  savePage: (path: string, text: string) => invoke<void>("save_page", { path, text }),
+  // The Page commands name the Space they mean: the app refuses them if
+  // the window shows another Space by the time they arrive.
+  readPage: (space: string, path: string) => invoke<string>("read_page", { space, path }),
+  /** Saves `text` unless the Page on disk no longer reads `base`, the text the edits were made from. */
+  savePage: (space: string, path: string, base: string, text: string) =>
+    invoke<Saved>("save_page", { space, path, base, text }),
   /** Ticks or unticks the task on 1-based `line`, which must still read `text`. */
-  toggleTask: (path: string, line: number, text: string) =>
-    invoke<ToggledTask>("toggle_task", { path, line, text }),
+  toggleTask: (space: string, path: string, line: number, text: string) =>
+    invoke<ToggledTask>("toggle_task", { space, path, line, text }),
+  /** Keeps `text`, a conflict's side about to be dropped, in the Space's cache folder; returns the file. */
+  keepConflict: (space: string, path: string, text: string) =>
+    invoke<string>("keep_conflict", { space, path, text }),
   /** This window's Space's git branch and uncommitted Pages; null when it isn't a git repo. */
   gitState: () => invoke<GitState | null>("git_state"),
   /** The open Cards and grill questions in `text`, the Page at `path`. */
@@ -165,9 +176,9 @@ export const api = {
   setClipboardText: (text: string) => invoke<void>("set_clipboard_text", { text }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
-  /** Calls `handler` with each batch of Pages changed outside slate, in any window's Space. */
+  /** Calls `handler` with each batch of Pages changed outside slate in this window's Space (sent to this window only). */
   onPageChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
-    listen<PageChanges>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
+    getCurrentWebviewWindow().listen<PageChanges>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
 };
 
 /** The CSS generic family for the system monospace font (matches slate-core). */

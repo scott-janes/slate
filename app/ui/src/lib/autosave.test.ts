@@ -68,4 +68,31 @@ describe("autosave", () => {
 
     expect(save).not.toHaveBeenCalled();
   });
+
+  it("flush waits for a save already under way, and saves run one at a time", async () => {
+    let finish = () => {};
+    const started: string[] = [];
+    const save = vi.fn((_path: string, text: string) => {
+      started.push(text);
+      return new Promise<void>((r) => (finish = r));
+    });
+    const autosave = createAutosave(save, 400);
+    autosave.change("a.md", "one");
+    await vi.advanceTimersByTimeAsync(400);
+    autosave.change("a.md", "two");
+
+    let flushed = false;
+    void autosave.flush().then(() => (flushed = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(["one"]);
+    expect(flushed).toBe(false);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(["one", "two"]);
+    expect(flushed).toBe(false);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flushed).toBe(true);
+  });
 });

@@ -11,12 +11,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use serde::Serialize;
 use slate_core::cards::OpenCounts;
 use slate_core::clock::Clock;
 use slate_core::git::GitState;
-use slate_core::pages::Author;
+use slate_core::pages::{Author, PageError};
 use slate_core::session::{Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
@@ -118,11 +118,29 @@ impl Windows {
             .map(|(l, _)| l.as_str())
     }
 
-    /// Window `label` now shows `space`, with no Page open.
-    pub fn switch(&mut self, label: &str, space: &str) {
+    /// Window `label` now shows `space`, with no Page open, unless another
+    /// window shows it already: then that window's label is returned and
+    /// nothing changes.
+    pub fn switch(&mut self, label: &str, space: &str) -> Option<String> {
+        if let Some(other) = self.showing(space).filter(|l| *l != label) {
+            return Some(other.to_string());
+        }
         if let Some(w) = self.get_mut(label) {
             w.space = space.to_string();
             w.page = None;
+        }
+        None
+    }
+
+    /// Window `label`'s Space, which must be `space`: a command the UI sent
+    /// for the Space it showed before a switch is refused.
+    pub fn space_checked(&self, label: &str, space: &str) -> CommandResult<&str> {
+        match self.space_of(label) {
+            Some(shown) if shown == space => Ok(shown),
+            Some(shown) => Err(format!(
+                "this window shows Space `{shown}` now, not `{space}`"
+            )),
+            None => Err(format!("window `{label}` has no Space")),
         }
     }
 
@@ -211,12 +229,12 @@ pub struct PageChanges {
 
 type CommandResult<T> = Result<T, String>;
 
-fn text<E: std::fmt::Display>(e: E) -> String {
+fn message<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
 fn load(config: &SpacesConfig) -> CommandResult<Spaces> {
-    config.load().map_err(text)
+    config.load().map_err(message)
 }
 
 fn with_space<T>(
@@ -225,7 +243,7 @@ fn with_space<T>(
     f: impl FnOnce(&Space) -> CommandResult<T>,
 ) -> CommandResult<T> {
     let spaces = load(config)?;
-    f(spaces.get(Some(name)).map_err(text)?)
+    f(spaces.get(Some(name)).map_err(message)?)
 }
 
 /// The Space `name` and its Pages (none if its folder is missing).
@@ -237,7 +255,7 @@ pub fn space(config: &SpacesConfig, name: &str, page: Option<&str>) -> CommandRe
             path: space.path().to_path_buf(),
             exists,
             pages: if exists {
-                space.pages().map_err(text)?
+                space.pages().map_err(message)?
             } else {
                 Vec::new()
             },
@@ -268,13 +286,13 @@ fn infos(spaces: &Spaces) -> Vec<SpaceInfo> {
 pub fn add_space(config: &SpacesConfig, name: &str, path: &str) -> CommandResult<Vec<SpaceInfo>> {
     let spaces = config
         .add_space(name, std::path::Path::new(path))
-        .map_err(text)?;
+        .map_err(message)?;
     Ok(infos(&spaces))
 }
 
 /// Creates the Space `name`'s folder and `git init`s it.
 pub fn create_space(config: &SpacesConfig, name: &str) -> CommandResult<()> {
-    with_space(config, name, |space| space.create().map_err(text))
+    with_space(config, name, |space| space.create().map_err(message))
 }
 
 pub fn set_mcp_access(
@@ -282,18 +300,14 @@ pub fn set_mcp_access(
     name: &str,
     access: McpAccess,
 ) -> CommandResult<Vec<SpaceInfo>> {
-    Ok(infos(&config.set_mcp_access(name, access).map_err(text)?))
-}
-
-pub fn read_page(config: &SpacesConfig, space: &str, path: &str) -> CommandResult<String> {
-    with_space(config, space, |space| {
-        Ok(space.read(path).map_err(text)?.text().to_string())
-    })
+    Ok(infos(
+        &config.set_mcp_access(name, access).map_err(message)?,
+    ))
 }
 
 /// Watches the Space `name` (creating its cache folder), calling `send`
 /// with each batch of Pages changed outside slate (slate's own writes,
-/// told to the watcher by `save_page` and `toggle_task`, are left out).
+/// told to the watcher through `WindowSpace`, are left out).
 pub fn watch(
     config: &SpacesConfig,
     name: &str,
@@ -301,7 +315,7 @@ pub fn watch(
     send: impl Fn(PageChanges) + Send + 'static,
 ) -> CommandResult<Watcher> {
     with_space(config, name, |space| {
-        config.cache_dir(space).map_err(text)?;
+        config.cache_dir(space).map_err(message)?;
         let name = space.name().to_string();
         Watcher::start(
             space,
@@ -320,55 +334,105 @@ pub fn watch(
                 }
             },
         )
-        .map_err(text)
+        .map_err(message)
     })
 }
 
-pub fn save_page(
-    config: &SpacesConfig,
-    watcher: Option<&Watcher>,
-    space: &str,
-    path: &str,
-    text_: &str,
-) -> CommandResult<()> {
-    with_space(config, space, |space| {
-        let written = space.write(path, text_, Author::User).map_err(text)?;
-        if let Some(watcher) = watcher {
-            watcher.wrote(&written);
-        }
-        Ok(())
-    })
+/// What became of a save.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Saved {
+    Saved,
+    /// The Page changed on disk since the text the save was based on, so
+    /// nothing was written: `disk` is its text now.
+    Changed {
+        disk: String,
+    },
 }
 
-/// Ticks or unticks the task on 1-based `line` of the Page at `path` in
-/// `space`, which must still read `expected` (Cards get their Done date).
-pub fn toggle_task(
-    config: &SpacesConfig,
-    watcher: Option<&Watcher>,
-    space: &str,
-    path: &str,
-    line: usize,
-    expected: &str,
-    today: Date,
-) -> CommandResult<ToggledTask> {
-    with_space(config, space, |space| {
-        let toggled = space
-            .toggle_task(path, line, expected, Author::User, today)
-            .map_err(text)?;
-        if let Some(watcher) = watcher {
-            watcher.wrote(&toggled.written);
+/// A window's Space as its commands act on it: the config, the Space's
+/// name, and the window's watcher (told of slate's own writes, so they
+/// don't come back as outside changes).
+pub struct WindowSpace<'a> {
+    config: &'a SpacesConfig,
+    space: &'a str,
+    watcher: Option<&'a Watcher>,
+}
+
+impl<'a> WindowSpace<'a> {
+    pub fn new(config: &'a SpacesConfig, space: &'a str, watcher: Option<&'a Watcher>) -> Self {
+        Self {
+            config,
+            space,
+            watcher,
         }
-        Ok(ToggledTask {
-            done: toggled.done,
-            text: toggled.text,
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&Space) -> CommandResult<T>) -> CommandResult<T> {
+        with_space(self.config, self.space, f)
+    }
+
+    fn wrote(&self, written: &slate_core::pages::Written) {
+        if let Some(watcher) = self.watcher {
+            watcher.wrote(written);
+        }
+    }
+
+    pub fn read_page(&self, path: &str) -> CommandResult<String> {
+        self.with(|space| Ok(space.read(path).map_err(message)?.text().to_string()))
+    }
+
+    /// Writes `text` as the Page at `path`, unless the disk no longer
+    /// reads `base`, the text it was made from (see `Saved::Changed`).
+    pub fn save_page(&self, path: &str, base: &str, text: &str) -> CommandResult<Saved> {
+        self.with(
+            |space| match space.write_over(path, base, text, Author::User) {
+                Ok(written) => {
+                    self.wrote(&written);
+                    Ok(Saved::Saved)
+                }
+                Err(PageError::ChangedOnDisk { disk, .. }) => Ok(Saved::Changed { disk }),
+                Err(e) => Err(e.to_string()),
+            },
+        )
+    }
+
+    /// Ticks or unticks the task on 1-based `line` of the Page at `path`,
+    /// which must still read `expected` (Cards get their Done date).
+    pub fn toggle_task(
+        &self,
+        path: &str,
+        line: usize,
+        expected: &str,
+        today: Date,
+    ) -> CommandResult<ToggledTask> {
+        self.with(|space| {
+            let toggled = space
+                .toggle_task(path, line, expected, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&toggled.written);
+            Ok(ToggledTask {
+                done: toggled.done,
+                text: toggled.text,
+            })
         })
-    })
-}
+    }
 
-/// The Space `name`'s git branch and uncommitted Pages; `None` when it
-/// isn't a git repository.
-pub fn git_state(config: &SpacesConfig, name: &str) -> CommandResult<Option<GitState>> {
-    with_space(config, name, |space| Ok(space.git_state()))
+    /// Keeps `text`, the side of a conflict on `path` about to be dropped,
+    /// in the Space's cache folder; returns where.
+    pub fn keep_conflict(&self, path: &str, text: &str, at: DateTime) -> CommandResult<PathBuf> {
+        self.with(|space| {
+            self.config
+                .keep_conflict(space, path, text, at)
+                .map_err(message)
+        })
+    }
+
+    /// The Space's git branch and uncommitted Pages; `None` when it isn't
+    /// a git repository.
+    pub fn git_state(&self) -> CommandResult<Option<GitState>> {
+        self.with(|space| Ok(space.git_state()))
+    }
 }
 
 /// The system clipboard's text (empty when it holds none), through `pbpaste`.
@@ -401,7 +465,7 @@ fn set_clipboard_text(text: &str) -> CommandResult<()> {
 }
 
 pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<SettingsView> {
-    let settings = config.load_settings().map_err(text)?;
+    let settings = config.load_settings().map_err(message)?;
     Ok(SettingsView {
         font: settings.appearance.font(fonts),
         default_font: slate_core::settings::default_font(fonts),
@@ -415,24 +479,28 @@ pub fn save_settings(
     fonts: &[String],
     new: Settings,
 ) -> CommandResult<SettingsView> {
-    config.save_settings(&new).map_err(text)?;
+    config.save_settings(&new).map_err(message)?;
     settings(config, fonts)
 }
 
-/// Starts (or restarts) window `label`'s watcher on its Space. A Space
-/// whose folder is missing gets none until it is created.
+/// Starts (or restarts) window `label`'s watcher on its Space, sending its
+/// outside changes to that window only. A Space whose folder is missing
+/// gets none until it is created.
 fn start_watching<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
-    use tauri::{Emitter, Manager};
+    use tauri::{Emitter, EventTarget, Manager};
     let state = app.state::<State>();
+    // Locks are always taken windows first, then watchers.
+    let windows = state.windows.lock().unwrap();
     let mut watchers = state.watchers.lock().unwrap();
     watchers.remove(label);
-    let Ok(space) = state.space_of(label) else {
+    let Some(space) = windows.space_of(label) else {
         return;
     };
     let handle = app.clone();
+    let target = EventTarget::webview_window(label);
     let timing = Arc::new(slate_core::watcher::RealTiming::default());
-    match watch(&state.config, &space, timing, move |changes| {
-        let _ = handle.emit(PAGE_CHANGES, changes);
+    match watch(&state.config, space, timing, move |changes| {
+        let _ = handle.emit_to(target.clone(), PAGE_CHANGES, changes);
     }) {
         Ok(watcher) => {
             watchers.insert(label.to_string(), watcher);
@@ -446,6 +514,27 @@ fn title(space: &str) -> String {
     format!("{space} — slate")
 }
 
+/// Records a new window on `space` with `page` open, then has `build` make
+/// it; if that fails, the record is taken back. Returns the new label.
+fn open_window_with(
+    windows: &Mutex<Windows>,
+    space: &str,
+    page: Option<String>,
+    build: impl FnOnce(&str) -> CommandResult<()>,
+) -> CommandResult<String> {
+    let label = {
+        let mut windows = windows.lock().unwrap();
+        let label = windows.new_label();
+        windows.open(&label, space, page);
+        label
+    };
+    if let Err(e) = build(&label) {
+        windows.lock().unwrap().close(&label);
+        return Err(e);
+    }
+    Ok(label)
+}
+
 /// Opens a new window on `space` with `page` open.
 fn open_window<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -454,21 +543,15 @@ fn open_window<R: tauri::Runtime>(
 ) -> CommandResult<()> {
     use tauri::Manager;
     let state = app.state::<State>();
-    let label = {
-        let mut windows = state.windows.lock().unwrap();
-        let label = windows.new_label();
-        windows.open(&label, space, page);
-        label
-    };
-    let built = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::default())
-        .title(title(space))
-        .inner_size(1200.0, 800.0)
-        .min_inner_size(600.0, 400.0)
-        .build();
-    if let Err(e) = built {
-        state.windows.lock().unwrap().close(&label);
-        return Err(e.to_string());
-    }
+    let label = open_window_with(&state.windows, space, page, |label| {
+        tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
+            .title(title(space))
+            .inner_size(1200.0, 800.0)
+            .min_inner_size(600.0, 400.0)
+            .build()
+            .map(drop)
+            .map_err(message)
+    })?;
     start_watching(app, &label);
     Ok(())
 }
@@ -509,7 +592,7 @@ mod commands {
             .showing(&name)
             .map(str::to_string);
         match showing.and_then(|label| app.get_webview_window(&label)) {
-            Some(window) => window.set_focus().map_err(text)?,
+            Some(window) => window.set_focus().map_err(message)?,
             None => open_window(&app, &name, None)?,
         }
         state.save_session();
@@ -528,18 +611,13 @@ mod commands {
         let state = app.state::<State>();
         let label = window.label().to_string();
         with_space(&state.config, &name, |_| Ok(()))?;
-        let elsewhere = state
-            .windows
-            .lock()
-            .unwrap()
-            .showing(&name)
-            .filter(|l| **l != label)
-            .map(str::to_string);
+        // Checked and switched under one lock, so two windows can't both
+        // switch to the Space.
+        let elsewhere = state.windows.lock().unwrap().switch(&label, &name);
         if let Some(other) = elsewhere.and_then(|l| app.get_webview_window(&l)) {
-            other.set_focus().map_err(text)?;
+            other.set_focus().map_err(message)?;
             return Ok(None);
         }
-        state.windows.lock().unwrap().switch(&label, &name);
         let _ = window.set_title(&title(&name));
         start_watching(&app, &label);
         state.save_session();
@@ -590,7 +668,7 @@ mod commands {
         picked
             .map(|p| p.into_path().map(|p| p.display().to_string()))
             .transpose()
-            .map_err(text)
+            .map_err(message)
     }
 
     /// Records the Page open in this window, for the session.
@@ -605,52 +683,81 @@ mod commands {
         Ok(())
     }
 
+    /// Runs `f` on this window's Space, which must be `space` (the UI
+    /// says which Space it means, so a command sent before a switch can't
+    /// act on the new one), holding the windows' lock so it can't switch
+    /// meanwhile.
+    fn on_space<T>(
+        window: &WebviewWindow,
+        state: &State,
+        space: &str,
+        f: impl FnOnce(WindowSpace) -> CommandResult<T>,
+    ) -> CommandResult<T> {
+        let windows = state.windows.lock().unwrap();
+        let space = windows.space_checked(window.label(), space)?;
+        let watchers = state.watchers.lock().unwrap();
+        f(WindowSpace::new(
+            &state.config,
+            space,
+            watchers.get(window.label()),
+        ))
+    }
+
     #[tauri::command]
     pub fn read_page(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
+        space: String,
         path: String,
     ) -> CommandResult<String> {
-        super::read_page(&state.config, &state.space_of(window.label())?, &path)
+        on_space(&window, &state, &space, |s| s.read_page(&path))
     }
 
+    /// Saves `text` as the Page at `path` unless it changed on disk since
+    /// `base`, the text the edits were made from.
     #[tauri::command]
     pub fn save_page(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
+        space: String,
         path: String,
+        base: String,
         text: String,
-    ) -> CommandResult<()> {
-        let space = state.space_of(window.label())?;
-        let watchers = state.watchers.lock().unwrap();
-        super::save_page(
-            &state.config,
-            watchers.get(window.label()),
-            &space,
-            &path,
-            &text,
-        )
+    ) -> CommandResult<Saved> {
+        on_space(&window, &state, &space, |s| {
+            s.save_page(&path, &base, &text)
+        })
     }
 
     #[tauri::command]
     pub fn toggle_task(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
+        space: String,
         path: String,
         line: usize,
         text: String,
     ) -> CommandResult<ToggledTask> {
-        let space = state.space_of(window.label())?;
-        let watchers = state.watchers.lock().unwrap();
-        super::toggle_task(
-            &state.config,
-            watchers.get(window.label()),
-            &space,
-            &path,
-            line,
-            &text,
-            state.clock.today(),
-        )
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.toggle_task(&path, line, &text, today)
+        })
+    }
+
+    /// Keeps the losing side of a conflict on `path` in the Space's cache
+    /// folder before it is dropped; returns the file's path.
+    #[tauri::command]
+    pub fn keep_conflict(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        text: String,
+    ) -> CommandResult<PathBuf> {
+        let now = state.clock.now();
+        on_space(&window, &state, &space, |s| {
+            s.keep_conflict(&path, &text, now)
+        })
     }
 
     /// This window's Space's git branch and uncommitted Pages, for the status bar.
@@ -659,7 +766,8 @@ mod commands {
         window: WebviewWindow,
         state: tauri::State<'_, State>,
     ) -> CommandResult<Option<GitState>> {
-        super::git_state(&state.config, &state.space_of(window.label())?)
+        let space = state.space_of(window.label())?;
+        WindowSpace::new(&state.config, &space, None).git_state()
     }
 
     /// The open Cards and grill questions in a Page's text, for the status bar.
@@ -782,6 +890,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::read_page,
             commands::save_page,
             commands::toggle_task,
+            commands::keep_conflict,
             commands::git_state,
             commands::page_counts,
             commands::clipboard_text,
@@ -821,6 +930,100 @@ mod tests {
             .with_cache_root(root.join("cache"))
     }
 
+    fn notes(config: &SpacesConfig) -> WindowSpace<'_> {
+        WindowSpace::new(config, "notes", None)
+    }
+
+    #[test]
+    fn a_save_based_on_text_the_disk_no_longer_has_writes_nothing_and_returns_the_disks_text() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(root.path().join("notes/b.md"), "# B, by Claude\n").unwrap();
+
+        let saved = notes(&config).save_page("b.md", "# B\n", "# B, mine\n");
+
+        assert_eq!(
+            saved.unwrap(),
+            Saved::Changed {
+                disk: "# B, by Claude\n".to_string()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(Saved::Saved).unwrap(),
+            serde_json::json!({ "kind": "saved" })
+        );
+        assert_eq!(
+            notes(&config).read_page("b.md").unwrap(),
+            "# B, by Claude\n"
+        );
+    }
+
+    #[test]
+    fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let at: DateTime = "2026-12-24T09:30:00".parse().unwrap();
+
+        let kept = notes(&config)
+            .keep_conflict("plans/a.md", "# mine\n", at)
+            .unwrap();
+
+        assert_eq!(
+            kept,
+            root.path()
+                .join("cache/notes/conflicts/plans/a.2026-12-24T09-30-00.md")
+        );
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), "# mine\n");
+    }
+
+    #[test]
+    fn a_command_for_the_space_a_window_showed_before_a_switch_is_refused() {
+        let mut windows = Windows::default();
+        windows.open("main", "notes", None);
+
+        assert_eq!(windows.space_checked("main", "notes"), Ok("notes"));
+        windows.switch("main", "work");
+        assert_eq!(
+            windows.space_checked("main", "notes"),
+            Err("this window shows Space `work` now, not `notes`".to_string())
+        );
+    }
+
+    #[test]
+    fn switching_to_a_space_another_window_shows_names_that_window_and_changes_nothing() {
+        let mut windows = Windows::default();
+        windows.open("main", "notes", Some("a.md".to_string()));
+        windows.open("space-2", "work", None);
+
+        assert_eq!(windows.switch("main", "work"), Some("space-2".to_string()));
+        assert_eq!(windows.space_of("main"), Some("notes"));
+        assert_eq!(windows.page_of("main"), Some("a.md"));
+        assert_eq!(windows.switch("space-2", "work"), None, "its own Space");
+    }
+
+    #[test]
+    fn a_window_that_fails_to_open_is_taken_back_out_of_the_session() {
+        let windows = Mutex::new(Windows::default());
+        windows.lock().unwrap().open("main", "notes", None);
+        let before = windows.lock().unwrap().session();
+
+        let err = open_window_with(&windows, "work", None, |_| Err("no window".to_string()));
+        let opened = open_window_with(&windows, "chalk", None, |_| Ok(())).unwrap();
+
+        assert_eq!(err, Err("no window".to_string()));
+        assert_eq!(windows.lock().unwrap().showing("work"), None);
+        let mut after = before.windows.clone();
+        after.push(SessionWindow {
+            space: "chalk".to_string(),
+            page: None,
+        });
+        assert_eq!(windows.lock().unwrap().session().windows, after);
+        assert_eq!(
+            windows.lock().unwrap().showing("chalk"),
+            Some(opened.as_str())
+        );
+    }
+
     #[test]
     fn space_lists_a_spaces_pages_and_the_page_to_reopen() {
         let root = tempfile::tempdir().unwrap();
@@ -846,7 +1049,9 @@ mod tests {
 
         let missing = space(&config, "chalk", None).unwrap();
         create_space(&config, "chalk").unwrap();
-        save_page(&config, None, "chalk", "a.md", "# A\n").unwrap();
+        WindowSpace::new(&config, "chalk", None)
+            .save_page("a.md", "", "# A\n")
+            .unwrap();
         let created = space(&config, "chalk", None).unwrap();
 
         assert_eq!((missing.exists, missing.pages.len()), (false, 0));
@@ -919,8 +1124,13 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(read_page(&config, "work", "b.md").unwrap(), "# Work B\n");
-        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), "# B\n");
+        assert_eq!(
+            WindowSpace::new(&config, "work", None)
+                .read_page("b.md")
+                .unwrap(),
+            "# Work B\n"
+        );
+        assert_eq!(notes(&config).read_page("b.md").unwrap(), "# B\n");
     }
 
     #[test]
@@ -928,10 +1138,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
 
-        assert_eq!(git_state(&config, "notes").unwrap(), None);
+        assert_eq!(notes(&config).git_state().unwrap(), None);
 
         create_space(&config, "notes").unwrap();
-        let state = git_state(&config, "notes").unwrap().expect("a git repo");
+        let state = notes(&config).git_state().unwrap().expect("a git repo");
         // plans/a.md and b.md, not committed yet.
         assert_eq!(state.uncommitted, 2, "{state:?}");
     }
@@ -963,7 +1173,7 @@ mod tests {
             }
         );
 
-        windows.switch("main", "chalk");
+        assert_eq!(windows.switch("main", "chalk"), None);
         assert_eq!(windows.space_of("main"), Some("chalk"));
         assert_eq!(windows.page_of("main"), None);
     }
@@ -993,10 +1203,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
 
-        save_page(&config, None, "notes", "plans/a.md", "# A, edited\n").unwrap();
+        let notes = notes(&config);
+        let read = notes.read_page("plans/a.md").unwrap();
+        let saved = notes.save_page("plans/a.md", &read, "# A, edited\n");
 
+        assert_eq!(saved.unwrap(), Saved::Saved);
         assert_eq!(
-            read_page(&config, "notes", "plans/a.md").unwrap(),
+            notes.read_page("plans/a.md").unwrap(),
             "---\nuid: k3f9x2qa\n---\n# A, edited\n"
         );
     }
@@ -1005,26 +1218,18 @@ mod tests {
     fn toggling_a_task_ticks_a_card_with_its_done_date_and_returns_the_page() {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
-        save_page(
-            &config,
-            None,
-            "notes",
-            "b.md",
-            "# B\n* [ ] Ship [status: in-progress]\n- [ ] plain\n",
-        )
-        .unwrap();
+        let notes = notes(&config);
+        notes
+            .save_page(
+                "b.md",
+                "# B\n",
+                "# B\n* [ ] Ship [status: in-progress]\n- [ ] plain\n",
+            )
+            .unwrap();
         let today: Date = "2026-12-24".parse().unwrap();
 
-        let card = toggle_task(
-            &config,
-            None,
-            "notes",
-            "b.md",
-            2,
-            "* [ ] Ship [status: in-progress]",
-            today,
-        );
-        let plain = toggle_task(&config, None, "notes", "b.md", 3, "- [ ] plain", today);
+        let card = notes.toggle_task("b.md", 2, "* [ ] Ship [status: in-progress]", today);
+        let plain = notes.toggle_task("b.md", 3, "- [ ] plain", today);
 
         let after = "# B\n* [x] Ship [status: in-progress] [done: 2026-12-24]\n- [x] plain\n";
         assert_eq!(
@@ -1042,7 +1247,7 @@ mod tests {
                 text: after.to_string(),
             }
         );
-        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), after);
+        assert_eq!(notes.read_page("b.md").unwrap(), after);
     }
 
     #[test]
@@ -1051,10 +1256,14 @@ mod tests {
         let config = config_with_space(root.path());
         let today: Date = "2026-12-24".parse().unwrap();
 
-        let err = toggle_task(&config, None, "notes", "b.md", 1, "- [ ] gone", today).unwrap_err();
+        let notes = notes(&config);
+
+        let err = notes
+            .toggle_task("b.md", 1, "- [ ] gone", today)
+            .unwrap_err();
 
         assert!(err.contains("line 1 of `b.md`"), "{err}");
-        assert_eq!(read_page(&config, "notes", "b.md").unwrap(), "# B\n");
+        assert_eq!(notes.read_page("b.md").unwrap(), "# B\n");
     }
 
     #[test]
@@ -1088,24 +1297,11 @@ mod tests {
         .unwrap();
         let today: Date = "2026-12-24".parse().unwrap();
 
-        save_page(
-            &config,
-            Some(&watcher),
-            "notes",
-            "b.md",
-            "# B\n- [ ] milk\n",
-        )
-        .unwrap();
-        toggle_task(
-            &config,
-            Some(&watcher),
-            "notes",
-            "b.md",
-            2,
-            "- [ ] milk",
-            today,
-        )
-        .unwrap();
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        notes
+            .save_page("b.md", "# B\n", "# B\n- [ ] milk\n")
+            .unwrap();
+        notes.toggle_task("b.md", 2, "- [ ] milk", today).unwrap();
         std::fs::write(root.path().join("notes/plans/a.md"), "# A, by Claude\n").unwrap();
         let until = Instant::now() + Duration::from_secs(10);
         while watcher.pending() != ["b.md", "plans/a.md"] {

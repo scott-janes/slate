@@ -186,7 +186,7 @@ describe("the leader", () => {
 });
 
 describe("<C-h/j/k/l>", () => {
-  it("moves focus between the tree, the editor and the preview", async () => {
+  it("<C-h>/<C-l> move focus left and right between the tree, the editor and the preview", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     const content = await openPage("a");
@@ -195,14 +195,29 @@ describe("<C-h/j/k/l>", () => {
 
     await userEvent.keyboard("{Control>}l{/Control}");
     expect(document.activeElement).toBe(preview);
+    await userEvent.keyboard("{Control>}l{/Control}");
+    expect(document.activeElement).toBe(preview);
 
     await userEvent.keyboard("{Control>}h{/Control}");
     expect(content.contains(document.activeElement)).toBe(true);
 
-    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.keyboard("{Control>}h{/Control}");
     expect(tree.contains(document.activeElement)).toBe(true);
 
+    await userEvent.keyboard("{Control>}l{/Control}");
+    expect(content.contains(document.activeElement)).toBe(true);
+    // Vim didn't see them.
+    expect(editorView().state.doc.toString()).toBe("hello\n");
+  });
+
+  it("<C-j>/<C-k> go to the pane below or above, and do nothing when there is none (the panes sit side by side)", async () => {
+    fakeBackend({ "a.md": "hello\n" });
+    render(App);
+    const content = await openPage("a");
+
     await userEvent.keyboard("{Control>}j{/Control}");
+    expect(content.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Control>}k{/Control}");
     expect(content.contains(document.activeElement)).toBe(true);
     // Vim didn't see them.
     expect(editorView().state.doc.toString()).toBe("hello\n");

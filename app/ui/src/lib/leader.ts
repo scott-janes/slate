@@ -1,26 +1,30 @@
 // Leader bindings (Space as the leader, as in the user's Neovim setup): what
-// each action is called, whether its feature is built yet, and the
-// which-key-style matching of the keys typed after the leader. The keys
-// themselves come from the `[keys]` settings (slate-core), so they can be
-// remapped; flip `ready` here when a later ticket builds a feature.
+// each action is called, and the which-key-style matching of the keys typed
+// after the leader. The keys themselves come from the `[keys]` settings
+// (slate-core), so they can be remapped. An action is built once the app
+// gives it a handler (`LeaderHandlers`, in App.svelte); without one the
+// popup marks it "not yet" and its keys do nothing.
 import type { LeaderAction, Settings } from "./api";
 
 /** How long after the leader the popup of next keys appears (nvim `timeoutlen`). */
 export const LEADER_POPUP_MS = 300;
 
-export const LEADER_ACTIONS: Record<LeaderAction, { label: string; ready: boolean }> = {
-  "toggle-tree": { label: "Toggle tree", ready: true },
-  "quick-switcher": { label: "Quick switcher", ready: false },
-  search: { label: "Search all Pages", ready: false },
-  "recent-pages": { label: "Open or recent Pages", ready: true },
-  "resume-search": { label: "Resume last search", ready: false },
-  history: { label: "History", ready: false },
-  "close-page": { label: "Close Page", ready: true },
-  board: { label: "Board", ready: false },
-  today: { label: "Today", ready: false },
-  "toggle-preview": { label: "Toggle preview", ready: true },
-  "copy-for-claude": { label: "Copy for Claude", ready: false },
+export const LEADER_ACTIONS: Record<LeaderAction, string> = {
+  "toggle-tree": "Toggle tree",
+  "quick-switcher": "Quick switcher",
+  search: "Search all Pages",
+  "recent-pages": "Open or recent Pages",
+  "resume-search": "Resume last search",
+  history: "History",
+  "close-page": "Close Page",
+  board: "Board",
+  today: "Today",
+  "toggle-preview": "Toggle preview",
+  "copy-for-claude": "Copy for Claude",
 };
+
+/** What each built leader action does; an action left out isn't built yet. */
+export type LeaderHandlers = Partial<Record<LeaderAction, () => void>>;
 
 /** Names for the first key of multi-key bindings (which-key groups). */
 export const LEADER_GROUPS: Record<string, string> = {
@@ -57,17 +61,18 @@ function bindings(keys: Settings["keys"]): [LeaderAction, string][] {
   );
 }
 
-/** What follows `prefix` (the keys typed after the leader so far). */
-export function leaderStep(keys: Settings["keys"], prefix: string): LeaderStep {
+/** What follows `prefix` (the keys typed after the leader so far); actions with a handler in `handlers` are ready. */
+export function leaderStep(keys: Settings["keys"], prefix: string, handlers: LeaderHandlers): LeaderStep {
   const all = bindings(keys);
+  const ready = (action: LeaderAction) => action in handlers;
   const exact = all.find(([, k]) => k === prefix);
-  if (exact) return { kind: "run", action: exact[0], ready: LEADER_ACTIONS[exact[0]].ready };
+  if (exact) return { kind: "run", action: exact[0], ready: ready(exact[0]) };
   const next = new Map<string, LeaderOption>();
   for (const [action, k] of all) {
     if (!k.startsWith(prefix)) continue;
     const key = k[prefix.length];
     if (k.length === prefix.length + 1) {
-      next.set(key, { key, label: LEADER_ACTIONS[action].label, group: false, ready: LEADER_ACTIONS[action].ready });
+      next.set(key, { key, label: LEADER_ACTIONS[action], group: false, ready: ready(action) });
     } else if (!next.has(key)) {
       next.set(key, { key, label: LEADER_GROUPS[prefix + key] ?? `+${prefix + key}`, group: true, ready: true });
     }

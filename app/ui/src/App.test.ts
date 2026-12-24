@@ -74,7 +74,7 @@ describe("App", () => {
 
     const content = await openPage("ticket");
 
-    expect(backend.of("read_page")).toEqual([{ cmd: "read_page", args: { path: "ticket.md" } }]);
+    expect(backend.of("read_page")).toEqual([{ cmd: "read_page", args: { space: "notes", path: "ticket.md" } }]);
     await waitFor(() => expect(content).toHaveTextContent("# App shell"));
     expect(content).not.toHaveTextContent("type: ticket");
     expect(content).toHaveTextContent("frontmatter");
@@ -118,7 +118,12 @@ describe("App", () => {
     await waitFor(() => expect(backend.of("save_page")).toHaveLength(1), {
       timeout: SAVE_DELAY_MS * 3,
     });
-    expect(backend.of("save_page")[0].args).toEqual({ path: "a.md", text: "hello\nworld" });
+    expect(backend.of("save_page")[0].args).toEqual({
+      space: "notes",
+      path: "a.md",
+      base: "hello\n",
+      text: "hello\nworld",
+    });
     await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument());
   });
 
@@ -262,7 +267,7 @@ describe("App", () => {
       await userEvent.click(await within(preview()).findByRole("checkbox", { name: "eggs" }));
 
       await waitFor(() => expect(backend.of("toggle_task")).toHaveLength(1));
-      expect(backend.of("toggle_task")[0].args).toEqual({ path: "a.md", line: 3, text: "- [ ] eggs" });
+      expect(backend.of("toggle_task")[0].args).toEqual({ space: "notes", path: "a.md", line: 3, text: "- [ ] eggs" });
       const order = backend.calls.map((c) => c.cmd).filter((c) => c === "save_page" || c === "toggle_task");
       expect(order).toEqual(["save_page", "toggle_task"]);
       await waitFor(() => expect(editorView().state.doc.toString()).toBe("# List\n- [ ] milk\n- [x] eggs\n"));
@@ -341,6 +346,11 @@ describe("App", () => {
 
       await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
       expect(notice()).toBeNull();
+      // The edits dropped are kept in the Space's cache folder, and it says where.
+      expect(backend.kept.map(({ space, path, text }) => ({ space, path, text }))).toEqual([
+        { space: "notes", path: "a.md", text: "one\nmine\n" },
+      ]);
+      expect(screen.getByText("Your edits are kept at /cache/notes/conflicts/a.2026-12-24T09-30-00.md")).toBeInTheDocument();
       await settle();
       expect(backend.of("save_page")).toEqual([]);
       expect(screen.getByText("Saved")).toBeInTheDocument();
@@ -359,6 +369,35 @@ describe("App", () => {
       await waitFor(() => expect(backend.of("save_page")).toHaveLength(1));
       expect(backend.pages["a.md"]).toBe("one\nmine\n");
       expect(notice()).toBeNull();
+      // The disk's text written over is kept in the Space's cache folder, and it says where.
+      expect(backend.kept.map(({ path, text }) => ({ path, text }))).toEqual([{ path: "a.md", text: "one\ntheirs\n" }]);
+      expect(
+        await screen.findByText("The version from disk is kept at /cache/notes/conflicts/a.2026-12-24T09-30-00.md"),
+      ).toBeInTheDocument();
+    });
+
+    it("a save the core refuses, because the Page changed on disk before the app heard, shows the notice instead of writing over it", async () => {
+      const backend = fakeBackend({ "a.md": "one\n" });
+      render(App);
+      await openPage("a");
+      typeAtEnd("mine\n");
+      // Written outside slate; the watcher hasn't told the app yet.
+      backend.pages["a.md"] = "one\ntheirs\n";
+
+      expect(
+        await screen.findByRole("region", { name: "Changed outside slate" }, { timeout: SAVE_DELAY_MS * 3 }),
+      ).toHaveTextContent("a.md changed outside slate while you were editing");
+      expect(backend.of("save_page")[0].args).toMatchObject({ base: "one\n", text: "one\nmine\n" });
+      expect(backend.pages["a.md"]).toBe("one\ntheirs\n");
+      expect(editorView().state.doc.toString()).toBe("one\nmine\n");
+      expect(screen.getByText("Edited")).toBeInTheDocument();
+      await settle();
+      expect(backend.of("save_page")).toHaveLength(1);
+
+      await userEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
+      expect(backend.pages["a.md"]).toBe("one\ntheirs\n");
     });
 
     it("update the tree when Pages are added, removed or renamed", async () => {
@@ -452,6 +491,34 @@ describe("App", () => {
       await waitFor(() => expect(backend.pages["a.md"]).toBe("- [ ] milk and oat milk\n- [ ] eggs\n"), {
         timeout: SAVE_DELAY_MS * 3,
       });
+
+      // The core's tick is in the undo history, one step back.
+      (document.querySelector(".cm-content") as HTMLElement).focus();
+      await userEvent.keyboard("u");
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("- [x] milk\n- [ ] eggs\n"));
+      await waitFor(() => expect(backend.pages["a.md"]).toBe("- [x] milk\n- [ ] eggs\n"), {
+        timeout: SAVE_DELAY_MS * 3,
+      });
+    });
+
+    it("a tick that comes back after another Page opened leaves that Page alone", async () => {
+      const backend = fakeBackend({ "a.md": "- [ ] milk\n", "b.md": "B\n" });
+      render(App);
+      await openPage("a");
+      const release = backend.hold("toggle_task");
+
+      await userEvent.click(within(preview()).getByRole("checkbox", { name: "milk" }));
+      await waitFor(() => expect(backend.of("toggle_task")).toHaveLength(1));
+      await userEvent.click(screen.getByRole("button", { name: "b" }));
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("B\n"));
+      release();
+      await settle();
+
+      expect(editorView().state.doc.toString()).toBe("B\n");
+      expect(backend.pages["b.md"]).toBe("B\n");
+      expect(screen.queryByRole("alert")).toBeNull();
+      typeAtEnd("more");
+      await waitFor(() => expect(backend.pages["b.md"]).toBe("B\nmore"), { timeout: SAVE_DELAY_MS * 3 });
     });
   });
 });
