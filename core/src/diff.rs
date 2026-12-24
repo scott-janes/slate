@@ -1,0 +1,332 @@
+//! Line diffs between two texts, as hunks with no context: what REVIEW
+//! walks (`]c` `[c`), accepts and reverts, and what the history shows.
+//! Myers' algorithm over whole lines (line endings included, so a hunk
+//! applied puts the text back exactly).
+
+use serde::{Serialize, Serializer};
+
+/// One run of changed lines: `old` lines at `old_start` became `new` lines
+/// at `new_start` (0-based line indexes). One side is empty for a pure
+/// addition or removal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Hunk {
+    pub old_start: usize,
+    #[serde(serialize_with = "trimmed")]
+    pub old: Vec<String>,
+    pub new_start: usize,
+    #[serde(serialize_with = "trimmed")]
+    pub new: Vec<String>,
+}
+
+/// Lines go over IPC without their line endings.
+fn trimmed<S: Serializer>(lines: &[String], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(lines.iter().map(|l| l.trim_end_matches(['\n', '\r'])))
+}
+
+impl Hunk {
+    pub fn added(&self) -> usize {
+        self.new.len()
+    }
+
+    pub fn removed(&self) -> usize {
+        self.old.len()
+    }
+}
+
+/// The lines of `text`, each with its line ending.
+pub fn lines(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').collect()
+}
+
+/// The hunks turning `old` into `new`, in order.
+pub fn diff(old: &str, new: &str) -> Vec<Hunk> {
+    let a = lines(old);
+    let b = lines(new);
+    let mut hunks: Vec<Hunk> = Vec::new();
+    let mut open: Option<Hunk> = None;
+    for op in script(&a, &b) {
+        match op {
+            Op::Same(..) => {
+                if let Some(h) = open.take() {
+                    hunks.push(h);
+                }
+            }
+            Op::Del(i, j) => {
+                let h = open.get_or_insert_with(|| Hunk {
+                    old_start: i,
+                    old: Vec::new(),
+                    new_start: j,
+                    new: Vec::new(),
+                });
+                h.old.push(a[i].to_string());
+            }
+            Op::Ins(i, j) => {
+                let h = open.get_or_insert_with(|| Hunk {
+                    old_start: i,
+                    old: Vec::new(),
+                    new_start: j,
+                    new: Vec::new(),
+                });
+                h.new.push(b[j].to_string());
+            }
+        }
+    }
+    if let Some(h) = open {
+        hunks.push(h);
+    }
+    hunks
+}
+
+/// Lines added and removed from `old` to `new`.
+pub fn counts(old: &str, new: &str) -> (usize, usize) {
+    diff(old, new)
+        .iter()
+        .fold((0, 0), |(a, r), h| (a + h.added(), r + h.removed()))
+}
+
+/// `new` with hunk `hunk` (of `diff(old, new)`) put back as it was in `old`.
+pub fn revert(new: &str, hunk: &Hunk) -> String {
+    splice(new, hunk.new_start, hunk.new.len(), &hunk.old)
+}
+
+/// `old` with hunk `hunk` (of `diff(old, new)`) taken as it is in `new`.
+pub fn apply(old: &str, hunk: &Hunk) -> String {
+    splice(old, hunk.old_start, hunk.old.len(), &hunk.new)
+}
+
+fn splice(text: &str, start: usize, len: usize, with: &[String]) -> String {
+    let lines = lines(text);
+    let mut out = String::with_capacity(text.len());
+    for l in &lines[..start.min(lines.len())] {
+        out.push_str(l);
+    }
+    // A line put in after a last line with no ending needs one.
+    if !with.is_empty() && !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    for l in with {
+        out.push_str(l);
+    }
+    for l in &lines[(start + len).min(lines.len())..] {
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(l);
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Op {
+    /// Old line i is new line j.
+    Same(usize, usize),
+    /// Old line i goes (at new position j).
+    Del(usize, usize),
+    /// New line j comes in (at old position i).
+    Ins(usize, usize),
+}
+
+/// Myers' shortest edit script from `a` to `b`, deletions before
+/// insertions within a run.
+fn script(a: &[&str], b: &[&str]) -> Vec<Op> {
+    let n = a.len() as isize;
+    let m = b.len() as isize;
+    let max = (n + m) as usize;
+    let offset = max as isize + 1;
+    let mut v = vec![0isize; 2 * max + 3];
+    let mut trace: Vec<Vec<isize>> = Vec::new();
+    'search: for d in 0..=max as isize {
+        trace.push(v.clone());
+        let mut k = -d;
+        while k <= d {
+            let at = (k + offset) as usize;
+            let mut x = if k == -d || (k != d && v[at - 1] < v[at + 1]) {
+                v[at + 1]
+            } else {
+                v[at - 1] + 1
+            };
+            let mut y = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                x += 1;
+                y += 1;
+            }
+            v[at] = x;
+            if x >= n && y >= m {
+                trace.push(v.clone());
+                break 'search;
+            }
+            k += 2;
+        }
+    }
+    // Walk back through the trace.
+    let mut ops = Vec::new();
+    let (mut x, mut y) = (n, m);
+    for d in (1..trace.len() - 1).rev() {
+        let v = &trace[d];
+        let d = d as isize;
+        let k = x - y;
+        let at = (k + offset) as usize;
+        let prev_k = if k == -d || (k != d && v[at - 1] < v[at + 1]) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let prev_x = v[(prev_k + offset) as usize];
+        let prev_y = prev_x - prev_k;
+        while x > prev_x && y > prev_y {
+            x -= 1;
+            y -= 1;
+            ops.push(Op::Same(x as usize, y as usize));
+        }
+        if x == prev_x {
+            y -= 1;
+            ops.push(Op::Ins(x as usize, y as usize));
+        } else {
+            x -= 1;
+            ops.push(Op::Del(x as usize, y as usize));
+        }
+    }
+    while x > 0 && y > 0 {
+        x -= 1;
+        y -= 1;
+        ops.push(Op::Same(x as usize, y as usize));
+    }
+    ops.reverse();
+    // Within a run of changes, deletions first.
+    let mut out: Vec<Op> = Vec::with_capacity(ops.len());
+    let mut run: Vec<Op> = Vec::new();
+    for op in ops {
+        if let Op::Same(..) = op {
+            flush(&mut run, &mut out);
+            out.push(op);
+        } else {
+            run.push(op);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+fn flush(run: &mut Vec<Op>, out: &mut Vec<Op>) {
+    if run.is_empty() {
+        return;
+    }
+    let start_i = run
+        .iter()
+        .map(|o| match o {
+            Op::Del(i, _) | Op::Ins(i, _) | Op::Same(i, _) => *i,
+        })
+        .min()
+        .unwrap_or(0);
+    let start_j = run
+        .iter()
+        .map(|o| match o {
+            Op::Del(_, j) | Op::Ins(_, j) | Op::Same(_, j) => *j,
+        })
+        .min()
+        .unwrap_or(0);
+    let dels: Vec<usize> = run
+        .iter()
+        .filter_map(|o| match o {
+            Op::Del(i, _) => Some(*i),
+            _ => None,
+        })
+        .collect();
+    let ins: Vec<usize> = run
+        .iter()
+        .filter_map(|o| match o {
+            Op::Ins(_, j) => Some(*j),
+            _ => None,
+        })
+        .collect();
+    for i in dels {
+        out.push(Op::Del(i, start_j));
+    }
+    for j in ins {
+        out.push(Op::Ins(start_i, j));
+    }
+    run.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(hunks: &[Hunk]) -> Vec<(usize, Vec<&str>, usize, Vec<&str>)> {
+        hunks
+            .iter()
+            .map(|h| {
+                (
+                    h.old_start,
+                    h.old.iter().map(|l| l.trim_end()).collect(),
+                    h.new_start,
+                    h.new.iter().map(|l| l.trim_end()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_same_text_has_no_hunks() {
+        assert!(diff("a\nb\n", "a\nb\n").is_empty());
+        assert!(diff("", "").is_empty());
+    }
+
+    #[test]
+    fn changed_added_and_removed_lines_are_separate_hunks() {
+        let old =
+            "# Tasks\n- [ ] Build [status: todo]\n- [ ] Wire\n- [x] Pins\n\nInbox --> Board\n";
+        let new =
+            "# Tasks\n- [ ] Build [status: in-progress]\n- [ ] Wire\n- [ ] Filters\n- [x] Pins\n\n";
+        assert_eq!(
+            shown(&diff(old, new)),
+            vec![
+                (
+                    1,
+                    vec!["- [ ] Build [status: todo]"],
+                    1,
+                    vec!["- [ ] Build [status: in-progress]"]
+                ),
+                (3, vec![], 3, vec!["- [ ] Filters"]),
+                (5, vec!["Inbox --> Board"], 6, vec![]),
+            ]
+        );
+        assert_eq!(counts(old, new), (2, 2));
+    }
+
+    #[test]
+    fn from_nothing_every_line_is_added() {
+        assert_eq!(
+            shown(&diff("", "a\nb\n")),
+            vec![(0, vec![], 0, vec!["a", "b"])]
+        );
+    }
+
+    #[test]
+    fn reverting_or_applying_each_hunk_gives_back_either_side() {
+        let old = "one\ntwo\nthree\nfour\nfive\n";
+        let new = "one\n2\nthree\nfive\nsix\n";
+        let hunks = diff(old, new);
+        assert_eq!(hunks.len(), 3);
+        // Reverting from the last hunk keeps the earlier ones' positions.
+        let mut back = new.to_string();
+        for h in hunks.iter().rev() {
+            back = revert(&back, h);
+        }
+        assert_eq!(back, old);
+        let mut forward = old.to_string();
+        for h in hunks.iter().rev() {
+            forward = apply(&forward, h);
+        }
+        assert_eq!(forward, new);
+        // One hunk alone.
+        assert_eq!(revert(new, &hunks[0]), "one\ntwo\nthree\nfive\nsix\n");
+        assert_eq!(apply(old, &hunks[2]), "one\ntwo\nthree\nfour\nfive\nsix\n");
+    }
+
+    #[test]
+    fn a_last_line_without_an_ending_is_kept_apart() {
+        let hunks = diff("a\nb", "a\nb\nc\n");
+        assert_eq!(revert("a\nb\nc\n", &hunks[0]), "a\nb");
+    }
+}

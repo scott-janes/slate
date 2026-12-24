@@ -12,7 +12,7 @@ use tempfile::TempDir;
 
 struct McpSession {
     child: Child,
-    stdin: ChildStdin,
+    stdin: Option<ChildStdin>,
     lines: Receiver<String>,
     next_id: u64,
 }
@@ -65,7 +65,7 @@ impl McpSession {
         });
         let mut session = Self {
             child,
-            stdin,
+            stdin: Some(stdin),
             lines,
             next_id: 1,
         };
@@ -83,8 +83,22 @@ impl McpSession {
     }
 
     fn send(&mut self, message: Value) {
-        writeln!(self.stdin, "{message}").unwrap();
-        self.stdin.flush().unwrap();
+        let stdin = self.stdin.as_mut().expect("the session is open");
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    /// Closes stdin, as a client leaving does, and waits (up to 10 s) for
+    /// the server to exit.
+    fn close(&mut self) -> std::process::ExitStatus {
+        self.stdin.take();
+        for _ in 0..100 {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("slate mcp didn't exit after stdin closed");
     }
 
     /// Sends a request and returns the response with the same id.
@@ -1630,4 +1644,93 @@ fn walk(dir: &Path) -> Vec<String> {
         }
     }
     out
+}
+
+/// Runs git in `dir` as the tests' user.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=Tester", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+#[test]
+fn writes_are_committed_as_claudes_when_the_client_leaves() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let work = dirs.home.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "--quiet"]);
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "plan.md", "text": "# Plan\n" }),
+    );
+    mcp.call_tool(
+        "edit",
+        json!({ "space": "work", "path": "plan.md", "old": "# Plan", "new": "# The plan" }),
+    );
+    mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "inbox/idea.md", "text": "# Idea\n" }),
+    );
+    // Nothing yet: the quiet period hasn't passed.
+    assert!(
+        !Command::new("git")
+            .args(["log", "-1"])
+            .current_dir(&work)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(mcp.close().success());
+
+    assert_eq!(
+        git(&work, &["log", "--format=%s|%b"]).trim(),
+        "slate (claude): 2 pages|inbox/idea.md\nplan.md"
+    );
+}
+
+#[test]
+fn a_space_with_auto_commit_off_or_not_a_repository_is_never_committed() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let work = dirs.home.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "--quiet"]);
+    let config = dirs.config_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("[history]\noff = [\"work\"]\n\n{text}")).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "plan.md", "text": "# Plan\n" }),
+    );
+    mcp.call_tool(
+        "write",
+        json!({ "space": "notes", "path": "a.md", "text": "# A\n" }),
+    );
+    assert!(mcp.close().success());
+
+    assert!(
+        !Command::new("git")
+            .args(["log", "-1"])
+            .current_dir(&work)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(!dirs.home.join("notes/.git").exists());
 }

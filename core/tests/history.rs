@@ -1,0 +1,335 @@
+//! History: auto-commit, Page history, restore, blame, remote and push,
+//! against real git in temp repositories.
+
+mod support;
+
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use slate_core::history::{AutoCommit, By};
+use slate_core::spaces::Space;
+use support::TempSpace;
+
+/// Runs git in `dir` as the tests' own user, never signing.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args([
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// A Space in a fresh repository with `pages` committed by the tester.
+fn repo(pages: &[(&str, &str)]) -> (TempSpace, Space) {
+    let env = TempSpace::new();
+    git(&env.dir(), &["init", "--quiet", "--initial-branch=main"]);
+    for (path, text) in pages {
+        env.put(path, text);
+    }
+    if !pages.is_empty() {
+        git(&env.dir(), &["add", "-A"]);
+        git(&env.dir(), &["commit", "--quiet", "-m", "Start"]);
+    }
+    let space = env.spaces().default_space().clone();
+    (env, space)
+}
+
+/// `subject|body lines` of the last `n` commits, newest first.
+fn log(dir: &Path, n: usize) -> Vec<String> {
+    git(dir, &["log", &format!("-{n}"), "--format=%s|%b%x1e"])
+        .split('\x1e')
+        .map(|c| c.trim().replace('\n', ","))
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+const S: fn(u64) -> Duration = Duration::from_secs;
+
+#[test]
+fn pages_are_committed_once_no_change_has_come_for_the_quiet_period() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let mut auto = AutoCommit::new(S(60));
+    env.put("a.md", "a2\n");
+    env.put("notes/b.md", "b\n");
+    auto.note(&space, "a.md", By::You, S(1000));
+    auto.note(&space, "notes/b.md", By::You, S(1030));
+
+    assert!(auto.due(S(1060)).is_empty(), "b changed 30 s ago");
+    assert_eq!(log(&env.dir(), 1), vec!["Start|"]);
+
+    let flushed = auto.due(S(1090));
+    assert_eq!(flushed.len(), 1);
+    assert_eq!(
+        flushed[0]
+            .result
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .subject,
+        "slate: 2 pages"
+    );
+    assert_eq!(log(&env.dir(), 1), vec!["slate: 2 pages|a.md,notes/b.md"]);
+    assert!(auto.is_empty());
+    assert!(auto.due(S(5000)).is_empty());
+}
+
+#[test]
+fn claudes_writes_are_committed_as_claudes_and_outside_changes_wait_twice_as_long() {
+    let (env, space) = repo(&[("a.md", "a\n"), ("b.md", "b\n"), ("c.md", "c\n")]);
+    let mut auto = AutoCommit::new(S(60));
+    env.put("a.md", "mine\n");
+    env.put("b.md", "claude\n");
+    env.put("c.md", "vim\n");
+    auto.note(&space, "a.md", By::You, S(0));
+    auto.note(&space, "b.md", By::Claude, S(0));
+    auto.note(&space, "c.md", By::Outside, S(0));
+    assert_eq!(
+        auto.outside(&space)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect::<Vec<_>>(),
+        vec!["b.md", "c.md"]
+    );
+
+    assert_eq!(auto.due(S(60)).len(), 2);
+    assert_eq!(
+        log(&env.dir(), 2),
+        vec!["slate (claude): 1 page|b.md", "slate: 1 page|a.md"]
+    );
+    assert_eq!(auto.due(S(120)).len(), 1);
+    assert_eq!(log(&env.dir(), 1), vec!["slate (outside): 1 page|c.md"]);
+}
+
+#[test]
+fn your_change_to_a_page_claude_changed_makes_it_yours() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let mut auto = AutoCommit::new(S(60));
+    env.put("a.md", "both\n");
+    auto.note(&space, "a.md", By::Claude, S(0));
+    auto.note(&space, "a.md", By::You, S(1));
+    auto.note(&space, "a.md", By::Outside, S(2));
+
+    auto.due(S(200));
+    assert_eq!(log(&env.dir(), 1), vec!["slate: 1 page|a.md"]);
+}
+
+#[test]
+fn flushing_commits_everything_waiting_and_a_page_that_didnt_change_is_no_commit() {
+    let (env, space) = repo(&[("a.md", "a\n"), ("same.md", "same\n")]);
+    let mut auto = AutoCommit::new(S(60));
+    env.put("a.md", "a2\n");
+    auto.note(&space, "a.md", By::Claude, S(0));
+    auto.note(&space, "same.md", By::You, S(0));
+
+    let flushed = auto.flush();
+    assert_eq!(flushed.len(), 2);
+    assert_eq!(
+        log(&env.dir(), 2),
+        vec!["slate (claude): 1 page|a.md", "Start|"]
+    );
+    assert!(auto.is_empty());
+}
+
+#[test]
+fn only_the_pages_given_are_committed_whatever_else_is_staged_and_deletions_count() {
+    let (env, space) = repo(&[("a.md", "a\n"), ("gone.md", "x\n")]);
+    env.put("staged.md", "mine, staged\n");
+    git(&env.dir(), &["add", "staged.md"]);
+    env.put("a.md", "a2\n");
+    std::fs::remove_file(env.dir().join("gone.md")).unwrap();
+
+    let commit = space
+        .commit_pages(&["a.md".to_string(), "gone.md".to_string()], By::You)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(commit.subject, "slate: 2 pages");
+    assert_eq!(commit.by, By::You);
+    assert_eq!(log(&env.dir(), 1), vec!["slate: 2 pages|a.md,gone.md"]);
+    let status = git(&env.dir(), &["status", "--porcelain"]);
+    assert_eq!(status, "A  staged.md\n");
+}
+
+#[test]
+fn a_space_in_a_folder_of_a_bigger_repository_commits_its_own_paths() {
+    let env = TempSpace::new();
+    let top = env.dir().parent().unwrap().to_path_buf();
+    git(&top, &["init", "--quiet"]);
+    env.put("plans/p.md", "p\n");
+    let space = env.spaces().default_space().clone();
+
+    space
+        .commit_pages(&["plans/p.md".to_string()], By::Claude)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        git(&top, &["log", "-1", "--name-only", "--format=%s"]).trim(),
+        "slate (claude): 1 page\n\nnotes/plans/p.md"
+    );
+    assert_eq!(space.page_history("plans/p.md", 10).unwrap().len(), 1);
+    assert_eq!(
+        space.page_at("plans/p.md", "HEAD").unwrap().as_deref(),
+        Some("p\n")
+    );
+}
+
+#[test]
+fn a_space_that_isnt_a_repository_says_so_and_create_makes_it_one() {
+    let env = TempSpace::new();
+    env.put("a.md", "a\n");
+    let space = env.spaces().default_space().clone();
+    assert!(!space.is_repo());
+    assert!(space.commit_pages(&["a.md".to_string()], By::You).is_err());
+
+    space.create().unwrap();
+
+    assert!(space.is_repo());
+    assert_eq!(env.contents("a.md"), "a\n");
+    let commit = space
+        .commit_pages(&["a.md".to_string()], By::You)
+        .unwrap()
+        .unwrap();
+    assert_eq!(commit.subject, "slate: 1 page");
+}
+
+#[test]
+fn a_pages_history_lists_its_commits_newest_first_with_who_made_each() {
+    let (env, space) = repo(&[("plan.md", "one\n"), ("other.md", "o\n")]);
+    env.put("plan.md", "two\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::Claude)
+        .unwrap();
+    env.put("other.md", "o2\n");
+    space
+        .commit_pages(&["other.md".to_string()], By::You)
+        .unwrap();
+    env.put("plan.md", "three\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::You)
+        .unwrap();
+
+    let history = space.page_history("plan.md", 10).unwrap();
+
+    let shown: Vec<(By, &str, &str)> = history
+        .iter()
+        .map(|c| (c.by, c.subject.as_str(), c.author.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            (By::You, "slate: 1 page", shown[0].2),
+            (By::Claude, "slate (claude): 1 page", shown[1].2),
+            (By::Outside, "Start", "Tester"),
+        ]
+    );
+    assert_eq!(history[0].short.len(), 7);
+    assert_eq!(
+        space
+            .page_at("plan.md", &history[1].hash)
+            .unwrap()
+            .as_deref(),
+        Some("two\n")
+    );
+    assert_eq!(space.page_at("nope.md", "HEAD").unwrap(), None);
+
+    let change = space.commit_diff("plan.md", &history[1].hash).unwrap();
+    assert_eq!(
+        (change.before.as_str(), change.after.as_str()),
+        ("one\n", "two\n")
+    );
+    assert_eq!(change.hunks.len(), 1);
+    let first = space.commit_diff("plan.md", &history[2].hash).unwrap();
+    assert_eq!(first.before, "");
+}
+
+#[test]
+fn restore_writes_the_old_text_as_a_new_commit() {
+    let (env, space) = repo(&[("plan.md", "one\n")]);
+    let start = space.page_history("plan.md", 1).unwrap()[0].clone();
+    env.put("plan.md", "two\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::Claude)
+        .unwrap();
+
+    let (written, commit) = space.restore_page("plan.md", &start.hash).unwrap();
+
+    assert_eq!(env.contents("plan.md"), "one\n");
+    assert_eq!(written.text(), "one\n");
+    assert_eq!(
+        commit.subject,
+        format!("slate: restore plan.md to {}", start.short)
+    );
+    assert_eq!(space.page_history("plan.md", 10).unwrap().len(), 3);
+    assert!(space.restore_page("plan.md", "0123456").is_err());
+}
+
+#[test]
+fn blame_names_claude_and_outside_authors_on_their_lines_but_not_you_or_uncommitted_lines() {
+    let (env, space) = repo(&[("plan.md", "a\nb\nc\n")]);
+    env.put("plan.md", "a\nB by claude\nc\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::Claude)
+        .unwrap();
+    env.put("plan.md", "A by you\nB by claude\nc\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::You)
+        .unwrap();
+    env.put("plan.md", "A by you\nB by claude\nc\nnot yet\n");
+
+    let blame = space.page_blame("plan.md").unwrap();
+
+    let shown: Vec<(usize, By, &str)> = blame
+        .iter()
+        .map(|l| (l.line, l.by, l.who.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![(2, By::Claude, "Claude"), (3, By::Outside, "Tester")]
+    );
+    assert!(blame[0].time > 0);
+    assert!(space.page_blame("new.md").unwrap().is_empty());
+}
+
+#[test]
+fn push_is_offered_only_with_a_remote_and_pushes_the_branch() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    assert!(!space.has_remote());
+
+    let remote = env.root().join("remote.git");
+    git(
+        env.root(),
+        &["init", "--quiet", "--bare", remote.to_str().unwrap()],
+    );
+    git(
+        &env.dir(),
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    assert!(space.has_remote());
+
+    space.push().unwrap();
+    env.put("a.md", "a2\n");
+    space.commit_pages(&["a.md".to_string()], By::You).unwrap();
+    space.push().unwrap();
+
+    assert_eq!(
+        git(&remote, &["log", "-1", "--format=%s", "main"]).trim(),
+        "slate: 1 page"
+    );
+}

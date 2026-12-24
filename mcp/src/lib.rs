@@ -15,6 +15,7 @@ use std::time::Duration;
 use slate_core::cards::{Card, CardEdit, CardFilter, CardStatus, DoneRange};
 use slate_core::clock::Clock;
 use slate_core::grill_wait::{WaitOutcome, WaitResult, WaitUntil};
+use slate_core::history::{AutoCommit, By as Who};
 use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{Column, PageCard, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
@@ -27,11 +28,39 @@ pub async fn serve_stdio(
     config: SpacesConfig,
     clock: Arc<dyn Clock>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let service = SlateServer::new(config, clock)
-        .serve(rmcp::transport::stdio())
-        .await?;
-    service.waiting().await?;
+    let server = SlateServer::new(config, clock);
+    let history = server.history.clone();
+    // Commits this session's writes once their quiet period has passed.
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ticker = {
+        let history = history.clone();
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                report(history.lock().unwrap().due(slate_core::history::now()));
+            }
+        })
+    };
+    let service = server.serve(rmcp::transport::stdio()).await?;
+    let waited = service.waiting().await;
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = ticker.join();
+    // The client is gone: commit what is still waiting.
+    report(history.lock().unwrap().flush());
+    waited?;
     Ok(())
+}
+
+/// Auto-commit failures go to stderr (the client's log); a Space that isn't
+/// a git repository is no failure.
+fn report(flushed: Vec<slate_core::history::Flushed>) {
+    for f in flushed {
+        match f.result {
+            Err(slate_core::history::HistoryError::NotARepo(_)) | Ok(_) => {}
+            Err(e) => eprintln!("slate mcp: can't commit in `{}`: {e}", f.space),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -44,6 +73,8 @@ pub struct SlateServer {
     session_id: String,
     /// The Pages this session wrote, published for the app (`presence`).
     presence: Arc<Mutex<Option<SessionPresence>>>,
+    /// This session's writes waiting to be committed as Claude's.
+    history: Arc<Mutex<AutoCommit>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -625,6 +656,7 @@ impl SlateServer {
             clock,
             session_id,
             presence: Arc::new(Mutex::new(None)),
+            history: Arc::new(Mutex::new(AutoCommit::default())),
             tool_router: Self::tool_router(),
         }
     }
@@ -1021,6 +1053,31 @@ impl SlateServer {
             slate_core::presence::now_seconds(),
         );
         let _ = session.publish(&self.config.presence_dir());
+        drop(presence);
+        self.to_commit(written);
+    }
+
+    /// Notes a write to be committed as Claude's (`slate (claude): …`) once
+    /// its quiet period has passed, unless auto-commit is off for its Space.
+    fn to_commit(&self, written: &Written) {
+        let history = self.config.load_settings().unwrap_or_default().history;
+        if !history.auto_commit(written.space()) {
+            return;
+        }
+        let Ok(spaces) = self.config.load() else {
+            return;
+        };
+        let Ok(space) = spaces.get(Some(written.space())) else {
+            return;
+        };
+        let mut waiting = self.history.lock().unwrap();
+        waiting.set_quiet(history.quiet());
+        waiting.note(
+            space,
+            written.path(),
+            Who::Claude,
+            slate_core::history::now(),
+        );
     }
 
     fn load_spaces(&self) -> Result<Spaces, String> {
