@@ -616,7 +616,9 @@ cards:
 ### Done dates
 
 Ticking a Card (in slate, through MCP or by a skill) adds `[done: YYYY-MM-DD]`
-with today's date at the end of the line. Unticking removes it. A ticked Card
+with today's date at the end of the line. Unticking removes it. Ticking a
+Card that is already ticked changes nothing (it keeps its Done date, or
+lack of one). A ticked Card
 without a Done date (ticked before Done dates existed) still counts as done
 but only shows under the Done column's **All** filter; **This week** means
 since Monday of the current week, **Last week** the seven days before that.
@@ -735,9 +737,13 @@ set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`.
 A grill round shows as **one Card**, not one per question:
 
 - status: frontmatter `status:`; `answered` means the Card is done, with
-  frontmatter `done:` as its Done date (none → All only).
+  frontmatter `done:` as its Done date (none → All only). A round without
+  `status:` reads as `answered` when every question is ticked, otherwise
+  `awaiting-you`. The status is taken as written even when it disagrees
+  with the boxes.
 - title: the Page's first `# ` heading, with the open count:
-  `<heading>: <open> of <total> open`.
+  `<heading>: <open> of <total> open`. Without a heading, the Page's name
+  stands in for it.
 - project, kind, agent: as for any Card (path or frontmatter `project:`,
   `kind: grill`, `agent: claude`).
 
@@ -756,6 +762,10 @@ When every question is ticked, the round's frontmatter becomes `status:
 answered` (and slate adds `done:`). Accepting ticks the question; answering
 fills the `answer:` line, then ticks it. A question without an `answer:`
 bullet gets one, added as the last nested bullet, when an answer is written.
+A written answer replaces any earlier `answer:` text and its continuation
+lines; further lines of a multi-line answer are indented two spaces deeper
+than the `answer:` bullet. Only open questions can be answered, and a
+question without a `suggestion:` can't be accepted, only answered.
 
 #### Example: grill-round
 
