@@ -4,6 +4,7 @@
 //! - `slate mcp` starts the MCP stdio server (see the `slate-mcp` crate),
 //!   with no window.
 
+mod agent;
 mod app;
 
 use std::process::ExitCode;

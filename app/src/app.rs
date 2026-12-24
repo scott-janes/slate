@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::{Date, DateTime};
 use serde::Serialize;
+use slate_core::agents::{AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse};
 use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
@@ -44,6 +45,9 @@ const SPACE_CHANGES: &str = "space-changes";
 /// for its Space is followed (`OPEN_LINK_EVENT` in `ui/src/lib/api.ts`).
 const OPEN_LINK: &str = "open-link";
 
+/// The event agent runs are reported on (`AGENT_EVENT` in `ui/src/lib/api.ts`).
+const AGENT_EVENT: &str = "agent-event";
+
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
 
@@ -60,6 +64,9 @@ struct State {
     links: SpaceLinks,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
+    /// The agent runs (see `crate::agent`), shared by every window.
+    agents: crate::agent::AgentRuns,
+    agent_env: AgentEnv,
 }
 
 impl State {
@@ -1209,6 +1216,15 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                 let routed = {
                     let state = handle.state::<State>();
                     state.links.follow(&state.config, &batch);
+                    let outside: Vec<String> = batch
+                        .changes
+                        .iter()
+                        .filter(|c| c.origin == Origin::Outside)
+                        .map(|c| c.path.clone())
+                        .collect();
+                    if !outside.is_empty() {
+                        state.agents.touched(&batch.space, &outside);
+                    }
                     let windows = state.windows.lock().unwrap();
                     route(&windows, batch)
                 };
@@ -1402,6 +1418,245 @@ fn focus_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(window) = first.and_then(|l| app.get_webview_window(&l)) {
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+// The agent runner's side of the window commands (see `crate::agent`).
+
+/// Where agent CLIs are looked for: the app's `PATH` and the usual folders
+/// GUI apps don't have on it.
+#[derive(Debug, Clone)]
+pub struct AgentEnv {
+    pub home: PathBuf,
+    /// The app's `PATH`.
+    pub path: String,
+    pub extra: Vec<PathBuf>,
+}
+
+impl AgentEnv {
+    pub fn from_config(config: &SpacesConfig) -> Self {
+        let home = config.home().to_path_buf();
+        Self {
+            extra: slate_core::agents::extra_bin_dirs(&home),
+            path: std::env::var("PATH").unwrap_or_default(),
+            home,
+        }
+    }
+
+    /// `agent`'s CLI (its template's program), if found.
+    pub fn find(&self, settings: &AgentsSettings, agent: AgentKind) -> Option<PathBuf> {
+        let program = settings
+            .commands(agent)
+            .headless
+            .split_whitespace()
+            .next()
+            .unwrap_or(agent.name())
+            .to_string();
+        slate_core::agents::find_program(&program, &self.path, &self.extra)
+    }
+
+    /// `PATH` for a child.
+    pub fn child_path(&self) -> String {
+        slate_core::agents::child_path(&self.path, &self.extra)
+    }
+}
+
+/// One agent as Settings → Agents shows it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentInfo {
+    pub name: &'static str,
+    pub label: &'static str,
+    /// Its CLI, if found.
+    pub path: Option<String>,
+    /// The exact headless command a plan's first run uses (the prompt goes
+    /// to stdin for Claude), with placeholders for the plan and session.
+    pub headless: String,
+    /// The exact terminal command.
+    pub interactive: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentsView {
+    pub agents: Vec<AgentInfo>,
+    pub settings: AgentsSettings,
+}
+
+pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<AgentsView> {
+    let settings = config.load_settings().map_err(message)?.agents;
+    let sample = slate_core::claude::ForClaude {
+        command: slate_core::claude::SwCommand::Grill,
+        file: PathBuf::from("<plan.md>"),
+    };
+    let agents = AgentKind::ALL
+        .iter()
+        .map(|&agent| {
+            let prompt = slate_core::agents::prompt_for(agent, &sample, &settings, &env.home)
+                .unwrap_or_else(|_| "<prompt>".to_string());
+            let session = SessionUse::New("<session id>".to_string());
+            let cwd = PathBuf::from("<project repo>");
+            let shown = |line: Result<slate_core::agents::CommandLine, _>| {
+                line.map(|l: slate_core::agents::CommandLine| {
+                    let mut text = format!(
+                        "cd {} && {l}",
+                        slate_core::agents::shell_quote(&l.cwd.display().to_string())
+                    );
+                    if let Some(stdin) = &l.stdin {
+                        text.push_str(&format!("\n  stdin: {stdin}"));
+                    }
+                    text
+                })
+                .unwrap_or_else(|e: slate_core::agents::AgentError| e.to_string())
+            };
+            AgentInfo {
+                name: agent.name(),
+                label: agent.label(),
+                path: env.find(&settings, agent).map(|p| p.display().to_string()),
+                headless: shown(slate_core::agents::headless_command(
+                    &settings, agent, &prompt, &session, &cwd,
+                )),
+                interactive: shown(slate_core::agents::interactive_command(
+                    &settings,
+                    agent,
+                    Some(&prompt),
+                    &session,
+                    &cwd,
+                )),
+            }
+        })
+        .collect();
+    Ok(AgentsView { agents, settings })
+}
+
+/// What a run is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunFor {
+    /// The Page's next sw step (Copy for Claude's command).
+    NextStep,
+    /// "Send answers" on a grill round: the grill skill again on its plan.
+    SendAnswers,
+}
+
+impl WindowSpace<'_> {
+    /// Everything a run of `agent` (else the default) on the Page at
+    /// `path` needs: its prompt, mode (`mode`, else the step's default),
+    /// folder, and the plan's session, started (and stored on the plan)
+    /// when it has none for this agent.
+    pub fn prepare_run(
+        &self,
+        path: &str,
+        agent: Option<AgentKind>,
+        mode: Option<RunMode>,
+        purpose: RunFor,
+        env: &AgentEnv,
+    ) -> CommandResult<crate::agent::RunRequest> {
+        let mut settings = self.config.load_settings().map_err(message)?.agents;
+        let agent = agent.unwrap_or(settings.default);
+        let cli = env.find(&settings, agent).ok_or_else(|| {
+            format!(
+                "{} isn't installed (no `{}` on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin): see Settings → Agents",
+                agent.label(),
+                agent.name()
+            )
+        })?;
+        // Run the CLI found, not a name the app's PATH can't find.
+        let commands = settings_mut(&mut settings, agent);
+        for template in [&mut commands.headless, &mut commands.interactive] {
+            let rest: Vec<&str> = template.split_whitespace().skip(1).collect();
+            *template = std::iter::once(cli.display().to_string())
+                .chain(rest.iter().map(|w| w.to_string()))
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+        self.with(|space| {
+            let (next, page) = match purpose {
+                RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
+                RunFor::SendAnswers => {
+                    let plan = space.plan_of(path).ok_or_else(|| {
+                        format!("`{path}` isn't in a plan: Send answers has nothing to continue")
+                    })?;
+                    (
+                        slate_core::claude::ForClaude {
+                            command: slate_core::claude::SwCommand::Grill,
+                            file: space.path().join(&plan),
+                        },
+                        path.to_string(),
+                    )
+                }
+            };
+            let prompt = slate_core::agents::prompt_for(agent, &next, &settings, &env.home)
+                .map_err(message)?;
+            let plan = space.plan_of(path);
+            let session = match &plan {
+                Some(_) => {
+                    let (session, store) = crate::agent::plan_session(
+                        space.agent_session(path).as_ref(),
+                        agent,
+                        slate_core::agents::new_session_id,
+                    );
+                    if let Some(store) = store {
+                        let written = space
+                            .set_agent_session(path, Some(&store), Author::Slate)
+                            .map_err(message)?;
+                        self.wrote(&written);
+                    }
+                    Some(session)
+                }
+                None => None,
+            };
+            Ok(crate::agent::RunRequest {
+                space: space.name().to_string(),
+                page,
+                plan,
+                agent,
+                mode: mode.unwrap_or(next.command.default_mode()),
+                prompt,
+                cwd: space.agent_cwd(path, &env.home),
+                session,
+                settings: settings.clone(),
+                path: env.child_path(),
+            })
+        })
+    }
+
+    /// The plan's stored session and its folder, for Open in terminal.
+    pub fn plan_session_of(
+        &self,
+        path: &str,
+        env: &AgentEnv,
+    ) -> CommandResult<(String, AgentSession, PathBuf)> {
+        self.with(|space| {
+            let plan = space
+                .plan_of(path)
+                .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no agent session"))?;
+            let session = space.agent_session(path).ok_or_else(|| {
+                format!("`{plan}` has no agent session yet: run an agent on it first (SPC a a)")
+            })?;
+            Ok((plan, session, space.agent_cwd(path, &env.home)))
+        })
+    }
+
+    /// New session: drops `agent_session:` from the Page's plan.
+    pub fn drop_agent_session(&self, path: &str) -> CommandResult<Option<String>> {
+        self.with(|space| {
+            let Some(plan) = space.plan_of(path) else {
+                return Ok(None);
+            };
+            let written = space
+                .set_agent_session(path, None, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(Some(plan))
+        })
+    }
+}
+
+fn settings_mut(
+    settings: &mut AgentsSettings,
+    agent: AgentKind,
+) -> &mut slate_core::agents::AgentCommands {
+    match agent {
+        AgentKind::Claude => &mut settings.claude,
+        AgentKind::OpenCode => &mut settings.opencode,
     }
 }
 
@@ -2068,6 +2323,251 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn agents(state: tauri::State<'_, State>) -> CommandResult<AgentsView> {
+        super::agents_view(&state.config, &state.agent_env)
+    }
+
+    fn agent_named(name: &str) -> CommandResult<AgentKind> {
+        AgentKind::parse(name).ok_or_else(|| format!("no agent `{name}`: claude or opencode"))
+    }
+
+    fn connect_env_status(
+        state: &State,
+        agent: AgentKind,
+    ) -> CommandResult<crate::agent::ConnectStatus> {
+        let settings = state.config.load_settings().map_err(message)?.agents;
+        let env = &state.agent_env;
+        let slate = slate_path(&env.home);
+        let status = crate::agent::connect_status(
+            agent,
+            state.agents.runner().as_ref(),
+            &crate::agent::ConnectEnv {
+                home: &env.home,
+                slate: &slate,
+                cli: env.find(&settings, agent),
+                settings: &settings,
+                path: &env.child_path(),
+            },
+        );
+        Ok(status)
+    }
+
+    /// Settings → Agents → Connect: what is set up (read-only detection).
+    #[tauri::command]
+    pub async fn agent_connect(
+        state: tauri::State<'_, State>,
+        agent: String,
+    ) -> CommandResult<crate::agent::ConnectStatus> {
+        connect_env_status(&state, agent_named(&agent)?)
+    }
+
+    /// Runs the fix for check `check` (the user confirmed the command shown),
+    /// then detects again.
+    #[tauri::command]
+    pub async fn agent_connect_fix(
+        state: tauri::State<'_, State>,
+        agent: String,
+        check: String,
+    ) -> CommandResult<crate::agent::ConnectStatus> {
+        let agent = agent_named(&agent)?;
+        let settings = state.config.load_settings().map_err(message)?.agents;
+        let env = &state.agent_env;
+        let slate = slate_path(&env.home);
+        match (agent, check.as_str()) {
+            (AgentKind::Claude, "mcp") => {
+                let cli = env
+                    .find(&settings, agent)
+                    .ok_or("Claude Code isn't installed")?;
+                let mut add = crate::agent::claude_mcp_add(&cli, &slate);
+                add.env = vec![("PATH".to_string(), env.child_path())];
+                let (code, out) = state.agents.runner().output(&add)?;
+                if code != 0 {
+                    return Err(format!("`{add}` failed: {}", out.trim()));
+                }
+            }
+            (AgentKind::OpenCode, "mcp") => {
+                let file = crate::agent::opencode_config(&env.home);
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                let (new, _) = crate::agent::opencode_mcp_edit(&text, &slate)?;
+                crate::agent::write_with_backup(&file, &new, slate_core::presence::now_seconds())?;
+            }
+            _ => {
+                return Err(format!(
+                    "slate can't fix `{check}` for {}: copy the command shown",
+                    agent.label()
+                ));
+            }
+        }
+        connect_env_status(&state, agent)
+    }
+
+    fn start_run(
+        window: &WebviewWindow,
+        state: &State,
+        space: &str,
+        path: &str,
+        agent: Option<String>,
+        mode: Option<RunMode>,
+        purpose: RunFor,
+    ) -> CommandResult<crate::agent::RunRecord> {
+        let agent = agent.as_deref().map(agent_named).transpose()?;
+        let request = on_space(window, state, space, |s| {
+            s.prepare_run(path, agent, mode, purpose, &state.agent_env)
+        })?;
+        state.agents.run(request)
+    }
+
+    /// Runs the open Page's next sw step with `agent` (else the default),
+    /// headless or in a terminal (`mode`, else the step's default).
+    #[tauri::command]
+    pub fn agent_run(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        agent: Option<String>,
+        mode: Option<RunMode>,
+    ) -> CommandResult<crate::agent::RunRecord> {
+        start_run(
+            &window,
+            &state,
+            &space,
+            &path,
+            agent,
+            mode,
+            RunFor::NextStep,
+        )
+    }
+
+    /// "Send answers" on a grill round: the grill skill again on its plan,
+    /// in the plan's session, with the agent of that session.
+    #[tauri::command]
+    pub fn agent_send_answers(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<crate::agent::RunRecord> {
+        let agent = on_space(&window, &state, &space, |s| {
+            Ok(s.plan_session_of(&path, &state.agent_env)
+                .ok()
+                .map(|(_, a, _)| a.agent))
+        })?;
+        start_run(
+            &window,
+            &state,
+            &space,
+            &path,
+            agent.map(|a| a.name().to_string()),
+            Some(RunMode::Headless),
+            RunFor::SendAnswers,
+        )
+    }
+
+    /// Stop: ends the plan's process; the session is kept.
+    #[tauri::command]
+    pub fn agent_stop(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<bool> {
+        let plan = on_space(&window, &state, &space, |s| {
+            s.with(|space| Ok(space.plan_of(&path).unwrap_or(path.clone())))
+        })?;
+        Ok(state.agents.stop(&space, &plan))
+    }
+
+    /// New session: stops the plan's process and drops its `agent_session:`.
+    #[tauri::command]
+    pub fn agent_new_session(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<()> {
+        let plan = on_space(&window, &state, &space, |s| s.drop_agent_session(&path))?;
+        state.agents.stop(&space, plan.as_deref().unwrap_or(&path));
+        Ok(())
+    }
+
+    /// Open in terminal: the plan's session, interactively (its process here ends).
+    #[tauri::command]
+    pub fn agent_open_terminal(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<crate::agent::RunRecord> {
+        let env = &state.agent_env;
+        let (plan, session, cwd) =
+            on_space(&window, &state, &space, |s| s.plan_session_of(&path, env))?;
+        let mut settings = state.config.load_settings().map_err(message)?.agents;
+        if let Some(cli) = env.find(&settings, session.agent) {
+            let commands = super::settings_mut(&mut settings, session.agent);
+            let rest: Vec<String> = commands
+                .interactive
+                .split_whitespace()
+                .skip(1)
+                .map(str::to_string)
+                .collect();
+            commands.interactive = std::iter::once(cli.display().to_string())
+                .chain(rest)
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+        state.agents.stop(&space, &plan);
+        let mut line = slate_core::agents::interactive_command(
+            &settings,
+            session.agent,
+            None,
+            &SessionUse::Resume(session.id.clone()),
+            &cwd,
+        )
+        .map_err(message)?;
+        line.env = vec![
+            ("PATH".to_string(), env.child_path()),
+            ("SLATE_AGENT_SESSION".to_string(), session.id.clone()),
+        ];
+        let opener = slate_core::agents::terminal_command(settings.terminal, &line);
+        let (code, out) = state.agents.runner().output(&opener)?;
+        if code != 0 {
+            return Err(format!("the terminal didn't open: {}", out.trim()));
+        }
+        Ok(crate::agent::RunRecord {
+            id: 0,
+            space,
+            page: path,
+            plan: Some(plan),
+            agent: session.agent,
+            mode: RunMode::Terminal,
+            command: line.to_string(),
+            prompt: String::new(),
+            session: Some(session.id),
+            started: slate_core::presence::now_seconds(),
+            ended: Some(slate_core::presence::now_seconds()),
+            exit_code: Some(0),
+            pages: Vec::new(),
+            running: false,
+        })
+    }
+
+    /// This slate's agent runs, oldest first.
+    #[tauri::command]
+    pub fn agent_history(state: tauri::State<'_, State>) -> Vec<crate::agent::RunRecord> {
+        state.agents.history()
+    }
+
+    /// The agent sessions writing Pages lately (presence).
+    #[tauri::command]
+    pub fn presence(state: tauri::State<'_, State>) -> Vec<slate_core::presence::SessionPresence> {
+        slate_core::presence::read_active(
+            &state.config.presence_dir(),
+            slate_core::presence::now_seconds(),
+        )
+    }
+
+    #[tauri::command]
     pub fn for_claude(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
@@ -2131,6 +2631,16 @@ mod commands {
 }
 
 /// The font families installed on this Mac, sorted and without duplicates.
+/// The `slate` to register as an MCP server: `~/.local/bin/slate` (what
+/// `make install` links) when it is there, else this binary.
+fn slate_path(home: &std::path::Path) -> PathBuf {
+    let linked = home.join(".local/bin/slate");
+    if linked.exists() {
+        return linked;
+    }
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("slate"))
+}
+
 fn installed_fonts() -> Vec<String> {
     let mut families = font_kit::source::SystemSource::new()
         .all_families()
@@ -2170,6 +2680,21 @@ pub fn run(
     links: Vec<String>,
 ) -> Result<(), tauri::Error> {
     let first = startup_windows(&config);
+    let handle: Arc<OnceLock<tauri::AppHandle>> = Arc::new(OnceLock::new());
+    let agents = crate::agent::AgentRuns::new(
+        Arc::new(crate::agent::RealRunner),
+        {
+            let handle = handle.clone();
+            Arc::new(move |event| {
+                use tauri::Emitter;
+                if let Some(app) = handle.get() {
+                    let _ = app.emit(AGENT_EVENT, event);
+                }
+            })
+        },
+        Arc::new(slate_core::presence::now_seconds),
+    );
+    let agent_env = AgentEnv::from_config(&config);
     let app = tauri::Builder::default()
         // First, so a second launch goes no further. Its links reach
         // `on_open_url` through the deep-link feature only on Windows and
@@ -2196,10 +2721,31 @@ pub fn run(
             watchers: Mutex::new(SpaceWatchers::default()),
             links: SpaceLinks::default(),
             quitting: AtomicBool::new(false),
+            agents,
+            agent_env,
         })
         .setup(move |app| {
             use tauri::Manager;
+            let _ = handle.set(app.handle().clone());
             let handle = app.handle().clone();
+            {
+                // Idle agent sessions end after `[agents] idle_minutes`.
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(60));
+                        let state = handle.state::<State>();
+                        let idle = state
+                            .config
+                            .load_settings()
+                            .map(|s| s.agents.idle_minutes)
+                            .unwrap_or(30);
+                        state
+                            .agents
+                            .reap_idle(slate_core::presence::now_seconds(), idle);
+                    }
+                });
+            }
             let mut windows = first.into_iter();
             if let Some(main) = windows.next() {
                 let state = app.state::<State>();
@@ -2308,12 +2854,27 @@ pub fn run(
             commands::for_claude,
             commands::open_link,
             commands::open_external,
+            commands::agents,
+            commands::agent_connect,
+            commands::agent_connect_fix,
+            commands::agent_run,
+            commands::agent_send_answers,
+            commands::agent_stop,
+            commands::agent_new_session,
+            commands::agent_open_terminal,
+            commands::agent_history,
+            commands::presence,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {
         use tauri::Manager;
-        if let tauri::RunEvent::ExitRequested { .. } = event {
-            app.state::<State>().quitting.store(true, Ordering::Relaxed);
+        match event {
+            tauri::RunEvent::ExitRequested { .. } => {
+                app.state::<State>().quitting.store(true, Ordering::Relaxed);
+            }
+            // Quitting ends every agent process; the next run resumes by id.
+            tauri::RunEvent::Exit => app.state::<State>().agents.stop_all(),
+            _ => {}
         }
     });
     Ok(())
@@ -3699,6 +4260,203 @@ mod tests {
                 .for_claude("b.md")
                 .unwrap_err()
                 .starts_with("Copy for Claude has no `/sw:` command for `b.md`")
+        );
+    }
+
+    // Agent runs: what a run needs, prepared on a temp Space (the process
+    // runner's own tests are in `crate::agent`).
+
+    /// An `AgentEnv` whose PATH holds only `claude` (a stub, never run).
+    fn agent_env(root: &std::path::Path) -> AgentEnv {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let claude = bin.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        AgentEnv {
+            home: root.join("home"),
+            path: bin.display().to_string(),
+            extra: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
+        let root = tempfile::TempDir::new().unwrap();
+        let config = config_with_space(root.path());
+        let env = agent_env(root.path());
+        let space = root.path().join("notes");
+        std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+        std::fs::write(
+            space.join("plans/v1/plan.md"),
+            "---\ntype: plan\nstate: draft\n---\n# V1\n",
+        )
+        .unwrap();
+
+        let first = notes(&config)
+            .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+            .unwrap();
+        let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
+        let id = text
+            .lines()
+            .find_map(|l| l.strip_prefix("agent_session: claude:"))
+            .expect("the session is on the plan")
+            .to_string();
+        let second = notes(&config)
+            .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+            .unwrap();
+
+        assert_eq!(first.session, Some(SessionUse::New(id.clone())));
+        assert_eq!(second.session, Some(SessionUse::Resume(id)));
+        assert_eq!(first.agent, AgentKind::Claude);
+        assert_eq!(first.mode, RunMode::Headless);
+        assert_eq!(first.plan.as_deref(), Some("plans/v1/plan.md"));
+        assert_eq!(first.cwd, space);
+        assert_eq!(
+            first.prompt,
+            format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+        );
+        assert_eq!(
+            first.settings.claude.headless,
+            format!("{} -p <prompt>", root.path().join("bin/claude").display()),
+            "the CLI found is what runs"
+        );
+    }
+
+    #[test]
+    fn a_ticket_runs_in_a_terminal_and_send_answers_grills_the_plan() {
+        let root = tempfile::TempDir::new().unwrap();
+        let config = config_with_space(root.path());
+        let env = agent_env(root.path());
+        let space = root.path().join("notes");
+        std::fs::create_dir_all(space.join("plans/v1/tickets")).unwrap();
+        std::fs::create_dir_all(space.join("plans/v1/grill")).unwrap();
+        std::fs::write(
+            space.join("plans/v1/plan.md"),
+            "---\ntype: plan\nstate: ready\n---\n# V1\n",
+        )
+        .unwrap();
+        std::fs::write(
+            space.join("plans/v1/tickets/TICK-001.md"),
+            "---\ntype: ticket\n---\n# T\n",
+        )
+        .unwrap();
+        std::fs::write(
+            space.join("plans/v1/grill/round-01.md"),
+            "---\ntype: grill-round\n---\n",
+        )
+        .unwrap();
+
+        let ticket = notes(&config)
+            .prepare_run(
+                "plans/v1/tickets/TICK-001.md",
+                None,
+                None,
+                RunFor::NextStep,
+                &env,
+            )
+            .unwrap();
+        let answers = notes(&config)
+            .prepare_run(
+                "plans/v1/grill/round-01.md",
+                None,
+                Some(RunMode::Headless),
+                RunFor::SendAnswers,
+                &env,
+            )
+            .unwrap();
+
+        assert_eq!(ticket.mode, RunMode::Terminal);
+        assert!(ticket.prompt.starts_with("/sw:build "));
+        assert_eq!(
+            answers.prompt,
+            format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+        );
+        assert!(
+            matches!(answers.session, Some(SessionUse::Resume(_))),
+            "the plan's one session"
+        );
+    }
+
+    #[test]
+    fn a_missing_cli_or_a_page_with_no_step_is_refused() {
+        let root = tempfile::TempDir::new().unwrap();
+        let config = config_with_space(root.path());
+        let env = agent_env(root.path());
+
+        let opencode = notes(&config).prepare_run(
+            "b.md",
+            Some(AgentKind::OpenCode),
+            None,
+            RunFor::NextStep,
+            &env,
+        );
+        let no_step = notes(&config).prepare_run("b.md", None, None, RunFor::NextStep, &env);
+
+        assert!(
+            opencode
+                .unwrap_err()
+                .starts_with("OpenCode isn't installed")
+        );
+        assert!(
+            no_step
+                .unwrap_err()
+                .starts_with("Copy for Claude has no `/sw:` command")
+        );
+    }
+
+    #[test]
+    fn new_session_drops_the_plans_session() {
+        let root = tempfile::TempDir::new().unwrap();
+        let config = config_with_space(root.path());
+        let space = root.path().join("notes");
+        std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+        let plan = "---\ntype: plan\n---\n# V1\n";
+        std::fs::write(
+            space.join("plans/v1/plan.md"),
+            "---\ntype: plan\nagent_session: claude:u1\n---\n# V1\n",
+        )
+        .unwrap();
+
+        let dropped = notes(&config)
+            .drop_agent_session("plans/v1/plan.md")
+            .unwrap();
+
+        assert_eq!(dropped.as_deref(), Some("plans/v1/plan.md"));
+        assert_eq!(
+            std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+            plan
+        );
+        assert_eq!(notes(&config).drop_agent_session("b.md").unwrap(), None);
+    }
+
+    #[test]
+    fn settings_show_the_exact_commands_before_the_first_run() {
+        let root = tempfile::TempDir::new().unwrap();
+        let config = config_with_space(root.path());
+        let env = agent_env(root.path());
+
+        let view = agents_view(&config, &env).unwrap();
+
+        let claude = &view.agents[0];
+        assert_eq!(claude.name, "claude");
+        assert_eq!(
+            claude.path.as_deref(),
+            Some(root.path().join("bin/claude").to_str().unwrap())
+        );
+        assert!(
+            claude.headless.starts_with(
+                "cd '<project repo>' && claude -p --input-format stream-json --output-format stream-json --verbose --session-id '<session id>' --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none"
+            ),
+            "{}",
+            claude.headless
+        );
+        assert!(claude.headless.contains("stdin: {"), "{}", claude.headless);
+        assert_eq!(view.agents[1].path, None);
+        assert_eq!(
+            view.agents[1].headless,
+            "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'"
         );
     }
 }
