@@ -390,3 +390,17 @@ fn answer_errors_name_the_problem_and_the_options() {
     );
     assert_eq!(space.contents(ROUND), text);
 }
+
+#[test]
+fn a_round_without_status_or_heading_infers_both() {
+    let open = "---\ntype: grill-round\n---\n* [ ] **Q1 — A?**\n  * answer:\n";
+    let ticked = "---\ntype: grill-round\n---\n* [x] **Q1 — A?**\n  * answer:\n";
+
+    let open = cards::parse("notes", "grill/round-01.md", open);
+    let ticked = cards::parse("notes", "grill/round-01.md", ticked);
+
+    assert_eq!(open[0].title, "grill/round-01: 1 of 1 open");
+    assert_eq!(open[0].status, "awaiting-you");
+    assert_eq!(ticked[0].status, "answered");
+    assert!(ticked[0].done);
+}
