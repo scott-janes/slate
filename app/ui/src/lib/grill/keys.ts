@@ -23,13 +23,12 @@ export type GrillAction =
 /** What each action does; an action left out (or returning false) doesn't take its key. */
 export type GrillHandlers = Partial<Record<GrillAction, () => boolean | void>>;
 
-/** The hints both views show, in order: [keys, label]. */
-export const GRILL_HINTS: [string, string][] = [
+/** The footer hints both views show, in order: [keys, label]. The buttons show the rest (save, accept, skip, rephrase). */
+export const GRILL_NAV_HINTS: [string, string][] = [
   ["]q", "next"],
   ["[q", "prev"],
-  ["<c-s>", "save answer"],
-  ["<c-y>", "accept suggestion"],
-  ["<c-c>", "ask Claude to rephrase"],
+  ["1-3", "pick an option"],
+  ["i", "answer"],
   ["o", "reopen"],
   ["gn", "copy next"],
 ];

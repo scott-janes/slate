@@ -11,7 +11,7 @@
   import { api, type Card } from "../api";
   import { grillControls } from "../grill/controls";
   import GrillQuestion from "../grill/GrillQuestion.svelte";
-  import { GRILL_HINTS } from "../grill/keys";
+  import { GRILL_NAV_HINTS } from "../grill/keys";
   import { GrillRound } from "../grill/round.svelte";
   import { message } from "../pageSession.svelte";
   import { pageName } from "./board";
@@ -110,8 +110,9 @@
     },
   };
 
-  /** A key in normal mode (the split has focus, not the answer box); true if taken. */
+  /** A key in normal mode (the split has focus, not the answer box); true if taken. 1–9 pick an option. */
   export function key(e: KeyboardEvent): boolean {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key) && view?.pick(Number(e.key))) return true;
     return keys.normal(e);
   }
 </script>
@@ -125,7 +126,7 @@
 >
   <header class="flex h-12 shrink-0 items-center gap-3 border-b border-chrome-border px-5">
     <FlameIcon size={14} strokeWidth={1.5} class="text-[var(--chips-priority-2)]" aria-hidden="true" />
-    <span class="text-[13px] font-semibold">{pageName(card.path)}</span>
+    <span class="text-[13px] font-semibold" data-testid="grill-title">{card.title}</span>
     <span class="truncate text-xs text-chrome-muted">{card.group ?? ""}</span>
     {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
     <span class="ml-auto flex items-center gap-3">
@@ -169,7 +170,7 @@
     </nav>
     {#if question}
       <div class="min-h-0 flex-1 overflow-y-auto px-16 py-12">
-        <div class="max-w-[640px]">
+        <div class="max-w-[720px]">
           <GrillQuestion
             bind:this={view}
             {question}
@@ -188,7 +189,7 @@
     {/if}
   </div>
   <footer class="hint-footer" aria-label="Grill keys">
-    {#each footerHints([...GRILL_HINTS, ["<esc>", "back to the Board"]], 6) as [k, label] (k)}
+    {#each footerHints([...GRILL_NAV_HINTS, ["<esc>", "back to the Board"]], 7) as [k, label] (k)}
       <span><kbd>{k}</kbd> {label}</span>
     {/each}
   </footer>

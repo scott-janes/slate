@@ -2,8 +2,11 @@
   // One grill question, as PLAN's answer split and WRITE's grill form show
   // it: its text, suggestion and notes, "rephrase requested" while its
   // `rephrase:` line is there, then either the answer box (open) with
-  // Accept, Save and Rephrase, or its answer (ticked) with Reopen. Keys on
-  // the answer box go to `onlinekey` (the grill keys, `keys.ts`).
+  // Accept, Save and Rephrase on one line, or its answer (ticked) with
+  // Reopen. The suggestion shows under "Claude suggests" with its `why:`
+  // beneath, no raw labels. 1–9 on an empty answer box pick an option
+  // (`pick`, also what PLAN's split calls off the box). Other keys on the
+  // answer box go to `onlinekey` (the grill keys, `keys.ts`).
   import { tick } from "svelte";
   import CheckIcon from "@lucide/svelte/icons/check";
   import type { Question } from "../api";
@@ -43,7 +46,21 @@
     return !!box && document.activeElement === box;
   }
 
+  /** Picks option `n` (1-based) as the answer, then the answer box; false if there is none. */
+  export function pick(n: number): boolean {
+    const option = options[n - 1];
+    if (!option || question.state !== "open") return false;
+    ondraft(option);
+    void focus();
+    return true;
+  }
+
   function key(e: KeyboardEvent) {
+    // 1–9 on an empty answer box pick an option; with text they are typed.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[1-9]$/.test(e.key) && !draft.trim() && pick(Number(e.key))) {
+      e.preventDefault();
+      return;
+    }
     if (onlinekey(e)) e.preventDefault();
   }
 
@@ -57,7 +74,9 @@
     const list = note.replace(/^options:\s*/i, "");
     return (list.includes("|") ? list.split("|") : list.split(";")).map((o) => o.trim()).filter(Boolean);
   });
-  const others = $derived(question.notes.filter((n) => !/^options:/i.test(n)));
+  /** The suggestion's reason (`why:`), shown under it without its label. */
+  const why = $derived(question.notes.find((n) => /^why:/i.test(n))?.replace(/^why:\s*/i, "") ?? null);
+  const others = $derived(question.notes.filter((n) => !/^(options|why):/i.test(n)));
   /** Whether `option` is the one Claude suggests. */
   const recommended = (option: string) =>
     !!question.suggestion && question.suggestion.toLowerCase().startsWith(option.toLowerCase());
@@ -80,7 +99,13 @@
     {/if}
   </h3>
   {#if question.suggestion}
-    <p class="mt-2 text-[14px]/6 text-chrome-muted">suggestion: {question.suggestion}</p>
+    <div class="grill-suggestion" data-testid="suggestion">
+      <span class="section-label">Claude suggests</span>
+      <p class="mt-1 text-[14px]/6 text-chrome-fg">{question.suggestion}</p>
+      {#if why}<p class="mt-1 text-xs text-chrome-muted" data-testid="why">{why}</p>{/if}
+    </div>
+  {:else if why}
+    <p class="mt-2 text-xs text-chrome-muted" data-testid="why">{why}</p>
   {/if}
   {#each others as note, i (i)}
     <p class="mt-1 text-xs text-chrome-muted">{note}</p>
@@ -121,7 +146,7 @@
         onkeydown={key}
       ></textarea>
     </label>
-    <div class="mt-4 flex flex-wrap items-center gap-1">
+    <div class="mt-4 flex flex-nowrap items-center gap-1 whitespace-nowrap" data-testid="grill-actions">
       <button class="btn btn-primary" onclick={onsave}>Save and next <kbd aria-hidden="true">ctrl-s</kbd></button>
       <button class="btn btn-quiet" disabled={!question.suggestion} onclick={onaccept}>Accept suggestion <kbd aria-hidden="true">ctrl-y</kbd></button>
       {#if onskip}<button class="btn btn-quiet" onclick={onskip}>Skip <kbd aria-hidden="true">]q</kbd></button>{/if}

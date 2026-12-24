@@ -12,7 +12,7 @@
   import type { GrillRound as RoundView } from "../api";
   import { grillControls } from "./controls";
   import GrillQuestion from "./GrillQuestion.svelte";
-  import { GRILL_HINTS, type GrillAction } from "./keys";
+  import { GRILL_NAV_HINTS, type GrillAction } from "./keys";
   import { GrillRound, type WriteResult } from "./round.svelte";
 
   interface Props {
@@ -211,7 +211,7 @@
     {/each}
   </ol>
   <footer class="mx-auto mt-4 flex max-w-[720px] flex-wrap gap-x-4 gap-y-1 text-[11px] text-chrome-muted" aria-label="Grill keys">
-    {#each GRILL_HINTS as [k, label] (k)}
+    {#each GRILL_NAV_HINTS as [k, label] (k)}
       <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
     {/each}
     <span class="inline-flex items-center gap-1.5"><kbd>i</kbd> answer</span>

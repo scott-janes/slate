@@ -833,17 +833,61 @@ describe("a grill round opened from the Board", () => {
   it("<cr> on a grill round fills the main area with its first open question, suggestion and notes; the Board is hidden", async () => {
     const { split } = await openSplit();
 
-    expect(split).toHaveTextContent("round-02");
+    expect(within(split).getByTestId("grill-title")).toHaveTextContent("Grill: Plan — v1 #2");
     expect(split).toHaveTextContent("Q2 of 3");
     expect(split).toHaveTextContent("Done dates?");
-    expect(split).toHaveTextContent("suggestion: ISO dates");
-    expect(split).toHaveTextContent("why: they sort");
+    expect(within(split).getByTestId("suggestion")).toHaveTextContent("ISO dates");
+    expect(within(split).getByTestId("why")).toHaveTextContent("they sort");
+    expect(split).not.toHaveTextContent("suggestion:");
+    expect(split).not.toHaveTextContent("why:");
     expect(within(split).getByTestId("grill-counts")).toHaveTextContent("1 answered · 2 open");
     expect(screen.getByRole("textbox", { name: "Answer Q2" })).toHaveFocus();
     expect(split).toHaveAttribute("data-full", "true");
     expect(screen.queryByRole("list", { name: "Awaiting you" })).toBeNull();
     expect(screen.queryByLabelText("Filters")).toBeNull();
     expect(appMode()).toHaveTextContent("PLAN");
+  });
+
+  it("the actions sit on one line and the footer doesn't repeat them", async () => {
+    const { split } = await openSplit();
+
+    const actions = within(split).getByTestId("grill-actions");
+    expect(actions).toHaveClass("flex-nowrap");
+    expect(within(actions).getAllByRole("button").map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Save and next ctrl-s",
+      "Accept suggestion ctrl-y",
+      "Skip ]q",
+      "Ask Claude to rephrase ctrl-c",
+    ]);
+    const footer = within(split).getByLabelText("Grill keys");
+    for (const label of ["save", "accept", "rephrase", "Skip"]) expect(footer).not.toHaveTextContent(label);
+    expect(footer).toHaveTextContent("[q prev");
+  });
+
+  it("1 to 3 pick an option: on an empty answer box, and off it", async () => {
+    const backend = fakeBackend(
+      {
+        ...pages(),
+        [ROUND]:
+          "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill — round 2\n\n* [ ] **Q1 — Store dates how?**\n  * suggestion: ISO dates\n  * options: ISO dates | Inline tags | Git history\n  * answer:\n",
+      },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
+    await userEvent.keyboard("j{Enter}");
+    const box = await screen.findByRole("textbox", { name: "Answer Q1" });
+    expect(box).toHaveFocus();
+
+    await userEvent.keyboard("2");
+    expect(box).toHaveValue("Inline tags");
+    // Once there is text, digits are typed.
+    await userEvent.keyboard("3");
+    expect(box).toHaveValue("Inline tags3");
+    await userEvent.keyboard("{Escape}3");
+    expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveValue("Git history");
+    expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus();
+    expect(backend.of("answer_grill")).toEqual([]);
   });
 
   it("<c-s> saves the answer through answer_grill and moves on; <c-y> accepts a suggestion; answering the last goes back to the Board", async () => {

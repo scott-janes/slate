@@ -53,8 +53,11 @@ describe("a grill round in WRITE", () => {
     expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("1 answered · 2 open");
     const q2 = question("Q2");
     expect(q2).toHaveTextContent("Done dates?");
-    expect(q2).toHaveTextContent("suggestion: ISO dates");
-    expect(q2).toHaveTextContent("why: they sort");
+    // The suggestion and its reason, without their raw labels.
+    expect(within(q2).getByTestId("suggestion")).toHaveTextContent("Claude suggests ISO dates they sort");
+    expect(within(q2).getByTestId("why")).toHaveTextContent(/^they sort$/);
+    expect(q2).not.toHaveTextContent("suggestion:");
+    expect(q2).not.toHaveTextContent("why:");
     expect(within(q2).getByRole("button", { name: "Accept suggestion" })).toBeEnabled();
     expect(within(q2).getByRole("textbox", { name: "Answer Q2" })).toBeInTheDocument();
     const q1 = question("Q1");
@@ -271,7 +274,7 @@ describe("a grill round in WRITE", () => {
       userEvent: "input.type",
     });
 
-    await waitFor(() => expect(question("Q4")).toHaveTextContent("suggestion: theme tokens"));
+    await waitFor(() => expect(question("Q4")).toHaveTextContent("theme tokens"));
 
     await userEvent.click(screen.getByRole("button", { name: "a" }));
     expect(await screen.findByRole("article", { name: "Preview" })).toBeInTheDocument();

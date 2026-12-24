@@ -911,6 +911,13 @@ html[data-vibrancy] .sidebar {
 .grill-option:hover:not(:disabled) {
   background: var(--hover);
 }
+.grill-suggestion {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--chips-agent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--chips-agent) 6%, transparent);
+}
 .grill-option-chosen {
   border-color: var(--color-chrome-accent);
   background: var(--select);
