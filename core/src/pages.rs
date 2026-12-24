@@ -132,6 +132,22 @@ pub enum PageError {
     BadPath { path: String, problem: String },
     #[error("no Page `{page}` in Space `{space}`")]
     NotFound { space: String, page: String },
+    #[error(
+        "the text to replace isn't in `{page}` (Space `{space}`); \
+         it must match the Page exactly, including whitespace"
+    )]
+    EditNotFound { space: String, page: String },
+    #[error(
+        "the text to replace is in `{page}` (Space `{space}`) {times} times; \
+         include more of the surrounding text so it matches once"
+    )]
+    EditAmbiguous {
+        space: String,
+        page: String,
+        times: usize,
+    },
+    #[error("the text to replace is empty; give text that is in `{page}` exactly once")]
+    EmptyEdit { page: String },
     #[error("can't write `{page}` in Space `{space}`: {source}")]
     Write {
         space: String,
@@ -182,6 +198,51 @@ impl Space {
         })
     }
 
+    /// Replaces `old` with `new` in the Page at `address`. `old` must be in
+    /// the Page exactly once; otherwise nothing changes. On a `\r\n` Page,
+    /// `\n` line breaks in `old` and `new` are taken as `\r\n`.
+    pub fn edit(
+        &self,
+        address: &str,
+        old: &str,
+        new: &str,
+        by: Author,
+    ) -> Result<Written, PageError> {
+        let page = self.read(address)?;
+        if old.is_empty() {
+            return Err(PageError::EmptyEdit { page: page.path.0 });
+        }
+        let text = page.text();
+        let (old, new) = if !text.contains(old) && text.contains("\r\n") && !old.contains('\r') {
+            (old.replace('\n', "\r\n"), new.replace('\n', "\r\n"))
+        } else {
+            (old.to_string(), new.to_string())
+        };
+        match occurrences(text, &old) {
+            1 => {}
+            0 => {
+                return Err(PageError::EditNotFound {
+                    space: self.name().to_string(),
+                    page: page.path.0,
+                });
+            }
+            times => {
+                return Err(PageError::EditAmbiguous {
+                    space: self.name().to_string(),
+                    page: page.path.0,
+                    times,
+                });
+            }
+        }
+        self.put(&page.path, &text.replacen(&old, &new, 1))?;
+        Ok(Written {
+            space: self.name().to_string(),
+            path: page.path,
+            by,
+            created: false,
+        })
+    }
+
     /// Writes the file through a hidden partial file and a rename, so a
     /// reader never sees half a Page.
     fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
@@ -206,4 +267,16 @@ impl Space {
     fn file(&self, path: &PagePath) -> PathBuf {
         self.path().join(path.as_str())
     }
+}
+
+/// How many times `needle` starts in `text`, counting overlapping matches.
+fn occurrences(text: &str, needle: &str) -> usize {
+    let step = needle.chars().next().map_or(1, char::len_utf8);
+    let mut count = 0;
+    let mut from = 0;
+    while let Some(i) = text[from..].find(needle) {
+        count += 1;
+        from += i + step;
+    }
+    count
 }

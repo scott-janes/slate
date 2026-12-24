@@ -189,3 +189,115 @@ fn writing_to_a_bad_path_writes_nothing() {
     assert!(err.to_string().contains("`..`"), "{err}");
     assert!(!env.root.path().join("escape.md").exists());
 }
+
+#[test]
+fn edit_replaces_text_found_exactly_once_and_leaves_the_rest_byte_identical() {
+    let env = Env::new();
+    let ticket = block("frontmatter-ticket", "Input");
+    env.put("work", "TICK-002.md", &ticket);
+    let spaces = env.spaces();
+
+    let written = spaces
+        .get(Some("work"))
+        .unwrap()
+        .edit(
+            "TICK-002.md",
+            "# TICK-002: Pages",
+            "# TICK-002: Pages\n\nRead, write, edit.",
+            Author::Agent("claude-code".into()),
+        )
+        .unwrap();
+
+    assert_eq!(
+        env.contents("work", "TICK-002.md"),
+        ticket.replace(
+            "# TICK-002: Pages",
+            "# TICK-002: Pages\n\nRead, write, edit."
+        )
+    );
+    assert!(env.contents("work", "TICK-002.md").starts_with(
+        "---\ntype: ticket\nproject: slate\nplan: 2026-12-24-v1\nid: TICK-002\nspec: SPEC-001\n\
+         blocked_by: [TICK-001]\nbranch: main\nstate: todo\ncreated: 2026-12-24\n---\n"
+    ));
+    assert_eq!(written.by(), &Author::Agent("claude-code".into()));
+    assert!(!written.created());
+}
+
+#[test]
+fn edit_fails_and_changes_nothing_when_the_old_text_is_not_found_exactly_once() {
+    let env = Env::new();
+    env.put("notes", "list.md", "- a\n- b\n- a\n");
+    let spaces = env.spaces();
+    let notes = spaces.get(None).unwrap();
+
+    let missing = notes
+        .edit("list.md", "- c", "- d", Author::User)
+        .unwrap_err();
+    let twice = notes
+        .edit("list.md", "- a", "- d", Author::User)
+        .unwrap_err();
+    let empty = notes.edit("list.md", "", "- d", Author::User).unwrap_err();
+
+    assert_eq!(
+        missing.to_string(),
+        "the text to replace isn't in `list.md` (Space `notes`); \
+         it must match the Page exactly, including whitespace"
+    );
+    assert_eq!(
+        twice.to_string(),
+        "the text to replace is in `list.md` (Space `notes`) 2 times; \
+         include more of the surrounding text so it matches once"
+    );
+    assert_eq!(
+        empty.to_string(),
+        "the text to replace is empty; give text that is in `list.md` exactly once"
+    );
+    assert_eq!(env.contents("notes", "list.md"), "- a\n- b\n- a\n");
+}
+
+#[test]
+fn edit_of_a_missing_page_says_so() {
+    let env = Env::new();
+    let spaces = env.spaces();
+
+    let err = spaces
+        .get(None)
+        .unwrap()
+        .edit("nope.md", "a", "b", Author::User)
+        .unwrap_err();
+
+    assert_eq!(err.to_string(), "no Page `nope.md` in Space `notes`");
+}
+
+#[test]
+fn edit_of_a_crlf_page_matches_lf_text_and_keeps_crlf() {
+    let env = Env::new();
+    env.put("notes", "win.md", "# Win\r\n\r\none\r\ntwo\r\n");
+    let spaces = env.spaces();
+
+    spaces
+        .get(None)
+        .unwrap()
+        .edit("win.md", "one\ntwo", "one\nand a half\ntwo", Author::User)
+        .unwrap();
+
+    assert_eq!(
+        env.contents("notes", "win.md"),
+        "# Win\r\n\r\none\r\nand a half\r\ntwo\r\n"
+    );
+}
+
+#[test]
+fn overlapping_matches_count_as_more_than_once() {
+    let env = Env::new();
+    env.put("notes", "ha.md", "hahaha\n");
+    let spaces = env.spaces();
+
+    let err = spaces
+        .get(None)
+        .unwrap()
+        .edit("ha.md", "haha", "ho", Author::User)
+        .unwrap_err();
+
+    assert!(err.to_string().contains("2 times"), "{err}");
+}
