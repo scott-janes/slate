@@ -35,11 +35,42 @@ describe("renderMarkdown", () => {
 
     const boxes = Array.from(host.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
     expect(boxes.map((b) => [b.dataset.line, b.checked, b.getAttribute("aria-label")])).toEqual([
-      ["4", false, "Ship [status: in-progress]"],
+      ["4", false, "Ship"],
       ["5", true, "milk"],
       ["6", true, "nested"],
     ]);
     expect(host.querySelector("li")).not.toHaveTextContent("[ ]");
+  });
+
+  it("shows a Card's attributes as chips in the theme's chip colours, and labels the box with its title", () => {
+    const host = dom(
+      "* [ ] Build [[Projects/slate/TICK-007]] chips [status: awaiting-you] [priority: 1] [project: slate] [estimate: 3]\n" +
+        "* [x] Ship [status: in-progress] [done: 2026-12-24] [agent: claude] [kind: ticket] [id: TICK-007]\n",
+    );
+
+    const chips = Array.from(host.querySelectorAll<HTMLElement>(".chip"));
+    expect(chips.map((c) => [c.getAttribute("aria-label"), c.textContent, c.style.getPropertyValue("--chip-color")])).toEqual([
+      ["status: awaiting-you", "awaiting-you", "var(--chips-awaiting-you)"],
+      ["priority: 1", "P1", "var(--chips-priority-1)"],
+      ["project: slate", "slate", "var(--chips-project)"],
+      ["status: in-progress", "in-progress", "var(--chips-in-progress)"],
+      ["done: 2026-12-24", "done 2026-12-24", "var(--chips-done)"],
+      ["agent: claude", "claude", "var(--chips-agent)"],
+      ["kind: ticket", "ticket", "var(--chips-fg)"],
+      ["id: TICK-007", "TICK-007", "var(--chips-fg)"],
+    ]);
+    const first = host.querySelector("li")!;
+    expect(first).not.toHaveTextContent("[status:");
+    // Not a Card attribute: left as written.
+    expect(first).toHaveTextContent("[estimate: 3]");
+    expect(first.querySelector("input")).toHaveAttribute("aria-label", "Build [[Projects/slate/TICK-007]] chips");
+  });
+
+  it("leaves attributes outside task lines, and in code, as written", () => {
+    const host = dom("Plain [status: blocked] text\n\n- [ ] Use `[status: blocked]` here\n\n```\n- [ ] x [status: blocked]\n```\n");
+
+    expect(host.querySelectorAll(".chip")).toHaveLength(0);
+    expect(host).toHaveTextContent("Plain [status: blocked] text");
   });
 
   it("only lines the core reads as tasks get a checkbox", () => {

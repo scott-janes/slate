@@ -4,12 +4,15 @@
 // line; Mermaid and other fenced code are marked for the diagram renderer
 // and the highlighter (see Preview.svelte), which run after.
 import MarkdownIt from "markdown-it";
+import { attributesIn, chip, chipHtml, titleOf } from "./chips";
 
 /** A line the core reads as a task (cards.rs `Task::parse`). */
 const TASK_LINE = /^[ \t]*[*+-] \[( |x|X)\](?: |$)/;
 const BOX = /^\[[ xX]\] ?/;
 
 const md = new MarkdownIt({ html: false, linkify: true });
+type Token = ReturnType<typeof md.parse>[number];
+type TokenClass = new (type: string, tag: string, nesting: -1 | 0 | 1) => Token;
 const escape = md.utils.escapeHtml;
 
 /** The task lines of the Page being rendered (set per render). */
@@ -29,11 +32,35 @@ md.core.ruler.push("slate_tasks", (state) => {
     first.content = first.content.replace(BOX, "");
     inline.content = inline.content.replace(BOX, "");
     const box = new state.Token("task_box", "input", 0);
-    box.meta = { line: line + 1, checked: match[1] !== " ", label: inline.content.trim() };
-    inline.children!.unshift(box);
+    box.meta = { line: line + 1, checked: match[1] !== " ", label: titleOf(inline.content) };
+    inline.children = [box, ...inline.children!.flatMap((t) => withChips(t, state.Token))];
     item.attrJoin("class", "task");
   }
 });
+
+/** A text token split so its Card attributes become chip tokens. */
+function withChips(text: Token, Tok: TokenClass): Token[] {
+  if (text.type !== "text") return [text];
+  const out: Token[] = [];
+  let at = 0;
+  const piece = (content: string) => {
+    if (!content) return;
+    const t = new Tok("text", "", 0);
+    t.content = content;
+    out.push(t);
+  };
+  for (const a of attributesIn(text.content)) {
+    if (!chip(a.key, a.value)) continue;
+    piece(text.content.slice(at, a.from));
+    const c = new Tok("chip", "span", 0);
+    c.meta = { key: a.key, value: a.value };
+    out.push(c);
+    at = a.to;
+  }
+  if (at === 0) return [text];
+  piece(text.content.slice(at));
+  return out;
+}
 
 md.core.ruler.push("slate_lines", (state) => {
   for (const token of state.tokens) {
@@ -44,6 +71,11 @@ md.core.ruler.push("slate_lines", (state) => {
 md.renderer.rules.task_box = (tokens, idx) => {
   const { line, checked, label } = tokens[idx].meta as { line: number; checked: boolean; label: string };
   return `<input type="checkbox" class="task-box" data-line="${line}"${checked ? " checked" : ""} aria-label="${escape(label)}"> `;
+};
+
+md.renderer.rules.chip = (tokens, idx) => {
+  const { key, value } = tokens[idx].meta as { key: string; value: string };
+  return chipHtml(key, value) ?? "";
 };
 
 md.renderer.rules.fence = (tokens, idx) => {

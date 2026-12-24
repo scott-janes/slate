@@ -41,14 +41,14 @@ describe("Preview", () => {
     const text = "---\nuid: k3f9x2qa\n---\n# Ticket\n\n* [ ] Ship it [status: in-progress]\n- [x] plain\n";
     const { ontoggle } = setup(text);
 
-    await userEvent.click(screen.getByRole("checkbox", { name: "Ship it [status: in-progress]" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Ship it" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "plain" }));
 
     expect(ontoggle.mock.calls).toEqual([
       [6, "* [ ] Ship it [status: in-progress]"],
       [7, "- [x] plain"],
     ]);
-    expect(screen.getByRole("checkbox", { name: "Ship it [status: in-progress]" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Ship it" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "plain" })).toBeChecked();
   });
 
