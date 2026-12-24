@@ -103,6 +103,21 @@ export interface ToggledTask {
   text: string;
 }
 
+/** A Space's git state (slate-core `git::GitState`). */
+export interface GitState {
+  branch: string;
+  /** Pages changed, new, deleted or renamed since the last commit. */
+  uncommitted: number;
+}
+
+/** What is still open on a Page (slate-core `cards::OpenCounts`). */
+export interface OpenCounts {
+  /** Cards with an unticked box. */
+  cards: number;
+  /** A grill round's unticked questions. */
+  questions: number;
+}
+
 /** A batch of Pages changed outside slate in one Space. */
 export interface PageChanges {
   space: string;
@@ -141,6 +156,13 @@ export const api = {
   /** Ticks or unticks the task on 1-based `line`, which must still read `text`. */
   toggleTask: (path: string, line: number, text: string) =>
     invoke<ToggledTask>("toggle_task", { path, line, text }),
+  /** This window's Space's git branch and uncommitted Pages; null when it isn't a git repo. */
+  gitState: () => invoke<GitState | null>("git_state"),
+  /** The open Cards and grill questions in `text`, the Page at `path`. */
+  pageCounts: (path: string, text: string) => invoke<OpenCounts>("page_counts", { path, text }),
+  /** The system clipboard's text. */
+  clipboardText: () => invoke<string>("clipboard_text"),
+  setClipboardText: (text: string) => invoke<void>("set_clipboard_text", { text }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   /** Calls `handler` with each batch of Pages changed outside slate, in any window's Space. */

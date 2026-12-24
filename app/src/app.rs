@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::Date;
 use serde::Serialize;
+use slate_core::cards::OpenCounts;
 use slate_core::clock::Clock;
+use slate_core::git::GitState;
 use slate_core::pages::Author;
 use slate_core::session::{Session, SessionWindow};
 use slate_core::settings::Settings;
@@ -361,6 +363,41 @@ pub fn toggle_task(
     })
 }
 
+/// The Space `name`'s git branch and uncommitted Pages; `None` when it
+/// isn't a git repository.
+pub fn git_state(config: &SpacesConfig, name: &str) -> CommandResult<Option<GitState>> {
+    with_space(config, name, |space| Ok(space.git_state()))
+}
+
+/// The system clipboard's text (empty when it holds none), through `pbpaste`.
+fn clipboard_text() -> CommandResult<String> {
+    let out = std::process::Command::new("pbpaste")
+        .env("LC_CTYPE", "UTF-8")
+        .output()
+        .map_err(|e| format!("can't read the clipboard: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Puts `text` on the system clipboard, through `pbcopy`.
+fn set_clipboard_text(text: &str) -> CommandResult<()> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("pbcopy")
+        .env("LC_CTYPE", "UTF-8")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("can't write the clipboard: {e}"))?;
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(text.as_bytes())
+        .map_err(|e| format!("can't write the clipboard: {e}"))?;
+    child
+        .wait()
+        .map_err(|e| format!("can't write the clipboard: {e}"))?;
+    Ok(())
+}
+
 pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<SettingsView> {
     let settings = config.load_settings().map_err(text)?;
     Ok(SettingsView {
@@ -614,6 +651,31 @@ mod commands {
         )
     }
 
+    /// This window's Space's git branch and uncommitted Pages, for the status bar.
+    #[tauri::command]
+    pub async fn git_state(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+    ) -> CommandResult<Option<GitState>> {
+        super::git_state(&state.config, &state.space_of(window.label())?)
+    }
+
+    /// The open Cards and grill questions in a Page's text, for the status bar.
+    #[tauri::command]
+    pub fn page_counts(path: String, text: String) -> OpenCounts {
+        slate_core::cards::open_counts(&path, &text)
+    }
+
+    #[tauri::command]
+    pub async fn clipboard_text() -> CommandResult<String> {
+        super::clipboard_text()
+    }
+
+    #[tauri::command]
+    pub async fn set_clipboard_text(text: String) -> CommandResult<()> {
+        super::set_clipboard_text(&text)
+    }
+
     #[tauri::command]
     pub fn settings(state: tauri::State<'_, State>) -> CommandResult<SettingsView> {
         super::settings(&state.config, state.fonts())
@@ -718,6 +780,10 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::read_page,
             commands::save_page,
             commands::toggle_task,
+            commands::git_state,
+            commands::page_counts,
+            commands::clipboard_text,
+            commands::set_clipboard_text,
             commands::settings,
             commands::save_settings,
         ])
@@ -853,6 +919,19 @@ mod tests {
 
         assert_eq!(read_page(&config, "work", "b.md").unwrap(), "# Work B\n");
         assert_eq!(read_page(&config, "notes", "b.md").unwrap(), "# B\n");
+    }
+
+    #[test]
+    fn git_state_is_none_for_a_space_that_is_not_a_repo_and_the_branch_once_it_is() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+
+        assert_eq!(git_state(&config, "notes").unwrap(), None);
+
+        create_space(&config, "notes").unwrap();
+        let state = git_state(&config, "notes").unwrap().expect("a git repo");
+        // plans/a.md and b.md, not committed yet.
+        assert_eq!(state.uncommitted, 2, "{state:?}");
     }
 
     #[test]

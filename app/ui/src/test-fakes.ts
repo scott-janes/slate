@@ -4,6 +4,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import {
   PAGE_CHANGES_EVENT,
+  type GitState,
   type McpAccess,
   type PageChange,
   type Settings,
@@ -58,6 +59,10 @@ export interface FakeOptions {
   page?: string;
   /** What the folder picker returns (null: cancelled). */
   picked?: string | null;
+  /** The Space's git state; null (the default) when it isn't a git repo. */
+  git?: GitState | null;
+  /** The system clipboard's text. */
+  clipboard?: string;
 }
 
 export function fakeBackend(pages: Record<string, string>, options: FakeOptions = {}) {
@@ -68,6 +73,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   /** This window's Space. */
   let current = spaces[0].name;
   let reopen = options.page ?? null;
+  let git = options.git ?? null;
+  const system = { clipboard: options.clipboard ?? "" };
   const view = (): SettingsView => ({
     settings,
     fonts,
@@ -138,6 +145,22 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         pages[path] = lines.join("\n");
         return { done, text: pages[path] };
       }
+      case "git_state":
+        return git;
+      case "page_counts": {
+        // Rough stand-ins for the core's Card and grill parsing (tested in Rust).
+        const lines = (args.text as string).split("\n");
+        const round = lines.includes("type: grill-round");
+        return {
+          cards: lines.filter((l) => /^\s*[-*+] \[ \] .*\[status: /.test(l)).length,
+          questions: round ? lines.filter((l) => /^[-*+] \[ \] /.test(l)).length : 0,
+        };
+      }
+      case "clipboard_text":
+        return system.clipboard;
+      case "set_clipboard_text":
+        system.clipboard = args.text as string;
+        return null;
       case "settings":
         return view();
       case "save_settings":
@@ -151,6 +174,12 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   return {
     calls,
     pages,
+    /** The system clipboard. */
+    system,
+    /** Changes the Space's git state (as a commit or edit outside slate would). */
+    setGit(state: GitState | null) {
+      git = state;
+    },
     /** The calls of one command. */
     of: (cmd: string) => calls.filter((c) => c.cmd === cmd),
     /** Holds every `cmd` call until the returned function is called. */

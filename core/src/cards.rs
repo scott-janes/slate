@@ -49,6 +49,29 @@ pub struct RoundCount {
     pub total: usize,
 }
 
+/// What is still open on one Page, for the status bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+pub struct OpenCounts {
+    /// Cards with an unticked box (a grill round's own Card isn't counted).
+    pub cards: usize,
+    /// A grill round's unticked questions.
+    pub questions: usize,
+}
+
+/// The open Cards and grill questions on the Page at `path` with text `text`.
+pub fn open_counts(path: &str, text: &str) -> OpenCounts {
+    parse("", path, text)
+        .iter()
+        .fold(OpenCounts::default(), |mut n, card| {
+            match card.round {
+                Some(round) => n.questions += round.open,
+                None if !card.done => n.cards += 1,
+                None => {}
+            }
+            n
+        })
+}
+
 /// Every Card of the Page at `path` (Space-relative) with text `text`.
 pub fn parse(space: &str, path: &str, text: &str) -> Vec<Card> {
     let doc = Document::parse(text);

@@ -3,6 +3,7 @@
 pub mod cards;
 pub mod clock;
 pub mod format;
+pub mod git;
 pub mod grill;
 pub mod links;
 pub mod pages;
