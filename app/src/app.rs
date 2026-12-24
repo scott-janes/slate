@@ -3141,6 +3141,39 @@ mod tests {
     }
 
     #[test]
+    fn a_link_with_an_encoded_path_out_of_its_space_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(root.path().join("secret.md"), "secret\n").unwrap();
+        let windows = Windows::default();
+
+        for (link, err) in [
+            (
+                "slate://notes/open/..%2Fsecret",
+                "`../secret.md` isn't a Page path: paths can't contain `..`",
+            ),
+            (
+                "slate://notes/open/%2E%2E/secret",
+                "`../secret.md` isn't a Page path: paths can't contain `..`",
+            ),
+            (
+                "slate://notes/open/plans/..%2F..%2Fsecret",
+                "`plans/../../secret.md` isn't a Page path: paths can't contain `..`",
+            ),
+            (
+                "slate://notes/open/%2Fetc%2Fhosts",
+                "`/etc/hosts.md` isn't a Page path: Space-relative paths don't start with `/`",
+            ),
+        ] {
+            assert_eq!(
+                route_link(&config, &windows, link).unwrap_err(),
+                err,
+                "{link}"
+            );
+        }
+    }
+
+    #[test]
     fn a_second_launch_with_links_hands_every_link_over_on_macos() {
         let argv = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
 
