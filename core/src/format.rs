@@ -61,6 +61,13 @@ impl Document {
             .map(|(_, v)| v)
     }
 
+    /// The value of frontmatter key `key` with surrounding spaces and quotes
+    /// removed; `None` when the key is missing or its value is empty.
+    pub fn value(&self, key: &str) -> Option<&str> {
+        let value = self.get(key)?.trim().trim_matches(['"', '\'']).trim();
+        (!value.is_empty()).then_some(value)
+    }
+
     /// The 1-based line number and text of frontmatter key `key`'s line.
     pub(crate) fn key_line(&self, key: &str) -> Option<(usize, String)> {
         let line = self

@@ -70,3 +70,15 @@ fn a_crlf_page_keeps_crlf_when_a_key_is_set() {
         "---\r\ntype: spec\r\nstate: draft\r\n---\r\n# Note\r\n"
     );
 }
+
+#[test]
+fn a_value_drops_surrounding_spaces_and_quotes_and_empty_is_none() {
+    let doc =
+        Document::parse("---\nproject: \"aeris\"\nplan: 'v1' \nempty: \"\"\nblank:\n---\n# Page\n");
+
+    assert_eq!(doc.value("project"), Some("aeris"));
+    assert_eq!(doc.value("plan"), Some("v1"));
+    assert_eq!(doc.value("empty"), None);
+    assert_eq!(doc.value("blank"), None);
+    assert_eq!(doc.value("missing"), None);
+}

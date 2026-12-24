@@ -58,7 +58,7 @@ impl Template {
 
     /// The `type:` of Pages made from it.
     pub fn page_type(&self) -> Option<&str> {
-        self.document.get("page_type")
+        self.document.value("page_type")
     }
 
     pub fn text(&self) -> &str {
@@ -215,7 +215,7 @@ impl Space {
             .filter(|p| !p[FOLDER.len() + 1..].contains('/'))
             .filter_map(|path| {
                 let page = self.read(&path).ok()?;
-                if page.document().get("type") != Some("template") {
+                if page.document().value("type") != Some("template") {
                     return None;
                 }
                 Some(Template {

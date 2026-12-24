@@ -84,10 +84,10 @@ impl PageContext {
             let (slug, _) = rest.split_once('/')?;
             (!slug.is_empty()).then(|| slug.to_string())
         });
-        let project = from_path.or_else(|| non_empty(doc.get("project")));
-        let kind = non_empty(doc.get("type")).map(|t| match t.as_str() {
+        let project = from_path.or_else(|| doc.value("project").map(str::to_string));
+        let kind = doc.value("type").map(|t| match t {
             "grill-round" => "grill".to_string(),
-            _ => t,
+            _ => t.to_string(),
         });
         Self { project, kind }
     }
@@ -163,13 +163,6 @@ impl PageContext {
             round: None,
         })
     }
-}
-
-/// A frontmatter value with surrounding quotes and spaces removed; `None`
-/// when empty.
-fn non_empty(value: Option<&str>) -> Option<String> {
-    let v = value?.trim().trim_matches('"').trim_matches('\'');
-    (!v.is_empty()).then(|| v.to_string())
 }
 
 /// A task line: `<indent><bullet> [ ] <text>`. Byte offsets are into the line.

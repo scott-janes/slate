@@ -302,8 +302,7 @@ enum Located<'a> {
 }
 
 pub(crate) fn uid_of(doc: &Document) -> Option<String> {
-    let uid = doc.get("uid")?.trim().trim_matches(['"', '\'']);
-    (!uid.is_empty()).then(|| uid.to_string())
+    doc.value("uid").map(str::to_string)
 }
 
 impl Spaces {

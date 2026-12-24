@@ -68,7 +68,7 @@ pub fn questions(text: &str) -> Vec<Question> {
 }
 
 pub(crate) fn is_round(doc: &Document) -> bool {
-    doc.get("type").map(str::trim) == Some("grill-round")
+    doc.value("type") == Some("grill-round")
 }
 
 pub(crate) fn round_of(doc: &Document) -> Option<Round> {
@@ -79,8 +79,8 @@ pub(crate) fn round_of(doc: &Document) -> Option<Round> {
     // A round with no questions yet is still waiting for them.
     let all_ticked =
         !questions.is_empty() && questions.iter().all(|q| q.state != QuestionState::Open);
-    let status = match doc.get("status").map(str::trim) {
-        Some(s) if !s.is_empty() => s.to_string(),
+    let status = match doc.value("status") {
+        Some(s) => s.to_string(),
         _ if all_ticked => "answered".to_string(),
         _ => "awaiting-you".to_string(),
     };
@@ -95,7 +95,7 @@ pub(crate) fn round_of(doc: &Document) -> Option<Round> {
         });
     Some(Round {
         status,
-        done_date: doc.get("done").and_then(|d| d.trim().parse().ok()),
+        done_date: doc.value("done").and_then(|d| d.parse().ok()),
         heading,
         questions,
     })
