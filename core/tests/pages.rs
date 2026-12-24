@@ -253,3 +253,25 @@ fn overlapping_matches_count_as_more_than_once() {
 
     assert!(err.to_string().contains("2 times"), "{err}");
 }
+
+#[test]
+fn writing_in_a_space_whose_folder_is_missing_is_an_error_and_creates_nothing() {
+    let env = env();
+    std::fs::remove_dir(env.dir_of("work")).unwrap();
+    let spaces = env.spaces();
+
+    let err = spaces
+        .get(Some("work"))
+        .unwrap()
+        .write("plans/plan.md", "# Plan\n", Author::User)
+        .unwrap_err();
+
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "Space `work` folder `{}` doesn't exist",
+            env.dir_of("work").display()
+        )
+    );
+    assert!(!env.dir_of("work").exists());
+}

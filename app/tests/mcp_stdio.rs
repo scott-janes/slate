@@ -308,6 +308,28 @@ fn write_creates_a_page_attributed_to_the_connected_agent() {
 }
 
 #[test]
+fn write_in_a_space_whose_folder_is_missing_is_an_error() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    std::fs::remove_dir(dirs.home.join("work")).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "plans/plan.md", "text": "# Plan\n" }),
+    );
+
+    assert_eq!(
+        error_text(&result),
+        format!(
+            "Space `work` folder `{}` doesn't exist",
+            dirs.home.join("work").display()
+        )
+    );
+    assert!(!dirs.home.join("work").exists());
+}
+
+#[test]
 fn edit_replaces_text_found_once() {
     let dirs = dirs();
     two_spaces(&dirs);

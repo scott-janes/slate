@@ -165,6 +165,8 @@ pub enum PageError {
         page: String,
         source: std::io::Error,
     },
+    #[error("Space `{space}` folder `{}` doesn't exist", path.display())]
+    NoSpaceFolder { space: String, path: PathBuf },
     #[error(transparent)]
     BadLink(#[from] crate::links::LinkError),
     #[error(transparent)]
@@ -294,8 +296,15 @@ impl Space {
     }
 
     /// Writes the file through a hidden partial file and a rename, so a
-    /// reader never sees half a Page.
+    /// reader never sees half a Page. Creates missing folders inside the
+    /// Space, never the Space folder itself.
     fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
+        if !self.path().is_dir() {
+            return Err(PageError::NoSpaceFolder {
+                space: self.name().to_string(),
+                path: self.path().to_path_buf(),
+            });
+        }
         let file = self.file(path);
         let write = || -> std::io::Result<()> {
             let dir = file
