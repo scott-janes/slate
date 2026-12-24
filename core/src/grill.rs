@@ -236,14 +236,16 @@ pub enum GrillError {
     Page(#[from] PageError),
     #[error("`{page}` isn't a grill round (frontmatter `type: grill-round`)")]
     NotARound { page: String },
-    #[error("no question `{question}` in `{page}`; its questions are {all} (open: {open})")]
+    /// `open` reads `open: Q3`, or `all answered`.
+    #[error("no question `{question}` in `{page}`; its questions are {all} ({open})")]
     UnknownQuestion {
         page: String,
         question: String,
         all: String,
         open: String,
     },
-    #[error("`{question}` in `{page}` is already answered; the open questions are {open}")]
+    /// `open` is a clause naming the open questions (see `open_clause`).
+    #[error("`{question}` in `{page}` is already answered; {open}")]
     AlreadyAnswered {
         page: String,
         question: String,
@@ -251,7 +253,8 @@ pub enum GrillError {
     },
     #[error("`{question}` in `{page}` has no suggestion to accept; give an answer")]
     NoSuggestion { page: String, question: String },
-    #[error("`{question}` in `{page}` is already open; the answered questions are {answered}")]
+    /// `answered` is a clause naming the answered questions (see `answered_clause`).
+    #[error("`{question}` in `{page}` is already open; {answered}")]
     AlreadyOpen {
         page: String,
         question: String,
@@ -261,17 +264,30 @@ pub enum GrillError {
     RephraseAnswered { page: String, question: String },
 }
 
-/// The ids of the questions in `state` (`open`) or not, joined, or `none`.
-fn ids(questions: &[QuestionLayout], open: bool) -> String {
-    let ids: Vec<&str> = questions
+/// The ids of the questions that are open (`open`) or answered.
+fn ids(questions: &[QuestionLayout], open: bool) -> Vec<&str> {
+    questions
         .iter()
         .filter(|q| (q.question.state == QuestionState::Open) == open)
         .map(|q| q.question.id.as_str())
-        .collect();
-    if ids.is_empty() {
-        "none".to_string()
-    } else {
-        ids.join(", ")
+        .collect()
+}
+
+/// "the open questions are Q2, Q3", "the open question is Q2", or that none is.
+fn open_clause(questions: &[QuestionLayout]) -> String {
+    match ids(questions, true).as_slice() {
+        [] => "every question in this round is already answered".to_string(),
+        [one] => format!("the open question is {one}"),
+        many => format!("the open questions are {}", many.join(", ")),
+    }
+}
+
+/// "the answered questions are Q1, Q2", "the answered question is Q1", or that none is.
+fn answered_clause(questions: &[QuestionLayout]) -> String {
+    match ids(questions, false).as_slice() {
+        [] => "no question in this round is answered yet".to_string(),
+        [one] => format!("the answered question is {one}"),
+        many => format!("the answered questions are {}", many.join(", ")),
     }
 }
 
@@ -298,7 +314,10 @@ fn find<'a>(
                 .map(|q| q.question.id.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
-            open: ids(questions, true),
+            open: match ids(questions, true).as_slice() {
+                [] => "all answered".to_string(),
+                open => format!("open: {}", open.join(", ")),
+            },
         })
 }
 
@@ -328,7 +347,7 @@ impl Space {
             return Err(GrillError::AlreadyAnswered {
                 page: page_name,
                 question: q.question.id.clone(),
-                open: ids(&questions, true),
+                open: open_clause(&questions),
             });
         }
         let answer = answer.map(str::trim).filter(|a| !a.is_empty());
@@ -398,7 +417,7 @@ impl Space {
             return Err(GrillError::AlreadyOpen {
                 page: page_name,
                 question: q.question.id.clone(),
-                answered: ids(&questions, false),
+                answered: answered_clause(&questions),
             });
         }
         doc.replace(q.mark..q.mark + 1, " ");

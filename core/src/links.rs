@@ -221,9 +221,16 @@ impl Space {
                 Link::Open { path, .. } => PagePath::parse(&format!("{path}.md")),
             }
         } else if is_uid(address) {
-            self.only_page_with_uid(address)
+            self.only_page_with_uid(address).or_else(|e| {
+                let path = page_path(address)?;
+                if self.path().join(path.as_str()).is_file() {
+                    Ok(path)
+                } else {
+                    Err(e)
+                }
+            })
         } else {
-            PagePath::parse(address)
+            page_path(address)
         }
     }
 
@@ -300,6 +307,16 @@ impl Space {
     }
 }
 
+/// A Space-relative Page path, `.md` added when it is left out (as
+/// `slate://<space>/open/<path>` links leave it out).
+fn page_path(address: &str) -> Result<PagePath, PageError> {
+    if address.ends_with(".md") || address.is_empty() || address.ends_with('/') {
+        PagePath::parse(address)
+    } else {
+        PagePath::parse(&format!("{address}.md"))
+    }
+}
+
 pub(crate) fn uid_of(doc: &Document) -> Option<String> {
     doc.value("uid").map(str::to_string)
 }
@@ -335,6 +352,15 @@ impl Spaces {
             _ => None,
         };
         match (any_space_uid, space) {
+            // A bare UID-shaped address no Page has as its uid may still be
+            // a Page name (`scratch1`): try it in the default Space.
+            (Some(uid), None) if link.is_none() => self.search_uid(uid).or_else(|e| {
+                let space = self.default_space();
+                match space.locate(address) {
+                    Ok(path) if space.path().join(path.as_str()).is_file() => Ok((space, path)),
+                    _ => Err(e),
+                }
+            }),
             (Some(uid), None) => self.search_uid(uid),
             _ => {
                 let space = self.get(link_space.or(space))?;

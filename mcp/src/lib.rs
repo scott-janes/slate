@@ -73,7 +73,7 @@ impl From<McpAccess> for Access {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ReadArgs {
-    /// The Page: a Space-relative path ending in `.md` (`plans/v1/plan.md`), a Page UID (`k3f9x2qa`) or a `slate://` link.
+    /// The Page: a Space-relative path (`plans/v1/plan.md`; the `.md` may be left out, as in links), a Page UID (`k3f9x2qa`) or a `slate://` link.
     pub path: String,
     /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
@@ -81,7 +81,7 @@ pub struct ReadArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WriteArgs {
-    /// The Page: a Space-relative path ending in `.md`, a Page UID or a `slate://` link. Missing folders are created.
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link. Missing folders are created.
     pub path: String,
     /// The whole new text of the Page.
     pub text: String,
@@ -91,7 +91,7 @@ pub struct WriteArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct EditArgs {
-    /// The Page: a Space-relative path ending in `.md`, a Page UID or a `slate://` link.
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
     pub path: String,
     /// Text to replace. Must be in the Page exactly once, matching exactly.
     pub old: String,
@@ -237,7 +237,7 @@ pub struct SetCardResult {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AnswerGrillArgs {
-    /// The grill round Page: a Space-relative path (`plans/v1/grill/round-01.md`), a Page UID or a `slate://` link.
+    /// The grill round Page: a Space-relative path (`plans/v1/grill/round-01.md`, `.md` optional), a Page UID or a `slate://` link.
     pub path: String,
     /// The question: `Q3` (or `3`).
     pub question: String,
@@ -264,7 +264,7 @@ pub struct RoundInfo {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ResolveArgs {
-    /// The Page: a Space-relative path ending in `.md`, a Page UID (`k3f9x2qa`) or a `slate://` link.
+    /// The Page: a Space-relative path (`.md` optional), a Page UID (`k3f9x2qa`) or a `slate://` link.
     pub path: String,
     /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names; a bare UID without `space` is searched in every Space.
     pub space: Option<String>,
@@ -676,7 +676,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
             )
     }
 }

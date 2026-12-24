@@ -754,7 +754,14 @@ fn answer_grill_accepts_or_answers_and_the_last_tick_answers_the_round() {
     );
     assert_eq!(
         error_text(&again),
-        format!("`Q2` in `{round}` is already answered; the open questions are none")
+        format!(
+            "`Q2` in `{round}` is already answered; every question in this round is already answered"
+        )
+    );
+    let unknown_after = mcp.call_tool("answer_grill", json!({ "path": round, "question": "Q9" }));
+    assert_eq!(
+        error_text(&unknown_after),
+        format!("no question `Q9` in `{round}`; its questions are Q1, Q2 (all answered)")
     );
 }
 
@@ -897,6 +904,56 @@ fn page_tools_take_a_path_uid_or_link_and_a_link_picks_its_space() {
         error_text(&conflict),
         "`slate://work/page/k3f9x2qa` is a link to Space `work`, not `notes`; \
          leave out `space` or give `work`"
+    );
+}
+
+#[test]
+fn page_tools_take_a_path_without_md_as_links_do() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    put(&dirs, "notes/plans/v1/plan.md", "# Plan\n");
+    put(
+        &dirs,
+        "work/grill/round-01.md",
+        "---\ntype: grill-round\nstatus: awaiting-you\n---\n\
+         * [ ] **Q1 — A?**\n  * suggestion: yes\n  * answer:\n",
+    );
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let read = mcp.call_tool("read", json!({ "path": "plans/v1/plan" }));
+    let edited = mcp.call_tool(
+        "edit",
+        json!({ "path": "plans/v1/plan", "old": "# Plan", "new": "# Plan 2" }),
+    );
+    let written = mcp.call_tool(
+        "write",
+        json!({ "path": "inbox/idea", "text": "# Idea\n", "space": "work" }),
+    );
+    let answered = mcp.call_tool(
+        "answer_grill",
+        json!({ "path": "grill/round-01", "question": "Q1", "space": "work" }),
+    );
+    let resolved = mcp.call_tool("resolve", json!({ "path": "plans/v1/plan" }));
+
+    assert_eq!(read["content"][0]["text"], "# Plan\n", "{read}");
+    assert_eq!(
+        edited["structuredContent"]["path"], "plans/v1/plan.md",
+        "{edited}"
+    );
+    assert_eq!(contents(&dirs, "notes/plans/v1/plan.md"), "# Plan 2\n");
+    assert_eq!(
+        written["structuredContent"]["path"], "inbox/idea.md",
+        "{written}"
+    );
+    assert_eq!(contents(&dirs, "work/inbox/idea.md"), "# Idea\n");
+    assert_eq!(
+        answered["structuredContent"]["round"],
+        json!({ "status": "answered", "open": 0, "total": 1 }),
+        "{answered}"
+    );
+    assert_eq!(
+        resolved["structuredContent"]["path"], "plans/v1/plan.md",
+        "{resolved}"
     );
 }
 

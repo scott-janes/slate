@@ -385,7 +385,7 @@ fn answer_errors_name_the_problem_and_the_options() {
     );
     assert_eq!(
         ticked,
-        format!("`Q1` in `{ROUND}` is already answered; the open questions are Q3")
+        format!("`Q1` in `{ROUND}` is already answered; the open question is Q3")
     );
     assert_eq!(
         not_round,
@@ -609,4 +609,48 @@ fn only_open_questions_can_ask_for_a_rephrase() {
         format!("`Q1` in `{ROUND}` is already answered; reopen it to ask for a rephrase")
     );
     assert_eq!(space.contents(ROUND), text);
+}
+
+#[test]
+fn grill_errors_read_naturally_when_no_question_is_open_or_none_answered() {
+    let space = TempSpace::new();
+    let all_answered = "---\ntype: grill-round\nstatus: answered\n---\n# Grill\n\n\
+                        * [x] **Q1 — A?**\n  * suggestion: a\n\
+                        * [x] **Q2 — B?**\n  * suggestion: b\n";
+    let one_open = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill\n\n\
+                    * [x] **Q1 — A?**\n  * suggestion: a\n\
+                    * [ ] **Q2 — B?**\n  * suggestion: b\n";
+    let none_answered = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill\n\n\
+                         * [ ] **Q1 — A?**\n  * suggestion: a\n";
+    let answer = |q: &str| {
+        space
+            .spaces()
+            .get(None)
+            .unwrap()
+            .answer_grill(ROUND, q, None, Author::User, "2026-01-15".parse().unwrap())
+            .unwrap_err()
+            .to_string()
+    };
+
+    space.put(ROUND, all_answered);
+    assert_eq!(
+        answer("Q1"),
+        format!(
+            "`Q1` in `{ROUND}` is already answered; every question in this round is already answered"
+        )
+    );
+    assert_eq!(
+        answer("Q9"),
+        format!("no question `Q9` in `{ROUND}`; its questions are Q1, Q2 (all answered)")
+    );
+    space.put(ROUND, one_open);
+    assert_eq!(
+        answer("Q1"),
+        format!("`Q1` in `{ROUND}` is already answered; the open question is Q2")
+    );
+    space.put(ROUND, none_answered);
+    assert_eq!(
+        reopen(&space, "Q1").unwrap_err(),
+        format!("`Q1` in `{ROUND}` is already open; no question in this round is answered yet")
+    );
 }

@@ -361,3 +361,43 @@ fn an_edit_that_changes_or_removes_the_uid_is_refused() {
             .contains("uid: k3f9x2qa\n")
     );
 }
+
+#[test]
+fn a_page_path_without_md_names_the_page_as_a_link_would() {
+    let env = env();
+    env.put_in("notes", "plans/v1/plan.md", "# Plan\n");
+    env.put_in("work", "inbox/auth flow.md", "# Auth\n");
+    let spaces = env.spaces();
+
+    for (address, space, want) in [
+        ("plans/v1/plan", None, ("notes", "plans/v1/plan.md")),
+        ("plans/v1/plan.md", None, ("notes", "plans/v1/plan.md")),
+        (
+            "inbox/auth flow",
+            Some("work"),
+            ("work", "inbox/auth flow.md"),
+        ),
+    ] {
+        let (found, path) = spaces.locate(address, space).unwrap();
+        assert_eq!((found.name(), path.as_str()), want, "{address}");
+    }
+    let notes = spaces.get(Some("notes")).unwrap();
+    assert_eq!(notes.read("plans/v1/plan").unwrap().text(), "# Plan\n");
+    notes.write("notes/idea", "# Idea\n", Author::User).unwrap();
+    assert_eq!(env.contents_in("notes", "notes/idea.md"), "# Idea\n");
+}
+
+#[test]
+fn a_uid_shaped_name_without_md_is_a_page_when_no_page_has_that_uid() {
+    let env = env();
+    env.put_in("notes", "scratch1.md", "# Scratch\n");
+    env.put_in("notes", "other.md", "---\nuid: k3f9x2qa\n---\n");
+    let spaces = env.spaces();
+
+    let (found, path) = spaces.locate("scratch1", None).unwrap();
+    assert_eq!((found.name(), path.as_str()), ("notes", "scratch1.md"));
+    let notes = spaces.get(Some("notes")).unwrap();
+    assert_eq!(notes.read("scratch1").unwrap().text(), "# Scratch\n");
+    let (_, path) = spaces.locate("k3f9x2qa", None).unwrap();
+    assert_eq!(path.as_str(), "other.md");
+}
