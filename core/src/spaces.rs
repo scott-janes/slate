@@ -421,7 +421,7 @@ impl Space {
             return Ok(());
         }
         let out = std::process::Command::new("git")
-            .args(["init", "--quiet"])
+            .args(["-c", "core.fsmonitor=false", "init", "--quiet"])
             .current_dir(&self.path)
             .output()
             .map_err(|e| failed(format!("can't run git: {e}")))?;

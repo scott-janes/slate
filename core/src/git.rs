@@ -20,6 +20,9 @@ impl Space {
     pub fn git_state(&self) -> Option<GitState> {
         let out = Command::new("git")
             .args([
+                // A repo's own config could run a program on `status`.
+                "-c",
+                "core.fsmonitor=false",
                 "status",
                 "--porcelain=v1",
                 "-z",
@@ -65,29 +68,5 @@ fn parse_status(out: &str) -> GitState {
     GitState {
         branch,
         uncommitted,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_branch_from_each_header_form() {
-        for (header, branch) in [
-            ("## main", "main"),
-            ("## main...origin/main [ahead 1]", "main"),
-            ("## No commits yet on notes", "notes"),
-            ("## HEAD (no branch)", "HEAD"),
-        ] {
-            assert_eq!(parse_status(&format!("{header}\0")).branch, branch);
-        }
-    }
-
-    #[test]
-    fn a_rename_counts_once() {
-        let state = parse_status("## main\0R  new.md\0old.md\0 M a.md\0");
-
-        assert_eq!(state.uncommitted, 2);
     }
 }

@@ -119,3 +119,95 @@ fn a_grill_round_counts_its_open_questions_not_its_round_card() {
         }
     );
 }
+
+#[test]
+fn a_renamed_page_counts_once() {
+    let env = TempSpace::new();
+    env.put("old.md", "# Old\n");
+    env.put("b.md", "# B\n");
+    git(&env.dir(), &["init", "--quiet", "--initial-branch=main"]);
+    git(&env.dir(), &["add", "."]);
+    git(&env.dir(), &["commit", "--quiet", "-m", "start"]);
+
+    git(&env.dir(), &["mv", "old.md", "new.md"]);
+    env.put("b.md", "# B changed\n");
+
+    assert_eq!(
+        env.spaces().get(None).unwrap().git_state(),
+        Some(GitState {
+            branch: "main".to_string(),
+            uncommitted: 2,
+        })
+    );
+}
+
+#[test]
+fn a_branch_tracking_a_remote_is_named_without_the_remote() {
+    let env = TempSpace::new();
+    let upstream = env.root().join("upstream");
+    std::fs::create_dir_all(&upstream).unwrap();
+    git(&upstream, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(upstream.join("a.md"), "# A\n").unwrap();
+    git(&upstream, &["add", "."]);
+    git(&upstream, &["commit", "--quiet", "-m", "start"]);
+    std::fs::remove_dir_all(env.dir()).unwrap();
+    git(
+        env.root(),
+        &[
+            "clone",
+            "--quiet",
+            "upstream",
+            &env.dir().display().to_string(),
+        ],
+    );
+    env.put("b.md", "# B\n");
+    git(&env.dir(), &["add", "."]);
+    git(&env.dir(), &["commit", "--quiet", "-m", "ahead"]);
+
+    assert_eq!(
+        env.spaces().get(None).unwrap().git_state(),
+        Some(GitState {
+            branch: "main".to_string(),
+            uncommitted: 0,
+        })
+    );
+}
+
+#[test]
+fn a_detached_head_is_named_head() {
+    let env = TempSpace::new();
+    env.put("a.md", "# A\n");
+    git(&env.dir(), &["init", "--quiet", "--initial-branch=main"]);
+    git(&env.dir(), &["add", "."]);
+    git(&env.dir(), &["commit", "--quiet", "-m", "start"]);
+    git(&env.dir(), &["checkout", "--quiet", "--detach"]);
+
+    assert_eq!(
+        env.spaces().get(None).unwrap().git_state(),
+        Some(GitState {
+            branch: "HEAD".to_string(),
+            uncommitted: 0,
+        })
+    );
+}
+
+#[test]
+fn reading_the_git_state_never_runs_the_repos_fsmonitor_hook() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = TempSpace::new();
+    env.put("a.md", "# A\n");
+    git(&env.dir(), &["init", "--quiet", "--initial-branch=main"]);
+    let ran = env.root().join("fsmonitor-ran");
+    let hook = env.root().join("hook.sh");
+    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\n", ran.display())).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    git(
+        &env.dir(),
+        &["config", "core.fsmonitor", &hook.display().to_string()],
+    );
+
+    let state = env.spaces().get(None).unwrap().git_state();
+
+    assert_eq!(state.map(|s| s.uncommitted), Some(1));
+    assert!(!ran.exists(), "the repo's core.fsmonitor hook ran");
+}
