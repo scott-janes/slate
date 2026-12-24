@@ -1,4 +1,5 @@
-//! Cards: task lines with a `[status: …]` attribute (`docs/space-format.md`).
+//! Cards: task lines with a `[status: …]` attribute, and every task line of
+//! a Space's `todo.md` (`docs/space-format.md`).
 //!
 //! [`parse`] reads every Card of one Page; nothing here changes a file.
 
@@ -13,6 +14,12 @@ use crate::pages::{Author, PageError, Written};
 /// The agent a Card is for when it has no `[agent: …]` (and a grill
 /// round's Card always).
 pub const DEFAULT_AGENT: &str = "claude";
+
+/// A Space's todo list: every task line on it is a Card.
+pub const TODO_PAGE: &str = "todo.md";
+
+/// The status of a personal todo, and of a task on `todo.md` without one.
+pub const TODO_STATUS: &str = "todo";
 
 /// One Card, as read from its Page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,10 +43,21 @@ pub struct Card {
     /// `1`, `2` or `3`; any other value reads as none.
     pub priority: Option<u8>,
     pub done_date: Option<Date>,
+    /// `[due: …]`, when it is a date.
+    pub due: Option<Date>,
+    /// On `todo.md`: the nearest heading above the Card.
+    pub group: Option<String>,
     /// Every attribute on the line, in order, as written.
     pub attributes: Vec<(String, String)>,
     /// For a grill round's Card: how many of its questions are open.
     pub round: Option<RoundCount>,
+}
+
+impl Card {
+    /// A personal Card (a todo): on `todo.md`, or with `status: todo`.
+    pub fn personal(&self) -> bool {
+        self.path == TODO_PAGE || self.status == TODO_STATUS
+    }
 }
 
 /// A Card as the app gets it: its fields, its `id`, and its Done date as
@@ -60,6 +78,9 @@ impl serde::Serialize for Card {
             agent: &'a str,
             priority: Option<u8>,
             done_date: Option<String>,
+            due: Option<String>,
+            group: Option<&'a str>,
+            personal: bool,
             round: Option<RoundCount>,
         }
         Out {
@@ -75,6 +96,9 @@ impl serde::Serialize for Card {
             agent: &self.agent,
             priority: self.priority,
             done_date: self.done_date.map(|d| d.to_string()),
+            due: self.due.map(|d| d.to_string()),
+            group: self.group.as_deref(),
+            personal: self.personal(),
             round: self.round,
         }
         .serialize(serializer)
@@ -120,21 +144,35 @@ pub fn parse(space: &str, path: &str, text: &str) -> Vec<Card> {
         .iter()
         .map(|r| context.round_card(space, path, &doc, r))
         .collect();
-    cards.extend(
-        doc.body_lines()
-            .into_iter()
-            .filter(|l| !l.in_code)
-            .filter_map(|l| {
-                let line = doc.line_text(l.line);
-                let task = Task::parse(line)?;
-                // A grill round's questions are never Cards.
-                if round.is_some() && task.indent == 0 {
-                    return None;
-                }
-                context.card(space, path, l.number, line, &task)
-            }),
-    );
+    let todo_list = path == TODO_PAGE;
+    let mut group: Option<String> = None;
+    for l in doc.body_lines().into_iter().filter(|l| !l.in_code) {
+        let line = doc.line_text(l.line);
+        if todo_list && let Some(heading) = heading_text(line) {
+            group = Some(heading);
+            continue;
+        }
+        let Some(task) = Task::parse(line) else {
+            continue;
+        };
+        // A grill round's questions are never Cards.
+        if round.is_some() && task.indent == 0 {
+            continue;
+        }
+        let todo = todo_list.then(|| (TODO_STATUS, group.clone()));
+        cards.extend(context.card(space, path, l.number, line, &task, todo));
+    }
     cards
+}
+
+/// A markdown heading's text (`## Home` → `Home`), if the line is one.
+fn heading_text(line: &str) -> Option<String> {
+    let rest = line.trim_start_matches('#');
+    let level = line.len() - rest.len();
+    if !(1..=6).contains(&level) || !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
+        return None;
+    }
+    Some(rest.trim().trim_end_matches('#').trim().to_string())
 }
 
 /// What a Page gives every Card on it: the inferred project and kind.
@@ -183,6 +221,8 @@ impl PageContext {
             agent: DEFAULT_AGENT.to_string(),
             priority: None,
             done_date: round.done_date,
+            due: None,
+            group: None,
             attributes: Vec::new(),
             round: Some(RoundCount { open, total }),
         }
@@ -195,6 +235,7 @@ impl PageContext {
         number: usize,
         line: &str,
         task: &Task,
+        todo: Option<(&str, Option<String>)>,
     ) -> Option<Card> {
         let attrs = task.attributes(line);
         let get = |key: &str| {
@@ -203,7 +244,8 @@ impl PageContext {
                 .find(|a| a.key == key)
                 .map(|a| a.value.to_string())
         };
-        let status = get("status")?;
+        let (default_status, group) = todo.unzip();
+        let status = get("status").or_else(|| default_status.map(str::to_string))?;
         Some(Card {
             space: space.to_string(),
             path: path.to_string(),
@@ -222,6 +264,8 @@ impl PageContext {
                 _ => None,
             }),
             done_date: get("done").and_then(|d| d.parse().ok()),
+            due: get("due").and_then(|d| d.parse().ok()),
+            group: group.flatten(),
             attributes: attrs
                 .iter()
                 .map(|a| (a.key.to_string(), a.value.to_string()))
@@ -341,6 +385,8 @@ pub struct CardFilter {
     pub kind: Option<String>,
     pub priority: Option<u8>,
     pub done: Option<DoneRange>,
+    /// `true`: only personal Cards (todos); `false`: only agent Cards.
+    pub personal: Option<bool>,
 }
 
 /// Open Cards, or done Cards by Done date.
@@ -376,7 +422,7 @@ pub enum CardError {
         space: String,
         found: Vec<String>,
     },
-    #[error("`{value}` isn't a Card status; use awaiting-you, in-progress or blocked")]
+    #[error("`{value}` isn't a Card status; use awaiting-you, in-progress, blocked or todo")]
     BadStatus { value: String },
     #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
     BadPriority { value: u8 },
@@ -423,6 +469,7 @@ impl CardFilter {
             && eq(&self.kind, card.kind.as_deref())
             && self.priority.is_none_or(|p| card.priority == Some(p))
             && self.done.is_none_or(|range| range.matches(card, today))
+            && self.personal.is_none_or(|p| card.personal() == p)
     }
 }
 
@@ -516,7 +563,7 @@ pub struct EditedCard {
 }
 
 /// The statuses a Card can be set to.
-pub const STATUSES: [&str; 3] = ["awaiting-you", "in-progress", "blocked"];
+pub const STATUSES: [&str; 4] = ["awaiting-you", "in-progress", "blocked", TODO_STATUS];
 
 impl Card {
     /// The Card's id: `<path>:<line>:<hash of the line>`. Edits by id fail if

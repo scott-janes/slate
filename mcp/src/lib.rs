@@ -105,7 +105,7 @@ pub struct EditArgs {
 pub struct CardsArgs {
     /// Space name (see `spaces`). Leave out to list Cards from every Space.
     pub space: Option<String>,
-    /// `awaiting-you`, `in-progress` or `blocked` (other values written in files match as written).
+    /// `awaiting-you`, `in-progress`, `blocked` or `todo` (other values written in files match as written).
     pub status: Option<String>,
     /// Project slug, e.g. `aeris`.
     pub project: Option<String>,
@@ -117,6 +117,8 @@ pub struct CardsArgs {
     pub priority: Option<u8>,
     /// Open or done Cards: `open`, `this-week` (done since Monday), `last-week`, or `done` (all done). Leave out for both.
     pub done: Option<DoneArg>,
+    /// true: only the user's personal todos (Cards on the Space's `todo.md`, or with status `todo`); false: only agent Cards. Leave out for both.
+    pub personal: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -162,6 +164,14 @@ pub struct CardInfo {
     pub priority: Option<u8>,
     /// `YYYY-MM-DD`, when ticked with a Done date.
     pub done_date: Option<String>,
+    /// A personal todo (on `todo.md`, or with status `todo`) rather than an agent Card.
+    pub personal: bool,
+    /// `YYYY-MM-DD`: the day a todo is for (`[due: …]`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    /// On `todo.md`: the heading the todo is under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     /// Every `[key: value]` on the line, as written.
     pub attributes: BTreeMap<String, String>,
     /// For a grill round's Card: its open and total question counts.
@@ -177,6 +187,7 @@ pub struct RoundCountInfo {
 
 impl From<Card> for CardInfo {
     fn from(c: Card) -> Self {
+        let personal = c.personal();
         Self {
             id: c.id(),
             space: c.space,
@@ -190,6 +201,9 @@ impl From<Card> for CardInfo {
             agent: c.agent,
             priority: c.priority,
             done_date: c.done_date.map(|d| d.to_string()),
+            personal,
+            due: c.due.map(|d| d.to_string()),
+            group: c.group,
             attributes: c.attributes.into_iter().collect(),
             round: c.round.map(|r| RoundCountInfo {
                 open: r.open,
@@ -205,7 +219,7 @@ pub struct SetCardArgs {
     pub id: String,
     /// The Card's Space (its `space` from `cards`). Leave out for the default Space.
     pub space: Option<String>,
-    /// `awaiting-you`, `in-progress` or `blocked`.
+    /// `awaiting-you`, `in-progress`, `blocked` or `todo` (a personal todo).
     pub status: Option<String>,
     /// 1 (top), 2 or 3 (low).
     pub priority: Option<u8>,
@@ -440,7 +454,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "List Cards (task lines with a status) in one Space, or every Space when `space` is left out. Filter by status, project, agent, kind, priority and done (`open`, `this-week`, `last-week`, `done`). A grill round is one Card (kind `grill`) with open/total question counts; answer it with `answer_grill`. Cards with a priority come first."
+        description = "List Cards (task lines with a status) in one Space, or every Space when `space` is left out. Filter by status, project, agent, kind, priority, done (`open`, `this-week`, `last-week`, `done`) and personal (true: the user's own todos, i.e. every task on the Space's `todo.md` plus Cards with status `todo`; false: agent Cards). A grill round is one Card (kind `grill`) with open/total question counts; answer it with `answer_grill`. Cards with a priority come first."
     )]
     async fn cards(
         &self,
@@ -454,6 +468,7 @@ impl SlateServer {
             kind: args.kind,
             priority: args.priority,
             done: args.done.map(Into::into),
+            personal: args.personal,
         };
         let today = self.clock.today();
         let cards = match args.space.as_deref() {
@@ -467,7 +482,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Change one Card by its `id` from `cards`: set `status` (awaiting-you, in-progress, blocked), `priority` (1-3), or `done` (true ticks it with today's Done date, false unticks it). Only the Card's line changes. Fails if the line changed since `cards` read it: list the Cards again. Grill round Cards change through `answer_grill`."
+        description = "Change one Card by its `id` from `cards`: set `status` (awaiting-you, in-progress, blocked, todo), `priority` (1-3), or `done` (true ticks it with today's Done date, false unticks it). Only the Card's line changes. Fails if the line changed since `cards` read it: list the Cards again. Grill round Cards change through `answer_grill`."
     )]
     async fn set_card(
         &self,
@@ -654,7 +669,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces; `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
             )
     }
 }

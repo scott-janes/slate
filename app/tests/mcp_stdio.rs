@@ -565,6 +565,7 @@ fn cards_lists_every_space_or_one_and_filters() {
             "agent": "claude",
             "priority": 1,
             "done_date": null,
+            "personal": false,
             "attributes": { "status": "awaiting-you", "priority": "1" }
         })
     );
@@ -629,7 +630,7 @@ fn set_card_status_and_its_errors() {
     );
     assert_eq!(
         error_text(&bad_status),
-        "`doing` isn't a Card status; use awaiting-you, in-progress or blocked"
+        "`doing` isn't a Card status; use awaiting-you, in-progress, blocked or todo"
     );
     assert_eq!(
         error_text(&nothing),
@@ -640,6 +641,56 @@ fn set_card_status_and_its_errors() {
     assert!(
         text.contains("this-week") && text.contains("last-week") && text.contains("open"),
         "{text}"
+    );
+}
+
+#[test]
+fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/todo.md",
+        "# Todo\n\n## Home\n* [ ] Book dentist [due: 2026-01-17]\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let personal = mcp.call_tool("cards", json!({ "space": "notes", "personal": true }));
+    let agent = mcp.call_tool(
+        "cards",
+        json!({ "space": "notes", "personal": false, "done": "open" }),
+    );
+    let id = agent["structuredContent"]["cards"][0]["id"].clone();
+    let to_todo = mcp.call_tool(
+        "set_card",
+        json!({ "space": "notes", "id": id, "status": "todo" }),
+    );
+
+    let cards = |r: &Value| r["structuredContent"]["cards"].as_array().unwrap().clone();
+    let todos = cards(&personal);
+    let todo = &todos[0];
+    assert_eq!(todos.len(), 1, "{personal}");
+    assert_eq!(todo["title"], "Book dentist");
+    assert_eq!(todo["status"], "todo");
+    assert_eq!(todo["personal"], true);
+    assert_eq!(todo["group"], "Home");
+    assert_eq!(todo["due"], "2026-01-17");
+    let agent_cards = cards(&agent);
+    let titles: Vec<&str> = agent_cards
+        .iter()
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Fix the login loop", "Grill — round 1: 1 of 2 open"]
+    );
+    assert_eq!(
+        to_todo["structuredContent"]["card"]["personal"], true,
+        "{to_todo}"
+    );
+    assert!(
+        contents(&dirs, "notes/projects/aeris/plan.md")
+            .contains("* [ ] Fix the login loop [status: todo] [priority: 1]\n")
     );
 }
 

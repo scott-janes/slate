@@ -230,7 +230,7 @@ fn bad_values_are_errors_naming_the_valid_options() {
 
     assert_eq!(
         bad_status,
-        "`doing` isn't a Card status; use awaiting-you, in-progress or blocked"
+        "`doing` isn't a Card status; use awaiting-you, in-progress, blocked or todo"
     );
     assert_eq!(
         bad_priority,

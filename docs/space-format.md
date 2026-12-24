@@ -7,8 +7,9 @@ code is fixed.
 
 Vocabulary: **Space** (a folder of markdown files), **Page** (one `.md` file,
 named by its Space-relative path without `.md`), **Page UID** (frontmatter
-`uid:`), **Card** (a task line with `[status: …]`), **Done date**
-(`[done: YYYY-MM-DD]`).
+`uid:`), **Card** (a task line with `[status: …]`, or any task line in a
+Space's `todo.md`), **todo** (a personal Card: see [Todos](#todos-todomd)),
+**Done date** (`[done: YYYY-MM-DD]`), **due date** (`[due: YYYY-MM-DD]`).
 
 The format is a superset of the sw format the skills write today (full
 explicit attributes on every Card, attributes on every grill question).
@@ -286,7 +287,8 @@ uid: 7m2p0zcd
 
 ## Cards
 
-A **Card** is a task line that carries a `[status: …]` attribute. It is what
+A **Card** is a task line that carries a `[status: …]` attribute, or any
+task line in a Space's `todo.md` (see [Todos](#todos-todomd)). It is what
 the Board and Today show.
 
 ### Task lines
@@ -302,7 +304,8 @@ letters, digits and `_`; `value` is everything up to the next `]`, trimmed.
 `[[wiki links]]` are not attributes. The Card's **title** is the task text
 with its attributes removed and runs of spaces collapsed.
 
-A task line without `status` is a plain task, not a Card.
+A task line without `status` is a plain task, not a Card (except in the
+Space's `todo.md`).
 
 #### Example: card-minimal
 
@@ -402,6 +405,8 @@ cards:
 - `awaiting-you`: the user must act.
 - `in-progress`: an agent is working on it.
 - `blocked`: waiting on something outside.
+- `todo`: a personal todo, the user's own task rather than an agent's (see
+  [Todos](#todos-todomd)).
 
 A Card is **done** when its box is ticked. Ticking keeps `status` as it was;
 the box, not the status, says whether a Card is done. Any other `status`
@@ -621,6 +626,122 @@ cards:
   - { title: Tidy the README, priority: null }
 ```
 
+### Todos (`todo.md`)
+
+A Space's **todo list** is the Page `todo.md` at its root. Every task line
+in it (outside code blocks, at any indent) is a Card, with `[status: …]` or
+without:
+
+- With no `status`, it reads as `todo`.
+- Its **group** is the text of the nearest heading above it (any level,
+  `#` marks and spaces trimmed), or none before the first heading.
+- Explicit attributes still win: `[status: in-progress]` on a todo is a
+  todo being done; project, kind and agent are inferred as for any Card.
+- A `todo.md` in a folder is an ordinary Page.
+
+A Card is **personal** (a todo) when it is on `todo.md` or has
+`status: todo`, wherever it is; every other Card is an **agent** Card. The
+Board's Agent view shows agent Cards, its Personal view personal ones (To
+do, Doing, Done) and its All view both.
+
+#### Example: todo-list
+
+Page: `todo.md` with no frontmatter
+
+Input:
+
+```markdown
+# Todo
+
+* [ ] Book dentist
+
+## Home
+- [ ] Fix the gate [priority: 1]
+  - [x] Buy milk [done: 2026-01-15]
+- [ ] Paint the shed [status: in-progress]
+
+## Work
+* [ ] Draft slate modes plan [project: slate]
+```
+
+Reads as:
+
+```yaml
+cards:
+  - { title: Book dentist, status: todo, group: Todo, personal: true }
+  - { title: Fix the gate, status: todo, group: Home, priority: 1, personal: true }
+  - { title: Buy milk, status: todo, group: Home, done: true, done_date: 2026-01-15, personal: true }
+  - { title: Paint the shed, status: in-progress, group: Home, personal: true }
+  - { title: Draft slate modes plan, status: todo, group: Work, project: slate, personal: true }
+```
+
+#### Example: todo-status-elsewhere
+
+`status: todo` makes a Card personal on any Page.
+
+Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Ask Sam about the jump host [status: todo]
+* [ ] Grill the auth flow [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+cards:
+  - { title: Ask Sam about the jump host, status: todo, group: null, personal: true }
+  - { title: Grill the auth flow, status: awaiting-you, group: null, personal: false }
+```
+
+#### Example: todo-list-only-at-root
+
+Page: `notes/todo.md` with no frontmatter
+
+Input:
+
+```markdown
+* [ ] Buy milk
+```
+
+Reads as:
+
+```yaml
+cards: []
+```
+
+#### Example: todo-today
+
+A todo with no due date, or one due today or earlier, is on **today's**
+list; one due later is **upcoming** (soonest first). **Done today** is the
+todos ticked with today's Done date.
+
+Page: `todo.md`, Today: 2026-01-16
+
+Input:
+
+```markdown
+* [ ] Book dentist
+* [ ] Renew passport [due: 2026-01-16]
+* [ ] Plan the trip [due: 2026-01-20]
+* [ ] Call the bank [due: 2026-01-14]
+* [ ] Water the plants [due: 2026-01-17]
+* [x] Buy milk [done: 2026-01-16]
+* [x] Old thing [done: 2026-01-15]
+```
+
+Reads as:
+
+```yaml
+todos:
+  today: [Book dentist, Renew passport, Call the bank]
+  upcoming: [Water the plants, Plan the trip]
+  done_today: [Buy milk]
+```
+
 ### Done dates
 
 Ticking a Card (in slate, through MCP or by a skill) adds `[done: YYYY-MM-DD]`
@@ -682,6 +803,45 @@ done_filters:
   all: [Old card, Done this week, Done last week]
 ```
 
+### Due dates
+
+`[due: YYYY-MM-DD]` is the day a Card is for. Pushing a todo to tomorrow
+(`>` in TODAY) sets `due` to the day after today: the value is replaced in
+place, or the attribute appended, as any Card edit. A `due` that isn't a
+date is kept in the file and read as none.
+
+#### Example: due-push-adds
+
+Today: 2026-01-16
+
+Before:
+
+```markdown
+* [ ] Book dentist
+```
+
+After:
+
+```markdown
+* [ ] Book dentist [due: 2026-01-17]
+```
+
+#### Example: due-push-replaces
+
+Today: 2026-01-16
+
+Before:
+
+```markdown
+* [ ] Call the bank [due: 2026-01-14] [priority: 2]
+```
+
+After:
+
+```markdown
+* [ ] Call the bank [due: 2026-01-17] [priority: 2]
+```
+
 ### Editing a Card
 
 slate changes a Card by rewriting **only that line**. Setting an attribute
@@ -723,6 +883,65 @@ After (set priority `1`):
 ```markdown
 * [ ] Fix the login loop [status: awaiting-you] [priority: 1]
 ```
+
+### Adding a todo
+
+Adding a todo appends `* [ ] <title>` (no attributes) as the last line of
+the Space's `todo.md`, making the Page if it isn't there. The title is one
+line of text.
+
+#### Example: todo-add
+
+Before:
+
+```markdown
+# Todo
+
+* [ ] Book dentist
+```
+
+After (add `Call the bank`):
+
+```markdown
+# Todo
+
+* [ ] Book dentist
+* [ ] Call the bank
+```
+
+### Making a plan from a todo
+
+**Make plan** on a todo creates a Page from the Plan template (see
+[Templates](#templates)) in the Inbox, titled with the todo's title and
+given its project. Then it rewrites only the todo's line: the task text
+becomes a wiki link to the new plan, the attributes stay as they were, and
+the todo is ticked with today's Done date. It fails, changing nothing, if
+the line changed since it was read or the plan's Page already exists.
+
+#### Example: todo-make-plan
+
+Page: `todo.md`, Today: 2026-01-16, in a Space with no `Inbox/` folder
+
+Before:
+
+```markdown
+# Todo
+
+* [ ] Draft slate modes plan [project: slate]
+* [ ] Book dentist
+```
+
+After:
+
+```markdown
+# Todo
+
+* [x] [[inbox/Draft slate modes plan]] [project: slate] [done: 2026-01-16]
+* [ ] Book dentist
+```
+
+The plan is `inbox/Draft slate modes plan.md`, the built-in Plan with
+title `Draft slate modes plan` and project `slate`.
 
 ## Grill rounds
 
