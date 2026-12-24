@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The grill answer split, quickfix style: a bottom split under the Board
-  // (which stays visible) showing one question of a grill round, its
-  // suggestion and notes, and an answer box. The keys are the grill keys
+  // A grill round opened from the Board: it fills PLAN's main area (the
+  // Board hidden until <esc> goes back), one question of the round at a
+  // time with its suggestion and notes, and an answer box. The keys are the grill keys
   // (`../grill/keys.ts`), shared with WRITE's grill form: on the answer box
   // <c-s> or Enter saves, <c-y> accepts the suggestion, <c-c> asks Claude to
   // rephrase, <c-n>/<c-p> move, <esc> leaves it; off it ]q [q move, i goes
@@ -113,11 +113,12 @@
 <section
   aria-label="Grill answers"
   tabindex="-1"
-  class="shrink-0 border-t-2 border-chrome-border bg-chrome-sidebar px-4 py-2 text-sm focus:outline-none"
+  data-full="true"
+  class="flex min-h-0 flex-1 flex-col border-t-2 border-chrome-border px-6 py-4 text-sm focus:outline-none"
   style:border-top-color="var(--modes-plan)"
   bind:this={host}
 >
-  <header class="flex items-center gap-2 text-xs">
+  <header class="flex items-center gap-2 border-b border-chrome-border pb-2 text-xs">
     <span class="font-semibold" style:color="var(--chips-awaiting-you)">{pageName(card.path)}</span>
     {#if round.question}<span class="text-chrome-muted">· {round.question.id} of {round.questions.length}</span>{/if}
     {#if notice}<span class="text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
@@ -126,7 +127,7 @@
     </span>
   </header>
   {#if question}
-    <div class="mt-1">
+    <div class="mx-auto mt-4 w-full max-w-3xl min-h-0 flex-1 overflow-y-auto">
       <GrillQuestion
         bind:this={view}
         {question}
@@ -140,10 +141,10 @@
       />
     </div>
   {/if}
-  <footer class="mt-1 flex flex-wrap gap-x-3 text-xs text-chrome-muted" aria-label="Grill keys">
+  <footer class="mt-2 flex flex-wrap gap-x-3 border-t border-chrome-border pt-2 text-xs text-chrome-muted" aria-label="Grill keys">
     {#each GRILL_HINTS as [k, label] (k)}
       <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
     {/each}
-    <span><kbd class="text-chrome-fg">&lt;esc&gt;</kbd> normal, again to close</span>
+    <span><kbd class="text-chrome-fg">&lt;esc&gt;</kbd> normal, again back to the Board</span>
   </footer>
 </section>

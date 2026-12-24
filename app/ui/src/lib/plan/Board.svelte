@@ -1,31 +1,37 @@
 <script lang="ts">
   // PLAN's main view: the Board for this window's Space, in three views
-  // (`v` cycles them): Agent, agent Cards in Awaiting you (priority order),
-  // In progress, Blocked and Done (narrow, titles only; This week / Last
-  // week / All, newest first); Personal, the todos (`todo.md` and `status:
-  // todo`) in To do, Doing and Done; All, both, To do first. Recently
-  // modified shows too (`r` hides it). Each Card shows its Page, agent and
-  // age. Filters by project, agent and kind. The keys are the tables in
-  // `board.ts` (`BOARD_KEYS`, `CARD_KEYS`, `MENU_ITEMS`), which the hints show
-  // too: h/l column, j/k Card, m then h/l moves the Card a column, > next
-  // state, p then 1/2/3 priority, x ticks (adding the Done date), <cr>
-  // opens the Page at the Card's line in WRITE (<C-o> comes back) or, on a
-  // grill round, the answer split below the Board, `.` the Card's menu
-  // (also a right-click), a adds a Card to the Inbox (a todo to `todo.md`
-  // in Personal), P makes a plan from a todo, G "Grill with Claude" (makes
-  // the plan if needed, copies `/sw:grill "<plan path>"`), / filters (<esc>
-  // back), d cycles the Done window. A click opens a Card; the keyboard
-  // selects. Cards drag between columns too. Every change goes through
-  // slate-core (set_card, answer_grill, add_card, the todo store) as a core
-  // edit (the open Page saves first, then shows it); the Board reads again
-  // on each, and on changes the watcher reports.
+  // (`v` cycles them): Agent, one Page card per Page (plans, specs,
+  // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
+  // the format doc) in Awaiting you (priority order), To do, In progress,
+  // Blocked and Done (narrow, titles only; This week / Last week / All,
+  // newest first); Personal, the todos (`todo.md` and `status: todo`, one
+  // line Card each) in To do, Doing and Done; All, both. Recently modified
+  // shows too (`r` hides it). A Page card shows its type, project, agent,
+  // age and progress (open task lines, a round's open questions). Filters
+  // by project, agent and kind. The keys are the tables in `board.ts`
+  // (`BOARD_KEYS`, `CARD_KEYS`, `MENU_ITEMS`), whose hints show in a hint
+  // line that is always there (so nothing shifts): h/l column (an empty
+  // column's placeholder takes the selection), j/k card (kept scrolled into
+  // view), m then h/l moves the card a column, > next state, p then 1/2/3
+  // priority, x ticks, <cr> opens a Page card's Page at its top in WRITE,
+  // a todo at its line (<C-o> comes back) or a grill round full screen
+  // (`<esc>` back), `.` the card's menu (also a right-click), a adds a
+  // Page card to the Inbox (a todo to `todo.md` in Personal), P makes a
+  // plan from a todo, G "Grill with Claude" (makes the plan if needed,
+  // copies `/sw:grill "<plan path>"`), / filters (<esc> back), d cycles the
+  // Done window. A click opens a card; the keyboard selects. Cards drag
+  // between columns too. Every change goes through slate-core (a Page
+  // card's frontmatter through set_page, a todo's line through set_card,
+  // answer_grill, add_page_card, the todo store) as a core edit (the open
+  // Page saves first, then shows it); the Board reads again on each, and on
+  // changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
   import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
   import { agentName, ago } from "../time";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { INBOX_CARDS, TODO_PAGE } from "../todos";
+  import { TODO_PAGE } from "../todos";
   import {
     BOARD_KEYS,
     type BoardAction,
@@ -39,7 +45,9 @@
     columnsFor,
     moveChange,
     nextChange,
+    pageEdit,
     pageName,
+    progressOf,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
   import { latest } from "../latest";
@@ -128,15 +136,20 @@
     };
   });
 
+  const ROUND_REFUSED = "A grill round moves to Done once its questions are answered: <cr> on it answers them";
+
+  /** Changes a card: a Page card's frontmatter, or a todo's line. */
   async function change(card: Card, edit: CardEdit) {
     const space = ctx.space;
     if (!space) return;
     if (card.round) {
-      ctx.report("A grill round changes as its questions are answered: <cr> on it answers them");
+      ctx.report(ROUND_REFUSED);
       return;
     }
     try {
-      const after = await ctx.coreEdit([card.path], () => api.setCard(space, card.id, edit));
+      const after = await ctx.coreEdit([card.path], () =>
+        card.page ? api.setPage(space, card.path, pageEdit(edit)) : api.setCard(space, card.id, edit),
+      );
       if (!after) return;
       ctx.report(null);
       await load({ path: after.path, line: after.line });
@@ -157,13 +170,14 @@
     if (drag) moveTo(drag.card, drag.from, to);
   }
 
+  /** A grill round full screen; a Page card's Page at its top; a todo at its line. */
   async function openCard(card: Card) {
     if (card.round) {
       grill = card;
       await tick();
       return;
     }
-    await ctx.openPage(card.path, card.line);
+    await ctx.openPage(card.path, card.page ? 1 : card.line);
   }
 
   async function add() {
@@ -175,9 +189,9 @@
         const todo = personalView;
         const page = await (todo
           ? ctx.coreEdit([TODO_PAGE], () => api.addTodo(space, title))
-          : ctx.coreEdit(INBOX_CARDS, () => api.addCard(space, title)));
+          : ctx.coreEdit([], () => api.addPageCard(space, title)));
         if (!page) return;
-        notice = `Added "${title}" to ${page}`;
+        notice = todo ? `Added "${title}" to ${page}` : `Added "${title}" as ${page}`;
         ctx.report(null);
         await load();
         const id = todo ? "todo" : "awaiting-you";
@@ -246,7 +260,7 @@
   /** Opens the menu of `card` (selecting it), focused on its first item. */
   async function openMenu(card: Card) {
     if (card.round) {
-      ctx.report("A grill round changes as its questions are answered: <cr> on it answers them");
+      ctx.report(ROUND_REFUSED);
       return;
     }
     menu = { card, at: 0 };
@@ -349,7 +363,8 @@
 
   /** Handles a key while the Board (or its split or menu) has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
-    if (split?.has(document.activeElement)) return split.key(e);
+    // A grill round fills the view: its keys only.
+    if (grill) return split?.key(e) ?? false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (menu) return menuKey(e);
     const card = selected;
@@ -368,19 +383,53 @@
     return dispatchKey([...BOARD_KEYS, ...CARD_KEYS], handlers, e);
   }
 
-  /** The selected Card's hints: a grill round only answers; P and G are for todos. */
+  /** The selected card's hints: a grill round only answers; P and G are for todos. */
   const cardHints = (card: Card): [string, string][] =>
     card.round
       ? [["<cr>", "answer"]]
       : keyHints(CARD_KEYS.filter((b) => card.personal || (b.action !== "plan" && b.action !== "grill")));
 
+  /** What the hint line shows: the key typed waiting for its second, the selected card's keys, or an empty column. */
+  const hints = $derived.by((): [string, string][] => {
+    if (pending === "p") return [["p", "priority: 1 2 3"]];
+    if (pending === "m") return [["m", "move: h l"]];
+    if (selected) return cardHints(selected);
+    return [["h/l", "empty column: another column"]];
+  });
+
+  // Keeps the selected card (or an empty column's placeholder) in view as j/k/h/l move.
+  $effect(() => {
+    void col;
+    void row;
+    void board;
+    void tick().then(() =>
+      host?.querySelector("[data-column] [aria-current=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
+    );
+  });
+
   const select = "field py-0 text-xs";
 </script>
 
 <div class="relative flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
-  <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-chrome-border px-4 py-1 text-sm">
+  {#if grill && ctx.space}
+    <!-- A grill round fills the main area; <esc> goes back to the Board. -->
+    {#key grill.path}
+      <GrillSplit
+        bind:this={split}
+        space={ctx.space}
+        root={ctx.root}
+        pages={ctx.pages}
+        card={grill}
+        onclose={closeSplit}
+        onanswered={() => void load()}
+        report={ctx.report}
+        coreEdit={ctx.coreEdit}
+      />
+    {/key}
+  {:else}
+  <header class="flex items-center gap-x-3 border-b border-chrome-border px-4 py-1.5 text-sm">
     <span class="font-semibold">Board</span>
-    <span class="text-chrome-muted">{ctx.space ?? ""} · {total} Cards</span>
+    <span class="whitespace-nowrap text-chrome-muted">{ctx.space ?? ""} · {total} cards</span>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       role="group"
@@ -414,16 +463,10 @@
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
       </select>
     </div>
-    <p class="ml-auto flex gap-3 text-xs text-chrome-muted" aria-label="Board keys">
-      {#if pending === "p"}
-        <span><kbd class="text-chrome-fg">p</kbd> priority: 1 2 3</span>
-      {:else if pending === "m"}
-        <span><kbd class="text-chrome-fg">m</kbd> move: h l</span>
-      {:else}
-        {#each keyHints(BOARD_KEYS) as [k, label] (k)}
-          <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
-        {/each}
-      {/if}
+    <p class="ml-auto flex min-w-0 gap-3 overflow-hidden whitespace-nowrap text-xs text-chrome-muted" aria-label="Board keys">
+      {#each keyHints(BOARD_KEYS) as [k, label] (k)}
+        <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+      {/each}
     </p>
   </header>
   {#if notice}
@@ -431,10 +474,10 @@
   {/if}
   {#if adding !== null}
     <label class="flex items-center gap-2 border-b border-chrome-border px-4 py-1 text-sm">
-      <span class="text-chrome-muted">{personalView ? "New todo (todo.md)" : "New Card (Inbox)"}</span>
+      <span class="text-chrome-muted">{personalView ? "New todo (todo.md)" : "New Page card (Inbox)"}</span>
       <input
         class="field min-w-0 flex-1"
-        aria-label={personalView ? "New todo" : "New Card"}
+        aria-label={personalView ? "New todo" : "New Page card"}
         bind:this={addInput}
         bind:value={adding}
         onkeydown={addKey}
@@ -447,17 +490,22 @@
       <section
         aria-label={column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}
         data-column={column.id}
-        class={["flex min-h-0 flex-col", column.id === "done" ? "w-52 shrink-0" : "min-w-56 flex-1"]}
+        data-focused={ci === col ? "true" : undefined}
+        class={[
+          "flex min-h-0 flex-col rounded-md border p-2",
+          column.id === "done" ? "w-52 shrink-0" : "min-w-56 flex-1",
+          ci === col ? "border-chrome-accent bg-chrome-selected/30" : "border-transparent",
+        ]}
         ondragover={(e) => e.preventDefault()}
         ondrop={(e) => {
           e.preventDefault();
           drop(column.id);
         }}
       >
-        <h2 class="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <h2 class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">
           <span class="h-2 w-2 rounded-full" style:background={`var(--chips-${column.token})`} aria-hidden="true"></span>
-          {column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}
-          <span class="font-normal text-chrome-muted">{cardsIn(ci).length}</span>
+          <span class="text-chrome-fg">{column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}</span>
+          <span class="font-normal">{cardsIn(ci).length}</span>
         </h2>
         <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto">
           {#each cardsIn(ci) as card, ri (card.id)}
@@ -490,31 +538,52 @@
                 {:else}
                   <span class="block font-medium">{card.title}</span>
                   <span class="block text-xs text-chrome-muted">
-                    {card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)} · {agentName(card.agent)}
+                    {#if card.page}
+                      {[card.kind, card.project, agentName(card.agent)].filter(Boolean).join(" · ")}
+                    {:else}
+                      {card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)} · {agentName(card.agent)}
+                    {/if}
                     {board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""}
                   </span>
-                  {#if chipsOf(card).length}
-                    <span class="mt-1 flex flex-wrap gap-1">
+                  {#if chipsOf(card).length || progressOf(card)}
+                    <span class="mt-1 flex flex-wrap items-center gap-1">
                       {#each chipsOf(card) as c (c.key)}
                         <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
                       {/each}
-                    </span>
-                  {/if}
-                  {#if ci === col && ri === row}
-                    <span class="mt-1 block text-xs text-chrome-muted" aria-label="Card keys">
-                      {#each cardHints(card) as [k, label], i (k)}
-                        {#if i}·{/if} <kbd class="text-chrome-fg">{k}</kbd> {label}
-                      {/each}
+                      {#if progressOf(card)}
+                        <span class="ml-auto text-xs tabular-nums text-chrome-muted" data-testid="progress">{progressOf(card)}</span>
+                      {/if}
                     </span>
                   {/if}
                 {/if}
               </button>
+            </li>
+          {:else}
+            <li
+              aria-current={ci === col ? "true" : undefined}
+              class={[
+                "rounded border border-dashed px-3 py-2 text-center text-xs text-chrome-muted",
+                ci === col ? "border-chrome-accent text-chrome-fg" : "border-chrome-border",
+              ]}
+            >
+              Empty
             </li>
           {/each}
         </ul>
       </section>
     {/each}
   </div>
+
+  <!-- The hint line is always there, one line high: the keys change, nothing moves. -->
+  <p
+    role="note"
+    aria-label="Card keys"
+    class="flex h-7 shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-chrome-border px-4 text-xs text-chrome-muted"
+  >
+    {#each hints as [k, label] (k)}
+      <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+    {/each}
+  </p>
 
   {#if menu}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -539,20 +608,5 @@
       {/each}
     </div>
   {/if}
-
-  {#if grill && ctx.space}
-    {#key grill.path}
-      <GrillSplit
-        bind:this={split}
-        space={ctx.space}
-        root={ctx.root}
-        pages={ctx.pages}
-        card={grill}
-        onclose={closeSplit}
-        onanswered={() => void load()}
-        report={ctx.report}
-        coreEdit={ctx.coreEdit}
-      />
-    {/key}
   {/if}
 </div>

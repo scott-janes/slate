@@ -1,6 +1,6 @@
 // Editor decorations: Card attributes shown as chips (the raw text comes
 // back on the line the cursor is on), and lines changed outside slate
-// flashed briefly after a reload.
+// flashed briefly after a reload, and the line a jump lands on.
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { attributesOf, chip, chipElement } from "./chips";
@@ -102,4 +102,30 @@ const flashField = StateField.define<DecorationSet>({
 /** Lines changed outside slate, highlighted until cleared. */
 export function changedLines(): Extension {
   return flashField;
+}
+
+/** Highlight the line at this position (a jump from the Board or a sidebar); null clears it. */
+export const jumpLine = StateEffect.define<number | null>();
+
+const jumpedLine = Decoration.line({ class: "cm-jump-line" });
+
+const jumpField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    value = value.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (!effect.is(jumpLine)) continue;
+      value =
+        effect.value === null
+          ? Decoration.none
+          : Decoration.set([jumpedLine.range(tr.state.doc.lineAt(effect.value).from)]);
+    }
+    return value;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** The line jumped to, highlighted until cleared. */
+export function jumpedLines(): Extension {
+  return jumpField;
 }

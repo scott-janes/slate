@@ -14,12 +14,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::{Date, DateTime};
 use serde::Serialize;
-use slate_core::board::{Board, BoardFilter, Plan, RecentPage, SpaceToday};
+use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
 use slate_core::git::GitState;
 use slate_core::grill::Question;
 use slate_core::links::{Link, RandomUids};
+use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
@@ -712,9 +713,33 @@ impl<'a> WindowSpace<'a> {
         self.with(|space| Ok(space.git_state()))
     }
 
-    /// The Board: the Space's Cards matching `filter`, in columns.
-    pub fn board(&self, filter: &BoardFilter, today: Date) -> CommandResult<Board> {
-        self.with(|space| space.board(filter, today).map_err(message))
+    /// The Board: the Space's Page cards (Agent view), todos (Personal) or
+    /// both (All) matching `filter`, in columns.
+    pub fn board(&self, filter: &BoardFilter, today: Date) -> CommandResult<PageBoard> {
+        self.with(|space| space.page_board(filter, today).map_err(message))
+    }
+
+    /// Moves the Page card at `path`, sets its priority or ticks it, in its
+    /// frontmatter; returns it as it is now.
+    pub fn set_page(&self, path: &str, edit: &PageEdit, today: Date) -> CommandResult<PageCard> {
+        self.with(|space| {
+            let edited = space
+                .set_page(path, edit, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&edited.written);
+            Ok(edited.card)
+        })
+    }
+
+    /// The Board's `a` (Agent view): a new Page card in the Inbox; returns its path.
+    pub fn add_page_card(&self, title: &str, today: Date) -> CommandResult<String> {
+        self.with(|space| {
+            let written = space
+                .add_page_card(title, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
     }
 
     /// The plans tree: every folder holding a `plan.md`.
@@ -1542,9 +1567,32 @@ mod commands {
         state: tauri::State<'_, State>,
         space: String,
         filter: BoardFilter,
-    ) -> CommandResult<Board> {
+    ) -> CommandResult<PageBoard> {
         let today = state.clock.today();
         on_space(&window, &state, &space, |s| s.board(&filter, today))
+    }
+
+    #[tauri::command]
+    pub fn set_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        edit: PageEdit,
+    ) -> CommandResult<PageCard> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.set_page(&path, &edit, today))
+    }
+
+    #[tauri::command]
+    pub fn add_page_card(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        title: String,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.add_page_card(&title, today))
     }
 
     #[tauri::command]
@@ -2056,6 +2104,8 @@ pub fn run(
             commands::plans,
             commands::recent_pages,
             commands::set_card,
+            commands::set_page,
+            commands::add_page_card,
             commands::grill_questions,
             commands::answer_grill,
             commands::grill_round,
@@ -2163,6 +2213,17 @@ mod tests {
 
     fn notes(config: &SpacesConfig) -> WindowSpace<'_> {
         WindowSpace::new(config, "notes", None)
+    }
+
+    /// The Space's line Cards in Board columns (slate-core's `board`).
+    fn line_board(
+        notes: &WindowSpace<'_>,
+        filter: &BoardFilter,
+        today: Date,
+    ) -> slate_core::board::Board {
+        notes
+            .with(|s| s.board(filter, today).map_err(message))
+            .unwrap()
     }
 
     #[test]
@@ -2956,7 +3017,7 @@ mod tests {
         .unwrap();
         let notes = notes(&config);
         let today: Date = "2026-12-24".parse().unwrap();
-        let board = notes.board(&BoardFilter::default(), today).unwrap();
+        let board = line_board(&notes, &BoardFilter::default(), today);
         let ship = board.awaiting.iter().find(|c| c.title == "Ship").unwrap();
 
         let moved = notes
@@ -3054,13 +3115,53 @@ mod tests {
             "* [ ] Book dentist [due: 2026-12-25]\n* [x] [[inbox/Draft slate modes]] [done: 2026-12-24]\n"
         );
         assert!(notes.read_page(&made).unwrap().contains("type: plan"));
-        let board = notes
-            .board(
-                &serde_json::from_value(serde_json::json!({ "view": "personal" })).unwrap(),
+        let board = line_board(
+            &notes,
+            &serde_json::from_value(serde_json::json!({ "view": "personal" })).unwrap(),
+            today,
+        );
+        assert_eq!(board.todo.len(), 1);
+    }
+
+    #[test]
+    fn the_board_command_shows_page_cards_and_set_page_and_add_page_card_write_frontmatter() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/plans/v1/tickets")).unwrap();
+        std::fs::write(
+            root.path().join("notes/plans/v1/tickets/TICK-001.md"),
+            "---\ntype: ticket\nstate: todo\n---\n# TICK-001\n\n* [ ] Step [status: awaiting-you]\n",
+        )
+        .unwrap();
+        let notes = notes(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let board = notes.board(&BoardFilter::default(), today).unwrap();
+        let paths: Vec<&str> = board.todo.iter().map(|c| c.path()).collect();
+        assert_eq!(paths, ["plans/v1/tickets/TICK-001.md"]);
+        assert!(
+            board.awaiting.is_empty(),
+            "line Cards aren't on the agent Board"
+        );
+
+        let moved = notes
+            .set_page(
+                "plans/v1/tickets/TICK-001.md",
+                &serde_json::from_value(serde_json::json!({ "column": "in-progress" })).unwrap(),
                 today,
             )
             .unwrap();
-        assert_eq!(board.todo.len(), 1);
+        assert_eq!(moved.title, "TICK-001");
+        assert!(
+            notes
+                .read_page("plans/v1/tickets/TICK-001.md")
+                .unwrap()
+                .contains("state: doing\n")
+        );
+        let added = notes.add_page_card("Review it", today).unwrap();
+        assert_eq!(added, "inbox/Review it.md");
+        let board = notes.board(&BoardFilter::default(), today).unwrap();
+        assert_eq!(board.awaiting[0].path(), "inbox/Review it.md");
     }
 
     #[test]
@@ -3122,11 +3223,7 @@ mod tests {
         .unwrap();
         let today: Date = "2026-12-24".parse().unwrap();
         let notes = WindowSpace::new(&config, "notes", Some(&watcher));
-        let ship = notes
-            .board(&BoardFilter::default(), today)
-            .unwrap()
-            .awaiting[0]
-            .id();
+        let ship = line_board(&notes, &BoardFilter::default(), today).awaiting[0].id();
 
         notes
             .set_card(

@@ -25,7 +25,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
-import { cardChips, changedLines } from "./decorations";
+import { cardChips, changedLines, jumpedLines } from "./decorations";
 import { hideFrontmatter } from "./frontmatter";
 import { markdownPairs, surroundKeymap } from "./pairs";
 import { configureVim } from "./vimrc";
@@ -86,6 +86,10 @@ const theme = EditorView.theme({
   ".cm-changed-line": {
     backgroundColor: `color-mix(in srgb, ${v("chrome-accent")} 22%, transparent)`,
     transition: "background-color 0.4s",
+  },
+  ".cm-jump-line": {
+    backgroundColor: `color-mix(in srgb, ${v("chrome-accent")} 30%, transparent)`,
+    transition: "background-color 0.6s",
   },
   ".cm-panels": { backgroundColor: v("chrome-sidebar"), color: v("chrome-fg") },
   ".cm-vim-panel input": { color: v("editor-fg") },
@@ -194,6 +198,7 @@ export class EditorConfig {
       syntaxHighlighting(highlight),
       cardChips(),
       changedLines(),
+      jumpedLines(),
       EditorView.lineWrapping,
       theme,
     ];

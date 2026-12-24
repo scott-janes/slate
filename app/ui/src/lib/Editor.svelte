@@ -7,7 +7,7 @@
   import { getCM } from "@replit/codemirror-vim";
   import { onDestroy, onMount, untrack } from "svelte";
   import type { Settings } from "./api";
-  import { FLASH_MS, flashLines } from "./decorations";
+  import { FLASH_MS, flashLines, jumpLine } from "./decorations";
   import { EditorConfig, type EditorStatus, diffChange } from "./editor";
   import { linkAt } from "./links";
   import { beforeVimKey, followLink, modeName, pullClipboard, pushClipboard, vimIdle } from "./vimrc";
@@ -152,13 +152,33 @@
     view?.focus();
   }
 
-  /** Puts the cursor at the start of 1-based `line` (clamped), centred, and focuses the editor. */
+  let clearJump: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Puts the cursor at the start of 1-based `line` (clamped), scrolls it to
+   * the middle and focuses the editor; a line below the first is
+   * highlighted for a moment, so the eye finds it.
+   */
   export function goToLine(line: number) {
     if (!view) return;
     const doc = view.state.doc;
     const at = doc.line(Math.max(1, Math.min(line, doc.lines))).from;
-    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+    view.dispatch({
+      selection: { anchor: at },
+      effects: [EditorView.scrollIntoView(at, { y: "center" }), jumpLine.of(line > 1 ? at : null)],
+    });
     view.focus();
+    // The editor is hidden outside WRITE and has only just been shown: its
+    // own scroll can run before it has a size. Scroll once it is measured.
+    view.requestMeasure({
+      key: "goToLine",
+      read: (v) => ({ top: v.lineBlockAt(at).top, height: v.scrollDOM.clientHeight }),
+      write: ({ top, height }, v) => {
+        v.scrollDOM.scrollTop = Math.max(0, top - height / 2);
+      },
+    });
+    clearTimeout(clearJump);
+    if (line > 1) clearJump = setTimeout(() => view?.dispatch({ effects: jumpLine.of(null) }), FLASH_MS * 2);
   }
 
   /** The text in the editor now. */
@@ -241,6 +261,7 @@
   onDestroy(() => {
     window.removeEventListener("focus", focused);
     clearTimeout(clearFlash);
+    clearTimeout(clearJump);
     view?.destroy();
   });
 

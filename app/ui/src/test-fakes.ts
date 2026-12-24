@@ -14,6 +14,8 @@ import {
   type BoardFilter,
   type Card,
   type CardEdit,
+  type PageColumn,
+  type PageEdit,
   type Plan,
   type Question,
   type GitState,
@@ -311,6 +313,85 @@ export function fakeCards(space: string, path: string, text: string): Card[] {
 
 const byPriority = (a: Card, b: Card) => (a.priority ?? 9) - (b.priority ?? 9);
 
+const STATE_COLUMNS: Record<string, PageColumn> = {
+  draft: "awaiting-you",
+  review: "awaiting-you",
+  grilled: "todo",
+  ready: "todo",
+  todo: "todo",
+  doing: "in-progress",
+  "in-progress": "in-progress",
+  active: "in-progress",
+  blocked: "blocked",
+  paused: "blocked",
+  done: "done",
+  moved: "done",
+};
+const COLUMN_NAMES = ["awaiting-you", "todo", "in-progress", "blocked", "done"];
+
+/** Rough stand-in for the core's Page cards (tested in Rust): the Page card a Page is, if any. */
+export function fakePageCard(space: string, path: string, text: string): Card | null {
+  if (path === "todo.md") return null;
+  const type = front(text, "type");
+  const status = front(text, "status");
+  const state = front(text, "state");
+  const planMd = path === "plan.md" || path.endsWith("/plan.md");
+  if (!["plan", "spec", "ticket", "grill-round"].includes(type ?? "") && !(planMd && !type) && !status) return null;
+  const questions = type === "grill-round" ? fakeQuestions(text) : null;
+  const roundStatus = questions ? (status ?? (questions.length && questions.every((q) => q.state !== "open") ? "answered" : "awaiting-you")) : status;
+  const read = (v: string | null) =>
+    v === "answered" ? "done" : v && COLUMN_NAMES.includes(v) ? (v as PageColumn) : v ? STATE_COLUMNS[v] : undefined;
+  const column: PageColumn = read(roundStatus) ?? (state ? STATE_COLUMNS[state] : undefined) ?? "todo";
+  const lines = text.split("\n");
+  const tasks = lines.filter((l) => /^\s*[-*+] \[( |x|X)\]/.test(l));
+  const progress = questions
+    ? { open: questions.filter((q) => q.state === "open").length, total: questions.length }
+    : { open: tasks.filter((l) => /\[ \]/.test(l)).length, total: tasks.length };
+  const priority = front(text, "priority");
+  return {
+    id: path,
+    space,
+    path,
+    line: 1,
+    title: lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.slice(path.lastIndexOf("/") + 1, -3),
+    done: column === "done",
+    status: column,
+    project: /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project"),
+    kind: type === "grill-round" ? "grill" : (type ?? (planMd ? "plan" : null)),
+    agent: front(text, "agent") ?? "claude",
+    priority: /^[123]$/.test(priority ?? "") ? (Number(priority) as 1 | 2 | 3) : null,
+    done_date: front(text, "done"),
+    due: null,
+    group: null,
+    personal: false,
+    round: questions ? progress : null,
+    page: { column, type, status, state, progress },
+  };
+}
+
+/** Sets frontmatter `key: value` in a Page's text, or adds it last (as the core does). */
+function setFront(text: string, key: string, value: string): string {
+  const m = /^---\n([\s\S]*?\n)?---\n/.exec(text);
+  if (!m) return `---\n${key}: ${value}\n---\n${text}`;
+  const body = m[1] ?? "";
+  const re = new RegExp(`^${key}:.*$`, "m");
+  const next = re.test(body) ? body.replace(re, `${key}: ${value}`) : `${body}${key}: ${value}\n`;
+  return `---\n${next}---\n${text.slice(m[0].length)}`;
+}
+
+function removeFront(text: string, key: string): string {
+  const m = /^---\n([\s\S]*?\n)?---\n/.exec(text);
+  if (!m) return text;
+  const body = (m[1] ?? "").replace(new RegExp(`^${key}:.*\n`, "m"), "");
+  return `---\n${body}---\n${text.slice(m[0].length)}`;
+}
+
+const STATE_WORDS: Record<string, Partial<Record<PageColumn, string>>> = {
+  plan: { "awaiting-you": "draft", todo: "ready", "in-progress": "active", blocked: "paused", done: "done" },
+  spec: { "awaiting-you": "draft", todo: "ready", "in-progress": "in-progress", done: "done" },
+  ticket: { "awaiting-you": "review", todo: "todo", "in-progress": "doing", blocked: "blocked", done: "done" },
+};
+
 /** Sets `[key: value]` on a line, in place or at the end (as the core does). */
 function setAttr(line: string, key: string, value: string): string {
   const re = new RegExp(`\\[${key}: [^\\]]*\\]`);
@@ -530,50 +611,56 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         system.clipboard = args.text as string;
         return null;
       case "board": {
-        // Rough stand-in for the core's Board (tested in Rust).
+        // Rough stand-in for the core's Board (tested in Rust): Page cards
+        // in the Agent view, todos (line Cards) in Personal, both in All.
         const space = shown(args.space);
         const filter = args.filter as BoardFilter;
         const here = pagesOf(space);
-        const all = Object.entries(here).flatMap(([path, text]) => fakeCards(space, path, text));
         const view = filter.view ?? "agent";
-        const match = (c: Card) =>
-          (view === "all" || c.personal === (view === "personal")) &&
+        const facet = (c: Card) =>
           (!filter.project || c.project === filter.project) &&
           (!filter.agent || c.agent === filter.agent) &&
           (!filter.kind || c.kind === filter.kind);
-        const cards = all.filter(match);
-        const open = (status: string) => cards.filter((c) => !c.done && c.status === status).sort(byPriority);
+        const paths = Object.keys(here).sort();
+        const lines = view === "agent" ? [] : Object.keys(here).flatMap((path) => fakeCards(space, path, here[path]));
+        const pageCards = view === "personal" ? [] : paths.flatMap((path) => fakePageCard(space, path, here[path]) ?? []);
+        const todos = lines.filter((c) => c.personal && facet(c));
+        const pagesIn = pageCards.filter(facet);
         const inWindow = (c: Card) =>
           filter.done === "all"
             ? true
             : filter.done === "this-week"
               ? !!c.done_date && c.done_date >= "2026-12-21"
               : !!c.done_date && c.done_date >= "2026-12-14" && c.done_date < "2026-12-21";
+        const newest = (a: Card, b: Card) => (b.done_date ?? "").localeCompare(a.done_date ?? "");
+        const column = (col: string) => pagesIn.filter((c) => c.page!.column === col).sort(byPriority);
         const uniq = (v: (string | null)[]) => [...new Set(v.filter((x): x is string => !!x))].sort();
-        // The Pages most recently written last.
+        const everything = [...pageCards, ...lines];
+        // The Pages most recently written first.
         const recent = Object.keys(here)
           .reverse()
-          .flatMap((path) => fakeCards(space, path, here[path]).filter((c) => match(c) && !c.done));
-        const personal = view === "personal";
+          .flatMap((path) => [
+            ...pagesIn.filter((c) => c.path === path && !c.done),
+            ...todos.filter((c) => c.path === path && !c.done),
+          ]);
         const board: Board = {
-          todo: personal
-            ? cards.filter((c) => !c.done && c.status !== "in-progress").sort(byPriority)
-            : open("todo"),
-          awaiting: personal ? [] : open("awaiting-you"),
-          in_progress: open("in-progress"),
-          blocked: personal ? [] : open("blocked"),
-          done: cards
-            .filter((c) => c.done && inWindow(c))
-            .sort((a, b) => (b.done_date ?? "").localeCompare(a.done_date ?? "")),
+          todo: [...column("todo"), ...todos.filter((c) => !c.done && c.status !== "in-progress").sort(byPriority)],
+          awaiting: column("awaiting-you"),
+          in_progress: [...column("in-progress"), ...todos.filter((c) => !c.done && c.status === "in-progress").sort(byPriority)],
+          blocked: column("blocked"),
+          done: [
+            ...pagesIn.filter((c) => c.done && inWindow(c)).sort(newest),
+            ...todos.filter((c) => c.done && inWindow(c)).sort(newest),
+          ],
           recent,
           // The Pages most recently written last: a minute apart, the last a minute ago.
           modified: Object.fromEntries(
             Object.keys(here).map((path, i, all) => [path, Math.floor(Date.now() / 1000) - (all.length - i) * 60]),
           ),
           facets: {
-            projects: uniq(all.map((c) => c.project)),
-            agents: uniq(all.map((c) => c.agent)),
-            kinds: uniq(all.map((c) => c.kind)),
+            projects: uniq(everything.map((c) => c.project)),
+            agents: uniq(everything.map((c) => c.agent)),
+            kinds: uniq(everything.map((c) => c.kind)),
           },
         };
         return board;
@@ -667,6 +754,40 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
           .reverse()
           .slice(0, args.limit as number)
           .map((path, i) => ({ path, modified: 1_800_000_000 - i * 60 }));
+      }
+      case "set_page": {
+        // Rough stand-in for the core's set_page (tested in Rust).
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const path = args.path as string;
+        const edit = args.edit as PageEdit;
+        let text = here[path];
+        if (text === undefined) throw `There's no Page \`${path}\` in Space \`${space}\``;
+        const card = fakePageCard(space, path, text);
+        const target = edit.column ?? (edit.done === true ? "done" : edit.done === false && card?.done ? "todo" : undefined);
+        if (front(text, "type") === "grill-round" && (target || edit.done !== undefined))
+          throw `\`${path}\` is a grill round: it moves to Done by itself once every question is answered (answer them in the grill form, or with answer_grill), and isn't moved by hand`;
+        if (target) {
+          const word = STATE_WORDS[front(text, "type") ?? (path.endsWith("plan.md") ? "plan" : "")]?.[target];
+          if (front(text, "status") === null && front(text, "state") !== null && word) text = setFront(text, "state", word);
+          else text = setFront(text, "status", target);
+          if (target === "done") {
+            if (!front(text, "done")) text = setFront(text, "done", FAKE_TODAY);
+          } else text = removeFront(text, "done");
+        }
+        if (edit.priority) text = setFront(text, "priority", String(edit.priority));
+        delete here[path];
+        here[path] = text;
+        return fakePageCard(space, path, text);
+      }
+      case "add_page_card": {
+        const here = pagesOf(shown(args.space));
+        const title = (args.title as string).trim();
+        if (!title) throw "a Page card's title is one line of text, not ``";
+        const path = `inbox/${title}.md`;
+        if (path in here) throw `\`${path}\` already exists in Space \`notes\``;
+        here[path] = `---\nstatus: awaiting-you\ncreated: ${FAKE_TODAY}\n---\n# ${title}\n`;
+        return path;
       }
       case "set_card": {
         const space = shown(args.space);

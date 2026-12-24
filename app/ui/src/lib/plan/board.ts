@@ -1,5 +1,18 @@
-// The Board's columns (per view), what `>` does to a Card, and a Card's chips.
-import { isCardStatus, type Board, type CardStatus, type BoardView, type Card, type CardEdit, type DoneWindow } from "../api";
+// The Board's columns (per view), what `>` does to a card, a card's chips
+// and what a Page card shows. A Page card (the Agent view's one card per
+// Page) is moved through its frontmatter (`set_page`), a todo through its
+// line (`set_card`): both take the same `CardEdit` here, `pageEdit` turns it
+// into a Page card's.
+import {
+  isCardStatus,
+  type Board,
+  type BoardView,
+  type Card,
+  type CardEdit,
+  type CardStatus,
+  type DoneWindow,
+  type PageEdit,
+} from "../api";
 import { type Chip, chip } from "../chips";
 import type { KeyBinding } from "../keymap";
 
@@ -17,8 +30,8 @@ export interface Column {
 
 /** Left to right. Done is narrow (titles only); `r` hides Recently modified. */
 export const COLUMNS: Column[] = [
-  { id: "todo", label: "To do", field: "todo", token: "fg" },
   { id: "awaiting-you", label: "Awaiting you", field: "awaiting", token: "awaiting-you" },
+  { id: "todo", label: "To do", field: "todo", token: "fg" },
   { id: "in-progress", label: "In progress", field: "in_progress", token: "in-progress" },
   { id: "blocked", label: "Blocked", field: "blocked", token: "blocked" },
   { id: "done", label: "Done", field: "done", token: "done" },
@@ -33,16 +46,12 @@ export const VIEWS: { id: BoardView; label: string }[] = [
 ];
 
 /**
- * The columns a view shows: Agent has no To do; Personal is To do, Doing
- * (in progress) and Done; All has every column.
+ * The columns a view shows: Agent and All have every column; Personal is
+ * To do, Doing (in progress) and Done.
  */
 export function columnsFor(view: BoardView, recent: boolean): Column[] {
   return COLUMNS.filter((c) => c.id !== "recent" || recent)
-    .filter((c) => {
-      if (view === "agent") return c.id !== "todo";
-      if (view === "personal") return c.id !== "awaiting-you" && c.id !== "blocked";
-      return true;
-    })
+    .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"))
     .map((c) => (view === "personal" && c.id === "in-progress" ? { ...c, label: "Doing" } : c));
 }
 
@@ -83,8 +92,24 @@ export function nextChange(card: Card): CardEdit | null {
   }
 }
 
+/** A card edit as a Page card's: the status is its column. */
+export function pageEdit(edit: CardEdit): PageEdit {
+  const out: PageEdit = {};
+  if (edit.status) out.column = edit.status;
+  else if (edit.done !== undefined) out.done = edit.done;
+  if (edit.priority) out.priority = edit.priority;
+  return out;
+}
+
+/** A Page card's progress: its open of all task lines, or a grill round's questions; null with none. */
+export function progressOf(card: Card): string | null {
+  const p = card.page?.progress;
+  if (!p || !p.total) return null;
+  return `${p.open}/${p.total} ${card.round ? "questions open" : "open"}`;
+}
+
 /**
- * A Card's chips: its priority (shaped P1 filled, P2 outlined, P3 plain),
+ * A card's chips: its priority (shaped P1 filled, P2 outlined, P3 plain),
  * its status only when it is a real one, and its kind as a quieter chip.
  */
 export function chipsOf(card: Card): (Chip & { key: string })[] {
@@ -94,7 +119,8 @@ export function chipsOf(card: Card): (Chip & { key: string })[] {
     if (c) out.push({ ...c, key });
   };
   if (card.priority) add("priority", String(card.priority));
-  if (isCardStatus(card.status)) add("status", card.status);
+  // A Page card's status is its column: the column shows it.
+  if (!card.page && isCardStatus(card.status)) add("status", card.status);
   if (card.kind) add("kind", card.kind);
   return out;
 }
@@ -133,7 +159,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["Escape"], action: "close", label: "close", hidden: true },
 ];
 
-/** The keys on the selected Card, shown on it. */
+/** The keys on the selected card, shown in the Board's hint line. */
 export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["Enter"], action: "open", label: "open" },
   { keys: ["."], action: "menu", label: "menu" },

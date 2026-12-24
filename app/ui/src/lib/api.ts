@@ -179,6 +179,30 @@ export interface Card {
   personal: boolean;
   /** For a grill round's Card: its open and total questions. */
   round: { open: number; total: number } | null;
+  /** A Page card (the agent Board's one card per Page): its own fields. Its `id` is its path, `line` 1, `status` its column. */
+  page?: PageInfo;
+}
+
+/** The columns a Page card can be in (slate-core `page_cards::Column`). */
+export type PageColumn = "awaiting-you" | "todo" | "in-progress" | "blocked" | "done";
+
+/** What a Page card has beyond a Card's fields (slate-core `page_cards::PageCard`). */
+export interface PageInfo {
+  column: PageColumn;
+  /** Its frontmatter `type:`. */
+  type: string | null;
+  /** Frontmatter `status:` and `state:` as written. */
+  status: string | null;
+  state: string | null;
+  /** Open and total task lines (a grill round: its questions). */
+  progress: { open: number; total: number };
+}
+
+/** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */
+export interface PageEdit {
+  column?: PageColumn;
+  priority?: 1 | 2 | 3;
+  done?: boolean;
 }
 
 /** Whose Cards the Board shows (slate-core `board::BoardView`). */
@@ -208,9 +232,12 @@ export interface BoardFilter {
   view: BoardView;
 }
 
-/** One Space's Cards in columns (slate-core `board::Board`). */
+/**
+ * The Board in columns (slate-core `board::PageBoard`): Page cards in the
+ * Agent view, todos (line Cards) in Personal, both in All.
+ */
 export interface Board {
-  /** Open todos (Personal: every open todo not in progress; All: `status: todo`; Agent: none). */
+  /** Page cards to do, then (Personal, All) open todos not in progress. */
   todo: Card[];
   /** Priority order. */
   awaiting: Card[];
@@ -374,12 +401,16 @@ export const api = {
   openLink: (link: string) => invoke<void>("open_link", { link }),
   /** Opens an http(s) or mailto link in the default browser or mail app. */
   openExternal: (url: string) => invoke<void>("open_external", { url }),
-  /** The Board: the Space's Cards matching `filter`, in columns. */
+  /** The Board: the Space's Page cards and todos matching `filter`, in columns. */
   board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
   /** The plans tree: every folder holding a plan.md. */
   plans: (space: string) => invoke<Plan[]>("plans", { space }),
   /** The `limit` most recently modified Pages. */
   recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
+  /** Moves a Page card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */
+  setPage: (space: string, path: string, edit: PageEdit) => invoke<Card>("set_page", { space, path, edit }),
+  /** The Board's `a` in the Agent view: a new Page card in the Inbox; returns its path. */
+  addPageCard: (space: string, title: string) => invoke<string>("add_page_card", { space, title }),
   /** Changes one Card (only its line); returns it as it is now. */
   setCard: (space: string, id: string, edit: CardEdit) => invoke<Card>("set_card", { space, id, edit }),
   /** A grill round's questions. */
