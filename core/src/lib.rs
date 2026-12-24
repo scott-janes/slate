@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod cards;
+pub mod claude;
 pub mod clock;
 pub mod format;
 pub mod git;
