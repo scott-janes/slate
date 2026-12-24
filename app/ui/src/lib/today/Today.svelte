@@ -2,8 +2,10 @@
   // TODAY, the start screen (alpha style, as ModeToday): an ASCII slate
   // header with today's date from the app's clock, then two columns: this
   // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
-  // in file order, then those done today) on the left; Awaiting you (agent
-  // Cards waiting on someone across every Space: Awaiting you, In progress
+  // in file order, then those done today) on the left; Awaiting you (Page
+  // cards awaiting you, from the core's page_cards, with their type and
+  // progress, then agent Cards waiting on someone across every Space:
+  // Awaiting you, In progress
   // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
   // the right; then this Space's recent Pages. Every item has its own key
   // (todos first), which opens it, as a click does; j/k move through them
@@ -21,7 +23,7 @@
   import { latest } from "../latest";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { chipsOf } from "../plan/board";
+  import { chipsOf, progressOf } from "../plan/board";
   import { ago } from "../time";
 
   let { ctx }: ModeViewProps = $props();
@@ -82,6 +84,10 @@
     { field: "blocked", label: "Blocked" },
   ] as const;
 
+  /** A Space's cards in one section: Awaiting you has its Page cards first, then its line Cards. */
+  const section = (g: SpaceToday, field: (typeof SECTIONS)[number]["field"]): Card[] =>
+    field === "awaiting" ? [...g.pages, ...g.awaiting] : g[field];
+
   /** This Space's todos. */
   const mine = $derived(ctx.todos.of(ctx.space));
   const todos = $derived(mine ? [...mine.today, ...mine.done_today] : []);
@@ -89,14 +95,14 @@
   /** Every item in cursor order, keyed: todos, the Cards by Space, then recent Pages. */
   const items = $derived.by(() => {
     const all: Item[] = todos.map((card) => ({ kind: "todo", card }));
-    for (const g of groups) for (const s of SECTIONS) for (const card of g[s.field]) all.push({ kind: "card", card });
+    for (const g of groups) for (const s of SECTIONS) for (const card of section(g, s.field)) all.push({ kind: "card", card });
     for (const p of recent) all.push({ kind: "page", path: p.path, modified: p.modified });
     return all.map((item, i) => ({ ...item, key: ITEM_KEYS[i] }));
   });
   const indexOfCard = (card: Card) =>
     items.findIndex((i) => i.kind !== "page" && i.card.id === card.id && i.card.space === card.space);
   const indexOfPage = (path: string) => items.findIndex((i) => i.kind === "page" && i.path === path);
-  const waiting = $derived(groups.reduce((n, g) => n + g.awaiting.length, 0));
+  const waiting = $derived(groups.reduce((n, g) => n + g.pages.length + g.awaiting.length, 0));
 
   const todayReads = latest();
   const recentReads = latest();
@@ -308,6 +314,9 @@
     {#each chipsOf(card).filter((c) => c.key !== "status") as c (c.key)}
       <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
     {/each}
+    {#if progressOf(card)}
+      <span class="ml-auto shrink-0 text-xs tabular-nums text-chrome-muted" data-testid="progress">{progressOf(card)}</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -390,14 +399,14 @@
               <h3 class="text-xs font-semibold uppercase tracking-wide text-chrome-muted">
                 {group.space}{group.space === ctx.space ? " (this Space)" : ""}
               </h3>
-              {#if !group.awaiting.length && !group.in_progress.length && !group.blocked.length}
+              {#if !group.pages.length && !group.awaiting.length && !group.in_progress.length && !group.blocked.length}
                 <p class="px-2 text-sm text-chrome-muted">Nothing waiting.</p>
               {/if}
               {#each SECTIONS as s (s.field)}
-                {#if group[s.field].length}
+                {#if section(group, s.field).length}
                   <ul role="list" aria-label={s.label} class="mt-1">
                     <li class="px-2 text-xs text-chrome-muted" aria-hidden="true">{s.label}</li>
-                    {#each group[s.field] as card (card.id)}
+                    {#each section(group, s.field) as card (card.id)}
                       <li>{@render cardRow(card, false)}</li>
                     {/each}
                   </ul>

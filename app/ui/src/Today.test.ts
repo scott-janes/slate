@@ -88,6 +88,33 @@ describe("TODAY", () => {
     expect(within(there).getByText("P2")).toHaveClass("chip-outlined");
   });
 
+  it("lists the Page cards awaiting you (from page_cards) first in Awaiting you, with their type and progress; <cr> opens the Page", async () => {
+    const backend = fakeBackend(
+      {
+        ...notes(),
+        "plans/v2/plan.md": "---\ntype: plan\nstate: draft\n---\n# Plan v2\n\n* [x] one\n* [ ] two\n",
+        "plans/v2/tickets/TICK-009.md": "---\ntype: ticket\nstate: todo\n---\n# TICK-009\n",
+      },
+      { mode: "today" },
+    );
+    render(App);
+    await screen.findByText("Plan v2");
+
+    const awaiting = within(within(screen.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
+    const rows = awaiting.getAllByRole("button");
+    expect(rows.map((r) => r.querySelector("[data-title]")?.textContent)).toEqual(["Plan v2", "Review the spec"]);
+    expect(within(rows[0]).getByText("plan")).toHaveAttribute("data-key", "kind");
+    expect(within(rows[0]).getByTestId("progress")).toHaveTextContent("1/2 open");
+    expect(screen.queryByText("TICK-009")).toBeNull();
+    expect(backend.of("today")).not.toEqual([]);
+
+    await userEvent.keyboard("jjj");
+    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+    await waitFor(() => expect(editorView().state.doc.toString()).toContain("# Plan v2"));
+  });
+
   it("puts Awaiting you beside the todos with Harpoon under it, and lists recent Pages", async () => {
     await start();
 

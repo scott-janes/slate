@@ -457,6 +457,64 @@ fn today_leaves_out_personal_todos_which_the_todo_lists_show() {
     assert_eq!(titles(&today[0].awaiting), ["Agent thing"]);
 }
 
+#[test]
+fn today_lists_the_page_cards_awaiting_you_with_their_kind_and_progress_and_a_rounds_card_once() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nstate: draft\n---\n# Plan A\n* [x] one\n* [ ] two\n",
+    );
+    env.put(
+        "plans/b/plan.md",
+        "---\ntype: plan\nstate: draft\npriority: 1\n---\n# Plan B\n",
+    );
+    env.put(
+        "plans/a/tickets/TICK-001.md",
+        "---\ntype: ticket\nstate: todo\n---\n# TICK-001\n",
+    );
+    env.put(
+        "plans/a/tickets/TICK-002.md",
+        "---\ntype: ticket\nstate: review\n---\n# TICK-002\n",
+    );
+    env.put("plans/a/grill/round-01.md", &block("grill-round", "Input"));
+    env.put(
+        "plans/c/plan.md",
+        "---\ntype: plan\nstate: done\n---\n# Done plan\n",
+    );
+
+    let today = env.spaces().today(day(TODAY)).unwrap();
+
+    let pages: Vec<(&str, Option<&str>, usize, usize)> = today[0]
+        .pages
+        .iter()
+        .map(|p| {
+            (
+                p.title.as_str(),
+                p.kind.as_deref(),
+                p.progress.open,
+                p.progress.total,
+            )
+        })
+        .collect();
+    assert_eq!(
+        pages,
+        [
+            ("Plan B", Some("plan"), 0, 0),
+            ("Grill — round 1 (auth flow)", Some("grill"), 1, 3),
+            ("Plan A", Some("plan"), 1, 2),
+            ("TICK-002", Some("ticket"), 0, 0),
+        ]
+    );
+    assert!(
+        today[0]
+            .awaiting
+            .iter()
+            .all(|c| c.kind.as_deref() != Some("grill")),
+        "the round shows once, as its Page card: {:?}",
+        titles(&today[0].awaiting)
+    );
+}
+
 // --- Recent Pages ----------------------------------------------------------
 
 #[test]

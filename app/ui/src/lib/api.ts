@@ -286,6 +286,8 @@ export interface Project {
 /** One Space's part of Today (slate-core `board::SpaceToday`). */
 export interface SpaceToday {
   space: string;
+  /** Page cards in the Awaiting you column (slate-core `page_cards`), priorities first. */
+  pages: Card[];
   awaiting: Card[];
   in_progress: Card[];
   blocked: Card[];

@@ -959,7 +959,12 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
               .flatMap(([path, text]) => fakeCards(s.name, path, text))
               .filter((c) => !c.done && !c.personal);
             const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
-            return { space: s.name, awaiting: open("awaiting-you"), in_progress: open("in-progress"), blocked: open("blocked") };
+            const pages = Object.entries(pagesOf(s.name))
+              .sort(([a], [b]) => a.localeCompare(b))
+              .flatMap(([path, text]) => fakePageCard(s.name, path, text) ?? [])
+              .filter((p) => p.page?.column === "awaiting-you")
+              .sort(byPriority);
+            return { space: s.name, pages, awaiting: open("awaiting-you"), in_progress: open("in-progress"), blocked: open("blocked") };
           });
       case "todos":
         // Rough stand-in for the core's todo lists (tested in Rust).

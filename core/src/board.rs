@@ -176,6 +176,8 @@ pub struct PlanTicket {
 #[derive(Debug, Clone, Serialize)]
 pub struct SpaceToday {
     pub space: String,
+    /// Page cards in the Awaiting you column (`page_cards`), priorities first.
+    pub pages: Vec<PageCard>,
     pub awaiting: Vec<Card>,
     pub in_progress: Vec<Card>,
     pub blocked: Vec<Card>,
@@ -631,8 +633,9 @@ fn ticket_id(stem: &str) -> Option<String> {
 }
 
 impl Spaces {
-    /// Today: each Space's open `awaiting-you`, `in-progress` and `blocked`
-    /// agent Cards (priorities first; todos are in [`Spaces::todos`]),
+    /// Today: each Space's Page cards awaiting you, and its open
+    /// `awaiting-you`, `in-progress` and `blocked` agent Cards (a grill
+    /// round's Card left out when its Page card is listed) (priorities first; todos are in [`Spaces::todos`]),
     /// Spaces in config order. Spaces whose folder doesn't exist are skipped.
     pub fn today(&self, today: Date) -> Result<Vec<SpaceToday>, CardError> {
         let open = CardFilter {
@@ -645,9 +648,23 @@ impl Spaces {
             if !space.path().is_dir() {
                 continue;
             }
-            let cards = space.cards(&open, today)?;
+            let mut pages: Vec<PageCard> = space
+                .page_cards()?
+                .into_iter()
+                .filter(|p| p.column == Column::AwaitingYou)
+                .collect();
+            pages.sort_by_key(|p| p.priority.unwrap_or(u8::MAX));
+            // A grill round is a line Card and a Page card: show it once.
+            let cards: Vec<Card> = space
+                .cards(&open, today)?
+                .into_iter()
+                .filter(|c| {
+                    c.kind.as_deref() != Some("grill") || !pages.iter().any(|p| p.path == c.path)
+                })
+                .collect();
             out.push(SpaceToday {
                 space: space.name().to_string(),
+                pages,
                 awaiting: open_with(&cards, CardStatus::AwaitingYou),
                 in_progress: open_with(&cards, CardStatus::InProgress),
                 blocked: open_with(&cards, CardStatus::Blocked),

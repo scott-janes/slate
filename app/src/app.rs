@@ -3198,7 +3198,10 @@ mod tests {
             .iter()
             .map(|c| c.title.as_str())
             .collect();
-        assert_eq!(titles, ["Call the bank", "round 1: 1 of 2 open"]);
+        assert_eq!(titles, ["Call the bank"]);
+        // The grill round shows once, as its Page card.
+        let pages: Vec<&str> = today_all[0].pages.iter().map(|p| p.path.as_str()).collect();
+        assert_eq!(pages, ["plans/round-01.md"]);
     }
 
     fn today_fn(config: &SpacesConfig, day: Date) -> Vec<SpaceToday> {
