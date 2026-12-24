@@ -2907,6 +2907,7 @@ name = "slate"
 version = "0.1.0"
 dependencies = [
  "font-kit",
+ "jiff",
  "serde",
  "serde_json",
  "slate-core",

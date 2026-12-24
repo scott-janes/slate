@@ -26,7 +26,8 @@ fn main() -> ExitCode {
 fn run_app() -> ExitCode {
     let result = slate_core::spaces::SpacesConfig::from_env()
         .map_err(Into::<Box<dyn std::error::Error>>::into)
-        .and_then(|config| Ok(app::run(config)?));
+        .and_then(|config| Ok((config, slate_core::clock::from_env()?)))
+        .and_then(|(config, clock)| Ok(app::run(config, clock)?));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

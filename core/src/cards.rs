@@ -320,6 +320,8 @@ pub enum CardError {
     BadPriority { value: u8 },
     #[error("nothing to change: give a status, a priority or done")]
     NothingToChange,
+    #[error("line {line} of `{page}` isn't a task (`* [ ] …`) outside a code block")]
+    NotATask { page: String, line: usize },
     #[error(
         "`{page}` is a grill round: its Card changes as its questions are \
          answered; use answer_grill"
@@ -612,6 +614,81 @@ impl crate::spaces::Space {
         parse(self.name(), page.path(), page.text())
             .iter()
             .any(|c| c.line == id.line && line_hash(&c.text) == id.hash)
+    }
+}
+
+/// A task line after [`Space::toggle_task`](crate::spaces::Space::toggle_task).
+#[derive(Debug, Clone)]
+pub struct ToggledTask {
+    /// The box is now ticked.
+    pub done: bool,
+    /// The whole Page's text as written.
+    pub text: String,
+    pub written: Written,
+}
+
+impl crate::spaces::Space {
+    /// Ticks or unticks the task on 1-based line `line` of the Page at
+    /// `path`, which must still read `expected`. A Card is ticked as
+    /// [`set_card`](Self::set_card) does (adding or removing its Done date);
+    /// any other task line only has its box changed. Only that line changes.
+    /// A grill round's questions are refused: they are answered.
+    pub fn toggle_task(
+        &self,
+        path: &str,
+        line: usize,
+        expected: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<ToggledTask, CardError> {
+        let page = self.read(path)?;
+        let page_path = page.path().to_string();
+        let mut doc = Document::parse(page.text());
+        let body_line = doc
+            .body_lines()
+            .into_iter()
+            .find(|l| l.number == line && !l.in_code);
+        let task = body_line.and_then(|l| Task::parse(doc.line_text(l.line)));
+        let (Some(body_line), Some(task)) = (body_line, task) else {
+            return Err(CardError::NotATask {
+                page: page_path,
+                line,
+            });
+        };
+        let text = doc.line_text(body_line.line).to_string();
+        if text != expected {
+            return Err(CardError::Changed {
+                page: page_path,
+                line,
+            });
+        }
+        if task.indent == 0 && grill::round_of(&doc).is_some() {
+            return Err(CardError::GrillRound { page: page_path });
+        }
+        let card = parse(self.name(), &page_path, page.text())
+            .into_iter()
+            .find(|c| c.line == line && c.round.is_none());
+        if let Some(card) = card {
+            let edit = CardEdit {
+                done: Some(!card.done),
+                ..Default::default()
+            };
+            let edited = self.set_card(&card.id(), &edit, by, today)?;
+            let text = self.read(&page_path)?.text().to_string();
+            return Ok(ToggledTask {
+                done: edited.card.done,
+                text,
+                written: edited.written,
+            });
+        }
+        let new = set_mark(&text, if task.ticked { ' ' } else { 'x' });
+        doc.replace_line(body_line.line, &new);
+        let written = self.save(&page_path, doc.as_str(), by)?;
+        Ok(ToggledTask {
+            done: !task.ticked,
+            text: doc.into_string(),
+            written,
+        })
     }
 }
 

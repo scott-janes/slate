@@ -2,9 +2,11 @@
 //! is a thin call into slate-core; the UI (`app/ui`) calls them by name
 //! through `invoke`.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
+use jiff::civil::Date;
 use serde::Serialize;
+use slate_core::clock::Clock;
 use slate_core::pages::Author;
 use slate_core::settings::Settings;
 use slate_core::spaces::SpacesConfig;
@@ -12,6 +14,7 @@ use slate_core::spaces::SpacesConfig;
 /// What the app keeps between commands.
 struct State {
     config: SpacesConfig,
+    clock: Arc<dyn Clock>,
     fonts: OnceLock<Vec<String>>,
 }
 
@@ -39,6 +42,15 @@ pub struct SettingsView {
     pub font: String,
     /// The font used when none is chosen.
     pub default_font: String,
+}
+
+/// A task line after the preview ticked or unticked it.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct ToggledTask {
+    /// The box is now ticked.
+    pub done: bool,
+    /// The Page's whole text as written, for the editor to show.
+    pub text: String,
 }
 
 type CommandResult<T> = Result<T, String>;
@@ -69,6 +81,26 @@ pub fn save_page(config: &SpacesConfig, path: &str, text_: &str) -> CommandResul
         .write(path, text_, Author::User)
         .map_err(text)?;
     Ok(())
+}
+
+/// Ticks or unticks the task on 1-based `line` of the default Space's Page
+/// at `path`, which must still read `expected` (Cards get their Done date).
+pub fn toggle_task(
+    config: &SpacesConfig,
+    path: &str,
+    line: usize,
+    expected: &str,
+    today: Date,
+) -> CommandResult<ToggledTask> {
+    let spaces = config.load().map_err(text)?;
+    let toggled = spaces
+        .default_space()
+        .toggle_task(path, line, expected, Author::User, today)
+        .map_err(text)?;
+    Ok(ToggledTask {
+        done: toggled.done,
+        text: toggled.text,
+    })
 }
 
 pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<SettingsView> {
@@ -113,6 +145,16 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn toggle_task(
+        state: tauri::State<'_, State>,
+        path: String,
+        line: usize,
+        text: String,
+    ) -> CommandResult<ToggledTask> {
+        super::toggle_task(&state.config, &path, line, &text, state.clock.today())
+    }
+
+    #[tauri::command]
     pub fn settings(state: tauri::State<'_, State>) -> CommandResult<SettingsView> {
         super::settings(&state.config, state.fonts())
     }
@@ -138,16 +180,18 @@ fn installed_fonts() -> Vec<String> {
 }
 
 /// Opens the window and runs until it closes.
-pub fn run(config: SpacesConfig) -> Result<(), tauri::Error> {
+pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .manage(State {
             config,
+            clock,
             fonts: OnceLock::new(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::space,
             commands::read_page,
             commands::save_page,
+            commands::toggle_task,
             commands::settings,
             commands::save_settings,
         ])
@@ -200,6 +244,58 @@ mod tests {
             read_page(&config, "plans/a.md").unwrap(),
             "---\nuid: k3f9x2qa\n---\n# A, edited\n"
         );
+    }
+
+    #[test]
+    fn toggling_a_task_ticks_a_card_with_its_done_date_and_returns_the_page() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        save_page(
+            &config,
+            "b.md",
+            "# B\n* [ ] Ship [status: in-progress]\n- [ ] plain\n",
+        )
+        .unwrap();
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let card = toggle_task(
+            &config,
+            "b.md",
+            2,
+            "* [ ] Ship [status: in-progress]",
+            today,
+        );
+        let plain = toggle_task(&config, "b.md", 3, "- [ ] plain", today);
+
+        let after = "# B\n* [x] Ship [status: in-progress] [done: 2026-12-24]\n- [x] plain\n";
+        assert_eq!(
+            card.unwrap(),
+            ToggledTask {
+                done: true,
+                text: "# B\n* [x] Ship [status: in-progress] [done: 2026-12-24]\n- [ ] plain\n"
+                    .to_string(),
+            }
+        );
+        assert_eq!(
+            plain.unwrap(),
+            ToggledTask {
+                done: true,
+                text: after.to_string(),
+            }
+        );
+        assert_eq!(read_page(&config, "b.md").unwrap(), after);
+    }
+
+    #[test]
+    fn toggling_a_line_that_changed_is_an_error_and_changes_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let err = toggle_task(&config, "b.md", 1, "- [ ] gone", today).unwrap_err();
+
+        assert!(err.contains("line 1 of `b.md`"), "{err}");
+        assert_eq!(read_page(&config, "b.md").unwrap(), "# B\n");
     }
 
     #[test]

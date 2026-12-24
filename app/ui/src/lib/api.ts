@@ -50,10 +50,20 @@ export interface SpaceView {
   pages: string[];
 }
 
+export interface ToggledTask {
+  /** The box is now ticked. */
+  done: boolean;
+  /** The Page's whole text as written. */
+  text: string;
+}
+
 export const api = {
   space: () => invoke<SpaceView>("space"),
   readPage: (path: string) => invoke<string>("read_page", { path }),
   savePage: (path: string, text: string) => invoke<void>("save_page", { path, text }),
+  /** Ticks or unticks the task on 1-based `line`, which must still read `text`. */
+  toggleTask: (path: string, line: number, text: string) =>
+    invoke<ToggledTask>("toggle_task", { path, line, text }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
 };
