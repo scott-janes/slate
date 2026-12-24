@@ -1,0 +1,187 @@
+//! Spaces config through slate-core's public API, on temp dirs only.
+
+use std::path::{Path, PathBuf};
+
+use slate_core::spaces::SpacesConfig;
+use tempfile::TempDir;
+
+struct Env {
+    _root: TempDir,
+    config_dir: PathBuf,
+    home: PathBuf,
+}
+
+fn env() -> Env {
+    let root = TempDir::new().unwrap();
+    let config_dir = root.path().join("config/slate");
+    let home = root.path().join("home");
+    Env {
+        config_dir,
+        home,
+        _root: root,
+    }
+}
+
+fn config(env: &Env) -> SpacesConfig {
+    SpacesConfig::new(&env.config_dir, &env.home)
+}
+
+#[test]
+fn without_a_config_file_chalk_in_home_is_the_only_and_default_space() {
+    let env = env();
+
+    let spaces = config(&env).load().unwrap();
+
+    let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["chalk"]);
+    assert_eq!(spaces.default_space().name(), "chalk");
+    assert_eq!(spaces.default_space().path(), env.home.join("chalk"));
+    assert!(
+        !Path::new(&env.config_dir).exists(),
+        "loading must not create the config dir"
+    );
+}
+
+fn write_config(env: &Env, toml: &str) {
+    std::fs::create_dir_all(&env.config_dir).unwrap();
+    std::fs::write(env.config_dir.join("config.toml"), toml).unwrap();
+}
+
+#[test]
+fn reads_spaces_from_config_toml_with_the_flagged_default() {
+    let env = env();
+    write_config(
+        &env,
+        r#"
+[[space]]
+name = "chalk"
+path = "~/chalk"
+
+[[space]]
+name = "work"
+path = "/Volumes/work/notes"
+default = true
+"#,
+    );
+
+    let spaces = config(&env).load().unwrap();
+
+    let listed: Vec<(&str, PathBuf, bool)> = spaces
+        .list()
+        .iter()
+        .map(|s| (s.name(), s.path().to_path_buf(), s.is_default()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("chalk", env.home.join("chalk"), false),
+            ("work", PathBuf::from("/Volumes/work/notes"), true),
+        ]
+    );
+    assert_eq!(spaces.default_space().name(), "work");
+}
+
+#[test]
+fn with_no_default_flag_the_first_space_is_the_default() {
+    let env = env();
+    write_config(
+        &env,
+        r#"
+[[space]]
+name = "notes"
+path = "~/notes"
+
+[[space]]
+name = "work"
+path = "~/work"
+"#,
+    );
+
+    let spaces = config(&env).load().unwrap();
+
+    assert_eq!(spaces.default_space().name(), "notes");
+    assert!(spaces.list()[0].is_default());
+}
+
+fn load_error(env: &Env, toml: &str) -> String {
+    write_config(env, toml);
+    config(env).load().unwrap_err().to_string()
+}
+
+#[test]
+fn a_config_that_is_not_toml_is_an_error_naming_the_file() {
+    let env = env();
+
+    let message = load_error(&env, "[[space]\nname = ");
+
+    assert!(message.contains("config.toml"), "{message}");
+    assert!(message.contains("isn't valid TOML"), "{message}");
+}
+
+#[test]
+fn a_config_with_no_spaces_is_an_error() {
+    let env = env();
+
+    let message = load_error(&env, "");
+
+    assert!(message.contains("no Spaces"), "{message}");
+}
+
+#[test]
+fn two_default_spaces_is_an_error_naming_both() {
+    let env = env();
+
+    let message = load_error(
+        &env,
+        r#"
+[[space]]
+name = "chalk"
+path = "~/chalk"
+default = true
+
+[[space]]
+name = "work"
+path = "~/work"
+default = true
+"#,
+    );
+
+    assert!(message.contains("more than one default"), "{message}");
+    assert!(message.contains("chalk, work"), "{message}");
+}
+
+#[test]
+fn a_repeated_space_name_is_an_error() {
+    let env = env();
+
+    let message = load_error(
+        &env,
+        r#"
+[[space]]
+name = "chalk"
+path = "~/chalk"
+
+[[space]]
+name = "chalk"
+path = "~/other"
+"#,
+    );
+
+    assert!(message.contains("`chalk` is listed twice"), "{message}");
+}
+
+#[test]
+fn space_names_must_be_valid_in_slate_links() {
+    let env = env();
+
+    for bad in ["Work", "my notes", "page", "open", "-x", ""] {
+        let message = load_error(
+            &env,
+            &format!("[[space]]\nname = \"{bad}\"\npath = \"~/x\"\n"),
+        );
+        assert!(
+            message.contains("isn't a valid Space name"),
+            "{bad}: {message}"
+        );
+    }
+}
