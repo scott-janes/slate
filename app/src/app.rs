@@ -1157,6 +1157,41 @@ fn open_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, links: &[String]) {
     }
 }
 
+/// What a second `slate` launch asks of the running app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Handoff {
+    /// No links: bring the first window forward.
+    Focus,
+    /// Open these `slate://` links.
+    Open(Vec<String>),
+    /// The deep-link plugin already passed the one link on to `on_open_url`.
+    Forwarded,
+}
+
+/// Whether the single-instance plugin's `deep-link` feature passes a
+/// second launch's argv on to `on_open_url`: only on Windows and Linux, and
+/// only for a lone argument. On macOS links arrive as Apple Events, so
+/// `slate slate://…` from a shell would be dropped unless handed over here.
+const DEEP_LINK_FORWARDS_ARGV: bool = cfg!(any(windows, target_os = "linux"));
+
+/// What a second launch's `argv` (the binary first) asks for. `forwarded`:
+/// the deep-link plugin forwards a lone argument (`DEEP_LINK_FORWARDS_ARGV`).
+pub fn handoff(argv: &[String], forwarded: bool) -> Handoff {
+    let args = argv.get(1..).unwrap_or_default();
+    let links: Vec<String> = args
+        .iter()
+        .filter(|a| a.starts_with("slate://"))
+        .cloned()
+        .collect();
+    if links.is_empty() {
+        Handoff::Focus
+    } else if forwarded && args.len() == 1 {
+        Handoff::Forwarded
+    } else {
+        Handoff::Open(links)
+    }
+}
+
 /// Brings the first window forward (a second launch with no link).
 fn focus_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
@@ -1838,13 +1873,16 @@ pub fn run(
 ) -> Result<(), tauri::Error> {
     let first = startup_windows(&config);
     let app = tauri::Builder::default()
-        // First, so a second launch goes no further; its links reach
-        // `on_open_url` through the deep-link feature.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if !argv.iter().any(|a| a.starts_with("slate://")) {
-                focus_first(app);
-            }
-        }))
+        // First, so a second launch goes no further. Its links reach
+        // `on_open_url` through the deep-link feature only on Windows and
+        // Linux (a lone link); `handoff` opens the rest.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, argv, _cwd| match handoff(&argv, DEEP_LINK_FORWARDS_ARGV) {
+                Handoff::Focus => focus_first(app),
+                Handoff::Open(links) => open_links(app, &links),
+                Handoff::Forwarded => {}
+            },
+        ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -2012,14 +2050,27 @@ mod tests {
     }
 
     #[test]
-    fn the_app_registers_the_slate_scheme() {
+    fn the_scheme_the_app_registers_is_the_one_the_cores_links_use() {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let schemes = conf["plugins"]["deep-link"]["desktop"]["schemes"]
+            .as_array()
+            .unwrap();
+        assert_eq!(schemes.len(), 1);
+        let scheme = schemes[0].as_str().unwrap();
 
-        assert_eq!(
-            conf["plugins"]["deep-link"]["desktop"]["schemes"],
-            serde_json::json!(["slate"])
-        );
+        // Copy link's links, and what route_link parses, are in that scheme.
+        for link in [
+            Link::page("notes", "k3f9x2qa"),
+            Link::open("notes", "plans/a.md"),
+        ] {
+            let text = link.to_string();
+            assert!(text.starts_with(&format!("{scheme}://")), "{text}");
+            assert_eq!(Link::parse(&text).unwrap(), link);
+        }
+        // The single-instance handoff takes links in that scheme.
+        let argv = vec!["slate".to_string(), format!("{scheme}://notes/open/b")];
+        assert_eq!(handoff(&argv, false), Handoff::Open(argv[1..].to_vec()));
     }
 
     fn notes(config: &SpacesConfig) -> WindowSpace<'_> {
@@ -2954,6 +3005,51 @@ mod tests {
             "{}",
             route("slate://notes/nope")
         );
+    }
+
+    #[test]
+    fn a_second_launch_with_links_hands_every_link_over_on_macos() {
+        let argv = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+
+        // macOS: the deep-link plugin forwards nothing from argv, so the
+        // single-instance callback opens the links itself.
+        assert_eq!(
+            handoff(&argv(&["slate", "slate://notes/open/b"]), false),
+            Handoff::Open(argv(&["slate://notes/open/b"]))
+        );
+        assert_eq!(
+            handoff(
+                &argv(&[
+                    "/Applications/slate.app/Contents/MacOS/slate",
+                    "slate://page/k3f9x2qa",
+                    "slate://notes/open/b"
+                ]),
+                false
+            ),
+            Handoff::Open(argv(&["slate://page/k3f9x2qa", "slate://notes/open/b"]))
+        );
+        assert_eq!(handoff(&argv(&["slate"]), false), Handoff::Focus);
+        // The binary's own path is never taken for a link.
+        assert_eq!(handoff(&argv(&["slate://x"]), false), Handoff::Focus);
+    }
+
+    #[test]
+    fn where_the_deep_link_plugin_forwards_a_lone_link_it_isnt_opened_twice() {
+        let argv = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            handoff(&argv(&["slate", "slate://notes/open/b"]), true),
+            Handoff::Forwarded
+        );
+        // It forwards only a single argument, so more than one are ours.
+        assert_eq!(
+            handoff(
+                &argv(&["slate", "slate://notes/open/b", "slate://page/k3f9x2qa"]),
+                true
+            ),
+            Handoff::Open(argv(&["slate://notes/open/b", "slate://page/k3f9x2qa"]))
+        );
+        assert_eq!(handoff(&argv(&["slate"]), true), Handoff::Focus);
     }
 
     #[test]
