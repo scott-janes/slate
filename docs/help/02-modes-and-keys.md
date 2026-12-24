@@ -15,8 +15,13 @@ for the which-key panel, which lists the keys that can follow.
 | `SPC 4` | INSIGHTS | dashboards (coming) |
 | `SPC 5` | TODAY | your todos and what is waiting on you |
 
-The mode shows in the first block of the status line, in the mode's colour.
-A new window starts in TODAY unless Settings says otherwise.
+The modes are the tabs in the title bar (`1 Write` … `5 Today`; click one or
+press its keys); the open mode's tab is underlined in its colour. The mode
+also shows in the first block of the status line, in the same colour. A new
+window starts in TODAY unless Settings says otherwise.
+
+Each pane ends in one line of hints, its most used keys; `?` (outside a text
+field) opens Help for the rest.
 
 ## Moving around
 
@@ -35,7 +40,7 @@ A new window starts in TODAY unless Settings says otherwise.
 |---|---|
 | `SPC f f` or `⌘P` | quick switcher (fuzzy, with a preview) |
 | `SPC f b` | open and recent Pages |
-| `SPC :` or `⌘⇧P` | command palette: every action, with its keys |
+| `SPC :` or `⌘⇧P` | command palette: every built action, with its keys |
 | `SPC h a` | pin the open Page (Harpoon) |
 | `SPC h h` | the pins menu (`J` `K` reorder, `d` removes) |
 | `SPC h 1`–`4` | jump to a pin |
@@ -66,9 +71,9 @@ See [Links and Copy for Claude](07-links-and-copy-for-claude.md).
 
 | Keys | Does |
 |---|---|
-| `SPC ?` or `F1` | this Help |
+| `SPC ?`, `F1`, or `?` outside a text field | this Help |
 | `SPC ,` or `⌘,` | Settings |
-| `⌘⇧O` | Space switcher |
+| `⌘⇧O` | Space switcher (or click the Space's name in the title bar) |
 
 Every leader binding can be changed in **Settings → Keybindings**; slate
 refuses a binding that clashes with another or with one it reserves.

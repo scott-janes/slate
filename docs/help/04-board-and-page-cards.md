@@ -2,7 +2,14 @@
 
 PLAN (`SPC 2`) is the Board: one card per Page in the plan lifecycle (plans,
 specs, tickets, grill rounds, and any Page with a `status:`). A card shows its
-type, project and progress, and Inbox Pages carry an **Unfiled** badge.
+kind (Plan, Spec, Ticket, Round) with its progress bar and count, the title,
+project, agent and age, and at most one pill: **Unfiled** for an Inbox Page,
+else its priority, else a blocked state.
+
+All five columns fit a 1440-wide window; narrower, the Board scrolls
+sideways and fades at the edge. The bar above it holds the **project**
+dropdown, the **Unfiled** toggle and **Filters** (view, agent, kind and how
+far back Done goes).
 
 ## Views
 
@@ -31,7 +38,7 @@ cycles). Recently modified shows the Pages touched last (`r` hides it).
 | `u` | show only Unfiled Pages (again: all) |
 | `.` | the card's menu (a right-click too) |
 | `a` | add a Page card to the Inbox (a todo in Personal) |
-| `/` | the filters: project, agent, kind, Unfiled |
+| `/` | the filter bar (the project dropdown first) |
 | `<esc>` | back from the filters or a grill round |
 
 Moving a Page card writes its frontmatter (`status:`, or `state:` in its

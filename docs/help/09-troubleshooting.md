@@ -20,8 +20,9 @@ first. With `[editor] vim = false` there is no leader; use `⌘P`, `⌘⇧P` and
 
 ## A key says "not yet"
 
-which-key marks a binding **not yet** when its feature is not built. REVIEW
-(`SPC 3`) and INSIGHTS (`SPC 4`) show an empty state for now.
+which-key marks a binding **not yet** when its feature is not built; the
+command palette leaves those out. REVIEW (`SPC 3`) and INSIGHTS (`SPC 4`)
+show an empty state for now.
 
 ## A card is missing from the Board
 

@@ -1,6 +1,8 @@
 # Settings
 
-`SPC ,` or `⌘,` opens Settings. Every change saves straight away to
+`SPC ,`, `⌘,` or the gear in the title bar opens Settings. It takes the
+whole window (the sidebar hides; the title bar says Settings, or Help). Every
+change saves straight away to
 `~/.config/slate/config.toml`, the same file as your Spaces; there is no Save
 button. `<esc>` or **Done** closes it, and **Reset to defaults** puts the
 section you are on back as slate ships it.
