@@ -50,6 +50,7 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 | `set_card` | ticks one, or sets its priority | "tick 'Book dentist'" |
 | `answer_grill` | accepts a suggestion, or writes your answer and ticks it | "accept Q1 in round 2" · "answer Q2 with: server-side" |
 | `wait_for_answers` | waits until the user answers a grill round in slate (or the timeout passes; call it again) | used by `/sw:grill`, so you don't type `next` |
+| `search` | full-text search of a Space (`mode: text`): the best Pages, each with its title and matching line | "search slate for tantivy" · "find my notes that mention the auth flow" |
 | `resolve` | finds a Page from a path, UID or link; `copy_link` gives its stable `slate://` link | "give me a link to the spec" |
 | `templates` | the built-in and Space templates | "what templates does chalk have?" |
 | `create_from_template` | makes a Page from a template, in the Inbox by default | "make a Plan called 'Word count'" |
@@ -64,7 +65,9 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 - Edits change only their own lines. What you typed elsewhere in the Page
   is safe, and rewriting a Page keeps its `uid:`.
 
-There is no search tool yet.
+`search` takes words, `"a phrase"`, `-word` to leave Pages out, and
+`title:` / `path:`, as `SPC f g` does (see [Search](14-search.md)).
+`mode: semantic` isn't built yet.
 
 ## Read-only Spaces
 

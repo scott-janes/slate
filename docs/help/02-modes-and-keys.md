@@ -40,13 +40,16 @@ field) opens Help for the rest.
 |---|---|
 | `SPC f f` or `⌘P` | quick switcher (fuzzy, with a preview) |
 | `SPC f b` | open and recent Pages |
+| `SPC f g` | search all Pages: full text, with the matching line |
+| `SPC f r` | resume the last search |
 | `SPC :` or `⌘⇧P` | command palette: every built action, with its keys |
 | `SPC h a` | pin the open Page (Harpoon) |
 | `SPC h h` | the pins menu (`J` `K` reorder, `d` removes) |
 | `SPC h 1`–`4` | jump to a pin |
 
 In the picker, `<C-j>` `<C-k>` move, `<tab>` marks, `<C-q>` opens the marked
-Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview.
+Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview. See
+[Search](14-search.md) for what a search can say.
 
 ## Making things
 
