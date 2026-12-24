@@ -1,12 +1,14 @@
 <script lang="ts">
   // CodeMirror 6 over one Page. Opening another Page (a new `page`) replaces
   // the document; settings and the frontmatter toggle reconfigure in place.
-  import { Annotation, ChangeSet, EditorState } from "@codemirror/state";
-  import { EditorView } from "@codemirror/view";
+  import { Annotation, ChangeSet, EditorState, Prec } from "@codemirror/state";
+  import { EditorView, ViewPlugin } from "@codemirror/view";
+  import { getCM } from "@replit/codemirror-vim";
   import { onDestroy, onMount, untrack } from "svelte";
   import type { Settings } from "./api";
   import { FLASH_MS, flashLines } from "./decorations";
-  import { EditorConfig, diffChange } from "./editor";
+  import { EditorConfig, type EditorStatus, diffChange } from "./editor";
+  import { beforeVimKey, modeName, pullClipboard, pushClipboard, vimIdle } from "./vimrc";
 
   interface Props {
     /** The open Page: a new object means a newly opened Page. */
@@ -16,9 +18,15 @@
     onchange: (path: string, text: string) => void;
     /** The first line in view (1-based) changed as the editor scrolled. */
     onscrollline?: (line: number) => void;
+    /**
+     * A key pressed in Vim normal mode with no command pending (the leader,
+     * <C-h/j/k/l>): return true to take it from Vim.
+     */
+    onnormalkey?: (e: KeyboardEvent) => boolean;
+    onstatus?: (status: EditorStatus) => void;
   }
 
-  let { page, editor, showFrontmatter, onchange, onscrollline }: Props = $props();
+  let { page, editor, showFrontmatter, onchange, onscrollline, onnormalkey, onstatus }: Props = $props();
 
   /** Marks a change the core already wrote, so it isn't saved again. */
   const fromCore = Annotation.define<boolean>();
@@ -34,11 +42,66 @@
   }
   const inFlight = new Set<CoreEdit>();
 
+  /** Keys for the app (the leader, focus moves) and the Vim tweaks Vim must not see first. */
+  const beforeVim = Prec.highest(
+    EditorView.domEventHandlers({
+      keydown(e, view) {
+        if (vimIdle(view) && onnormalkey?.(e)) {
+          e.preventDefault();
+          return true;
+        }
+        beforeVimKey(view, e);
+        return false;
+      },
+    }),
+  );
+
+  let mode = "";
+
+  function report(view: EditorView) {
+    // In visual mode Vim's cursor is its selection's head, not CodeMirror's.
+    const vim = getCM(view)?.state.vim;
+    if (vim?.visualMode) {
+      onstatus?.({ mode, line: vim.sel.head.line + 1, column: vim.sel.head.ch + 1 });
+      return;
+    }
+    const head = view.state.selection.main.head;
+    const line = view.state.doc.lineAt(head);
+    onstatus?.({ mode, line: line.number, column: head - line.from + 1 });
+  }
+
+  /** Follows the Vim mode and keeps the clipboard in step, across Vim being turned on and off. */
+  const vimStatus = ViewPlugin.define((view) => {
+    let attached: ReturnType<typeof getCM> = null;
+    const attach = () => {
+      const cm = getCM(view);
+      if (cm === attached) return;
+      attached = cm;
+      mode = cm ? "NORMAL" : "";
+      cm?.on("vim-mode-change", (e: { mode: string; subMode?: string }) => {
+        mode = modeName(e.mode, e.subMode);
+        report(view);
+      });
+      cm?.on("vim-command-done", () => queueMicrotask(pushClipboard));
+      report(view);
+    };
+    // The Vim plugin may be set up after this one.
+    queueMicrotask(attach);
+    return {
+      update(u) {
+        attach();
+        if (u.selectionSet || u.docChanged) report(u.view);
+      },
+    };
+  });
+
   function stateFor(p: { path: string; text: string }): EditorState {
     inFlight.clear();
     return EditorState.create({
       doc: p.text,
       extensions: [
+        beforeVim,
+        vimStatus,
         config.extensions(editor, showFrontmatter),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
@@ -51,9 +114,15 @@
     });
   }
 
+  const focused = () => {
+    if (editor.vim) void pullClipboard();
+  };
+
   onMount(() => {
     view = new EditorView({ state: stateFor(page), parent: host });
     view.focus();
+    focused();
+    window.addEventListener("focus", focused);
     let last = 0;
     view.scrollDOM.addEventListener("scroll", () => {
       if (!view || !onscrollline) return;
@@ -62,6 +131,10 @@
       if (line !== last) onscrollline((last = line));
     });
   });
+
+  export function focus() {
+    view?.focus();
+  }
 
   /** The text in the editor now. */
   export function text(): string {
@@ -125,6 +198,7 @@
   }
 
   onDestroy(() => {
+    window.removeEventListener("focus", focused);
     clearTimeout(clearFlash);
     view?.destroy();
   });

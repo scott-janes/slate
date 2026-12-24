@@ -1,5 +1,6 @@
-// The CodeMirror setup: markdown, Vim, line numbers, line width, theme and
-// frontmatter hiding. Settings-driven parts sit in compartments so a
+// The CodeMirror setup: markdown, Vim (with the user's Neovim conveniences,
+// see vimrc.ts), scrolloff 8, markdown pairs and surround, line numbers,
+// line width, theme and frontmatter hiding. Settings-driven parts sit in compartments so a
 // settings change reconfigures the open editor without reloading it.
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -26,6 +27,27 @@ import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
 import { cardChips, changedLines } from "./decorations";
 import { hideFrontmatter } from "./frontmatter";
+import { markdownPairs, surroundKeymap } from "./pairs";
+import { configureVim } from "./vimrc";
+
+configureVim();
+
+/** What the status bar shows of the editor. */
+export interface EditorStatus {
+  /** The Vim mode (NORMAL, INSERT, VISUAL, …); empty without Vim. */
+  mode: string;
+  /** 1-based cursor line and column. */
+  line: number;
+  column: number;
+}
+
+/** Lines kept in view above and below the cursor (nvim `scrolloff`). */
+export const SCROLLOFF = 8;
+
+const scrolloff = EditorView.scrollMargins.of((view) => {
+  const margin = SCROLLOFF * view.defaultLineHeight;
+  return { top: margin, bottom: margin };
+});
 
 const v = (name: string) => `var(--${name})`;
 
@@ -164,6 +186,9 @@ export class EditorConfig {
       indentOnInput(),
       bracketMatching(),
       highlightActiveLine(),
+      markdownPairs(),
+      surroundKeymap(),
+      scrolloff,
       keymap.of([...defaultKeymap, ...historyKeymap]),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(highlight),

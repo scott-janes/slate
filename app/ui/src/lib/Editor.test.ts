@@ -1,0 +1,277 @@
+// The editor as the user's Neovim setup has it: centred scrolling, smartcase
+// search, <Esc> clearing the highlight, visual line moves, the system
+// clipboard as the unnamed register, markdown pairs and surround. Driven by
+// the keyboard as a user would; `invoke` faked for the clipboard.
+import { EditorView } from "@codemirror/view";
+import { fireEvent, render, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultSettings, fakeBackend } from "../test-fakes";
+import Editor from "./Editor.svelte";
+import type { EditorStatus } from "./editor";
+import { resetClipboard } from "./vimrc";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetClipboard();
+});
+
+function setup(text: string, options: { vim?: boolean; clipboard?: string } = {}) {
+  const backend = fakeBackend({}, { clipboard: options.clipboard });
+  const onstatus = vi.fn<(s: EditorStatus) => void>();
+  const editor = { ...defaultSettings().editor, vim: options.vim ?? true };
+  render(Editor, {
+    props: { page: { path: "a.md", text }, editor, showFrontmatter: true, onchange: () => {}, onstatus },
+  });
+  const content = document.querySelector(".cm-content") as HTMLElement;
+  content.focus();
+  return { backend, onstatus, content };
+}
+
+function view(): EditorView {
+  return EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+}
+
+const doc = () => view().state.doc.toString();
+
+function cursor(): { line: number; column: number } {
+  const head = view().state.selection.main.head;
+  const line = view().state.doc.lineAt(head);
+  return { line: line.number, column: head - line.from };
+}
+
+function cursorTo(line: number, column: number) {
+  view().dispatch({ selection: { anchor: view().state.doc.line(line).from + column } });
+}
+
+/** Types one character at the cursor, as the browser's input would. */
+function typeChar(ch: string) {
+  const head = view().state.selection.main.head;
+  view().dispatch({ changes: { from: head, insert: ch }, selection: { anchor: head + 1 }, userEvent: "input.type" });
+}
+
+/** Searches with Vim's `/`. (The prompt reads Enter by keyCode, which user-event leaves out.) */
+async function search(query: string) {
+  await userEvent.keyboard(`/${query}`);
+  const input = document.querySelector(".cm-vim-panel input") as HTMLInputElement;
+  fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+}
+
+function typeText(text: string) {
+  for (const ch of text) typeChar(ch);
+}
+
+describe("Vim conveniences", () => {
+  it("search ignores case unless the query has a capital (smartcase)", async () => {
+    setup("start\nFOO\nfoo\nFoo\n");
+
+    await search("foo");
+    await waitFor(() => expect(cursor().line).toBe(2));
+
+    await userEvent.keyboard("gg");
+    await search("Foo");
+    await waitFor(() => expect(cursor().line).toBe(4));
+  });
+
+  it("n, N, <C-d> and <C-u> keep the cursor centred", async () => {
+    setup(Array.from({ length: 60 }, (_, i) => (i % 10 === 0 ? `match ${i}` : `line ${i}`)).join("\n"));
+    await search("match");
+    await waitFor(() => expect(cursor().line).toBe(11));
+    const scroll = vi.spyOn(EditorView, "scrollIntoView");
+
+    await userEvent.keyboard("n");
+    expect(cursor().line).toBe(21);
+    const centredAt = (pos: number) =>
+      scroll.mock.calls.some(([at, options]) => at === pos && options?.y === "center");
+    expect(centredAt(view().state.selection.main.head)).toBe(true);
+
+    scroll.mockClear();
+    await userEvent.keyboard("N");
+    expect(cursor().line).toBe(11);
+    expect(centredAt(view().state.selection.main.head)).toBe(true);
+
+    scroll.mockClear();
+    await userEvent.keyboard("{Control>}d{/Control}");
+    expect(centredAt(view().state.selection.main.head)).toBe(true);
+
+    scroll.mockClear();
+    await userEvent.keyboard("{Control>}u{/Control}");
+    expect(centredAt(view().state.selection.main.head)).toBe(true);
+  });
+
+  it("<Esc> in normal mode clears the search highlight", async () => {
+    setup("foo bar foo\n");
+
+    await search("foo");
+    await waitFor(() => expect(document.querySelectorAll(".cm-searchMatch").length).toBeGreaterThan(0));
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelectorAll(".cm-searchMatch")).toHaveLength(0));
+  });
+
+  // (Lines are selected with `ip`: jsdom has no layout, and visual j needs it.)
+  it("visual J and K move the selected lines and keep them selected", async () => {
+    setup("a\nb\n\nc");
+
+    await userEvent.keyboard("VipJ");
+    expect(doc()).toBe("\na\nb\nc");
+    await userEvent.keyboard("J");
+    expect(doc()).toBe("\nc\na\nb");
+    await userEvent.keyboard("KK");
+    expect(doc()).toBe("a\nb\n\nc");
+  });
+
+  it("visual > and < keep the selection", async () => {
+    setup("a\nb\n\nc");
+
+    await userEvent.keyboard("Vip>>");
+    expect(doc()).toBe("    a\n    b\n\nc");
+    await userEvent.keyboard("<");
+    expect(doc()).toBe("  a\n  b\n\nc");
+  });
+
+  it("the status reports the Vim mode and the cursor's line:col", async () => {
+    const { onstatus } = setup("hello\nworld");
+
+    await waitFor(() => expect(onstatus).toHaveBeenLastCalledWith({ mode: "NORMAL", line: 1, column: 1 }));
+    await userEvent.keyboard("jll");
+    expect(onstatus).toHaveBeenLastCalledWith({ mode: "NORMAL", line: 2, column: 3 });
+    await userEvent.keyboard("V");
+    expect(onstatus).toHaveBeenLastCalledWith({ mode: "V-LINE", line: 2, column: 3 });
+    await userEvent.keyboard("{Escape}i");
+    expect(onstatus).toHaveBeenLastCalledWith({ mode: "INSERT", line: 2, column: 3 });
+  });
+});
+
+describe("the system clipboard is the unnamed register", () => {
+  it("yanking puts the text on the system clipboard", async () => {
+    const { backend } = setup("first line\nsecond\n");
+
+    await userEvent.keyboard("yy");
+
+    await waitFor(() => expect(backend.system.clipboard).toBe("first line\n"));
+  });
+
+  it("put takes what was copied outside slate once the window is focused", async () => {
+    const { backend } = setup("one\n", { clipboard: "" });
+    await waitFor(() => expect(backend.of("clipboard_text")).toHaveLength(1));
+
+    backend.system.clipboard = "from outside\n";
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(backend.of("clipboard_text")).toHaveLength(2));
+    await userEvent.keyboard("p");
+
+    await waitFor(() => expect(doc()).toBe("one\nfrom outside\n"));
+  });
+
+  it("visual p replaces the selection without overwriting the register", async () => {
+    const { backend } = setup("one two\n");
+
+    await userEvent.keyboard("yiwwviwp");
+    expect(doc()).toBe("one one\n");
+    await waitFor(() => expect(backend.system.clipboard).toBe("one"));
+
+    await userEvent.keyboard("p");
+    expect(doc()).toBe("one oneone\n");
+  });
+});
+
+describe("markdown pairs", () => {
+  it("brackets, backticks and _ close themselves, and a typed closer steps over", () => {
+    setup("", { vim: false });
+
+    typeChar("(");
+    expect(doc()).toBe("()");
+    expect(cursor().column).toBe(1);
+    typeText("x)");
+    expect(doc()).toBe("(x)");
+    expect(cursor().column).toBe(3);
+
+    typeText(" `");
+    expect(doc()).toBe("(x) ``");
+    typeText("c`");
+    expect(doc()).toBe("(x) `c`");
+
+    typeText(" _");
+    expect(doc()).toBe("(x) `c` __");
+  });
+
+  it("** gives a closing ** but a single * (a list item) stays single", () => {
+    setup("", { vim: false });
+
+    typeChar("*");
+    expect(doc()).toBe("*");
+    typeChar("*");
+    expect(doc()).toBe("****");
+    typeText("bold**");
+    expect(doc()).toBe("**bold**");
+    expect(cursor().column).toBe(8);
+  });
+
+  it("_ and backticks after a word character stay single (snake_case, code fences)", () => {
+    setup("", { vim: false });
+
+    typeText("snake_case");
+    expect(doc()).toBe("snake_case");
+  });
+
+  it("Backspace between an empty pair deletes both", async () => {
+    setup("", { vim: false });
+    typeChar("[");
+
+    await userEvent.keyboard("{Backspace}");
+
+    expect(doc()).toBe("");
+  });
+});
+
+describe("surround", () => {
+  it("sa then b, i, c or l surrounds the word under the cursor in Vim", async () => {
+    setup("hello world\n");
+    cursorTo(1, 7);
+
+    await userEvent.keyboard("sab");
+    expect(doc()).toBe("hello **world**\n");
+
+    await userEvent.keyboard("0sai");
+    expect(doc()).toBe("_hello_ **world**\n");
+
+    await userEvent.keyboard("sai");
+    expect(doc()).toBe("hello **world**\n");
+  });
+
+  it("sa in visual mode surrounds the selection", async () => {
+    setup("run make check now\n");
+    cursorTo(1, 4);
+
+    await userEvent.keyboard("vesac");
+
+    expect(doc()).toBe("run `make` check now\n");
+  });
+
+  it("a link puts the cursor between the parentheses in insert mode", async () => {
+    const { onstatus } = setup("see docs\n");
+    cursorTo(1, 5);
+
+    await userEvent.keyboard("sal");
+
+    expect(doc()).toBe("see [docs]()\n");
+    expect(cursor().column).toBe(11);
+    expect(onstatus).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "INSERT" }));
+  });
+
+  it("without Vim, ⌘B, ⌘I, ⌘E and ⌘K surround the word or selection", async () => {
+    setup("hello world", { vim: false });
+    cursorTo(1, 1);
+
+    await userEvent.keyboard("{Meta>}b{/Meta}");
+    expect(doc()).toBe("**hello** world");
+
+    await userEvent.keyboard("{Meta>}b{/Meta}");
+    expect(doc()).toBe("hello world");
+
+    view().dispatch({ selection: { anchor: 6, head: 11 } });
+    await userEvent.keyboard("{Meta>}e{/Meta}");
+    expect(doc()).toBe("hello `world`");
+  });
+});
