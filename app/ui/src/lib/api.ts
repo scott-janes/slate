@@ -357,6 +357,12 @@ export const api = {
   pushTodo: (space: string, id: string) => invoke<Card>("push_todo", { space, id }),
   /** Makes an Inbox plan from a todo (Plan template) and ticks the todo, its text now a link; returns the plan's path. */
   makePlan: (space: string, id: string) => invoke<string>("make_plan", { space, id }),
+  /** A ticket in the plan whose folder is `plan`, from the Ticket template; returns its path. */
+  addTicket: (space: string, plan: string, title: string) => invoke<string>("add_ticket", { space, plan, title }),
+  /** The plan's next grill round, from the Grill round template; returns its path. */
+  addGrillRound: (space: string, plan: string) => invoke<string>("add_grill_round", { space, plan }),
+  /** Sets the next state of the plan (`plan.md`) or ticket at `path`; returns the state. */
+  cycleState: (space: string, path: string) => invoke<string>("cycle_state", { space, path }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   /** Calls `handler` with each batch of Pages changed outside slate in this window's Space (sent to this window only). */

@@ -1,0 +1,193 @@
+//! Changing plans from PLAN's sidebar (see "Plans" in
+//! `docs/space-format.md`): a plan's next ticket and grill round from the
+//! built-in (or the Space's) templates, and the next state of a plan or a
+//! ticket. Finding plans is [`Space::plans`](crate::spaces::Space::plans).
+
+use std::collections::BTreeMap;
+
+use jiff::civil::Date;
+
+use crate::board::Plan;
+use crate::cards::CardError;
+use crate::pages::{Author, PageError, Written};
+use crate::spaces::Space;
+use crate::templates::{NewPage, TemplateError};
+
+/// A plan's states, in the order `s` cycles them.
+pub const PLAN_STATES: [&str; 4] = ["draft", "active", "paused", "done"];
+
+/// A ticket's states, in the order `s` cycles them.
+pub const TICKET_STATES: [&str; 4] = ["todo", "in-progress", "review", "done"];
+
+#[derive(Debug, thiserror::Error)]
+pub enum PlanError {
+    #[error(transparent)]
+    Page(#[from] PageError),
+    #[error(transparent)]
+    Template(#[from] TemplateError),
+    #[error(transparent)]
+    Card(#[from] CardError),
+    #[error("`{folder}` isn't a plan: a plan is a folder holding a plan.md")]
+    NotAPlan { folder: String },
+    #[error("`{page}` isn't a plan or a ticket, so it has no state to cycle")]
+    NoState { page: String },
+}
+
+/// A plan or ticket after [`Space::cycle_state`]: its new state and the write.
+#[derive(Debug, Clone)]
+pub struct CycledState {
+    pub state: String,
+    pub written: Written,
+}
+
+impl Space {
+    /// The plan whose folder is `folder` (Space-relative, `""` for the root).
+    fn plan(&self, folder: &str) -> Result<Plan, PlanError> {
+        let folder = folder.trim_end_matches('/');
+        self.plans()?
+            .into_iter()
+            .find(|p| p.folder == folder)
+            .ok_or_else(|| PlanError::NotAPlan {
+                folder: folder.to_string(),
+            })
+    }
+
+    /// The template values every Page made in `plan` gets: `{{plan}}` (its
+    /// folder's name) and its `plan.md`'s project.
+    fn plan_page(&self, plan: &Plan, template: &str, title: &str, path: String) -> NewPage {
+        let project = self
+            .read(&plan.path)
+            .ok()
+            .and_then(|p| p.document().value("project").map(str::to_string))
+            .filter(|p| !p.is_empty());
+        let name = plan.folder.rsplit('/').next().unwrap_or(&plan.folder);
+        NewPage {
+            template: template.to_string(),
+            title: title.to_string(),
+            project,
+            values: BTreeMap::from([("plan".to_string(), name.to_string())]),
+            path: Some(path),
+        }
+    }
+
+    /// Adds a ticket titled `title` to the plan in `folder`: the Ticket
+    /// template at `<plan>/tickets/TICK-<NNN>-<slug>.md`, `NNN` one more
+    /// than the plan's highest ticket id.
+    pub fn add_ticket(
+        &self,
+        folder: &str,
+        title: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<Written, PlanError> {
+        let title = crate::board::one_line_title(title)?;
+        let plan = self.plan(folder)?;
+        let next = plan
+            .tickets
+            .iter()
+            .filter_map(|t| number_after(&t.id, "TICK-"))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let id = format!("TICK-{next:03}");
+        let path = format!("{}tickets/{id}-{}.md", prefix(&plan), slug(title));
+        let mut new = self.plan_page(&plan, "Ticket", title, path);
+        new.values.insert("id".to_string(), id);
+        Ok(self.create_from_template(&new, today, by)?)
+    }
+
+    /// Adds the next grill round to the plan in `folder`: the Grill round
+    /// template at `<plan>/grill/round-<NN>.md`, titled with the plan's title.
+    pub fn add_grill_round(
+        &self,
+        folder: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<Written, PlanError> {
+        let plan = self.plan(folder)?;
+        let grill = format!("{}grill", prefix(&plan));
+        let next = self
+            .page_paths(&grill)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|p| {
+                let rest = p.strip_prefix(&format!("{grill}/"))?;
+                number_after(rest.strip_suffix(".md")?, "round-")
+            })
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let path = format!("{grill}/round-{next:02}.md");
+        let mut new = self.plan_page(&plan, "Grill round", &plan.title, path);
+        new.values.insert("round".to_string(), next.to_string());
+        Ok(self.create_from_template(&new, today, by)?)
+    }
+
+    /// Sets the next state of the plan (`plan.md`) or ticket at `path` in
+    /// its frontmatter `state:`, changing only that line (or adding it).
+    pub fn cycle_state(&self, path: &str, by: Author) -> Result<CycledState, PlanError> {
+        let page = self.read(path)?;
+        let doc = page.document();
+        let file = page.path().rsplit('/').next().unwrap_or(page.path());
+        let in_tickets = page
+            .path()
+            .rsplit('/')
+            .nth(1)
+            .is_some_and(|folder| folder == "tickets");
+        let cycle: &[&str] = match doc.value("type") {
+            Some("plan") => &PLAN_STATES,
+            Some("ticket") => &TICKET_STATES,
+            None if file == "plan.md" => &PLAN_STATES,
+            None if in_tickets => &TICKET_STATES,
+            _ => {
+                return Err(PlanError::NoState {
+                    page: page.path().to_string(),
+                });
+            }
+        };
+        let now = doc.value("state");
+        let state = match now.and_then(|s| cycle.iter().position(|c| *c == s)) {
+            Some(i) => cycle[(i + 1) % cycle.len()],
+            None => cycle[0],
+        };
+        let mut new = doc.clone();
+        new.set("state", state);
+        let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
+        Ok(CycledState {
+            state: state.to_string(),
+            written,
+        })
+    }
+}
+
+/// `plan`'s folder with a trailing `/`, or `""` for a plan at the root.
+fn prefix(plan: &Plan) -> String {
+    if plan.folder.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", plan.folder)
+    }
+}
+
+/// The number right after `lead` (`TICK-012-x` → 12).
+fn number_after(text: &str, lead: &str) -> Option<u32> {
+    let digits: String = text
+        .strip_prefix(lead)?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// `title` in lower case, runs of anything but `a`-`z` and `0`-`9` one `-`.
+fn slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}

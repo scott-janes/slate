@@ -1324,6 +1324,181 @@ After (add `Review TICK-008`):
 * [ ] Review TICK-008 [status: awaiting-you]
 ```
 
+### Adding a ticket to a plan
+
+`a` in PLAN's sidebar adds a ticket to the plan of the row it is on: a Page
+from the Ticket template (see [Templates](#templates)) at
+`<plan>/tickets/TICK-<NNN>-<slug>.md`.
+
+- `NNN` is one more than the highest `TICK-<digits>` id among the plan's
+  tickets (`001` when it has none), at least three digits.
+- `<slug>` is the title in lower case, every run of characters other than
+  `a`-`z` and `0`-`9` turned into one `-`, with no `-` at either end.
+- The template gets `{{id}}` (`TICK-NNN`), `{{plan}}` (the plan folder's
+  name) and the plan's frontmatter `project:` as `{{project}}`.
+
+#### Example: plan-add-ticket
+
+Today: 2026-01-16
+
+Page `plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: aeris
+---
+# Auth
+```
+
+Page `plans/2026-01-14-auth/tickets/TICK-007-schema.md`:
+
+```markdown
+---
+type: ticket
+state: done
+---
+# TICK-007: Schema
+```
+
+After (add `Login form & errors`), `plans/2026-01-14-auth/tickets/TICK-008-login-form-errors.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-008
+spec: {{spec}}
+blocked_by: []
+branch: {{branch}}
+state: todo
+created: 2026-01-16
+---
+# TICK-008: Login form & errors
+
+* [ ] Build TICK-008 [status: awaiting-you]
+
+**What to build:**
+
+**Blocked by:** none
+
+**Branch:** `{{branch}}`
+
+## Acceptance criteria
+```
+
+### Adding a grill round to a plan
+
+`g` in PLAN's sidebar adds the plan's next grill round: a Page from the
+Grill round template at `<plan>/grill/round-<NN>.md`, `NN` one more than the
+highest `round-<digits>.md` in the plan's `grill/` folder (`01` when there
+is none), at least two digits. It is titled with the plan's title and gets
+`{{round}}` (the number, without leading zeros), `{{plan}}` and
+`{{project}}` as a ticket does.
+
+#### Example: plan-add-grill-round
+
+Page `plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: aeris
+---
+# Auth
+```
+
+Page `plans/2026-01-14-auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: answered
+---
+```
+
+After (add a round), `plans/2026-01-14-auth/grill/round-02.md`:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 2
+status: awaiting-you
+---
+# Grill — round 2 (Auth)
+
+Answer here: tick to accept the suggestion, or type your own on the
+`answer:` line first, then tick.
+
+* [ ] **Q1 — ?**
+  * suggestion:
+  * answer:
+```
+
+### Plan and ticket states
+
+`s` in PLAN's sidebar sets the next state of a plan (its `plan.md`) or a
+ticket, in its frontmatter `state:` (added as the last key when missing;
+only that line changes):
+
+- a plan: `draft` → `active` → `paused` → `done` → `draft`;
+- a ticket: `todo` → `in-progress` → `review` → `done` → `todo`.
+
+A state that isn't in the cycle (or none) goes to the cycle's first. Other
+Pages have no state to cycle.
+
+#### Example: plan-state-cycle
+
+Page: `plans/2026-01-14-auth/tickets/TICK-008-login.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-008
+state: in-progress
+---
+# TICK-008: Login
+```
+
+After:
+
+```markdown
+---
+type: ticket
+id: TICK-008
+state: review
+---
+# TICK-008: Login
+```
+
+#### Example: plan-state-added
+
+Page: `plans/2026-01-14-auth/plan.md`
+
+Before:
+
+```markdown
+---
+type: plan
+---
+# Auth
+```
+
+After:
+
+```markdown
+---
+type: plan
+state: draft
+---
+# Auth
+```
+
 ## Wiki links
 
 `[[<page name>]]` links to a Page by its Space-relative name without `.md`.

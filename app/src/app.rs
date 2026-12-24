@@ -632,6 +632,41 @@ impl WindowSpace<'_> {
     }
 }
 
+impl WindowSpace<'_> {
+    /// PLAN's sidebar `a`: a ticket titled `title` in the plan in `plan`
+    /// (its folder), from the Ticket template; returns its path.
+    pub fn add_ticket(&self, plan: &str, title: &str, today: Date) -> CommandResult<String> {
+        self.with(|space| {
+            let written = space
+                .add_ticket(plan, title, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
+    }
+
+    /// PLAN's sidebar `g`: the plan's next grill round; returns its path.
+    pub fn add_grill_round(&self, plan: &str, today: Date) -> CommandResult<String> {
+        self.with(|space| {
+            let written = space
+                .add_grill_round(plan, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
+    }
+
+    /// PLAN's sidebar `s`: the next state of the plan or ticket at `path`;
+    /// returns the state.
+    pub fn cycle_state(&self, path: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let cycled = space.cycle_state(path, Author::User).map_err(message)?;
+            self.wrote(&cycled.written);
+            Ok(cycled.state)
+        })
+    }
+}
+
 /// Every Space's todos: today's, upcoming and done today.
 pub fn todos(config: &SpacesConfig, today: Date) -> CommandResult<Vec<TodoList>> {
     load(config)?.todos(today).map_err(message)
@@ -1146,6 +1181,41 @@ mod commands {
         on_space(&window, &state, &space, |s| s.make_plan(&id, today))
     }
 
+    #[tauri::command]
+    pub fn add_ticket(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        plan: String,
+        title: String,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.add_ticket(&plan, &title, today)
+        })
+    }
+
+    #[tauri::command]
+    pub fn add_grill_round(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        plan: String,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.add_grill_round(&plan, today))
+    }
+
+    #[tauri::command]
+    pub fn cycle_state(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.cycle_state(&path))
+    }
+
     /// Every Space's todos (not only this window's).
     #[tauri::command]
     pub fn todos(state: tauri::State<'_, State>) -> CommandResult<Vec<TodoList>> {
@@ -1334,6 +1404,9 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::add_todo,
             commands::push_todo,
             commands::make_plan,
+            commands::add_ticket,
+            commands::add_grill_round,
+            commands::cycle_state,
             commands::create_folder,
             commands::git_state,
             commands::page_counts,
@@ -1970,6 +2043,29 @@ mod tests {
             )
             .unwrap();
         assert_eq!(board.todo.len(), 1);
+    }
+
+    #[test]
+    fn the_plan_sidebars_commands_add_a_ticket_and_a_grill_round_and_cycle_a_state() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/plans/v1")).unwrap();
+        std::fs::write(root.path().join("notes/plans/v1/plan.md"), "# V1\n").unwrap();
+        let notes = notes(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let ticket = notes.add_ticket("plans/v1", "Board keys", today).unwrap();
+        let round = notes.add_grill_round("plans/v1", today).unwrap();
+        let state = notes.cycle_state(&ticket).unwrap();
+        let refused = notes.cycle_state(&round).unwrap_err();
+
+        assert_eq!(ticket, "plans/v1/tickets/TICK-001-board-keys.md");
+        assert_eq!(round, "plans/v1/grill/round-01.md");
+        assert_eq!(state, "in-progress");
+        assert!(refused.contains("no state to cycle"), "{refused}");
+        let plans = notes.plans().unwrap();
+        assert_eq!(plans[0].tickets[0].state.as_deref(), Some("in-progress"));
+        assert_eq!(plans[0].rounds.len(), 1);
     }
 
     #[test]
