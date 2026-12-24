@@ -8,11 +8,10 @@
   // core edit of the open Page, and the form follows the Page's text, so
   // edits in the raw editor show here too.
   import { tick, untrack } from "svelte";
-  import { api, type GrillRound as RoundView } from "../api";
-  import { message } from "../pageSession.svelte";
+  import type { GrillRound as RoundView } from "../api";
+  import { grillControls } from "./controls";
   import GrillQuestion from "./GrillQuestion.svelte";
-  import { GRILL_HINTS, grillKeys } from "./keys";
-  import { nextCommand } from "./next";
+  import { GRILL_HINTS, type GrillAction } from "./keys";
   import { GrillRound, type WriteResult } from "./round.svelte";
 
   interface Props {
@@ -78,56 +77,59 @@
     return !!q && !!cards[q.id]?.onLine();
   }
 
-  async function move(by: 1 | -1) {
-    const line = onLine();
-    round.move(by);
+  /** Where the answer box had focus before a move, focus follows to the new question's. */
+  let lineBeforeMove = false;
+
+  async function moved() {
     await tick();
     const q = round.question;
     if (q) host?.querySelector(`[data-question="${q.id}"]`)?.scrollIntoView?.({ block: "nearest" });
-    if (line) await focusAnswer();
+    if (lineBeforeMove) await focusAnswer();
     else host?.focus();
   }
 
-  async function answered(result: Promise<WriteResult>) {
-    const r = await result;
+  function answered(r: WriteResult) {
     if (r === "done") {
       notice = "Every question is answered: the round is answered";
       host?.focus();
     } else if (r === "written") {
       notice = null;
-      await focusAnswer();
+      void focusAnswer();
     }
   }
 
-  async function reopen() {
-    if ((await round.reopen()) !== "failed") {
+  const controls = grillControls(round, {
+    root: () => root,
+    pages: () => pages,
+    path: () => path,
+    moved: () => void moved(),
+    answered,
+    reopened: () => {
       notice = null;
-      await focusAnswer();
-    }
-  }
+      void focusAnswer();
+    },
+    focusAnswer: () => void focusAnswer(),
+    focusView: () => host?.focus(),
+    notice: (text) => (notice = text),
+    report: (e) => report(e),
+  });
 
-  async function copyNext() {
-    const command = nextCommand(root, path, pages);
-    try {
-      await api.setClipboardText(command);
-      notice = `Copied: ${command}`;
-      report(null);
-    } catch (e) {
-      report(message(e));
-    }
-  }
+  const keys = {
+    normal: (e: KeyboardEvent) => {
+      lineBeforeMove = false;
+      return controls.keys.normal(e);
+    },
+    line: (e: KeyboardEvent) => {
+      lineBeforeMove = onLine();
+      return controls.keys.line(e);
+    },
+  };
 
-  const keys = grillKeys(() => ({
-    next: () => void move(1),
-    prev: () => void move(-1),
-    save: () => void answered(round.save()),
-    accept: () => void answered(round.accept()),
-    rephrase: () => void round.rephrase(),
-    reopen: () => void reopen(),
-    "copy-next": () => void copyNext(),
-    answer: () => void focusAnswer(),
-    normal: () => host?.focus(),
-  }));
+  /** Runs a grill action on the question in hand (the palette's grill commands); false if it has none. */
+  export function run(action: GrillAction): boolean {
+    lineBeforeMove = onLine();
+    return controls.run(action);
+  }
 
   /** A key while the form (not an answer box) has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
@@ -162,7 +164,7 @@
     <button
       class="ml-auto rounded border border-chrome-border px-2 py-0.5 text-xs hover:bg-chrome-hover"
       title="Copies what continues the grill in Claude Code"
-      onclick={() => void copyNext()}
+      onclick={() => controls.run("copy-next")}
     >
       Copy next <kbd class="text-chrome-muted">gn</kbd>
     </button>
@@ -194,19 +196,19 @@
           onlinekey={(e) => keys.line(e)}
           onaccept={() => {
             take(i);
-            void answered(round.accept());
+            controls.run("accept");
           }}
           onsave={() => {
             take(i);
-            void answered(round.save());
+            controls.run("save");
           }}
           onreopen={() => {
             take(i);
-            void reopen();
+            controls.run("reopen");
           }}
           onrephrase={() => {
             take(i);
-            void round.rephrase();
+            controls.run("rephrase");
           }}
         />
       </li>

@@ -9,10 +9,10 @@
   // split. Writes go through slate-core (`GrillRound`).
   import { onMount, tick } from "svelte";
   import { api, type Card } from "../api";
+  import { grillControls } from "../grill/controls";
   import GrillQuestion from "../grill/GrillQuestion.svelte";
-  import { GRILL_HINTS, grillKeys } from "../grill/keys";
-  import { nextCommand } from "../grill/next";
-  import { GrillRound, type WriteResult } from "../grill/round.svelte";
+  import { GRILL_HINTS } from "../grill/keys";
+  import { GrillRound } from "../grill/round.svelte";
   import { message } from "../pageSession.svelte";
   import { pageName } from "./board";
 
@@ -69,47 +69,40 @@
     return !!el && !!host?.contains(el);
   }
 
-  async function reopen() {
-    if ((await round.reopen()) !== "failed") await focus();
-  }
+  /** Whether the answer box had focus before a move: focus follows to the new question's. */
+  let lineBeforeMove = false;
 
-  function move(by: 1 | -1) {
-    const onLine = !!view?.onLine();
-    round.move(by);
-    if (onLine) void focus();
-    else host?.focus();
-  }
-
-  /** After an answer: on to the next open question, or closed when none is left. */
-  async function answered(result: Promise<WriteResult>) {
-    const r = await result;
-    if (r === "done") onclose(`${pageName(card.path)} answered`);
-    else if (r === "written") await focus();
-  }
-
-  async function copyNext() {
-    const command = nextCommand(root, card.path, pages);
-    try {
-      await api.setClipboardText(command);
-      notice = `Copied: ${command}`;
-      report(null);
-    } catch (e) {
-      report(message(e));
-    }
-  }
-
-  const keys = grillKeys(() => ({
-    next: () => move(1),
-    prev: () => move(-1),
-    save: () => void answered(round.save()),
-    accept: () => void answered(round.accept()),
-    rephrase: () => void round.rephrase(),
-    reopen: () => void reopen(),
-    "copy-next": () => void copyNext(),
-    answer: () => void focus(),
-    normal: () => host?.focus(),
+  const controls = grillControls(round, {
+    root: () => root,
+    pages: () => pages,
+    path: () => card.path,
+    moved: () => {
+      if (lineBeforeMove) void focus();
+      else host?.focus();
+    },
+    // After an answer: on to the next open question, or closed when none is left.
+    answered: (r) => {
+      if (r === "done") onclose(`${pageName(card.path)} answered`);
+      else if (r === "written") void focus();
+    },
+    reopened: () => void focus(),
+    focusAnswer: () => void focus(),
+    focusView: () => host?.focus(),
     leave: () => onclose(),
-  }));
+    notice: (text) => (notice = text),
+    report: (e) => report(e),
+  });
+
+  const keys = {
+    normal: (e: KeyboardEvent) => {
+      lineBeforeMove = false;
+      return controls.keys.normal(e);
+    },
+    line: (e: KeyboardEvent) => {
+      lineBeforeMove = !!view?.onLine();
+      return controls.keys.line(e);
+    },
+  };
 
   /** A key in normal mode (the split has focus, not the answer box); true if taken. */
   export function key(e: KeyboardEvent): boolean {
@@ -140,10 +133,10 @@
         draft={round.drafts[question.id] ?? ""}
         ondraft={(text) => (round.drafts[question.id] = text)}
         onlinekey={(e) => keys.line(e)}
-        onaccept={() => void answered(round.accept())}
-        onsave={() => void answered(round.save())}
-        onreopen={() => void reopen()}
-        onrephrase={() => void round.rephrase()}
+        onaccept={() => controls.run("accept")}
+        onsave={() => controls.run("save")}
+        onreopen={() => controls.run("reopen")}
+        onrephrase={() => controls.run("rephrase")}
       />
     </div>
   {/if}

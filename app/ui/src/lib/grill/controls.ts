@@ -1,0 +1,80 @@
+// What the grill keys do in a view of a round, one wiring for PLAN's answer
+// split and WRITE's grill form: the actions over a `GrillRound` (move,
+// save, accept, rephrase, reopen, Copy next), each ending in a view hook
+// (where focus goes, what the notice says), and the grill keys over them
+// (`keys.ts`). The palette runs the same actions on WRITE's form.
+import { api } from "../api";
+import { message } from "../pageSession.svelte";
+import { type GrillAction, grillKeys } from "./keys";
+import { nextCommand } from "./next";
+import type { GrillRound, WriteResult } from "./round.svelte";
+
+/** What a view does around the round's actions. */
+export interface GrillView {
+  /** The Space's folder and Pages and the round's Page, for Copy next. */
+  root(): string | null;
+  pages(): readonly string[];
+  path(): string;
+  /** The question in hand moved: focus follows. */
+  moved(): void;
+  /** An answer or accept landed (or failed). */
+  answered(result: WriteResult): void;
+  /** A question was reopened: its old answer is now the draft. */
+  reopened(): void;
+  /** Focus the answer box of the question in hand. */
+  focusAnswer(): void;
+  /** Focus the view, off the answer box. */
+  focusView(): void;
+  /** <esc> off the answer box; left out, the key isn't taken. */
+  leave?(): void;
+  notice(text: string | null): void;
+  report(error: string | null): void;
+}
+
+export function grillControls(round: GrillRound, view: GrillView) {
+  async function copyNext() {
+    const command = nextCommand(view.root(), view.path(), view.pages());
+    try {
+      await api.setClipboardText(command);
+      view.notice(`Copied: ${command}`);
+      view.report(null);
+    } catch (e) {
+      view.report(message(e));
+    }
+  }
+
+  const answered = async (result: Promise<WriteResult>) => view.answered(await result);
+
+  const actions: Record<GrillAction, (() => void) | undefined> = {
+    next: () => {
+      round.move(1);
+      view.moved();
+    },
+    prev: () => {
+      round.move(-1);
+      view.moved();
+    },
+    save: () => void answered(round.save()),
+    accept: () => void answered(round.accept()),
+    rephrase: () => void round.rephrase(),
+    reopen: () =>
+      void round.reopen().then((r) => {
+        if (r !== "failed") view.reopened();
+      }),
+    "copy-next": () => void copyNext(),
+    answer: () => view.focusAnswer(),
+    normal: () => view.focusView(),
+    leave: view.leave,
+  };
+
+  return {
+    /** The grill keys over these actions. */
+    keys: grillKeys(() => actions),
+    /** Runs `action` (from a button or the palette); false if the view has none. */
+    run(action: GrillAction): boolean {
+      const run = actions[action];
+      run?.();
+      return !!run;
+    },
+  };
+}
