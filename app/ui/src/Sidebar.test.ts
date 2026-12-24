@@ -243,6 +243,25 @@ describe("the sidebar's inline keys", () => {
     );
   });
 
+  it("pins follow a Page moved or deleted from the sidebar", async () => {
+    const backend = fakeBackend({ "a.md": "A\n", "b.md": "B\n", "c.md": "C\n" }, { pins: { notes: ["a.md", "b.md", "c.md"] } });
+    render(App);
+    await screen.findByRole("button", { name: "a" });
+    focusRow("a.md");
+    await userEvent.keyboard("m");
+    const to = within(sidebar()).getByRole("textbox", { name: "Move to" });
+    await userEvent.clear(to);
+    await userEvent.type(to, "archive/a.md{Enter}");
+    await waitFor(() => expect(backend.pages).toHaveProperty(["archive/a.md"]));
+    focusRow("b.md");
+    await userEvent.keyboard("dy");
+    await waitFor(() => expect(rows()).not.toContain("b.md"));
+
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Pins" }));
+    const pins = within(sidebar()).getByRole("list", { name: "Pins" });
+    await waitFor(() => expect(within(pins).getAllByRole("button").map((b) => b.dataset.path)).toEqual(["archive/a.md", "c.md"]));
+  });
+
   it("deleting the open Page closes it", async () => {
     const backend = fakeBackend({ "a.md": "A\n" });
     render(App);

@@ -147,7 +147,10 @@
     const unlistenLinks = api.onOpenLink((path) => void openFollowed(path));
     // The links graph follows every change in the Space, slate's own too.
     const unlistenAll = api.onSpaceChanges((batch) => {
-      if (batch.space === space?.name) loadBacklinks();
+      if (batch.space !== space?.name) return;
+      loadBacklinks();
+      // A pinned Page gone outside slate is no longer listed.
+      if (batch.changes.some((c) => c.kind === "removed" && harpoon.pins.includes(c.path))) void harpoon.load(space.name);
     });
     return () => {
       keys.cancel();
@@ -690,7 +693,11 @@
     report: (e) => (error = e),
     notice: (text) => (notice = text),
     open: (path) => open(path),
-    moved: (from, to) => (recent = to === null ? recent.filter((p) => p !== from) : recent.map((p) => (p === from ? to : p))),
+    moved: (from, to) => {
+      recent = to === null ? recent.filter((p) => p !== from) : recent.map((p) => (p === from ? to : p));
+      // The core moved or dropped the Page's pin with it.
+      if (harpoon.pins.includes(from)) void harpoon.load(space?.name ?? null);
+    },
     closed: () => {
       editorStatus = null;
       // Only for the next session: nothing to show if it isn't recorded.

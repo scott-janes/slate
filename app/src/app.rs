@@ -600,18 +600,36 @@ impl<'a> WindowSpace<'a> {
         })
     }
 
-    /// Renames or moves the Page at `from` to `to` (never over a Page).
+    /// Renames or moves the Page at `from` to `to` (never over a Page); its
+    /// pin follows it.
     pub fn move_page(&self, from: &str, to: &str) -> CommandResult<()> {
         self.with(|space| {
-            // `from` may be a UID or link: the watcher knows the Page by its path.
-            let old = space.read(from).map_err(message)?.path().to_string();
-            let written = space.move_page(from, to, Author::User).map_err(message)?;
-            self.wrote(&written);
+            let moved = self
+                .config
+                .move_page(space, from, to, Author::User)
+                .map_err(message)?;
+            self.wrote(&moved.written);
             if let Some(watcher) = self.watcher {
-                watcher.removed(&old);
+                // `from` may be a UID or link: the watcher knows the Page by its path.
+                watcher.removed(moved.from.as_str());
             }
             Ok(())
         })
+    }
+
+    /// The Space's Harpoon pins, in order.
+    pub fn pins(&self) -> CommandResult<Vec<String>> {
+        self.with(|space| self.config.pins(space).map_err(message))
+    }
+
+    /// Pins the Page at `path` after the others (at most four).
+    pub fn pin_page(&self, path: &str) -> CommandResult<Vec<String>> {
+        self.with(|space| self.config.pin(space, path).map_err(message))
+    }
+
+    /// Replaces the Space's pins (reordered or some removed).
+    pub fn set_pins(&self, pins: &[String]) -> CommandResult<Vec<String>> {
+        self.with(|space| self.config.set_pins(space, pins).map_err(message))
     }
 
     /// Deletes the Page at `path`, keeping a copy in the Space's cache
@@ -1781,28 +1799,34 @@ mod commands {
 
     /// The Space's Harpoon pins, in order.
     #[tauri::command]
-    pub fn pins(state: tauri::State<'_, State>, space: String) -> CommandResult<Vec<String>> {
-        state.config.pins(&space).map_err(message)
+    pub fn pins(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<String>> {
+        on_space(&window, &state, &space, |s| s.pins())
     }
 
     /// Pins the Page at `path` after the others (at most four); returns the pins.
     #[tauri::command]
     pub fn pin_page(
+        window: WebviewWindow,
         state: tauri::State<'_, State>,
         space: String,
         path: String,
     ) -> CommandResult<Vec<String>> {
-        state.config.pin(&space, &path).map_err(message)
+        on_space(&window, &state, &space, |s| s.pin_page(&path))
     }
 
     /// Replaces the Space's pins (reordered or some removed); returns them.
     #[tauri::command]
     pub fn set_pins(
+        window: WebviewWindow,
         state: tauri::State<'_, State>,
         space: String,
         pins: Vec<String>,
     ) -> CommandResult<Vec<String>> {
-        state.config.set_pins(&space, &pins).map_err(message)
+        on_space(&window, &state, &space, |s| s.set_pins(&pins))
     }
 
     #[tauri::command]
@@ -2685,6 +2709,26 @@ mod tests {
                 line: 1,
                 text: "See [[b]].".to_string(),
             }]
+        );
+    }
+
+    #[test]
+    fn pins_follow_a_page_moved_or_deleted_from_the_app() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let notes = notes(&config);
+        notes.pin_page("b").unwrap();
+        notes.pin_page("k3f9x2qa").unwrap();
+        assert_eq!(notes.pins().unwrap(), ["b.md", "plans/a.md"]);
+
+        notes.move_page("b.md", "done/b.md").unwrap();
+        let at = "2026-12-24T10:00:00".parse().unwrap();
+        notes.delete_page("plans/a.md", at).unwrap();
+
+        assert_eq!(notes.pins().unwrap(), ["done/b.md"]);
+        assert_eq!(
+            notes.pin_page("nope").unwrap_err(),
+            "no Page `nope.md` in Space `notes`"
         );
     }
 

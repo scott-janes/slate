@@ -399,6 +399,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         if (to in here) throw `there is already a Page \`${to}\` in Space \`${current}\``;
         here[to] = here[from];
         delete here[from];
+        // The pin follows the Page (slate-core's move_page).
+        const moved = pins[shown(args.space)];
+        if (moved) pins[shown(args.space)] = moved.map((p) => (p === from ? to : p));
         return null;
       }
       case "delete_page": {
@@ -406,6 +409,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const path = args.path as string;
         if (!(path in here)) throw `no Page \`${path}\` in Space \`${current}\``;
         delete here[path];
+        const unpinned = pins[shown(args.space)];
+        if (unpinned) pins[shown(args.space)] = unpinned.filter((p) => p !== path);
         return `/cache/${current}/trash/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
       }
       case "create_folder": {

@@ -85,7 +85,8 @@ impl SpacesConfig {
     /// Deletes the Page at `path` after keeping a copy of it in `space`'s
     /// cache folder as `trash/<path without .md>.<at as
     /// YYYY-MM-DDTHH-MM-SS>.md` (named as [`keep_conflict`](Self::keep_conflict)
-    /// names its copies). Nothing is kept or deleted if the Page can't be read.
+    /// names its copies), and unpins it. Nothing is kept or deleted if the Page
+    /// can't be read.
     pub fn trash_page(
         &self,
         space: &Space,
@@ -98,6 +99,8 @@ impl SpacesConfig {
         let page = space.read(path).map_err(rejected)?;
         let copy = self.keep_copy(space, "trash", page.path(), page.text(), at)?;
         let path = space.delete_page(page.path()).map_err(rejected)?;
+        // The Page is gone; a pin left behind is only not listed (`pins`).
+        let _ = self.repin(space, path.as_str(), None);
         Ok(Trashed { path, copy })
     }
 
