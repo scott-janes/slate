@@ -415,7 +415,11 @@ impl crate::spaces::Spaces {
 
 /// Collects the Space-relative paths of the `.md` files under `dir`, sorted,
 /// skipping hidden names and symlinked folders.
-pub(crate) fn walk(root: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+pub(crate) fn walk(
+    root: &std::path::Path,
+    prefix: &str,
+    out: &mut Vec<String>,
+) -> std::io::Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(root.join(prefix))?.collect::<Result<_, _>>()?;
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {

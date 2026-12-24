@@ -98,6 +98,17 @@ impl Document {
         }
     }
 
+    /// Removes frontmatter key `key`'s line, if there is one.
+    pub fn remove(&mut self, key: &str) {
+        let line = self
+            .key_lines()
+            .into_iter()
+            .find(|l| split_key(&self.text[l.start..l.end]).is_some_and(|(k, _)| k == key));
+        if let Some(line) = line {
+            self.text.replace_range(line.start..line.next, "");
+        }
+    }
+
     /// The text of `line`, without its line ending.
     pub(crate) fn line_text(&self, line: Line) -> &str {
         &self.text[line.start..line.end]

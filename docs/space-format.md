@@ -1028,7 +1028,13 @@ A template makes a new Page with a known shape.
   `{{project}}` (empty if none); others come from the caller. A placeholder
   with no value is left as it is.
 - New Pages go to the Space's Inbox by default: `inbox/`, or `Inbox/` when
-  only that exists.
+  only that exists (folder names compared exactly, though macOS ignores
+  case). The file is `<title>.md`, with `/` and `\` in the title turned
+  into `-`. The caller may give a `.md` path instead, or a folder to put
+  `<title>.md` in. Creating never replaces an existing Page.
+- Only Pages directly in `templates/` are templates (not subfolders).
+  Templates are listed built-ins first, in the order above (an override
+  keeps the built-in's name), then the Space's others by name.
 
 #### Example: template-page
 
@@ -1081,6 +1087,27 @@ templates:
   Spec: space   # overrides the built-in Spec in this Space
   Plan: built-in
 ```
+
+### Built-in templates
+
+The built-ins make Pages in the sw shapes, with Cards in the lean format
+(only `[status: …]`; project, kind and agent are inferred). Besides
+`{{title}}`, `{{date}}` and `{{project}}` they use these placeholders, which
+the caller fills (unfilled ones stay as written, for the user to fill):
+
+| Template | Makes `type:` | Other placeholders | Card |
+|---|---|---|---|
+| Plan | `plan` (`state: draft`) | | `Grill {{title}}` |
+| Grill round | `grill-round` (`status: awaiting-you`) | `{{plan}}`, `{{round}}` | the round itself, one empty `Q1` |
+| Spec | `spec` (`state: draft`) | `{{plan}}`, `{{id}}` | `Review {{id}}` |
+| Ticket | `ticket` (`state: todo`, `blocked_by: []`) | `{{plan}}`, `{{id}}`, `{{spec}}`, `{{branch}}` | `Build {{id}}` |
+| Review | `review` | `{{plan}}` | `Read the review of {{title}}` |
+| Retro | `retro` | | none |
+| Handoff | `handoff` | | none |
+| ADR | `adr` (`state: proposed`) | | none |
+
+Every Card the built-ins add has `[status: awaiting-you]`. Every built-in but
+Grill round sets `created: {{date}}`.
 
 ## Compatibility
 

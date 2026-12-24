@@ -325,14 +325,14 @@ impl Spaces {
             Some(Link::Open { space, .. }) => Some(space.as_str()),
             None => None,
         };
-        if let (Some(link_space), Some(given)) = (link_space, space) {
-            if link_space != given {
-                return Err(PageError::OtherSpace {
-                    link: address.to_string(),
-                    link_space: link_space.to_string(),
-                    space: given.to_string(),
-                });
-            }
+        if let (Some(link_space), Some(given)) = (link_space, space)
+            && link_space != given
+        {
+            return Err(PageError::OtherSpace {
+                link: address.to_string(),
+                link_space: link_space.to_string(),
+                space: given.to_string(),
+            });
         }
         let any_space_uid = match &link {
             Some(Link::Page { space: None, uid }) => Some(uid.as_str()),

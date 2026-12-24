@@ -132,4 +132,9 @@ impl TempSpace {
     pub fn contents(&self, path: &str) -> String {
         std::fs::read_to_string(self.root.path().join("notes").join(path)).unwrap()
     }
+
+    /// The Space folder.
+    pub fn dir(&self) -> std::path::PathBuf {
+        self.root.path().join("notes")
+    }
 }

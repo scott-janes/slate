@@ -74,7 +74,11 @@ impl Env {
 #[test]
 fn ensuring_a_uid_adds_it_as_the_last_frontmatter_key() {
     let env = Env::new();
-    env.put("notes", "spec.md", &block("uid-added-to-frontmatter", "Before"));
+    env.put(
+        "notes",
+        "spec.md",
+        &block("uid-added-to-frontmatter", "Before"),
+    );
     let spaces = env.spaces();
     let notes = spaces.get(Some("notes")).unwrap();
 
@@ -167,7 +171,11 @@ fn random_uids_are_8_characters_from_0_9_a_z() {
 #[test]
 fn a_page_reads_by_path_uid_or_link_and_the_link_survives_a_rename() {
     let env = Env::new();
-    env.put("notes", "Inbox/auth flow.md", "---\nuid: k3f9x2qa\n---\n# Auth\n");
+    env.put(
+        "notes",
+        "Inbox/auth flow.md",
+        "---\nuid: k3f9x2qa\n---\n# Auth\n",
+    );
     let spaces = env.spaces();
     let notes = spaces.get(Some("notes")).unwrap();
 
@@ -205,7 +213,10 @@ fn a_link_to_another_space_is_not_read_from_this_one() {
         .unwrap_err()
         .to_string();
 
-    assert!(error.contains("`work`") && error.contains("`notes`"), "{error}");
+    assert!(
+        error.contains("`work`") && error.contains("`notes`"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -241,9 +252,8 @@ fn locating_errors_name_the_problem() {
     env.put("notes", "c.md", "---\nuid: both0001\n---\n");
     env.put("work", "d.md", "---\nuid: both0001\n---\n");
     let spaces = env.spaces();
-    let error = |address: &str, space: Option<&str>| {
-        spaces.locate(address, space).unwrap_err().to_string()
-    };
+    let error =
+        |address: &str, space: Option<&str>| spaces.locate(address, space).unwrap_err().to_string();
 
     let e = error("slate://notes/page/dupe0001", None);
     assert!(e.contains("`a.md`") && e.contains("`b.md`"), "{e}");

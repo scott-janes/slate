@@ -7,3 +7,4 @@ pub mod grill;
 pub mod links;
 pub mod pages;
 pub mod spaces;
+pub mod templates;

@@ -164,7 +164,9 @@ pub enum PageError {
     BadLink(#[from] crate::links::LinkError),
     #[error(transparent)]
     Space(#[from] crate::spaces::SpacesError),
-    #[error("`{link}` is a link to Space `{link_space}`, not `{space}`; leave out `space` or give `{link_space}`")]
+    #[error(
+        "`{link}` is a link to Space `{link_space}`, not `{space}`; leave out `space` or give `{link_space}`"
+    )]
     OtherSpace {
         link: String,
         link_space: String,
