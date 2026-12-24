@@ -591,6 +591,28 @@ describe("the grill answer split", () => {
     expect(backend.of("answer_grill")).toEqual([]);
   });
 
+  it("shares the grill form's keys: <c-c> asks Claude to rephrase, gn copies next, o reopens a ticked question", async () => {
+    const { backend, split } = await openSplit();
+
+    await userEvent.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(within(split).getByTestId("rephrase-requested")).toBeInTheDocument());
+    expect(backend.of("rephrase_grill").map((c) => [c.args.path, c.args.question])).toEqual([[ROUND, "Q2"]]);
+    expect(backend.pages[ROUND]).toContain("* [ ] **Q2 — Done dates?**");
+
+    await userEvent.keyboard("{Escape}gn");
+    await waitFor(() =>
+      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+    );
+    expect(within(split).getByTestId("grill-notice")).toHaveTextContent("Copied: /sw:grill");
+
+    await userEvent.keyboard("[[q");
+    expect(split).toHaveTextContent("Q1 of 3");
+    await userEvent.keyboard("o");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus());
+    expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]);
+    await waitFor(() => expect(within(split).getByTestId("grill-counts")).toHaveTextContent("0 answered · 3 open"));
+  });
+
   it("<esc> leaves the answer line; ]q and [q move between questions; <esc> again closes the split", async () => {
     const { split } = await openSplit();
 

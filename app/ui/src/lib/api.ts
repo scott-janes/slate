@@ -265,7 +265,16 @@ export interface Question {
   answer: string;
   /** Other nested bullets (`options: …`, `why: …`) as written. */
   notes: string[];
+  /** A `rephrase:` bullet asks Claude to reword it. */
+  rephrase: boolean;
   line: number;
+}
+
+/** A grill round in a Page's text (app `GrillRoundView`). */
+export interface GrillRound {
+  /** `awaiting-you`, or `answered` once every question is ticked. */
+  status: string;
+  questions: Question[];
 }
 
 /** A change to a Card (slate-core `cards::CardEdit`): fields left out stay as they are. */
@@ -352,6 +361,14 @@ export const api = {
   /** Answers a question (no `answer`: accepts its suggestion); returns the questions as they are now. */
   answerGrill: (space: string, path: string, question: string, answer: string | null) =>
     invoke<Question[]>("answer_grill", { space, path, question, answer }),
+  /** Unticks a ticked question (an answered round goes back to awaiting you). */
+  reopenGrill: (space: string, path: string, question: string) =>
+    invoke<Question[]>("reopen_grill", { space, path, question }),
+  /** Asks Claude to reword an open question (a `rephrase: please` bullet). */
+  rephraseGrill: (space: string, path: string, question: string) =>
+    invoke<Question[]>("rephrase_grill", { space, path, question }),
+  /** The grill round in a Page's text, or null when it isn't one. */
+  grillRound: (text: string) => invoke<GrillRound | null>("grill_round", { text }),
   /** Adds a Card, awaiting you, to the Space's `<inbox>/cards.md`; returns that Page. */
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
   /** Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`. */

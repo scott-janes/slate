@@ -22,6 +22,7 @@
     api,
     type AppMode,
     type GitState,
+    type GrillRound,
     type McpAccess,
     type OpenCounts,
     type PageChanges,
@@ -40,6 +41,8 @@
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
   import PageList from "./lib/PageList.svelte";
+  import GrillForm from "./lib/grill/GrillForm.svelte";
+  import { latest } from "./lib/latest";
   import Preview from "./lib/Preview.svelte";
   import Settings from "./lib/Settings.svelte";
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
@@ -61,6 +64,10 @@
   let settings = $state<SettingsView | null>(null);
   let editorPane = $state<ReturnType<typeof Editor>>();
   let previewPane = $state<ReturnType<typeof Preview>>();
+  let grillForm = $state<ReturnType<typeof GrillForm>>();
+  /** The open Page's grill round (as its text reads now), shown as a form; null when it isn't one. */
+  let grillRound = $state<{ path: string; round: GrillRound } | null>(null);
+  const grillReads = latest();
   let showFrontmatter = $state(false);
   let settingsOpen = $state(false);
   let error = $state<string | null>(null);
@@ -160,6 +167,23 @@
       );
     }, COUNTS_DELAY_MS);
     return () => clearTimeout(timer);
+  });
+
+  // A grill round Page previews as a form; it follows the text as typed.
+  $effect(() => {
+    const path = session.page?.path;
+    const text = session.liveText;
+    if (!path) {
+      grillRound = null;
+      return;
+    }
+    const newest = grillReads.start();
+    api.grillRound(text).then(
+      (round) => {
+        if (newest() && session.page?.path === path) grillRound = round ? { path, round } : null;
+      },
+      () => {},
+    );
   });
 
   /** Reads the Space again (its Pages and folders), unless the window has moved on. */
@@ -413,6 +437,9 @@
     get space() {
       return space?.name ?? null;
     },
+    get root() {
+      return space?.path ?? null;
+    },
     get pages() {
       return space?.pages ?? [];
     },
@@ -450,7 +477,8 @@
 
   function focusPane(pane: Pane) {
     if (pane === "editor") editorPane?.focus();
-    else if (pane === "preview") previewHost?.querySelector<HTMLElement>("[data-testid=preview]")?.focus();
+    else if (pane === "preview")
+      previewHost?.querySelector<HTMLElement>("[data-testid=preview], [data-testid=grill-form]")?.focus();
     else if (pane === "view") viewHost?.focus();
     else sidebar?.focus();
   }
@@ -487,7 +515,14 @@
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => sidebar?.key(e) ?? false,
-      view: mode === "write" || !modeView ? null : { host: viewHost, key: (e) => modeView?.key(e) ?? false },
+      view:
+        mode === "write"
+          ? grillForm && grillRound
+            ? { host: previewHost, key: (e) => !!grillForm?.has(e.target) && grillForm.key(e) }
+            : null
+          : !modeView
+            ? null
+            : { host: viewHost, key: (e) => modeView?.key(e) ?? false },
     });
   }
 
@@ -650,13 +685,26 @@
             data-pane="preview"
             bind:this={previewHost}
           >
-            <Preview
-              bind:this={previewPane}
-              text={session.liveText}
-              theme={settings.settings.appearance.theme}
-              font={settings.font}
-              ontoggle={(line, text) => void session.toggleTask(line, text)}
-            />
+            {#if grillRound?.path === session.page.path && space}
+              <GrillForm
+                bind:this={grillForm}
+                space={space.name}
+                root={space.path}
+                pages={space.pages}
+                path={grillRound.path}
+                view={grillRound.round}
+                report={(e) => (error = e)}
+                coreEdit={(paths, run) => session.coreEdit(paths, run)}
+              />
+            {:else}
+              <Preview
+                bind:this={previewPane}
+                text={session.liveText}
+                theme={settings.settings.appearance.theme}
+                font={settings.font}
+                ontoggle={(line, text) => void session.toggleTask(line, text)}
+              />
+            {/if}
           </div>
         {/if}
       </div>

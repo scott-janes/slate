@@ -545,6 +545,8 @@
       <GrillSplit
         bind:this={split}
         space={ctx.space}
+        root={ctx.root}
+        pages={ctx.pages}
         card={grill}
         onclose={closeSplit}
         onanswered={() => void load()}

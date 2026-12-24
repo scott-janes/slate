@@ -19,6 +19,8 @@ import Today from "./today/Today.svelte";
 export interface ModeContext {
   /** This window's Space, null until loaded. */
   readonly space: string | null;
+  /** The Space's folder (absolute), null until loaded. */
+  readonly root: string | null;
   /** The Space's Pages (Space-relative, sorted). */
   readonly pages: string[];
   /** The Page open in WRITE (it stays open across modes). */

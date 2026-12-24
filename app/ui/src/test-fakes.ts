@@ -120,12 +120,14 @@ export function fakeQuestions(text: string): Question[] {
       suggestion: null,
       answer: "",
       notes: [],
+      rephrase: false,
       line: i + 1,
     };
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
       const c = lines[j].trim().replace(/^[-*+] /, "");
       if (c.startsWith("suggestion:")) q.suggestion = c.slice(11).trim() || null;
       else if (c.startsWith("answer:")) q.answer = c.slice(7).trim();
+      else if (c.startsWith("rephrase:")) q.rephrase = true;
       else q.notes.push(c);
     }
     if (m[1] !== " ") q.state = q.answer ? "answered" : "accepted";
@@ -565,7 +567,43 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         }
         here[path] = lines.join("\n");
         if (fakeQuestions(here[path]).every((q) => q.state !== "open"))
-          here[path] = here[path].replace(/^status: .*$/m, "status: answered");
+          here[path] = here[path].replace(/^status: .*$/m, `status: answered\ndone: ${FAKE_TODAY}`);
+        return fakeQuestions(here[path]);
+      }
+      case "grill_round": {
+        const text = args.text as string;
+        if (front(text, "type") !== "grill-round") return null;
+        const questions = fakeQuestions(text);
+        const status =
+          front(text, "status") ?? (questions.length && questions.every((q) => q.state !== "open") ? "answered" : "awaiting-you");
+        return { status, questions };
+      }
+      case "reopen_grill": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        const q = fakeQuestions(here[path] ?? "").find((q) => q.id === args.question);
+        if (!q) throw `no question \`${args.question}\` in \`${path}\``;
+        if (q.state === "open") throw `\`${q.id}\` in \`${path}\` is already open`;
+        const lines = here[path].split("\n");
+        lines[q.line - 1] = lines[q.line - 1].replace(/\[[xX]\]/, "[ ]");
+        here[path] = lines.join("\n");
+        if (front(here[path], "status") === "answered")
+          here[path] = here[path].replace(/^status: .*$/m, "status: awaiting-you").replace(/^done: .*\n/m, "");
+        return fakeQuestions(here[path]);
+      }
+      case "rephrase_grill": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        const q = fakeQuestions(here[path] ?? "").find((q) => q.id === args.question);
+        if (!q) throw `no question \`${args.question}\` in \`${path}\``;
+        if (q.state !== "open") throw `\`${q.id}\` in \`${path}\` is already answered; reopen it to ask for a rephrase`;
+        if (!q.rephrase) {
+          const lines = here[path].split("\n");
+          let j = q.line;
+          while (j < lines.length && /^\s+\S/.test(lines[j])) j++;
+          lines.splice(j, 0, "  * rephrase: please");
+          here[path] = lines.join("\n");
+        }
         return fakeQuestions(here[path]);
       }
       case "add_card": {

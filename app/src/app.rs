@@ -898,6 +898,22 @@ fn open_window<R: tauri::Runtime>(
     Ok(())
 }
 
+/// A grill round as WRITE's grill form shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GrillRoundView {
+    /// `awaiting-you` or `answered` (frontmatter, else inferred).
+    pub status: String,
+    pub questions: Vec<Question>,
+}
+
+/// The grill round in `text`, or `None` when it isn't `type: grill-round`.
+pub fn grill_round(text: &str) -> Option<GrillRoundView> {
+    slate_core::grill::parse_round(text).map(|r| GrillRoundView {
+        status: r.status,
+        questions: r.questions,
+    })
+}
+
 mod commands {
     use super::*;
     use tauri::{Manager, WebviewWindow};
@@ -1367,6 +1383,13 @@ mod commands {
         WindowSpace::new(&state.config, &space, None).git_state()
     }
 
+    /// The grill round in a Page's text (the open Page as typed), for
+    /// WRITE's grill form; null when the text isn't a grill round.
+    #[tauri::command]
+    pub fn grill_round(text: String) -> Option<GrillRoundView> {
+        super::grill_round(&text)
+    }
+
     /// The open Cards and grill questions in a Page's text, for the status bar.
     #[tauri::command]
     pub fn page_counts(path: String, text: String) -> OpenCounts {
@@ -1498,6 +1521,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::set_card,
             commands::grill_questions,
             commands::answer_grill,
+            commands::grill_round,
             commands::reopen_grill,
             commands::rephrase_grill,
             commands::add_card,
@@ -2136,6 +2160,19 @@ mod tests {
         assert_eq!(started, ["notes", "work"], "each Space is watched once");
         assert_eq!(watchers.watched(), ["notes"]);
         assert!(watchers.get("notes").is_some() && watchers.get("work").is_none());
+    }
+
+    #[test]
+    fn grill_round_reads_a_rounds_text_and_nothing_else() {
+        let round = grill_round(
+            "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — A?**\n  * suggestion: yes\n  * rephrase: please\n",
+        )
+        .unwrap();
+
+        assert_eq!(round.status, "awaiting-you");
+        assert_eq!(round.questions.len(), 1);
+        assert!(round.questions[0].rephrase);
+        assert_eq!(grill_round("# Just a Page\n* [ ] **Q1 — A?**\n"), None);
     }
 
     #[test]

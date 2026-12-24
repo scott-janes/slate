@@ -1,0 +1,246 @@
+// WRITE's grill form: a grill round Page previews as a form (accept,
+// answer, reopen, the all-answered transition, Copy next, rephrase), the
+// raw markdown stays a layout toggle away, and the keys are the grill keys
+// shared with PLAN's answer split. Every write goes through the slate-core
+// commands (faked here; their effect on files is tested in Rust).
+import { EditorView } from "@codemirror/view";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+const PLAN = "Projects/slate/plans/v1/plan.md";
+const ROUND = "Projects/slate/plans/v1/grill/round-02.md";
+const LOOSE = "Notes/grill/questions.md";
+
+const roundText = (status = "awaiting-you") =>
+  `---\ntype: grill-round\nstatus: ${status}\n---\n# Grill — round 2\n\n* [x] **Q1 — Card ids?**\n  * suggestion: slugs\n  * answer:\n* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates\n  * why: they sort\n  * answer:\n* [ ] **Q3 — Columns?**\n  * suggestion: four\n  * answer:\n`;
+
+const pages = (): Record<string, string> => ({
+  [PLAN]: "---\ntype: plan\nstate: active\n---\n# Plan — v1\n",
+  [ROUND]: roundText(),
+  [LOOSE]: "---\ntype: grill-round\nstatus: answered\ndone: 2026-12-20\n---\n* [x] **Q1 — Only?**\n  * suggestion: yes\n  * answer: no\n",
+  "a.md": "# Hello\n* [ ] task\n",
+});
+
+function editorText(): string {
+  return EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!.state.doc.toString();
+}
+
+const form = () => screen.getByRole("region", { name: "Grill round" });
+const question = (id: string) => within(form()).getByRole("article", { name: `Question ${id}` });
+const active = () => form().querySelector("[aria-current=true]")?.getAttribute("data-question");
+
+async function openRound(path = ROUND, options: Parameters<typeof fakeBackend>[1] = {}) {
+  const backend = fakeBackend(pages(), { page: path, ...options });
+  render(App);
+  await screen.findByRole("region", { name: "Grill round" });
+  await waitFor(() => expect(editorText()).toContain("type: grill-round"));
+  return backend;
+}
+
+describe("a grill round in WRITE", () => {
+  it("previews as a form: each question a card with its body, suggestion, notes, Accept and an answer box; ticked ones show their answer", async () => {
+    await openRound();
+
+    expect(screen.queryByRole("article", { name: "Preview" })).toBeNull();
+    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you");
+    expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("1 answered · 2 open");
+    const q2 = question("Q2");
+    expect(q2).toHaveTextContent("Done dates?");
+    expect(q2).toHaveTextContent("suggestion: ISO dates");
+    expect(q2).toHaveTextContent("why: they sort");
+    expect(within(q2).getByRole("button", { name: "Accept suggestion" })).toBeEnabled();
+    expect(within(q2).getByRole("textbox", { name: "Answer Q2" })).toBeInTheDocument();
+    const q1 = question("Q1");
+    expect(within(q1).getByRole("note")).toHaveTextContent("Suggestion accepted");
+    expect(within(q1).queryByRole("textbox")).toBeNull();
+    expect(within(q1).getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    // The first open question is in hand.
+    expect(active()).toBe("Q2");
+  });
+
+  it("Accept ticks the question through answer_grill and the editor shows the core's write", async () => {
+    const backend = await openRound();
+
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Accept suggestion" }));
+
+    await waitFor(() => expect(editorText()).toContain("* [x] **Q2 — Done dates?**"));
+    expect(backend.of("answer_grill").map((c) => [c.args.path, c.args.question, c.args.answer])).toEqual([
+      [ROUND, "Q2", null],
+    ]);
+    await waitFor(() => expect(within(question("Q2")).getByRole("note")).toHaveTextContent("Suggestion accepted"));
+    expect(active()).toBe("Q3");
+  });
+
+  it("an answer fills answer: then ticks; Enter saves it and the next open question's box takes focus", async () => {
+    const backend = await openRound();
+
+    await userEvent.type(within(question("Q2")).getByRole("textbox", { name: "Answer Q2" }), "ISO, always{Enter}");
+
+    await waitFor(() => expect(backend.pages[ROUND]).toContain("  * answer: ISO, always"));
+    expect(backend.pages[ROUND]).toContain("* [x] **Q2 — Done dates?**");
+    await waitFor(() => expect(editorText()).toContain("  * answer: ISO, always"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q3" })).toHaveFocus());
+    expect(within(question("Q2")).getByRole("note")).toHaveTextContent("Answered: ISO, always");
+  });
+
+  it("Save with an empty answer isn't written", async () => {
+    const backend = await openRound();
+
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Save answer" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Type an answer first");
+    expect(backend.of("answer_grill")).toEqual([]);
+  });
+
+  it("when the last question is ticked the round reads answered (status and done set by the core)", async () => {
+    const backend = await openRound();
+
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Accept suggestion" }));
+    await waitFor(() => expect(active()).toBe("Q3"));
+    await userEvent.click(within(question("Q3")).getByRole("button", { name: "Accept suggestion" }));
+
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("answered"));
+    expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("3 answered · 0 open");
+    expect(await within(form()).findByTestId("grill-notice")).toHaveTextContent("Every question is answered");
+    expect(backend.pages[ROUND]).toContain("status: answered\ndone: 2026-12-24");
+    await waitFor(() => expect(editorText()).toContain("status: answered\ndone: 2026-12-24"));
+  });
+
+  it("Reopen unticks through the core, brings the round back to awaiting-you and the answer back as the draft", async () => {
+    const backend = await openRound(LOOSE);
+    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("answered");
+
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: "Reopen" }));
+
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveValue("no"));
+    expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus();
+    expect(backend.of("reopen_grill").map((c) => [c.args.path, c.args.question])).toEqual([[LOOSE, "Q1"]]);
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
+    expect(editorText()).toContain("* [ ] **Q1 — Only?**");
+    expect(editorText()).not.toContain("done:");
+  });
+
+  it("<c-c> asks Claude to rephrase: a rephrase line through the core, never a tick; 'rephrase requested' until Claude removes it", async () => {
+    const backend = await openRound();
+    const box = within(question("Q2")).getByRole("textbox", { name: "Answer Q2" });
+    await userEvent.click(box);
+
+    await userEvent.keyboard("{Control>}c{/Control}");
+
+    await waitFor(() => expect(within(question("Q2")).getByTestId("rephrase-requested")).toBeInTheDocument());
+    expect(backend.of("rephrase_grill").map((c) => [c.args.path, c.args.question])).toEqual([[ROUND, "Q2"]]);
+    expect(backend.pages[ROUND]).toContain("* [ ] **Q2 — Done dates?**");
+    expect(backend.pages[ROUND]).toContain("  * rephrase: please");
+    expect(backend.of("answer_grill")).toEqual([]);
+    expect(within(question("Q2")).getByRole("button", { name: "Ask Claude to rephrase" })).toBeDisabled();
+
+    // Claude rewords it and drops the line.
+    await backend.outside({
+      [ROUND]: backend.pages[ROUND].replace("Done dates?", "Which date format for Done?").replace("  * rephrase: please\n", ""),
+    });
+
+    await waitFor(() => expect(question("Q2")).toHaveTextContent("Which date format for Done?"));
+    expect(within(question("Q2")).queryByTestId("rephrase-requested")).toBeNull();
+  });
+
+  it("Copy next copies /sw:grill with the plan's absolute path when the round's plan is known (button or gn)", async () => {
+    const backend = await openRound();
+
+    await userEvent.click(within(form()).getByRole("button", { name: /Copy next/ }));
+
+    await waitFor(() =>
+      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+    );
+    expect(within(form()).getByTestId("grill-notice")).toHaveTextContent("Copied: /sw:grill");
+
+    backend.system.clipboard = "";
+    form().focus();
+    await userEvent.keyboard("gn");
+    await waitFor(() =>
+      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+    );
+  });
+
+  it("Copy next copies `next` when the round has no plan beside it", async () => {
+    const backend = await openRound(LOOSE);
+
+    await userEvent.click(within(form()).getByRole("button", { name: /Copy next/ }));
+
+    await waitFor(() => expect(backend.system.clipboard).toBe("next"));
+  });
+
+  it("the keys: ]q [q move the question in hand, i goes to its answer box, <esc> leaves it, <c-y> accepts, <c-s> saves, o reopens", async () => {
+    const backend = await openRound();
+    form().focus();
+
+    await userEvent.keyboard("]q");
+    expect(active()).toBe("Q3");
+    await userEvent.keyboard("]q");
+    expect(active()).toBe("Q1");
+    await userEvent.keyboard("[[q");
+    expect(active()).toBe("Q3");
+
+    await userEvent.keyboard("i");
+    expect(screen.getByRole("textbox", { name: "Answer Q3" })).toHaveFocus();
+    await userEvent.keyboard("four, fixed{Escape}");
+    expect(form()).toHaveFocus();
+    await userEvent.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(backend.pages[ROUND]).toContain("  * answer: four, fixed"));
+
+    // On to Q2, the one still open.
+    await waitFor(() => expect(active()).toBe("Q2"));
+    form().focus();
+    await userEvent.keyboard("{Control>}y{/Control}");
+    await waitFor(() => expect(backend.pages[ROUND]).toContain("status: answered"));
+
+    await userEvent.keyboard("[[q");
+    expect(active()).toBe("Q1");
+    await userEvent.keyboard("o");
+    await waitFor(() => expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]));
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
+  });
+
+  it("the editor toggle gives the raw markdown, editable with Vim; Preview shows the form again", async () => {
+    await openRound();
+    const layout = screen.getByRole("group", { name: "Layout" });
+
+    await userEvent.click(within(layout).getByRole("button", { name: "Editor" }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Grill round" })).toBeNull());
+    expect(screen.getByTestId("editor-pane")).toBeVisible();
+    expect(editorText()).toContain("* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates");
+    (document.querySelector(".cm-content") as HTMLElement).focus();
+    // Vim normal mode: gg then x deletes the first character.
+    await userEvent.keyboard("ggx");
+    expect(editorText().startsWith("--\ntype: grill-round")).toBe(true);
+    await userEvent.keyboard("u");
+    expect(editorText().startsWith("---\ntype: grill-round")).toBe(true);
+
+    await userEvent.click(within(layout).getByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("region", { name: "Grill round" })).toBeInTheDocument();
+    expect(screen.getByTestId("editor-pane")).not.toBeVisible();
+  });
+
+  it("follows the raw text: a question typed in the editor shows in the form; other Pages keep the plain preview", async () => {
+    await openRound();
+
+    const view = EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: "* [ ] **Q4 — Colours?**\n  * suggestion: theme tokens\n" },
+      userEvent: "input.type",
+    });
+
+    await waitFor(() => expect(question("Q4")).toHaveTextContent("suggestion: theme tokens"));
+
+    await userEvent.click(screen.getByRole("button", { name: "a" }));
+    expect(await screen.findByRole("article", { name: "Preview" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Grill round" })).toBeNull();
+  });
+});
