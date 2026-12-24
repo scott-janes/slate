@@ -28,6 +28,7 @@ cycles). Recently modified shows the Pages touched last (`r` hides it).
 | `p` then `1` `2` `3` | priority |
 | `x` | tick or untick |
 | `f` | file an Unfiled plan to a project |
+| `u` | show only Unfiled Pages (again: all) |
 | `.` | the card's menu (a right-click too) |
 | `a` | add a Page card to the Inbox (a todo in Personal) |
 | `/` | the filters: project, agent, kind, Unfiled |

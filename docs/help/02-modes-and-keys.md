@@ -1,7 +1,8 @@
 # Modes and keys
 
 slate is driven from the keyboard, Neovim style. The leader is `SPC`: it
-works in Vim normal mode, outside text fields. Press `SPC` and wait a moment
+works in Vim normal mode and, in the editor, in visual mode (so `SPC y f`
+and `SPC y c` act on the selection), and outside text fields. Press `SPC` and wait a moment
 for the which-key panel, which lists the keys that can follow.
 
 ## The five modes
@@ -50,6 +51,17 @@ Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview.
 | `SPC n T` | new template |
 | `a` / `A` in Files | new Page / new folder |
 
+## Copying
+
+| Keys | Does |
+|---|---|
+| `SPC y y` | Copy link: the open Page's `slate://` link |
+| `SPC y f` | the Page's absolute path and line, `…/plan.md#L12` (`#L12-L18` for a visual selection) |
+| `SPC y c` | the selected lines as a code block headed `…/plan.md:12-18` |
+| `SPC c` | Copy for Claude: the `/sw:` command for the open Page |
+
+See [Links and Copy for Claude](07-links-and-copy-for-claude.md).
+
 ## Help and settings
 
 | Keys | Does |
@@ -66,6 +78,7 @@ refuses a binding that clashes with another or with one it reserves.
 Vim behaves like the Neovim setup it is modelled on: `<C-d>` `<C-u>` and `n`
 keep the cursor centred, visual `J` `K` move lines, `sa` then `b` `i` `c` `l`
 surrounds with bold, italic, code or a link, `gd` follows a link, and the
-unnamed register is the system clipboard.
+unnamed register is the system clipboard. Paste (`⌘V`) or drop an image to
+put it in the Page (see [Links and Copy for Claude](07-links-and-copy-for-claude.md)).
 
 Next: [From idea to done](03-from-idea-to-done.md).
