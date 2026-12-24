@@ -1,0 +1,8 @@
+[package]
+name = "slate-core"
+description = "Space format, Spaces and everything slate knows about a Space. No Tauri or MCP here."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

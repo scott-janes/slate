@@ -1,0 +1,9 @@
+[package]
+name = "slate-mcp"
+description = "Thin rmcp stdio server over slate-core (`slate mcp`)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+slate-core.workspace = true

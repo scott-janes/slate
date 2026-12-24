@@ -1,0 +1,14 @@
+[package]
+name = "slate"
+description = "The one slate binary: the app (later, Tauri v2) and `slate mcp`."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "slate"
+path = "src/main.rs"
+
+[dependencies]
+slate-core.workspace = true
+slate-mcp.workspace = true

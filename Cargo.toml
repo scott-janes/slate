@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["core", "mcp", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+slate-core = { path = "core" }
+slate-mcp = { path = "mcp" }
