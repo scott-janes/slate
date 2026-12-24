@@ -138,7 +138,7 @@ const theme = EditorView.theme({
     background: "none",
     marginTop: "calc(1.6em - 4px)",
   },
-  ".cm-blame": { color: "var(--editor-gutter-fg)", opacity: "0.8", paddingLeft: "2.5em", fontStyle: "italic", fontSize: "0.9em" },
+  ".cm-blame": { color: "var(--editor-gutter-fg)", paddingLeft: "1.5em", fontStyle: "italic", fontSize: "0.9em", whiteSpace: "nowrap" },
 });
 
 /** The gutter marks and the cursor line's blame; fed by `setGitInfo`. */

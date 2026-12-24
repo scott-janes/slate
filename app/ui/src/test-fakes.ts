@@ -263,7 +263,7 @@ export interface FakeHistory {
   texts?: Record<string, string>;
   blame?: Record<string, LineBlame[]>;
   /** Pages changed outside slate: what you last reviewed and who changed it. */
-  review?: Record<string, { base: string; by: ChangedBy; who: string; time: number }>;
+  review?: Record<string, { base: string; by: ChangedBy; who: string; time: number; reviewed?: { state: ReviewState; added: number; removed: number } }>;
   /** The repository has a remote (Push shows). */
   remote?: boolean;
 }
@@ -576,6 +576,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const history: FakeHistory = structuredClone(options.history ?? {});
   /** REVIEW's state per Page once you acted on it: what you reviewed, and how. */
   const reviewed: Record<string, { base: string; state: ReviewState; added: number; removed: number }> = {};
+  for (const [path, r] of Object.entries(history.review ?? {})) {
+    if (r.reviewed) reviewed[path] = { base: pages[path] ?? "", ...r.reviewed };
+  }
   const reviewDiff = (path: string): ReviewDiff => {
     const change = history.review?.[path];
     const text = pagesOf(current)[path] ?? "";

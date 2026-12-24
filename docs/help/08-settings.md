@@ -13,7 +13,7 @@ section you are on back as slate ships it.
 | Editor | Vim keys, wrapping and line numbers |
 | Preview | where the preview sits and whether it follows the editor |
 | Keybindings | the leader, every leader binding and the global shortcuts |
-| Spaces | what Claude may do in each Space through `slate mcp` |
+| Spaces | what Claude may do in each Space through `slate mcp`; History: the auto-commit quiet period, and auto-commit off per Space |
 | Startup | which Space opens first, the mode a window starts in, and whether the last session comes back |
 | Help | these pages |
 

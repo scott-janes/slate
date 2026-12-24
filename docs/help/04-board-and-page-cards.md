@@ -31,7 +31,7 @@ does it:
 |---|---|---|
 | grill round | Answer 3 questions | opens the round full screen |
 | spec | Approve spec | opens the spec; `a` approves it (`state: ready`, so it moves to To do), `e` edits it in WRITE |
-| ticket | Review TICK-011 | opens the ticket in WRITE |
+| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed |
 | plan, other Page | Review plan, Open page | opens it in WRITE |
 
 TODAY lists the same cards with the same actions. When nothing waits,

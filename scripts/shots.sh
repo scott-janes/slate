@@ -59,6 +59,9 @@ SCREENS="
 10-palette|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key::,wait:300
 11-zen|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:z
 12-agent-panel|mode=write&page=$V1/plan.md&agents=1&presence=1&steps=focus:editor,key:SPACE,key:a,key:a,wait:300,agent:demo
+14-review|mode=review&steps=focus:view,key:],key:c,wait:300
+14b-review-inline|mode=review&steps=focus:view,key:SPACE,key:g,key:d,wait:300
+14c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 "
 
