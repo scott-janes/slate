@@ -45,11 +45,11 @@ describe("the leader", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(lines).toEqual([
-      "1 WRITE not yet",
-      "2 PLAN not yet",
-      "3 REVIEW not yet",
-      "4 INSIGHTS not yet",
-      "5 TODAY not yet",
+      "1 WRITE",
+      "2 PLAN",
+      "3 REVIEW",
+      "4 INSIGHTS",
+      "5 TODAY",
       "b +Board",
       "c Copy for Claude not yet",
       "e Toggle tree",
@@ -57,7 +57,7 @@ describe("the leader", () => {
       "g +History",
       "p Toggle preview",
       "q Close Page",
-      "z Zen not yet",
+      "z Zen",
     ]);
     // Space wasn't passed to Vim (it would move the cursor).
     expect(editorView().state.selection.main.head).toBe(0);

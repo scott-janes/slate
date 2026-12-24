@@ -1,18 +1,24 @@
 <script lang="ts">
-  // The app shell, one per window: this window's Space as a file tree, the
-  // editor on the open Page (saving as you type) with its preview, the
-  // Settings screen, and the ⌘⇧O Space switcher. A Space whose folder is
-  // missing (first run: ~/chalk) gets an offer to create it as a git repo.
-  // The open Page is recorded for the next session, and reopened from it.
-  // The Page itself (saves, outside changes, conflicts, ticks) is a
-  // `PageSession`; changes made outside slate also refresh the tree.
-  // With Vim on, Space is the leader (a which-key popup of the bindings from
-  // the [keys] settings) and <C-h/j/k/l> move focus between the panes
-  // (`lib/keys.ts`), as in the user's Neovim setup. A lualine-style status
-  // bar runs along the bottom.
-  import { onMount } from "svelte";
+  // The app shell, one per window. The window is in an app mode (WRITE,
+  // PLAN, REVIEW, INSIGHTS or TODAY: `lib/modes.ts`), switched with SPC 1-5
+  // and kept in the session; WRITE is the editor on the open Page (saving
+  // as you type) with its preview, the others are their views (an empty
+  // state naming their ticket until built). The open Page and its editor
+  // stay mounted across modes. On the left the expanding sidebar
+  // (`lib/sidebar`): a rail, or with SPC e the mode's sidebar (WRITE: Files,
+  // Buffers, Git). SPC z is zen. Also the Settings screen and the ⌘⇧O Space
+  // switcher. A Space whose folder is missing (first run: ~/chalk) gets an
+  // offer to create it as a git repo. The open Page is recorded for the
+  // next session, and reopened from it. The Page itself (saves, outside
+  // changes, conflicts, ticks) is a `PageSession`; changes made outside
+  // slate also refresh the tree. With Vim on, Space is the leader (a
+  // which-key panel of the bindings from the [keys] settings) and
+  // <C-h/j/k/l> move focus between the panes (`lib/keys.ts`), as in the
+  // user's Neovim setup. A lualine-style status bar runs along the bottom.
+  import { onMount, tick } from "svelte";
   import {
     api,
+    type AppMode,
     type GitState,
     type McpAccess,
     type OpenCounts,
@@ -25,13 +31,15 @@
   } from "./lib/api";
   import Editor from "./lib/Editor.svelte";
   import type { EditorStatus } from "./lib/editor";
-  import FileTree from "./lib/FileTree.svelte";
   import { type LeaderState, type Pane, createAppKeys } from "./lib/keys";
   import { type LeaderHandlers, leaderStep } from "./lib/leader";
+  import { MODES, type ModeContext, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
   import PageList from "./lib/PageList.svelte";
   import Preview from "./lib/Preview.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Sidebar from "./lib/sidebar/Sidebar.svelte";
+  import type { SidebarContext } from "./lib/sidebar/types";
   import StatusBar from "./lib/StatusBar.svelte";
   import Switcher from "./lib/Switcher.svelte";
   import { applyFont, applyTheme } from "./lib/themes";
@@ -52,7 +60,14 @@
   let showFrontmatter = $state(false);
   let settingsOpen = $state(false);
   let error = $state<string | null>(null);
-  let treeOpen = $state(true);
+  /** This window's app mode (kept in the session). */
+  let mode = $state<AppMode>("write");
+  /** The sidebar expanded (else its rail). */
+  let sidebarOpen = $state(true);
+  /** Zen: the sidebar down to its rail and the buffer centred, alone. */
+  let zen = $state(false);
+  /** Whether the sidebar was expanded before zen. */
+  let sidebarBeforeZen = true;
   let pageListOpen = $state(false);
   /** Pages opened in this window, most recent first. */
   let recent = $state<string[]>([]);
@@ -62,8 +77,9 @@
   let editorStatus = $state<EditorStatus | null>(null);
   let git = $state<GitState | null>(null);
   let counts = $state<OpenCounts | null>(null);
-  let treeHost = $state<HTMLElement>();
+  let sidebar = $state<ReturnType<typeof Sidebar>>();
   let previewHost = $state<HTMLElement>();
+  let viewHost = $state<HTMLElement>();
 
   const session = new PageSession({
     space: () => space?.name ?? null,
@@ -77,6 +93,7 @@
     api.space().then(
       (v) => {
         space = v;
+        mode = v.mode;
         refreshGit();
         if (v.page && v.pages.includes(v.page)) void open(v.page);
       },
@@ -135,20 +152,23 @@
     return () => clearTimeout(timer);
   });
 
+  /** Reads the Space again (its Pages and folders), unless the window has moved on. */
+  async function reloadSpace() {
+    const name = space?.name;
+    try {
+      const v = await api.space();
+      if (space?.name === name) space = v;
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
   /** Pages changed outside slate: refresh the tree, and let the open Page follow. */
   function outsideChanges(batch: PageChanges) {
     if (batch.space !== space?.name) return;
     refreshGit();
     const changes = batch.changes.filter((c) => c.origin === "outside");
-    if (changes.some((c) => c.kind !== "changed")) {
-      const name = space.name;
-      api.space().then(
-        (v) => {
-          if (space?.name === name) space = v;
-        },
-        (e) => (error = message(e)),
-      );
-    }
+    if (changes.some((c) => c.kind !== "changed")) void reloadSpace();
     void session.outside(batch.space, changes);
   }
 
@@ -233,6 +253,8 @@
   }
 
   const layout = $derived(settings?.settings.preview.layout ?? "side-by-side");
+  /** The preview shows beside (or instead of) the editor; zen hides it. */
+  const showPreview = $derived(layout !== "hidden" && !zen);
   const LAYOUTS: { id: PreviewLayout; label: string }[] = [
     { id: "hidden", label: "Editor" },
     { id: "side-by-side", label: "Split" },
@@ -262,16 +284,140 @@
     return [...mine, ...pages.filter((p) => !mine.includes(p))];
   });
 
+  /** Shows `next` in this window, keeping the open Page, and records it for the session. */
+  async function setMode(next: AppMode) {
+    if (next === mode) return;
+    mode = next;
+    // Only for the next session: nothing to show if it isn't recorded.
+    api.setMode(next).catch(() => {});
+    await tick();
+    if (next === "write" && session.page) editorPane?.focus();
+    else if (next !== "write") viewHost?.focus();
+  }
+
+  function toggleSidebar() {
+    const host = document.querySelector("[aria-label=Sidebar]");
+    if (sidebarOpen && host?.contains(document.activeElement)) focusMain();
+    sidebarOpen = !sidebarOpen;
+    if (sidebarOpen) void tick().then(() => sidebar?.focus());
+  }
+
+  function toggleZen() {
+    if (zen) {
+      zen = false;
+      sidebarOpen = sidebarBeforeZen;
+    } else {
+      sidebarBeforeZen = sidebarOpen;
+      zen = true;
+      sidebarOpen = false;
+      focusMain();
+    }
+  }
+
+  /** Focuses what the mode shows: the editor in WRITE, else the mode's view. */
+  function focusMain() {
+    if (mode === "write") editorPane?.focus();
+    else viewHost?.focus();
+  }
+
   /** What each built leader action does (see `LEADER_ACTIONS`). */
   const leaderHandlers: LeaderHandlers = {
-    "toggle-tree": () => {
-      if (treeOpen && treeHost?.contains(document.activeElement)) editorPane?.focus();
-      treeOpen = !treeOpen;
-    },
+    "toggle-tree": toggleSidebar,
     "recent-pages": () => (pageListOpen = true),
     "close-page": () => void closePage(),
     "toggle-preview": togglePreview,
+    zen: toggleZen,
+    ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
+
+  /** Runs a Page file change through slate-core, then re-reads the Space and git state. */
+  async function fileChange(change: () => Promise<void>): Promise<boolean> {
+    try {
+      await change();
+      error = null;
+      return true;
+    } catch (e) {
+      error = message(e);
+      return false;
+    } finally {
+      await reloadSpace();
+      refreshGit();
+    }
+  }
+
+  /** The open Page is about to be moved or deleted: its edits saved first. False if a conflict waits. */
+  async function settleOpen(path: string): Promise<boolean> {
+    if (session.page?.path !== path) return true;
+    await session.flush();
+    return !session.blockedByConflict();
+  }
+
+  const sidebarCtx: SidebarContext = {
+    get space() {
+      return space;
+    },
+    get git() {
+      return git;
+    },
+    get buffers() {
+      return recent;
+    },
+    get current() {
+      return session.page?.path ?? null;
+    },
+    open: (path) => open(path),
+    report: (e) => (error = e),
+    files: {
+      createPage: (path) => fileChange(() => api.createPage(space!.name, path)),
+      createFolder: (path) => fileChange(() => api.createFolder(space!.name, path)),
+      movePage: async (from, to) => {
+        if (!(await settleOpen(from))) return false;
+        const wasOpen = session.page?.path === from;
+        const moved = await fileChange(() => api.movePage(space!.name, from, to));
+        if (!moved) return false;
+        recent = recent.map((p) => (p === from ? to : p));
+        if (wasOpen) {
+          session.clear();
+          await open(to);
+        }
+        return true;
+      },
+      deletePage: async (path) => {
+        if (!(await settleOpen(path))) return false;
+        const wasOpen = session.page?.path === path;
+        const deleted = await fileChange(() => api.deletePage(space!.name, path));
+        if (!deleted) return false;
+        recent = recent.filter((p) => p !== path);
+        if (wasOpen) {
+          session.clear();
+          editorStatus = null;
+          // Only for the next session: nothing to show if it isn't recorded.
+          api.setOpenPage(null).catch(() => {});
+        }
+        return true;
+      },
+    },
+  };
+
+  const modeCtx: ModeContext = {
+    get space() {
+      return space?.name ?? null;
+    },
+    get pages() {
+      return space?.pages ?? [];
+    },
+    get page() {
+      return session.page?.path ?? null;
+    },
+    openPage: async (path) => {
+      await open(path);
+      await setMode("write");
+    },
+    setMode: (next) => void setMode(next),
+    report: (e) => (error = e),
+  };
+
+  const current = $derived(modeOf(mode));
 
   const leaderOptions = $derived.by(() => {
     if (leader.prefix === null || !settings) return null;
@@ -283,20 +429,20 @@
   function panes(): Pane[][] {
     const page = session.page;
     const row: Pane[] = [];
-    if (treeOpen) row.push("tree");
-    if (page && layout !== "preview-only") row.push("editor");
-    if (page && layout !== "hidden") row.push("preview");
+    if (sidebarOpen) row.push("tree");
+    if (mode !== "write") row.push("view");
+    else {
+      if (page && (layout !== "preview-only" || zen)) row.push("editor");
+      if (page && showPreview) row.push("preview");
+    }
     return [row];
   }
 
   function focusPane(pane: Pane) {
     if (pane === "editor") editorPane?.focus();
     else if (pane === "preview") previewHost?.querySelector<HTMLElement>("[data-testid=preview]")?.focus();
-    else
-      (
-        treeHost?.querySelector<HTMLElement>("[aria-selected=true] > button") ??
-        treeHost?.querySelector<HTMLElement>("button")
-      )?.focus();
+    else if (pane === "view") viewHost?.focus();
+    else sidebar?.focus();
   }
 
   const keys = createAppKeys({
@@ -333,6 +479,7 @@
       const target = e.target as HTMLElement | null;
       if (target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]")) return;
       if (keys.key(e)) e.preventDefault();
+      else if (target?.closest?.("[aria-label=Sidebar]") && sidebar?.key(e)) e.preventDefault();
     }
   }
 
@@ -378,36 +525,21 @@
 
 <div class="flex h-full flex-col">
 <div class="flex min-h-0 flex-1">
-  {#if treeOpen}
-  <aside class="flex w-64 shrink-0 flex-col border-r border-chrome-border bg-chrome-sidebar" data-pane="tree" bind:this={treeHost}>
-    <header class="px-1 py-1">
-      <button
-        class="w-full rounded px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-chrome-muted hover:bg-chrome-hover"
-        aria-label="Switch Space (⌘⇧O): {space?.name ?? ''}"
-        title="Switch Space (⌘⇧O)"
-        onclick={openSwitcher}
-      >
-        {space?.name ?? "…"}
-      </button>
-    </header>
-    <div class="flex-1 overflow-y-auto px-1 pb-2">
-      {#if space}
-        <FileTree pages={space.pages} selected={session.page?.path ?? null} onopen={open} />
-      {/if}
-    </div>
-    <footer class="border-t border-chrome-border p-1">
-      <button
-        class="w-full rounded px-2 py-1 text-left text-sm text-chrome-muted hover:bg-chrome-hover"
-        aria-pressed={settingsOpen}
-        onclick={() => (settingsOpen = !settingsOpen)}
-      >
-        Settings
-      </button>
-    </footer>
-  </aside>
-  {/if}
+  <Sidebar
+    bind:this={sidebar}
+    {mode}
+    expanded={sidebarOpen}
+    ctx={sidebarCtx}
+    {settingsOpen}
+    onexpand={(open) => {
+      sidebarOpen = open;
+      if (open) void tick().then(() => sidebar?.focus());
+    }}
+    onswitchspace={openSwitcher}
+    onsettings={() => (settingsOpen = !settingsOpen)}
+  />
 
-  <main class="flex min-w-0 flex-1 flex-col">
+  <main class="flex min-w-0 flex-1 flex-col" aria-label={current.label}>
     {#if error}
       <p role="alert" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-danger">{error}</p>
     {/if}
@@ -441,10 +573,13 @@
           </div>
         </div>
       {/if}
-    {:else if session.page && settings}
+    {:else}
+    <div class="flex min-h-0 flex-1 flex-col" hidden={mode !== "write"}>
+    {#if session.page && settings}
       <header class="flex items-center gap-3 border-b border-chrome-border px-4 py-1 text-sm">
         <span class="truncate" title={session.page.path}>{session.page.path}</span>
         <span class="text-chrome-muted" aria-live="polite">{session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving…" : "Edited"}</span>
+        {#if zen}<span class="text-chrome-muted">zen <kbd class="text-chrome-fg">SPC z</kbd></span>{/if}
         <div class="ml-auto flex rounded border border-chrome-border" role="group" aria-label="Layout">
           {#each LAYOUTS as l (l.id)}
             <button
@@ -480,11 +615,17 @@
       {/if}
       <div class="flex min-h-0 flex-1">
         <!-- Hidden, not removed, under "preview only": it holds the Page's text. -->
-        <div class="min-w-0 flex-1" hidden={layout === "preview-only"} data-testid="editor-pane" data-pane="editor">
+        <div
+          class={["min-w-0 flex-1", zen && "mx-auto max-w-[calc(80ch+6rem)]"]}
+          hidden={layout === "preview-only" && !zen}
+          data-testid="editor-pane"
+          data-pane="editor"
+          data-zen={zen}
+        >
           <Editor
             bind:this={editorPane}
             page={session.page}
-            editor={settings.settings.editor}
+            editor={zen ? { ...settings.settings.editor, line_width: 80 } : settings.settings.editor}
             {showFrontmatter}
             onchange={(path, text) => session.changed(path, text)}
             onscrollline={scrolled}
@@ -492,7 +633,7 @@
             onstatus={(s) => (editorStatus = s)}
           />
         </div>
-        {#if layout !== "hidden"}
+        {#if showPreview}
           <div
             class={["min-w-0 flex-1 border-chrome-border", layout === "side-by-side" && "border-l"]}
             data-pane="preview"
@@ -511,9 +652,34 @@
     {:else}
       <p class="m-auto text-chrome-muted">Open a Page from the tree.</p>
     {/if}
+    </div>
+    {#if mode !== "write"}
+      <section class="flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" data-pane="view" bind:this={viewHost}>
+        {#if current.view && current.view !== "editor"}
+          <current.view ctx={modeCtx} />
+        {:else}
+          <div class="m-auto max-w-md space-y-2 text-center">
+            <p>
+              <span
+                class="rounded px-2 py-0.5 text-sm font-semibold tracking-wide"
+                style:background={`var(--modes-${current.id})`}
+                style:color="var(--modes-fg)">{current.label}</span
+              >
+            </p>
+            <p>{current.about}</p>
+            <p class="text-sm text-chrome-muted">Comes with {current.ticket}. <kbd>SPC 1</kbd> goes back to WRITE.</p>
+          </div>
+        {/if}
+      </section>
+    {/if}
+    {/if}
   </main>
 </div>
 <StatusBar
+  mode={current}
+  pending={leader.prefix === null || !settings
+    ? null
+    : [settings.settings.keys.leader === "space" ? "SPC" : settings.settings.keys.leader, ...leader.prefix].join(" ")}
   space={space?.name ?? null}
   {git}
   path={session.page?.path ?? null}

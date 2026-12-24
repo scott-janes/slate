@@ -22,4 +22,21 @@ describe("buildTree", () => {
       { kind: "page", name: "b", path: "b.md" },
     ]);
   });
+
+  it("shows empty folders too", () => {
+    expect(buildTree(["plans/a.md"], ["inbox/later", "inbox", "plans"])).toEqual([
+      {
+        kind: "folder",
+        name: "inbox",
+        path: "inbox",
+        children: [{ kind: "folder", name: "later", path: "inbox/later", children: [] }],
+      },
+      {
+        kind: "folder",
+        name: "plans",
+        path: "plans",
+        children: [{ kind: "page", name: "a", path: "plans/a.md" }],
+      },
+    ]);
+  });
 });

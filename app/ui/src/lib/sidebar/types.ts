@@ -1,0 +1,57 @@
+// What a mode's sidebar gets from the window, and what it gives back.
+import type { Component } from "svelte";
+import type { GitState, SpaceView } from "../api";
+
+/** The window's state and actions a sidebar works with. */
+export interface SidebarContext {
+  readonly space: SpaceView | null;
+  /** Null when the Space isn't a git repository. */
+  readonly git: GitState | null;
+  /** Pages opened in this window, most recent first. */
+  readonly buffers: string[];
+  /** The Page open in WRITE. */
+  readonly current: string | null;
+  /** Opens a Page in WRITE. */
+  open(path: string): Promise<void>;
+  /**
+   * Page files through slate-core; each refreshes the Space and follows
+   * the open Page, and reports a refusal. True if it was done.
+   */
+  files: {
+    createPage(path: string): Promise<boolean>;
+    createFolder(path: string): Promise<boolean>;
+    movePage(from: string, to: string): Promise<boolean>;
+    deletePage(path: string): Promise<boolean>;
+  };
+  /** Shows an error, or clears it with null. */
+  report(error: string | null): void;
+}
+
+export interface SidebarProps {
+  ctx: SidebarContext;
+  /** The active source's id (one of the spec's `sources`). */
+  source: string;
+}
+
+/** What a sidebar component exports to the shell around it. */
+export interface SidebarExports {
+  /** Handles a key pressed while the sidebar has focus; true if taken. */
+  key(e: KeyboardEvent): boolean;
+  /** Focuses its selected (or first) row. */
+  focus(): void;
+}
+
+export interface SidebarSource {
+  id: string;
+  label: string;
+  /** A `RailIcon` name. */
+  icon: "files" | "buffers" | "git" | "plans" | "grill" | "tickets";
+}
+
+/** A mode's sidebar: its sources (switched with < >), component and footer hints. */
+export interface SidebarSpec {
+  sources: SidebarSource[];
+  component: Component<SidebarProps, SidebarExports>;
+  /** Footer lines of [key, what it does]. */
+  hints: [string, string][][];
+}

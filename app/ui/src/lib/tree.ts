@@ -18,26 +18,31 @@ export interface PageNode {
 
 export type Node = Folder | PageNode;
 
-/** Folders first, then Pages, each sorted by name (case-insensitive). */
-export function buildTree(paths: string[]): Node[] {
+/** Folders first, then Pages, each sorted by name (case-insensitive); `folders` adds empty ones. */
+export function buildTree(paths: string[], folders: string[] = []): Node[] {
   const root: Folder = { kind: "folder", name: "", path: "", children: [] };
+  for (const folder of folders) folderAt(root, folder.split("/"));
   for (const path of paths) {
     const parts = path.split("/");
-    let folder = root;
-    parts.slice(0, -1).forEach((part, i) => {
-      let next = folder.children.find(
-        (c): c is Folder => c.kind === "folder" && c.name === part,
-      );
-      if (!next) {
-        next = { kind: "folder", name: part, path: parts.slice(0, i + 1).join("/"), children: [] };
-        folder.children.push(next);
-      }
-      folder = next;
-    });
+    const folder = folderAt(root, parts.slice(0, -1));
     folder.children.push({ kind: "page", name: parts[parts.length - 1].replace(/\.md$/, ""), path });
   }
   sort(root);
   return root.children;
+}
+
+/** The folder at `parts` under `root`, made if missing. */
+function folderAt(root: Folder, parts: string[]): Folder {
+  let folder = root;
+  parts.forEach((part, i) => {
+    let next = folder.children.find((c): c is Folder => c.kind === "folder" && c.name === part);
+    if (!next) {
+      next = { kind: "folder", name: part, path: parts.slice(0, i + 1).join("/"), children: [] };
+      folder.children.push(next);
+    }
+    folder = next;
+  });
+  return folder;
 }
 
 function sort(folder: Folder): void {

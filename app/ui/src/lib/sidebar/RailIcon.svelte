@@ -1,0 +1,26 @@
+<script lang="ts">
+  // Small line icons for the sidebar's rail (16px, currentColor).
+  interface Props {
+    name: "files" | "buffers" | "git" | "plans" | "grill" | "tickets" | "settings";
+  }
+
+  let { name }: Props = $props();
+</script>
+
+<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {#if name === "files"}
+    <path d="M4 1.5h5l3 3v10H4z" /><path d="M9 1.5v3h3" />
+  {:else if name === "buffers"}
+    <path d="M3 4h10M3 8h10M3 12h10" />
+  {:else if name === "git"}
+    <circle cx="5" cy="3.5" r="1.5" /><circle cx="5" cy="12.5" r="1.5" /><circle cx="11" cy="6" r="1.5" /><path d="M5 5v6M11 7.5c0 2-3 2-5.5 3.5" />
+  {:else if name === "plans"}
+    <path d="M2.5 3.5h11v9h-11z" /><path d="M6 3.5v9M10 3.5v9" />
+  {:else if name === "grill"}
+    <path d="M8 1.5c2 2.5 4 4 4 7a4 4 0 0 1-8 0c0-1.5.8-2.5 1.5-3.2.2 1.2.8 1.8 1.5 2C6.5 5.5 7 3.5 8 1.5z" />
+  {:else if name === "tickets"}
+    <path d="M3 8.5l3 3 7-7" />
+  {:else}
+    <circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
+  {/if}
+</svg>

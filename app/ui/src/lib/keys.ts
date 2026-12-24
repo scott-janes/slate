@@ -5,7 +5,8 @@
 import type { Settings } from "./api";
 import { LEADER_POPUP_MS, type LeaderHandlers, isLeaderKey, leaderStep } from "./leader";
 
-export type Pane = "tree" | "editor" | "preview";
+/** The panes <C-h/j/k/l> move between: the sidebar, WRITE's editor and preview, or another mode's view. */
+export type Pane = "tree" | "editor" | "preview" | "view";
 
 /** The pane in the direction of `key` (h left, j below, k above, l right) from `here`, if there is one. */
 export function paneTowards(rows: Pane[][], here: Pane | null, key: "h" | "j" | "k" | "l"): Pane | null {
