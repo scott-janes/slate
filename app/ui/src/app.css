@@ -41,3 +41,91 @@ body {
 .field:disabled {
   opacity: 0.5;
 }
+
+/* The preview (lib/Preview.svelte): the theme's preview, code and font
+   tokens. Code highlighting colours come from Shiki as var(--code-*). */
+.preview {
+  background: var(--preview-bg);
+  color: var(--preview-fg);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: 1.6;
+  padding: 16px 24px 50vh;
+  user-select: text;
+}
+.preview > :first-child {
+  margin-top: 0;
+}
+.preview :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--preview-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1.4em 0 0.5em;
+}
+.preview h1 { font-size: 1.6em; }
+.preview h2 { font-size: 1.35em; }
+.preview h3 { font-size: 1.15em; }
+.preview :is(p, ul, ol, table, blockquote, pre, .mermaid-block) {
+  margin: 0 0 0.9em;
+}
+.preview a {
+  color: var(--preview-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.preview ul { list-style: disc; padding-left: 1.5em; }
+.preview ol { list-style: decimal; padding-left: 1.5em; }
+.preview li > :is(ul, ol) { margin: 0; }
+.preview li.task { list-style: none; }
+.preview li.task > .task-box,
+.preview li.task > p > .task-box {
+  margin: 0 0.4em 0 -1.3em;
+  accent-color: var(--chrome-accent);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.preview :not(pre) > code {
+  background: var(--preview-code-bg);
+  color: var(--preview-code-fg);
+  border-radius: 3px;
+  padding: 0.1em 0.3em;
+}
+.preview pre {
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 6px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+.preview blockquote {
+  border-left: 3px solid var(--preview-quote-border);
+  color: var(--preview-quote-fg);
+  padding-left: 1em;
+}
+.preview table {
+  border-collapse: collapse;
+}
+.preview :is(th, td) {
+  border: 1px solid var(--preview-table-border);
+  padding: 4px 10px;
+}
+.preview th {
+  background: var(--preview-table-header-bg);
+  text-align: left;
+}
+.preview hr {
+  border: none;
+  border-top: 1px solid var(--preview-rule);
+  margin: 1.5em 0;
+}
+.preview .mermaid-block {
+  overflow-x: auto;
+}
+.preview .mermaid-block > svg {
+  max-width: 100%;
+  height: auto;
+}
+.preview .mermaid-error {
+  color: var(--chrome-danger);
+  margin: 0 0 0.4em;
+}

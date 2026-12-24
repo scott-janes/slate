@@ -1,0 +1,126 @@
+<script lang="ts">
+  // The rendered Page beside (or instead of) the editor. Re-renders as the
+  // text changes; then Mermaid blocks are drawn and code is highlighted,
+  // each loaded only when the Page has such a block. Ticking a task asks
+  // the app (`ontoggle`) to tick it through the core; the box itself only
+  // changes when the new text comes back.
+  import type { ThemeId } from "./api";
+  import { renderMermaid } from "./diagrams";
+  import { highlight } from "./highlight";
+  import { lineOf, renderMarkdown } from "./markdown";
+  import { blockAtLine } from "./scrollsync";
+  import { theme as themeOf } from "./themes";
+
+  interface Props {
+    text: string;
+    theme: ThemeId;
+    /** The font in use (as SettingsView.font). */
+    font: string;
+    /** Tick or untick the task on 1-based `line`, which reads `lineText`. */
+    ontoggle: (line: number, lineText: string) => void;
+  }
+
+  let { text, theme, font, ontoggle }: Props = $props();
+
+  let host: HTMLElement;
+  const html = $derived(renderMarkdown(text));
+
+  // Finished work, so re-rendering on each keystroke doesn't redo or flash it.
+  const highlighted = new Map<string, string | null>();
+  const diagrams = new Map<string, { svg?: string; error?: string }>();
+
+  $effect(() => {
+    // Rerun when the HTML (or, for diagrams, the theme or font) changes.
+    void html;
+    const tokens = themeOf(theme).tokens;
+    const fontNow = font;
+    const themeNow = theme;
+    for (const pre of host.querySelectorAll<HTMLElement>("pre.code-block")) {
+      void highlightBlock(pre);
+    }
+    for (const block of host.querySelectorAll<HTMLElement>(".mermaid-block")) {
+      void drawDiagram(block, `${themeNow}\u0000${fontNow}\u0000${block.dataset.source ?? ""}`, tokens, fontNow);
+    }
+  });
+
+  async function highlightBlock(pre: HTMLElement) {
+    const code = pre.querySelector("code");
+    const lang = pre.dataset.lang ?? "";
+    if (!code || !lang) return;
+    const key = `${lang}\u0000${code.textContent ?? ""}`;
+    if (!highlighted.has(key)) {
+      try {
+        highlighted.set(key, await highlight(code.textContent ?? "", lang));
+      } catch {
+        highlighted.set(key, null);
+      }
+    }
+    const result = highlighted.get(key);
+    if (result != null && code.isConnected) {
+      code.innerHTML = result;
+      pre.dataset.highlighted = "";
+    }
+  }
+
+  async function drawDiagram(
+    block: HTMLElement,
+    key: string,
+    tokens: ReturnType<typeof themeOf>["tokens"],
+    fontNow: string,
+  ) {
+    if (!diagrams.has(key)) {
+      try {
+        diagrams.set(key, { svg: await renderMermaid(block.dataset.source ?? "", tokens, fontNow) });
+      } catch (e) {
+        diagrams.set(key, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    const done = diagrams.get(key)!;
+    if (!block.isConnected) return;
+    if (done.svg) {
+      block.innerHTML = done.svg;
+      block.dataset.rendered = "";
+    } else {
+      const note = document.createElement("p");
+      note.className = "mermaid-error";
+      note.setAttribute("role", "note");
+      note.textContent = `Mermaid: ${done.error}`;
+      block.querySelector(".mermaid-error")?.remove();
+      block.prepend(note);
+    }
+  }
+
+  function click(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    if (target instanceof HTMLInputElement && target.classList.contains("task-box")) {
+      // The core decides; the box follows the text it writes.
+      e.preventDefault();
+      const line = Number(target.dataset.line);
+      ontoggle(line, lineOf(text, line));
+      return;
+    }
+    // Links must not navigate the app's window away.
+    if (target.closest("a")) e.preventDefault();
+  }
+
+  /** Scrolls so the block holding 1-based `line` is at the top. */
+  export function scrollToLine(line: number) {
+    const block = blockAtLine(Array.from(host.querySelectorAll<HTMLElement>("[data-line]")), line);
+    if (!block) {
+      host.scrollTop = 0;
+      return;
+    }
+    host.scrollTop += block.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  }
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article
+  class="preview h-full overflow-y-auto"
+  aria-label="Preview"
+  data-testid="preview"
+  bind:this={host}
+  onclick={click}
+>
+  {@html html}
+</article>
