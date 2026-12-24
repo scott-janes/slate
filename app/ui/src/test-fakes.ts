@@ -134,6 +134,9 @@ export function fakeQuestions(text: string): Question[] {
   return out;
 }
 
+/** The fake's now (seconds since the epoch): tests fix `Date.now()` to it for ages. */
+export const FAKE_NOW = 1_800_000_000;
+
 /** The day after the fake's today. */
 export const FAKE_TOMORROW = "2026-12-25";
 
@@ -417,6 +420,10 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
             .filter((c) => c.done && inWindow(c))
             .sort((a, b) => (b.done_date ?? "").localeCompare(a.done_date ?? "")),
           recent,
+          // The Pages most recently written last: a minute apart, the last 1 minute before `now`.
+          modified: Object.fromEntries(
+            Object.keys(here).map((path, i, all) => [path, FAKE_NOW - (all.length - i) * 60]),
+          ),
           facets: {
             projects: uniq(all.map((c) => c.project)),
             agents: uniq(all.map((c) => c.agent)),
@@ -536,6 +543,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         here[path] = before + line;
         return path;
       }
+      case "today_date":
+        return FAKE_TODAY;
       case "today":
         return spaces
           .filter((s) => s.exists)

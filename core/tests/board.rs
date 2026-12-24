@@ -206,6 +206,22 @@ fn recently_modified_lists_open_cards_from_the_newest_pages_first() {
 }
 
 #[test]
+fn the_board_gives_each_cards_page_its_modification_time_for_the_cards_age() {
+    let env = TempSpace::new();
+    fixture(&env);
+    touch(&env, "notes", "Inbox/TICK-001.md", 3_000);
+    touch(&env, "notes", "done.md", 4_000);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes.board(&BoardFilter::default(), day(TODAY)).unwrap();
+
+    assert_eq!(board.modified.get("Inbox/TICK-001.md"), Some(&3_000));
+    assert_eq!(board.modified.get("done.md"), Some(&4_000));
+    let json = serde_json::to_value(&board).unwrap();
+    assert_eq!(json["modified"]["Inbox/TICK-001.md"], 3_000);
+}
+
+#[test]
 fn a_card_serialises_with_its_id_and_done_date_for_the_app() {
     let env = TempSpace::new();
     env.put("done.md", &block("done-undated", "Input"));

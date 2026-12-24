@@ -9,7 +9,7 @@ export interface Column {
   id: ColumnId;
   label: string;
   /** Where its Cards are in a `Board`. */
-  field: keyof Omit<Board, "facets">;
+  field: keyof Omit<Board, "facets" | "modified">;
   /** The chip token its dot is coloured with (`--chips-<token>`). */
   token: string;
 }

@@ -1195,6 +1195,12 @@ mod commands {
         on_space(&window, &state, &space, |s| s.cycle_state(&path))
     }
 
+    /// Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`.
+    #[tauri::command]
+    pub fn today_date(state: tauri::State<'_, State>) -> String {
+        state.clock.today().to_string()
+    }
+
     /// Every Space's todos (not only this window's).
     #[tauri::command]
     pub fn todos(state: tauri::State<'_, State>) -> CommandResult<Vec<TodoList>> {
@@ -1386,6 +1392,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::add_ticket,
             commands::add_grill_round,
             commands::cycle_state,
+            commands::today_date,
             commands::create_folder,
             commands::git_state,
             commands::page_counts,

@@ -225,6 +225,8 @@ export interface Board {
   /** Open Cards from the most recently modified Pages first. */
   recent: Card[];
   facets: { projects: string[]; agents: string[]; kinds: string[] };
+  /** When each Page with a Card on the Board was last modified (seconds since the epoch), by path. */
+  modified: Record<string, number>;
 }
 
 /** A plan folder (slate-core `board::Plan`). */
@@ -352,6 +354,8 @@ export const api = {
     invoke<Question[]>("answer_grill", { space, path, question, answer }),
   /** Adds a Card, awaiting you, to the Space's `<inbox>/cards.md`; returns that Page. */
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
+  /** Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`. */
+  todayDate: () => invoke<string>("today_date"),
   /** Today across every Space. */
   today: () => invoke<SpaceToday[]>("today"),
   /** Every Space's todos: today's, upcoming and done today. */

@@ -85,6 +85,9 @@ pub struct Board {
     pub recent: Vec<Card>,
     /// What there is to filter by, from every Card in the Space.
     pub facets: Facets,
+    /// When each Page with a Card on the Board was last modified (seconds
+    /// since the Unix epoch), by path: a Card's age.
+    pub modified: std::collections::BTreeMap<String, i64>,
 }
 
 /// The projects, agents and kinds of a Space's Cards, sorted.
@@ -158,6 +161,7 @@ pub struct SpaceToday {
 
 /// A Page read for the Board: its path, modification time and Cards.
 struct PageCards {
+    path: String,
     modified: i64,
     cards: Vec<Card>,
 }
@@ -213,6 +217,7 @@ impl Space {
                     .map(seconds)
                     .unwrap_or(0);
                 Some(PageCards {
+                    path: path.clone(),
                     modified,
                     cards: parse(self.name(), &path, &text),
                 })
@@ -283,7 +288,13 @@ impl Space {
                 open_with(&cards, CardStatus::Blocked),
             ),
         };
+        let modified = pages
+            .iter()
+            .filter(|p| !p.cards.is_empty())
+            .map(|p| (p.path.clone(), p.modified))
+            .collect();
         Ok(Board {
+            modified,
             todo,
             awaiting,
             in_progress: open_with(&cards, CardStatus::InProgress),
