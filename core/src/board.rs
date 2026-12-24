@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::cards::{Card, CardError, CardFilter, DoneRange, parse};
+use crate::cards::{Card, CardError, CardFilter, DoneRange, TODO_STATUS, parse};
 use crate::format::Document;
 use crate::grill;
 use crate::pages::{Author, PageError, Written};
@@ -37,6 +37,20 @@ impl From<DoneWindow> for DoneRange {
     }
 }
 
+/// Whose Cards the Board shows (see "Todos" in `docs/space-format.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BoardView {
+    /// Agent Cards: Awaiting you, In progress, Blocked, Done.
+    #[default]
+    Agent,
+    /// Personal Cards (todos): To do (every open todo not in progress),
+    /// Doing (in progress), Done.
+    Personal,
+    /// Both, each in its status's column (`todo` in To do).
+    All,
+}
+
 /// What the Board shows. Fields left `None` match anything.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -45,6 +59,7 @@ pub struct BoardFilter {
     pub agent: Option<String>,
     pub kind: Option<String>,
     pub done: DoneWindow,
+    pub view: BoardView,
 }
 
 /// How many Cards the Recently modified column holds at most.
@@ -53,6 +68,10 @@ pub const RECENT_CARDS: usize = 20;
 /// One Space's Cards in columns.
 #[derive(Debug, Clone, Serialize)]
 pub struct Board {
+    /// Open todos: in the Personal view every open personal Card not in
+    /// progress, in the All view those with `status: todo`; empty in the
+    /// Agent view. Priorities first.
+    pub todo: Vec<Card>,
     /// Open, `awaiting-you`, priorities first (1, 2, 3, then none).
     pub awaiting: Vec<Card>,
     pub in_progress: Vec<Card>,
@@ -212,6 +231,11 @@ impl Space {
             project: filter.project.clone(),
             agent: filter.agent.clone(),
             kind: filter.kind.clone(),
+            personal: match filter.view {
+                BoardView::Agent => Some(false),
+                BoardView::Personal => Some(true),
+                BoardView::All => None,
+            },
             ..Default::default()
         };
         for page in &mut pages {
@@ -240,10 +264,27 @@ impl Space {
             .take(RECENT_CARDS)
             .collect();
 
+        let (todo, awaiting, blocked) = match filter.view {
+            BoardView::Personal => {
+                let mut todo: Vec<Card> = cards
+                    .iter()
+                    .filter(|c| !c.done && c.status != "in-progress")
+                    .cloned()
+                    .collect();
+                by_priority(&mut todo);
+                (todo, Vec::new(), Vec::new())
+            }
+            _ => (
+                open_with(&cards, TODO_STATUS),
+                open_with(&cards, "awaiting-you"),
+                open_with(&cards, "blocked"),
+            ),
+        };
         Ok(Board {
-            awaiting: open_with(&cards, "awaiting-you"),
+            todo,
+            awaiting,
             in_progress: open_with(&cards, "in-progress"),
-            blocked: open_with(&cards, "blocked"),
+            blocked,
             done,
             recent,
             facets,
@@ -368,13 +409,18 @@ impl Space {
     /// Adds a Card titled `title`, `awaiting-you`, as the last line of the
     /// Page at `path` (made if it isn't there).
     pub fn add_card(&self, path: &str, title: &str, by: Author) -> Result<Written, CardError> {
-        let title = title.trim();
-        if title.is_empty() || title.contains(['\n', '\r']) {
-            return Err(CardError::BadTitle {
-                title: title.to_string(),
-            });
-        }
-        let line = format!("* [ ] {title} [status: awaiting-you]");
+        let title = one_line_title(title)?;
+        self.append_line(path, &format!("* [ ] {title} [status: awaiting-you]"), by)
+    }
+
+    /// Appends `line` as the last line of the Page at `path` (made if it
+    /// isn't there), keeping its line endings.
+    pub(crate) fn append_line(
+        &self,
+        path: &str,
+        line: &str,
+        by: Author,
+    ) -> Result<Written, CardError> {
         let text = match self.read(path) {
             Ok(page) => {
                 let doc = Document::parse(page.text());
@@ -393,6 +439,17 @@ impl Space {
         };
         Ok(self.write(path, &text, by)?)
     }
+}
+
+/// `title` trimmed, if it is one non-empty line.
+pub(crate) fn one_line_title(title: &str) -> Result<&str, CardError> {
+    let title = title.trim();
+    if title.is_empty() || title.contains(['\n', '\r']) {
+        return Err(CardError::BadTitle {
+            title: title.to_string(),
+        });
+    }
+    Ok(title)
 }
 
 /// The first `# ` heading outside code, trimmed.
@@ -422,11 +479,12 @@ fn ticket_id(stem: &str) -> Option<String> {
 
 impl Spaces {
     /// Today: each Space's open `awaiting-you`, `in-progress` and `blocked`
-    /// Cards (priorities first), Spaces in config order. Spaces whose
-    /// folder doesn't exist are skipped.
+    /// agent Cards (priorities first; todos are in [`Spaces::todos`]),
+    /// Spaces in config order. Spaces whose folder doesn't exist are skipped.
     pub fn today(&self, today: Date) -> Result<Vec<SpaceToday>, CardError> {
         let open = CardFilter {
             done: Some(DoneRange::Open),
+            personal: Some(false),
             ..Default::default()
         };
         let mut out = Vec::new();

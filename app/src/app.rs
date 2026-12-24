@@ -22,6 +22,7 @@ use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
+use slate_core::todos::TodoList;
 use slate_core::watcher::{Change, Origin, Timing, Watcher};
 
 /// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
@@ -259,6 +260,7 @@ impl From<CardChange> for CardEdit {
             status: c.status,
             priority: c.priority,
             done: c.done,
+            due: None,
         }
     }
 }
@@ -597,6 +599,45 @@ impl<'a> WindowSpace<'a> {
             Ok(path)
         })
     }
+}
+
+impl WindowSpace<'_> {
+    /// Appends a plain task titled `title` to the Space's `todo.md` (made
+    /// if missing); returns `todo.md`.
+    pub fn add_todo(&self, title: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let written = space.add_todo(title, Author::User).map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
+    }
+
+    /// Sets the todo `id` due tomorrow; returns it as it is now.
+    pub fn push_todo(&self, id: &str, today: Date) -> CommandResult<Card> {
+        self.with(|space| {
+            let edited = space
+                .push_to_tomorrow(id, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&edited.written);
+            Ok(edited.card)
+        })
+    }
+
+    /// Makes an Inbox plan from the todo `id` and ticks the todo, its text
+    /// now a link to the plan; returns the plan's path.
+    pub fn make_plan(&self, id: &str, today: Date) -> CommandResult<String> {
+        self.with(|space| {
+            let made = space.make_plan(id, Author::User, today).map_err(message)?;
+            self.wrote(&made.plan_written);
+            self.wrote(&made.todo_written);
+            Ok(made.plan)
+        })
+    }
+}
+
+/// Every Space's todos: today's, upcoming and done today.
+pub fn todos(config: &SpacesConfig, today: Date) -> CommandResult<Vec<TodoList>> {
+    load(config)?.todos(today).map_err(message)
 }
 
 /// The Page in the Inbox the Board's `a` adds Cards to.
@@ -1079,6 +1120,44 @@ mod commands {
         on_space(&window, &state, &space, |s| s.add_card(&title))
     }
 
+    #[tauri::command]
+    pub fn add_todo(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        title: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.add_todo(&title))
+    }
+
+    #[tauri::command]
+    pub fn push_todo(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        id: String,
+    ) -> CommandResult<Card> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.push_todo(&id, today))
+    }
+
+    #[tauri::command]
+    pub fn make_plan(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        id: String,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.make_plan(&id, today))
+    }
+
+    /// Every Space's todos (not only this window's).
+    #[tauri::command]
+    pub fn todos(state: tauri::State<'_, State>) -> CommandResult<Vec<TodoList>> {
+        super::todos(&state.config, state.clock.today())
+    }
+
     /// Today across every Space (not only this window's).
     #[tauri::command]
     pub fn today(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceToday>> {
@@ -1257,6 +1336,10 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::answer_grill,
             commands::add_card,
             commands::today,
+            commands::todos,
+            commands::add_todo,
+            commands::push_todo,
+            commands::make_plan,
             commands::create_folder,
             commands::git_state,
             commands::page_counts,
@@ -1858,6 +1941,41 @@ mod tests {
 
     fn today_fn(config: &SpacesConfig, day: Date) -> Vec<SpaceToday> {
         today(config, day).unwrap()
+    }
+
+    #[test]
+    fn the_todo_commands_add_push_and_make_a_plan_and_list_every_spaces_todos() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let notes = notes(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        notes.add_todo("Book dentist").unwrap();
+        notes.add_todo("Draft slate modes").unwrap();
+        let lists = todos(&config, today).unwrap();
+        let dentist = lists[0].today[0].id();
+        let draft = lists[0].today[1].id();
+        let pushed = notes.push_todo(&dentist, today).unwrap();
+        let made = notes.make_plan(&draft, today).unwrap();
+
+        assert_eq!(lists.len(), 1);
+        assert_eq!(
+            pushed.due.map(|d| d.to_string()).as_deref(),
+            Some("2026-12-25")
+        );
+        assert_eq!(made, "inbox/Draft slate modes.md");
+        assert_eq!(
+            notes.read_page("todo.md").unwrap(),
+            "* [ ] Book dentist [due: 2026-12-25]\n* [x] [[inbox/Draft slate modes]] [done: 2026-12-24]\n"
+        );
+        assert!(notes.read_page(&made).unwrap().contains("type: plan"));
+        let board = notes
+            .board(
+                &serde_json::from_value(serde_json::json!({ "view": "personal" })).unwrap(),
+                today,
+            )
+            .unwrap();
+        assert_eq!(board.todo.len(), 1);
     }
 
     #[test]

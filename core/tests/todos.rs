@@ -118,3 +118,225 @@ fn a_todo_serialises_as_personal_with_its_group_and_due_date() {
     assert_eq!(json["due"], "2026-01-17");
     assert_eq!(json["status"], "todo");
 }
+
+// --- On a Space: today's list, edits, adding and making a plan -------------
+
+use slate_core::cards::CardEdit;
+use slate_core::pages::Author;
+use support::TempSpace;
+
+const TODAY: &str = "2026-01-16";
+
+fn notes(env: &TempSpace) -> slate_core::spaces::Space {
+    env.spaces().get(None).unwrap().clone()
+}
+
+fn titles(cards: &[Card]) -> Vec<&str> {
+    cards.iter().map(|c| c.title.as_str()).collect()
+}
+
+/// The first Card on `path` of the default Space.
+fn first_card(env: &TempSpace, path: &str) -> Card {
+    parse("notes", path, &env.contents(path)).remove(0)
+}
+
+#[test]
+fn todo_today() {
+    let env = TempSpace::new();
+    env.put("todo.md", &block("todo-today", "Input"));
+    env.put(
+        "projects/aeris/plan.md",
+        "* [ ] Ask Sam [status: todo]\n* [ ] Agent thing [status: awaiting-you]\n",
+    );
+
+    let todos = notes(&env).todos(day(TODAY)).unwrap();
+
+    assert_eq!(todos.space, "notes");
+    assert_eq!(todos.path, "todo.md");
+    assert_eq!(
+        titles(&todos.today),
+        ["Book dentist", "Renew passport", "Call the bank", "Ask Sam"],
+        "todo.md first, then other personal Cards"
+    );
+    assert_eq!(
+        titles(&todos.upcoming),
+        ["Water the plants", "Plan the trip"]
+    );
+    assert_eq!(titles(&todos.done_today), ["Buy milk"]);
+}
+
+#[test]
+fn every_spaces_todos_in_config_order_skipping_missing_folders() {
+    let env = TempSpace::with(&["notes", "work", "gone"]);
+    std::fs::remove_dir(env.dir_of("gone")).unwrap();
+    env.put_in("work", "todo.md", "* [ ] Work todo\n");
+
+    let lists = env.spaces().todos(day(TODAY)).unwrap();
+
+    let got: Vec<(&str, Vec<&str>)> = lists
+        .iter()
+        .map(|l| (l.space.as_str(), titles(&l.today)))
+        .collect();
+    assert_eq!(got, [("notes", vec![]), ("work", vec!["Work todo"])]);
+}
+
+fn push(before: &str, after: &str) {
+    let env = TempSpace::new();
+    env.put("todo.md", &format!("# Todo\n\n{before}* [ ] Other\n"));
+    let card = parse("notes", "todo.md", &env.contents("todo.md")).remove(0);
+
+    let pushed = notes(&env)
+        .push_to_tomorrow(&card.id(), Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        env.contents("todo.md"),
+        format!("# Todo\n\n{after}* [ ] Other\n")
+    );
+    assert_eq!(pushed.card.due, Some(day("2026-01-17")));
+}
+
+#[test]
+fn due_push_adds() {
+    push(
+        &block("due-push-adds", "Before"),
+        &block("due-push-adds", "After"),
+    );
+}
+
+#[test]
+fn due_push_replaces() {
+    push(
+        &block("due-push-replaces", "Before"),
+        &block("due-push-replaces", "After"),
+    );
+}
+
+#[test]
+fn ticking_a_todo_without_a_status_adds_its_done_date_and_keeps_it_a_todo() {
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] Book dentist\n* [ ] Other\n");
+    let card = first_card(&env, "todo.md");
+
+    let edited = notes(&env)
+        .set_card(
+            &card.id(),
+            &CardEdit {
+                done: Some(true),
+                ..Default::default()
+            },
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap();
+    let toggled = notes(&env)
+        .toggle_task("todo.md", 2, "* [ ] Other", Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        env.contents("todo.md"),
+        "* [x] Book dentist [done: 2026-01-16]\n* [x] Other [done: 2026-01-16]\n"
+    );
+    assert_eq!(edited.card.status, "todo");
+    assert!(toggled.done);
+}
+
+#[test]
+fn a_card_can_be_set_to_todo_and_a_todo_to_in_progress() {
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] Book dentist\n");
+    env.put("plan.md", "* [ ] Agent thing [status: awaiting-you]\n");
+    let set = |path: &str, status: &str| {
+        let card = first_card(&env, path);
+        notes(&env)
+            .set_card(
+                &card.id(),
+                &CardEdit {
+                    status: Some(status.into()),
+                    ..Default::default()
+                },
+                Author::User,
+                day(TODAY),
+            )
+            .unwrap()
+    };
+
+    assert!(set("plan.md", "todo").card.personal());
+    set("todo.md", "in-progress");
+
+    assert_eq!(
+        env.contents("plan.md"),
+        "* [ ] Agent thing [status: todo]\n"
+    );
+    assert_eq!(
+        env.contents("todo.md"),
+        "* [ ] Book dentist [status: in-progress]\n"
+    );
+}
+
+#[test]
+fn todo_add() {
+    let env = TempSpace::new();
+    env.put("todo.md", &block("todo-add", "Before"));
+
+    let written = notes(&env)
+        .add_todo("  Call the bank ", Author::User)
+        .unwrap();
+
+    assert_eq!(written.path(), "todo.md");
+    assert_eq!(env.contents("todo.md"), block("todo-add", "After"));
+}
+
+#[test]
+fn adding_a_todo_makes_todo_md_if_missing_and_refuses_a_bad_title() {
+    let env = TempSpace::new();
+    let space = notes(&env);
+
+    space.add_todo("Book dentist", Author::User).unwrap();
+    assert!(space.add_todo("  ", Author::User).is_err());
+    assert!(space.add_todo("two\nlines", Author::User).is_err());
+
+    assert_eq!(env.contents("todo.md"), "* [ ] Book dentist\n");
+}
+
+#[test]
+fn todo_make_plan() {
+    let env = TempSpace::new();
+    env.put("todo.md", &block("todo-make-plan", "Before"));
+    let card = first_card(&env, "todo.md");
+
+    let made = notes(&env)
+        .make_plan(&card.id(), Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(env.contents("todo.md"), block("todo-make-plan", "After"));
+    assert_eq!(made.plan, "inbox/Draft slate modes plan.md");
+    assert!(made.card.done);
+    assert_eq!(made.card.title, "[[inbox/Draft slate modes plan]]");
+    let plan = env.contents("inbox/Draft slate modes plan.md");
+    assert!(plan.contains("type: plan\n"), "{plan}");
+    assert!(plan.contains("# Draft slate modes plan\n"), "{plan}");
+    assert!(plan.contains("project: slate\n"), "{plan}");
+}
+
+#[test]
+fn make_plan_changes_nothing_if_the_line_changed_or_the_plan_exists() {
+    let env = TempSpace::new();
+    env.put("todo.md", "* [ ] Draft it\n* [ ] Exists\n");
+    env.put("inbox/Exists.md", "# Mine\n");
+    let cards = parse("notes", "todo.md", &env.contents("todo.md"));
+    let space = notes(&env);
+
+    let exists = space.make_plan(&cards[1].id(), Author::User, day(TODAY));
+    env.put("todo.md", "* [ ] Draft it, changed\n* [ ] Exists\n");
+    let stale = space.make_plan(&cards[0].id(), Author::User, day(TODAY));
+
+    assert!(exists.unwrap_err().to_string().contains("already exists"));
+    assert!(stale.unwrap_err().to_string().contains("has changed"));
+    assert_eq!(
+        env.contents("todo.md"),
+        "* [ ] Draft it, changed\n* [ ] Exists\n"
+    );
+    assert_eq!(env.contents("inbox/Exists.md"), "# Mine\n");
+    assert!(!env.dir().join("inbox/Draft it.md").exists());
+}

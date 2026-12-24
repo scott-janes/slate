@@ -142,6 +142,7 @@ fn one_edit_can_set_status_priority_and_done_together() {
             status: Some("awaiting-you".into()),
             priority: Some(1),
             done: Some(true),
+            ..Default::default()
         },
         "2026-01-16",
         "* [x] Ship it [status: awaiting-you] [priority: 1] [done: 2026-01-16]\n",

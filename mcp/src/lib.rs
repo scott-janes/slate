@@ -496,6 +496,7 @@ impl SlateServer {
             status: args.status,
             priority: args.priority,
             done: args.done,
+            due: None,
         };
         let today = self.clock.today();
         let edited = spaces

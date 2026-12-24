@@ -8,7 +8,7 @@ mod support;
 use std::time::{Duration, SystemTime};
 
 use jiff::civil::Date;
-use slate_core::board::{BoardFilter, DoneWindow};
+use slate_core::board::{BoardFilter, BoardView, DoneWindow};
 use slate_core::cards::Card;
 use slate_core::pages::Author;
 use support::{TempSpace, block};
@@ -224,6 +224,87 @@ fn a_card_serialises_with_its_id_and_done_date_for_the_app() {
     assert_eq!(json["round"], serde_json::Value::Null);
 }
 
+// --- Views: Agent, Personal, All -------------------------------------------
+
+/// The Board fixture plus a todo list and a `status: todo` Card elsewhere.
+fn todo_fixture(env: &TempSpace) {
+    fixture(env);
+    env.put(
+        "todo.md",
+        "# Todo\n\n* [ ] Book dentist\n* [ ] Paint the shed [status: in-progress]\n\
+         * [ ] Wait on the plumber [status: blocked]\n* [x] Buy milk [done: 2026-01-15]\n",
+    );
+    env.put(
+        "Inbox/ask.md",
+        "* [ ] Ask Sam [status: todo] [priority: 1]\n",
+    );
+}
+
+fn board_in(env: &TempSpace, view: BoardView) -> slate_core::board::Board {
+    let filter = BoardFilter {
+        view,
+        ..Default::default()
+    };
+    env.spaces()
+        .get(None)
+        .unwrap()
+        .board(&filter, day(TODAY))
+        .unwrap()
+}
+
+#[test]
+fn the_agent_view_is_the_default_and_leaves_out_personal_cards() {
+    let env = TempSpace::new();
+    todo_fixture(&env);
+
+    let board = board_in(&env, BoardView::default());
+
+    assert_eq!(BoardView::default(), BoardView::Agent);
+    assert!(board.todo.is_empty());
+    assert_eq!(titles(&board.in_progress), ["Build TICK-001"]);
+    assert_eq!(titles(&board.blocked), ["Renew the cert"]);
+    assert!(!titles(&board.done).contains(&"Buy milk"));
+    assert!(board.recent.iter().all(|c| !c.personal()));
+}
+
+#[test]
+fn the_personal_view_has_to_do_doing_and_done_from_personal_cards_only() {
+    let env = TempSpace::new();
+    todo_fixture(&env);
+
+    let board = board_in(&env, BoardView::Personal);
+
+    assert_eq!(
+        titles(&board.todo),
+        ["Ask Sam", "Book dentist", "Wait on the plumber"],
+        "every open todo not in progress, priorities first"
+    );
+    assert_eq!(titles(&board.in_progress), ["Paint the shed"]);
+    assert!(board.awaiting.is_empty() && board.blocked.is_empty());
+    assert_eq!(titles(&board.done), ["Buy milk"]);
+    assert!(board.recent.iter().all(Card::personal));
+}
+
+#[test]
+fn the_all_view_puts_every_card_in_its_status_column() {
+    let env = TempSpace::new();
+    todo_fixture(&env);
+
+    let board = board_in(&env, BoardView::All);
+
+    assert_eq!(titles(&board.todo), ["Ask Sam", "Book dentist"]);
+    assert_eq!(
+        titles(&board.in_progress),
+        ["Build TICK-001", "Paint the shed"]
+    );
+    assert_eq!(
+        titles(&board.blocked),
+        ["Renew the cert", "Wait on the plumber"]
+    );
+    assert_eq!(board.awaiting.len(), 5);
+    assert!(titles(&board.done).contains(&"Buy milk"));
+}
+
 // --- Plans -----------------------------------------------------------------
 
 /// Two plans in different places, one holding a nested folder of tickets.
@@ -347,6 +428,20 @@ fn today_lists_open_awaiting_in_progress_and_blocked_cards_of_every_space_groupe
     assert_eq!(titles(&today[1].in_progress), Vec::<&str>::new());
     assert_eq!(titles(&today[1].blocked), ["Work thing"]);
     assert!(today[1].blocked.iter().all(|c| c.space == "work"));
+}
+
+#[test]
+fn today_leaves_out_personal_todos_which_the_todo_lists_show() {
+    let env = TempSpace::new();
+    env.put(
+        "todo.md",
+        "* [ ] Book dentist\n* [ ] Mine [status: awaiting-you]\n",
+    );
+    env.put("plan.md", "* [ ] Agent thing [status: awaiting-you]\n");
+
+    let today = env.spaces().today(day(TODAY)).unwrap();
+
+    assert_eq!(titles(&today[0].awaiting), ["Agent thing"]);
 }
 
 // --- Recent Pages ----------------------------------------------------------

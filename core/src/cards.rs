@@ -552,6 +552,8 @@ pub struct CardEdit {
     pub status: Option<String>,
     pub priority: Option<u8>,
     pub done: Option<bool>,
+    /// Sets `[due: …]`.
+    pub due: Option<Date>,
 }
 
 /// A Card after [`Space::set_card`](crate::spaces::Space::set_card): the
@@ -574,20 +576,20 @@ impl Card {
 }
 
 /// FNV-1a: a short fingerprint of a line, to notice it changed.
-fn line_hash(line: &str) -> u32 {
+pub(crate) fn line_hash(line: &str) -> u32 {
     line.bytes().fold(0x811c_9dc5, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     })
 }
 
-struct CardId<'a> {
-    path: &'a str,
-    line: usize,
-    hash: u32,
+pub(crate) struct CardId<'a> {
+    pub(crate) path: &'a str,
+    pub(crate) line: usize,
+    pub(crate) hash: u32,
 }
 
 impl<'a> CardId<'a> {
-    fn parse(id: &'a str) -> Result<Self, CardError> {
+    pub(crate) fn parse(id: &'a str) -> Result<Self, CardError> {
         let bad = || CardError::BadId { id: id.to_string() };
         let mut parts = id.rsplitn(3, ':');
         let hash = parts.next().ok_or_else(bad)?;
@@ -655,6 +657,9 @@ impl crate::spaces::Space {
         }
         if let Some(priority) = edit.priority {
             new = set_attribute(&new, "priority", &priority.to_string());
+        }
+        if let Some(due) = edit.due {
+            new = set_attribute(&new, "due", &due.to_string());
         }
         match edit.done {
             Some(true) if !card.done => {
