@@ -53,16 +53,26 @@ function editorView(): EditorView {
 }
 
 describe("the Board", () => {
-  it("has Awaiting you in priority order (the grill round one Card), In progress, Blocked and Done this week, newest first", async () => {
-    await board();
+  it("has Awaiting you, In progress, Blocked, Done this week and Recently modified", async () => {
+    const backend = await board();
 
     expect(titles("Awaiting you")).toEqual(["Draft spec", "Fix login", "round 2: 2 of 3 open"]);
     expect(titles("In progress")).toEqual(["Build board"]);
     expect(titles("Blocked")).toEqual(["Wire MCP"]);
-    expect(titles("Done")).toEqual(["Shipped Wednesday", "Shipped Monday"]);
+    expect(titles("Done")).toHaveLength(2);
     expect(screen.getByRole("region", { name: "Done this week" })).toBeInTheDocument();
-    // No Recently modified until r.
-    expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
+    // The core orders the columns (tested in Rust); the Board asks for this week's Done Cards.
+    expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
+    expect(screen.getByRole("list", { name: "Recently modified" })).toBeInTheDocument();
+  });
+
+  it("shows each Card's Page, agent and age from its Page's modification time", async () => {
+    await board();
+
+    // The fake's Pages were modified a minute apart, the last (done.md) a minute ago.
+    expect(card("Fix login").parentElement).toHaveTextContent("plan · Claude 4m");
+    expect(card("Build board").parentElement).toHaveTextContent("plan · Scott 4m");
+    expect(card("Wire MCP").parentElement).toHaveTextContent("TICK-001 · Claude 2m");
   });
 
   it("shows Done Cards as titles only, and chips by shape: priority, real statuses, and kind apart", async () => {
@@ -262,15 +272,66 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("Call the bank");
   });
 
-  it("r shows Recently modified: open Cards from the newest Pages first", async () => {
+  it("Recently modified shows open Cards from the newest Pages first; r hides it and shows it again", async () => {
     const backend = await board();
 
-    await userEvent.keyboard("r");
     await backend.outside({ "new.md": "* [ ] From Claude [status: someday]\n" });
 
     await waitFor(() => expect(titles("Recently modified")[0]).toBe("From Claude"));
     await userEvent.keyboard("r");
     expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
+    await userEvent.keyboard("r");
+    expect(screen.getByRole("list", { name: "Recently modified" })).toBeInTheDocument();
+  });
+
+  it("a click on a Card opens its Page in WRITE at its line", async () => {
+    await board();
+
+    await userEvent.click(card("Fix login"));
+
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[PLAN]));
+    expect(editorView().state.doc.lineAt(editorView().state.selection.main.head).number).toBe(7);
+  });
+
+  it(". opens the selected Card's menu: j/k and <cr> pick priority, status, tick or open; <esc> closes it", async () => {
+    const backend = await board();
+    await userEvent.keyboard("j.");
+
+    const menu = screen.getByRole("menu", { name: "Card menu: Fix login" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "<cr> Open",
+      "1 Priority 1",
+      "2 Priority 2",
+      "3 Priority 3",
+      "a Awaiting you",
+      "i In progress",
+      "b Blocked",
+      "t To do",
+      "x Tick",
+    ]);
+    await userEvent.keyboard("j{Enter}");
+    await waitFor(() => expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([{ priority: 1 }]));
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    await userEvent.keyboard(".b");
+    await waitFor(() => expect(titles("Blocked")).toContain("Fix login"));
+    await userEvent.keyboard(".{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    await userEvent.keyboard("j");
+    expect(selectedTitle()).toBe("Wire MCP");
+    expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([{ priority: 1 }, { status: "blocked" }]);
+  });
+
+  it("a right-click on a Card opens its menu, and a click there picks", async () => {
+    const backend = await board();
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Wire MCP") });
+    const menu = screen.getByRole("menu", { name: "Card menu: Wire MCP" });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /In progress/ }));
+
+    await waitFor(() => expect(titles("In progress")).toContain("Wire MCP"));
+    expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([{ status: "in-progress" }]);
   });
 
   it("updates live when the watcher reports a change", async () => {
@@ -448,18 +509,29 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent("Made the plan inbox/Book dentist.md");
   });
 
-  it("G copies /sw:grill with the todo's slate link; P and G are for todos only", async () => {
+  it("G makes the todo's plan if it has none and copies /sw:grill with the plan's absolute path, quoted; P and G are for todos only", async () => {
     const backend = await personal();
 
     await userEvent.keyboard("G");
-    await waitFor(() => expect(backend.system.clipboard).toBe("/sw:grill slate://notes/open/todo Book dentist"));
+    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Book dentist.md"'));
+    expect(backend.of("make_plan")).toHaveLength(1);
+    expect(backend.pages["inbox/Book dentist.md"]).toContain("type: plan");
+    await waitFor(() => expect(titles("Done")).toContain("[[inbox/Book dentist]]"));
+    // A todo already made into a plan links that plan.
+    expect(selectedTitle()).toBe("[[inbox/Book dentist]]");
+    backend.system.clipboard = "";
+    await userEvent.keyboard("G");
+    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Book dentist.md"'));
+    expect(backend.of("make_plan")).toHaveLength(1);
 
     await userEvent.keyboard("v");
-    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
-    await userEvent.keyboard("l");
+    // The new plan's own Card awaits you too.
+    await waitFor(() => expect(titles("Awaiting you")).toContain("Grill Book dentist"));
+    await userEvent.keyboard("hhhhhhl");
+    expect(selectedTitle()).toBe("Draft spec");
     await userEvent.keyboard("P");
     expect(await screen.findByRole("alert")).toHaveTextContent("Make plan and Grill with Claude work on todos");
-    expect(backend.of("make_plan")).toEqual([]);
+    expect(backend.of("make_plan")).toHaveLength(1);
   });
 });
 
@@ -567,6 +639,90 @@ describe("the plans sidebar", () => {
     editorView().focus();
     await userEvent.keyboard("{Control>}o{/Control}");
     expect(appMode()).toHaveTextContent("PLAN");
+  });
+
+  /** The plans sidebar with the row matching `name` focused. */
+  async function onRow(name: RegExp) {
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const row = await within(sidebar).findByRole("button", { name });
+    row.focus();
+    return sidebar;
+  }
+  const treeRows = (sidebar: HTMLElement) =>
+    within(within(sidebar).getByRole("list", { name: "Plans" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
+
+  it("a adds a ticket to the focused row's plan, from the Ticket template, and focuses it", async () => {
+    const backend = await board();
+    const sidebar = await onRow(/round-02/);
+
+    await userEvent.keyboard("a");
+    await userEvent.type(within(sidebar).getByRole("textbox", { name: "New ticket" }), "Wire the menu{Enter}");
+
+    const path = "Projects/slate/plans/v1/tickets/TICK-002-wire-the-menu.md";
+    expect(backend.of("add_ticket").map((c) => c.args)).toEqual([{ space: "notes", plan: "Projects/slate/plans/v1", title: "Wire the menu" }]);
+    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-002 todo"));
+    expect(document.activeElement).toHaveAttribute("data-path", path);
+  });
+
+  it("g adds the plan's next grill round", async () => {
+    const backend = await board();
+    const sidebar = await onRow(/v1/);
+
+    await userEvent.keyboard("g");
+
+    await waitFor(() => expect(treeRows(sidebar)).toContain("round-03 1 open"));
+    expect(backend.of("add_grill_round").map((c) => c.args)).toEqual([{ space: "notes", plan: "Projects/slate/plans/v1" }]);
+  });
+
+  it("s cycles the state of the plan or ticket under the cursor", async () => {
+    const backend = await board();
+    const sidebar = await onRow(/^v1/);
+
+    await userEvent.keyboard("s");
+    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("▾ v1 paused"));
+    (await within(sidebar).findByRole("button", { name: /TICK-001/ })).focus();
+    await userEvent.keyboard("s");
+    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 todo"));
+    (await within(sidebar).findByRole("button", { name: /round-02/ })).focus();
+    await userEvent.keyboard("s");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn't a plan or a ticket");
+    expect(backend.of("cycle_state").map((c) => c.args.path)).toEqual([PLAN, TICKET, ROUND]);
+  });
+
+  it("r renames the Page under the cursor in its folder; d trashes it once confirmed", async () => {
+    const backend = await board();
+    const sidebar = await onRow(/TICK-001/);
+
+    await userEvent.keyboard("r");
+    const name = within(sidebar).getByRole("textbox", { name: "Rename" });
+    expect(name).toHaveValue("TICK-001");
+    await userEvent.clear(name);
+    await userEvent.type(name, "TICK-001-board{Enter}");
+    await waitFor(() =>
+      expect(backend.of("move_page").map((c) => c.args)).toEqual([
+        { space: "notes", from: TICKET, to: "Projects/slate/plans/v1/tickets/TICK-001-board.md" },
+      ]),
+    );
+
+    (await within(sidebar).findByRole("button", { name: /round-02/ })).focus();
+    await userEvent.keyboard("d");
+    expect(within(sidebar).getByRole("alertdialog", { name: "Delete Page" })).toHaveTextContent(`Delete ${ROUND}?`);
+    await userEvent.keyboard("n");
+    expect(backend.of("delete_page")).toEqual([]);
+    (await within(sidebar).findByRole("button", { name: /round-02/ })).focus();
+    await userEvent.keyboard("dy");
+    await waitFor(() => expect(backend.of("delete_page").map((c) => c.args)).toEqual([{ space: "notes", path: ROUND }]));
+    await waitFor(() => expect(treeRows(sidebar).join()).not.toContain("round-02"));
+  });
+
+  it("names the plan keys in the footer", async () => {
+    await board();
+
+    const footer = screen.getByRole("note", { name: "Sidebar keys" });
+    for (const k of ["a ticket", "g round", "r rename", "d delete", "s state"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows the watcher: a new grill round shows up", async () => {

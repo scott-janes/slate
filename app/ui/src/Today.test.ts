@@ -1,9 +1,10 @@
-// TODAY, the start screen: the ASCII header, this Space's todos (x
-// toggles, a adds, > pushes to tomorrow, P makes a plan, G copies "Grill
-// with Claude"), Today (Awaiting you, In progress and Blocked across every
-// Space, grouped by Space), recent Pages, Harpoon as an empty state naming
-// its ticket, a single-key action per item, the sidebar's todo lists, and
-// live updates from any Space.
+// TODAY, the start screen (as ModeToday): the ASCII header with the core's
+// date, this Space's todos (x toggles, a adds, > pushes to tomorrow, P makes
+// a plan, G makes the plan if needed and copies "Grill with Claude"), and
+// beside them Awaiting you (Awaiting you, In progress and Blocked across
+// every Space, grouped by Space) with Harpoon under it, then recent Pages;
+// a single-key action per item, todos first; the sidebar's todo lists (a
+// adds, d deletes, > pushes); and live updates from any Space.
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -64,12 +65,14 @@ function editorView(): EditorView {
 }
 
 describe("TODAY", () => {
-  it("is the start screen: the slate header, then Today across every Space, grouped by Space", async () => {
+  it("is the start screen: the slate header with the core's date, then Awaiting you across every Space, grouped by Space", async () => {
     await start();
 
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByRole("img", { name: "slate" })).toHaveTextContent("|___/_|");
-    const today = screen.getByRole("region", { name: "Today" });
+    // The fake's core clock says 2026-12-24, whatever the machine's says.
+    await waitFor(() => expect(screen.getByTestId("today-date")).toHaveTextContent("Thursday 24 December"));
+    const today = screen.getByRole("region", { name: "Awaiting you" });
     const groups = within(today)
       .getAllByRole("region")
       .map((g) => g.getAttribute("aria-label"));
@@ -85,22 +88,43 @@ describe("TODAY", () => {
     expect(within(there).getByText("P2")).toHaveClass("chip-outlined");
   });
 
-  it("names TICK-011 for Harpoon, and lists recent Pages", async () => {
+  it("puts Awaiting you beside the todos with Harpoon under it (naming TICK-011), and lists recent Pages", async () => {
     await start();
 
+    const side = screen.getByRole("region", { name: "Awaiting you" }).parentElement!;
+    expect(side.parentElement).toBe(screen.getByRole("region", { name: "Todos" }).parentElement);
+    expect([...side.children].map((c) => c.getAttribute("aria-label"))).toEqual(["Awaiting you", "Harpoon"]);
     expect(screen.getByRole("region", { name: "Harpoon" })).toHaveTextContent("TICK-011");
+    expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
     const recent = within(screen.getByRole("region", { name: "Recent Pages" }))
       .getAllByRole("button")
       .map((b) => b.getAttribute("data-path"));
     expect(recent).toEqual(["todo.md", "scratch.md", "inbox/later.md", "plans/v1/plan.md"]);
   });
 
-  it("gives every Card and Page its own key, in order, keeping a, x and t for todos", async () => {
+  it("gives every todo, Card and Page its own key, in order, none of them TODAY's own (a, t, x, n, j, k)", async () => {
     await start();
 
     expect(
-      ["Review the spec", "Build it", "Renew the cert", "Answer Dana", "todo.md", "scratch.md"].map((t) => item(t).key),
-    ).toEqual(["s", "d", "f", "g", "w", "e"]);
+      ["Book dentist", "Draft slate modes", "Buy milk", "Review the spec", "Build it", "Renew the cert", "Answer Dana", "todo.md", "scratch.md"].map(
+        (t) => item(t).key,
+      ),
+    ).toEqual(["s", "d", "f", "g", "w", "e", "r", "y", "u"]);
+  });
+
+  it("with many items, still keys them all and none takes t (add todo)", async () => {
+    const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}.md`, `* [ ] Card ${i} [status: awaiting-you]\n`]));
+    const backend = fakeBackend({ ...notes(), ...many }, { mode: "today" });
+    render(App);
+    await screen.findByText("Card 9");
+
+    const keys = screen.getAllByRole("button").flatMap((b) => (b.querySelector("kbd.w-5")?.textContent ? [b.querySelector("kbd.w-5")!.textContent] : []));
+    expect(keys.length).toBeGreaterThanOrEqual(16);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).not.toContain("t");
+    await userEvent.keyboard("t");
+    expect(screen.getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
+    expect(backend.of("read_page")).toEqual([]);
   });
 
   it("an item's key opens its Card's Page at its line in WRITE; <C-o> comes back to TODAY", async () => {
@@ -161,7 +185,7 @@ describe("TODAY", () => {
     const backend = await start();
 
     await backend.outside({ "inbox/dana.md": "* [ ] Answer Dana [status: in-progress]\n* [ ] Book a room [status: blocked]\n" }, "work");
-    const there = within(screen.getByRole("region", { name: "Today" })).getByRole("region", { name: "work" });
+    const there = within(screen.getByRole("region", { name: "Awaiting you" })).getByRole("region", { name: "work" });
     await waitFor(() => expect(within(there).getByRole("list", { name: "Blocked" })).toHaveTextContent("Book a room"));
     expect(within(there).getByRole("list", { name: "In progress" })).toHaveTextContent("Answer Dana");
 
@@ -179,6 +203,7 @@ describe("TODAY", () => {
 describe("TODAY's todos", () => {
   it("lists this Space's todos for today in file order, then those done today; upcoming ones wait", async () => {
     await start();
+    await waitFor(() => expect(todoTitles()).toHaveLength(3));
 
     expect(todoTitles()).toEqual([
       ["[ ]", "Book dentist"],
@@ -186,7 +211,7 @@ describe("TODAY's todos", () => {
       ["[x]", "Buy milk"],
     ]);
     expect(todo("Draft slate modes").querySelector("[data-key=priority]")).toHaveTextContent("P1");
-    expect(todo("Book dentist").querySelector("kbd")).toBeNull();
+    expect(todo("Book dentist").querySelector("kbd")).toHaveTextContent("s");
     expect(screen.getByRole("region", { name: "Todos" })).toHaveTextContent("1 upcoming");
     expect(screen.getByText(/1 of 3 done/)).toBeInTheDocument();
   });
@@ -231,20 +256,38 @@ describe("TODAY's todos", () => {
     expect(screen.getByRole("region", { name: "Todos" })).toHaveTextContent("2 upcoming");
   });
 
-  it("P makes a plan from the todo (ticking it, linked); G copies /sw:grill with its link", async () => {
+  it("P makes a plan from the todo (ticking it, linked)", async () => {
     const backend = await start();
 
     await userEvent.keyboard("j");
-    await userEvent.keyboard("G");
-    await waitFor(() =>
-      expect(backend.system.clipboard).toBe("/sw:grill slate://notes/open/todo Draft slate modes"),
-    );
     await userEvent.keyboard("P");
 
     await waitFor(() => expect(todo("[[inbox/Draft slate modes]]")).toBeInTheDocument());
     expect(backend.of("make_plan").map((c) => c.args)).toEqual([{ space: "notes", id: "todo.md:4:* [ ] Draft slate modes [priority: 1]" }]);
     expect(backend.pagesOf("notes")["inbox/Draft slate modes.md"]).toContain("type: plan");
     expect(screen.getByText(/Made the plan inbox\/Draft slate modes.md/)).toBeInTheDocument();
+  });
+
+  it("G makes the todo's plan, then copies /sw:grill with the plan's absolute path, quoted; on a plan's todo it only copies", async () => {
+    const backend = await start();
+
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("G");
+
+    await waitFor(() =>
+      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Draft slate modes.md"'),
+    );
+    await waitFor(() => expect(todo("[[inbox/Draft slate modes]]")).toBeInTheDocument());
+    expect(backend.of("make_plan")).toHaveLength(1);
+    backend.system.clipboard = "";
+    // The done plan todo now sits after Buy milk's open neighbours.
+    await userEvent.keyboard("{Escape}");
+    const at = todoTitles().findIndex(([, t]) => t === "[[inbox/Draft slate modes]]");
+    await userEvent.keyboard("kkkkk" + "j".repeat(at) + "G");
+    await waitFor(() =>
+      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Draft slate modes.md"'),
+    );
+    expect(backend.of("make_plan")).toHaveLength(1);
   });
 
   it("the todo keys do nothing on a Card or a Page", async () => {
@@ -322,6 +365,55 @@ describe("the TODAY sidebar", () => {
     within(done).getAllByRole("button")[0].focus();
     await userEvent.keyboard("x");
     await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Buy milk\n"));
+  });
+
+  it("a adds a todo to this Space's todo.md", async () => {
+    const backend = await start();
+    await waitFor(() => expect(rowTexts(lists())).toHaveLength(2));
+    within(lists()).getAllByRole("button")[0].focus();
+
+    await userEvent.keyboard("a");
+    await userEvent.type(within(sidebar()).getByRole("textbox", { name: "New todo" }), "Ring Sam{Enter}");
+
+    await waitFor(() => expect(rowTexts(lists())).toEqual(["notes/todo.md 1/4", "work/todo.md 0/1"]));
+    expect(backend.of("add_todo").map((c) => c.args)).toEqual([{ space: "notes", title: "Ring Sam" }]);
+    await waitFor(() => expect(todo("Ring Sam")).toBeInTheDocument());
+  });
+
+  it("d deletes the todo under the cursor once confirmed with y; n keeps it", async () => {
+    const backend = await start();
+    const upcoming = await within(sidebar()).findByRole("list", { name: "Upcoming" });
+    within(upcoming).getAllByRole("button")[0].focus();
+
+    await userEvent.keyboard("d");
+    expect(within(sidebar()).getByRole("alertdialog", { name: "Delete todo" })).toHaveTextContent("Delete Plan the trip?");
+    await userEvent.keyboard("n");
+    expect(backend.of("delete_todo")).toEqual([]);
+    within(upcoming).getAllByRole("button")[0].focus();
+    await userEvent.keyboard("dy");
+
+    await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).not.toContain("Plan the trip"));
+    expect(backend.of("delete_todo").map((c) => c.args)).toEqual([{ space: "notes", id: "todo.md:5:* [ ] Plan the trip [due: 2026-12-28]" }]);
+    await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Upcoming" })).toHaveTextContent("Nothing pushed to later."));
+  });
+
+  it("> on a todo pushes it to tomorrow; on a list it switches the source", async () => {
+    const backend = await start();
+    const upcoming = await within(sidebar()).findByRole("list", { name: "Upcoming" });
+    within(upcoming).getAllByRole("button")[0].focus();
+
+    await userEvent.keyboard(">");
+
+    await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Plan the trip [due: 2026-12-25]\n"));
+    expect(screen.getByRole("tab", { name: "Lists", selected: true })).toBeInTheDocument();
+    await waitFor(() => expect(rowTexts(within(sidebar()).getByRole("list", { name: "Upcoming" }))).toEqual(["Plan the trip 12-25"]));
+  });
+
+  it("names its keys in the footer", async () => {
+    await start();
+
+    const footer = within(sidebar()).getByRole("note", { name: "Sidebar keys" });
+    for (const k of ["<cr> open", "a add", "d delete", "x toggle", "> tomorrow", "< > source"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows changes in any Space", async () => {

@@ -1,8 +1,8 @@
-// "Grill with Claude" on a todo: `/sw:grill <slate link>`, the link encoded
-// as slate-core's `Link::open` (see "slate:// links" in docs/space-format.md).
+// "Grill with Claude" on a todo: `/sw:grill "<the plan's absolute path>"`,
+// and the plan a todo was made into.
 import { describe, expect, it } from "vitest";
 import type { Card } from "./api";
-import { grillCommand, openLink } from "./todos";
+import { grillCommand, planOf } from "./todos";
 
 const card = (more: Partial<Card>): Card => ({
   id: "todo.md:1:x",
@@ -25,20 +25,18 @@ const card = (more: Partial<Card>): Card => ({
 });
 
 describe("grillCommand", () => {
-  it("links the todo's Page, then its title", () => {
-    expect(grillCommand(card({}))).toBe("/sw:grill slate://notes/open/todo Book dentist");
-  });
-
-  it("links the plan a todo was made into", () => {
-    expect(grillCommand(card({ title: "[[inbox/Draft slate modes]]", done: true }))).toBe(
-      "/sw:grill slate://notes/open/inbox/Draft%20slate%20modes",
+  it("is /sw:grill with the plan's absolute path, quoted", () => {
+    expect(grillCommand("/Users/me/notes", "inbox/Draft slate modes.md")).toBe(
+      '/sw:grill "/Users/me/notes/inbox/Draft slate modes.md"',
     );
+    expect(grillCommand("/Users/me/notes/", "a.md")).toBe('/sw:grill "/Users/me/notes/a.md"');
   });
 });
 
-describe("openLink", () => {
-  it("percent-encodes each segment as the core does (link-open-path), dropping .md", () => {
-    expect(openLink("work", "Inbox/auth flow.md")).toBe("slate://work/open/Inbox/auth%20flow");
-    expect(openLink("work", "a/(b)!'*.md")).toBe("slate://work/open/a/%28b%29%21%27%2A");
+describe("planOf", () => {
+  it("is the plan a todo was made into (its title the plan's link), else null", () => {
+    expect(planOf(card({ title: "[[inbox/Draft slate modes]]", done: true }))).toBe("inbox/Draft slate modes.md");
+    expect(planOf(card({ title: "[[inbox/x|the x plan]]" }))).toBe("inbox/x.md");
+    expect(planOf(card({}))).toBeNull();
   });
 });

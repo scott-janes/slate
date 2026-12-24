@@ -1,12 +1,33 @@
+<script lang="ts" module>
+  import type { KeyBinding } from "../keymap";
+
+  export type WriteAction = "move" | "filter" | "clear" | "add" | "dir" | "rename" | "relocate" | "delete";
+
+  /** WRITE's sidebar keys; the footer shows them too. */
+  export const WRITE_KEYS: KeyBinding<WriteAction>[] = [
+    { keys: ["j", "k"], action: "move", label: "move", hidden: true },
+    { keys: ["a"], action: "add", label: "add" },
+    { keys: ["A"], action: "dir", label: "dir" },
+    { keys: ["r"], action: "rename", label: "rename" },
+    { keys: ["d"], action: "delete", label: "delete" },
+    { keys: ["m"], action: "relocate", label: "move" },
+    { keys: ["/"], action: "filter", label: "filter" },
+    { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
+  ];
+</script>
+
 <script lang="ts">
   // WRITE's sidebar, neo-tree style, with three sources: Files (the
   // Space's tree), Buffers (Pages opened in this window) and Git (the
   // uncommitted Pages). While it has focus: j/k move between rows, Enter
   // opens, `/` filters, and on the focused row `a` adds a Page, `A` a
   // folder, `r` renames, `m` moves and `d` deletes (after y), all through
-  // slate-core (`ctx.files`). The shell (Sidebar.svelte) switches sources.
+  // slate-core (`ctx.files`). The keys are `WRITE_KEYS`. The shell
+  // (Sidebar.svelte) switches sources.
   import { tick } from "svelte";
   import FileTree from "../FileTree.svelte";
+  import { type KeyHandlers, dispatchKey } from "../keymap";
+  import { rowNav } from "./rowNav";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -39,28 +60,16 @@
 
   const STATUS_LETTER = { modified: "M", new: "N", deleted: "D", renamed: "R" } as const;
 
-  const rows = () => Array.from(host?.querySelectorAll<HTMLElement>("[data-path]") ?? []);
-
-  /** The row with focus, if it is one of ours. */
-  function focusedRow(): HTMLElement | null {
-    const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>("[data-path]");
-    return row && host?.contains(row) ? row : null;
-  }
+  const nav = rowNav(() => host, "[data-path]");
+  const rows = nav.rows;
+  const focusedRow = nav.focused;
 
   function focusRow(path: string | null): boolean {
-    const row = rows().find((r) => r.dataset.path === path);
-    row?.focus();
-    return !!row;
+    return nav.focusWhere((r) => r.dataset.path === path);
   }
 
   export function focus() {
     if (!focusRow(ctx.current)) (rows()[0] ?? host)?.focus();
-  }
-
-  function step(by: 1 | -1) {
-    const all = rows();
-    const at = all.indexOf(focusedRow() as HTMLElement);
-    all[Math.max(0, Math.min(all.length - 1, at + by))]?.focus();
   }
 
   /** The folder (with a trailing `/`, or "" at the top) a row is in, or is. */
@@ -80,6 +89,48 @@
     promptInput?.setSelectionRange(next.value.length, next.value.length);
   }
 
+  /** The focused row's Page, or says why there is none. */
+  function focusedPage(): string | null {
+    const row = focusedRow();
+    const page = row?.dataset.kind === "page" ? row.dataset.path! : null;
+    if (!page) ctx.report("r, m and d work on a Page: move to one first");
+    return page;
+  }
+
+  const handlers: KeyHandlers<WriteAction> = {
+    move: (e) => nav.step(e.key === "j" ? 1 : -1),
+    filter: () => {
+      filtering = true;
+      void tick().then(() => filterInput?.focus());
+    },
+    clear: () => {
+      if (!filter) return false;
+      clearFilter();
+    },
+    add: () => {
+      const row = focusedRow();
+      void ask({ kind: "page", label: "New Page", value: folderOf(row), target: row?.dataset.path ?? null });
+    },
+    dir: () => {
+      const row = focusedRow();
+      void ask({ kind: "folder", label: "New folder", value: folderOf(row), target: row?.dataset.path ?? null });
+    },
+    rename: () => {
+      const page = focusedPage();
+      if (page) void ask({ kind: "rename", label: "Rename", value: page.slice(page.lastIndexOf("/") + 1), target: page });
+    },
+    relocate: () => {
+      const page = focusedPage();
+      if (page) void ask({ kind: "move", label: "Move to", value: page, target: page });
+    },
+    delete: () => {
+      const page = focusedPage();
+      if (!page) return;
+      confirming = page;
+      void tick().then(() => confirmButton?.focus());
+    },
+  };
+
   /** Handles a key while the sidebar has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -90,45 +141,7 @@
       return true;
     }
     if (prompt) return false;
-    const row = focusedRow();
-    const page = row?.dataset.kind === "page" ? row.dataset.path! : null;
-    switch (e.key) {
-      case "j":
-      case "k":
-        step(e.key === "j" ? 1 : -1);
-        return true;
-      case "/":
-        filtering = true;
-        void tick().then(() => filterInput?.focus());
-        return true;
-      case "Escape":
-        if (!filter) return false;
-        clearFilter();
-        return true;
-      case "a":
-        void ask({ kind: "page", label: "New Page", value: folderOf(row), target: row?.dataset.path ?? null });
-        return true;
-      case "A":
-        void ask({ kind: "folder", label: "New folder", value: folderOf(row), target: row?.dataset.path ?? null });
-        return true;
-      case "r":
-      case "m":
-      case "d":
-        if (!page) {
-          ctx.report("r, m and d work on a Page: move to one first");
-          return true;
-        }
-        if (e.key === "d") {
-          confirming = page;
-          void tick().then(() => confirmButton?.focus());
-        } else if (e.key === "r") {
-          void ask({ kind: "rename", label: "Rename", value: page.slice(page.lastIndexOf("/") + 1), target: page });
-        } else {
-          void ask({ kind: "move", label: "Move to", value: page, target: page });
-        }
-        return true;
-    }
-    return false;
+    return dispatchKey(WRITE_KEYS, handlers, e);
   }
 
   async function submit() {

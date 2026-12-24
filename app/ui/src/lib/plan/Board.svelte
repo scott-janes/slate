@@ -3,23 +3,44 @@
   // (`v` cycles them): Agent, agent Cards in Awaiting you (priority order),
   // In progress, Blocked and Done (narrow, titles only; This week / Last
   // week / All, newest first); Personal, the todos (`todo.md` and `status:
-  // todo`) in To do, Doing and Done; All, both, To do first. With `r`,
-  // Recently modified. Filters by project, agent and kind. Keys: h/l column,
-  // j/k Card, m then h/l moves the Card a column, > next state, p then 1/2/3
-  // priority, x ticks (adding the Done date), <cr> opens the Page at the
-  // Card's line in WRITE (<C-o> comes back) or, on a grill round, the answer
-  // split below the Board, a adds a Card to the Inbox (a todo to `todo.md`
-  // in Personal), P makes a plan from a todo, G copies "Grill with Claude"
-  // for it, / filters, d cycles the Done window. Cards drag between columns
-  // too. Every change goes through slate-core (set_card, answer_grill,
-  // add_card, add_todo, make_plan); the Board reads again on each, and on
-  // changes the watcher reports.
+  // todo`) in To do, Doing and Done; All, both, To do first. Recently
+  // modified shows too (`r` hides it). Each Card shows its Page, agent and
+  // age. Filters by project, agent and kind. The keys are the tables in
+  // `board.ts` (`BOARD_KEYS`, `CARD_KEYS`, `MENU_ITEMS`), which the hints show
+  // too: h/l column, j/k Card, m then h/l moves the Card a column, > next
+  // state, p then 1/2/3 priority, x ticks (adding the Done date), <cr>
+  // opens the Page at the Card's line in WRITE (<C-o> comes back) or, on a
+  // grill round, the answer split below the Board, `.` the Card's menu
+  // (also a right-click), a adds a Card to the Inbox (a todo to `todo.md`
+  // in Personal), P makes a plan from a todo, G "Grill with Claude" (makes
+  // the plan if needed, copies `/sw:grill "<plan path>"`), / filters (<esc>
+  // back), d cycles the Done window. A click opens a Card; the keyboard
+  // selects. Cards drag between columns too. Every change goes through
+  // slate-core (set_card, answer_grill, add_card, the todo store) as a core
+  // edit (the open Page saves first, then shows it); the Board reads again
+  // on each, and on changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
+  import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
+  import { agentName, ago } from "../time";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { INBOX_CARDS, TODO_PAGE, grillCommand } from "../todos";
-  import { type ColumnId, DONE_WINDOWS, VIEWS, chipsOf, columnsFor, moveChange, nextChange, pageName } from "./board";
+  import { INBOX_CARDS, TODO_PAGE } from "../todos";
+  import {
+    BOARD_KEYS,
+    type BoardAction,
+    CARD_KEYS,
+    type ColumnId,
+    DONE_WINDOWS,
+    MENU_ITEMS,
+    type MenuItem,
+    VIEWS,
+    chipsOf,
+    columnsFor,
+    moveChange,
+    nextChange,
+    pageName,
+  } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
   import { latest } from "../latest";
 
@@ -27,7 +48,10 @@
 
   let board = $state<Board | null>(null);
   let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
-  let showRecent = $state(false);
+  let showRecent = $state(true);
+  /** The Card whose menu is open (`.` or a right-click), and the item under the cursor. */
+  let menu = $state<{ card: Card; at: number } | null>(null);
+  let menuHost = $state<HTMLElement>();
   /** The selected column and Card in it. */
   let col = $state(0);
   let row = $state(0);
@@ -195,10 +219,8 @@
 
   /** P: an Inbox plan from the todo (Plan template); the todo is ticked with a link to it. */
   async function makePlan(card: Card) {
-    const space = ctx.space;
-    if (!space) return;
     try {
-      const plan = await ctx.coreEdit([card.path], () => api.makePlan(space, card.id));
+      const plan = await ctx.todos.makePlan(card);
       if (!plan) return;
       notice = `Made the plan ${plan}`;
       ctx.report(null);
@@ -208,16 +230,56 @@
     }
   }
 
-  /** G: copies `/sw:grill <slate link>` for the todo. */
+  /** G: makes the todo's plan if it has none, then copies `/sw:grill "<plan path>"`. */
   async function grillWithClaude(card: Card) {
-    const command = grillCommand(card);
     try {
-      await api.setClipboardText(command);
+      const command = await ctx.todos.grill(card);
+      if (!command) return;
       notice = `Copied: ${command}`;
       ctx.report(null);
+      await load({ path: card.path, line: card.line });
     } catch (e) {
       ctx.report(message(e));
     }
+  }
+
+  /** Opens the menu of `card` (selecting it), focused on its first item. */
+  async function openMenu(card: Card) {
+    if (card.round) {
+      ctx.report("A grill round changes as its questions are answered: <cr> on it answers them");
+      return;
+    }
+    menu = { card, at: 0 };
+    await tick();
+    menuHost?.focus();
+  }
+
+  function closeMenu() {
+    menu = null;
+    host?.focus();
+  }
+
+  function pick(item: MenuItem, card: Card) {
+    closeMenu();
+    if (item.id === "open") void openCard(card);
+    else if (item.id === "tick") void change(card, { done: !card.done });
+    else if (item.priority) void change(card, { priority: item.priority });
+    else if (item.status) void change(card, { status: item.status, ...(card.done ? { done: false } : {}) });
+  }
+
+  /** A key while the menu is open: j/k and <cr>, an item's own key, or <esc>. */
+  function menuKey(e: KeyboardEvent): boolean {
+    if (!menu) return false;
+    const { card } = menu;
+    if (e.key === "Escape") closeMenu();
+    else if (e.key === "j" || e.key === "k")
+      menu.at = Math.max(0, Math.min(MENU_ITEMS.length - 1, menu.at + (e.key === "j" ? 1 : -1)));
+    else if (e.key === "Enter") pick(MENU_ITEMS[menu.at], card);
+    else {
+      const item = MENU_ITEMS.find((i) => i.key === e.key);
+      if (item) pick(item, card);
+    }
+    return true;
   }
 
   function cycleView() {
@@ -230,10 +292,66 @@
     filter.done = DONE_WINDOWS[(i + 1) % DONE_WINDOWS.length].id;
   }
 
-  /** Handles a key while the Board (or its split) has focus; true if taken. */
+  /** What each of the Board's keys does (`BOARD_KEYS`, `CARD_KEYS` in `board.ts`). */
+  const handlers: KeyHandlers<BoardAction> = {
+    column: (e) => {
+      col = Math.max(0, Math.min(columns.length - 1, col + (e.key === "l" ? 1 : -1)));
+      row = Math.min(row, Math.max(0, cardsIn(col).length - 1));
+    },
+    card: (e) => {
+      row = Math.max(0, Math.min(cardsIn(col).length - 1, row + (e.key === "j" ? 1 : -1)));
+    },
+    view: cycleView,
+    add: () => {
+      adding = "";
+      void tick().then(() => addInput?.focus());
+    },
+    filter: () => {
+      filters?.querySelector<HTMLElement>("select[aria-label=Project]")?.focus();
+    },
+    done: cycleDone,
+    recent: () => {
+      showRecent = !showRecent;
+      clamp();
+    },
+    open: () => {
+      if (selected) void openCard(selected);
+    },
+    menu: () => {
+      if (selected) void openMenu(selected);
+    },
+    next: () => {
+      const edit = selected && nextChange(selected);
+      if (selected && edit) void change(selected, edit);
+    },
+    move: (e) => {
+      if (selected) pending = e.key as "m";
+    },
+    priority: (e) => {
+      if (selected) pending = e.key as "p";
+    },
+    tick: () => {
+      if (selected) void change(selected, { done: !selected.done });
+    },
+    plan: () => {
+      const todo = todoOrSay(selected);
+      if (todo) void makePlan(todo);
+    },
+    grill: () => {
+      const todo = todoOrSay(selected);
+      if (todo) void grillWithClaude(todo);
+    },
+    close: () => {
+      if (!grill) return false;
+      closeSplit();
+    },
+  };
+
+  /** Handles a key while the Board (or its split or menu) has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
     if (split?.has(document.activeElement)) return split.key(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (menu) return menuKey(e);
     const card = selected;
     const column = columns[col]?.id;
     if (pending) {
@@ -247,72 +365,19 @@
       }
       return true;
     }
-    switch (e.key) {
-      case "h":
-      case "l":
-        col = Math.max(0, Math.min(columns.length - 1, col + (e.key === "l" ? 1 : -1)));
-        row = Math.min(row, Math.max(0, cardsIn(col).length - 1));
-        return true;
-      case "j":
-      case "k":
-        row = Math.max(0, Math.min(cardsIn(col).length - 1, row + (e.key === "j" ? 1 : -1)));
-        return true;
-      case "p":
-      case "m":
-        if (card) pending = e.key;
-        return true;
-      case ">": {
-        const edit = card && nextChange(card);
-        if (card && edit) void change(card, edit);
-        return true;
-      }
-      case "x":
-        if (card) void change(card, { done: !card.done });
-        return true;
-      case "Enter":
-        if (card) void openCard(card);
-        return true;
-      case "a":
-        adding = "";
-        void tick().then(() => addInput?.focus());
-        return true;
-      case "/":
-        filters?.querySelector<HTMLElement>("select[aria-label=Project]")?.focus();
-        return true;
-      case "d":
-        cycleDone();
-        return true;
-      case "v":
-        cycleView();
-        return true;
-      case "P": {
-        const todo = todoOrSay(card);
-        if (todo) void makePlan(todo);
-        return true;
-      }
-      case "G": {
-        const todo = todoOrSay(card);
-        if (todo) void grillWithClaude(todo);
-        return true;
-      }
-      case "r":
-        showRecent = !showRecent;
-        clamp();
-        return true;
-      case "Escape":
-        if (grill) {
-          closeSplit();
-          return true;
-        }
-        return false;
-    }
-    return false;
+    return dispatchKey([...BOARD_KEYS, ...CARD_KEYS], handlers, e);
   }
+
+  /** The selected Card's hints: a grill round only answers; P and G are for todos. */
+  const cardHints = (card: Card): [string, string][] =>
+    card.round
+      ? [["<cr>", "answer"]]
+      : keyHints(CARD_KEYS.filter((b) => card.personal || (b.action !== "plan" && b.action !== "grill")));
 
   const select = "field py-0 text-xs";
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
+<div class="relative flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
   <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-chrome-border px-4 py-1 text-sm">
     <span class="font-semibold">Board</span>
     <span class="text-chrome-muted">{ctx.space ?? ""} · {total} Cards</span>
@@ -355,13 +420,9 @@
       {:else if pending === "m"}
         <span><kbd class="text-chrome-fg">m</kbd> move: h l</span>
       {:else}
-        <span><kbd class="text-chrome-fg">h/l</kbd> column</span>
-        <span><kbd class="text-chrome-fg">j/k</kbd> card</span>
-        <span><kbd class="text-chrome-fg">v</kbd> view</span>
-        <span><kbd class="text-chrome-fg">a</kbd> add</span>
-        <span><kbd class="text-chrome-fg">/</kbd> filter</span>
-        <span><kbd class="text-chrome-fg">d</kbd> done</span>
-        <span><kbd class="text-chrome-fg">r</kbd> recent</span>
+        {#each keyHints(BOARD_KEYS) as [k, label] (k)}
+          <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+        {/each}
       {/if}
     </p>
   </header>
@@ -415,16 +476,22 @@
                 onclick={() => {
                   col = ci;
                   row = ri;
-                  host?.focus();
+                  void openCard(card);
                 }}
-                ondblclick={() => void openCard(card)}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  col = ci;
+                  row = ri;
+                  void openMenu(card);
+                }}
               >
                 {#if column.id === "done"}
                   <span class="block truncate" title={card.title}>{card.title}</span>
                 {:else}
                   <span class="block font-medium">{card.title}</span>
                   <span class="block text-xs text-chrome-muted">
-                    {card.personal ? (card.group ?? pageName(card.path)) : `${pageName(card.path)} · ${card.agent}`}
+                    {card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)} · {agentName(card.agent)}
+                    {board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""}
                   </span>
                   {#if chipsOf(card).length}
                     <span class="mt-1 flex flex-wrap gap-1">
@@ -434,15 +501,10 @@
                     </span>
                   {/if}
                   {#if ci === col && ri === row}
-                    <span class="mt-1 block text-xs text-chrome-muted">
-                      <kbd class="text-chrome-fg">&lt;cr&gt;</kbd> {card.round ? "answer" : "open"}
-                      {#if !card.round}
-                        · <kbd class="text-chrome-fg">&gt;</kbd> next · <kbd class="text-chrome-fg">m</kbd> move ·
-                        <kbd class="text-chrome-fg">p</kbd> priority · <kbd class="text-chrome-fg">x</kbd> tick
-                      {/if}
-                      {#if card.personal}
-                        · <kbd class="text-chrome-fg">P</kbd> make plan · <kbd class="text-chrome-fg">G</kbd> grill with Claude
-                      {/if}
+                    <span class="mt-1 block text-xs text-chrome-muted" aria-label="Card keys">
+                      {#each cardHints(card) as [k, label], i (k)}
+                        {#if i}·{/if} <kbd class="text-chrome-fg">{k}</kbd> {label}
+                      {/each}
                     </span>
                   {/if}
                 {/if}
@@ -453,6 +515,30 @@
       </section>
     {/each}
   </div>
+
+  {#if menu}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      role="menu"
+      tabindex="0"
+      aria-label="Card menu: {menu.card.title}"
+      class="absolute right-4 top-20 z-10 w-56 rounded border border-chrome-accent bg-chrome-sidebar p-1 text-sm shadow-lg focus:outline-none"
+      bind:this={menuHost}
+    >
+      {#each MENU_ITEMS as item, i (item.id)}
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          class={["flex w-full items-center gap-2 rounded px-2 py-0.5 text-left hover:bg-chrome-hover", i === menu.at && "bg-chrome-selected"]}
+          onclick={() => menu && pick(item, menu.card)}
+        >
+          <kbd class="w-8 text-chrome-fg">{item.key === "Enter" ? "<cr>" : item.key}</kbd>
+          {item.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#if grill && ctx.space}
     {#key grill.path}

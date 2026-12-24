@@ -134,9 +134,6 @@ export function fakeQuestions(text: string): Question[] {
   return out;
 }
 
-/** The fake's now (seconds since the epoch): tests fix `Date.now()` to it for ages. */
-export const FAKE_NOW = 1_800_000_000;
-
 /** The day after the fake's today. */
 export const FAKE_TOMORROW = "2026-12-25";
 
@@ -423,9 +420,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
             .filter((c) => c.done && inWindow(c))
             .sort((a, b) => (b.done_date ?? "").localeCompare(a.done_date ?? "")),
           recent,
-          // The Pages most recently written last: a minute apart, the last 1 minute before `now`.
+          // The Pages most recently written last: a minute apart, the last a minute ago.
           modified: Object.fromEntries(
-            Object.keys(here).map((path, i, all) => [path, FAKE_NOW - (all.length - i) * 60]),
+            Object.keys(here).map((path, i, all) => [path, Math.floor(Date.now() / 1000) - (all.length - i) * 60]),
           ),
           facets: {
             projects: uniq(all.map((c) => c.project)),
@@ -480,6 +477,42 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
             };
           });
         return plans;
+      }
+      case "add_ticket": {
+        // Rough stand-in for the core's add_ticket (tested in Rust).
+        const here = pagesOf(shown(args.space));
+        const plan = args.plan as string;
+        const taken = Object.keys(here).filter((p) => p.startsWith(`${plan}/tickets/`)).length;
+        const id = `TICK-${String(taken + 1).padStart(3, "0")}`;
+        const slug = (args.title as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const path = `${plan}/tickets/${id}-${slug}.md`;
+        here[path] = `---\ntype: ticket\nid: ${id}\nstate: todo\n---\n# ${id}: ${args.title}\n`;
+        return path;
+      }
+      case "add_grill_round": {
+        const here = pagesOf(shown(args.space));
+        const plan = args.plan as string;
+        const numbers = Object.keys(here)
+          .filter((p) => p.startsWith(`${plan}/grill/round-`))
+          .map((p) => Number(/round-(\d+)\.md$/.exec(p)?.[1] ?? 0));
+        const next = Math.max(0, ...numbers) + 1;
+        const path = `${plan}/grill/round-${String(next).padStart(2, "0")}.md`;
+        here[path] = `---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill — round ${next}\n\n* [ ] **Q1 — ?**\n  * answer:\n`;
+        return path;
+      }
+      case "cycle_state": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        const text = here[path] ?? "";
+        const type = front(text, "type");
+        const states =
+          type === "plan" ? ["draft", "active", "paused", "done"] : type === "ticket" ? ["todo", "in-progress", "review", "done"] : null;
+        if (!states) throw `\`${path}\` isn't a plan or a ticket, so it has no state to cycle`;
+        const was = front(text, "state") ?? "";
+        const next = states[(states.indexOf(was) + 1) % states.length];
+        delete here[path];
+        here[path] = text.replace(/^state:.*$/m, `state: ${next}`);
+        return next;
       }
       case "recent_pages": {
         // The Pages most recently written first.
@@ -596,6 +629,19 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         lines[card.line - 1] = setAttr(lines[card.line - 1], "due", FAKE_TOMORROW);
         here[path] = lines.join("\n");
         return fakeCards(space, path, here[path]).find((c) => c.line === card.line);
+      }
+      case "delete_todo": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const id = args.id as string;
+        const path = id.split(":")[0];
+        const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
+        if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
+        if (!card.personal) throw `Card \`${id}\` isn't a todo (on \`todo.md\`, or \`status: todo\`)`;
+        const lines = here[path].split("\n");
+        lines.splice(card.line - 1, 1);
+        here[path] = lines.join("\n");
+        return null;
       }
       case "make_plan": {
         const space = shown(args.space);

@@ -33,8 +33,9 @@
   } from "./lib/api";
   import Editor from "./lib/Editor.svelte";
   import { createFileOps } from "./lib/fileOps";
+  import { TodoStore } from "./lib/todoStore.svelte";
   import type { EditorStatus } from "./lib/editor";
-  import { type LeaderState, type Pane, createAppKeys } from "./lib/keys";
+  import { type LeaderState, type Pane, createAppKeys, routeKey } from "./lib/keys";
   import { type LeaderHandlers, leaderStep } from "./lib/leader";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
@@ -363,6 +364,12 @@
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
+  const todos = new TodoStore({
+    coreEdit: (paths, run) => session.coreEdit(paths, run),
+    report: (e) => (error = e),
+    root: (name) => (space?.name === name ? space.path : null),
+  });
+
   const files = createFileOps({
     session,
     space: () => space?.name ?? null,
@@ -397,6 +404,7 @@
     // From another mode's sidebar, a Page opens in WRITE (and <C-o> comes back).
     open: (path) => (mode === "write" ? open(path) : openFromView(path)),
     coreEdit: (paths, run) => session.coreEdit(paths, run),
+    todos,
     report: (e) => (error = e),
     files,
   };
@@ -415,6 +423,7 @@
     createPage: (path) => sidebarCtx.files.createPage(path),
     setMode: (next) => void setMode(next),
     coreEdit: (paths, run) => session.coreEdit(paths, run),
+    todos,
     report: (e) => (error = e),
   };
 
@@ -468,24 +477,18 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (e.metaKey && e.key === ",") {
-      e.preventDefault();
-      settingsOpen = !settingsOpen;
-    } else if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "o") {
-      e.preventDefault();
-      if (!switcherOpen) loadSpaces();
-      switcherOpen = !switcherOpen;
-    } else if (!e.defaultPrevented && !switcherOpen && !pageListOpen) {
-      // The editor passes its own keys (in Vim normal mode); text fields keep theirs.
-      const target = e.target as HTMLElement | null;
-      if (target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]")) return;
-      if (keys.key(e) || jumpBack(e)) e.preventDefault();
-      else if (target?.closest?.("[aria-label=Sidebar]")) {
-        if (sidebar?.key(e)) e.preventDefault();
-      } else if (mode !== "write" && (!target || target === document.body || viewHost?.contains(target)) && modeView?.key(e)) {
-        e.preventDefault();
-      }
-    }
+    routeKey(e, {
+      toggleSettings: () => (settingsOpen = !settingsOpen),
+      toggleSwitcher: () => {
+        if (!switcherOpen) loadSpaces();
+        switcherOpen = !switcherOpen;
+      },
+      overlayOpen: () => switcherOpen || pageListOpen,
+      app: (e) => keys.key(e),
+      jumpBack,
+      sidebar: (e) => sidebar?.key(e) ?? false,
+      view: mode === "write" || !modeView ? null : { host: viewHost, key: (e) => modeView?.key(e) ?? false },
+    });
   }
 
   function openSwitcher() {

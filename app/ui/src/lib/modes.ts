@@ -12,6 +12,7 @@
 import type { Component } from "svelte";
 import type { AppMode, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
+import type { TodoStore } from "./todoStore.svelte";
 import Today from "./today/Today.svelte";
 
 /** What a mode's view gets from the window. */
@@ -36,6 +37,8 @@ export interface ModeContext {
    */
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   setMode(mode: AppMode): void;
+  /** Every Space's todo lists and the todo commands, shared by the views and sidebars. */
+  readonly todos: TodoStore;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
 }

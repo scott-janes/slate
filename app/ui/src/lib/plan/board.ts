@@ -1,6 +1,7 @@
 // The Board's columns (per view), what `>` does to a Card, and a Card's chips.
 import { isCardStatus, type Board, type CardStatus, type BoardView, type Card, type CardEdit, type DoneWindow } from "../api";
 import { type Chip, chip } from "../chips";
+import type { KeyBinding } from "../keymap";
 
 /** A status column (its Cards have that status), Done or Recently modified. */
 export type ColumnId = CardStatus | "done" | "recent";
@@ -14,7 +15,7 @@ export interface Column {
   token: string;
 }
 
-/** Left to right. Done is narrow (titles only); Recently modified shows with `r`. */
+/** Left to right. Done is narrow (titles only); `r` hides Recently modified. */
 export const COLUMNS: Column[] = [
   { id: "todo", label: "To do", field: "todo", token: "fg" },
   { id: "awaiting-you", label: "Awaiting you", field: "awaiting", token: "awaiting-you" },
@@ -100,3 +101,67 @@ export function chipsOf(card: Card): (Chip & { key: string })[] {
 
 /** A Page path's file name without `.md`. */
 export const pageName = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+
+/** What the Board's keys do. */
+export type BoardAction =
+  | "column"
+  | "card"
+  | "view"
+  | "add"
+  | "filter"
+  | "done"
+  | "recent"
+  | "open"
+  | "menu"
+  | "next"
+  | "move"
+  | "priority"
+  | "tick"
+  | "plan"
+  | "grill"
+  | "close";
+
+/** The Board's own keys, shown in its header. */
+export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
+  { keys: ["h", "l"], action: "column", label: "column" },
+  { keys: ["j", "k"], action: "card", label: "card" },
+  { keys: ["v"], action: "view", label: "view" },
+  { keys: ["a"], action: "add", label: "add" },
+  { keys: ["/"], action: "filter", label: "filter" },
+  { keys: ["d"], action: "done", label: "done" },
+  { keys: ["r"], action: "recent", label: "recent" },
+  { keys: ["Escape"], action: "close", label: "close", hidden: true },
+];
+
+/** The keys on the selected Card, shown on it. */
+export const CARD_KEYS: KeyBinding<BoardAction>[] = [
+  { keys: ["Enter"], action: "open", label: "open" },
+  { keys: ["."], action: "menu", label: "menu" },
+  { keys: [">"], action: "next", label: "next" },
+  { keys: ["m"], action: "move", label: "move" },
+  { keys: ["p"], action: "priority", label: "priority" },
+  { keys: ["x"], action: "tick", label: "tick" },
+  { keys: ["P"], action: "plan", label: "make plan" },
+  { keys: ["G"], action: "grill", label: "grill with Claude" },
+];
+
+/** One item of a Card's menu (`.` or a right-click): its key and what it does. */
+export interface MenuItem {
+  id: string;
+  key: string;
+  label: string;
+  priority?: 1 | 2 | 3;
+  status?: CardStatus;
+}
+
+export const MENU_ITEMS: MenuItem[] = [
+  { id: "open", key: "Enter", label: "Open" },
+  { id: "p1", key: "1", label: "Priority 1", priority: 1 },
+  { id: "p2", key: "2", label: "Priority 2", priority: 2 },
+  { id: "p3", key: "3", label: "Priority 3", priority: 3 },
+  { id: "awaiting-you", key: "a", label: "Awaiting you", status: "awaiting-you" },
+  { id: "in-progress", key: "i", label: "In progress", status: "in-progress" },
+  { id: "blocked", key: "b", label: "Blocked", status: "blocked" },
+  { id: "todo", key: "t", label: "To do", status: "todo" },
+  { id: "tick", key: "x", label: "Tick" },
+];

@@ -1,6 +1,7 @@
 // What a mode's sidebar gets from the window, and what it gives back.
 import type { Component } from "svelte";
 import type { GitState, SpaceView } from "../api";
+import type { TodoStore } from "../todoStore.svelte";
 
 /** The window's state and actions a sidebar works with. */
 export interface SidebarContext {
@@ -29,6 +30,8 @@ export interface SidebarContext {
    * `PageSession.coreEdit`). Undefined if refused (a conflict waits).
    */
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
+  /** Every Space's todo lists and the todo commands, shared with the views. */
+  readonly todos: TodoStore;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
 }

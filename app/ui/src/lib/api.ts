@@ -364,6 +364,8 @@ export const api = {
   addTodo: (space: string, title: string) => invoke<string>("add_todo", { space, title }),
   /** Sets a todo due tomorrow; returns it as it is now. */
   pushTodo: (space: string, id: string) => invoke<Card>("push_todo", { space, id }),
+  /** Deletes a todo (only its line). */
+  deleteTodo: (space: string, id: string) => invoke<void>("delete_todo", { space, id }),
   /** Makes an Inbox plan from a todo (Plan template) and ticks the todo, its text now a link; returns the plan's path. */
   makePlan: (space: string, id: string) => invoke<string>("make_plan", { space, id }),
   /** A ticket in the plan whose folder is `plan`, from the Ticket template; returns its path. */

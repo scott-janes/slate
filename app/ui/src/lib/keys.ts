@@ -103,3 +103,47 @@ export function createAppKeys(options: AppKeysOptions): AppKeys {
 
   return { key, cancel };
 }
+
+/** Who may take a key the window gets, in the order `routeKey` asks them. */
+export interface KeyRoute {
+  /** ⌘, and ⌘⇧O: the settings and Space switcher toggles. */
+  toggleSettings(): void;
+  toggleSwitcher(): void;
+  /** An overlay (switcher, page list) has the keys. */
+  overlayOpen(): boolean;
+  /** The leader and <C-h/j/k/l> (`createAppKeys`), then <C-o> back to the mode it came from. */
+  app(e: KeyboardEvent): boolean;
+  jumpBack(e: KeyboardEvent): boolean;
+  /** The expanded sidebar's keys (it has focus). */
+  sidebar(e: KeyboardEvent): boolean;
+  /** The mode view's keys, when it (or nothing) has focus outside WRITE; null in WRITE. */
+  view: { host: HTMLElement | undefined; key(e: KeyboardEvent): boolean } | null;
+}
+
+/**
+ * Routes a key the window gets: the global toggles; then (unless an
+ * overlay has the keys, or the key is the editor's or a text field's) the
+ * app's keys, the sidebar's if it has focus, else the mode view's. Calls
+ * `preventDefault` on a key taken.
+ */
+export function routeKey(e: KeyboardEvent, route: KeyRoute): void {
+  if (e.metaKey && e.key === ",") {
+    e.preventDefault();
+    route.toggleSettings();
+    return;
+  }
+  if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "o") {
+    e.preventDefault();
+    route.toggleSwitcher();
+    return;
+  }
+  if (e.defaultPrevented || route.overlayOpen()) return;
+  // The editor passes its own keys (in Vim normal mode); text fields keep theirs.
+  const target = e.target as HTMLElement | null;
+  if (target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]")) return;
+  let taken = route.app(e) || route.jumpBack(e);
+  if (!taken && target?.closest?.("[aria-label=Sidebar]")) taken = route.sidebar(e);
+  else if (!taken && route.view && (!target || target === document.body || route.view.host?.contains(target)))
+    taken = route.view.key(e);
+  if (taken) e.preventDefault();
+}

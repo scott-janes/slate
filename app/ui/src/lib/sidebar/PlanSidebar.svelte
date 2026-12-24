@@ -1,15 +1,41 @@
+<script lang="ts" module>
+  import type { KeyBinding } from "../keymap";
+
+  export type PlanAction = "move" | "open" | "fold" | "filter" | "clear" | "ticket" | "round" | "rename" | "delete" | "state";
+
+  /** The plans sidebar's keys; the footer shows them too. */
+  export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
+    { keys: ["j", "k"], action: "move", label: "move", hidden: true },
+    { keys: ["Enter"], action: "open", label: "open" },
+    { keys: ["h", "l"], action: "fold", label: "fold", show: "h l" },
+    { keys: ["/"], action: "filter", label: "filter" },
+    { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
+    { keys: ["a"], action: "ticket", label: "ticket" },
+    { keys: ["g"], action: "round", label: "round" },
+    { keys: ["r"], action: "rename", label: "rename" },
+    { keys: ["d"], action: "delete", label: "delete" },
+    { keys: ["s"], action: "state", label: "state" },
+  ];
+</script>
+
 <script lang="ts">
   // PLAN's sidebar: the plans tree (each folder holding a plan.md: its
   // plan.md, spec, grill rounds with "6/6" or "3 open", and tickets with
   // their state), or every grill round, or every ticket (sources switched
-  // with < >). While it has focus: j/k move, h/l fold and unfold a plan,
-  // Enter opens a Page in WRITE (<C-o> comes back), `/` filters. Reads the
-  // plans again whenever the watcher reports a change.
+  // with < >). While it has focus (keys in `PLAN_KEYS`): j/k move, h/l fold
+  // and unfold a plan, <cr> opens a Page in WRITE (<C-o> comes back), `/`
+  // filters; on the focused row's plan, `a` adds a ticket (Ticket
+  // template) and `g` the next grill round (Grill round template); `s`
+  // cycles the state of the plan or ticket; `r` renames the Page and `d`
+  // trashes it (after y). All through slate-core. Reads the plans again
+  // whenever the watcher reports a change, and after each of its own.
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { api, type Plan } from "../api";
+  import { type KeyHandlers, dispatchKey } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { latest } from "../latest";
+  import { rowNav } from "./rowNav";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -20,6 +46,11 @@
   let filtering = $state(false);
   let filterInput = $state<HTMLInputElement>();
   const folded = new SvelteSet<string>();
+  /** What a key asks for: a new ticket's title (for a plan folder) or a Page's new name. */
+  let prompt = $state<{ kind: "ticket" | "rename"; label: string; value: string; target: string } | null>(null);
+  let promptInput = $state<HTMLInputElement>();
+  /** The Page waiting for y/n before it is trashed. */
+  let confirming = $state<string | null>(null);
 
   interface Row {
     id: string;
@@ -114,22 +145,17 @@
     };
   });
 
-  const buttons = () => Array.from(host?.querySelectorAll<HTMLElement>("[data-row]") ?? []);
-
-  function focusedRow(): HTMLElement | null {
-    const row = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>("[data-row]");
-    return row && host?.contains(row) ? row : null;
-  }
+  const nav = rowNav(() => host);
 
   export function focus() {
-    const current = buttons().find((b) => b.dataset.path === ctx.current);
-    (current ?? buttons()[0] ?? host)?.focus();
+    if (!nav.focusWhere((b) => b.dataset.path === ctx.current)) (nav.rows()[0] ?? host)?.focus();
   }
 
-  function step(by: 1 | -1) {
-    const all = buttons();
-    const at = all.indexOf(focusedRow() as HTMLElement);
-    all[Math.max(0, Math.min(all.length - 1, at + by))]?.focus();
+  /** Focuses the row of `path` once the plans are read again. */
+  async function land(path: string | null) {
+    await load();
+    await tick();
+    if (!nav.focusWhere((b) => b.dataset.path === path)) focus();
   }
 
   function activate(row: Row) {
@@ -147,35 +173,135 @@
     return plans.find((p) => path === p.folder || path.startsWith(`${p.folder}/`) || path.startsWith(`${p.folder}#`))?.folder ?? null;
   }
 
+  /** Runs a plan command, reporting a refusal; its result, or null. */
+  async function run<T>(command: (space: string) => Promise<T>): Promise<T | null> {
+    const space = ctx.space?.name;
+    if (!space) return null;
+    try {
+      const done = await command(space);
+      ctx.report(null);
+      return done;
+    } catch (e) {
+      ctx.report(message(e));
+      return null;
+    }
+  }
+
+  /** The focused row's plan folder, or says why there is none. */
+  function focusedPlan(): string | null {
+    const folder = planOf(nav.focused());
+    if (!folder) ctx.report("a and g work on a plan: move to one of its rows first");
+    return folder;
+  }
+
+  /** The focused row's Page, or says why there is none. */
+  function focusedPage(): string | null {
+    const row = nav.focused();
+    const path = row?.dataset.kind === "page" ? (row.dataset.path ?? null) : null;
+    if (!path) ctx.report("r and d work on a Page: move to one first");
+    return path;
+  }
+
+  async function ask(next: NonNullable<typeof prompt>) {
+    prompt = next;
+    await tick();
+    promptInput?.focus();
+  }
+
+  async function submit() {
+    const asked = prompt;
+    prompt = null;
+    const value = asked?.value.trim() ?? "";
+    if (!asked || !value) return void (await land(asked?.target ?? null));
+    if (asked.kind === "ticket") {
+      const path = await run((space) => api.addTicket(space, asked.target, value));
+      await land(path ?? asked.target);
+    } else {
+      const from = asked.target;
+      const to = `${from.slice(0, from.lastIndexOf("/") + 1)}${value.endsWith(".md") ? value : `${value}.md`}`;
+      const moved = to !== from && (await ctx.files.movePage(from, to));
+      await land(moved ? to : from);
+    }
+  }
+
+  function promptKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      const target = prompt?.target ?? null;
+      prompt = null;
+      void tick().then(() => nav.focusWhere((b) => b.dataset.path === target) || focus());
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      void submit();
+    }
+  }
+
+  async function remove(yes: boolean) {
+    const path = confirming;
+    confirming = null;
+    if (!path) return;
+    if (yes) {
+      const next = nav.rows()[nav.rows().findIndex((r) => r.dataset.path === path) + 1]?.dataset.path ?? null;
+      await ctx.files.deletePage(path);
+      await land(next);
+    } else {
+      await tick();
+      if (!nav.focusWhere((b) => b.dataset.path === path)) focus();
+    }
+  }
+
+  const handlers: KeyHandlers<PlanAction> = {
+    move: (e) => nav.step(e.key === "j" ? 1 : -1),
+    // A focused row's button takes <cr> itself.
+    open: () => false,
+    fold: (e) => {
+      const folder = planOf(nav.focused());
+      if (!folder) return;
+      if (e.key === "h") folded.add(folder);
+      else folded.delete(folder);
+      void tick().then(() => nav.focusWhere((b) => b.dataset.row === folder));
+    },
+    filter: () => {
+      filtering = true;
+      void tick().then(() => filterInput?.focus());
+    },
+    clear: () => {
+      if (!filter) return false;
+      filter = "";
+      filtering = false;
+      void tick().then(focus);
+    },
+    ticket: () => {
+      const plan = focusedPlan();
+      if (plan) void ask({ kind: "ticket", label: "New ticket", value: "", target: plan });
+    },
+    round: () => {
+      const plan = focusedPlan();
+      if (plan) void run((space) => api.addGrillRound(space, plan)).then(land);
+    },
+    rename: () => {
+      const page = focusedPage();
+      if (page) void ask({ kind: "rename", label: "Rename", value: name(page), target: page });
+    },
+    delete: () => {
+      const page = focusedPage();
+      if (page) confirming = page;
+    },
+    state: () => {
+      const row = nav.focused();
+      const path = row?.dataset.kind === "folder" ? plans.find((p) => p.folder === row.dataset.path)?.path : row?.dataset.path;
+      if (path) void run((space) => api.cycleState(space, path)).then(() => land(row?.dataset.path ?? null));
+    },
+  };
+
   /** Handles a key while the sidebar has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
-    if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    switch (e.key) {
-      case "j":
-      case "k":
-        step(e.key === "j" ? 1 : -1);
-        return true;
-      case "h":
-      case "l": {
-        const folder = planOf(focusedRow());
-        if (!folder) return true;
-        if (e.key === "h") folded.add(folder);
-        else folded.delete(folder);
-        void tick().then(() => buttons().find((b) => b.dataset.row === folder)?.focus());
-        return true;
-      }
-      case "/":
-        filtering = true;
-        void tick().then(() => filterInput?.focus());
-        return true;
-      case "Escape":
-        if (!filter) return false;
-        filter = "";
-        filtering = false;
-        void tick().then(focus);
-        return true;
+    if (e.metaKey || e.ctrlKey || e.altKey || prompt) return false;
+    if (confirming) {
+      if (e.key === "y" || e.key === "n" || e.key === "Escape") void remove(e.key === "y");
+      return true;
     }
-    return false;
+    return dispatchKey(PLAN_KEYS, handlers, e);
   }
 
   function filterKey(e: KeyboardEvent) {
@@ -186,7 +312,7 @@
       void tick().then(focus);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      buttons()[0]?.focus();
+      nav.rows()[0]?.focus();
     }
   }
 </script>
@@ -230,4 +356,19 @@
       </li>
     {/each}
   </ul>
+  {#if prompt}
+    <label class="mx-2 mb-1 flex flex-col gap-0.5 text-xs text-chrome-muted">
+      {prompt.label}
+      <input class="field text-sm" aria-label={prompt.label} bind:this={promptInput} bind:value={prompt.value} onkeydown={promptKey} />
+    </label>
+  {/if}
+  {#if confirming}
+    <div role="alertdialog" aria-label="Delete Page" class="mx-2 mb-1 rounded border border-chrome-danger p-2 text-sm">
+      <p>Delete {confirming}? <span class="text-chrome-muted">y / n</span></p>
+      <div class="mt-1 flex gap-2">
+        <button class="rounded px-2 text-chrome-danger hover:bg-chrome-hover" onclick={() => void remove(true)}>Delete</button>
+        <button class="rounded px-2 text-chrome-muted hover:bg-chrome-hover" onclick={() => void remove(false)}>Cancel</button>
+      </div>
+    </div>
+  {/if}
 </div>

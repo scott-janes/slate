@@ -1,0 +1,45 @@
+// A view's keys as data: one table per view (the Board, TODAY, each
+// sidebar) lists its bindings with the label its hints show. The view runs
+// a key through `dispatchKey` with its handlers, and renders its hints
+// from the same table, so the keys and their hints can't drift apart.
+
+export interface KeyBinding<A extends string> {
+  /** The `KeyboardEvent.key` values that run it (`Enter`, `>`, `j`, …). */
+  keys: string[];
+  action: A;
+  /** What the hint calls it. */
+  label: string;
+  /** How the hint writes the keys: the keys joined with `/` (`<cr>` for Enter) by default. */
+  show?: string;
+  /** Left out of the hints (still runs). */
+  hidden?: boolean;
+}
+
+/** What each action does; false means "not taken" (the key goes on). */
+export type KeyHandlers<A extends string> = Record<A, (e: KeyboardEvent) => boolean | void>;
+
+const SHOWN: Record<string, string> = { Enter: "<cr>", Escape: "<esc>", " ": "<space>" };
+
+/** How a binding's keys show in a hint. */
+export const shownKeys = <A extends string>(b: KeyBinding<A>) =>
+  b.show ?? b.keys.map((k) => SHOWN[k] ?? k).join("/");
+
+/**
+ * Runs the binding for `e` (no Ctrl, ⌘ or Alt) with its handler; true if
+ * one took the key.
+ */
+export function dispatchKey<A extends string>(
+  table: readonly KeyBinding<A>[],
+  handlers: KeyHandlers<A>,
+  e: KeyboardEvent,
+): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const binding = table.find((b) => b.keys.includes(e.key));
+  if (!binding) return false;
+  return handlers[binding.action](e) !== false;
+}
+
+/** The table's hints, in order: [keys, label]. */
+export function keyHints<A extends string>(table: readonly KeyBinding<A>[]): [string, string][] {
+  return table.filter((b) => !b.hidden).map((b) => [shownKeys(b), b.label]);
+}
