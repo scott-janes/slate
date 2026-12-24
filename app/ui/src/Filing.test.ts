@@ -24,7 +24,7 @@ const pages = (): Record<string, string> => ({
 
 const sidebar = () => screen.getByRole("complementary", { name: "Sidebar" });
 const cardOf = (title: string) =>
-  Array.from(document.querySelectorAll<HTMLElement>("[data-card]")).find((c) => c.querySelector(":scope > span")?.textContent?.trim() === title);
+  Array.from(document.querySelectorAll<HTMLElement>("[data-card]")).find((c) => c.querySelector("[data-card-title]")?.textContent?.trim() === title);
 
 async function plan() {
   const backend = fakeBackend(pages(), { mode: "plan" });

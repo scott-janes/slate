@@ -40,14 +40,19 @@ const pages = (): Record<string, string> => ({
 
 const column = (name: string) => screen.getByRole("list", { name });
 const titles = (name: string) =>
-  Array.from(column(name).querySelectorAll("[data-card] > span:first-child")).map((s) => s.textContent?.trim());
+  Array.from(column(name).querySelectorAll("[data-card] [data-card-title]")).map((s) => s.textContent?.trim());
 const selectedTitle = () =>
-  document.querySelector("[aria-current=true] [data-card] > span")?.textContent?.trim();
+  document.querySelector("[aria-current=true] [data-card] [data-card-title]")?.textContent?.trim();
 const card = (title: string) =>
   Array.from(document.querySelectorAll<HTMLElement>("[data-card]")).find(
-    (c) => c.querySelector(":scope > span")?.textContent?.trim() === title,
+    (c) => c.querySelector("[data-card-title]")?.textContent?.trim() === title,
   )!;
 const appMode = () => screen.getByTestId("status-app-mode");
+/** Opens the Board's Filters popover (view, agent, kind, Done window). */
+const openFilters = async () => {
+  if (screen.getByRole("button", { name: /^Filters/ }).getAttribute("aria-expanded") !== "true")
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+};
 
 async function board(options: Parameters<typeof fakeBackend>[1] = {}) {
   const backend = fakeBackend(pages(), { mode: "plan", ...options });
@@ -84,29 +89,33 @@ describe("the Board", () => {
     await board();
 
     // The fake's Pages were modified a minute apart, the last (scratch.md) a minute ago.
+    // The kind and progress (done of total) in the card's head, then project · agent · age.
     const plan = card("Plan — v1").parentElement!;
-    expect(plan).toHaveTextContent("plan · slate · Claude 11m");
-    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/2 open");
-    expect(card("Ideas").parentElement).toHaveTextContent("2/3 open");
+    expect(within(plan).getByTestId("kind")).toHaveTextContent("Plan");
+    expect(plan).toHaveTextContent("slate · Claude · 11m");
+    expect(within(plan).getByTestId("progress")).toHaveAccessibleName("1/2 open");
+    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/2");
+    expect(within(card("Ideas").parentElement!).getByTestId("progress")).toHaveAccessibleName("2/3 open");
     expect(card("Keymap").parentElement).toHaveTextContent("Scott");
-    expect(within(card("Grill — round 2").parentElement!).getByTestId("progress")).toHaveTextContent("2/3 questions open");
+    expect(within(card("Grill — round 2").parentElement!).getByTestId("progress")).toHaveAccessibleName("2/3 questions open");
   });
 
-  it("shows Done cards as titles only, and chips by shape: priority and kind apart", async () => {
+  it("shows at most one pill on a card, priority by shape; the kind in the card's head", async () => {
     await board();
 
-    expect(card("Release notes").querySelectorAll(".chip")).toHaveLength(0);
+    expect(card("Release notes").querySelectorAll(".pill")).toHaveLength(0);
     const spec = card("SPEC-001 — Board");
+    expect(spec.querySelectorAll(".pill")).toHaveLength(1);
     expect(spec.querySelector("[data-key=priority]")).toHaveClass("chip-filled");
     expect(spec.querySelector("[data-key=priority]")).toHaveTextContent("P1");
-    expect(spec.querySelector("[data-key=kind]")).toHaveClass("chip-kind");
-    expect(spec.querySelector("[data-key=kind]")).toHaveTextContent("spec");
+    expect(within(spec).getByTestId("kind")).toHaveTextContent("Spec");
     expect(card("Ideas").querySelector("[data-key=priority]")).toHaveClass("chip-outlined");
   });
 
   it("the Done filter is This week by default, then Last week or All (undated Pages only there), newest first", async () => {
     const backend = await board();
 
+    await openFilters();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Done" }), "Last week");
     await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
     expect(screen.getByRole("region", { name: "Done last week" })).toBeInTheDocument();
@@ -136,6 +145,7 @@ describe("the Board", () => {
 
     await userEvent.keyboard("/");
     expect(screen.getByRole("combobox", { name: "Project" })).toHaveFocus();
+    await openFilters();
     expect(
       within(screen.getByRole("combobox", { name: "Agent" }))
         .getAllByRole("option")
@@ -205,6 +215,7 @@ describe("the Board", () => {
 
   it("an empty column shows an empty placeholder that takes the focus, and the column is highlighted", async () => {
     await board();
+    await openFilters();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
     await waitFor(() => expect(titles("To do")).toEqual([]));
     await userEvent.keyboard("{Escape}");
@@ -236,6 +247,7 @@ describe("the Board", () => {
     await userEvent.keyboard("m");
     expect(hints()).toHaveTextContent("move: h l");
     await userEvent.keyboard("{Escape}");
+    await openFilters();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
     await waitFor(() => expect(titles("To do")).toEqual([]));
     await userEvent.keyboard("{Escape}l");
@@ -386,15 +398,15 @@ describe("the Board", () => {
 
     const menu = screen.getByRole("menu", { name: "Card menu: Ideas" });
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "<cr> Open",
-      "1 Priority 1",
-      "2 Priority 2",
-      "3 Priority 3",
-      "a Awaiting you",
-      "i In progress",
-      "b Blocked",
-      "t To do",
-      "x Tick",
+      "Open <cr>",
+      "Priority 1 1",
+      "Priority 2 2",
+      "Priority 3 3",
+      "Awaiting you a",
+      "In progress i",
+      "Blocked b",
+      "To do t",
+      "Tick x",
     ]);
     await userEvent.keyboard("j{Enter}");
     await waitFor(() => expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ priority: 1 }]));
@@ -506,6 +518,7 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(titles("Done")).toEqual(["Buy milk"]);
     expect(screen.queryByRole("list", { name: "Awaiting you" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Blocked" })).toBeNull();
+    await openFilters();
     expect(screen.getByRole("combobox", { name: "View" })).toHaveValue("personal");
 
     await userEvent.keyboard("v");

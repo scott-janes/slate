@@ -27,7 +27,7 @@
   // changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
-  import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
+  import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import { agentName, ago } from "../time";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
@@ -51,6 +51,9 @@
     progressOf,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
+  import KanbanIcon from "@lucide/svelte/icons/square-kanban";
+  import FilterIcon from "@lucide/svelte/icons/list-filter";
+  import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
   import { latest } from "../latest";
 
   let { ctx }: ModeViewProps = $props();
@@ -75,6 +78,15 @@
   let notice = $state<string | null>(null);
   let split = $state<ReturnType<typeof GrillSplit>>();
   let filters = $state<HTMLElement>();
+  /** The Filters popover (view, agent, kind, Done window) is open. */
+  let moreFilters = $state(false);
+  let columnsHost = $state<HTMLElement>();
+  /** The columns scroll sideways (some are out of view): their edge fades. */
+  let overflowing = $state(false);
+  /** How many of the popover's filters are set (shown on its button). */
+  const setFilters = $derived(
+    [filter.view !== "agent", filter.agent, filter.kind, filter.done !== "this-week"].filter(Boolean).length,
+  );
   let addInput = $state<HTMLInputElement>();
   let host = $state<HTMLElement>();
   /** The Card being dragged and the column it came from. */
@@ -430,8 +442,64 @@
     );
   });
 
-  const select = "field py-0 text-xs";
+  type Pill = { unfiled?: true; chip?: ReturnType<typeof chipsOf>[number]; tinted?: boolean };
+
+  /** A column's name: Done says its window. */
+  const columnName = (column: (typeof columns)[number]) =>
+    column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
+  const kindFor = (card: Card) => (card.page ? kindOf(card.path, card.kind) : "todo");
+  /** How much of a Page card's progress is done, in percent. */
+  const doneShare = (card: Card) => {
+    const p = card.page?.progress;
+    return p && p.total ? ((p.total - p.open) / p.total) * 100 : 0;
+  };
+
+  /** The Board's own keys in the footer: the moves, then `?` for the rest. */
+  const boardHints = footerHints(keyHints(BOARD_KEYS), 4);
+
+  /**
+   * A card's one pill: Unfiled, else its priority (P1 tinted, P2 outlined,
+   * P3 plain), else a line Card's status (only blocked tinted).
+   */
+  function pillOf(card: Card): Pill | null {
+    if (isUnfiled(card)) return { unfiled: true };
+    const chips = chipsOf(card).filter((c) => c.key !== "kind");
+    const chip = chips.find((c) => c.key === "priority") ?? chips[0];
+    if (!chip) return null;
+    return { chip, tinted: (chip.key === "priority" && card.priority === 1) || (chip.key === "status" && card.status === "blocked") };
+  }
+
+  /** Whether the columns scroll sideways, for the edge fade. */
+  function measure() {
+    const el = columnsHost;
+    if (el) overflowing = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  }
+
+  $effect(() => {
+    void columns;
+    void board;
+    const el = columnsHost;
+    if (!el) return;
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  });
 </script>
+
+{#snippet pillTag(pill: Pill)}
+  <span class="mt-2 flex">
+    {#if pill.unfiled}
+      <span class="pill" data-testid="unfiled"><span class="dot" aria-hidden="true"></span>Unfiled</span>
+    {:else if pill.chip}
+      <span
+        class={["pill", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
+        data-key={pill.chip.key}
+        style:--pill={pill.chip.color}>{pill.chip.label}</span
+      >
+    {/if}
+  </span>
+{/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
   {#if grill && ctx.space}
@@ -450,44 +518,31 @@
       />
     {/key}
   {:else}
-  <header class="flex h-12 shrink-0 items-center gap-x-3 border-b border-chrome-border px-4">
-    <svg viewBox="0 0 16 16" class="h-4 w-4 text-chrome-muted" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10M10 3v10" /></svg>
-    <span class="font-semibold">Board</span>
-    <span class="whitespace-nowrap text-chrome-muted">{ctx.space ?? ""} · {total} cards</span>
+  <header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4">
+    <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
+    <span class="pane-title">Board</span>
+    <span class="truncate text-xs text-chrome-muted">{ctx.space ?? ""} · {total} {total === 1 ? "card" : "cards"}</span>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       role="group"
       aria-label="Filters"
-      class="flex items-center gap-2 text-xs"
+      class="relative ml-auto flex shrink-0 items-center gap-2"
       bind:this={filters}
       onkeydown={(e) => {
         // <esc> leaves the filters for the Board (the select keeps every other key).
         if (e.key === "Escape") {
           e.preventDefault();
+          moreFilters = false;
           host?.focus();
         }
       }}
     >
-      <select class={select} aria-label="View" value={filter.view} onchange={(e) => (filter.view = e.currentTarget.value as BoardFilter["view"])}>
-        {#each VIEWS as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
-      </select>
-      <select class={select} aria-label="Project" value={filter.project ?? ""} onchange={(e) => (filter.project = e.currentTarget.value || null)}>
-        <option value="">all projects</option>
+      <select class="field w-44" aria-label="Project" value={filter.project ?? ""} onchange={(e) => (filter.project = e.currentTarget.value || null)}>
+        <option value="">All projects</option>
         {#each board?.facets.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
       </select>
-      <select class={select} aria-label="Agent" value={filter.agent ?? ""} onchange={(e) => (filter.agent = e.currentTarget.value || null)}>
-        <option value="">all agents</option>
-        {#each board?.facets.agents ?? [] as a (a)}<option value={a}>{a}</option>{/each}
-      </select>
-      <select class={select} aria-label="Kind" value={filter.kind ?? ""} onchange={(e) => (filter.kind = e.currentTarget.value || null)}>
-        <option value="">all kinds</option>
-        {#each board?.facets.kinds ?? [] as k (k)}<option value={k}>{k}</option>{/each}
-      </select>
-      <select class={select} aria-label="Done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
-        {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
-      </select>
       <button
-        class="btn btn-secondary btn-sm"
+        class="btn btn-secondary"
         aria-pressed={unfiledOnly}
         title="Only Inbox Pages no project holds yet (u)"
         onclick={() => {
@@ -495,8 +550,40 @@
           clamp();
         }}
       >
-        <span class="badge-dot" aria-hidden="true"></span>Unfiled {unfiledCount}
+        <span class="badge-dot" aria-hidden="true"></span>Unfiled <span class="text-chrome-muted">{unfiledCount}</span>
       </button>
+      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" onclick={() => (moreFilters = !moreFilters)}>
+        <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if setFilters}<span class="count">{setFilters}</span>{/if}
+      </button>
+      <div id="board-filters" role="dialog" aria-label="More filters" class="dialog absolute top-9 right-0 z-20 w-64 space-y-3 p-3" hidden={!moreFilters}>
+        {#snippet row(label: string)}<span class="text-xs text-chrome-muted">{label}</span>{/snippet}
+        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
+          {@render row("View")}
+          <select class="field" aria-label="View" value={filter.view} onchange={(e) => (filter.view = e.currentTarget.value as BoardFilter["view"])}>
+            {#each VIEWS as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
+          </select>
+        </label>
+        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
+          {@render row("Agent")}
+          <select class="field" aria-label="Agent" value={filter.agent ?? ""} onchange={(e) => (filter.agent = e.currentTarget.value || null)}>
+            <option value="">all agents</option>
+            {#each board?.facets.agents ?? [] as a (a)}<option value={a}>{a}</option>{/each}
+          </select>
+        </label>
+        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
+          {@render row("Kind")}
+          <select class="field" aria-label="Kind" value={filter.kind ?? ""} onchange={(e) => (filter.kind = e.currentTarget.value || null)}>
+            <option value="">all kinds</option>
+            {#each board?.facets.kinds ?? [] as k (k)}<option value={k}>{k}</option>{/each}
+          </select>
+        </label>
+        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
+          {@render row("Done")}
+          <select class="field" aria-label="Done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
+            {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
+          </select>
+        </label>
+      </div>
     </div>
   </header>
   {#if notice}
@@ -518,29 +605,30 @@
     </label>
   {/if}
 
-  <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3">
+  <div
+    class="board-columns flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pt-3"
+    data-overflowing={overflowing ? "true" : undefined}
+    bind:this={columnsHost}
+    onscroll={measure}
+  >
     {#each columns as column, ci (column.id)}
       <section
-        aria-label={column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}
+        aria-label={columnName(column)}
         data-column={column.id}
         data-focused={ci === col ? "true" : undefined}
-        class={[
-          "flex min-h-0 flex-col rounded-md border p-2",
-          column.id === "done" ? "w-52 shrink-0" : "min-w-56 flex-1",
-          ci === col ? "border-chrome-accent bg-chrome-selected/30" : "border-transparent",
-        ]}
+        class="flex min-h-0 w-[260px] shrink-0 flex-col"
         ondragover={(e) => e.preventDefault()}
         ondrop={(e) => {
           e.preventDefault();
           drop(column.id);
         }}
       >
-        <h2 class="mb-2 flex items-center gap-2 border-b border-chrome-border px-1 pb-2 text-sm font-semibold text-chrome-muted">
-          <span class="h-2 w-2 rounded-full" style:background={`var(--chips-${column.token})`} aria-hidden="true"></span>
-          <span class="text-chrome-fg">{column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}</span>
-          <span class="font-normal">{cardsIn(ci).length}</span>
+        <h2 class="column-head">
+          <span class="dot" style:--dot={`var(--chips-${column.token})`} aria-hidden="true"></span>
+          <span>{column.id === "done" ? "Done" : column.label}</span>
+          <span class="font-normal text-chrome-muted">{cardsIn(ci).length}</span>
         </h2>
-        <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto">
+        <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto pt-2 pb-3">
           {#each cardsIn(ci) as card, ri (card.id)}
             <li aria-current={ci === col && ri === row ? "true" : undefined}>
               <button
@@ -548,13 +636,7 @@
                 tabindex="-1"
                 draggable="true"
                 data-card={card.id}
-                class={[
-                  "block w-full cursor-default rounded-md border px-3 py-2.5 text-left text-sm",
-                  ci === col && ri === row
-                    ? "border-chrome-accent bg-chrome-selected ring-1 ring-chrome-accent"
-                    : "border-chrome-border bg-chrome-sidebar hover:bg-chrome-hover",
-                  column.id === "done" && "py-1.5",
-                ]}
+                class="card board-card"
                 ondragstart={() => (dragged = { card, from: column.id })}
                 onclick={() => {
                   col = ci;
@@ -568,43 +650,35 @@
                   void openMenu(card);
                 }}
               >
-                {#if column.id === "done"}
-                  <span class="block truncate" title={card.title}>{card.title}</span>
-                {:else}
-                  <span class="block font-semibold">{card.title}</span>
-                  <span class="block text-xs text-chrome-muted">
-                    {#if card.page}
-                      {[card.kind, card.project, agentName(card.agent)].filter(Boolean).join(" · ")}
-                    {:else}
-                      {card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)} · {agentName(card.agent)}
-                    {/if}
-                    {board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""}
-                  </span>
-                  {#if chipsOf(card).length || progressOf(card) || isUnfiled(card)}
-                    <span class="mt-2 flex flex-wrap items-center gap-1">
-                      {#if isUnfiled(card)}
-                        <span class="badge" data-testid="unfiled"><span class="badge-dot" aria-hidden="true"></span>Unfiled</span>
-                      {/if}
-                      {#each chipsOf(card) as c (c.key)}
-                        <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
-                      {/each}
-                      {#if progressOf(card)}
-                        <span class="ml-auto text-xs tabular-nums text-chrome-muted" data-testid="progress">{progressOf(card)}</span>
-                      {/if}
+                <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
+                  <KindIcon kind={kindFor(card)} />
+                  {card.page ? KIND_LABELS[kindFor(card)] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
+                  {#if card.page?.progress.total}
+                    <span
+                      class="ml-auto flex items-center gap-2 font-mono tabular-nums"
+                      data-testid="progress"
+                      title={progressOf(card)}
+                      aria-label={progressOf(card)}
+                    >
+                      <span class="meter" aria-hidden="true"><i style:width="{doneShare(card)}%"></i></span>
+                      {card.page.progress.total - card.page.progress.open}/{card.page.progress.total}
                     </span>
                   {/if}
+                </span>
+                <span class="mt-1.5 block text-[13px] leading-[18px] font-semibold" data-card-title>{card.title}</span>
+                <span class="mt-1 block truncate font-mono text-[11px] text-chrome-muted">
+                  {[card.project, agentName(card.agent), board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {#if pillOf(card)}
+                  {@render pillTag(pillOf(card)!)}
                 {/if}
               </button>
             </li>
           {:else}
-            <li
-              aria-current={ci === col ? "true" : undefined}
-              class={[
-                "empty-state",
-                ci === col && "border-chrome-accent text-chrome-fg",
-              ]}
-            >
-              Empty
+            <li aria-current={ci === col ? "true" : undefined} class="empty-state">
+              {column.id === "blocked" ? "Nothing blocked" : column.id === "awaiting-you" ? "Nothing awaits you" : "Empty"}
             </li>
           {/each}
         </ul>
@@ -612,16 +686,16 @@
     {/each}
   </div>
 
-  <!-- The hint line is always there, one line high: the keys change, nothing moves. -->
-  <div class="flex h-9 shrink-0 items-center gap-6 overflow-hidden border-t border-chrome-border px-4">
-    <p role="note" aria-label="Card keys" class="flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-xs text-chrome-muted">
+  <!-- The hint footer is always there, one line high: the keys change, nothing moves. -->
+  <div class="hint-footer gap-6 px-4">
+    <p role="note" aria-label="Card keys" class="flex min-w-0 items-center gap-4 overflow-hidden">
       {#each hints as [k, label] (k)}
-        <span><kbd>{k}</kbd> {label}</span>
+        <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
       {/each}
     </p>
-    <p class="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap text-xs text-chrome-muted" aria-label="Board keys">
-      {#each keyHints(BOARD_KEYS) as [k, label] (k)}
-        <span><kbd>{k}</kbd> {label}</span>
+    <p class="ml-auto flex shrink-0 items-center gap-4" aria-label="Board keys">
+      {#each boardHints as [k, label] (k)}
+        <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
       {/each}
     </p>
   </div>
@@ -640,11 +714,11 @@
           type="button"
           role="menuitem"
           tabindex="-1"
-          class={["flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-chrome-hover", i === menu.at && "bg-chrome-selected"]}
+          class={["row", i === menu.at && "selected"]}
           onclick={() => menu && pick(item, menu.card)}
         >
-          <kbd class="w-8 text-chrome-fg">{item.key === "Enter" ? "<cr>" : item.key}</kbd>
           {item.label}
+          <kbd class="ml-auto">{item.key === "Enter" ? "<cr>" : item.key}</kbd>
         </button>
       {/each}
     </div>

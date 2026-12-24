@@ -21,8 +21,13 @@ mkdir -p "$out"
 profile=$(mktemp -d)
 log="$out/vite.log"
 
+if curl -s "http://localhost:$port/" >/dev/null 2>&1; then
+  echo "port $port is in use: set SHOTS_PORT"
+  exit 1
+fi
 cd "$root/app"
-pnpm exec vite --port "$port" --strictPort >"$log" 2>&1 &
+# Vite itself (not through pnpm), so the trap stops it.
+node_modules/.bin/vite --port "$port" --strictPort >"$log" 2>&1 &
 vite=$!
 trap 'kill $vite 2>/dev/null || true; rm -rf "$profile"' EXIT INT TERM
 
@@ -39,7 +44,8 @@ V1=projects/slate/plans/2026-12-24-v1
 SCREENS="
 01-today|mode=today
 02-write|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j
-03-board|mode=plan&steps=focus:view,key:l,key:j
+03-board|mode=plan&steps=focus:view,key:SPACE,key:e,key:l,key:j
+03b-board-sidebar|mode=plan&steps=focus:view,key:j
 04-grill|mode=write&page=$V1/grill/round-02.md
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR
 05-picker|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:f,wait:300
