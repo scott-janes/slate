@@ -467,3 +467,146 @@ fn a_round_with_no_questions_and_no_status_is_awaiting_you() {
     assert!(!cards[0].done);
     assert_eq!(cards[0].title, "round 1: 0 of 0 open");
 }
+
+fn reopen(space: &TempSpace, question: &str) -> Result<(), String> {
+    space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .reopen_grill(ROUND, question, Author::User)
+        .map(|written| assert_eq!(written.path(), ROUND))
+        .map_err(|e| e.to_string())
+}
+
+fn rephrase(space: &TempSpace, question: &str) -> Result<(), String> {
+    space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .request_rephrase(ROUND, question, Author::User)
+        .map(|written| assert_eq!(written.path(), ROUND))
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn grill_reopen() {
+    let id = "grill-reopen";
+    let space = TempSpace::new();
+    space.put(ROUND, &block(id, "Before"));
+
+    reopen(&space, "Q2").unwrap();
+
+    assert_eq!(space.contents(ROUND), block(id, "After"));
+    let round = grill::parse_round(&space.contents(ROUND)).unwrap();
+    assert_eq!(round.status, "awaiting-you");
+    assert_eq!(round.questions[1].state, QuestionState::Open);
+    assert_eq!(round.questions[1].answer, "12 characters minimum");
+}
+
+#[test]
+fn reopening_a_question_of_an_open_round_only_unticks_its_box() {
+    let space = TempSpace::new();
+    space.put(ROUND, &round_with(&block("grill-accept", "After")));
+
+    reopen(&space, "3").unwrap();
+
+    assert_eq!(
+        space.contents(ROUND),
+        round_with(&block("grill-accept", "Before"))
+    );
+}
+
+#[test]
+fn only_ticked_questions_can_be_reopened() {
+    let space = TempSpace::new();
+    let text = block("grill-round", "Input");
+    space.put(ROUND, &text);
+
+    let open = reopen(&space, "Q3").unwrap_err();
+    let unknown = reopen(&space, "Q7").unwrap_err();
+
+    assert_eq!(
+        open,
+        format!("`Q3` in `{ROUND}` is already open; the answered questions are Q1, Q2")
+    );
+    assert_eq!(
+        unknown,
+        format!("no question `Q7` in `{ROUND}`; its questions are Q1, Q2, Q3 (open: Q3)")
+    );
+    assert_eq!(space.contents(ROUND), text);
+}
+
+#[test]
+fn grill_rephrase() {
+    let id = "grill-rephrase";
+    let space = TempSpace::new();
+    space.put(ROUND, &round_with(&block(id, "Before")));
+
+    rephrase(&space, "Q3").unwrap();
+
+    let after = round_with(&block(id, "After"));
+    assert_eq!(space.contents(ROUND), after);
+    // Reads as: state: open, rephrase: true, notes: []
+    let q = &grill::parse_round(&after).unwrap().questions[0];
+    assert_eq!(q.state, QuestionState::Open);
+    assert!(q.rephrase);
+    assert!(q.notes.is_empty(), "{:?}", q.notes);
+}
+
+#[test]
+fn a_question_without_a_rephrase_line_does_not_ask_for_one() {
+    let round = grill::parse_round(&block("grill-round", "Input")).unwrap();
+
+    assert!(round.questions.iter().all(|q| !q.rephrase));
+}
+
+#[test]
+fn asking_for_a_rephrase_again_changes_nothing_and_keeps_other_questions() {
+    let id = "grill-rephrase";
+    let space = TempSpace::new();
+    space.put(ROUND, &round_with(&block(id, "Before")));
+
+    rephrase(&space, "Q3").unwrap();
+    rephrase(&space, "Q3").unwrap();
+
+    assert_eq!(space.contents(ROUND), round_with(&block(id, "After")));
+}
+
+#[test]
+fn a_rephrase_line_after_a_multiline_answer_is_kept_out_of_the_answer() {
+    let space = TempSpace::new();
+    space.put(
+        ROUND,
+        &round_with(
+            "* [ ] **Q1 — Which?**\n  - suggestion: SQLite\n  - answer: Postgres,\n    maybe\n",
+        ),
+    );
+
+    rephrase(&space, "Q1").unwrap();
+
+    let text = space.contents(ROUND);
+    assert_eq!(
+        text,
+        round_with(
+            "* [ ] **Q1 — Which?**\n  - suggestion: SQLite\n  - answer: Postgres,\n    maybe\n  - rephrase: please\n"
+        )
+    );
+    let q = &grill::parse_round(&text).unwrap().questions[0];
+    assert_eq!(q.answer, "Postgres,\nmaybe");
+    assert!(q.rephrase);
+}
+
+#[test]
+fn only_open_questions_can_ask_for_a_rephrase() {
+    let space = TempSpace::new();
+    let text = block("grill-round", "Input");
+    space.put(ROUND, &text);
+
+    let err = rephrase(&space, "Q1").unwrap_err();
+
+    assert_eq!(
+        err,
+        format!("`Q1` in `{ROUND}` is already answered; reopen it to ask for a rephrase")
+    );
+    assert_eq!(space.contents(ROUND), text);
+}

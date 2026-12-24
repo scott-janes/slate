@@ -984,6 +984,8 @@ set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`.
   notes shown with the question and kept as they are.
 - The answer is the text after `answer:` on that line, plus any lines
   indented deeper than the `answer:` bullet that follow it.
+- A nested `rephrase: please` bullet asks Claude to reword the question
+  (see [Asking for a rephrase](#asking-for-a-rephrase)). It isn't a note.
 
 ### The round is one Card
 
@@ -1203,6 +1205,96 @@ Reads as:
 question:
   state: answered
   answer: "Postgres, because:\nthe reporting team already runs it\nand backups are solved"
+```
+
+### Reopening a question
+
+A ticked question can be reopened: its box is unticked and its `answer:`
+text is kept, so it can be edited and answered again. Only the box changes,
+plus the frontmatter when the round was answered: `status:` goes back to
+`awaiting-you` and `done:` is removed. Only ticked questions can be
+reopened.
+
+#### Example: grill-reopen
+
+Before:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: answered
+done: 2026-01-15
+---
+# Grill — round 1 (auth flow)
+
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer:
+* [x] **Q2 — Password rules?**
+  * suggestion: NIST 800-63B
+  * answer: 12 characters minimum
+```
+
+After (reopen Q2):
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: awaiting-you
+---
+# Grill — round 1 (auth flow)
+
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer:
+* [ ] **Q2 — Password rules?**
+  * suggestion: NIST 800-63B
+  * answer: 12 characters minimum
+```
+
+### Asking for a rephrase
+
+The user can ask Claude to reword an open question: slate adds a nested
+`rephrase: please` bullet (with the same bullet and indentation as the
+question's other nested bullets) as its last nested line. The box is never
+ticked, so the question stays open. When Claude next reads the round it
+rewrites the question (its text, suggestion or notes) and removes the
+`rephrase:` line; until then the question reads as `rephrase: true`. Asking
+again while the line is there changes nothing. Only open questions can ask
+for a rephrase.
+
+#### Example: grill-rephrase
+
+Before:
+
+```markdown
+* [ ] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+```
+
+After (rephrase Q3):
+
+```markdown
+* [ ] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+  * rephrase: please
+```
+
+Reads as:
+
+```yaml
+question:
+  state: open
+  rephrase: true
+  notes: []
 ```
 
 ## Plans

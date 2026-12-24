@@ -650,6 +650,30 @@ impl<'a> WindowSpace<'a> {
         })
     }
 
+    /// Reopens ticked `question` of the grill round at `path` (an answered
+    /// round goes back to awaiting you); returns the round's questions.
+    pub fn reopen_grill(&self, path: &str, question: &str) -> CommandResult<Vec<Question>> {
+        self.with(|space| {
+            let written = space
+                .reopen_grill(path, question, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(slate_core::grill::questions(written.text()))
+        })
+    }
+
+    /// Asks Claude to reword open `question` of the grill round at `path`
+    /// (a `rephrase: please` bullet); returns the round's questions.
+    pub fn rephrase_grill(&self, path: &str, question: &str) -> CommandResult<Vec<Question>> {
+        self.with(|space| {
+            let written = space
+                .request_rephrase(path, question, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(slate_core::grill::questions(written.text()))
+        })
+    }
+
     /// Adds a Card titled `title`, awaiting you, to the Space's
     /// `<inbox>/cards.md`; returns that Page's path.
     pub fn add_card(&self, title: &str) -> CommandResult<String> {
@@ -1177,6 +1201,32 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn reopen_grill(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        question: String,
+    ) -> CommandResult<Vec<Question>> {
+        on_space(&window, &state, &space, |s| {
+            s.reopen_grill(&path, &question)
+        })
+    }
+
+    #[tauri::command]
+    pub fn rephrase_grill(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        question: String,
+    ) -> CommandResult<Vec<Question>> {
+        on_space(&window, &state, &space, |s| {
+            s.rephrase_grill(&path, &question)
+        })
+    }
+
+    #[tauri::command]
     pub fn add_card(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
@@ -1448,6 +1498,8 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::set_card,
             commands::grill_questions,
             commands::answer_grill,
+            commands::reopen_grill,
+            commands::rephrase_grill,
             commands::add_card,
             commands::today,
             commands::todos,
@@ -2084,6 +2136,32 @@ mod tests {
         assert_eq!(started, ["notes", "work"], "each Space is watched once");
         assert_eq!(watchers.watched(), ["notes"]);
         assert!(watchers.get("notes").is_some() && watchers.get("work").is_none());
+    }
+
+    #[test]
+    fn the_grill_forms_commands_reopen_a_question_and_ask_for_a_rephrase() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(
+            root.path().join("notes/plans/round-01.md"),
+            "---\ntype: grill-round\nstatus: answered\ndone: 2026-12-24\n---\n* [x] **Q1 — A?**\n  * suggestion: yes\n  * answer: no\n",
+        )
+        .unwrap();
+        let notes = notes(&config);
+
+        let reopened = notes.reopen_grill("plans/round-01.md", "Q1").unwrap();
+        let rephrased = notes.rephrase_grill("plans/round-01.md", "Q1").unwrap();
+
+        assert_eq!(
+            (reopened[0].state, reopened[0].answer.as_str()),
+            (slate_core::grill::QuestionState::Open, "no")
+        );
+        assert!(rephrased[0].rephrase);
+        assert_eq!(
+            notes.read_page("plans/round-01.md").unwrap(),
+            "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — A?**\n  * suggestion: yes\n  * answer: no\n  * rephrase: please\n"
+        );
+        assert!(notes.rephrase_grill("plans/round-01.md", "Q9").is_err());
     }
 
     #[test]

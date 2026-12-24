@@ -33,6 +33,8 @@ pub struct Question {
     pub answer: String,
     /// Other nested bullets (`options: …`, `why: …`) as written.
     pub notes: Vec<String>,
+    /// A nested `rephrase:` bullet asks Claude to reword the question.
+    pub rephrase: bool,
     /// The question's 1-based line number in the file.
     pub line: usize,
 }
@@ -139,6 +141,7 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 suggestion: None,
                 answer: String::new(),
                 notes: Vec::new(),
+                rephrase: false,
                 line: lines[i].number,
             },
             mark: lines[i].line.start + task.mark,
@@ -190,6 +193,8 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 // A blank `suggestion:` is no suggestion: nothing to accept.
                 let suggestion = suggestion.trim();
                 q.question.suggestion = (!suggestion.is_empty()).then(|| suggestion.to_string());
+            } else if content.starts_with("rephrase:") {
+                q.question.rephrase = true;
             } else {
                 q.question.notes.push(content.trim_end().to_string());
             }
@@ -246,6 +251,55 @@ pub enum GrillError {
     },
     #[error("`{question}` in `{page}` has no suggestion to accept; give an answer")]
     NoSuggestion { page: String, question: String },
+    #[error("`{question}` in `{page}` is already open; the answered questions are {answered}")]
+    AlreadyOpen {
+        page: String,
+        question: String,
+        answered: String,
+    },
+    #[error("`{question}` in `{page}` is already answered; reopen it to ask for a rephrase")]
+    RephraseAnswered { page: String, question: String },
+}
+
+/// The ids of the questions in `state` (`open`) or not, joined, or `none`.
+fn ids(questions: &[QuestionLayout], open: bool) -> String {
+    let ids: Vec<&str> = questions
+        .iter()
+        .filter(|q| (q.question.state == QuestionState::Open) == open)
+        .map(|q| q.question.id.as_str())
+        .collect();
+    if ids.is_empty() {
+        "none".to_string()
+    } else {
+        ids.join(", ")
+    }
+}
+
+/// The question `wanted` (`Q3`, `q3` or `3`) among `questions`.
+fn find<'a>(
+    questions: &'a [QuestionLayout],
+    page: &str,
+    wanted: &str,
+) -> Result<&'a QuestionLayout, GrillError> {
+    let id = wanted.trim().to_uppercase();
+    let id = if id.chars().all(|c| c.is_ascii_digit()) {
+        format!("Q{id}")
+    } else {
+        id
+    };
+    questions
+        .iter()
+        .find(|q| q.question.id == id)
+        .ok_or_else(|| GrillError::UnknownQuestion {
+            page: page.to_string(),
+            question: wanted.to_string(),
+            all: questions
+                .iter()
+                .map(|q| q.question.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            open: ids(questions, true),
+        })
 }
 
 impl Space {
@@ -269,41 +323,12 @@ impl Space {
             return Err(GrillError::NotARound { page: page_name });
         }
         let questions = layout(&doc);
-        let open = || {
-            let open: Vec<&str> = questions
-                .iter()
-                .filter(|q| q.question.state == QuestionState::Open)
-                .map(|q| q.question.id.as_str())
-                .collect();
-            if open.is_empty() {
-                "none".to_string()
-            } else {
-                open.join(", ")
-            }
-        };
-        let wanted = question.trim().to_uppercase();
-        let wanted = if wanted.chars().all(|c| c.is_ascii_digit()) {
-            format!("Q{wanted}")
-        } else {
-            wanted
-        };
-        let Some(q) = questions.iter().find(|q| q.question.id == wanted) else {
-            return Err(GrillError::UnknownQuestion {
-                page: page_name,
-                question: question.to_string(),
-                all: questions
-                    .iter()
-                    .map(|q| q.question.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                open: open(),
-            });
-        };
+        let q = find(&questions, &page_name, question)?;
         if q.question.state != QuestionState::Open {
             return Err(GrillError::AlreadyAnswered {
                 page: page_name,
                 question: q.question.id.clone(),
-                open: open(),
+                open: ids(&questions, true),
             });
         }
         let answer = answer.map(str::trim).filter(|a| !a.is_empty());
@@ -348,6 +373,70 @@ impl Space {
         if all_ticked {
             doc.set("status", "answered");
             doc.set("done", &today.to_string());
+        }
+        Ok(self.save(page.path(), doc.as_str(), by)?)
+    }
+
+    /// Reopens ticked question `question` of the grill round at `path`:
+    /// unticks its box and keeps its `answer:` text. An answered round goes
+    /// back to `status: awaiting-you` without `done:`.
+    pub fn reopen_grill(
+        &self,
+        path: &str,
+        question: &str,
+        by: Author,
+    ) -> Result<Written, GrillError> {
+        let page = self.read(path)?;
+        let page_name = page.path().to_string();
+        let mut doc = Document::parse(page.text());
+        if !is_round(&doc) {
+            return Err(GrillError::NotARound { page: page_name });
+        }
+        let questions = layout(&doc);
+        let q = find(&questions, &page_name, question)?;
+        if q.question.state == QuestionState::Open {
+            return Err(GrillError::AlreadyOpen {
+                page: page_name,
+                question: q.question.id.clone(),
+                answered: ids(&questions, false),
+            });
+        }
+        doc.replace(q.mark..q.mark + 1, " ");
+        if doc.value("status") == Some("answered") {
+            doc.set("status", "awaiting-you");
+            doc.remove("done");
+        }
+        Ok(self.save(page.path(), doc.as_str(), by)?)
+    }
+
+    /// Asks Claude to reword open question `question` of the grill round at
+    /// `path`: adds a `rephrase: please` bullet as its last nested line. The
+    /// box stays unticked; asking again while the line is there changes
+    /// nothing.
+    pub fn request_rephrase(
+        &self,
+        path: &str,
+        question: &str,
+        by: Author,
+    ) -> Result<Written, GrillError> {
+        let page = self.read(path)?;
+        let page_name = page.path().to_string();
+        let mut doc = Document::parse(page.text());
+        if !is_round(&doc) {
+            return Err(GrillError::NotARound { page: page_name });
+        }
+        let questions = layout(&doc);
+        let q = find(&questions, &page_name, question)?;
+        if q.question.state != QuestionState::Open {
+            return Err(GrillError::RephraseAnswered {
+                page: page_name,
+                question: q.question.id.clone(),
+            });
+        }
+        if !q.question.rephrase {
+            let eol = doc.line_ending();
+            let at = q.last.line.end;
+            doc.replace(at..at, &format!("{eol}{}rephrase: please", q.bullet));
         }
         Ok(self.save(page.path(), doc.as_str(), by)?)
     }
