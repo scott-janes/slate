@@ -47,8 +47,25 @@ release: $(UI_DEPS)
 install: release
 	$(MAKE) install-app
 
+# The bundle id `make install` and `make uninstall` check before removing a
+# slate.app, so another app's bundle of that name is never removed.
+BUNDLE_ID = dev.slate.app
+
+# Refuses an empty APP_DIR or BIN_DIR (the removal would be at the root),
+# and a slate.app in APP_DIR that isn't slate's own bundle.
+define check_dirs
+	@test -n "$(APP_DIR)" || { echo "APP_DIR is empty: give the folder slate.app goes in"; exit 1; }
+	@test -n "$(BIN_DIR)" || { echo "BIN_DIR is empty: give the folder the slate link goes in"; exit 1; }
+	@if [ -e "$(APP_DIR)/slate.app" ]; then \
+	  id=$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$(APP_DIR)/slate.app/Contents/Info.plist" 2>/dev/null || echo "no bundle id"); \
+	  [ "$$id" = "$(BUNDLE_ID)" ] || { echo "$(APP_DIR)/slate.app isn't slate's ($$id, not $(BUNDLE_ID)): leaving it alone"; exit 1; }; \
+	fi
+endef
+
 install-app:
+	$(check_dirs)
 	@test -x "$(RELEASE_APP)/Contents/MacOS/slate" || { echo "no release build at $(RELEASE_APP): run make install (or make release)"; exit 1; }
+	@if [ -e "$(BIN_DIR)/slate" ] && [ ! -L "$(BIN_DIR)/slate" ]; then echo "$(BIN_DIR)/slate isn't a link make install made: move it away, or give another BIN_DIR"; exit 1; fi
 	mkdir -p "$(APP_DIR)" "$(BIN_DIR)"
 	rm -rf "$(APP_DIR)/slate.app"
 	cp -R "$(RELEASE_APP)" "$(APP_DIR)/slate.app"
@@ -59,6 +76,7 @@ install-app:
 # Remove slate.app from $(APP_DIR) and the `slate` link from $(BIN_DIR)
 # (only if it is the link `make install` made).
 uninstall:
+	$(check_dirs)
 	@if [ -L "$(BIN_DIR)/slate" ] && [ "$$(readlink "$(BIN_DIR)/slate")" = "$(APP_DIR)/slate.app/Contents/MacOS/slate" ]; then rm "$(BIN_DIR)/slate"; echo "removed $(BIN_DIR)/slate"; fi
 	rm -rf "$(APP_DIR)/slate.app"
 	@echo "removed $(APP_DIR)/slate.app"

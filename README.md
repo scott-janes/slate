@@ -24,7 +24,10 @@ make install
 builds a release, copies `slate.app` to `/Applications` and links `slate`
 (the binary inside the app) into `~/.local/bin`. Both are variables:
 `make install APP_DIR=~/Applications BIN_DIR=/usr/local/bin`.
-`make uninstall` (with the same variables) removes both. Make sure the
+`make uninstall` (with the same variables) removes both. Neither touches a
+`slate` in `BIN_DIR` that isn't its link, or a `slate.app` in `APP_DIR` that
+isn't slate's (bundle id `dev.slate.app`); both refuse an empty folder
+variable. Make sure the
 `BIN_DIR` is on your `PATH` (for zsh: `export PATH="$HOME/.local/bin:$PATH"`
 in `~/.zshrc`), then, in a new shell:
 
