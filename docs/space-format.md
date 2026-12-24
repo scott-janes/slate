@@ -974,6 +974,53 @@ After:
 The plan is `inbox/Draft slate modes plan.md`, the built-in Plan with
 title `Draft slate modes plan` and project `slate`.
 
+### Quick capture
+
+Quick capture (⌘⇧Space) takes one line of text into the default Space as
+a **todo** or a **note**:
+
+- A todo is [added](#adding-a-todo) to `todo.md`, as the Board's `a` adds one.
+- A note is a new Page in the Inbox (`inbox/`, or `Inbox/` when only that
+  exists): frontmatter `type: note`, `state: needs-triage`,
+  `category: note` and `created: <today>`, then the text as its `# `
+  heading. Its name is the text as a slug (lower case, runs of anything
+  but `a`-`z` and `0`-`9` one `-`), cut at a `-` to at most 48
+  characters; `note` when nothing is left. A Page already there is never
+  written over: the name takes `-2`, `-3`, … instead.
+
+#### Example: capture-note
+
+Page: `inbox/plan-a-csv-import-for-the-budget-app.md`, Today: 2026-12-24, in a Space with no Inbox folder yet
+
+After (capture `Plan a CSV import for the budget app`):
+
+```markdown
+---
+type: note
+state: needs-triage
+category: note
+created: 2026-12-24
+---
+# Plan a CSV import for the budget app
+```
+
+#### Example: capture-note-name-taken
+
+Page: `Inbox/book-dentist-2.md`, in a Space with an `Inbox/` folder that
+holds `book-dentist.md`
+
+After (capture `Book dentist!`):
+
+```markdown
+---
+type: note
+state: needs-triage
+category: note
+created: 2026-12-24
+---
+# Book dentist!
+```
+
 ## Grill rounds
 
 A grill round is a Page with frontmatter `type: grill-round`, one file per

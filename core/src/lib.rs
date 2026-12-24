@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod assets;
 pub mod board;
+pub mod capture;
 pub mod cards;
 pub mod claude;
 pub mod clock;
@@ -12,6 +13,7 @@ pub mod git;
 pub mod grill;
 pub mod grill_wait;
 pub mod links;
+pub mod notify;
 pub mod page_cards;
 pub mod pages;
 pub mod pins;
