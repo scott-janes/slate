@@ -75,6 +75,65 @@ export const defaultSettings = (): Settings => ({
   },
 });
 
+/** Stand-in for slate-core's leader action labels (`LeaderAction::label`), in its order. */
+const FAKE_LEADER_LABELS: Record<string, string> = {
+  "toggle-tree": "Sidebar",
+  "quick-switcher": "Quick switcher",
+  search: "Search all Pages",
+  "recent-pages": "Open or recent Pages",
+  "resume-search": "Resume last search",
+  history: "History",
+  "close-page": "Close Page",
+  board: "Board",
+  today: "Today",
+  "toggle-preview": "Toggle preview",
+  "copy-for-claude": "Copy for Claude",
+  "copy-link": "Copy link",
+  "mode-write": "WRITE",
+  "mode-plan": "PLAN",
+  "mode-review": "REVIEW",
+  "mode-insights": "INSIGHTS",
+  "mode-today": "TODAY",
+  zen: "Zen",
+  "command-palette": "Command palette",
+  "harpoon-add": "Pin this Page",
+  "harpoon-menu": "Pins menu",
+  "harpoon-1": "Pin 1",
+  "harpoon-2": "Pin 2",
+  "harpoon-3": "Pin 3",
+  "harpoon-4": "Pin 4",
+  "new-from-template": "New from template",
+  "new-template": "New template",
+};
+
+/** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
+const FAKE_RESERVED: Record<string, string> = {
+  "cmd+,": "Settings",
+  "cmd+shift+o": "the Space switcher",
+  "ctrl+h": "focus the pane left",
+  "ctrl+o": "jump back",
+  "ctrl+y": "accept the grill suggestion",
+  "ctrl+q": "open the picker's marked Pages as the Buffers list",
+  "cmd+c": "Copy",
+};
+
+/** What a settings view carries beside the settings: slate-core's leader actions, groups and reserved shortcuts. */
+export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_groups" | "reserved_shortcuts"> => ({
+  leader_actions: Object.entries(FAKE_LEADER_LABELS).map(([name, label]) => ({
+    name,
+    label,
+    keys: defaultSettings().keys.leader_bindings[name],
+  })),
+  leader_groups: [
+    { prefix: "f", label: "Find" },
+    { prefix: "g", label: "History" },
+    { prefix: "b", label: "Board" },
+    { prefix: "h", label: "Harpoon" },
+    { prefix: "n", label: "New" },
+  ],
+  reserved_shortcuts: Object.entries(FAKE_RESERVED).map(([shortcut, what]) => ({ shortcut, what })),
+});
+
 /** The built-in templates' names, in order (their text is slate-core's). */
 export const BUILT_IN_TEMPLATES = ["Plan", "Grill round", "Spec", "Ticket", "Review", "Retro", "Handoff", "ADR"];
 
@@ -89,13 +148,7 @@ export function fakeKeysProblem(keys: Settings["keys"]): string | null {
         return `leader binding ${short[0]} ("${short[1]}") is the start of ${long[0]} ("${long[1]}"), which could never be typed`;
     }
   }
-  const reserved: Record<string, string> = {
-    "cmd+,": "Settings",
-    "cmd+shift+o": "the Space switcher",
-    "ctrl+h": "focus the pane left",
-    "ctrl+o": "jump back",
-    "cmd+c": "Copy",
-  };
+  const reserved = FAKE_RESERVED;
   const shortcuts = Object.entries(keys.shortcuts ?? {}).filter(([, k]) => k);
   for (const [i, [a, ka]] of shortcuts.entries()) {
     if (reserved[ka]) return `shortcut ${a} ("${ka}") is already ${reserved[ka]}`;
@@ -298,6 +351,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     font: settings.appearance.font_family ?? "Monaspace Neon NF",
     default_font: "Monaspace Neon NF",
     default_keys: defaultSettings().keys,
+    ...fakeCatalog(),
   });
   const spaceView = (): SpaceView => {
     const info = spaces.find((s) => s.name === current)!;

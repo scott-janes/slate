@@ -4,7 +4,9 @@
 
 mod support;
 
-use slate_core::settings::{GlobalAction, Keys, LeaderAction, Settings};
+use slate_core::settings::{
+    GlobalAction, Keys, LEADER_GROUPS, LeaderAction, RESERVED_SHORTCUTS, Settings,
+};
 use support::TempSpace;
 
 fn write_config(env: &TempSpace, toml: &str) {
@@ -256,6 +258,59 @@ fn a_shortcut_slate_or_macos_already_uses_is_refused_saying_what_it_does() {
         assert!(
             err.contains("command-palette") && err.contains(what),
             "{taken}: {err}"
+        );
+    }
+}
+
+#[test]
+fn slates_own_ctrl_keys_in_the_grill_and_the_picker_are_reserved() {
+    for (taken, what) in [
+        ("ctrl+s", "grill"),
+        ("ctrl+y", "grill"),
+        ("ctrl+c", "rephrase"),
+        ("ctrl+n", "picker"),
+        ("ctrl+p", "picker"),
+        ("ctrl+v", "picker"),
+        ("ctrl+x", "picker"),
+        ("ctrl+u", "preview"),
+        ("ctrl+d", "preview"),
+        ("ctrl+q", "picker"),
+    ] {
+        let mut keys = Keys::default();
+        keys.shortcuts
+            .insert(GlobalAction::QuickSwitcher, taken.to_string());
+
+        let err = keys.validate().unwrap_err();
+
+        assert!(
+            err.contains("quick-switcher") && err.contains(what),
+            "{taken}: {err}"
+        );
+    }
+    // Each reserved shortcut is listed once.
+    for (i, (k, _)) in RESERVED_SHORTCUTS.iter().enumerate() {
+        assert!(
+            !RESERVED_SHORTCUTS[i + 1..].iter().any(|(o, _)| o == k),
+            "{k}"
+        );
+    }
+}
+
+#[test]
+fn every_leader_action_has_a_label_and_every_group_prefix_starts_a_binding() {
+    for action in LeaderAction::ALL {
+        assert!(!action.label().is_empty(), "{}", action.name());
+    }
+    assert_eq!(LeaderAction::QuickSwitcher.label(), "Quick switcher");
+    assert_eq!(LeaderAction::CommandPalette.label(), "Command palette");
+    for (prefix, label) in LEADER_GROUPS {
+        assert!(!label.is_empty());
+        assert!(
+            LeaderAction::ALL
+                .iter()
+                .any(|a| a.default_keys().len() > prefix.len()
+                    && a.default_keys().starts_with(prefix)),
+            "{prefix}"
         );
     }
 }

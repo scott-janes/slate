@@ -18,35 +18,8 @@ export type LineWidth = "full" | number;
 export type LineNumbers = "absolute" | "relative" | "off";
 export type PreviewLayout = "side-by-side" | "hidden" | "preview-only";
 
-/** An action a leader binding runs (slate-core `LeaderAction`). */
-export type LeaderAction =
-  | "toggle-tree"
-  | "quick-switcher"
-  | "search"
-  | "recent-pages"
-  | "resume-search"
-  | "history"
-  | "close-page"
-  | "board"
-  | "today"
-  | "toggle-preview"
-  | "copy-for-claude"
-  | "copy-link"
-  | "mode-write"
-  | "mode-plan"
-  | "mode-review"
-  | "mode-insights"
-  | "mode-today"
-  | "zen"
-  | "command-palette"
-  | "harpoon-add"
-  | "harpoon-menu"
-  | "harpoon-1"
-  | "harpoon-2"
-  | "harpoon-3"
-  | "harpoon-4"
-  | "new-from-template"
-  | "new-template";
+/** An action a leader binding runs: a slate-core `LeaderAction` name (`SettingsView.leader_actions`). */
+export type LeaderAction = string;
 
 /** A shortcut that works anywhere in the window (slate-core `GlobalAction`). */
 export type GlobalAction = "quick-switcher" | "command-palette" | "quick-capture" | "toggle-preview";
@@ -100,6 +73,12 @@ export interface SettingsView {
   default_font: string;
   /** The keybindings' defaults (slate-core `Keys::default`). */
   default_keys: Settings["keys"];
+  /** Every leader action, in order: its name, label and default keys. */
+  leader_actions: { name: LeaderAction; label: string; keys: string }[];
+  /** Names for the first keys of multi-key leader bindings (which-key groups). */
+  leader_groups: { prefix: string; label: string }[];
+  /** The shortcuts no global shortcut may take (slate's own and macOS's), and what each does. */
+  reserved_shortcuts: { shortcut: string; what: string }[];
 }
 
 /** The Space shown in this window. */

@@ -406,7 +406,18 @@ describe("the Keybindings screen", () => {
     const leader = screen.getByRole("table", { name: "Leader keys" });
     for (const label of ["Command palette", "Pin 4", "New template", "Board", "Zen"]) expect(leader).toHaveTextContent(label);
     const shortcuts = screen.getByRole("table", { name: "Shortcuts" });
-    for (const label of ["Quick switcher", "Command palette", "Quick capture", "Toggle preview", "Settings", "Space switcher"])
-      expect(shortcuts).toHaveTextContent(label);
+    for (const label of ["Quick switcher", "Command palette", "Quick capture", "Toggle preview"]) expect(shortcuts).toHaveTextContent(label);
+    const reserved = screen.getByRole("table", { name: "Reserved shortcuts" });
+    for (const label of ["Settings", "the Space switcher"]) expect(reserved).toHaveTextContent(label);
+  });
+
+  it("lists the shortcuts slate-core reserves, the grill's and the picker's ctrl keys too", async () => {
+    await openKeybindings();
+
+    const reserved = screen.getByRole("table", { name: "Reserved shortcuts" });
+    expect(reserved).toHaveTextContent("accept the grill suggestion");
+    expect(within(reserved).getByText("⌃Y")).toBeInTheDocument();
+    expect(reserved).toHaveTextContent("open the picker's marked Pages as the Buffers list");
+    expect(reserved).toHaveTextContent("Copy");
   });
 });

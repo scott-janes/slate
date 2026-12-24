@@ -3,7 +3,7 @@
 // handler from `LeaderHandlers`, and <C-h/j/k/l> moving focus to the pane
 // left, below, above or right.
 import type { Settings } from "./api";
-import { LEADER_POPUP_MS, type LeaderHandlers, isLeaderKey, leaderStep } from "./leader";
+import { LEADER_POPUP_MS, type LeaderHandlers, type LeaderLabels, isLeaderKey, leaderStep } from "./leader";
 
 /** The panes <C-h/j/k/l> move between: the sidebar, WRITE's editor and preview, or another mode's view. */
 export type Pane = "tree" | "editor" | "preview" | "view";
@@ -33,6 +33,8 @@ export interface LeaderState {
 
 export interface AppKeysOptions {
   settings: () => Settings | null;
+  /** The leader actions' labels (slate-core's); an action without one isn't bound. */
+  labels: () => LeaderLabels;
   handlers: LeaderHandlers;
   /** The panes on screen: rows, top to bottom, of panes left to right. */
   panes: () => Pane[][];
@@ -80,7 +82,7 @@ export function createAppKeys(options: AppKeysOptions): AppKeys {
         else set({ ...state, prefix: prefix.slice(0, -1) });
         return true;
       }
-      const step = leaderStep(keys, prefix + e.key, options.handlers);
+      const step = leaderStep(keys, prefix + e.key, options.handlers, options.labels());
       if (step.kind === "pending") {
         set({ ...state, prefix: step.prefix });
         return true;

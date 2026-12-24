@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { defaultSettings, spaceInfo } from "../test-fakes";
+import { defaultSettings, fakeCatalog, spaceInfo } from "../test-fakes";
 import type { Settings as SettingsData, SettingsView } from "./api";
 import Settings from "./Settings.svelte";
 
@@ -13,6 +13,7 @@ function setup(overrides: Partial<SettingsView> = {}) {
     font: "Monaspace Neon NF",
     default_font: "Monaspace Neon NF",
     default_keys: defaultSettings().keys,
+    ...fakeCatalog(),
     ...overrides,
   };
   render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose: vi.fn() });
@@ -144,7 +145,7 @@ describe("Settings: Spaces and startup", () => {
     const onmcp = vi.fn();
     const settings = { ...defaultSettings(), startup };
     render(Settings, {
-      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace", default_keys: defaultSettings().keys },
+      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace", default_keys: defaultSettings().keys, ...fakeCatalog() },
       spaces,
       onsave,
       onmcp,

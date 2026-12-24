@@ -172,6 +172,52 @@ impl LeaderAction {
     }
 }
 
+impl LeaderAction {
+    /// What the action is called in the which-key popup, the palette and
+    /// the Keybindings screen.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ToggleTree => "Sidebar",
+            Self::QuickSwitcher => "Quick switcher",
+            Self::Search => "Search all Pages",
+            Self::RecentPages => "Open or recent Pages",
+            Self::ResumeSearch => "Resume last search",
+            Self::History => "History",
+            Self::ClosePage => "Close Page",
+            Self::Board => "Board",
+            Self::Today => "Today",
+            Self::TogglePreview => "Toggle preview",
+            Self::CopyForClaude => "Copy for Claude",
+            Self::CopyLink => "Copy link",
+            Self::ModeWrite => "WRITE",
+            Self::ModePlan => "PLAN",
+            Self::ModeReview => "REVIEW",
+            Self::ModeInsights => "INSIGHTS",
+            Self::ModeToday => "TODAY",
+            Self::Zen => "Zen",
+            Self::CommandPalette => "Command palette",
+            Self::HarpoonAdd => "Pin this Page",
+            Self::HarpoonMenu => "Pins menu",
+            Self::Harpoon1 => "Pin 1",
+            Self::Harpoon2 => "Pin 2",
+            Self::Harpoon3 => "Pin 3",
+            Self::Harpoon4 => "Pin 4",
+            Self::NewFromTemplate => "New from template",
+            Self::NewTemplate => "New template",
+        }
+    }
+}
+
+/// Names for the first keys of multi-key leader bindings (which-key
+/// groups), by the default bindings.
+pub const LEADER_GROUPS: [(&str, &str); 5] = [
+    ("f", "Find"),
+    ("g", "History"),
+    ("b", "Board"),
+    ("h", "Harpoon"),
+    ("n", "New"),
+];
+
 /// A shortcut that works anywhere in the window (with ⌘, Ctrl or Alt), not
 /// after the leader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -212,16 +258,45 @@ impl GlobalAction {
     }
 }
 
-/// slate's fixed shortcuts and the macOS editing ones, which no global
-/// shortcut may take: what each does.
-pub const RESERVED_SHORTCUTS: [(&str, &str); 15] = [
+/// slate's fixed shortcuts (the app's, the grill's and the picker's) and
+/// the macOS editing ones, which no global shortcut may take: what each
+/// does. The Keybindings screen lists them (`SettingsView`).
+pub const RESERVED_SHORTCUTS: [(&str, &str); 25] = [
     ("cmd+,", "Settings"),
     ("cmd+shift+o", "the Space switcher"),
     ("ctrl+h", "focus the pane left"),
-    ("ctrl+j", "focus the pane below"),
-    ("ctrl+k", "focus the pane above"),
+    (
+        "ctrl+j",
+        "focus the pane below, or the picker's next result",
+    ),
+    (
+        "ctrl+k",
+        "focus the pane above, or the picker's previous result",
+    ),
     ("ctrl+l", "focus the pane right"),
     ("ctrl+o", "jump back"),
+    ("ctrl+s", "save the grill answer"),
+    ("ctrl+y", "accept the grill suggestion"),
+    (
+        "ctrl+c",
+        "ask Claude to rephrase a grill question, or close the picker",
+    ),
+    (
+        "ctrl+n",
+        "the next grill question, or the picker's next prompt in history",
+    ),
+    (
+        "ctrl+p",
+        "the previous grill question, or the picker's previous prompt in history",
+    ),
+    ("ctrl+v", "the picker's open in place (no splits yet)"),
+    ("ctrl+x", "the picker's open in place (no splits yet)"),
+    ("ctrl+u", "scroll the picker's preview up"),
+    ("ctrl+d", "scroll the picker's preview down"),
+    (
+        "ctrl+q",
+        "open the picker's marked Pages as the Buffers list",
+    ),
     ("cmd+q", "Quit"),
     ("cmd+w", "Close window"),
     ("cmd+a", "Select all"),

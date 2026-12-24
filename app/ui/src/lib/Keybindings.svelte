@@ -1,26 +1,31 @@
 <script lang="ts">
   // The Keybindings screen (in Settings): the global shortcuts, the leader
   // and every leader action from `[keys]`, each with Record (press the new
-  // keys) and Reset; slate's fixed shortcuts are listed too. Recording a
+  // keys) and Reset; the shortcuts slate-core reserves (slate's own, the
+  // grill's and the picker's ctrl keys, macOS's) are listed as fixed. Recording a
   // global shortcut takes the next key pressed with ⌘, ⌃ or ⌥; a leader
   // binding takes keys until <cr> (<bs> drops one). <esc> cancels. Every
   // change is saved through slate-core, which refuses clashes (two actions
   // on the same keys, a binding that is the start of another, a shortcut
   // slate or macOS already uses) with a message shown here.
-  import type { GlobalAction, LeaderAction, Settings } from "./api";
-  import { LEADER_ACTIONS } from "./leader";
-  import { FIXED_SHORTCUTS, GLOBAL_ACTIONS, shortcutOf, showShortcut } from "./shortcuts";
+  import type { GlobalAction, LeaderAction, Settings, SettingsView } from "./api";
+  import { GLOBAL_ACTIONS, shortcutOf, showShortcut } from "./shortcuts";
 
   type Keys = Settings["keys"];
 
   interface Props {
     keys: Keys;
     defaults: Keys;
+    /** Every leader action (slate-core's), in order. */
+    actions: SettingsView["leader_actions"];
+    /** The shortcuts slate and macOS keep (slate-core's), listed as fixed. */
+    reserved: SettingsView["reserved_shortcuts"];
     /** Saves the keys; resolves to the core's refusal, or null once saved. */
     onsave: (keys: Keys) => Promise<string | null>;
   }
 
-  let { keys, defaults, onsave }: Props = $props();
+  let { keys, defaults, actions, reserved, onsave }: Props = $props();
+  const labelOf = (action: LeaderAction) => actions.find((a) => a.name === action)?.label ?? action;
 
   type Recording =
     | { kind: "shortcut"; action: GlobalAction }
@@ -66,7 +71,7 @@
       const leader = e.key === " " ? "space" : e.key;
       void save((n) => (n.leader = leader), `The leader is ${leader === "space" ? "Space" : leader}`);
     } else if (e.key === "Enter") {
-      if (r.typed) void save((n) => (n.leader_bindings[r.action] = r.typed), `${LEADER_ACTIONS[r.action]} is ${showBinding(r.typed)}`);
+      if (r.typed) void save((n) => (n.leader_bindings[r.action] = r.typed), `${labelOf(r.action)} is ${showBinding(r.typed)}`);
     } else if (e.key === "Backspace") {
       recording = { ...r, typed: r.typed.slice(0, -1) };
     } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -84,7 +89,7 @@
     recording?.kind === kind && (!action || ("action" in recording && recording.action === action));
 
   const GLOBALS = Object.entries(GLOBAL_ACTIONS) as [GlobalAction, string][];
-  const LEADERS = Object.entries(LEADER_ACTIONS) as [LeaderAction, string][];
+  const LEADERS = $derived(actions.map((a) => [a.name, a.label] as [LeaderAction, string]));
 
   const button = "rounded border border-chrome-border px-2 text-xs hover:bg-chrome-hover";
   const row = "flex items-center gap-3 py-0.5";
@@ -128,10 +133,15 @@
           </td>
         </tr>
       {/each}
-      {#each FIXED_SHORTCUTS as [shortcut, what] (shortcut)}
+    </tbody>
+  </table>
+
+  <table class="w-full text-sm" aria-label="Reserved shortcuts">
+    <tbody>
+      {#each reserved as { shortcut, what } (shortcut)}
         <tr class="{row} text-chrome-muted">
           <th scope="row" class="flex-1 text-left font-normal">{what}</th>
-          <td><kbd>{shortcut.split("/").length > 1 ? `${showShortcut(shortcut.split("/")[0])}/j/k/l`.replace("H/j", "h/j") : showShortcut(shortcut)}</kbd></td>
+          <td><kbd>{showShortcut(shortcut)}</kbd></td>
           <td class="text-xs">fixed</td>
         </tr>
       {/each}

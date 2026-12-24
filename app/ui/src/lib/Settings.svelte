@@ -219,6 +219,8 @@
   <Keybindings
     keys={s.keys}
     defaults={view.default_keys}
+    actions={view.leader_actions}
+    reserved={view.reserved_shortcuts}
     onsave={async (keys) => {
       if (onsavekeys) return onsavekeys(keys);
       save((n) => (n.keys = keys));

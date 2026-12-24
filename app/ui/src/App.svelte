@@ -46,7 +46,7 @@
   import { TodoStore } from "./lib/todoStore.svelte";
   import type { EditorStatus } from "./lib/editor";
   import { type LeaderState, type Pane, createAppKeys, routeKey } from "./lib/keys";
-  import { LEADER_ACTIONS, type LeaderHandlers, leaderStep } from "./lib/leader";
+  import { type LeaderHandlers, leaderLabels, leaderStep } from "./lib/leader";
   import { Harpoon } from "./lib/harpoon.svelte";
   import HarpoonMenu from "./lib/HarpoonMenu.svelte";
   import Picker from "./lib/picker/Picker.svelte";
@@ -532,7 +532,7 @@
 
   function recentPages() {
     showPicker(
-      pageSource({ title: LEADER_ACTIONS["recent-pages"], pages: () => pageList, read, open: (p) => void openAnywhere(p) }),
+      pageSource({ title: labels.actions["recent-pages"] ?? "Open or recent Pages", pages: () => pageList, read, open: (p) => void openAnywhere(p) }),
     );
   }
 
@@ -623,11 +623,11 @@
     const leaderKey = k?.leader === "space" ? "SPC" : (k?.leader ?? "SPC");
     const leaderKeys = (a: LeaderAction) => (k?.leader_bindings[a] ? [`${leaderKey} ${[...k.leader_bindings[a]].join(" ")}`] : []);
     const shortcutKeys = (a: GlobalAction) => (k?.shortcuts?.[a] ? [showShortcut(k.shortcuts[a])] : []);
-    const list: Command[] = (Object.keys(LEADER_ACTIONS) as LeaderAction[])
+    const list: Command[] = (Object.keys(labels.actions) as LeaderAction[])
       .filter((a) => a !== "command-palette")
       .map((a) => ({
         id: a,
-        label: LEADER_ACTIONS[a],
+        label: labels.actions[a],
         keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : [])],
         ready: a in leaderHandlers,
         run: () => leaderHandlers[a]?.(),
@@ -644,7 +644,10 @@
     return list;
   }
 
-  /** What each built leader action does (see `LEADER_ACTIONS`). */
+  /** The leader actions' and groups' labels, from slate-core. */
+  const labels = $derived(leaderLabels(settings));
+
+  /** What each built leader action does (the actions are slate-core's `LeaderAction`s). */
   const leaderHandlers: LeaderHandlers = {
     board: () => void setMode("plan"),
     today: () => void setMode("today"),
@@ -763,7 +766,7 @@
 
   const leaderOptions = $derived.by(() => {
     if (leader.prefix === null || !settings) return null;
-    const step = leaderStep(settings.settings.keys, leader.prefix, leaderHandlers);
+    const step = leaderStep(settings.settings.keys, leader.prefix, leaderHandlers, labels);
     return step.kind === "pending" ? step.options : null;
   });
 
@@ -790,6 +793,7 @@
 
   const keys = createAppKeys({
     settings: () => settings?.settings ?? null,
+    labels: () => labels,
     handlers: leaderHandlers,
     panes,
     focus: focusPane,

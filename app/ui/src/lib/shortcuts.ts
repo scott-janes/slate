@@ -10,14 +10,6 @@ export const GLOBAL_ACTIONS: Record<GlobalAction, string> = {
   "toggle-preview": "Toggle preview",
 };
 
-/** slate's fixed shortcuts, shown on the Keybindings screen (not remappable). */
-export const FIXED_SHORTCUTS: [string, string][] = [
-  ["cmd+,", "Settings"],
-  ["cmd+shift+o", "Space switcher"],
-  ["ctrl+h/j/k/l", "Focus the pane left, below, above, right"],
-  ["ctrl+o", "Jump back"],
-];
-
 const NAMED: Record<string, string> = {
   " ": "space",
   Enter: "enter",

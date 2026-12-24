@@ -251,6 +251,33 @@ pub struct SettingsView {
     pub default_font: String,
     /// The keybindings' defaults, for the Keybindings screen's resets.
     pub default_keys: slate_core::settings::Keys,
+    /// Every leader action, in order: its name, label and default keys.
+    pub leader_actions: Vec<LeaderActionView>,
+    /// Names for the first keys of multi-key leader bindings.
+    pub leader_groups: Vec<LeaderGroupView>,
+    /// The shortcuts no global shortcut may take, and what each does.
+    pub reserved_shortcuts: Vec<ReservedShortcut>,
+}
+
+/// A leader action as the UI lists it (slate-core `LeaderAction`).
+#[derive(Debug, Serialize)]
+pub struct LeaderActionView {
+    pub name: &'static str,
+    pub label: &'static str,
+    /// Its default keys after the leader.
+    pub keys: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LeaderGroupView {
+    pub prefix: &'static str,
+    pub label: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReservedShortcut {
+    pub shortcut: &'static str,
+    pub what: &'static str,
 }
 
 /// A task line after the preview ticked or unticked it.
@@ -1039,6 +1066,22 @@ pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<Settin
         font: settings.appearance.font(fonts),
         default_font: slate_core::settings::default_font(fonts),
         default_keys: slate_core::settings::Keys::default(),
+        leader_actions: slate_core::settings::LeaderAction::ALL
+            .iter()
+            .map(|a| LeaderActionView {
+                name: a.name(),
+                label: a.label(),
+                keys: a.default_keys(),
+            })
+            .collect(),
+        leader_groups: slate_core::settings::LEADER_GROUPS
+            .iter()
+            .map(|(prefix, label)| LeaderGroupView { prefix, label })
+            .collect(),
+        reserved_shortcuts: slate_core::settings::RESERVED_SHORTCUTS
+            .iter()
+            .map(|(shortcut, what)| ReservedShortcut { shortcut, what })
+            .collect(),
         fonts: fonts.to_vec(),
         settings,
     })
@@ -2535,6 +2578,34 @@ mod tests {
         let view = save_settings(&config, &fonts, chosen).unwrap();
         assert_eq!(view.font, "Menlo");
         assert_eq!(spaces(&config).unwrap()[0].name, "notes");
+    }
+
+    #[test]
+    fn the_settings_view_carries_the_leader_actions_groups_and_reserved_shortcuts() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+
+        let view = serde_json::to_value(settings(&config, &[]).unwrap()).unwrap();
+
+        let actions = view["leader_actions"].as_array().unwrap();
+        assert_eq!(actions.len(), slate_core::settings::LeaderAction::ALL.len());
+        assert_eq!(
+            actions[1],
+            serde_json::json!({ "name": "quick-switcher", "label": "Quick switcher", "keys": "ff" })
+        );
+        assert!(
+            view["leader_groups"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!({ "prefix": "f", "label": "Find" }))
+        );
+        assert!(
+            view["reserved_shortcuts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["shortcut"] == "ctrl+y" && r["what"].as_str().unwrap().contains("grill"))
+        );
     }
 
     /// The Space `notes`' watcher on a manual clock, with its batches on a channel.
