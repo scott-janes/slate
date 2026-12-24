@@ -38,28 +38,24 @@ impl SpacesConfig {
         Ok(Self::new(dir, home))
     }
 
-    /// Reads the Space list. A missing config file gives the built-in `chalk`.
+    /// Reads the Space list. A missing config file, or one with no
+    /// `[[space]]` (only settings), gives the built-in `chalk`.
     pub fn load(&self) -> Result<Spaces, SpacesError> {
         let file = self.file();
-        let text = match std::fs::read_to_string(&file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Spaces {
-                    spaces: vec![self.space(
-                        BUILT_IN_NAME,
-                        BUILT_IN_PATH,
-                        true,
-                        McpAccess::ReadWrite,
-                    )],
-                    home: self.home.clone(),
-                });
-            }
+        let text = match self.read_text() {
+            Ok(text) => text.unwrap_or_default(),
             Err(source) => return Err(SpacesError::Read { file, source }),
         };
         let parsed: ConfigFile = toml::from_str(&text).map_err(|source| SpacesError::Parse {
             file: file.clone(),
             source,
         })?;
+        if parsed.space.is_empty() {
+            return Ok(Spaces {
+                spaces: vec![self.space(BUILT_IN_NAME, BUILT_IN_PATH, true, McpAccess::ReadWrite)],
+                home: self.home.clone(),
+            });
+        }
         let spaces = parsed
             .space
             .into_iter()
@@ -69,33 +65,63 @@ impl SpacesConfig {
             .map_err(|problem| SpacesError::Invalid { file, problem })
     }
 
-    /// Writes the Space list, creating the config directory if needed. Paths
-    /// are written as they were given (`~/chalk`, not the expanded path).
+    /// Writes the Space list, creating the config directory if needed and
+    /// keeping the rest of the config file (the settings). Paths are written
+    /// as they were given (`~/chalk`, not the expanded path).
     pub fn save(&self, spaces: &Spaces) -> Result<(), SpacesError> {
         let file = self.file();
-        let contents = ConfigFile {
-            space: spaces
-                .spaces
-                .iter()
-                .map(|s| SpaceEntry {
-                    name: s.name.clone(),
-                    path: s.written_path.clone(),
-                    default: s.default,
-                    mcp: s.mcp,
-                })
-                .collect(),
-        };
-        let text = toml::to_string(&contents).expect("the Space list always serialises");
-        let write = || -> std::io::Result<()> {
-            std::fs::create_dir_all(&self.dir)?;
-            let partial = self.dir.join(format!("{FILE_NAME}.partial"));
-            std::fs::write(&partial, text)?;
-            std::fs::rename(&partial, &file)
-        };
-        write().map_err(|source| SpacesError::Write {
-            file: file.clone(),
-            source,
-        })
+        let entries: Vec<SpaceEntry> = spaces
+            .spaces
+            .iter()
+            .map(|s| SpaceEntry {
+                name: s.name.clone(),
+                path: s.written_path.clone(),
+                default: s.default,
+                mcp: s.mcp,
+            })
+            .collect();
+        let mut table = self.read_table().map_err(|e| match e {
+            TableError::Read(source) => SpacesError::Read {
+                file: file.clone(),
+                source,
+            },
+            TableError::Parse(source) => SpacesError::Parse {
+                file: file.clone(),
+                source,
+            },
+        })?;
+        table.insert(
+            "space".to_string(),
+            toml::Value::try_from(entries).expect("the Space list always serialises"),
+        );
+        self.write_table(&table)
+            .map_err(|source| SpacesError::Write { file, source })
+    }
+
+    /// The config file's text, or `None` if there is no config file.
+    pub(crate) fn read_text(&self) -> std::io::Result<Option<String>> {
+        match std::fs::read_to_string(self.file()) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The whole config file as a TOML table (empty if there is no file).
+    pub(crate) fn read_table(&self) -> Result<toml::Table, TableError> {
+        match self.read_text().map_err(TableError::Read)? {
+            Some(text) => text.parse().map_err(TableError::Parse),
+            None => Ok(toml::Table::new()),
+        }
+    }
+
+    /// Replaces the config file with `table`, atomically.
+    pub(crate) fn write_table(&self, table: &toml::Table) -> std::io::Result<()> {
+        let text = toml::to_string(table).expect("a TOML table always serialises");
+        std::fs::create_dir_all(&self.dir)?;
+        let partial = self.dir.join(format!("{FILE_NAME}.partial"));
+        std::fs::write(&partial, text)?;
+        std::fs::rename(&partial, self.file())
     }
 
     /// The config file: `config.toml` in the config directory.
@@ -108,7 +134,12 @@ impl SpacesConfig {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+pub(crate) enum TableError {
+    Read(std::io::Error),
+    Parse(toml::de::Error),
+}
+
+#[derive(Deserialize)]
 struct ConfigFile {
     #[serde(default)]
     space: Vec<SpaceEntry>,

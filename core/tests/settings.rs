@@ -1,0 +1,279 @@
+//! App settings (`[appearance]`, `[editor]`) in the same `config.toml` as the
+//! Spaces, through slate-core's public API, on temp dirs only.
+
+mod support;
+
+use slate_core::settings::{
+    Appearance, Editor, LineNumbers, LineWidth, SYSTEM_MONOSPACE, Settings, Theme, default_font,
+};
+use support::TempSpace;
+
+fn write_config(env: &TempSpace, toml: &str) {
+    std::fs::create_dir_all(env.config_dir()).unwrap();
+    std::fs::write(env.config_dir().join("config.toml"), toml).unwrap();
+}
+
+fn config_text(env: &TempSpace) -> String {
+    std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap()
+}
+
+fn custom() -> Settings {
+    Settings {
+        appearance: Appearance {
+            theme: Theme::CatppuccinLatte,
+            font_family: Some("Menlo".to_string()),
+            font_size: 16,
+        },
+        editor: Editor {
+            vim: false,
+            line_width: LineWidth::Column(80),
+            line_numbers: LineNumbers::Absolute,
+        },
+    }
+}
+
+#[test]
+fn without_a_config_file_the_settings_are_the_defaults() {
+    let env = TempSpace::empty();
+
+    let settings = env.config().load_settings().unwrap();
+
+    assert_eq!(
+        settings,
+        Settings {
+            appearance: Appearance {
+                theme: Theme::TokyoNightMoon,
+                font_family: None,
+                font_size: 14,
+            },
+            editor: Editor {
+                vim: true,
+                line_width: LineWidth::Full,
+                line_numbers: LineNumbers::Relative,
+            },
+        }
+    );
+    assert!(
+        !env.config_dir().exists(),
+        "loading must not create the config dir"
+    );
+}
+
+#[test]
+fn a_config_with_only_spaces_has_the_default_settings() {
+    let env = TempSpace::new();
+
+    assert_eq!(env.config().load_settings().unwrap(), Settings::default());
+}
+
+#[test]
+fn reads_appearance_and_editor_from_config_toml() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        r#"
+[appearance]
+theme = "catppuccin-latte"
+font_family = "Menlo"
+font_size = 16
+
+[editor]
+vim = false
+line_width = 80
+line_numbers = "absolute"
+"#,
+    );
+
+    assert_eq!(env.config().load_settings().unwrap(), custom());
+}
+
+#[test]
+fn keys_left_out_take_their_defaults() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[appearance]\ntheme = \"tokyo-night-day\"\n\n[editor]\nline_width = \"full\"\n",
+    );
+
+    let settings = env.config().load_settings().unwrap();
+
+    assert_eq!(settings.appearance.theme, Theme::TokyoNightDay);
+    assert_eq!(settings.appearance.font_size, 14);
+    assert!(settings.editor.vim);
+    assert_eq!(settings.editor.line_width, LineWidth::Full);
+}
+
+#[test]
+fn every_theme_reads_by_its_kebab_case_name() {
+    let names = [
+        ("tokyo-night-moon", Theme::TokyoNightMoon),
+        ("tokyo-night-storm", Theme::TokyoNightStorm),
+        ("tokyo-night-night", Theme::TokyoNightNight),
+        ("tokyo-night-day", Theme::TokyoNightDay),
+        ("catppuccin-mocha", Theme::CatppuccinMocha),
+        ("catppuccin-latte", Theme::CatppuccinLatte),
+    ];
+    for (name, theme) in names {
+        let env = TempSpace::empty();
+        write_config(&env, &format!("[appearance]\ntheme = \"{name}\"\n"));
+        assert_eq!(
+            env.config().load_settings().unwrap().appearance.theme,
+            theme
+        );
+    }
+}
+
+#[test]
+fn an_unknown_theme_is_an_error_naming_it() {
+    let env = TempSpace::empty();
+    write_config(&env, "[appearance]\ntheme = \"solarized\"\n");
+
+    let err = env.config().load_settings().unwrap_err().to_string();
+
+    assert!(err.contains("solarized"), "error was: {err}");
+}
+
+#[test]
+fn a_font_size_outside_8_to_48_is_an_error() {
+    for size in [7, 49] {
+        let env = TempSpace::empty();
+        write_config(&env, &format!("[appearance]\nfont_size = {size}\n"));
+
+        let err = env.config().load_settings().unwrap_err().to_string();
+
+        assert!(err.contains("font_size"), "error was: {err}");
+    }
+}
+
+#[test]
+fn a_line_width_outside_40_to_240_columns_is_an_error() {
+    for width in ["39", "241", "\"wide\""] {
+        let env = TempSpace::empty();
+        write_config(&env, &format!("[editor]\nline_width = {width}\n"));
+
+        let err = env.config().load_settings().unwrap_err().to_string();
+
+        assert!(err.contains("line_width"), "error was: {err}");
+    }
+}
+
+#[test]
+fn saved_settings_load_back_and_read_as_toml() {
+    let env = TempSpace::empty();
+
+    env.config().save_settings(&custom()).unwrap();
+
+    assert_eq!(env.config().load_settings().unwrap(), custom());
+    assert_eq!(
+        config_text(&env),
+        "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
+         [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n"
+    );
+}
+
+#[test]
+fn a_default_font_is_not_written() {
+    let env = TempSpace::empty();
+
+    env.config().save_settings(&Settings::default()).unwrap();
+
+    assert!(
+        !config_text(&env).contains("font_family"),
+        "{}",
+        config_text(&env)
+    );
+    assert!(
+        config_text(&env).contains("line_width = \"full\""),
+        "{}",
+        config_text(&env)
+    );
+}
+
+#[test]
+fn saving_settings_keeps_the_spaces() {
+    let env = TempSpace::with(&["notes", "work"]);
+
+    env.config().save_settings(&custom()).unwrap();
+
+    let names: Vec<String> = env
+        .spaces()
+        .list()
+        .iter()
+        .map(|s| s.name().to_string())
+        .collect();
+    assert_eq!(names, ["notes", "work"]);
+    assert_eq!(env.config().load_settings().unwrap(), custom());
+}
+
+#[test]
+fn saving_spaces_keeps_the_settings() {
+    let env = TempSpace::new();
+    env.config().save_settings(&custom()).unwrap();
+
+    let mut spaces = env.spaces();
+    spaces.add("work", "~/work", false).unwrap();
+    env.config().save(&spaces).unwrap();
+
+    assert_eq!(env.config().load_settings().unwrap(), custom());
+    assert_eq!(env.spaces().list().len(), 2);
+}
+
+#[test]
+fn the_default_font_is_monaspace_neon_nf_when_installed() {
+    let installed = ["Menlo", "Monaspace Neon", "Monaspace Neon NF"];
+
+    assert_eq!(default_font(&installed), "Monaspace Neon NF");
+}
+
+#[test]
+fn the_default_font_is_monaspace_neon_without_the_nf_build() {
+    let installed = ["Menlo", "Monaspace Neon", "Monaspace Argon NF"];
+
+    assert_eq!(default_font(&installed), "Monaspace Neon");
+}
+
+#[test]
+fn the_default_font_is_the_system_monospace_without_monaspace_neon() {
+    let installed = ["Menlo", "Monaspace Argon"];
+
+    assert_eq!(default_font(&installed), SYSTEM_MONOSPACE);
+    assert_eq!(SYSTEM_MONOSPACE, "ui-monospace");
+}
+
+#[test]
+fn the_chosen_font_is_used_while_installed_otherwise_the_default() {
+    let mut appearance = Settings::default().appearance;
+    appearance.font_family = Some("Menlo".to_string());
+
+    assert_eq!(appearance.font(&["Menlo", "Monaspace Neon"]), "Menlo");
+    assert_eq!(appearance.font(&["Monaspace Neon"]), "Monaspace Neon");
+
+    appearance.font_family = None;
+    assert_eq!(
+        appearance.font(&["Menlo", "Monaspace Neon NF"]),
+        "Monaspace Neon NF"
+    );
+}
+
+#[test]
+fn the_system_monospace_can_be_chosen_without_being_an_installed_family() {
+    let mut appearance = Settings::default().appearance;
+    appearance.font_family = Some(SYSTEM_MONOSPACE.to_string());
+
+    assert_eq!(appearance.font(&["Monaspace Neon NF"]), SYSTEM_MONOSPACE);
+}
+
+#[test]
+fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
+    let json = serde_json::to_value(custom()).unwrap();
+
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
+            "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" }
+        })
+    );
+    let back: Settings = serde_json::from_value(json).unwrap();
+    assert_eq!(back, custom());
+}

@@ -108,12 +108,19 @@ fn a_config_that_is_not_toml_is_an_error_naming_the_file() {
 }
 
 #[test]
-fn a_config_with_no_spaces_is_an_error() {
-    let env = env();
+fn a_config_with_no_spaces_gives_the_built_in_chalk() {
+    // The config file also holds the app settings, so it can exist with no
+    // `[[space]]` (the user changed a setting but never added a Space).
+    for toml in ["", "[appearance]\ntheme = \"catppuccin-mocha\"\n"] {
+        let env = env();
+        write_config(&env, toml);
 
-    let message = load_error(&env, "");
+        let spaces = config(&env).load().unwrap();
 
-    assert!(message.contains("no Spaces"), "{message}");
+        let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
+        assert_eq!(names, ["chalk"], "config: {toml:?}");
+        assert_eq!(spaces.default_space().path(), env.home().join("chalk"));
+    }
 }
 
 #[test]

@@ -238,6 +238,16 @@ impl Space {
         }
     }
 
+    /// The Space-relative paths of every Page in the Space, sorted (hidden
+    /// files and folders, and symlinks out of the Space, are skipped).
+    pub fn pages(&self) -> Result<Vec<String>, PageError> {
+        self.root()?;
+        self.page_paths("").map_err(|source| PageError::List {
+            space: self.name().to_string(),
+            source,
+        })
+    }
+
     /// Writes `text` as the whole Page at `address`, creating it (and its
     /// folders) if needed. The file is replaced atomically. A Page's `uid:`
     /// never changes: if `text` leaves it out, it is kept (added as the last

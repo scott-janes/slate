@@ -378,3 +378,34 @@ fn writing_over_a_page_that_is_not_utf8_replaces_it() {
 
     assert_eq!(env.contents_in("notes", "bin.md"), "# Text now\n");
 }
+
+#[test]
+fn pages_lists_every_page_path_in_the_space_sorted_skipping_hidden_and_non_markdown() {
+    let env = env();
+    env.put("zebra.md", "z");
+    env.put("plans/v1/plan.md", "p");
+    env.put("plans/TICK-002.md", "t");
+    env.put("README.txt", "not a page");
+    env.put(".git/config.md", "hidden");
+    env.put("plans/.draft.md", "hidden");
+    env.put_in("work", "other.md", "another Space");
+
+    let pages = env.spaces().default_space().pages().unwrap();
+
+    assert_eq!(pages, ["plans/TICK-002.md", "plans/v1/plan.md", "zebra.md"]);
+}
+
+#[test]
+fn pages_of_a_space_whose_folder_is_missing_is_an_error() {
+    let env = env();
+    std::fs::remove_dir_all(env.dir()).unwrap();
+
+    let err = env
+        .spaces()
+        .default_space()
+        .pages()
+        .unwrap_err()
+        .to_string();
+
+    assert!(err.contains("doesn't exist"), "{err}");
+}

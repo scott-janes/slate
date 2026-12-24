@@ -1249,8 +1249,8 @@ mcp = "read-only"
 - `path` may start with `~/` for the home directory.
 - Exactly one Space may set `default = true`; with none set, the first is the
   default.
-- With no config file, slate behaves as if it held only `chalk` → `~/chalk`
-  as the default.
+- With no config file, or one with no `[[space]]`, slate behaves as if it
+  held only `chalk` → `~/chalk` as the default.
 - `mcp` is what `slate mcp` (Claude) may do in the Space: `"read-write"`
   (the default when left out) or `"read-only"`. In a read-only Space every
   MCP tool that writes (`write`, `edit`, `set_card`, `answer_grill`,
