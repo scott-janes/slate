@@ -23,7 +23,7 @@
   // relative .md links open their Page from the preview or with `gd`, and
   // the open Page's backlinks follow every change in the Space. The global
   // shortcuts come from `[keys.shortcuts]`.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import {
     api,
     type AppMode,
@@ -353,6 +353,17 @@
   const layout = $derived(settings?.settings.preview.layout ?? "side-by-side");
   /** The preview shows beside (or instead of) the editor; zen hides it. */
   const showPreview = $derived(layout !== "hidden" && !zen);
+  /** The open Page is a grill round (its preview is the grill form). */
+  const onGrillRound = $derived(!!grillRound && grillRound.path === session.page?.path);
+  /** A grill round shows its raw markdown beside the form (the Raw toggle); else the form fills WRITE. */
+  let grillRaw = $state(false);
+  const grillFull = $derived(onGrillRound && showPreview && !grillRaw);
+
+  // A grill round's form fills WRITE: it takes the focus from the hidden editor.
+  $effect(() => {
+    if (!grillFull || mode !== "write") return;
+    untrack(() => void tick().then(() => grillForm?.focus()));
+  });
   const LAYOUTS: { id: PreviewLayout; label: string }[] = [
     { id: "hidden", label: "Editor" },
     { id: "side-by-side", label: "Split" },
@@ -412,9 +423,10 @@
     }
   }
 
-  /** Focuses what the mode shows: the editor in WRITE, else the mode's view. */
+  /** Focuses what the mode shows: the editor (or a grill round's form) in WRITE, else the mode's view. */
   function focusMain() {
-    if (mode === "write") editorPane?.focus();
+    if (mode === "write" && grillFull) grillForm?.focus();
+    else if (mode === "write") editorPane?.focus();
     else viewHost?.focus();
   }
 
@@ -902,6 +914,15 @@
             </button>
           {/each}
         </div>
+        {#if onGrillRound}
+          <button
+            class="rounded px-2 py-0.5 text-chrome-muted hover:bg-chrome-hover aria-pressed:bg-chrome-selected aria-pressed:text-chrome-fg"
+            aria-pressed={grillRaw}
+            onclick={() => (grillRaw = !grillRaw)}
+          >
+            Raw markdown
+          </button>
+        {/if}
         <button
           class="rounded px-2 py-0.5 text-chrome-muted hover:bg-chrome-hover"
           aria-pressed={showFrontmatter}
@@ -928,7 +949,7 @@
         <!-- Hidden, not removed, under "preview only": it holds the Page's text. -->
         <div
           class={["min-w-0 flex-1", zen && "mx-auto max-w-[calc(80ch+6rem)]"]}
-          hidden={layout === "preview-only" && !zen}
+          hidden={(layout === "preview-only" && !zen) || grillFull}
           data-testid="editor-pane"
           data-pane="editor"
           data-zen={zen}
@@ -948,8 +969,9 @@
         </div>
         {#if showPreview}
           <div
-            class={["min-w-0 flex-1 border-chrome-border", layout === "side-by-side" && "border-l"]}
+            class={["min-w-0 flex-1 border-chrome-border", layout === "side-by-side" && !grillFull && "border-l"]}
             data-pane="preview"
+            data-full={grillFull ? "true" : undefined}
             bind:this={previewHost}
           >
             {#if grillRound?.path === session.page.path && space}

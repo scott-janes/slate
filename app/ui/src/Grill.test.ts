@@ -218,6 +218,29 @@ describe("a grill round in WRITE", () => {
     await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
   });
 
+  it("fills WRITE full width with the form, the editor hidden until the Raw toggle; the form has the focus", async () => {
+    await openRound();
+    const raw = screen.getByRole("button", { name: "Raw markdown" });
+
+    expect(screen.getByTestId("editor-pane")).not.toBeVisible();
+    expect(form().closest("[data-pane=preview]")).toHaveAttribute("data-full", "true");
+    expect(raw).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(form().contains(document.activeElement)).toBe(true));
+
+    await userEvent.click(raw);
+
+    expect(screen.getByTestId("editor-pane")).toBeVisible();
+    expect(form()).toBeInTheDocument();
+    expect(form().closest("[data-pane=preview]")).not.toHaveAttribute("data-full");
+    expect(raw).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(raw);
+    expect(screen.getByTestId("editor-pane")).not.toBeVisible();
+    // Other Pages keep the editor.
+    await userEvent.click(screen.getByRole("button", { name: "a" }));
+    await waitFor(() => expect(screen.getByTestId("editor-pane")).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Raw markdown" })).toBeNull();
+  });
+
   it("the editor toggle gives the raw markdown, editable with Vim; Preview shows the form again", async () => {
     await openRound();
     const layout = screen.getByRole("group", { name: "Layout" });
