@@ -93,6 +93,47 @@ describe("Settings", () => {
     expect(onsave.mock.lastCall![0].appearance.font_size).toBe(48);
   });
 
+  it("font size is a stepper: - and + change it a pixel at a time, within 8 to 48", async () => {
+    const onsave = setup();
+
+    // The view stays at 14 here (the app passes the saved settings back in).
+    await userEvent.click(screen.getByRole("button", { name: "Larger font" }));
+    expect(onsave.mock.lastCall![0].appearance.font_size).toBe(15);
+    await userEvent.click(screen.getByRole("button", { name: "Smaller font" }));
+    expect(onsave.mock.lastCall![0].appearance.font_size).toBe(13);
+    // No native number spinner: the stepper's buttons are the arrows.
+    expect(screen.getByRole("spinbutton", { name: "Font size" })).toHaveClass("stepper-value");
+  });
+
+  it("font size stops at its ends", async () => {
+    const view = defaultSettings();
+    view.appearance.font_size = 48;
+    const onsave = vi.fn();
+    render(Settings, {
+      view: { settings: view, fonts: [], font: "Menlo", default_font: "Menlo", default_keys: view.keys, ...fakeCatalog() },
+      spaces: [],
+      onsave,
+      onmcp: vi.fn(),
+      onclose: vi.fn(),
+    });
+
+    expect(screen.getByRole("button", { name: "Larger font" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Smaller font" })).toBeEnabled();
+  });
+
+  it("the section list has one selection style: the current row filled, its icon unchanged, no ring", async () => {
+    setup();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+
+    const current = within(nav).getByRole("button", { name: "Appearance" });
+    const other = within(nav).getByRole("button", { name: "Editor" });
+    expect(current).toHaveAttribute("aria-current", "page");
+    expect(current).toHaveClass("settings-nav-row");
+    const tile = (b: HTMLElement) => b.querySelector("span")!.className;
+    expect(tile(current)).toBe(tile(other));
+    expect(current.className.replace("bg-chrome-selected font-medium", "").trim()).toBe(other.className.trim());
+  });
+
   it("wrapping at a column saves that column; unticking saves full width", async () => {
     const onsave = setup();
     await openSection("Editor");

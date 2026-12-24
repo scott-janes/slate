@@ -1017,3 +1017,66 @@ html[data-vibrancy] .sidebar {
   font-size: 11px;
   color: var(--chrome-muted);
 }
+
+/* Settings (lib/Settings.svelte): the section list's one selection style is
+   the row's fill; focus moves with it, so no ring on top. */
+.settings-nav-row:focus-visible {
+  outline: none !important;
+}
+.settings-nav-row:focus-visible:not([aria-current="page"]) {
+  background: var(--hover);
+}
+/* A stepper: [−][ 13 px ][+] in one bordered control. */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.stepper > button {
+  width: 28px;
+  height: 100%;
+  color: var(--chrome-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+.stepper > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--chrome-fg);
+}
+.stepper > button:disabled {
+  opacity: 0.4;
+}
+.stepper-value {
+  width: 30px;
+  height: 100%;
+  border-left: var(--line);
+  background: transparent;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.stepper-value::-webkit-inner-spin-button,
+.stepper-value::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.stepper-value:focus-visible {
+  outline: none !important;
+}
+.stepper:focus-within {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.stepper-unit {
+  padding: 0 6px 0 2px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  border-right: var(--line);
+  color: var(--chrome-muted);
+  font-size: 12px;
+}

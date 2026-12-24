@@ -225,7 +225,7 @@
               onclick={() => void show(x.id)}
               onkeydown={navKey}
             >
-              <span class={["flex h-[22px] w-[22px] items-center justify-center rounded-[5px]", x.id === section && !words.length ? "bg-chrome-accent text-chrome-accent-fg" : "bg-surface-2 text-chrome-muted"]}>{@render glyph(ICONS[x.id])}</span>
+              <span class="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] bg-surface-2 text-chrome-muted">{@render glyph(ICONS[x.id])}</span>
               {x.label}
             </button>
           </li>
@@ -306,17 +306,34 @@
                 {/if}
                 {#if shown(R.size)}
                   <SettingRow label={R.size.label} help={R.size.help} for="setting-font-size">
-                    <input
-                      id="setting-font-size"
-                      class="field w-20"
-                      type="number"
-                      min="8"
-                      max="48"
-                      value={s.appearance.font_size}
-                      onchange={(e) =>
-                        save((n) => (n.appearance.font_size = clamp(e.currentTarget.valueAsNumber, 8, 48, 14)))}
-                    />
-                    <span class="text-xs text-chrome-muted">px</span>
+                    <!-- A stepper: - and + a pixel at a time; the number can be typed too. -->
+                    <span class="stepper">
+                      <button
+                        type="button"
+                        aria-label="Smaller font"
+                        disabled={s.appearance.font_size <= 8}
+                        onclick={() => save((n) => (n.appearance.font_size = clamp(s.appearance.font_size - 1, 8, 48, 14)))}
+                        >−</button
+                      >
+                      <input
+                        id="setting-font-size"
+                        class="stepper-value"
+                        type="number"
+                        min="8"
+                        max="48"
+                        value={s.appearance.font_size}
+                        onchange={(e) =>
+                          save((n) => (n.appearance.font_size = clamp(e.currentTarget.valueAsNumber, 8, 48, 14)))}
+                      />
+                      <span class="stepper-unit" aria-hidden="true">px</span>
+                      <button
+                        type="button"
+                        aria-label="Larger font"
+                        disabled={s.appearance.font_size >= 48}
+                        onclick={() => save((n) => (n.appearance.font_size = clamp(s.appearance.font_size + 1, 8, 48, 14)))}
+                        >+</button
+                      >
+                    </span>
                   </SettingRow>
                 {/if}
               </div>
