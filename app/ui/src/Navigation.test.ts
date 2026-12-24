@@ -88,6 +88,18 @@ describe("the quick switcher", () => {
     expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
   });
 
+  it("⌘P still closes it from the picker's normal mode", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}p{/Meta}");
+    await screen.findByRole("dialog", { name: "Find Pages" });
+    await userEvent.keyboard("{Escape}{Meta>}p{/Meta}");
+
+    expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
+  });
+
   it("follows a remapped shortcut, and the old one does nothing", async () => {
     const settings = defaultSettings();
     settings.keys.shortcuts["quick-switcher"] = "ctrl+alt+f";

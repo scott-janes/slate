@@ -179,7 +179,8 @@
 
   function normalKey(e: KeyboardEvent): boolean {
     if (shared(e)) return true;
-    if (e.metaKey || e.ctrlKey || e.altKey) return e.key !== "Meta" && e.key !== "Control" && e.key !== "Alt";
+    // ⌘P and the other shortcuts still reach the app.
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const g = pendingG;
     pendingG = false;
     switch (e.key) {
