@@ -1179,6 +1179,151 @@ question:
   answer: "Postgres, because:\nthe reporting team already runs it\nand backups are solved"
 ```
 
+## Plans
+
+A **plan** is a folder holding a `plan.md`, anywhere in the Space (the
+Space's root too). PLAN mode's sidebar lists them; the Board adds Cards to
+the Inbox.
+
+- The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
+  name; its **state** is `plan.md`'s frontmatter `state:` (or `status:`),
+  else none.
+- A Page belongs to the deepest plan folder above it (a plan inside another
+  plan's folder takes its own Pages). Inside a plan:
+  - a **grill round** is a Page with `type: grill-round` (see
+    [Grill rounds](#grill-rounds)), with its open and total questions;
+  - a **ticket** is a Page with `type: ticket`, or with no `type` in a
+    `tickets/` folder. Its **id** is its frontmatter `id:`, else the
+    `TICK-<digits>` its file name starts with, else its file name; its
+    state is its frontmatter `state:` (or `status:`);
+  - a **spec** is a Page with `type: spec`, or with no `type` in a `spec/`
+    folder;
+  - other Pages are none of these and aren't listed.
+- Rounds, tickets and specs are in path order. Plans are sorted by the
+  folder they are in, then newest first by their own folder's name (which
+  usually starts with a date).
+
+#### Example: plans-discovery
+
+Page `Projects/slate/plans/2026-12-24-v1/plan.md`:
+
+```markdown
+---
+type: plan
+state: active
+---
+# slate v1
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/tickets/TICK-002-pages.md`:
+
+```markdown
+---
+type: ticket
+state: todo
+---
+# TICK-002: Pages
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/tickets/notes.md`:
+
+```markdown
+# Ticket notes
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/spec/SPEC-001.md`:
+
+```markdown
+# SPEC-001 — slate v1
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: awaiting-you
+---
+# Grill — round 1
+
+* [x] **Q1 — A?**
+  * answer:
+* [ ] **Q2 — B?**
+  * answer:
+```
+
+Page `Projects/slate/plans/2026-12-10-sw-plugin/plan.md`:
+
+```markdown
+---
+type: plan
+---
+```
+
+Page `notes/plan-ideas.md`:
+
+```markdown
+# Not a plan: its folder holds no plan.md
+```
+
+Reads as:
+
+```yaml
+plans:
+  - folder: Projects/slate/plans/2026-12-24-v1
+    title: slate v1
+    state: active
+    specs: [SPEC-001 — slate v1]
+    rounds: [{ path: Projects/slate/plans/2026-12-24-v1/grill/round-01.md, open: 1, total: 2 }]
+    tickets:
+      - { id: TICK-002, title: "TICK-002: Pages", state: todo }
+      - { id: notes, title: Ticket notes, state: null }
+  - folder: Projects/slate/plans/2026-12-10-sw-plugin
+    title: 2026-12-10-sw-plugin
+    state: null
+```
+
+### Adding a Card from the Board
+
+`a` on the Board's Agent view adds a Card: `* [ ] <title> [status:
+awaiting-you]` (the title one line of text) as the last line of the Page
+`cards.md` in the Space's Inbox (`inbox/`, or `Inbox/` when only that
+exists: see [Templates](#templates)), made if it isn't there. Its line
+endings are kept, and a Page without a final newline gets one before the
+Card. (In the Personal view, `a` adds a todo instead: see
+[Adding a todo](#adding-a-todo).)
+
+#### Example: board-add-card
+
+Page: `Inbox/cards.md`, in a Space with an `Inbox/` folder and no `inbox/`
+
+Before:
+
+```markdown
+# Cards
+
+* [ ] Pick a Card id format [status: awaiting-you]
+```
+
+After (add `Review TICK-008`):
+
+```markdown
+# Cards
+
+* [ ] Pick a Card id format [status: awaiting-you]
+* [ ] Review TICK-008 [status: awaiting-you]
+```
+
+#### Example: board-add-card-new-page
+
+Page: `inbox/cards.md`, in a Space with no Inbox folder yet
+
+After (add `Review TICK-008`):
+
+```markdown
+* [ ] Review TICK-008 [status: awaiting-you]
+```
+
 ## Wiki links
 
 `[[<page name>]]` links to a Page by its Space-relative name without `.md`.

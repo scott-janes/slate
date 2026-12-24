@@ -62,6 +62,9 @@ pub struct BoardFilter {
     pub view: BoardView,
 }
 
+/// The Page in the Inbox the Board's `a` adds Cards to.
+pub const CARDS_PAGE: &str = "cards.md";
+
 /// How many Cards the Recently modified column holds at most.
 pub const RECENT_CARDS: usize = 20;
 
@@ -404,6 +407,14 @@ impl Space {
                 .then_with(|| b.folder.cmp(&a.folder))
         });
         Ok(plans)
+    }
+
+    /// The Board's `a`: adds a Card titled `title`, `awaiting-you`, to
+    /// `cards.md` in the Space's Inbox (see "Plans" in
+    /// `docs/space-format.md`), made if it isn't there.
+    pub fn add_inbox_card(&self, title: &str, by: Author) -> Result<Written, CardError> {
+        let path = format!("{}/{CARDS_PAGE}", self.inbox());
+        self.add_card(&path, title, by)
     }
 
     /// Adds a Card titled `title`, `awaiting-you`, as the last line of the

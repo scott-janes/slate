@@ -591,12 +591,9 @@ impl<'a> WindowSpace<'a> {
     /// `<inbox>/cards.md`; returns that Page's path.
     pub fn add_card(&self, title: &str) -> CommandResult<String> {
         self.with(|space| {
-            let path = format!("{}/{CARDS_PAGE}", space.inbox());
-            let written = space
-                .add_card(&path, title, Author::User)
-                .map_err(message)?;
+            let written = space.add_inbox_card(title, Author::User).map_err(message)?;
             self.wrote(&written);
-            Ok(path)
+            Ok(written.path().to_string())
         })
     }
 }
@@ -639,9 +636,6 @@ impl WindowSpace<'_> {
 pub fn todos(config: &SpacesConfig, today: Date) -> CommandResult<Vec<TodoList>> {
     load(config)?.todos(today).map_err(message)
 }
-
-/// The Page in the Inbox the Board's `a` adds Cards to.
-const CARDS_PAGE: &str = "cards.md";
 
 /// Today: every Space's open Cards waiting on someone, by Space.
 pub fn today(config: &SpacesConfig, today: Date) -> CommandResult<Vec<SpaceToday>> {

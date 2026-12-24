@@ -526,3 +526,105 @@ fn a_card_is_added_on_its_own_line_when_the_page_has_no_final_newline() {
         "# Cards\n* [ ] New [status: awaiting-you]\n"
     );
 }
+
+// --- The format doc's Plans examples ---------------------------------------
+
+/// Writes each `Page `<path>`:` block of example `id` into the Space.
+fn put_pages(env: &TempSpace, id: &str) {
+    for b in support::example(id) {
+        if let Some(path) = b
+            .label
+            .strip_prefix("Page `")
+            .and_then(|r| r.strip_suffix('`'))
+        {
+            env.put(path, &b.text);
+        }
+    }
+}
+
+#[test]
+fn plans_discovery() {
+    let env = TempSpace::new();
+    put_pages(&env, "plans-discovery");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let plans = notes.plans().unwrap();
+
+    // Reads as: the two plan folders, newest first.
+    let folders: Vec<(&str, &str, Option<&str>)> = plans
+        .iter()
+        .map(|p| (p.folder.as_str(), p.title.as_str(), p.state.as_deref()))
+        .collect();
+    assert_eq!(
+        folders,
+        [
+            (
+                "Projects/slate/plans/2026-12-24-v1",
+                "slate v1",
+                Some("active")
+            ),
+            (
+                "Projects/slate/plans/2026-12-10-sw-plugin",
+                "2026-12-10-sw-plugin",
+                None
+            ),
+        ]
+    );
+    let v1 = &plans[0];
+    let specs: Vec<&str> = v1.specs.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(specs, ["SPEC-001 — slate v1"]);
+    let rounds: Vec<(&str, usize, usize)> = v1
+        .rounds
+        .iter()
+        .map(|r| (r.path.as_str(), r.open, r.total))
+        .collect();
+    assert_eq!(
+        rounds,
+        [("Projects/slate/plans/2026-12-24-v1/grill/round-01.md", 1, 2)]
+    );
+    let tickets: Vec<(&str, &str, Option<&str>)> = v1
+        .tickets
+        .iter()
+        .map(|t| (t.id.as_str(), t.title.as_str(), t.state.as_deref()))
+        .collect();
+    assert_eq!(
+        tickets,
+        [
+            ("TICK-002", "TICK-002: Pages", Some("todo")),
+            ("notes", "Ticket notes", None)
+        ]
+    );
+}
+
+#[test]
+fn board_add_card() {
+    let env = TempSpace::new();
+    env.put("Inbox/cards.md", &block("board-add-card", "Before"));
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let written = notes
+        .add_inbox_card("Review TICK-008", Author::User)
+        .unwrap();
+
+    assert_eq!(written.path(), support::page_of("board-add-card"));
+    assert_eq!(
+        env.contents("Inbox/cards.md"),
+        block("board-add-card", "After")
+    );
+}
+
+#[test]
+fn board_add_card_new_page() {
+    let env = TempSpace::new();
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let written = notes
+        .add_inbox_card("Review TICK-008", Author::User)
+        .unwrap();
+
+    assert_eq!(written.path(), support::page_of("board-add-card-new-page"));
+    assert_eq!(
+        env.contents("inbox/cards.md"),
+        block("board-add-card-new-page", "After")
+    );
+}
