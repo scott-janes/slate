@@ -111,7 +111,8 @@ const highlight = HighlightStyle.define([
   { tag: t.url, color: v("syntax-url"), textDecoration: "underline" },
   { tag: t.monospace, color: v("syntax-code") },
   { tag: t.quote, color: v("syntax-quote"), fontStyle: "italic" },
-  { tag: t.list, color: v("syntax-list") },
+  // List items read as text; their marks (`-`, `1.`) take the meta colour (TICK-025: never orange).
+  { tag: t.list, color: v("editor-fg") },
   { tag: t.contentSeparator, color: v("syntax-rule") },
   { tag: [t.processingInstruction, t.meta], color: v("syntax-meta") },
   { tag: t.comment, color: v("code-comment"), fontStyle: "italic" },

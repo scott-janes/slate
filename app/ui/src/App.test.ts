@@ -61,7 +61,8 @@ describe("App", () => {
 
     const tree = await screen.findByRole("tree", { name: "Pages" });
     const items = within(tree).getAllByRole("button").map((b) => b.textContent?.trim());
-    expect(items).toEqual(["▸plans", "alpha", "zebra"]);
+    expect(items).toEqual(["plans", "alpha", "zebra"]);
+    expect(within(tree).getByRole("treeitem", { name: "plans" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Switch Space (⌘⇧O): notes" })).toBeInTheDocument();
 
     await userEvent.click(within(tree).getByRole("button", { name: /plans/ }));

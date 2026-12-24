@@ -29,6 +29,7 @@
   // (Sidebar.svelte) switches sources.
   import { tick } from "svelte";
   import FileTree from "../FileTree.svelte";
+  import KindIcon, { kindOf } from "../KindIcon.svelte";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   import { rowNav } from "./rowNav";
   import type { SidebarProps } from "./types";
@@ -242,8 +243,7 @@
     }
   }
 
-  const rowClass =
-    "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none";
+  const rowClass = "row";
 </script>
 
 <!-- Holds focus (and so the sidebar's keys) when its source has no rows. -->
@@ -278,17 +278,18 @@
         {#each buffers as path (path)}
           <li>
             <button
-              class="{rowClass} {path === ctx.current ? 'bg-chrome-selected' : ''}"
+              class="{rowClass} {path === ctx.current ? 'selected' : ''}"
               data-path={path}
               data-kind="page"
               onclick={() => void ctx.open(path)}
             >
+              <KindIcon kind={kindOf(path)} />
               <span class="truncate">{path}</span>
-              {#if path === ctx.current}<span class="ml-auto text-xs text-chrome-muted" aria-hidden="true">%</span>{/if}
+              {#if path === ctx.current}<span class="row-meta" aria-hidden="true">%</span>{/if}
             </button>
           </li>
         {:else}
-          <li class="px-3 py-2 text-chrome-muted">No Pages opened in this window yet.</li>
+          <li class="empty-state m-2">No Pages opened in this window yet.</li>
         {/each}
       </ul>
     {:else if source === "pins"}
@@ -296,24 +297,25 @@
         {#each ctx.harpoon.pins as path, i (path)}
           <li>
             <button class={rowClass} data-path={path} data-kind="pin" onclick={() => void ctx.open(path)}>
-              <span class="w-3 text-xs text-chrome-accent">{i + 1}</span>
+              <span class="w-3 font-mono text-[11px] text-chrome-muted">{i + 1}</span>
+              <KindIcon kind={kindOf(path)} />
               <span class="truncate">{path}</span>
-              <span class="ml-auto text-xs text-chrome-muted">SPC h{i + 1}</span>
+              <span class="row-meta font-mono">SPC h{i + 1}</span>
             </button>
           </li>
         {:else}
-          <li class="px-3 py-2 text-chrome-muted">No pins yet: SPC h a pins the open Page, SPC h h reorders.</li>
+          <li class="empty-state m-2">No pins yet: SPC h a pins the open Page, SPC h h reorders.</li>
         {/each}
       </ol>
     {:else if source === "links"}
       <ul class="text-sm" aria-label="Backlinks">
         {#if !ctx.current}
-          <li class="px-3 py-2 text-chrome-muted">Open a Page to see what links to it.</li>
+          <li class="empty-state m-2">Open a Page to see what links to it.</li>
         {:else}
           {#each ctx.backlinks as link (`${link.path}:${link.line}`)}
             <li>
               <button
-                class="{rowClass} flex-col items-start gap-0"
+                class="{rowClass} h-auto flex-col items-start gap-0 py-1"
                 data-path={link.path}
                 data-kind="backlink"
                 onclick={() => void ctx.open(link.path, link.line)}
@@ -323,14 +325,14 @@
               </button>
             </li>
           {:else}
-            <li class="px-3 py-2 text-chrome-muted">Nothing links to {ctx.current} yet.</li>
+            <li class="empty-state m-2">Nothing links to {ctx.current} yet.</li>
           {/each}
         {/if}
       </ul>
     {:else if source === "git"}
       <ul class="text-sm" aria-label="Uncommitted Pages">
         {#if !ctx.git}
-          <li class="px-3 py-2 text-chrome-muted">This Space isn't a git repository.</li>
+          <li class="empty-state m-2">This Space isn't a git repository.</li>
         {:else}
           {#each gitPages as page (page.path)}
             <li>
@@ -340,12 +342,13 @@
                 data-kind="page"
                 onclick={() => void ctx.open(page.path)}
               >
-                <span class="w-3 text-xs text-chrome-accent" title={page.status}>{STATUS_LETTER[page.status]}</span>
+                <span class="w-3 font-mono text-[11px]" style:color="var(--git-{page.status})" title={page.status}>{STATUS_LETTER[page.status]}</span>
+                <KindIcon kind={kindOf(page.path)} />
                 <span class="truncate">{page.path}</span>
               </button>
             </li>
           {:else}
-            <li class="px-3 py-2 text-chrome-muted">Nothing uncommitted on {ctx.git.branch}.</li>
+            <li class="empty-state m-2">Nothing uncommitted on {ctx.git.branch}.</li>
           {/each}
         {/if}
       </ul>
