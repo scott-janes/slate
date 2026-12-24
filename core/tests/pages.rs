@@ -5,7 +5,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use slate_core::pages::PagePath;
+use slate_core::pages::{Author, PagePath};
 use slate_core::spaces::{Spaces, SpacesConfig};
 use support::{block, page_of};
 use tempfile::TempDir;
@@ -46,6 +46,10 @@ impl Env {
 
     fn file(&self, space: &str, path: &str) -> PathBuf {
         self.root.path().join(space).join(path)
+    }
+
+    fn contents(&self, space: &str, path: &str) -> String {
+        std::fs::read_to_string(self.file(space, path)).unwrap()
     }
 
     fn put(&self, space: &str, path: &str, text: &str) {
@@ -131,4 +135,57 @@ fn paths_outside_the_space_or_not_md_are_rejected() {
             "{path:?}: {err}"
         );
     }
+}
+
+#[test]
+fn writes_a_new_page_creating_its_folders_and_says_who_wrote_it() {
+    let env = Env::new();
+    let spaces = env.spaces();
+    let work = spaces.get(Some("work")).unwrap();
+
+    let written = work
+        .write(
+            "plans/v1/plan.md",
+            "# Plan\n",
+            Author::Agent("claude-code".into()),
+        )
+        .unwrap();
+
+    assert_eq!(env.contents("work", "plans/v1/plan.md"), "# Plan\n");
+    assert_eq!(written.space(), "work");
+    assert_eq!(written.path(), "plans/v1/plan.md");
+    assert_eq!(written.by(), &Author::Agent("claude-code".into()));
+    assert!(written.created());
+}
+
+#[test]
+fn writing_an_existing_page_replaces_its_text() {
+    let env = Env::new();
+    env.put("notes", "idea.md", "old\n");
+    let spaces = env.spaces();
+
+    let written = spaces
+        .get(None)
+        .unwrap()
+        .write("idea.md", "new\n", Author::User)
+        .unwrap();
+
+    assert_eq!(env.contents("notes", "idea.md"), "new\n");
+    assert_eq!(written.by(), &Author::User);
+    assert!(!written.created());
+}
+
+#[test]
+fn writing_to_a_bad_path_writes_nothing() {
+    let env = Env::new();
+    let spaces = env.spaces();
+
+    let err = spaces
+        .get(None)
+        .unwrap()
+        .write("../escape.md", "x", Author::Slate)
+        .unwrap_err();
+
+    assert!(err.to_string().contains("`..`"), "{err}");
+    assert!(!env.root.path().join("escape.md").exists());
 }

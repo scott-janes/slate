@@ -86,12 +86,58 @@ impl PagePath {
     }
 }
 
+/// Who made a write, kept for History.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Author {
+    /// The person, in the app.
+    User,
+    /// An agent, by name (the MCP client's name, e.g. `claude-code`).
+    Agent(String),
+    /// slate itself (e.g. adding a Page UID or a Done date).
+    Slate,
+}
+
+/// A write that happened: which Page, who made it, and whether it created
+/// the Page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    space: String,
+    path: PagePath,
+    by: Author,
+    created: bool,
+}
+
+impl Written {
+    pub fn space(&self) -> &str {
+        &self.space
+    }
+
+    pub fn path(&self) -> &str {
+        self.path.as_str()
+    }
+
+    pub fn by(&self) -> &Author {
+        &self.by
+    }
+
+    /// True when the write made a new Page.
+    pub fn created(&self) -> bool {
+        self.created
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PageError {
     #[error("`{path}` isn't a Page path: {problem}")]
     BadPath { path: String, problem: String },
     #[error("no Page `{page}` in Space `{space}`")]
     NotFound { space: String, page: String },
+    #[error("can't write `{page}` in Space `{space}`: {source}")]
+    Write {
+        space: String,
+        page: String,
+        source: std::io::Error,
+    },
     #[error("can't read `{page}` in Space `{space}`: {source}")]
     Read {
         space: String,
@@ -120,6 +166,41 @@ impl Space {
                 source,
             }),
         }
+    }
+
+    /// Writes `text` as the whole Page at `address`, creating it (and its
+    /// folders) if needed. The file is replaced atomically.
+    pub fn write(&self, address: &str, text: &str, by: Author) -> Result<Written, PageError> {
+        let path = PagePath::parse(address)?;
+        let created = !self.file(&path).exists();
+        self.put(&path, text)?;
+        Ok(Written {
+            space: self.name().to_string(),
+            path,
+            by,
+            created,
+        })
+    }
+
+    /// Writes the file through a hidden partial file and a rename, so a
+    /// reader never sees half a Page.
+    fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
+        let file = self.file(path);
+        let write = || -> std::io::Result<()> {
+            let dir = file
+                .parent()
+                .expect("a Page file is inside the Space folder");
+            std::fs::create_dir_all(dir)?;
+            let file_name = file.file_name().expect("a Page path ends in a file name");
+            let partial = dir.join(format!(".{}.partial", file_name.to_string_lossy()));
+            std::fs::write(&partial, text)?;
+            std::fs::rename(&partial, &file)
+        };
+        write().map_err(|source| PageError::Write {
+            space: self.name().to_string(),
+            page: path.0.clone(),
+            source,
+        })
     }
 
     fn file(&self, path: &PagePath) -> PathBuf {
