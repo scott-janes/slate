@@ -14,4 +14,5 @@ fn slate_with_an_unknown_command_fails_and_shows_usage() {
         "stderr was: {stderr}"
     );
     assert!(stderr.contains("slate mcp"), "stderr was: {stderr}");
+    assert!(stderr.contains("slate <slate://"), "stderr was: {stderr}");
 }

@@ -19,6 +19,7 @@ use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
 use slate_core::git::GitState;
 use slate_core::grill::Question;
+use slate_core::links::{Link, RandomUids};
 use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
@@ -36,6 +37,10 @@ const PAGE_CHANGES: &str = "page-changes";
 /// slate's own marked `own` (`SPACE_CHANGES_EVENT` in `ui/src/lib/api.ts`),
 /// for Today across Spaces.
 const SPACE_CHANGES: &str = "space-changes";
+
+/// The event a window is told to open a Page on when a `slate://` link
+/// for its Space is followed (`OPEN_LINK_EVENT` in `ui/src/lib/api.ts`).
+const OPEN_LINK: &str = "open-link";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
@@ -134,6 +139,11 @@ impl Windows {
 
     pub fn page_of(&self, label: &str) -> Option<&str> {
         self.get(label).and_then(|w| w.page.as_deref())
+    }
+
+    /// The window that opened first, if any is open.
+    pub fn first(&self) -> Option<&str> {
+        self.open.first().map(|(l, _)| l.as_str())
     }
 
     /// The window showing `space`, if any.
@@ -736,6 +746,88 @@ impl<'a> WindowSpace<'a> {
     }
 }
 
+/// Links and Copy for Claude.
+impl WindowSpace<'_> {
+    /// "Copy link": gives the Page at `path` a UID if it has none (see
+    /// "Page UIDs" in the format doc) and returns `slate://<space>/page/<uid>`.
+    pub fn copy_link(&self, path: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let ensured = space
+                .ensure_uid(path, &mut RandomUids, Author::User)
+                .map_err(message)?;
+            if let Some(written) = &ensured.written {
+                self.wrote(written);
+            }
+            Ok(ensured.link.to_string())
+        })
+    }
+
+    /// "Copy for Claude": `/sw:<command> "<the Page's absolute path>"` (see
+    /// `slate_core::claude`).
+    pub fn for_claude(&self, path: &str) -> CommandResult<String> {
+        self.with(|space| Ok(space.for_claude(path).map_err(message)?.to_string()))
+    }
+}
+
+/// Where a `slate://` link opens: its Space and Page, in the window
+/// showing that Space, or (`window: None`) a new one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkTarget {
+    pub space: String,
+    pub path: String,
+    pub window: Option<String>,
+}
+
+/// Where `link` (any of the three `slate://` forms) opens. A link to a
+/// Space that isn't configured, or to a Page that isn't there, is an error
+/// saying so.
+pub fn route_link(
+    config: &SpacesConfig,
+    windows: &Windows,
+    link: &str,
+) -> CommandResult<LinkTarget> {
+    let parsed = Link::parse(link).map_err(message)?;
+    let spaces = load(config)?;
+    if let Some(name) = parsed.space()
+        && !spaces.list().iter().any(|s| s.name() == name)
+    {
+        let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
+        return Err(format!(
+            "`{link}` is a link to Space `{name}`, which isn't one of your Spaces ({}); \
+             add it in Settings to open it",
+            names.join(", ")
+        ));
+    }
+    let (space, path) = spaces.locate(link, None).map_err(message)?;
+    if !space.path().join(path.as_str()).is_file() {
+        return Err(PageError::NotFound {
+            space: space.name().to_string(),
+            page: path.as_str().to_string(),
+        }
+        .to_string());
+    }
+    Ok(LinkTarget {
+        space: space.name().to_string(),
+        path: path.as_str().to_string(),
+        window: windows.showing(space.name()).map(str::to_string),
+    })
+}
+
+/// `url` if it may open in the default browser or mail app: `http(s)://`
+/// and `mailto:` only.
+pub fn external_url(url: &str) -> CommandResult<&str> {
+    if ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|scheme| url.starts_with(scheme))
+    {
+        Ok(url)
+    } else {
+        Err(format!(
+            "slate opens only http(s) and mailto links outside the app, not `{url}`"
+        ))
+    }
+}
+
 impl WindowSpace<'_> {
     /// The Space's templates: the built-ins (or their overrides), then its own.
     pub fn templates(&self) -> CommandResult<Vec<TemplateView>> {
@@ -1004,6 +1096,76 @@ fn open_window<R: tauri::Runtime>(
     })?;
     sync_watchers(app);
     Ok(())
+}
+
+/// Opens `link`: the window showing its Space comes forward and opens the
+/// Page in WRITE, otherwise a new window opens on it. The Page and mode are
+/// recorded for the window first, so a window whose UI hasn't loaded yet
+/// still opens it.
+fn open_link<R: tauri::Runtime>(app: &tauri::AppHandle<R>, link: &str) -> CommandResult<()> {
+    use tauri::{Emitter, EventTarget, Manager};
+    let state = app.state::<State>();
+    let target = {
+        let mut windows = state.windows.lock().unwrap();
+        let target = route_link(&state.config, &windows, link)?;
+        if let Some(label) = &target.window {
+            windows.set_page(label, Some(target.path.clone()));
+            windows.set_mode(label, AppMode::Write);
+        }
+        target
+    };
+    match target
+        .window
+        .as_deref()
+        .and_then(|l| app.get_webview_window(l))
+    {
+        Some(window) => {
+            let _ = window.unminimize();
+            window.set_focus().map_err(message)?;
+            app.emit_to(
+                EventTarget::webview_window(window.label()),
+                OPEN_LINK,
+                &target.path,
+            )
+            .map_err(message)?;
+        }
+        None => open_window(
+            app,
+            &target.space,
+            Some(target.path.clone()),
+            Some(AppMode::Write),
+        )?,
+    }
+    state.save_session();
+    Ok(())
+}
+
+/// Opens each `slate://` link the OS (or a second `slate` launch) handed
+/// over; one that can't open says why in a dialog, since no window may be
+/// ready to show it.
+fn open_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, links: &[String]) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    for link in links.iter().filter(|l| l.starts_with("slate://")) {
+        if let Err(e) = open_link(app, link) {
+            eprintln!("slate: {e}");
+            app.dialog()
+                .message(e)
+                .title("slate can't open this link")
+                .kind(MessageDialogKind::Error)
+                .show(|_| {});
+        }
+    }
+}
+
+/// Brings the first window forward (a second launch with no link).
+fn focus_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    let state = app.state::<State>();
+    let first = state.windows.lock().unwrap().first().map(str::to_string);
+    if let Some(window) = first.and_then(|l| app.get_webview_window(&l)) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 /// A grill round as WRITE's grill form shows it.
@@ -1588,6 +1750,40 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn copy_link(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.copy_link(&path))
+    }
+
+    #[tauri::command]
+    pub fn for_claude(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.for_claude(&path))
+    }
+
+    /// Opens a `slate://` link (from the preview) as a link clicked anywhere does.
+    #[tauri::command]
+    pub async fn open_link(app: tauri::AppHandle, link: String) -> CommandResult<()> {
+        super::open_link(&app, &link)
+    }
+
+    /// Opens an http(s) or mailto link in the default browser or mail app.
+    #[tauri::command]
+    pub async fn open_external(app: tauri::AppHandle, url: String) -> CommandResult<()> {
+        use tauri_plugin_opener::OpenerExt;
+        let url = external_url(&url)?;
+        app.opener().open_url(url, None::<&str>).map_err(message)
+    }
+
+    #[tauri::command]
     pub fn settings(state: tauri::State<'_, State>) -> CommandResult<SettingsView> {
         super::settings(&state.config, state.fonts())
     }
@@ -1631,10 +1827,30 @@ fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
     slate_core::session::startup_windows(&spaces, &startup, &last)
 }
 
-/// Opens the windows and runs until the last one closes.
-pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Error> {
+/// Opens the windows, then `links` (`slate://` links `slate` was started
+/// with), and runs until the last one closes. A second `slate` launch hands
+/// its links to this one and exits; links clicked anywhere arrive through
+/// the `slate://` scheme (`tauri.conf.json`).
+pub fn run(
+    config: SpacesConfig,
+    clock: Arc<dyn Clock>,
+    links: Vec<String>,
+) -> Result<(), tauri::Error> {
     let first = startup_windows(&config);
     let app = tauri::Builder::default()
+        // First, so a second launch goes no further; its links reach
+        // `on_open_url` through the deep-link feature.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if !argv.iter().any(|a| a.starts_with("slate://")) {
+                focus_first(app);
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .manage(State {
             config,
@@ -1667,6 +1883,19 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             }
             app.state::<State>().save_session();
             sync_watchers(&handle);
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let opened = handle.clone();
+                app.deep_link().on_open_url(move |event| {
+                    let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
+                    open_links(&opened, &urls);
+                });
+                let mut links = links.clone();
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    links.extend(urls.iter().map(|u| u.to_string()));
+                }
+                open_links(&handle, &links);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1731,6 +1960,10 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::pins,
             commands::pin_page,
             commands::set_pins,
+            commands::copy_link,
+            commands::for_claude,
+            commands::open_link,
+            commands::open_external,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {
@@ -1776,6 +2009,17 @@ mod tests {
             assert!(csp.contains("connect-src 'self' ipc:"), "{key}: {csp}");
             assert!(!csp.contains("unsafe-eval"), "{key}: {csp}");
         }
+    }
+
+    #[test]
+    fn the_app_registers_the_slate_scheme() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+
+        assert_eq!(
+            conf["plugins"]["deep-link"]["desktop"]["schemes"],
+            serde_json::json!(["slate"])
+        );
     }
 
     fn notes(config: &SpacesConfig) -> WindowSpace<'_> {
@@ -2656,5 +2900,128 @@ mod tests {
         let mut windows = Windows::default();
         windows.open("main", "notes", None);
         assert_eq!(route(&windows, batch).showing, None);
+    }
+
+    #[test]
+    fn a_link_routes_to_the_window_showing_its_space_or_a_new_one() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let mut showing_notes = Windows::default();
+        showing_notes.open("main", "work", None);
+        showing_notes.open("space-2", "notes", None);
+        let mut showing_work = Windows::default();
+        showing_work.open("main", "work", None);
+
+        for link in ["slate://notes/page/k3f9x2qa", "slate://page/k3f9x2qa"] {
+            assert_eq!(
+                route_link(&config, &showing_notes, link).unwrap(),
+                LinkTarget {
+                    space: "notes".to_string(),
+                    path: "plans/a.md".to_string(),
+                    window: Some("space-2".to_string()),
+                },
+                "{link}"
+            );
+        }
+        assert_eq!(
+            route_link(&config, &showing_work, "slate://notes/open/b").unwrap(),
+            LinkTarget {
+                space: "notes".to_string(),
+                path: "b.md".to_string(),
+                window: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_space_that_isnt_configured_or_a_missing_page_says_so() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let windows = Windows::default();
+        let route = |link: &str| route_link(&config, &windows, link).unwrap_err();
+
+        assert_eq!(
+            route("slate://elsewhere/page/k3f9x2qa"),
+            "`slate://elsewhere/page/k3f9x2qa` is a link to Space `elsewhere`, which isn't \
+             one of your Spaces (notes); add it in Settings to open it"
+        );
+        assert_eq!(
+            route("slate://notes/open/nope"),
+            "no Page `nope.md` in Space `notes`"
+        );
+        assert!(
+            route("slate://notes/nope").contains("slate://<space>/page/<uid>"),
+            "{}",
+            route("slate://notes/nope")
+        );
+    }
+
+    #[test]
+    fn only_web_and_mail_links_open_in_the_default_browser() {
+        for url in [
+            "https://example.com/a?b=c",
+            "http://localhost:3000",
+            "mailto:me@example.com",
+        ] {
+            assert_eq!(external_url(url), Ok(url), "{url}");
+        }
+        for url in [
+            "slate://notes/page/k3f9x2qa",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "/Applications/Calculator.app",
+            "HTTPS://example.com",
+        ] {
+            assert!(external_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn copy_link_gives_a_page_a_uid_once_and_returns_its_stable_link() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+
+        let first = notes(&config).copy_link("b.md").unwrap();
+        let again = notes(&config).copy_link("b.md").unwrap();
+        let kept = notes(&config).copy_link("plans/a.md").unwrap();
+
+        let uid = first.strip_prefix("slate://notes/page/").unwrap();
+        assert_eq!(uid.len(), 8, "{first}");
+        assert_eq!(again, first);
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("notes/b.md")).unwrap(),
+            format!("---\nuid: {uid}\n---\n# B\n")
+        );
+        assert_eq!(kept, "slate://notes/page/k3f9x2qa");
+    }
+
+    #[test]
+    fn copy_for_claude_gives_the_pages_sw_command_with_its_absolute_path() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/plans/tickets")).unwrap();
+        std::fs::write(
+            root.path().join("notes/plans/tickets/TICK-001.md"),
+            "---\ntype: ticket\n---\n# T\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            notes(&config)
+                .for_claude("plans/tickets/TICK-001.md")
+                .unwrap(),
+            format!(
+                "/sw:build \"{}\"",
+                root.path()
+                    .join("notes/plans/tickets/TICK-001.md")
+                    .display()
+            )
+        );
+        assert!(
+            notes(&config)
+                .for_claude("b.md")
+                .unwrap_err()
+                .starts_with("Copy for Claude has no `/sw:` command for `b.md`")
+        );
     }
 }
