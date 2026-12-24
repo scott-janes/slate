@@ -252,7 +252,7 @@ describe("the status bar", () => {
     await openPage("t");
     const bar = screen.getByRole("status", { name: "Status bar" });
 
-    await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes ⎇ main 2 uncommitted"));
+    await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes branch main 2 uncommitted"));
     expect(within(bar).getByTestId("status-mode")).toHaveTextContent("NORMAL");
     expect(within(bar).getByTestId("status-path")).toHaveTextContent("plans/t.md");
     await waitFor(() => expect(within(bar).getByTestId("status-cards")).toHaveTextContent("2 open Cards"));
@@ -291,7 +291,7 @@ describe("the status bar", () => {
     backend.setGit({ branch: "main", uncommitted: 1, pages: [{ path: "a.md", status: "modified" }] });
     await userEvent.keyboard("x");
 
-    await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes ⎇ main 1 uncommitted"), {
+    await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes branch main 1 uncommitted"), {
       timeout: SAVE_DELAY_MS * 4,
     });
   });

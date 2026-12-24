@@ -932,3 +932,14 @@ html[data-vibrancy] .sidebar {
 .today-row[aria-current="true"] .today-key {
   color: var(--chrome-fg);
 }
+
+/* Status bar breadcrumbs: the path's / read as › (the text stays the path). */
+.crumb-sep {
+  font-size: 0;
+  padding: 0 5px;
+}
+.crumb-sep::after {
+  content: "›";
+  font-size: 11px;
+  color: var(--chrome-muted);
+}

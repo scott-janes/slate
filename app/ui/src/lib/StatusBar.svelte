@@ -2,7 +2,9 @@
   // The status bar, lualine style: the app mode (in its theme colour) ·
   // Vim mode · Space and git state · the Page's path in the Space · the
   // leader keys typed so far · its open Cards and grill questions ·
-  // line:col. Coloured from the theme's chrome and modes tokens.
+  // line:col (in the mode colour, as lualine's last block). Never empty:
+  // with nothing else to say, it names the leader and Help.
+  import GitBranchIcon from "@lucide/svelte/icons/git-branch";
   import type { GitState, OpenCounts } from "./api";
   import type { EditorStatus } from "./editor";
   import type { Mode } from "./modes";
@@ -26,13 +28,16 @@
 
   const colour = $derived(`var(--modes-${mode.id})`);
 
+  /** The path as breadcrumbs: `projects › slate › plan.md`. */
+  const crumbs = $derived(path ? path.split("/") : []);
+
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 </script>
 
 <footer
   role="status"
   aria-label="Status bar"
-  class="flex h-6 shrink-0 items-stretch border-t border-chrome-border bg-chrome-sidebar text-xs text-chrome-muted"
+  class="status-bar flex h-6 shrink-0 items-stretch border-t border-chrome-border bg-chrome-sidebar text-[11px] text-chrome-muted"
 >
   <span
     data-testid="status-app-mode"
@@ -46,38 +51,51 @@
     <span
       data-testid="status-mode"
       class="flex items-center px-3 font-semibold text-chrome-fg"
-      style:background="color-mix(in srgb, {colour} 28%, var(--chrome-sidebar))"
+      style:background="color-mix(in srgb, {colour} 22%, var(--chrome-sidebar))"
     >
       {editor.mode}
     </span>
   {/if}
-  <span data-testid="status-space" class="flex items-center gap-2 border-r border-chrome-border px-3">
+  <span data-testid="status-space" class="flex items-center gap-2 px-3">
     <span class="text-chrome-fg">{space ?? ""}</span>
     {#if git}
-      <span title="git branch">⎇ {git.branch}</span>
+      <span class="inline-flex items-center gap-1" title="git branch"
+        ><GitBranchIcon size={12} strokeWidth={1.5} aria-hidden="true" /><span class="sr-only">branch</span> {git.branch}</span
+      >
       {#if git.uncommitted > 0}
-        <span title="Pages changed since the last commit">{plural(git.uncommitted, "uncommitted", "uncommitted")}</span>
+        <span class="inline-flex items-center gap-1" title="Pages changed since the last commit"
+          ><span class="dot" style:--dot="var(--git-modified)"></span>{plural(git.uncommitted, "uncommitted", "uncommitted")}</span
+        >
       {/if}
     {/if}
   </span>
   {#if path}
-    <span data-testid="status-path" class="flex min-w-0 items-center truncate px-3 text-chrome-fg">{path}</span>
+    <span data-testid="status-path" class="flex min-w-0 items-center truncate border-l border-chrome-border px-3 font-mono" title={path}>
+      {#each crumbs as part, i (i)}
+        {#if i}<span class="crumb-sep">/</span>{/if}<span class={i === crumbs.length - 1 ? "text-chrome-fg" : "text-chrome-muted"}>{part}</span>
+      {/each}
+    </span>
   {/if}
   <span class="ml-auto flex items-center gap-3 px-3">
     {#if pending !== null}
-      <span data-testid="status-leader" class="text-chrome-accent">{pending}</span>
+      <span data-testid="status-leader" class="font-mono text-chrome-accent">{pending}</span>
     {/if}
     {#if counts && counts.cards > 0}
-      <span data-testid="status-cards" title="open Cards on this Page">{plural(counts.cards, "open Card", "open Cards")}</span>
+      <span data-testid="status-cards" class="inline-flex items-center gap-1.5" title="open Cards on this Page"
+        ><span class="dot" style:--dot="var(--chips-in-progress)"></span>{plural(counts.cards, "open Card", "open Cards")}</span
+      >
     {/if}
     {#if counts && counts.questions > 0}
-      <span data-testid="status-questions" title="open grill questions on this Page">
-        {plural(counts.questions, "open question", "open questions")}
-      </span>
+      <span data-testid="status-questions" class="inline-flex items-center gap-1.5" title="open grill questions on this Page"
+        ><span class="dot" style:--dot="var(--chips-awaiting-you)"></span>{plural(counts.questions, "open question", "open questions")}</span
+      >
+    {/if}
+    {#if pending === null && !(counts && (counts.cards || counts.questions)) && !editor}
+      <span data-testid="status-hint" class="inline-flex items-center gap-1.5"><kbd>SPC</kbd> keys <kbd>?</kbd> help</span>
     {/if}
   </span>
   {#if editor}
-    <span data-testid="status-position" class="flex items-center bg-chrome-hover px-3 text-chrome-fg">
+    <span data-testid="status-position" class="flex items-center px-3 font-mono font-semibold" style:background={colour} style:color="var(--modes-fg)">
       {editor.line}:{editor.column}
     </span>
   {/if}
