@@ -17,7 +17,7 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 
 - `make check` — fmt, clippy (`-D warnings`), tests. Must be green before every commit.
 - `make test` · single test: `cargo test -p slate-core <name>`
-- Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp dirs.
+- Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp dirs. `SLATE_TODAY=YYYY-MM-DD` fixes `slate mcp`'s clock; the core takes `today` as an argument.
 
 ## Rules
 

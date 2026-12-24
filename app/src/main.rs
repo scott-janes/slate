@@ -26,11 +26,12 @@ fn main() -> ExitCode {
 fn run_mcp() -> ExitCode {
     let result = slate_core::spaces::SpacesConfig::from_env()
         .map_err(Into::into)
-        .and_then(|config| {
+        .and_then(|config| Ok((config, slate_core::clock::from_env()?)))
+        .and_then(|(config, clock)| {
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?
-                .block_on(slate_mcp::serve_stdio(config))
+                .block_on(slate_mcp::serve_stdio(config, clock))
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
