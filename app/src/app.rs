@@ -432,11 +432,14 @@ pub struct SpaceWatchers(HashMap<String, Watcher>);
 
 impl SpaceWatchers {
     /// Starts a watcher (with `start`) for each of `spaces` whose folder
-    /// exists and isn't watched yet, and drops the others.
+    /// exists and isn't watched yet, and drops the others. A Space whose
+    /// watcher starts or goes has its links graph forgotten: changes made
+    /// while it was unwatched were never followed, so it is built afresh.
     pub fn sync(
         &mut self,
         spaces: &Spaces,
         start: &mut impl FnMut(&str) -> CommandResult<Watcher>,
+        links: &SpaceLinks,
     ) {
         let wanted: Vec<&str> = spaces
             .list()
@@ -444,11 +447,18 @@ impl SpaceWatchers {
             .filter(|s| s.exists())
             .map(|s| s.name())
             .collect();
-        self.0.retain(|name, _| wanted.contains(&name.as_str()));
+        self.0.retain(|name, _| {
+            let keep = wanted.contains(&name.as_str());
+            if !keep {
+                links.forget(name);
+            }
+            keep
+        });
         for name in wanted {
             if self.0.contains_key(name) {
                 continue;
             }
+            links.forget(name);
             match start(name) {
                 Ok(watcher) => {
                     self.0.insert(name.to_string(), watcher);
@@ -492,6 +502,11 @@ impl SpaceLinks {
             graphs.insert(space.to_string(), graph);
         }
         Ok(graphs[space].backlinks(path))
+    }
+
+    /// Drops Space `space`'s graph; the next backlinks call builds it again.
+    pub fn forget(&self, space: &str) {
+        self.0.lock().unwrap().remove(space);
     }
 
     /// Follows a batch of changes in one Space (nothing until its graph is built).
@@ -1029,23 +1044,29 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         return;
     };
     let mut watchers = state.watchers.lock().unwrap();
-    watchers.sync(&spaces, &mut |name| {
-        let handle = app.clone();
-        let timing = Arc::new(slate_core::watcher::RealTiming::default());
-        watch(&state.config, name, timing, move |batch| {
-            use tauri::{Emitter, EventTarget};
-            let routed = {
-                let state = handle.state::<State>();
-                state.links.follow(&state.config, &batch);
-                let windows = state.windows.lock().unwrap();
-                route(&windows, batch)
-            };
-            if let Some((label, changes)) = routed.showing {
-                let _ = handle.emit_to(EventTarget::webview_window(label), PAGE_CHANGES, changes);
-            }
-            let _ = handle.emit(SPACE_CHANGES, routed.everyone);
-        })
-    });
+    let links = &state.links;
+    watchers.sync(
+        &spaces,
+        &mut |name| {
+            let handle = app.clone();
+            let timing = Arc::new(slate_core::watcher::RealTiming::default());
+            watch(&state.config, name, timing, move |batch| {
+                use tauri::{Emitter, EventTarget};
+                let routed = {
+                    let state = handle.state::<State>();
+                    state.links.follow(&state.config, &batch);
+                    let windows = state.windows.lock().unwrap();
+                    route(&windows, batch)
+                };
+                if let Some((label, changes)) = routed.showing {
+                    let _ =
+                        handle.emit_to(EventTarget::webview_window(label), PAGE_CHANGES, changes);
+                }
+                let _ = handle.emit(SPACE_CHANGES, routed.everyone);
+            })
+        },
+        links,
+    );
 }
 
 fn title(space: &str) -> String {
@@ -2601,6 +2622,73 @@ mod tests {
     }
 
     #[test]
+    fn backlinks_follow_a_rename_of_the_linking_page() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::write(root.path().join("notes/c.md"), "# C\n\nSee [[b]].\n").unwrap();
+        let (watcher, timing, rx) = watched(&config);
+        let links = SpaceLinks::default();
+        let from_c = |path: &str| Backlink {
+            path: path.to_string(),
+            line: 3,
+            text: "See [[b]].".to_string(),
+        };
+        assert_eq!(
+            links.backlinks(&config, "notes", "b.md").unwrap(),
+            vec![from_c("c.md")]
+        );
+
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        notes.move_page("c.md", "plans/d.md").unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["c.md", "plans/d.md"]);
+        links.follow(&config, &batch);
+        assert_eq!(
+            links.backlinks(&config, "notes", "b.md").unwrap(),
+            vec![from_c("plans/d.md")]
+        );
+
+        notes.move_page("b.md", "e.md").unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["b.md", "e.md"]);
+        links.follow(&config, &batch);
+        // `[[b]]` names the old Page, so the renamed one has no backlinks.
+        assert_eq!(links.backlinks(&config, "notes", "e.md").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_spaces_links_graph_is_rebuilt_once_its_watcher_is_started_again() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let links = SpaceLinks::default();
+        let mut watchers = SpaceWatchers::default();
+        let mut start = |name: &str| {
+            let timing = Arc::new(slate_core::watcher::ManualTiming::new());
+            watch(&config, name, timing, |_| {})
+        };
+        let mut sync = |watchers: &mut SpaceWatchers| {
+            watchers.sync(&config.load().unwrap(), &mut start, &links);
+        };
+        sync(&mut watchers);
+        assert_eq!(links.backlinks(&config, "notes", "b.md").unwrap(), vec![]);
+
+        // Unwatched while the folder is away: changes then go unseen.
+        let away = root.path().join("away");
+        std::fs::rename(root.path().join("notes"), &away).unwrap();
+        sync(&mut watchers);
+        std::fs::write(away.join("c.md"), "See [[b]].\n").unwrap();
+        std::fs::rename(&away, root.path().join("notes")).unwrap();
+        sync(&mut watchers);
+
+        assert_eq!(
+            links.backlinks(&config, "notes", "b.md").unwrap(),
+            vec![Backlink {
+                path: "c.md".to_string(),
+                line: 1,
+                text: "See [[b]].".to_string(),
+            }]
+        );
+    }
+
+    #[test]
     fn new_from_template_lands_in_the_inbox_and_new_template_in_templates() {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
@@ -2687,10 +2775,11 @@ mod tests {
             watch(&config, name, timing, |_| {})
         };
 
-        watchers.sync(&spaces, &mut start);
-        watchers.sync(&spaces, &mut start);
+        let links = SpaceLinks::default();
+        watchers.sync(&spaces, &mut start, &links);
+        watchers.sync(&spaces, &mut start, &links);
         std::fs::remove_dir_all(root.path().join("work")).unwrap();
-        watchers.sync(&config.load().unwrap(), &mut start);
+        watchers.sync(&config.load().unwrap(), &mut start, &links);
 
         assert_eq!(started, ["notes", "work"], "each Space is watched once");
         assert_eq!(watchers.watched(), ["notes"]);
