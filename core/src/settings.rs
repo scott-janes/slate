@@ -48,10 +48,18 @@ pub enum LeaderAction {
     Today,
     TogglePreview,
     CopyForClaude,
+    /// Switch the window to an app mode (`session::AppMode`).
+    ModeWrite,
+    ModePlan,
+    ModeReview,
+    ModeInsights,
+    ModeToday,
+    /// Zen: the sidebar down to its rail, the buffer centred.
+    Zen,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 17] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -63,6 +71,12 @@ impl LeaderAction {
         Self::Today,
         Self::TogglePreview,
         Self::CopyForClaude,
+        Self::ModeWrite,
+        Self::ModePlan,
+        Self::ModeReview,
+        Self::ModeInsights,
+        Self::ModeToday,
+        Self::Zen,
     ];
 
     /// The name in config.toml and over IPC.
@@ -79,6 +93,12 @@ impl LeaderAction {
             Self::Today => "today",
             Self::TogglePreview => "toggle-preview",
             Self::CopyForClaude => "copy-for-claude",
+            Self::ModeWrite => "mode-write",
+            Self::ModePlan => "mode-plan",
+            Self::ModeReview => "mode-review",
+            Self::ModeInsights => "mode-insights",
+            Self::ModeToday => "mode-today",
+            Self::Zen => "zen",
         }
     }
 
@@ -96,6 +116,12 @@ impl LeaderAction {
             Self::Today => "bt",
             Self::TogglePreview => "p",
             Self::CopyForClaude => "c",
+            Self::ModeWrite => "1",
+            Self::ModePlan => "2",
+            Self::ModeReview => "3",
+            Self::ModeInsights => "4",
+            Self::ModeToday => "5",
+            Self::Zen => "z",
         }
     }
 }
@@ -262,6 +288,8 @@ pub enum Theme {
     TokyoNightDay,
     CatppuccinMocha,
     CatppuccinLatte,
+    SlateDark,
+    SlateLight,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

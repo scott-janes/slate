@@ -21,6 +21,12 @@ export const LEADER_ACTIONS: Record<LeaderAction, string> = {
   today: "Today",
   "toggle-preview": "Toggle preview",
   "copy-for-claude": "Copy for Claude",
+  "mode-write": "WRITE",
+  "mode-plan": "PLAN",
+  "mode-review": "REVIEW",
+  "mode-insights": "INSIGHTS",
+  "mode-today": "TODAY",
+  zen: "Zen",
 };
 
 /** What each built leader action does; an action left out isn't built yet. */

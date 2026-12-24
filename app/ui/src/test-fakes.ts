@@ -6,6 +6,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
   PAGE_CHANGES_EVENT,
+  type AppMode,
   type GitState,
   type McpAccess,
   type PageChange,
@@ -39,6 +40,12 @@ export const defaultSettings = (): Settings => ({
       today: "bt",
       "toggle-preview": "p",
       "copy-for-claude": "c",
+      "mode-write": "1",
+      "mode-plan": "2",
+      "mode-review": "3",
+      "mode-insights": "4",
+      "mode-today": "5",
+      zen: "z",
     },
   },
 });
@@ -59,6 +66,8 @@ export interface FakeOptions {
   spaces?: SpaceInfo[];
   /** The Page this window reopens from the last session. */
   page?: string;
+  /** This window's app mode from the last session (default WRITE). */
+  mode?: AppMode;
   /** What the folder picker returns (null: cancelled). */
   picked?: string | null;
   /** The Space's git state; null (the default) when it isn't a git repo. */
@@ -90,6 +99,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const pagesOf = (space: string) => (store[space] ??= {});
   const kept: Kept[] = [];
   let reopen = options.page ?? null;
+  let mode: AppMode = options.mode ?? "write";
   let git = options.git ?? null;
   const system = { clipboard: options.clipboard ?? "" };
   const view = (): SettingsView => ({
@@ -106,6 +116,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       exists: info.exists,
       pages: info.exists ? Object.keys(pagesOf(current)).sort() : [],
       page: reopen,
+      mode,
     };
   };
 
@@ -151,6 +162,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "pick_folder":
         return options.picked ?? null;
       case "set_open_page":
+        return null;
+      case "set_mode":
+        mode = args.mode as AppMode;
         return null;
       case "read_page":
         return pagesOf(shown(args.space))[args.path as string];

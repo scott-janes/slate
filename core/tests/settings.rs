@@ -139,6 +139,8 @@ fn every_theme_reads_by_its_kebab_case_name() {
         ("tokyo-night-day", Theme::TokyoNightDay),
         ("catppuccin-mocha", Theme::CatppuccinMocha),
         ("catppuccin-latte", Theme::CatppuccinLatte),
+        ("slate-dark", Theme::SlateDark),
+        ("slate-light", Theme::SlateLight),
     ];
     for (name, theme) in names {
         let env = TempSpace::empty();

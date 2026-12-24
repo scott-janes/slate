@@ -40,6 +40,12 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("today", "bt"),
             ("toggle-preview", "p"),
             ("copy-for-claude", "c"),
+            ("mode-write", "1"),
+            ("mode-plan", "2"),
+            ("mode-review", "3"),
+            ("mode-insights", "4"),
+            ("mode-today", "5"),
+            ("zen", "z"),
         ]
     );
 }
@@ -57,7 +63,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 11);
+    assert_eq!(keys.leader_bindings.len(), 17);
 }
 
 #[test]
@@ -144,4 +150,30 @@ fn keys_cross_the_ipc_boundary_as_json_with_the_toml_names() {
     assert_eq!(json["leader_bindings"]["recent-pages"], "fb");
     let back: Keys = serde_json::from_value(json).unwrap();
     assert_eq!(back, Settings::default().keys);
+}
+
+#[test]
+fn the_app_modes_and_zen_can_be_remapped_like_any_action() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[keys.leader_bindings]\nmode-plan = \"mp\"\nzen = \"Z\"\n",
+    );
+
+    let keys = env.config().load_settings().unwrap().keys;
+
+    assert_eq!(binding(&keys, LeaderAction::ModePlan), "mp");
+    assert_eq!(binding(&keys, LeaderAction::Zen), "Z");
+    assert_eq!(binding(&keys, LeaderAction::ModeWrite), "1");
+}
+
+#[test]
+fn a_mode_key_clashing_with_another_binding_is_an_error() {
+    let env = TempSpace::empty();
+    write_config(&env, "[keys.leader_bindings]\nmode-today = \"z\"\n");
+
+    let err = env.config().load_settings().unwrap_err().to_string();
+
+    assert!(err.contains("mode-today"), "error was: {err}");
+    assert!(err.contains("zen"), "error was: {err}");
 }

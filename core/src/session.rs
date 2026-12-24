@@ -18,12 +18,29 @@ pub struct Session {
     pub windows: Vec<SessionWindow>,
 }
 
-/// One window: its Space and the Page open in it (Space-relative).
+/// One window: its Space, the Page open in it (Space-relative) and its
+/// app mode (left out: WRITE).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionWindow {
     pub space: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<AppMode>,
+}
+
+/// What a window shows: the editor (WRITE), plans and the Board (PLAN),
+/// reviews (REVIEW), dashboards (INSIGHTS) or the start screen (TODAY).
+/// Switched with the leader bindings `mode-*`; the open Page stays open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppMode {
+    #[default]
+    Write,
+    Plan,
+    Review,
+    Insights,
+    Today,
 }
 
 /// The windows to open on start. With `restore_session`, the last
@@ -51,6 +68,7 @@ pub fn startup_windows(spaces: &Spaces, startup: &Startup, last: &Session) -> Ve
     vec![SessionWindow {
         space: space.name().to_string(),
         page: None,
+        mode: None,
     }]
 }
 

@@ -3,7 +3,7 @@
 
 mod support;
 
-use slate_core::session::{Session, SessionWindow, startup_windows};
+use slate_core::session::{AppMode, Session, SessionWindow, startup_windows};
 use slate_core::settings::Startup;
 use support::TempSpace;
 
@@ -11,6 +11,7 @@ fn window(space: &str, page: Option<&str>) -> SessionWindow {
     SessionWindow {
         space: space.to_string(),
         page: page.map(str::to_string),
+        mode: None,
     }
 }
 
@@ -150,4 +151,51 @@ fn sessions_saved_from_two_threads_at_once_all_succeed_and_one_of_them_is_kept()
         .filter(|n| n != "config.toml" && n != "session.toml")
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn a_windows_app_mode_is_saved_with_it_and_restored_on_start() {
+    let env = TempSpace::with(&["notes", "work"]);
+    let plan = SessionWindow {
+        mode: Some(AppMode::Plan),
+        ..window("notes", Some("plans/a.md"))
+    };
+    let saved = session(&[plan.clone(), window("work", None)]);
+
+    env.config().save_session(&saved).unwrap();
+
+    let text = std::fs::read_to_string(env.config_dir().join("session.toml")).unwrap();
+    assert_eq!(
+        text,
+        "[[window]]\nspace = \"notes\"\npage = \"plans/a.md\"\nmode = \"plan\"\n\n[[window]]\nspace = \"work\"\n"
+    );
+    let loaded = env.config().load_session().unwrap();
+    assert_eq!(loaded, saved);
+    assert_eq!(
+        startup_windows(&env.spaces(), &RESTORE, &loaded)[0].mode,
+        Some(AppMode::Plan)
+    );
+}
+
+#[test]
+fn every_app_mode_reads_by_its_name() {
+    let env = TempSpace::with(&["notes"]);
+    for (name, mode) in [
+        ("write", AppMode::Write),
+        ("plan", AppMode::Plan),
+        ("review", AppMode::Review),
+        ("insights", AppMode::Insights),
+        ("today", AppMode::Today),
+    ] {
+        std::fs::create_dir_all(env.config_dir()).unwrap();
+        std::fs::write(
+            env.config_dir().join("session.toml"),
+            format!("[[window]]\nspace = \"notes\"\nmode = \"{name}\"\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            env.config().load_session().unwrap().windows[0].mode,
+            Some(mode)
+        );
+    }
 }

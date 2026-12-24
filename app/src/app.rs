@@ -17,7 +17,7 @@ use slate_core::cards::OpenCounts;
 use slate_core::clock::Clock;
 use slate_core::git::GitState;
 use slate_core::pages::{Author, PageError};
-use slate_core::session::{Session, SessionWindow};
+use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::watcher::{Change, Origin, Timing, Watcher};
@@ -86,8 +86,21 @@ impl Windows {
             SessionWindow {
                 space: space.to_string(),
                 page,
+                mode: None,
             },
         ));
+    }
+
+    /// Window `label`'s app mode (WRITE unless set).
+    pub fn mode_of(&self, label: &str) -> AppMode {
+        self.get(label).and_then(|w| w.mode).unwrap_or_default()
+    }
+
+    /// Window `label` now shows `mode`; WRITE, the default, is left out of the session.
+    pub fn set_mode(&mut self, label: &str, mode: AppMode) {
+        if let Some(w) = self.get_mut(label) {
+            w.mode = (mode != AppMode::Write).then_some(mode);
+        }
     }
 
     /// A label no window has had yet.
@@ -187,6 +200,8 @@ pub struct SpaceView {
     pub pages: Vec<String>,
     /// The Page to open: the one the window had open last session.
     pub page: Option<String>,
+    /// The window's app mode (kept in the session).
+    pub mode: AppMode,
 }
 
 /// A configured Space, for the switcher and Settings.
@@ -246,8 +261,14 @@ fn with_space<T>(
     f(spaces.get(Some(name)).map_err(message)?)
 }
 
-/// The Space `name` and its Pages (none if its folder is missing).
-pub fn space(config: &SpacesConfig, name: &str, page: Option<&str>) -> CommandResult<SpaceView> {
+/// The Space `name` and its Pages (none if its folder is missing), for a
+/// window with `page` open in `mode`.
+pub fn space(
+    config: &SpacesConfig,
+    name: &str,
+    page: Option<&str>,
+    mode: AppMode,
+) -> CommandResult<SpaceView> {
     with_space(config, name, |space| {
         let exists = space.exists();
         Ok(SpaceView {
@@ -260,6 +281,7 @@ pub fn space(config: &SpacesConfig, name: &str, page: Option<&str>) -> CommandRe
                 Vec::new()
             },
             page: page.map(str::to_string),
+            mode,
         })
     })
 }
@@ -514,18 +536,21 @@ fn title(space: &str) -> String {
     format!("{space} — slate")
 }
 
-/// Records a new window on `space` with `page` open, then has `build` make
-/// it; if that fails, the record is taken back. Returns the new label.
+/// Records a new window on `space` with `page` open in `mode`, then has
+/// `build` make it; if that fails, the record is taken back. Returns the
+/// new label.
 fn open_window_with(
     windows: &Mutex<Windows>,
     space: &str,
     page: Option<String>,
+    mode: Option<AppMode>,
     build: impl FnOnce(&str) -> CommandResult<()>,
 ) -> CommandResult<String> {
     let label = {
         let mut windows = windows.lock().unwrap();
         let label = windows.new_label();
         windows.open(&label, space, page);
+        windows.set_mode(&label, mode.unwrap_or_default());
         label
     };
     if let Err(e) = build(&label) {
@@ -535,15 +560,16 @@ fn open_window_with(
     Ok(label)
 }
 
-/// Opens a new window on `space` with `page` open.
+/// Opens a new window on `space` with `page` open in `mode`.
 fn open_window<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     space: &str,
     page: Option<String>,
+    mode: Option<AppMode>,
 ) -> CommandResult<()> {
     use tauri::Manager;
     let state = app.state::<State>();
-    let label = open_window_with(&state.windows, space, page, |label| {
+    let label = open_window_with(&state.windows, space, page, mode, |label| {
         tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
             .title(title(space))
             .inner_size(1200.0, 800.0)
@@ -565,13 +591,14 @@ mod commands {
         window: WebviewWindow,
         state: tauri::State<'_, State>,
     ) -> CommandResult<SpaceView> {
-        let (name, page) = {
+        let (name, page, mode) = {
             let windows = state.windows.lock().unwrap();
             let name = windows.space_of(window.label()).map(str::to_string);
-            (name, windows.page_of(window.label()).map(str::to_string))
+            let page = windows.page_of(window.label()).map(str::to_string);
+            (name, page, windows.mode_of(window.label()))
         };
         let name = name.ok_or_else(|| format!("window `{}` has no Space", window.label()))?;
-        super::space(&state.config, &name, page.as_deref())
+        super::space(&state.config, &name, page.as_deref(), mode)
     }
 
     #[tauri::command]
@@ -593,7 +620,7 @@ mod commands {
             .map(str::to_string);
         match showing.and_then(|label| app.get_webview_window(&label)) {
             Some(window) => window.set_focus().map_err(message)?,
-            None => open_window(&app, &name, None)?,
+            None => open_window(&app, &name, None, None)?,
         }
         state.save_session();
         Ok(())
@@ -621,7 +648,8 @@ mod commands {
         let _ = window.set_title(&title(&name));
         start_watching(&app, &label);
         state.save_session();
-        super::space(&state.config, &name, None).map(Some)
+        let mode = state.windows.lock().unwrap().mode_of(&label);
+        super::space(&state.config, &name, None, mode).map(Some)
     }
 
     /// Creates this window's Space folder and `git init`s it, then watches it.
@@ -634,7 +662,8 @@ mod commands {
         let name = state.space_of(window.label())?;
         super::create_space(&state.config, &name)?;
         start_watching(&app, window.label());
-        super::space(&state.config, &name, None)
+        let mode = state.windows.lock().unwrap().mode_of(window.label());
+        super::space(&state.config, &name, None, mode)
     }
 
     #[tauri::command]
@@ -679,6 +708,18 @@ mod commands {
         path: Option<String>,
     ) -> CommandResult<()> {
         state.windows.lock().unwrap().set_page(window.label(), path);
+        state.save_session();
+        Ok(())
+    }
+
+    /// Records this window's app mode, for the session.
+    #[tauri::command]
+    pub fn set_mode(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        mode: AppMode,
+    ) -> CommandResult<()> {
+        state.windows.lock().unwrap().set_mode(window.label(), mode);
         state.save_session();
         Ok(())
     }
@@ -819,6 +860,7 @@ fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
         return vec![SessionWindow {
             space: String::new(),
             page: None,
+            mode: None,
         }];
     };
     let startup = config.load_settings().unwrap_or_default().startup;
@@ -848,18 +890,18 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             let mut windows = first.into_iter();
             if let Some(main) = windows.next() {
                 let state = app.state::<State>();
-                state
-                    .windows
-                    .lock()
-                    .unwrap()
-                    .open(MAIN_WINDOW, &main.space, main.page);
+                {
+                    let mut windows = state.windows.lock().unwrap();
+                    windows.open(MAIN_WINDOW, &main.space, main.page);
+                    windows.set_mode(MAIN_WINDOW, main.mode.unwrap_or_default());
+                }
                 if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                     let _ = window.set_title(&title(&main.space));
                 }
                 start_watching(&handle, MAIN_WINDOW);
             }
             for window in windows {
-                if let Err(e) = open_window(&handle, &window.space, window.page) {
+                if let Err(e) = open_window(&handle, &window.space, window.page, window.mode) {
                     eprintln!("slate: couldn't reopen `{}`: {e}", window.space);
                 }
             }
@@ -887,6 +929,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::set_mcp_access,
             commands::pick_folder,
             commands::set_open_page,
+            commands::set_mode,
             commands::read_page,
             commands::save_page,
             commands::toggle_task,
@@ -1020,8 +1063,10 @@ mod tests {
         windows.lock().unwrap().open("main", "notes", None);
         let before = windows.lock().unwrap().session();
 
-        let err = open_window_with(&windows, "work", None, |_| Err("no window".to_string()));
-        let opened = open_window_with(&windows, "chalk", None, |_| Ok(())).unwrap();
+        let err = open_window_with(&windows, "work", None, None, |_| {
+            Err("no window".to_string())
+        });
+        let opened = open_window_with(&windows, "chalk", None, None, |_| Ok(())).unwrap();
 
         assert_eq!(err, Err("no window".to_string()));
         assert_eq!(windows.lock().unwrap().showing("work"), None);
@@ -1029,6 +1074,7 @@ mod tests {
         after.push(SessionWindow {
             space: "chalk".to_string(),
             page: None,
+            mode: None,
         });
         assert_eq!(windows.lock().unwrap().session().windows, after);
         assert_eq!(
@@ -1043,13 +1089,14 @@ mod tests {
         let config = config_with_space(root.path());
 
         assert_eq!(
-            space(&config, "notes", Some("b.md")).unwrap(),
+            space(&config, "notes", Some("b.md"), AppMode::Review).unwrap(),
             SpaceView {
                 name: "notes".to_string(),
                 path: root.path().join("notes"),
                 exists: true,
                 pages: vec!["b.md".to_string(), "plans/a.md".to_string()],
                 page: Some("b.md".to_string()),
+                mode: AppMode::Review,
             }
         );
     }
@@ -1060,12 +1107,12 @@ mod tests {
         let config = SpacesConfig::new(root.path().join("config"), root.path().join("home"))
             .with_cache_root(root.path().join("cache"));
 
-        let missing = space(&config, "chalk", None).unwrap();
+        let missing = space(&config, "chalk", None, AppMode::Write).unwrap();
         create_space(&config, "chalk").unwrap();
         WindowSpace::new(&config, "chalk", None)
             .save_page("a.md", "", "# A\n")
             .unwrap();
-        let created = space(&config, "chalk", None).unwrap();
+        let created = space(&config, "chalk", None, AppMode::Write).unwrap();
 
         assert_eq!((missing.exists, missing.pages.len()), (false, 0));
         assert_eq!(missing.path, root.path().join("home/chalk"));
@@ -1177,10 +1224,12 @@ mod tests {
                     SessionWindow {
                         space: "notes".to_string(),
                         page: Some("a.md".to_string()),
+                        mode: None,
                     },
                     SessionWindow {
                         space: "work".to_string(),
                         page: Some("b.md".to_string()),
+                        mode: None,
                     },
                 ],
             }
@@ -1189,6 +1238,35 @@ mod tests {
         assert_eq!(windows.switch("main", "chalk"), None);
         assert_eq!(windows.space_of("main"), Some("chalk"));
         assert_eq!(windows.page_of("main"), None);
+    }
+
+    #[test]
+    fn a_windows_app_mode_is_kept_in_the_session_and_across_a_space_switch() {
+        let mut windows = Windows::default();
+        windows.open("main", "notes", Some("a.md".to_string()));
+        assert_eq!(windows.mode_of("main"), AppMode::Write);
+
+        windows.set_mode("main", AppMode::Plan);
+        windows.switch("main", "work");
+
+        assert_eq!(windows.mode_of("main"), AppMode::Plan);
+        assert_eq!(windows.session().windows[0].mode, Some(AppMode::Plan));
+        windows.set_mode("main", AppMode::Write);
+        assert_eq!(
+            windows.session().windows[0].mode,
+            None,
+            "WRITE, the default, is left out of session.toml"
+        );
+    }
+
+    #[test]
+    fn a_window_reopened_from_the_session_gets_its_mode_back() {
+        let windows = Mutex::new(Windows::default());
+
+        let label =
+            open_window_with(&windows, "work", None, Some(AppMode::Today), |_| Ok(())).unwrap();
+
+        assert_eq!(windows.lock().unwrap().mode_of(&label), AppMode::Today);
     }
 
     #[test]
@@ -1206,6 +1284,7 @@ mod tests {
             [SessionWindow {
                 space: "work".to_string(),
                 page: None,
+                mode: None,
             }]
         );
         assert_ne!(windows.new_label(), second, "labels aren't reused");

@@ -10,7 +10,9 @@ export type ThemeId =
   | "tokyo-night-night"
   | "tokyo-night-day"
   | "catppuccin-mocha"
-  | "catppuccin-latte";
+  | "catppuccin-latte"
+  | "slate-dark"
+  | "slate-light";
 
 export type LineWidth = "full" | number;
 export type LineNumbers = "absolute" | "relative" | "off";
@@ -28,7 +30,16 @@ export type LeaderAction =
   | "board"
   | "today"
   | "toggle-preview"
-  | "copy-for-claude";
+  | "copy-for-claude"
+  | "mode-write"
+  | "mode-plan"
+  | "mode-review"
+  | "mode-insights"
+  | "mode-today"
+  | "zen";
+
+/** What a window shows (slate-core `session::AppMode`); kept per window in the session. */
+export type AppMode = "write" | "plan" | "review" | "insights" | "today";
 
 /** The `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` sections of config.toml. */
 export interface Settings {
@@ -83,6 +94,8 @@ export interface SpaceView {
   pages: string[];
   /** The Page to reopen: the one this window had open last session. */
   page: string | null;
+  /** This window's app mode, from the session. */
+  mode: AppMode;
 }
 
 /** What `slate mcp` (Claude) may do in a Space. */
@@ -155,6 +168,8 @@ export const api = {
   pickFolder: () => invoke<string | null>("pick_folder"),
   /** Records the Page open in this window, for the next session. */
   setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
+  /** Records this window's app mode, for the next session. */
+  setMode: (mode: AppMode) => invoke<void>("set_mode", { mode }),
   // The Page commands name the Space they mean: the app refuses them if
   // the window shows another Space by the time they arrive.
   readPage: (space: string, path: string) => invoke<string>("read_page", { space, path }),
