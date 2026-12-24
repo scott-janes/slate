@@ -930,6 +930,19 @@ mod tests {
             .with_cache_root(root.join("cache"))
     }
 
+    #[test]
+    fn the_webview_runs_under_a_strict_content_security_policy() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for key in ["csp", "devCsp"] {
+            let csp = conf["app"]["security"][key].as_str().unwrap_or_default();
+            assert!(csp.contains("default-src 'self'"), "{key}: {csp}");
+            assert!(csp.contains("script-src 'self';"), "{key}: {csp}");
+            assert!(csp.contains("connect-src 'self' ipc:"), "{key}: {csp}");
+            assert!(!csp.contains("unsafe-eval"), "{key}: {csp}");
+        }
+    }
+
     fn notes(config: &SpacesConfig) -> WindowSpace<'_> {
         WindowSpace::new(config, "notes", None)
     }
