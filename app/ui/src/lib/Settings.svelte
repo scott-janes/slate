@@ -4,20 +4,28 @@
   import {
     SYSTEM_MONOSPACE,
     type LineNumbers,
+    type McpAccess,
     type PreviewLayout,
     type Settings,
     type SettingsView,
+    type SpaceInfo,
     type ThemeId,
   } from "./api";
   import { THEMES } from "./themes";
 
   interface Props {
     view: SettingsView;
+    /** The configured Spaces, for the startup Space and MCP access. */
+    spaces: SpaceInfo[];
     onsave: (settings: Settings) => void;
+    /** Sets what `slate mcp` may do in a Space (saved in the Spaces config). */
+    onmcp: (space: string, access: McpAccess) => void;
     onclose: () => void;
   }
 
-  let { view, onsave, onclose }: Props = $props();
+  let { view, spaces, onsave, onmcp, onclose }: Props = $props();
+
+  const defaultSpace = $derived(spaces.find((sp) => sp.default)?.name ?? "");
 
   const s = $derived(view.settings);
   const column = $derived(s.editor.line_width === "full" ? 100 : s.editor.line_width);
@@ -161,5 +169,54 @@
         onchange={(e) => save((n) => (n.preview.scroll_sync = e.currentTarget.checked))}
       />
     </label>
+  </fieldset>
+
+  <fieldset class="space-y-3">
+    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Startup</legend>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Open first</span>
+      <select
+        class="field"
+        value={s.startup.space ?? ""}
+        onchange={(e) => save((n) => (n.startup.space = e.currentTarget.value || null))}
+      >
+        <option value="">The default Space ({defaultSpace})</option>
+        {#each spaces as space (space.name)}
+          <option value={space.name}>{space.name}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Reopen last session's windows and Pages</span>
+      <input
+        type="checkbox"
+        checked={s.startup.restore_session}
+        onchange={(e) => save((n) => (n.startup.restore_session = e.currentTarget.checked))}
+      />
+    </label>
+  </fieldset>
+
+  <fieldset class="space-y-3">
+    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Spaces: Claude's access (MCP)</legend>
+
+    {#each spaces as space (space.name)}
+      <div class="flex items-center justify-between gap-4">
+        <span class="min-w-0">
+          <span class="block">{space.name}</span>
+          <span class="block truncate text-xs text-chrome-muted">{space.path}</span>
+        </span>
+        <select
+          class="field"
+          aria-label="MCP access for {space.name}"
+          value={space.mcp}
+          onchange={(e) => onmcp(space.name, e.currentTarget.value as McpAccess)}
+        >
+          <option value="read-write">Read-write</option>
+          <option value="read-only">Read-only</option>
+        </select>
+      </div>
+    {/each}
   </fieldset>
 </section>

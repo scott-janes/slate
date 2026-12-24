@@ -33,6 +33,12 @@ export interface Settings {
     /** The preview follows the editor's scroll position. */
     scroll_sync: boolean;
   };
+  startup: {
+    /** The Space that opens first; left out (or null) for the default Space. */
+    space?: string | null;
+    /** Reopen the last session's windows and their open Pages. */
+    restore_session: boolean;
+  };
 }
 
 export interface SettingsView {
@@ -45,10 +51,29 @@ export interface SettingsView {
   default_font: string;
 }
 
+/** The Space shown in this window. */
 export interface SpaceView {
   name: string;
+  /** The Space's folder. */
+  path: string;
+  /** Whether the folder is there; if not, the app offers to create it. */
+  exists: boolean;
   /** Space-relative Page paths, sorted. */
   pages: string[];
+  /** The Page to reopen: the one this window had open last session. */
+  page: string | null;
+}
+
+/** What `slate mcp` (Claude) may do in a Space. */
+export type McpAccess = "read-write" | "read-only";
+
+/** A configured Space, for the switcher and Settings. */
+export interface SpaceInfo {
+  name: string;
+  path: string;
+  default: boolean;
+  mcp: McpAccess;
+  exists: boolean;
 }
 
 export interface ToggledTask {
@@ -56,6 +81,12 @@ export interface ToggledTask {
   done: boolean;
   /** The Page's whole text as written. */
   text: string;
+}
+
+/** A batch of Pages changed outside slate in one Space. */
+export interface PageChanges {
+  space: string;
+  changes: PageChange[];
 }
 
 /** A Page changed outside slate (slate-core `watcher::Change`). */
@@ -70,7 +101,21 @@ export interface PageChange {
 export const PAGE_CHANGES_EVENT = "page-changes";
 
 export const api = {
+  /** This window's Space. */
   space: () => invoke<SpaceView>("space"),
+  spaces: () => invoke<SpaceInfo[]>("spaces"),
+  /** Opens a Space in its own window (the one showing it, or a new one). */
+  openSpace: (name: string) => invoke<void>("open_space", { name }),
+  /** Shows a Space in this window; null if another window showed it and came forward. */
+  switchSpace: (name: string) => invoke<SpaceView | null>("switch_space", { name }),
+  /** Creates this window's Space folder and `git init`s it. */
+  createSpace: () => invoke<SpaceView>("create_space"),
+  addSpace: (name: string, path: string) => invoke<SpaceInfo[]>("add_space", { name, path }),
+  setMcpAccess: (name: string, access: McpAccess) => invoke<SpaceInfo[]>("set_mcp_access", { name, access }),
+  /** The system folder picker; null if cancelled. */
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  /** Records the Page open in this window, for the next session. */
+  setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
   readPage: (path: string) => invoke<string>("read_page", { path }),
   savePage: (path: string, text: string) => invoke<void>("save_page", { path, text }),
   /** Ticks or unticks the task on 1-based `line`, which must still read `text`. */
@@ -78,9 +123,9 @@ export const api = {
     invoke<ToggledTask>("toggle_task", { path, line, text }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
-  /** Calls `handler` with each batch of Pages changed outside slate. */
-  onPageChanges: (handler: (changes: PageChange[]) => void): Promise<UnlistenFn> =>
-    listen<PageChange[]>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
+  /** Calls `handler` with each batch of Pages changed outside slate, in any window's Space. */
+  onPageChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
+    listen<PageChanges>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
 };
 
 /** The CSS generic family for the system monospace font (matches slate-core). */

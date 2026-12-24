@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { defaultSettings } from "../test-fakes";
-import type { SettingsView } from "./api";
+import { defaultSettings, spaceInfo } from "../test-fakes";
+import type { Settings as SettingsData, SettingsView } from "./api";
 import Settings from "./Settings.svelte";
 
 function setup(overrides: Partial<SettingsView> = {}) {
@@ -14,7 +14,7 @@ function setup(overrides: Partial<SettingsView> = {}) {
     default_font: "Monaspace Neon NF",
     ...overrides,
   };
-  render(Settings, { view, onsave, onclose: vi.fn() });
+  render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose: vi.fn() });
   return onsave;
 }
 
@@ -127,5 +127,70 @@ describe("Settings", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Scroll sync with the editor" }));
 
     expect(onsave.mock.lastCall![0].preview).toEqual({ layout: "side-by-side", scroll_sync: false });
+  });
+});
+
+describe("Settings: Spaces and startup", () => {
+  const spaces = [
+    spaceInfo("notes", { default: true }),
+    spaceInfo("work", { mcp: "read-only", path: "/Users/me/git/work" }),
+  ];
+
+  function setupSpaces(startup: SettingsData["startup"] = { restore_session: true }) {
+    const onsave = vi.fn();
+    const onmcp = vi.fn();
+    const settings = { ...defaultSettings(), startup };
+    render(Settings, {
+      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace" },
+      spaces,
+      onsave,
+      onmcp,
+      onclose: vi.fn(),
+    });
+    return { onsave, onmcp };
+  }
+
+  it("shows each Space's MCP access", () => {
+    setupSpaces();
+
+    expect(screen.getByRole("combobox", { name: "MCP access for notes" })).toHaveDisplayValue("Read-write");
+    expect(screen.getByRole("combobox", { name: "MCP access for work" })).toHaveDisplayValue("Read-only");
+    expect(screen.getByText("/Users/me/git/work")).toBeInTheDocument();
+  });
+
+  it("changing a Space's MCP access saves it for that Space", async () => {
+    const { onmcp } = setupSpaces();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "MCP access for notes" }), "Read-only");
+
+    expect(onmcp).toHaveBeenCalledWith("notes", "read-only");
+  });
+
+  it("the startup Space is the default Space unless one is chosen", async () => {
+    const { onsave } = setupSpaces();
+    const first = screen.getByRole("combobox", { name: "Open first" });
+
+    expect(first).toHaveDisplayValue("The default Space (notes)");
+    expect(optionTexts("Open first")).toEqual(["The default Space (notes)", "notes", "work"]);
+    await userEvent.selectOptions(first, "work");
+    expect(onsave.mock.lastCall![0].startup).toEqual({ space: "work", restore_session: true });
+  });
+
+  it("choosing the default Space again saves none", async () => {
+    const { onsave } = setupSpaces({ space: "work", restore_session: true });
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Open first" }), "The default Space (notes)");
+
+    expect(onsave.mock.lastCall![0].startup).toEqual({ space: null, restore_session: true });
+  });
+
+  it("reopening the last session's windows and Pages saves on and off", async () => {
+    const { onsave } = setupSpaces();
+    const restore = screen.getByRole("checkbox", { name: "Reopen last session's windows and Pages" });
+
+    expect(restore).toBeChecked();
+    await userEvent.click(restore);
+
+    expect(onsave.mock.lastCall![0].startup).toEqual({ restore_session: false });
   });
 });

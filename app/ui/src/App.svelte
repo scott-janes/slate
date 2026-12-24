@@ -1,6 +1,9 @@
 <script lang="ts">
-  // The app shell: the default Space's file tree, the editor on the open
-  // Page (saving as you type) with its preview, and the Settings screen.
+  // The app shell, one per window: this window's Space as a file tree, the
+  // editor on the open Page (saving as you type) with its preview, the
+  // Settings screen, and the ⌘⇧O Space switcher. A Space whose folder is
+  // missing (first run: ~/chalk) gets an offer to create it as a git repo.
+  // The open Page is recorded for the next session, and reopened from it.
   // Changes made outside slate (Claude, git, another editor) come in as
   // events: the tree follows, and the open Page reloads in place, unless it
   // has unsaved edits: then those are kept, saving waits, and a notice
@@ -8,10 +11,12 @@
   import { onMount } from "svelte";
   import {
     api,
-    type PageChange,
+    type McpAccess,
+    type PageChanges,
     type PreviewLayout,
     type Settings as SettingsData,
     type SettingsView,
+    type SpaceInfo,
     type SpaceView,
   } from "./lib/api";
   import { SAVE_DELAY_MS, createAutosave } from "./lib/autosave";
@@ -19,9 +24,15 @@
   import FileTree from "./lib/FileTree.svelte";
   import Preview from "./lib/Preview.svelte";
   import Settings from "./lib/Settings.svelte";
+  import Switcher from "./lib/Switcher.svelte";
   import { applyFont, applyTheme } from "./lib/themes";
 
   let space = $state<SpaceView | null>(null);
+  /** The configured Spaces (for the switcher and Settings). */
+  let spaces = $state<SpaceInfo[]>([]);
+  let switcherOpen = $state(false);
+  /** The user declined to create this window's missing Space folder. */
+  let skippedCreate = $state(false);
   let settings = $state<SettingsView | null>(null);
   let page = $state<{ path: string; text: string } | null>(null);
   /** The open Page's text as it is in the editor now (the preview shows it). */
@@ -58,7 +69,14 @@
 
   onMount(() => {
     api.settings().then((v) => (settings = v), (e) => (error = message(e)));
-    api.space().then((v) => (space = v), (e) => (error = message(e)));
+    api.space().then(
+      (v) => {
+        space = v;
+        if (v.page && v.pages.includes(v.page)) void open(v.page);
+      },
+      (e) => (error = message(e)),
+    );
+    loadSpaces();
     const beforeUnload = () => void autosave.flush();
     window.addEventListener("beforeunload", beforeUnload);
     const unlisten = api.onPageChanges((changes) => void outsideChanges(changes));
@@ -70,9 +88,14 @@
     };
   });
 
+  function loadSpaces() {
+    api.spaces().then((v) => (spaces = v), (e) => (error = message(e)));
+  }
+
   /** Pages changed outside slate: refresh the tree, reload the open Page. */
-  async function outsideChanges(changes: PageChange[]) {
-    changes = changes.filter((c) => c.origin === "outside");
+  async function outsideChanges(batch: PageChanges) {
+    if (batch.space !== space?.name) return;
+    const changes = batch.changes.filter((c) => c.origin === "outside");
     if (changes.some((c) => c.kind !== "changed")) {
       api.space().then((v) => (space = v), (e) => (error = message(e)));
     }
@@ -149,6 +172,66 @@
       error = null;
     } catch (e) {
       error = message(e);
+      return;
+    }
+    // Only for the next session: nothing to show if it isn't recorded.
+    api.setOpenPage(path).catch(() => {});
+  }
+
+  /**
+   * Opens a Space chosen in the switcher. A window showing a Space opens
+   * others in their own windows; one without (its folder missing), or
+   * asked to with ⌘, switches to it, its watcher following.
+   */
+  async function chooseSpace(name: string, here: boolean) {
+    switcherOpen = false;
+    if (name === space?.name) return;
+    try {
+      if (here || !space?.exists) await switchHere(name);
+      else await api.openSpace(name);
+      error = null;
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  async function switchHere(name: string) {
+    if (conflict) {
+      error = `First choose "Reload from disk" or "Keep my edits" for ${conflict.path}`;
+      return;
+    }
+    await autosave.flush();
+    const next = await api.switchSpace(name);
+    if (!next) return; // Another window shows it, and came forward.
+    page = null;
+    synced = null;
+    liveText = "";
+    saveState = "saved";
+    skippedCreate = false;
+    space = next;
+  }
+
+  function spaceAdded(list: SpaceInfo[], name: string) {
+    spaces = list;
+    void chooseSpace(name, false);
+  }
+
+  async function createSpace() {
+    try {
+      space = await api.createSpace();
+      loadSpaces();
+      error = null;
+    } catch (e) {
+      error = `Couldn't create the Space: ${message(e)}`;
+    }
+  }
+
+  async function setMcpAccess(name: string, access: McpAccess) {
+    try {
+      spaces = await api.setMcpAccess(name, access);
+      error = null;
+    } catch (e) {
+      error = `Couldn't change MCP access: ${message(e)}`;
     }
   }
 
@@ -215,16 +298,42 @@
     if (e.metaKey && e.key === ",") {
       e.preventDefault();
       settingsOpen = !settingsOpen;
+    } else if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      if (!switcherOpen) loadSpaces();
+      switcherOpen = !switcherOpen;
     }
+  }
+
+  function openSwitcher() {
+    loadSpaces();
+    switcherOpen = true;
   }
 </script>
 
 <svelte:window onkeydown={keydown} />
 
+{#if switcherOpen}
+  <Switcher
+    {spaces}
+    current={space?.name ?? null}
+    onchoose={(name, here) => void chooseSpace(name, here)}
+    onadded={spaceAdded}
+    onclose={() => (switcherOpen = false)}
+  />
+{/if}
+
 <div class="flex h-full">
   <aside class="flex w-64 shrink-0 flex-col border-r border-chrome-border bg-chrome-sidebar">
-    <header class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">
-      {space?.name ?? "…"}
+    <header class="px-1 py-1">
+      <button
+        class="w-full rounded px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-chrome-muted hover:bg-chrome-hover"
+        aria-label="Switch Space (⌘⇧O): {space?.name ?? ''}"
+        title="Switch Space (⌘⇧O)"
+        onclick={openSwitcher}
+      >
+        {space?.name ?? "…"}
+      </button>
     </header>
     <div class="flex-1 overflow-y-auto px-1 pb-2">
       {#if space}
@@ -249,8 +358,33 @@
 
     {#if settingsOpen && settings}
       <div class="flex-1 overflow-y-auto">
-        <Settings view={settings} onsave={saveSettings} onclose={() => (settingsOpen = false)} />
+        <Settings
+          view={settings}
+          {spaces}
+          onsave={saveSettings}
+          onmcp={setMcpAccess}
+          onclose={() => (settingsOpen = false)}
+        />
       </div>
+    {:else if space && !space.exists}
+      {#if skippedCreate}
+        <p class="m-auto max-w-md text-center text-chrome-muted">
+          There's no folder at {space.path}. Press ⌘⇧O to open another Space, or add a folder as one.
+        </p>
+      {:else}
+        <div role="region" aria-label="Create Space" class="m-auto max-w-md space-y-4 text-center">
+          <p>The Space <strong>{space.name}</strong> lives at {space.path}, which doesn't exist yet.</p>
+          <p class="text-sm text-chrome-muted">slate can create the folder and make it a git repository, so its history is kept.</p>
+          <div class="flex justify-center gap-2">
+            <button class="rounded border border-chrome-border px-3 py-1 hover:bg-chrome-hover" onclick={createSpace}>
+              Create it (git init)
+            </button>
+            <button class="rounded px-3 py-1 text-chrome-muted hover:bg-chrome-hover" onclick={() => (skippedCreate = true)}>
+              Skip
+            </button>
+          </div>
+        </div>
+      {/if}
     {:else if page && settings}
       <header class="flex items-center gap-3 border-b border-chrome-border px-4 py-1 text-sm">
         <span class="truncate" title={page.path}>{page.path}</span>

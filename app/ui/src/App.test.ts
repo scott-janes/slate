@@ -131,7 +131,7 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: "b" }));
 
     await waitFor(() => expect(editorView().state.doc.toString()).toBe("B\n"));
-    const order = backend.calls.map((c) => c.cmd).filter((c) => c !== "space" && c !== "settings");
+    const order = backend.calls.map((c) => c.cmd).filter((c) => ["read_page", "save_page"].includes(c));
     expect(order).toEqual(["read_page", "save_page", "read_page"]);
     expect(backend.pages["a.md"]).toBe("A\nmore");
   });
@@ -188,6 +188,7 @@ describe("App", () => {
         appearance: { theme: "tokyo-night-day", font_size: 14 },
         editor: { vim: false, line_width: "full", line_numbers: "relative" },
         preview: { layout: "side-by-side", scroll_sync: true },
+        startup: { restore_session: true },
       },
     });
     expect(document.documentElement.style.getPropertyValue("--chrome-bg")).toBe("#e1e2e7");
