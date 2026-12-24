@@ -734,6 +734,15 @@ impl<'a> WindowSpace<'a> {
         })
     }
 
+    /// Approves the spec at `path` (`state: ready`); returns it as it is now.
+    pub fn approve_spec(&self, path: &str) -> CommandResult<PageCard> {
+        self.with(|space| {
+            let edited = space.approve_spec(path, Author::User).map_err(message)?;
+            self.wrote(&edited.written);
+            Ok(edited.card)
+        })
+    }
+
     /// The Board's `a` (Agent view): a new Page card in the Inbox; returns its path.
     pub fn add_page_card(&self, title: &str, today: Date) -> CommandResult<String> {
         self.with(|space| {
@@ -1671,6 +1680,16 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn approve_spec(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<PageCard> {
+        on_space(&window, &state, &space, |s| s.approve_spec(&path))
+    }
+
+    #[tauri::command]
     pub fn add_page_card(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
@@ -2251,6 +2270,7 @@ pub fn run(
             commands::recent_pages,
             commands::set_card,
             commands::set_page,
+            commands::approve_spec,
             commands::add_page_card,
             commands::grill_questions,
             commands::answer_grill,
@@ -3313,6 +3333,24 @@ mod tests {
         assert_eq!(added, "inbox/Review it.md");
         let board = notes.board(&BoardFilter::default(), today).unwrap();
         assert_eq!(board.awaiting[0].path(), "inbox/Review it.md");
+    }
+
+    #[test]
+    fn approve_spec_sets_ready_and_refuses_another_page() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/spec")).unwrap();
+        std::fs::write(
+            root.path().join("notes/spec/SPEC-001.md"),
+            "---\ntype: spec\nstate: draft\n---\n# S\n",
+        )
+        .unwrap();
+        let notes = notes(&config);
+
+        let card = notes.approve_spec("spec/SPEC-001.md").unwrap();
+
+        assert_eq!(card.state.as_deref(), Some("ready"));
+        assert!(notes.approve_spec("inbox/missing.md").is_err());
     }
 
     #[test]

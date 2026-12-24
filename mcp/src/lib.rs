@@ -224,6 +224,9 @@ pub struct PageCardsArgs {
     pub project: Option<String>,
     /// Kind: `plan`, `spec`, `ticket`, `grill`, or another Page `type:`.
     pub kind: Option<String>,
+    /// Also list the tickets the Board counts on their plan's card (in To do
+    /// or Done) rather than showing as their own (`rolled_up: true` on each).
+    pub rolled_up: Option<bool>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -255,6 +258,42 @@ pub struct PageCardInfo {
     /// For a grill round: its open and total questions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<RoundCountInfo>,
+    /// In Awaiting you: the one thing the user does, e.g. `{ kind: answer, label: "Answer 3 questions" }`
+    /// (kinds: `answer`, `approve`, `review`, `open`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionInfo>,
+    /// A ticket's, grill round's or spec's plan: its `plan.md` path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// A plan's tickets: open (not Done) and total, and each.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tickets: Option<RollupInfo>,
+    /// Counted on its plan's card rather than shown on the Board as its own.
+    pub rolled_up: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ActionInfo {
+    /// `answer`, `approve`, `review` or `open`.
+    pub kind: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RollupInfo {
+    pub open: usize,
+    pub total: usize,
+    pub tickets: Vec<RolledTicketInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RolledTicketInfo {
+    pub path: String,
+    pub id: String,
+    pub title: String,
+    pub state: Option<String>,
+    /// Its Board column.
+    pub column: String,
 }
 
 impl From<PageCard> for PageCardInfo {
@@ -279,6 +318,30 @@ impl From<PageCard> for PageCardInfo {
                 open: r.open,
                 total: r.total,
             }),
+            action: c.action.map(|a| ActionInfo {
+                kind: serde_json::to_value(a.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                label: a.label,
+            }),
+            plan: c.plan,
+            tickets: c.tickets.map(|r| RollupInfo {
+                open: r.open,
+                total: r.total,
+                tickets: r
+                    .tickets
+                    .into_iter()
+                    .map(|t| RolledTicketInfo {
+                        path: t.path,
+                        id: t.id,
+                        title: t.title,
+                        state: t.state,
+                        column: t.column.as_str().to_string(),
+                    })
+                    .collect(),
+            }),
+            rolled_up: c.rolled_up,
         }
     }
 }
@@ -619,7 +682,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "List Page cards: the app's agent Board, one card per Page (plans, specs, tickets, grill rounds, and any Page with a frontmatter `status:`), in one Space or every Space when `space` is left out. Each has its Board column from its frontmatter (`status:` wins, else `state:`), title, kind, project, priority, Done date and progress (open/total task lines; a grill round's questions). Filter by `status` (the column), project and kind. Move one with `set_page`. Line Cards (task lines with a status) are `cards`."
+        description = "List Page cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed until 7 days after its `done:`. Each has its Board column from its frontmatter (`status:` wins, else `state:`), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Line Cards (task lines with a status) are `cards`."
     )]
     async fn page_cards(
         &self,
@@ -638,7 +701,10 @@ impl SlateServer {
         };
         let mut cards = Vec::new();
         for s in list {
-            cards.extend(s.page_cards().map_err(|e| e.to_string())?);
+            cards.extend(
+                s.board_cards(self.clock.today(), args.rolled_up.unwrap_or(false))
+                    .map_err(|e| e.to_string())?,
+            );
         }
         let eq = |want: &Option<String>, got: Option<&str>| {
             want.as_deref().is_none_or(|w| Some(w) == got)

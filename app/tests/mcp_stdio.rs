@@ -1427,3 +1427,65 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
         "`doing` isn't a Board column; use awaiting-you, todo, in-progress, blocked or done"
     );
 }
+
+#[test]
+fn page_cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/projects/aeris/tickets/TICK-002-login.md",
+        "---\ntype: ticket\nstate: review\n---\n# TICK-002: Login\n",
+    );
+    put(
+        &dirs,
+        "notes/projects/aeris/tickets/TICK-003-logout.md",
+        "---\ntype: ticket\nstate: todo\n---\n# TICK-003: Logout\n",
+    );
+    put(
+        &dirs,
+        "notes/notes/old.md",
+        "---\nstatus: done\ndone: 2026-01-01\n---\n# Old\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let shown = mcp.call_tool("page_cards", json!({ "space": "notes" }));
+    let with = mcp.call_tool("page_cards", json!({ "space": "notes", "rolled_up": true }));
+
+    let paths = |r: &Value| -> Vec<String> {
+        r["structuredContent"]["cards"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{r}"))
+            .iter()
+            .map(|c| c["path"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        paths(&shown),
+        [
+            "projects/aeris/grill/round-01.md",
+            "projects/aeris/plan.md",
+            "projects/aeris/tickets/TICK-002-login.md",
+        ]
+    );
+    let cards = &shown["structuredContent"]["cards"];
+    assert_eq!(
+        cards[0]["action"],
+        json!({ "kind": "answer", "label": "Answer 1 question" })
+    );
+    assert_eq!(cards[2]["action"]["label"], "Review TICK-002");
+    assert_eq!(cards[1]["tickets"]["open"], 2);
+    assert_eq!(cards[1]["tickets"]["total"], 2);
+    assert_eq!(
+        paths(&with),
+        [
+            "projects/aeris/grill/round-01.md",
+            "projects/aeris/plan.md",
+            "projects/aeris/tickets/TICK-002-login.md",
+            "projects/aeris/tickets/TICK-003-logout.md",
+        ]
+    );
+    let rolled = &with["structuredContent"]["cards"][3];
+    assert_eq!(rolled["rolled_up"], true);
+    assert_eq!(rolled["plan"], "projects/aeris/plan.md");
+}
