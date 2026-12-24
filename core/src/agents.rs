@@ -629,20 +629,8 @@ impl Space {
     /// the Page's `projects/<slug>/` folder, else its frontmatter
     /// `project:`.
     pub fn agent_cwd(&self, path: &str, home: &Path) -> PathBuf {
-        let project = ["projects/", "Projects/"]
-            .iter()
-            .find_map(|prefix| path.strip_prefix(prefix)?.split_once('/').map(|(p, _)| p))
-            .map(str::to_string)
-            .or_else(|| {
-                let page = self.read(path).ok()?;
-                page.document().value("project").map(str::to_string)
-            });
-        let repo = project.and_then(|slug| {
-            let map = std::fs::read_to_string(self.path().join("_config.md")).ok()?;
-            project_repo(&map, &slug)
-        });
-        repo.map(|r| crate::spaces::expand(&r, home))
-            .filter(|dir| dir.is_dir())
+        self.project_repo(path, home)
+            .map(|(_, dir)| dir)
             .unwrap_or_else(|| self.path().to_path_buf())
     }
 }
@@ -651,23 +639,5 @@ impl Space {
 /// first markdown table with a column whose header contains "repo" and
 /// one named "slug".
 pub fn project_repo(map: &str, slug: &str) -> Option<String> {
-    let cells = |line: &str| -> Vec<String> {
-        line.trim()
-            .trim_matches('|')
-            .split('|')
-            .map(|c| c.trim().trim_matches('`').to_string())
-            .collect()
-    };
-    let mut lines = map.lines().filter(|l| l.trim_start().starts_with('|'));
-    let header = cells(lines.next()?);
-    let repo = header
-        .iter()
-        .position(|h| h.to_lowercase().contains("repo"))?;
-    let slug_col = header.iter().position(|h| h.eq_ignore_ascii_case("slug"))?;
-    lines
-        .map(cells)
-        .filter(|row| !row.iter().all(|c| c.chars().all(|ch| "-: ".contains(ch))))
-        .find(|row| row.get(slug_col).is_some_and(|s| s == slug))
-        .and_then(|row| row.get(repo).cloned())
-        .filter(|r| !r.is_empty())
+    crate::repo_status::project_row(map, slug).map(|row| row.repo)
 }

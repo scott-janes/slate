@@ -2325,6 +2325,268 @@ created: 2026-01-16
 # Review TICK-008
 ```
 
+## Pipeline, stack and repo status
+
+PLAN shows a plan as a **pipeline** (`i` on a plan card, or on any Page
+card of the plan) and its tickets as a **stack** (`s`). Both are read from
+the plan's folder; the stack and the ticket cards on the Board also show
+each ticket's **repo status** from the project's repository.
+
+### A plan's pipeline
+
+A plan's Pages fall into seven stages, in this order:
+
+| Stage | Holds |
+|---|---|
+| `idea` | the plan itself (`plan.md`), with its `state:` |
+| `grill` | its grill rounds, each with its open questions |
+| `spec` | its specs, with their `state:` |
+| `tickets` | tickets not started: `state:` `todo`, `blocked`, anything else or none |
+| `build` | tickets being built: `doing`, `in-progress` or `review` |
+| `check` | its reviews (`type: review`, or no `type` in a `reviews/` folder), each with its open task lines (the fixes still to do) |
+| `done` | tickets in `done` |
+
+A stage's **state** is one of:
+
+- `active`: work is in it now. Idea, while no later stage holds anything;
+  grill, while a round has an open question; spec, while a spec isn't
+  `ready`, `in-progress` or `done`; tickets and build, while they hold a
+  ticket; check, while a review has an open fix; done, while it holds
+  some but not all of the plan's tickets.
+- `done`: it is finished. Idea, once any later stage holds something;
+  grill, every round answered; spec, every spec `ready` or later; tickets
+  and build, empty while the plan has tickets and a later stage holds some;
+  check, every review's fixes ticked; done, every ticket done or the plan
+  `state: done`.
+- `skipped`: it holds nothing, but a later stage does (a plan built on the
+  fast path has no spec).
+- `waiting`: it holds nothing and nothing after it does yet.
+
+#### Example: plan-pipeline
+
+Page `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+state: grilled
+---
+# Auth
+```
+
+Page `plans/auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: answered
+---
+# Grill — round 1
+
+* [x] **Q1 — A?**
+  * answer: yes
+```
+
+Page `plans/auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: done
+---
+# TICK-001: Schema
+```
+
+Page `plans/auth/tickets/TICK-002-login.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-002
+state: doing
+---
+# TICK-002: Login
+```
+
+Page `plans/auth/tickets/TICK-003-logout.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-003
+state: todo
+---
+# TICK-003: Logout
+```
+
+Page `plans/auth/reviews/2026-01-15-milestone-1.md`:
+
+```markdown
+---
+type: review
+---
+# Review — milestone 1
+
+* [x] Fix: a
+* [ ] Fix: b
+```
+
+Reads as (each item: its label (a ticket's id, else the file name; the
+plan's title), its state, and open count):
+
+```yaml
+pipeline:
+  - { stage: idea, state: done, items: [Auth (grilled)] }
+  - { stage: grill, state: done, items: [round-01 (0 open)] }
+  - { stage: spec, state: skipped, items: [] }
+  - { stage: tickets, state: active, items: [TICK-003 (todo)] }
+  - { stage: build, state: active, items: [TICK-002 (doing)] }
+  - { stage: check, state: active, items: [2026-01-15-milestone-1 (1 open)] }
+  - { stage: done, state: active, items: [TICK-001 (done)] }
+```
+
+### A plan's stack
+
+The stack is the plan's tickets in the order they build: each ticket after
+the tickets in its `blocked_by` (ids of tickets in the same plan), and
+otherwise in path order. A ticket's **depth** is how many tickets stand
+below it: 0 with no blockers, else one more than its deepest blocker. On
+stacked projects that is the order of the branches and their PRs. An id in
+`blocked_by` that no ticket of the plan has is listed as `missing` and
+otherwise ignored; a loop of blockers is broken where it is found.
+
+#### Example: plan-stack
+
+Page `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+---
+# Auth
+```
+
+Page `plans/auth/tickets/TICK-001-ui.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+blocked_by: [TICK-003]
+branch: auth/ui
+---
+# TICK-001: UI
+```
+
+Page `plans/auth/tickets/TICK-002-docs.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-002
+blocked_by: []
+branch: auth/docs
+---
+# TICK-002: Docs
+```
+
+Page `plans/auth/tickets/TICK-003-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-003
+blocked_by: [TICK-009]
+branch: auth/schema
+---
+# TICK-003: Schema
+```
+
+Reads as:
+
+```yaml
+stack:
+  - { id: TICK-003, depth: 0, branch: auth/schema, missing: [TICK-009] }
+  - { id: TICK-001, depth: 1, branch: auth/ui, blocked_by: [TICK-003] }
+  - { id: TICK-002, depth: 0, branch: auth/docs }
+```
+
+### Jira badge
+
+A plan with a frontmatter `ticket:` (a Jira key) shows a Jira badge: the
+key, `ticket_type:` and the link to the issue, which is the first link in
+the plan's `## Ticket` section whose text is the key, else its first
+`http(s)` link. slate never calls Jira: the `jira` skill writes all three.
+
+#### Example: plan-jira
+
+Page `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+ticket: ENG-142
+ticket_type: Story
+---
+# Auth
+
+## Ticket
+
+[ENG-142](https://acme.atlassian.net/browse/ENG-142) · Story · In Progress · parent ENG-100
+**Sign in with SSO**
+```
+
+Reads as:
+
+```yaml
+jira: { key: ENG-142, type: Story, url: https://acme.atlassian.net/browse/ENG-142 }
+```
+
+### A ticket's repo status
+
+A ticket's repo status comes from its project's repository: the project
+(the `projects/<slug>/` folder, else `project:`) is looked up in the
+Space's `_config.md` project map (see
+[Where an agent run starts](#where-an-agent-run-starts)) for its repo,
+`Base branch` and `Flow`. An empty base branch is `develop` when
+`origin/develop` exists, else the remote's default branch, else `main`.
+An empty flow is `stacked`. No row, or a repo folder that isn't there,
+means no repo status.
+
+- **stacked**: the ticket's `branch:`, how many commits it is ahead of and
+  behind the base branch, its last commit, and (only while it is checked
+  out) how many files are uncommitted. When the branch has a pull request,
+  `gh pr view` gives its number, state (open, draft, merged, closed), link
+  and CI (passing, failing, pending, or none).
+- **trunk** (or a ticket whose branch is the base branch, or has none):
+  the commits on the base branch whose subject starts with the ticket's id
+  and a colon (`TICK-017: …`), newest first, and the uncommitted files
+  while the base branch is checked out.
+
+slate runs `git` and `gh` itself, in the background, and keeps the answer
+a short while: the Board never waits for them.
+
+#### Example: project-map-flow
+
+Page: `_config.md`
+
+Input:
+
+```markdown
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/slate | slate | main | trunk | local only |
+| ~/git/aeris | aeris |  |  | |
+```
+
+Reads as:
+
+```yaml
+slate: { repo: ~/git/slate, base: main, flow: trunk }
+aeris: { repo: ~/git/aeris, base: null, flow: stacked }
+```
+
 ## Wiki links
 
 `[[<page name>]]` links to a Page by its Space-relative name without `.md`.

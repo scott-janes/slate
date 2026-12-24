@@ -186,6 +186,8 @@ pub struct PageCard {
     /// Counted on its plan's card rather than shown as its own (the Board
     /// rule; [`Space::board_cards`]).
     pub rolled_up: bool,
+    /// A plan's Jira badge (frontmatter `ticket:`; see "Jira badge").
+    pub jira: Option<crate::pipeline::Jira>,
 }
 
 impl PageCard {
@@ -251,6 +253,9 @@ impl PageCard {
             };
             Action { kind, label }
         });
+        let jira = (kind.as_deref() == Some("plan"))
+            .then(|| crate::pipeline::jira_of(&doc))
+            .flatten();
         Some(PageCard {
             space: space.to_string(),
             path: path.to_string(),
@@ -285,6 +290,7 @@ impl PageCard {
             plan: None,
             tickets: None,
             rolled_up: false,
+            jira,
         })
     }
 
@@ -414,7 +420,7 @@ fn link(cards: &mut [PageCard]) {
     }
 }
 
-fn tasks(doc: &Document) -> Progress {
+pub(crate) fn tasks(doc: &Document) -> Progress {
     doc.body_lines()
         .into_iter()
         .filter(|l| !l.in_code)
@@ -445,6 +451,7 @@ impl Serialize for PageCard {
             plan: Option<&'a str>,
             tickets: Option<&'a Rollup>,
             rolled_up: bool,
+            jira: Option<&'a crate::pipeline::Jira>,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -493,6 +500,7 @@ impl Serialize for PageCard {
                 plan: self.plan.as_deref(),
                 tickets: self.tickets.as_ref(),
                 rolled_up: self.rolled_up,
+                jira: self.jira.as_ref(),
             },
         }
         .serialize(serializer)
