@@ -21,6 +21,6 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 
 ## Rules
 
-- Test first, through public interfaces; expected values are literals or format-doc examples.
-- Mock only the clock, the embedder, watcher timing, `gh`, and Tauri `invoke`. Never the core's own modules or the filesystem (use temp dirs).
+- Test first, through public interfaces; expected values are literals or format-doc examples. Core tests build Spaces in temp dirs with `TempSpace` (`core/tests/support`).
+- Mock only the clock, UID randomness (`UidSource`), the embedder, watcher timing, `gh`, and Tauri `invoke`. Never the core's own modules or the filesystem (use temp dirs).
 - Commits: `TICK-NNN: <what>`.

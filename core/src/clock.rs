@@ -1,5 +1,5 @@
-//! The clock: the only thing slate's tests fake. It gives today's date for
-//! Done dates and "this week".
+//! The clock, injected so tests can fix it (see AGENTS.md for everything
+//! tests fake). It gives today's date for Done dates and "this week".
 
 use jiff::civil::Date;
 
