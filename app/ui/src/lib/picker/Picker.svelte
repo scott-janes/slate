@@ -248,14 +248,14 @@
   aria-modal="true"
   aria-label={source.title}
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-center justify-center bg-black/40 focus:outline-none"
+  class="fixed inset-0 z-30 flex items-center justify-center bg-black/30 focus:outline-none"
   onkeydown={keydown}
   bind:this={dialog}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
 >
-  <div class="flex h-[78vh] w-[min(92vw,80rem)] flex-col gap-3 rounded-lg border border-chrome-border bg-chrome-sidebar p-4 shadow-2xl">
+  <div class="dialog flex h-[78vh] w-[min(92vw,80rem)] flex-col gap-3 p-4">
     <div class="flex min-h-0 flex-1 gap-3">
       <div class="flex min-w-0 flex-[45] flex-col gap-4">
         <div class="{box} mt-2 flex items-center gap-2 px-3 py-2">

@@ -82,18 +82,18 @@
   aria-modal="true"
   aria-label="Harpoon"
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-start justify-center bg-black/40 pt-32 outline-none"
+  class="fixed inset-0 z-30 flex items-start justify-center bg-black/30 pt-32 outline-none"
   onkeydown={keydown}
   {@attach autofocus}
 >
-  <div class="relative w-[32rem] rounded-md border border-chrome-border bg-chrome-sidebar px-2 pb-2 pt-4 shadow-2xl">
+  <div class="dialog relative w-[32rem] px-2 pb-2 pt-4">
     <span class="absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold text-chrome-accent">Harpoon</span>
     <ol role="listbox" aria-label="Pins" class="text-sm">
       {#each harpoon.pins as path, i (path)}
         <li
           role="option"
           aria-selected={i === active}
-          class={["flex cursor-default items-center gap-2 rounded px-2 py-0.5", i === active && "bg-chrome-selected"]}
+          class={["flex cursor-default items-center gap-2 rounded-md px-2 py-1", i === active && "bg-chrome-selected"]}
           onclick={() => onopen(path)}
           onkeydown={() => {}}
           onmousemove={() => (active = i)}

@@ -81,9 +81,9 @@
   bind:this={host}
 >
   {#if expanded}
-    <header class="px-1 pt-1">
+    <header class="px-2 pt-2">
       <button
-        class="w-full rounded px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-chrome-muted hover:bg-chrome-hover"
+        class="section-label w-full rounded-md px-2 py-1.5 text-left hover:bg-chrome-hover"
         aria-label="Switch Space (⌘⇧O): {ctx.space?.name ?? ''}"
         title="Switch Space (⌘⇧O)"
         onclick={onswitchspace}
@@ -92,7 +92,7 @@
       </button>
     </header>
     {#if spec}
-      <div class="flex items-center gap-1 px-2 py-1 text-xs">
+      <div class="mb-1 flex items-center gap-1 border-b border-chrome-border px-3 pt-1 pb-2 text-xs whitespace-nowrap">
         <span class="text-chrome-muted" aria-hidden="true">&lt;</span>
         <div role="tablist" aria-label="Sources" class="flex gap-1">
           {#each spec.sources as s (s.id)}
@@ -100,7 +100,7 @@
               role="tab"
               aria-selected={s.id === source}
               tabindex="-1"
-              class="rounded px-1.5 py-0.5 text-chrome-muted hover:bg-chrome-hover aria-selected:bg-chrome-selected aria-selected:text-chrome-fg"
+              class="rounded-md px-2 py-0.5 font-medium text-chrome-muted hover:bg-chrome-hover aria-selected:bg-chrome-selected aria-selected:text-chrome-fg"
               onclick={() => show(s.id)}
             >
               {s.label}
@@ -108,11 +108,11 @@
           {/each}
         </div>
         <span class="text-chrome-muted" aria-hidden="true">&gt;</span>
-        <span class="ml-auto text-chrome-muted">SPC e</span>
+        <kbd class="ml-auto">SPC e</kbd>
       </div>
       <spec.component bind:this={inner} {ctx} {source} />
-      <footer class="border-t border-chrome-border px-2 py-1 text-xs">
-        <div role="note" aria-label="Sidebar keys" class="space-y-0.5">
+      <footer class="border-t border-chrome-border px-3 py-2 text-xs">
+        <div role="note" aria-label="Sidebar keys" class="space-y-1">
           {#each spec.hints as line, i (i)}
             <p class="flex flex-wrap gap-x-3">
               {#each line as [k, what] (k)}
@@ -122,11 +122,11 @@
           {/each}
         </div>
         <button
-          class="mt-1 w-full rounded px-1 py-0.5 text-left text-chrome-muted hover:bg-chrome-hover"
+          class="btn btn-quiet btn-sm mt-2 w-full justify-start px-1"
           aria-pressed={settingsOpen}
           onclick={onsettings}
         >
-          Settings
+          Settings <kbd class="ml-auto" aria-hidden="true">SPC ,</kbd>
         </button>
       </footer>
     {:else}
@@ -135,7 +135,7 @@
       </p>
       <footer class="mt-auto border-t border-chrome-border p-1">
         <button
-          class="w-full rounded px-2 py-1 text-left text-sm text-chrome-muted hover:bg-chrome-hover"
+          class="btn btn-quiet w-full justify-start"
           aria-pressed={settingsOpen}
           onclick={onsettings}
         >

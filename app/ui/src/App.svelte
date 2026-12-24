@@ -939,7 +939,9 @@
 
   <main class="flex min-w-0 flex-1 flex-col" aria-label={current.label}>
     {#if error}
-      <p role="alert" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-danger">{error}</p>
+      <p role="alert" class="flex items-center gap-2 border-b border-chrome-border px-4 py-2 text-sm text-chrome-danger">
+        <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-danger" aria-hidden="true"></span>{error}
+      </p>
     {/if}
     {#if notice}
       <!-- A toast: it floats, so nothing under it moves. -->
@@ -978,10 +980,10 @@
           <p>The Space <strong>{space.name}</strong> lives at {space.path}, which doesn't exist yet.</p>
           <p class="text-sm text-chrome-muted">slate can create the folder and make it a git repository, so its history is kept.</p>
           <div class="flex justify-center gap-2">
-            <button class="rounded border border-chrome-border px-3 py-1 hover:bg-chrome-hover" onclick={createSpace}>
+            <button class="btn btn-primary" onclick={createSpace}>
               Create it (git init)
             </button>
-            <button class="rounded px-3 py-1 text-chrome-muted hover:bg-chrome-hover" onclick={() => (skippedCreate = true)}>
+            <button class="btn btn-quiet" onclick={() => (skippedCreate = true)}>
               Skip
             </button>
           </div>
@@ -990,50 +992,48 @@
     {:else}
     <div class="flex min-h-0 flex-1 flex-col" hidden={mode !== "write"}>
     {#if session.page && settings}
-      <header class="flex items-center gap-3 border-b border-chrome-border px-4 py-1 text-sm">
-        <span class="truncate" title={session.page.path}>{session.page.path}</span>
-        <span class="text-chrome-muted" aria-live="polite">{session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving…" : "Edited"}</span>
-        {#if zen}<span class="text-chrome-muted">zen <kbd class="text-chrome-fg">SPC z</kbd></span>{/if}
-        <div class="ml-auto flex rounded border border-chrome-border" role="group" aria-label="Layout">
+      <header class="flex h-10 shrink-0 items-center gap-3 border-b border-chrome-border px-4 text-sm">
+        <span class="flex min-w-0 items-center gap-1 truncate font-mono text-xs" title={session.page.path}>
+          {#each session.page.path.split("/") as part, i (i)}
+            {#if i > 0}<span class="text-chrome-muted" aria-hidden="true">›</span>{/if}
+            <span class={i === session.page.path.split("/").length - 1 ? "text-chrome-fg" : "text-chrome-muted"}>{part}</span>
+          {/each}
+        </span>
+        {#if /^[iI]nbox\//.test(session.page.path)}
+          <button class="badge hover:bg-chrome-hover" title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(session.page?.path ?? null)}>
+            <span class="badge-dot" aria-hidden="true"></span>Unfiled
+          </button>
+        {/if}
+        <span class="text-xs text-chrome-muted" aria-live="polite">{session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving…" : "Edited"}</span>
+        {#if zen}<span class="text-xs text-chrome-muted">zen <kbd>SPC z</kbd></span>{/if}
+        <div class="segmented ml-auto" role="group" aria-label="Layout">
           {#each LAYOUTS as l (l.id)}
-            <button
-              class="px-2 py-0.5 text-chrome-muted hover:bg-chrome-hover aria-pressed:bg-chrome-selected aria-pressed:text-chrome-fg"
-              aria-pressed={layout === l.id}
-              onclick={() => setLayout(l.id)}
-            >
+            <button aria-pressed={layout === l.id} onclick={() => setLayout(l.id)}>
               {l.label}
             </button>
           {/each}
         </div>
         {#if onGrillRound}
-          <button
-            class="rounded px-2 py-0.5 text-chrome-muted hover:bg-chrome-hover aria-pressed:bg-chrome-selected aria-pressed:text-chrome-fg"
-            aria-pressed={grillRaw}
-            onclick={() => (grillRaw = !grillRaw)}
-          >
-            Raw markdown
-          </button>
+          <div class="segmented">
+            <button aria-pressed={grillRaw} onclick={() => (grillRaw = !grillRaw)}>Raw markdown</button>
+          </div>
         {/if}
-        <button
-          class="rounded px-2 py-0.5 text-chrome-muted hover:bg-chrome-hover"
-          aria-pressed={showFrontmatter}
-          onclick={() => (showFrontmatter = !showFrontmatter)}
-        >
+        <button class="btn btn-quiet btn-sm" aria-pressed={showFrontmatter} onclick={() => (showFrontmatter = !showFrontmatter)}>
           {showFrontmatter ? "Hide frontmatter" : "Show frontmatter"}
         </button>
       </header>
       {#if session.notice}
-        <p role="status" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-muted">{session.notice}</p>
+        <p role="status" class="border-b border-chrome-border bg-chrome-sidebar px-4 py-1.5 text-sm text-chrome-muted">{session.notice}</p>
       {/if}
       {#if session.conflict?.path === session.page.path}
         <div
           role="region"
           aria-label="Changed outside slate"
-          class="flex items-center gap-3 border-b border-chrome-border bg-chrome-sidebar px-4 py-1 text-sm"
+          class="flex items-center gap-3 border-b border-chrome-border bg-chrome-sidebar px-4 py-2 text-sm"
         >
           <span>{session.page.path} changed outside slate while you were editing. Your edits are kept here, not saved yet.</span>
-          <button class="ml-auto rounded px-2 py-0.5 hover:bg-chrome-hover" onclick={() => void session.reloadFromDisk()}>Reload from disk</button>
-          <button class="rounded px-2 py-0.5 hover:bg-chrome-hover" onclick={() => void session.keepMyEdits()}>Keep my edits</button>
+          <button class="btn btn-secondary btn-sm ml-auto" onclick={() => void session.reloadFromDisk()}>Reload from disk</button>
+          <button class="btn btn-secondary btn-sm" onclick={() => void session.keepMyEdits()}>Keep my edits</button>
         </div>
       {/if}
       <div class="flex min-h-0 flex-1">

@@ -388,7 +388,7 @@
         {:else}
           <button
             class={[
-              "flex w-full items-center gap-2 truncate rounded px-2 py-0.5 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none",
+              "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none",
               row.path === ctx.current && "bg-chrome-selected",
             ]}
             style:padding-left={`${0.5 + row.depth}rem`}
@@ -419,11 +419,11 @@
     </label>
   {/if}
   {#if confirming}
-    <div role="alertdialog" aria-label="Delete Page" class="mx-2 mb-1 rounded border border-chrome-danger p-2 text-sm">
+    <div role="alertdialog" aria-label="Delete Page" class="mx-2 mb-1 rounded-md border border-chrome-danger p-3 text-sm">
       <p>Delete {confirming}? <span class="text-chrome-muted">y / n</span></p>
       <div class="mt-1 flex gap-2">
-        <button class="rounded px-2 text-chrome-danger hover:bg-chrome-hover" onclick={() => void remove(true)}>Delete</button>
-        <button class="rounded px-2 text-chrome-muted hover:bg-chrome-hover" onclick={() => void remove(false)}>Cancel</button>
+        <button class="btn btn-danger btn-sm" onclick={() => void remove(true)}>Delete</button>
+        <button class="btn btn-quiet btn-sm" onclick={() => void remove(false)}>Cancel</button>
       </div>
     </div>
   {/if}

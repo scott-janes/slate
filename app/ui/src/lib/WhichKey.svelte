@@ -30,7 +30,7 @@
   role="dialog"
   aria-label="Leader keys"
   data-placement="bottom"
-  class="fixed inset-x-0 bottom-6 z-30 border-t border-chrome-border bg-chrome-sidebar px-6 pt-2 pb-1 text-sm shadow-xl"
+  class="dialog fixed inset-x-3 bottom-8 z-30 px-6 pt-3 pb-2 text-sm"
 >
   <h2 class="mb-2 flex items-center gap-2 text-xs text-chrome-muted">
     <kbd class="rounded bg-chrome-accent px-1.5 font-semibold text-chrome-accent-fg">{leader}</kbd>

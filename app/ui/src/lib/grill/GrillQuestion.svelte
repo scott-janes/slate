@@ -44,7 +44,7 @@
 
   /** `**Q2 — Which database?**` as `Which database?`. */
   const plain = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
-  const button = "rounded border border-chrome-border px-2 py-0.5 text-xs hover:bg-chrome-hover disabled:opacity-50";
+  const button = "btn btn-secondary btn-sm";
 </script>
 
 <article
@@ -68,7 +68,7 @@
     <p class="text-xs text-chrome-muted">{note}</p>
   {/each}
   {#if question.state === "open"}
-    <label class="flex items-start gap-2 rounded border border-chrome-border px-2 py-1">
+    <label class="flex items-start gap-2 rounded-md border border-chrome-border px-3 py-2">
       <span class="text-chrome-accent" aria-hidden="true">&gt;</span>
       <textarea
         class="min-w-0 flex-1 resize-none bg-transparent focus:outline-none"

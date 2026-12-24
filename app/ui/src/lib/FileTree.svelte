@@ -44,7 +44,7 @@
       <li role="treeitem" aria-selected={node.path === selected} aria-expanded={node.kind === "folder" ? isOpen(node.path) : undefined}>
         {#if node.kind === "folder"}
           <button
-            class="flex w-full items-center gap-1 truncate rounded px-2 py-0.5 text-left text-chrome-muted hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none"
+            class="flex w-full items-center gap-1 truncate rounded-md px-2 py-1 text-left text-chrome-muted hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none"
             style:padding-left="{depth * 12 + 8}px"
             data-path={node.path}
             data-kind="folder"
@@ -57,7 +57,7 @@
           {/if}
         {:else}
           <button
-            class="flex w-full items-center truncate rounded px-2 py-0.5 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none {node.path === selected ? 'bg-chrome-selected' : ''}"
+            class="flex w-full items-center truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none {node.path === selected ? 'bg-chrome-selected' : ''}"
             style:padding-left="{depth * 12 + 24}px"
             title={node.path}
             data-path={node.path}

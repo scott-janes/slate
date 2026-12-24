@@ -162,7 +162,7 @@
       {round.questions.length - round.open} answered · {round.open} open
     </span>
     <button
-      class="ml-auto rounded border border-chrome-border px-2 py-0.5 text-xs hover:bg-chrome-hover"
+      class="btn btn-secondary btn-sm ml-auto"
       title="Copies what continues the grill in Claude Code"
       onclick={() => controls.run("copy-next")}
     >

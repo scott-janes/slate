@@ -285,12 +285,12 @@
   /** `YYYY-MM-DD` as "Thursday 24 December" (read at noon, so no time zone moves the day). */
   const longDate = (d: string) =>
     new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const panel = "rounded border border-chrome-border p-3";
-  const row = "flex w-full items-center gap-2 rounded px-2 py-0.5 text-left text-sm hover:bg-chrome-hover";
+  const panel = "panel p-4";
+  const row = "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-chrome-hover";
 </script>
 
 {#snippet keycap(key: string | undefined)}
-  <kbd class="w-5 shrink-0 rounded border border-chrome-border text-center text-xs text-chrome-accent">{key ?? ""}</kbd>
+  <kbd class="w-5 shrink-0 text-chrome-accent">{key ?? ""}</kbd>
 {/snippet}
 
 {#snippet cardRow(card: Card, todo: boolean, at = indexOfCard(card))}

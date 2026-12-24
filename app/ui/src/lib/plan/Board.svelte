@@ -498,11 +498,6 @@
         <span class="badge-dot" aria-hidden="true"></span>Unfiled {unfiledCount}
       </button>
     </div>
-    <p class="ml-auto flex min-w-0 gap-3 overflow-hidden whitespace-nowrap text-xs text-chrome-muted" aria-label="Board keys">
-      {#each keyHints(BOARD_KEYS) as [k, label] (k)}
-        <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
-      {/each}
-    </p>
   </header>
   {#if notice}
     <!-- A toast: it floats, so the columns don't move. -->
@@ -618,15 +613,18 @@
   </div>
 
   <!-- The hint line is always there, one line high: the keys change, nothing moves. -->
-  <p
-    role="note"
-    aria-label="Card keys"
-    class="flex h-7 shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-chrome-border px-4 text-xs text-chrome-muted"
-  >
-    {#each hints as [k, label] (k)}
-      <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
-    {/each}
-  </p>
+  <div class="flex h-9 shrink-0 items-center gap-6 overflow-hidden border-t border-chrome-border px-4">
+    <p role="note" aria-label="Card keys" class="flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-xs text-chrome-muted">
+      {#each hints as [k, label] (k)}
+        <span><kbd>{k}</kbd> {label}</span>
+      {/each}
+    </p>
+    <p class="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap text-xs text-chrome-muted" aria-label="Board keys">
+      {#each keyHints(BOARD_KEYS) as [k, label] (k)}
+        <span><kbd>{k}</kbd> {label}</span>
+      {/each}
+    </p>
+  </div>
 
   {#if menu}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

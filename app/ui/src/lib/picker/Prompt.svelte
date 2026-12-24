@@ -35,10 +35,10 @@
   aria-modal="true"
   aria-label={title}
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-start justify-center bg-black/40 pt-32"
+  class="fixed inset-0 z-30 flex items-start justify-center bg-black/30 pt-32"
   onkeydown={keydown}
 >
-  <div class="relative w-[32rem] rounded-md border border-chrome-border bg-chrome-sidebar px-3 pb-2 pt-4 shadow-2xl">
+  <div class="dialog relative w-[32rem] px-3 pb-2 pt-4">
     <span class="absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold text-chrome-accent">{title}</span>
     <input
       class="w-full bg-transparent outline-none"

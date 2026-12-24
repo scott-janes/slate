@@ -98,7 +98,7 @@
   class="fixed inset-0 z-20 flex items-start justify-center bg-black/30 pt-24"
   onkeydown={keydown}
 >
-  <div class="w-[28rem] overflow-hidden rounded-lg border border-chrome-border bg-chrome-sidebar shadow-xl">
+  <div class="dialog w-[28rem] overflow-hidden">
     {#if adding}
       <form class="space-y-3 p-3" onsubmit={add}>
         <p class="text-xs text-chrome-muted">Add as a Space</p>
@@ -112,8 +112,8 @@
           <p role="alert" class="text-sm text-chrome-danger">{error}</p>
         {/if}
         <div class="flex justify-end gap-2">
-          <button type="button" class="rounded px-3 py-1 hover:bg-chrome-hover" onclick={() => (adding = null)}>Cancel</button>
-          <button type="submit" class="rounded px-3 py-1 hover:bg-chrome-hover">Add</button>
+          <button type="button" class="btn btn-quiet" onclick={() => (adding = null)}>Cancel</button>
+          <button type="submit" class="btn btn-primary">Add</button>
         </div>
       </form>
     {:else}
@@ -150,7 +150,7 @@
         <p role="alert" class="px-3 py-1 text-sm text-chrome-danger">{error}</p>
       {/if}
       <footer class="flex items-center border-t border-chrome-border px-1 py-1 text-xs text-chrome-muted">
-        <button class="rounded px-2 py-1 hover:bg-chrome-hover" onclick={pick}>Add space…</button>
+        <button class="btn btn-secondary btn-sm" onclick={pick}>Add space…</button>
         <span class="ml-auto px-2">↵ own window · ⌘↵ this window</span>
       </footer>
     {/if}

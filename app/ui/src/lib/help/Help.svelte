@@ -151,14 +151,14 @@
     {#if shown}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <article
-        class="preview help-doc mx-auto max-w-3xl"
+        class="preview help-doc mx-auto max-w-4xl"
         aria-label={shown.title}
         bind:this={article}
         onclick={click}
       >
         {@html html}
       </article>
-      <nav aria-label="Previous and next" class="mx-auto flex max-w-3xl gap-3 px-6 pb-10">
+      <nav aria-label="Previous and next" class="mx-auto flex max-w-4xl gap-3 px-6 pb-10">
         {#if prev}
           <button class="panel flex-1 px-4 py-3 text-left hover:bg-chrome-hover" onclick={() => void open(prev.id)}>
             <span class="block text-xs text-chrome-muted">Previous <kbd>[</kbd></span>
