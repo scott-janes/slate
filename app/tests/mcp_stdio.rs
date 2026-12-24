@@ -330,6 +330,28 @@ fn write_in_a_space_whose_folder_is_missing_is_an_error() {
 }
 
 #[test]
+fn write_and_read_refuse_a_symlink_out_of_the_space() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let outside = dirs.home.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.md"), "secret\n").unwrap();
+    std::os::unix::fs::symlink(&outside, dirs.home.join("notes/ext")).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let write = mcp.call_tool("write", json!({ "path": "ext/evil.md", "text": "evil\n" }));
+    let read = mcp.call_tool("read", json!({ "path": "ext/secret.md" }));
+
+    assert_eq!(
+        error_text(&write),
+        "`ext/evil.md` leads outside Space `notes` (through a symlink); \
+         slate only reads and writes inside the Space folder"
+    );
+    assert!(error_text(&read).contains("leads outside Space `notes`"));
+    assert!(!outside.join("evil.md").exists());
+}
+
+#[test]
 fn edit_replaces_text_found_once() {
     let dirs = dirs();
     two_spaces(&dirs);

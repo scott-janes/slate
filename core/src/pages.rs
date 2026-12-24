@@ -165,6 +165,11 @@ pub enum PageError {
         page: String,
         source: std::io::Error,
     },
+    #[error(
+        "`{page}` leads outside Space `{space}` (through a symlink); \
+         slate only reads and writes inside the Space folder"
+    )]
+    OutsideSpace { space: String, page: String },
     #[error("Space `{space}` folder `{}` doesn't exist", path.display())]
     NoSpaceFolder { space: String, path: PathBuf },
     #[error(transparent)]
@@ -205,7 +210,7 @@ impl Space {
     /// Reads the Page at `address` (see the module docs).
     pub fn read(&self, address: &str) -> Result<Page, PageError> {
         let path = self.locate(address)?;
-        let file = self.file(&path);
+        let file = self.file(&path)?;
         match std::fs::read_to_string(&file) {
             Ok(text) => Ok(Page {
                 path,
@@ -227,7 +232,7 @@ impl Space {
     /// folders) if needed. The file is replaced atomically.
     pub fn write(&self, address: &str, text: &str, by: Author) -> Result<Written, PageError> {
         let path = self.locate(address)?;
-        let created = !self.file(&path).exists();
+        let created = !self.file(&path)?.exists();
         self.put(&path, text)?;
         Ok(Written {
             space: self.name().to_string(),
@@ -299,13 +304,7 @@ impl Space {
     /// reader never sees half a Page. Creates missing folders inside the
     /// Space, never the Space folder itself.
     fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
-        if !self.path().is_dir() {
-            return Err(PageError::NoSpaceFolder {
-                space: self.name().to_string(),
-                path: self.path().to_path_buf(),
-            });
-        }
-        let file = self.file(path);
+        let file = self.file(path)?;
         let write = || -> std::io::Result<()> {
             let dir = file
                 .parent()
@@ -324,23 +323,59 @@ impl Space {
     }
 
     /// The Space-relative paths of the `.md` files in `folder` (`""` for
-    /// the whole Space) and below, sorted, skipping hidden names and
-    /// symlinked folders.
+    /// the whole Space) and below, sorted, skipping hidden names, symlinked
+    /// folders and symlinks that lead outside the Space.
     pub(crate) fn page_paths(&self, folder: &str) -> std::io::Result<Vec<String>> {
         let mut out = Vec::new();
-        walk(self.path(), folder, &mut out)?;
+        let root = self.path().canonicalize()?;
+        if self.path().join(folder).canonicalize()?.starts_with(&root) {
+            walk(self.path(), &root, folder, &mut out)?;
+        }
         Ok(out)
     }
 
-    fn file(&self, path: &PagePath) -> PathBuf {
-        self.path().join(path.as_str())
+    /// The file for `path`, checked to stay inside the Space folder: the
+    /// deepest part of it that exists (the file, or the folder a new file
+    /// goes in), with symlinks followed, must be inside the Space folder.
+    fn file(&self, path: &PagePath) -> Result<PathBuf, PageError> {
+        let root = self.root()?;
+        let file = self.path().join(path.as_str());
+        let existing = file.ancestors().find(|p| p.exists()).unwrap_or(self.path());
+        let inside = existing
+            .canonicalize()
+            .is_ok_and(|real| real.starts_with(&root));
+        if !inside {
+            return Err(PageError::OutsideSpace {
+                space: self.name().to_string(),
+                page: path.0.clone(),
+            });
+        }
+        Ok(file)
+    }
+
+    /// The Space folder with symlinks resolved; an error if it doesn't exist.
+    fn root(&self) -> Result<PathBuf, PageError> {
+        self.path()
+            .canonicalize()
+            .ok()
+            .filter(|root| root.is_dir())
+            .ok_or_else(|| PageError::NoSpaceFolder {
+                space: self.name().to_string(),
+                path: self.path().to_path_buf(),
+            })
     }
 }
 
-/// Collects the Space-relative paths of the `.md` files under `dir`, sorted,
-/// skipping hidden names and symlinked folders.
-fn walk(root: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(root.join(prefix))?.collect::<Result<_, _>>()?;
+/// Collects the Space-relative paths of the `.md` files under `space/prefix`,
+/// sorted, skipping hidden names, symlinked folders and symlinks whose
+/// target isn't inside `root` (the Space folder with symlinks resolved).
+fn walk(
+    space: &std::path::Path,
+    root: &std::path::Path,
+    prefix: &str,
+    out: &mut Vec<String>,
+) -> std::io::Result<()> {
+    let mut entries: Vec<_> = std::fs::read_dir(space.join(prefix))?.collect::<Result<_, _>>()?;
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let name = entry.file_name();
@@ -355,9 +390,12 @@ fn walk(root: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io:
         };
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            walk(root, &path, out)?;
-        } else if name.ends_with(".md") && std::fs::metadata(entry.path())?.is_file() {
-            out.push(path);
+            walk(space, root, &path, out)?;
+        } else if name.ends_with(".md") {
+            let target = entry.path().canonicalize()?;
+            if target.starts_with(root) && target.is_file() {
+                out.push(path);
+            }
         }
     }
     Ok(())

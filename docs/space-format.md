@@ -38,7 +38,10 @@ Tests use these blocks verbatim as fixtures and expected values.
 - A Page is a UTF-8 markdown file ending in `.md` anywhere inside the Space
   folder. Its name is its path relative to the Space root, with `/`
   separators and without `.md`: `projects/aeris/plans/2026-01-14-auth/plan`.
-- Paths never contain `..` and never leave the Space.
+- Paths never contain `..` and never leave the Space, not even through a
+  symlink: slate neither reads nor writes a Page whose file (or, for a new
+  Page, the folder it goes in) resolves outside the Space folder, and
+  doesn't list such Pages. Symlinked folders aren't walked into.
 - Hidden files and folders (names starting with `.`, such as `.git/`) are not
   Pages.
 - slate keeps a file's line endings (`\n` or `\r\n`) and its trailing newline

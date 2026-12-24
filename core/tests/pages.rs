@@ -275,3 +275,91 @@ fn writing_in_a_space_whose_folder_is_missing_is_an_error_and_creates_nothing() 
     );
     assert!(!env.dir_of("work").exists());
 }
+
+/// `notes/ext` → `<root>/outside` and `notes/link.md` → `<root>/outside/secret.md`.
+fn symlinks_out(env: &TempSpace) -> std::path::PathBuf {
+    let outside = env.root().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.md"), "secret\n").unwrap();
+    std::os::unix::fs::symlink(&outside, env.dir_of("notes").join("ext")).unwrap();
+    std::os::unix::fs::symlink(
+        outside.join("secret.md"),
+        env.dir_of("notes").join("link.md"),
+    )
+    .unwrap();
+    outside
+}
+
+#[test]
+fn a_symlinked_folder_out_of_the_space_is_neither_read_nor_written() {
+    let env = env();
+    let outside = symlinks_out(&env);
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    let write = notes
+        .write("ext/evil.md", "evil\n", Author::Agent("claude-code".into()))
+        .unwrap_err();
+    let deeper = notes
+        .write("ext/new/evil.md", "evil\n", Author::User)
+        .unwrap_err();
+    let read = notes.read("ext/secret.md").unwrap_err();
+
+    assert_eq!(
+        write.to_string(),
+        "`ext/evil.md` leads outside Space `notes` (through a symlink); \
+         slate only reads and writes inside the Space folder"
+    );
+    assert!(deeper.to_string().contains("leads outside"), "{deeper}");
+    assert_eq!(
+        read.to_string(),
+        "`ext/secret.md` leads outside Space `notes` (through a symlink); \
+         slate only reads and writes inside the Space folder"
+    );
+    assert!(!outside.join("evil.md").exists());
+    assert!(!outside.join("new").exists());
+}
+
+#[test]
+fn a_symlinked_file_out_of_the_space_is_neither_read_nor_written() {
+    let env = env();
+    let outside = symlinks_out(&env);
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    let read = notes.read("link.md").unwrap_err();
+    let write = notes.write("link.md", "evil\n", Author::User).unwrap_err();
+    let edit = notes
+        .edit("link.md", "secret", "evil", Author::User)
+        .unwrap_err();
+
+    for err in [read, write, edit] {
+        assert_eq!(
+            err.to_string(),
+            "`link.md` leads outside Space `notes` (through a symlink); \
+             slate only reads and writes inside the Space folder"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(outside.join("secret.md")).unwrap(),
+        "secret\n"
+    );
+}
+
+#[test]
+fn a_symlink_that_stays_inside_the_space_reads_and_writes() {
+    let env = env();
+    env.put_in("notes", "real/idea.md", "# Idea\n");
+    std::os::unix::fs::symlink(
+        env.dir_of("notes").join("real"),
+        env.dir_of("notes").join("alias"),
+    )
+    .unwrap();
+    let spaces = env.spaces();
+    let notes = spaces.get(Some("notes")).unwrap();
+
+    assert_eq!(notes.read("alias/idea.md").unwrap().text(), "# Idea\n");
+    notes.write("alias/new.md", "new\n", Author::User).unwrap();
+
+    assert_eq!(env.contents_in("notes", "real/new.md"), "new\n");
+}

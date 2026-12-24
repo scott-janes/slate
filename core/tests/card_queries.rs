@@ -227,3 +227,32 @@ fn a_named_space_whose_folder_is_missing_is_an_error() {
 
     assert!(err.to_string().contains("Space `gone`"), "{err}");
 }
+
+#[test]
+fn cards_in_files_symlinked_from_outside_the_space_are_not_listed() {
+    let env = env();
+    env.put_in("notes", "mine.md", "* [ ] Mine [status: awaiting-you]\n");
+    let outside = env.root().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(
+        outside.join("theirs.md"),
+        "* [ ] Theirs [status: awaiting-you]\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        outside.join("theirs.md"),
+        env.dir_of("notes").join("theirs.md"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&outside, env.dir_of("notes").join("ext")).unwrap();
+
+    let cards = env
+        .spaces()
+        .get(Some("notes"))
+        .unwrap()
+        .cards(&CardFilter::default(), day("2026-01-16"))
+        .unwrap();
+
+    let titles: Vec<&str> = cards.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["Mine"]);
+}
