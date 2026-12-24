@@ -274,3 +274,92 @@ fn a_grill_rounds_card_is_changed_by_answering_it() {
         block("grill-round", "Input")
     );
 }
+
+#[test]
+fn a_card_from_another_space_is_an_error_naming_where_it_is() {
+    let env = TempSpace::with(&["notes", "work"]);
+    env.put_in("work", "todo.md", "* [ ] Work thing [status: blocked]\n");
+    env.put_in("notes", "todo.md", "* [ ] Notes thing [status: blocked]\n");
+    env.put_in(
+        "work",
+        "only-work.md",
+        "* [ ] Elsewhere [status: blocked]\n",
+    );
+    let spaces = env.spaces();
+    let work_cards = spaces
+        .get(Some("work"))
+        .unwrap()
+        .cards(&CardFilter::default(), day(TODAY))
+        .unwrap();
+    let [only_work, todo] = [&work_cards[0], &work_cards[1]];
+
+    let same_path = spaces
+        .set_card(
+            None,
+            &todo.id(),
+            &status("in-progress"),
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap_err();
+    let other_path = spaces
+        .set_card(
+            None,
+            &only_work.id(),
+            &status("in-progress"),
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap_err();
+
+    assert_eq!(
+        same_path.to_string(),
+        format!(
+            "Card `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
+            todo.id()
+        )
+    );
+    assert_eq!(
+        other_path.to_string(),
+        format!(
+            "Card `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
+            only_work.id()
+        )
+    );
+    assert_eq!(
+        env.contents_in("notes", "todo.md"),
+        "* [ ] Notes thing [status: blocked]\n"
+    );
+    assert_eq!(
+        env.contents_in("work", "todo.md"),
+        "* [ ] Work thing [status: blocked]\n"
+    );
+}
+
+#[test]
+fn a_card_set_through_the_spaces_with_its_space_is_edited() {
+    let env = TempSpace::with(&["notes", "work"]);
+    env.put_in("work", "todo.md", "* [ ] Work thing [status: blocked]\n");
+    let spaces = env.spaces();
+    let card = spaces
+        .get(Some("work"))
+        .unwrap()
+        .cards(&CardFilter::default(), day(TODAY))
+        .unwrap()
+        .remove(0);
+
+    spaces
+        .set_card(
+            Some("work"),
+            &card.id(),
+            &status("in-progress"),
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap();
+
+    assert_eq!(
+        env.contents_in("work", "todo.md"),
+        "* [ ] Work thing [status: in-progress]\n"
+    );
+}

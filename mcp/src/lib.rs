@@ -464,8 +464,8 @@ impl SlateServer {
             done: args.done,
         };
         let today = self.clock.today();
-        let edited = space
-            .set_card(&args.id, &edit, agent(&peer), today)
+        let edited = spaces
+            .set_card(Some(space.name()), &args.id, &edit, agent(&peer), today)
             .map_err(|e| e.to_string())?;
         Ok(Json(SetCardResult {
             written: edited.written.into(),

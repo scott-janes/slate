@@ -643,6 +643,32 @@ fn set_card_status_and_its_errors() {
 }
 
 #[test]
+fn set_card_without_space_on_another_spaces_card_names_its_space() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/todo.md",
+        "* [ ] Notes thing [status: blocked]\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+    let cards = mcp.call_tool("cards", json!({ "space": "work" }));
+    let id = cards["structuredContent"]["cards"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let result = mcp.call_tool("set_card", json!({ "id": id, "status": "in-progress" }));
+
+    assert_eq!(
+        error_text(&result),
+        format!(
+            "Card `{id}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`"
+        )
+    );
+}
+
+#[test]
 fn answer_grill_accepts_or_answers_and_the_last_tick_answers_the_round() {
     let dirs = dirs();
     card_spaces(&dirs);

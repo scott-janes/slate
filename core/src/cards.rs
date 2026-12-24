@@ -308,6 +308,15 @@ pub enum CardError {
     BadId { id: String },
     #[error("line {line} of `{page}` has changed since it was read; read the Cards again")]
     Changed { page: String, line: usize },
+    #[error(
+        "Card `{id}` isn't in Space `{space}`; it is in {}",
+        spaces_to_give(found)
+    )]
+    OtherSpace {
+        id: String,
+        space: String,
+        found: Vec<String>,
+    },
     #[error("`{value}` isn't a Card status; use awaiting-you, in-progress or blocked")]
     BadStatus { value: String },
     #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
@@ -325,6 +334,19 @@ pub enum CardError {
         path: String,
         source: std::io::Error,
     },
+}
+
+fn spaces_to_give(found: &[String]) -> String {
+    match found {
+        [one] => format!("Space `{one}`: give `space: \"{one}\"`"),
+        many => format!(
+            "Spaces {}: give `space` as one of them",
+            many.iter()
+                .map(|s| format!("`{s}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
 }
 
 impl CardFilter {
@@ -542,6 +564,57 @@ impl crate::spaces::Space {
             .find(|c| c.line == id.line)
             .expect("an edited Card keeps its line and its status");
         Ok(EditedCard { card, written })
+    }
+}
+
+impl crate::spaces::Spaces {
+    /// [`Space::set_card`](crate::spaces::Space::set_card) in Space `space`
+    /// (`None`: the default). When the Card isn't there but is in other
+    /// Spaces, the error names them.
+    pub fn set_card(
+        &self,
+        space: Option<&str>,
+        id: &str,
+        edit: &CardEdit,
+        by: Author,
+        today: Date,
+    ) -> Result<EditedCard, CardError> {
+        let target = self.get(space).map_err(PageError::from)?;
+        match target.set_card(id, edit, by, today) {
+            Err(e @ (CardError::Changed { .. } | CardError::Page(PageError::NotFound { .. }))) => {
+                let found: Vec<String> = self
+                    .list()
+                    .iter()
+                    .filter(|s| *s != target && s.has_card(id))
+                    .map(|s| s.name().to_string())
+                    .collect();
+                if found.is_empty() {
+                    Err(e)
+                } else {
+                    Err(CardError::OtherSpace {
+                        id: id.to_string(),
+                        space: target.name().to_string(),
+                        found,
+                    })
+                }
+            }
+            result => result,
+        }
+    }
+}
+
+impl crate::spaces::Space {
+    /// Whether this Space has the Card with id `id`, its line unchanged.
+    fn has_card(&self, id: &str) -> bool {
+        let Ok(id) = CardId::parse(id) else {
+            return false;
+        };
+        let Ok(page) = self.read(id.path) else {
+            return false;
+        };
+        parse(self.name(), page.path(), page.text())
+            .iter()
+            .any(|c| c.line == id.line && line_hash(&c.text) == id.hash)
     }
 }
 
