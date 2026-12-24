@@ -431,6 +431,7 @@ describe("App", () => {
         ["id: TICK-007", "TICK-007"],
       ]);
       expect(chips[0].style.getPropertyValue("--chip-color")).toBe("var(--chips-awaiting-you)");
+      expect(chips[1]).toHaveClass("chip-filled");
       expect(line2()).not.toHaveTextContent("[status:");
       expect(content).toHaveTextContent("plain [estimate: 3]");
 
@@ -449,6 +450,7 @@ describe("App", () => {
 
       const preview = screen.getByRole("article", { name: "Preview" });
       expect(within(preview).getByLabelText("status: awaiting-you")).toHaveTextContent("awaiting-you");
+      expect(within(preview).getByLabelText("priority: 1")).toHaveClass("chip-filled");
     });
   });
 

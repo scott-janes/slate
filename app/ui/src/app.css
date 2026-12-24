@@ -146,3 +146,26 @@ body {
   white-space: nowrap;
   user-select: none;
 }
+
+/* Chip shapes (lib/chips.ts `ChipShape`): priority is never colour alone. */
+.chip-filled {
+  background: var(--chip-color);
+  color: var(--chips-bg);
+  border-color: var(--chip-color);
+  font-weight: 600;
+}
+.chip-outlined {
+  background: transparent;
+  border-color: var(--chip-color);
+}
+.chip-plain {
+  background: none;
+  border-color: transparent;
+  padding: 0 0.2em;
+}
+.chip-kind {
+  background: transparent;
+  color: var(--chrome-muted);
+  border: 1px solid color-mix(in srgb, var(--chrome-muted) 55%, transparent);
+  border-radius: 4px;
+}

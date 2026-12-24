@@ -63,25 +63,44 @@ const STATUS_TOKEN: Record<string, string> = {
 const token = (name: string) => `var(--chips-${name})`;
 
 /**
+ * How a chip is drawn, so meaning never rests on colour alone: `tinted`
+ * (coloured text on the chip background, the usual), `filled` (P1: the
+ * colour as the background), `outlined` (P2), `plain` (P3: muted text, no
+ * chip) and `kind` (a Card's kind: a quieter muted outline, set apart from
+ * its status). The class `chip-<shape>` in app.css.
+ */
+export type ChipShape = "tinted" | "filled" | "outlined" | "plain" | "kind";
+
+const PRIORITY_SHAPE: Record<string, ChipShape> = { "1": "filled", "2": "outlined", "3": "plain" };
+
+export interface Chip {
+  label: string;
+  color: string;
+  shape: ChipShape;
+}
+
+/**
  * How a Card attribute (status, priority, done, project, agent, kind, id)
  * shows as a chip; `null` for any other attribute.
  */
-export function chip(key: string, value: string): { label: string; color: string } | null {
+export function chip(key: string, value: string): Chip | null {
+  const tinted = (label: string, name: string): Chip => ({ label, color: token(name), shape: "tinted" });
   switch (key) {
     case "status":
-      return { label: value, color: token(STATUS_TOKEN[value] ?? "fg") };
+      return tinted(value, STATUS_TOKEN[value] ?? "fg");
     case "priority":
       return /^[123]$/.test(value)
-        ? { label: `P${value}`, color: token(`priority-${value}`) }
-        : { label: value, color: token("fg") };
+        ? { label: `P${value}`, color: token(`priority-${value}`), shape: PRIORITY_SHAPE[value] }
+        : tinted(value, "fg");
     case "done":
-      return { label: `done ${value}`, color: token("done") };
+      return tinted(`done ${value}`, "done");
     case "project":
     case "agent":
-      return { label: value, color: token(key) };
+      return tinted(value, key);
     case "kind":
+      return { label: value, color: token("fg"), shape: "kind" };
     case "id":
-      return { label: value, color: token("fg") };
+      return tinted(value, "fg");
     default:
       return null;
   }
@@ -92,7 +111,7 @@ export function chipElement(key: string, value: string): HTMLElement | null {
   const c = chip(key, value);
   if (!c) return null;
   const el = document.createElement("span");
-  el.className = "chip";
+  el.className = `chip chip-${c.shape}`;
   el.dataset.key = key;
   el.style.setProperty("--chip-color", c.color);
   el.title = `${key}: ${value}`;
@@ -120,5 +139,5 @@ export function chipHtml(key: string, value: string): string | null {
   const c = chip(key, value);
   if (!c) return null;
   const label = escapeHtml(`${key}: ${value}`);
-  return `<span class="chip" data-key="${escapeHtml(key)}" style="--chip-color: ${c.color}" title="${label}" aria-label="${label}">${escapeHtml(c.label)}</span>`;
+  return `<span class="chip chip-${c.shape}" data-key="${escapeHtml(key)}" style="--chip-color: ${c.color}" title="${label}" aria-label="${label}">${escapeHtml(c.label)}</span>`;
 }
