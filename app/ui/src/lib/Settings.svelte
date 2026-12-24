@@ -1,6 +1,45 @@
+<script lang="ts" module>
+  /** Settings' sections, in the order the list shows them. */
+  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "startup" | "help";
+
+  export const SECTIONS: { id: SettingsSection; label: string }[] = [
+    { id: "appearance", label: "Appearance" },
+    { id: "editor", label: "Editor" },
+    { id: "preview", label: "Preview" },
+    { id: "keybindings", label: "Keybindings" },
+    { id: "spaces", label: "Spaces" },
+    { id: "startup", label: "Startup" },
+    { id: "help", label: "Help" },
+  ];
+
+  /** The fixed rows: their section, group, label and help text. */
+  const FIXED_ROWS = {
+    theme: { section: "appearance", group: "Theme", label: "Theme", help: "Colours for the whole app, the editor and the preview. Every theme keeps text at 4.5:1." },
+    accents: { section: "appearance", group: "Theme", label: "Mode accents", help: "Each mode's colour, from the theme: the status line block and which-key." },
+    font: { section: "appearance", group: "Type", label: "Font", help: "Monospaced font for the editor, the preview and code. The interface uses Inter." },
+    size: { section: "appearance", group: "Type", label: "Font size", help: "The editor and preview text size, 8 to 48 px." },
+    vim: { section: "editor", group: "Editing", label: "Vim keybindings", help: "Normal, insert and visual modes, and the SPC leader." },
+    wrap: { section: "editor", group: "Editing", label: "Wrap at a column", help: "Wrap lines at a column instead of the window's width." },
+    numbers: { section: "editor", group: "Editing", label: "Line numbers", help: "Relative counts from the cursor line, as in Neovim." },
+    layout: { section: "preview", group: "Preview", label: "Layout", help: "Where the rendered Page sits beside the editor." },
+    sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
+    keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
+    first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
+    start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },
+    restore: { section: "startup", group: "When slate starts", label: "Reopen last session's windows and Pages", help: "Each window comes back with its Space, Page and mode." },
+  } satisfies Record<string, { section: SettingsSection; group: string; label: string; help: string }>;
+</script>
+
 <script lang="ts">
-  // The Settings screen. Every change saves straight away through
-  // `onsave`; there is no Save button.
+  // The Settings screen, in the macOS System Settings style: a search field
+  // and the sections on the left (`j` `k` move between them), the section's
+  // grouped rows on the right, each a label, a line of help and one
+  // control. Search shows every row whose label or help matches, across
+  // sections. Help is a section too: slate's docs (`help/Help.svelte`).
+  // Every change saves straight away through `onsave`; there is no Save
+  // button. "Reset to defaults" puts the section back as slate ships it;
+  // Done (or <esc>) closes.
+  import { tick } from "svelte";
   import {
     SYSTEM_MONOSPACE,
     type AppMode,
@@ -12,8 +51,10 @@
     type SpaceInfo,
     type ThemeId,
   } from "./api";
+  import Help from "./help/Help.svelte";
   import Keybindings from "./Keybindings.svelte";
   import { MODES } from "./modes";
+  import SettingRow from "./SettingRow.svelte";
   import { THEMES } from "./themes";
 
   interface Props {
@@ -26,12 +67,38 @@
     /** Sets what `slate mcp` may do in a Space (saved in the Spaces config). */
     onmcp: (space: string, access: McpAccess) => void;
     onclose: () => void;
+    /** The section shown first. */
+    section?: SettingsSection;
+    /** The Help topic shown first, when `section` is Help. */
+    topic?: string;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onclose }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic }: Props = $props();
+
+  let section = $state<SettingsSection>("appearance");
+  let query = $state("");
+  let nav = $state<HTMLElement>();
+  let help = $state<ReturnType<typeof Help>>();
+
+  // The section asked for when it opens (and when asked for again).
+  $effect.pre(() => {
+    if (initial) section = initial;
+  });
+
+  /** Opens section `next` (and, for Help, topic `topicId`). */
+  export async function show(next: SettingsSection, topicId?: string) {
+    section = next;
+    query = "";
+    await tick();
+    if (topicId) void help?.open(topicId);
+  }
+
+  /** Focuses the open section in the list, so the keys work. */
+  export function focus() {
+    nav?.querySelector<HTMLElement>("[aria-current=page]")?.focus();
+  }
 
   const defaultSpace = $derived(spaces.find((sp) => sp.default)?.name ?? "");
-
   const s = $derived(view.settings);
   const column = $derived(s.editor.line_width === "full" ? 100 : s.editor.line_width);
 
@@ -48,205 +115,386 @@
   function clamp(value: number, min: number, max: number, fallback: number): number {
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
   }
+
+  type Row = { section: SettingsSection; group: string; label: string; help: string };
+  const R: Record<keyof typeof FIXED_ROWS, Row> = FIXED_ROWS;
+  const MCP_GROUP = "Claude's access (MCP)";
+  /** Every row, the Spaces' too, for the section list and search. */
+  const rows = $derived<Row[]>([
+    ...Object.values(R),
+    ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
+  ]);
+
+  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+  const matches = (r: Row) => {
+    const text = `${r.label} ${r.help} ${r.group} ${r.section}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  /** Whether `row` shows: in the open section, or matching the search. */
+  const shown = (row: Row | undefined) => !!row && (words.length ? matches(row) : row.section === section);
+  const groupShown = (group: string) => rows.some((r) => r.group === group && shown(r));
+  const hits = $derived(words.length ? rows.filter(matches).length : -1);
+  const sectionLabel = $derived(SECTIONS.find((x) => x.id === section)?.label ?? "");
+  const spaceRow = (name: string) => rows.find((r) => r.section === "spaces" && r.label === name);
+
+  /** Puts the open section back as slate ships it. */
+  async function reset() {
+    const d = view.defaults;
+    if (section === "keybindings") {
+      const keys = $state.snapshot(view.default_keys) as Settings["keys"];
+      if (onsavekeys) await onsavekeys(keys);
+      else save((n) => (n.keys = keys));
+    } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup") {
+      const part = section;
+      save((n) => Object.assign(n, { [part]: $state.snapshot(d[part]) }));
+    }
+  }
+  const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings"].includes(section) && !words.length);
+
+  function navKey(e: KeyboardEvent) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const step = e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = SECTIONS.findIndex((x) => x.id === section);
+    const next = SECTIONS[Math.max(0, Math.min(SECTIONS.length - 1, i + step))];
+    void show(next.id).then(() => nav?.querySelector<HTMLElement>(`[data-section=${next.id}]`)?.focus());
+  }
+
+  function rootKey(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    const target = e.target as HTMLElement;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (query) query = "";
+      else onclose();
+      return;
+    }
+    if (section === "help" && !target.closest("input, select, textarea") && help?.key(e)) e.preventDefault();
+  }
+
+  const select = "field min-w-48";
 </script>
 
-<section aria-labelledby="settings-title" class="mx-auto max-w-xl space-y-6 p-8">
-  <header class="flex items-center justify-between">
-    <h1 id="settings-title" class="text-lg font-semibold">Settings</h1>
-    <button class="rounded px-3 py-1 hover:bg-chrome-hover" onclick={onclose}>Done</button>
-  </header>
+{#snippet icon(id: SettingsSection)}
+  <svg viewBox="0 0 16 16" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {#if id === "appearance"}<circle cx="8" cy="8" r="5.5" /><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" />
+    {:else if id === "editor"}<path d="M3.5 3.5h9M8 3.5v9" />
+    {:else if id === "preview"}<path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" />
+    {:else if id === "keybindings"}<rect x="2" y="4.5" width="12" height="7" rx="1.5" /><path d="M5 9.5h6M4.5 7h.01M7 7h.01M9 7h.01M11.5 7h.01" />
+    {:else if id === "spaces"}<path d="M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
+    {:else if id === "startup"}<path d="M8 2.5v5" /><path d="M4.8 4.6a4.5 4.5 0 1 0 6.4 0" />
+    {:else}<circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1v.3M8 11h.01" />{/if}
+  </svg>
+{/snippet}
 
-  <fieldset class="space-y-3">
-    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Appearance</legend>
-
-    <label class="flex items-center justify-between gap-4">
-      <span>Theme</span>
-      <select
-        class="field"
-        value={s.appearance.theme}
-        onchange={(e) => save((n) => (n.appearance.theme = e.currentTarget.value as ThemeId))}
-      >
-        {#each THEMES as theme (theme.id)}
-          <option value={theme.id}>{theme.label}</option>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section aria-labelledby="settings-title" class="flex h-full min-h-0" onkeydown={rootKey}>
+  <div class="flex w-60 shrink-0 flex-col gap-3 border-r border-chrome-border bg-chrome-sidebar p-3">
+    <h1 id="settings-title" class="sr-only">Settings</h1>
+    <label class="relative block">
+      <span class="sr-only">Search settings</span>
+      <svg viewBox="0 0 16 16" class="pointer-events-none absolute top-2 left-2.5 h-4 w-4 text-chrome-muted" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+      <input class="field w-full pl-8" type="search" placeholder="Search" aria-label="Search settings" bind:value={query} />
+    </label>
+    <nav aria-label="Settings sections" bind:this={nav}>
+      <ul class="space-y-px">
+        {#each SECTIONS as x (x.id)}
+          {#if x.id === "help"}<li class="my-2 border-t border-chrome-border" aria-hidden="true"></li>{/if}
+          <li>
+            <button
+              class={[
+                "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-chrome-hover",
+                x.id === section && !words.length ? "bg-chrome-selected font-medium" : "",
+              ]}
+              data-section={x.id}
+              aria-current={x.id === section && !words.length ? "page" : undefined}
+              onclick={() => void show(x.id)}
+              onkeydown={navKey}
+            >
+              <span class="flex h-6 w-6 items-center justify-center rounded-md border border-chrome-border bg-chrome-bg text-chrome-muted">{@render icon(x.id)}</span>
+              {x.label}
+            </button>
+          </li>
         {/each}
-      </select>
-    </label>
+      </ul>
+    </nav>
+  </div>
 
-    <label class="flex items-center justify-between gap-4">
-      <span>Font</span>
-      <select
-        class="field max-w-64"
-        value={s.appearance.font_family ?? ""}
-        onchange={(e) => save((n) => (n.appearance.font_family = e.currentTarget.value || null))}
-      >
-        <option value="">Default ({fontLabel(view.default_font)})</option>
-        <option value={SYSTEM_MONOSPACE}>System monospace</option>
-        {#each view.fonts as font (font)}
-          <option value={font}>{font}</option>
-        {/each}
-      </select>
-    </label>
+  <div class="flex min-w-0 flex-1 flex-col">
+    {#if section === "help" && !words.length}
+      <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
+        <h2 class="text-lg font-semibold">Help</h2>
+        <span class="ml-auto flex items-center gap-2 text-xs text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>esc</kbd> close</span>
+      </header>
+      <Help bind:this={help} {topic} />
+    {:else}
+      <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
+        <h2 class="text-lg font-semibold">{words.length ? `Search: ${query.trim()}` : sectionLabel}</h2>
+      </header>
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div class="max-w-3xl space-y-6">
+          {#if hits === 0}
+            <p class="empty-state">No setting matches "{query.trim()}". Help has its own search.</p>
+          {/if}
 
-    <label class="flex items-center justify-between gap-4">
-      <span>Font size</span>
-      <input
-        class="field w-20"
-        type="number"
-        min="8"
-        max="48"
-        value={s.appearance.font_size}
-        onchange={(e) =>
-          save((n) => (n.appearance.font_size = clamp(e.currentTarget.valueAsNumber, 8, 48, 14)))}
-      />
-    </label>
-  </fieldset>
+          {#if groupShown("Theme")}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">Theme</legend>
+              <div class="panel">
+                {#if shown(R.theme)}
+                  <SettingRow label={R.theme.label} help={R.theme.help} for="setting-theme">
+                    <select
+                      id="setting-theme"
+                      class={select}
+                      value={s.appearance.theme}
+                      onchange={(e) => save((n) => (n.appearance.theme = e.currentTarget.value as ThemeId))}
+                    >
+                      {#each THEMES as theme (theme.id)}
+                        <option value={theme.id}>{theme.label}</option>
+                      {/each}
+                    </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.accents)}
+                  <SettingRow label={R.accents.label} help={R.accents.help}>
+                    <span class="flex flex-wrap items-center gap-3 text-xs text-chrome-muted">
+                      {#each MODES as m (m.id)}
+                        <span class="flex items-center gap-1.5">
+                          <span class="h-3 w-3 rounded-xs" style:background={`var(--modes-${m.id})`} aria-hidden="true"></span>{m.label}
+                        </span>
+                      {/each}
+                    </span>
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
 
-  <fieldset class="space-y-3">
-    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Editor</legend>
+          {#if groupShown("Type")}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">Type</legend>
+              <div class="panel">
+                {#if shown(R.font)}
+                  <SettingRow label={R.font.label} help={R.font.help} for="setting-font">
+                    <select
+                      id="setting-font"
+                      class="{select} max-w-64"
+                      value={s.appearance.font_family ?? ""}
+                      onchange={(e) => save((n) => (n.appearance.font_family = e.currentTarget.value || null))}
+                    >
+                      <option value="">Default ({fontLabel(view.default_font)})</option>
+                      <option value={SYSTEM_MONOSPACE}>System monospace</option>
+                      {#each view.fonts as font (font)}
+                        <option value={font}>{font}</option>
+                      {/each}
+                    </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.size)}
+                  <SettingRow label={R.size.label} help={R.size.help} for="setting-font-size">
+                    <input
+                      id="setting-font-size"
+                      class="field w-20"
+                      type="number"
+                      min="8"
+                      max="48"
+                      value={s.appearance.font_size}
+                      onchange={(e) =>
+                        save((n) => (n.appearance.font_size = clamp(e.currentTarget.valueAsNumber, 8, 48, 14)))}
+                    />
+                    <span class="text-xs text-chrome-muted">px</span>
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
 
-    <label class="flex items-center justify-between gap-4">
-      <span>Vim keybindings</span>
-      <input
-        type="checkbox"
-        checked={s.editor.vim}
-        onchange={(e) => save((n) => (n.editor.vim = e.currentTarget.checked))}
-      />
-    </label>
+          {#if groupShown("Editing")}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">Editing</legend>
+              <div class="panel">
+                {#if shown(R.vim)}
+                  <SettingRow label={R.vim.label} help={R.vim.help} for="setting-vim">
+                    <input
+                      id="setting-vim"
+                      class="toggle"
+                      type="checkbox"
+                      checked={s.editor.vim}
+                      onchange={(e) => save((n) => (n.editor.vim = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#if shown(R.wrap)}
+                  <SettingRow label={R.wrap.label} help={R.wrap.help} for="wrap-at-column">
+                    <input
+                      id="wrap-at-column"
+                      class="toggle"
+                      type="checkbox"
+                      checked={s.editor.line_width !== "full"}
+                      onchange={(e) => save((n) => (n.editor.line_width = e.currentTarget.checked ? column : "full"))}
+                    />
+                    <input
+                      class="field w-20"
+                      type="number"
+                      aria-label="Wrap column"
+                      min="40"
+                      max="240"
+                      value={column}
+                      disabled={s.editor.line_width === "full"}
+                      onchange={(e) =>
+                        save((n) => (n.editor.line_width = clamp(e.currentTarget.valueAsNumber, 40, 240, 100)))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#if shown(R.numbers)}
+                  <SettingRow label={R.numbers.label} help={R.numbers.help} for="setting-line-numbers">
+                    <select
+                      id="setting-line-numbers"
+                      class={select}
+                      value={s.editor.line_numbers}
+                      onchange={(e) => save((n) => (n.editor.line_numbers = e.currentTarget.value as LineNumbers))}
+                    >
+                      <option value="relative">Relative</option>
+                      <option value="absolute">Absolute</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
 
-    <div class="flex items-center justify-between gap-4">
-      <label for="wrap-at-column">Wrap at a column (otherwise full width)</label>
-      <span class="flex items-center gap-2">
-        <input
-          id="wrap-at-column"
-          type="checkbox"
-          checked={s.editor.line_width !== "full"}
-          onchange={(e) => save((n) => (n.editor.line_width = e.currentTarget.checked ? column : "full"))}
-        />
-        <input
-          class="field w-20"
-          type="number"
-          aria-label="Wrap column"
-          min="40"
-          max="240"
-          value={column}
-          disabled={s.editor.line_width === "full"}
-          onchange={(e) =>
-            save((n) => (n.editor.line_width = clamp(e.currentTarget.valueAsNumber, 40, 240, 100)))}
-        />
-      </span>
-    </div>
+          {#if groupShown("Preview")}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">Preview</legend>
+              <div class="panel">
+                {#if shown(R.layout)}
+                  <SettingRow label={R.layout.label} help={R.layout.help} for="setting-layout">
+                    <select
+                      id="setting-layout"
+                      class={select}
+                      value={s.preview.layout}
+                      onchange={(e) => save((n) => (n.preview.layout = e.currentTarget.value as PreviewLayout))}
+                    >
+                      <option value="side-by-side">Side by side</option>
+                      <option value="hidden">Hidden</option>
+                      <option value="preview-only">Preview only</option>
+                    </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.sync)}
+                  <SettingRow label={R.sync.label} help={R.sync.help} for="setting-scroll-sync">
+                    <input
+                      id="setting-scroll-sync"
+                      class="toggle"
+                      type="checkbox"
+                      checked={s.preview.scroll_sync}
+                      onchange={(e) => save((n) => (n.preview.scroll_sync = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
 
-    <label class="flex items-center justify-between gap-4">
-      <span>Line numbers</span>
-      <select
-        class="field"
-        value={s.editor.line_numbers}
-        onchange={(e) => save((n) => (n.editor.line_numbers = e.currentTarget.value as LineNumbers))}
-      >
-        <option value="relative">Relative</option>
-        <option value="absolute">Absolute</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
-  </fieldset>
+          {#if shown(R.keys)}
+            <Keybindings
+              keys={s.keys}
+              defaults={view.default_keys}
+              actions={view.leader_actions}
+              reserved={view.reserved_shortcuts}
+              onsave={async (keys) => {
+                if (onsavekeys) return onsavekeys(keys);
+                save((n) => (n.keys = keys));
+                return null;
+              }}
+            />
+          {/if}
 
-  <fieldset class="space-y-3">
-    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Preview</legend>
+          {#if groupShown(MCP_GROUP) || (section === "spaces" && !words.length)}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">{MCP_GROUP}</legend>
+              <p class="mb-2 text-xs text-chrome-muted">What <code>slate mcp</code> may do in each Space. Read-only refuses every write.</p>
+              <div class="panel">
+                {#each spaces as space (space.name)}
+                  {#if shown(spaceRow(space.name))}
+                    <SettingRow label={space.name} help={space.path}>
+                      <select
+                        class={select}
+                        aria-label="MCP access for {space.name}"
+                        value={space.mcp}
+                        onchange={(e) => onmcp(space.name, e.currentTarget.value as McpAccess)}
+                      >
+                        <option value="read-write">Read-write</option>
+                        <option value="read-only">Read-only</option>
+                      </select>
+                    </SettingRow>
+                  {/if}
+                {:else}
+                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
 
-    <label class="flex items-center justify-between gap-4">
-      <span>Layout</span>
-      <select
-        class="field"
-        value={s.preview.layout}
-        onchange={(e) => save((n) => (n.preview.layout = e.currentTarget.value as PreviewLayout))}
-      >
-        <option value="side-by-side">Side by side</option>
-        <option value="hidden">Hidden</option>
-        <option value="preview-only">Preview only</option>
-      </select>
-    </label>
-
-    <label class="flex items-center justify-between gap-4">
-      <span>Scroll sync with the editor</span>
-      <input
-        type="checkbox"
-        checked={s.preview.scroll_sync}
-        onchange={(e) => save((n) => (n.preview.scroll_sync = e.currentTarget.checked))}
-      />
-    </label>
-  </fieldset>
-
-  <fieldset class="space-y-3">
-    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Startup</legend>
-
-    <label class="flex items-center justify-between gap-4">
-      <span>Open first</span>
-      <select
-        class="field"
-        value={s.startup.space ?? ""}
-        onchange={(e) => save((n) => (n.startup.space = e.currentTarget.value || null))}
-      >
-        <option value="">The default Space ({defaultSpace})</option>
-        {#each spaces as space (space.name)}
-          <option value={space.name}>{space.name}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="flex items-center justify-between gap-4">
-      <span>Start in</span>
-      <select
-        class="field"
-        value={s.startup.mode ?? "today"}
-        onchange={(e) => save((n) => (n.startup.mode = e.currentTarget.value as AppMode))}
-      >
-        {#each MODES as m (m.id)}
-          <option value={m.id}>{m.label}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="flex items-center justify-between gap-4">
-      <span>Reopen last session's windows and Pages</span>
-      <input
-        type="checkbox"
-        checked={s.startup.restore_session}
-        onchange={(e) => save((n) => (n.startup.restore_session = e.currentTarget.checked))}
-      />
-    </label>
-  </fieldset>
-
-  <Keybindings
-    keys={s.keys}
-    defaults={view.default_keys}
-    actions={view.leader_actions}
-    reserved={view.reserved_shortcuts}
-    onsave={async (keys) => {
-      if (onsavekeys) return onsavekeys(keys);
-      save((n) => (n.keys = keys));
-      return null;
-    }}
-  />
-
-  <fieldset class="space-y-3">
-    <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Spaces: Claude's access (MCP)</legend>
-
-    {#each spaces as space (space.name)}
-      <div class="flex items-center justify-between gap-4">
-        <span class="min-w-0">
-          <span class="block">{space.name}</span>
-          <span class="block truncate text-xs text-chrome-muted">{space.path}</span>
-        </span>
-        <select
-          class="field"
-          aria-label="MCP access for {space.name}"
-          value={space.mcp}
-          onchange={(e) => onmcp(space.name, e.currentTarget.value as McpAccess)}
-        >
-          <option value="read-write">Read-write</option>
-          <option value="read-only">Read-only</option>
-        </select>
+          {#if groupShown(R.first.group)}
+            <fieldset>
+              <legend class="mb-2 text-sm font-semibold">{R.first.group}</legend>
+              <div class="panel">
+                {#if shown(R.first)}
+                  <SettingRow label={R.first.label} help={R.first.help} for="setting-open-first">
+                    <select
+                      id="setting-open-first"
+                      class={select}
+                      value={s.startup.space ?? ""}
+                      onchange={(e) => save((n) => (n.startup.space = e.currentTarget.value || null))}
+                    >
+                      <option value="">The default Space ({defaultSpace})</option>
+                      {#each spaces as space (space.name)}
+                        <option value={space.name}>{space.name}</option>
+                      {/each}
+                    </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.start)}
+                  <SettingRow label={R.start.label} help={R.start.help} for="setting-start-in">
+                    <select
+                      id="setting-start-in"
+                      class={select}
+                      value={s.startup.mode ?? "today"}
+                      onchange={(e) => save((n) => (n.startup.mode = e.currentTarget.value as AppMode))}
+                    >
+                      {#each MODES as m (m.id)}
+                        <option value={m.id}>{m.label}</option>
+                      {/each}
+                    </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.restore)}
+                  <SettingRow label={R.restore.label} help={R.restore.help} for="setting-restore">
+                    <input
+                      id="setting-restore"
+                      class="toggle"
+                      type="checkbox"
+                      checked={s.startup.restore_session}
+                      onchange={(e) => save((n) => (n.startup.restore_session = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
+        </div>
       </div>
-    {/each}
-  </fieldset>
+    {/if}
+
+    <footer class="flex h-14 shrink-0 items-center gap-2 border-t border-chrome-border px-6">
+      <span class="text-xs text-chrome-muted">Saved as you change it, to <code>~/.config/slate/config.toml</code></span>
+      {#if resettable}
+        <button class="btn btn-secondary ml-auto" onclick={() => void reset()}>Reset to defaults</button>
+      {/if}
+      <button class={["btn btn-primary", !resettable && "ml-auto"]} onclick={onclose}>Done <kbd aria-hidden="true">esc</kbd></button>
+    </footer>
+  </div>
 </section>

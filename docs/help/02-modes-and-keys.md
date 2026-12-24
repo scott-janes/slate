@@ -1,0 +1,71 @@
+# Modes and keys
+
+slate is driven from the keyboard, Neovim style. The leader is `SPC`: it
+works in Vim normal mode, outside text fields. Press `SPC` and wait a moment
+for the which-key panel, which lists the keys that can follow.
+
+## The five modes
+
+| Keys | Mode | What it is |
+|---|---|---|
+| `SPC 1` | WRITE | the editor and its preview |
+| `SPC 2` | PLAN | the Board, with plans, grill rounds and tickets in the sidebar |
+| `SPC 3` | REVIEW | what Claude changed (coming) |
+| `SPC 4` | INSIGHTS | dashboards (coming) |
+| `SPC 5` | TODAY | your todos and what is waiting on you |
+
+The mode shows in the first block of the status line, in the mode's colour.
+A new window starts in TODAY unless Settings says otherwise.
+
+## Moving around
+
+| Keys | Does |
+|---|---|
+| `SPC e` | open or close the sidebar (`<` `>` switch its lists) |
+| `<C-h>` `<C-j>` `<C-k>` `<C-l>` | move focus between panes |
+| `<C-o>` | back to the mode you opened a Page from |
+| `SPC z` | zen: the text centred at 80 columns, nothing else |
+| `SPC p` or `⌘\` | show or hide the preview |
+| `SPC q` | close the Page |
+
+## Finding things
+
+| Keys | Does |
+|---|---|
+| `SPC f f` or `⌘P` | quick switcher (fuzzy, with a preview) |
+| `SPC f b` | open and recent Pages |
+| `SPC :` or `⌘⇧P` | command palette: every action, with its keys |
+| `SPC h a` | pin the open Page (Harpoon) |
+| `SPC h h` | the pins menu (`J` `K` reorder, `d` removes) |
+| `SPC h 1`–`4` | jump to a pin |
+
+In the picker, `<C-j>` `<C-k>` move, `<tab>` marks, `<C-q>` opens the marked
+Pages as the Buffers list and `<C-u>` `<C-d>` scroll the preview.
+
+## Making things
+
+| Keys | Does |
+|---|---|
+| `SPC n t` | new Page from a template (Plan, Spec, Ticket, …) |
+| `SPC n T` | new template |
+| `a` / `A` in Files | new Page / new folder |
+
+## Help and settings
+
+| Keys | Does |
+|---|---|
+| `SPC ?` or `F1` | this Help |
+| `SPC ,` or `⌘,` | Settings |
+| `⌘⇧O` | Space switcher |
+
+Every leader binding can be changed in **Settings → Keybindings**; slate
+refuses a binding that clashes with another or with one it reserves.
+
+## In the editor
+
+Vim behaves like the Neovim setup it is modelled on: `<C-d>` `<C-u>` and `n`
+keep the cursor centred, visual `J` `K` move lines, `sa` then `b` `i` `c` `l`
+surrounds with bold, italic, code or a link, `gd` follows a link, and the
+unnamed register is the system clipboard.
+
+Next: [From idea to done](03-from-idea-to-done.md).

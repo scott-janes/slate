@@ -111,6 +111,8 @@ export interface KeyRoute {
   /** ⌘, and ⌘⇧O: the settings and Space switcher toggles. */
   toggleSettings(): void;
   toggleSwitcher(): void;
+  /** F1: Help (Settings' Help section). */
+  help(): void;
   /** The remappable global shortcuts (`[keys.shortcuts]`): true if `e` was one and ran. */
   shortcut(e: KeyboardEvent): boolean;
   /** An overlay (switcher, page list) has the keys. */
@@ -125,7 +127,7 @@ export interface KeyRoute {
 }
 
 /**
- * Routes a key the window gets: the global toggles and shortcuts (which
+ * Routes a key the window gets: the global toggles (⌘, ⌘⇧O, F1) and shortcuts (which
  * work over overlays and in the editor); then (unless an
  * overlay has the keys, or the key is the editor's or a text field's) the
  * app's keys, the sidebar's if it has focus, else the mode view's. Calls
@@ -135,6 +137,11 @@ export function routeKey(e: KeyboardEvent, route: KeyRoute): void {
   if (e.metaKey && e.key === ",") {
     e.preventDefault();
     route.toggleSettings();
+    return;
+  }
+  if (e.key === "F1" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    route.help();
     return;
   }
   if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "o") {

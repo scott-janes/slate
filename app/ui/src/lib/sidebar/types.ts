@@ -28,7 +28,13 @@ export interface SidebarContext {
     createFolder(path: string): Promise<boolean>;
     movePage(from: string, to: string): Promise<boolean>;
     deletePage(path: string): Promise<boolean>;
+    /** Files the plan at `plan` to `project`; its plan.md's new path, or null if refused. */
+    filePlan(plan: string, project: string): Promise<string | null>;
   };
+  /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */
+  fileToProject(path: string): void;
+  /** Bumped after each filing, so the sidebar reads again. */
+  readonly filed: number;
   /**
    * Runs a core edit that may write the Pages at `paths`: the open one, if
    * among them, is saved first and shows the write in place after (see

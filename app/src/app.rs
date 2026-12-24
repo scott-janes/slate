@@ -253,6 +253,8 @@ pub struct SettingsView {
     pub default_font: String,
     /// The keybindings' defaults, for the Keybindings screen's resets.
     pub default_keys: slate_core::settings::Keys,
+    /// Every setting as slate ships it, for Settings' "Reset to defaults".
+    pub defaults: Settings,
     /// Every leader action, in order: its name, label and default keys.
     pub leader_actions: Vec<LeaderActionView>,
     /// Names for the first keys of multi-key leader bindings.
@@ -1122,6 +1124,7 @@ pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<Settin
         font: settings.appearance.font(fonts),
         default_font: slate_core::settings::default_font(fonts),
         default_keys: slate_core::settings::Keys::default(),
+        defaults: Settings::default(),
         leader_actions: slate_core::settings::LeaderAction::ALL
             .iter()
             .map(|a| LeaderActionView {

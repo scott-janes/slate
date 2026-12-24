@@ -58,6 +58,8 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("harpoon-4", "h4"),
             ("new-from-template", "nt"),
             ("new-template", "nT"),
+            ("settings", ","),
+            ("help", "?"),
         ]
     );
 }
@@ -75,7 +77,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 27);
+    assert_eq!(keys.leader_bindings.len(), 29);
 }
 
 #[test]

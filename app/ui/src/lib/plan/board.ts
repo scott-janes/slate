@@ -125,6 +125,9 @@ export function chipsOf(card: Card): (Chip & { key: string })[] {
   return out;
 }
 
+/** Whether a card's Page is Unfiled: in the Inbox, no project holding it yet (a todo never is). */
+export const isUnfiled = (card: Card) => !!card.page && /^[iI]nbox\//.test(card.path);
+
 /** A Page path's file name without `.md`. */
 export const pageName = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
 
@@ -145,6 +148,8 @@ export type BoardAction =
   | "tick"
   | "plan"
   | "grill"
+  | "file"
+  | "unfiled"
   | "close";
 
 /** The Board's own keys, shown in its header. */
@@ -156,6 +161,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["/"], action: "filter", label: "filter" },
   { keys: ["d"], action: "done", label: "done" },
   { keys: ["r"], action: "recent", label: "recent" },
+  { keys: ["u"], action: "unfiled", label: "unfiled" },
   { keys: ["Escape"], action: "close", label: "close", hidden: true },
 ];
 
@@ -169,6 +175,7 @@ export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["x"], action: "tick", label: "tick" },
   { keys: ["P"], action: "plan", label: "make plan" },
   { keys: ["G"], action: "grill", label: "grill with Claude" },
+  { keys: ["f"], action: "file", label: "file to project" },
 ];
 
 /** One item of a Card's menu (`.` or a right-click): its key and what it does. */

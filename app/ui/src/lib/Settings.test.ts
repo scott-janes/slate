@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { defaultSettings, fakeCatalog, spaceInfo } from "../test-fakes";
 import type { Settings as SettingsData, SettingsView } from "./api";
 import Settings from "./Settings.svelte";
+
+/** Opens a section of Settings from its list. */
+const openSection = (name: string) =>
+  userEvent.click(within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name }));
 
 function setup(overrides: Partial<SettingsView> = {}) {
   const onsave = vi.fn();
@@ -16,24 +20,27 @@ function setup(overrides: Partial<SettingsView> = {}) {
     ...fakeCatalog(),
     ...overrides,
   };
-  render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose: vi.fn() });
-  return onsave;
+  const onclose = vi.fn();
+  render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose });
+  return Object.assign(onsave, { onclose });
 }
 
 const optionTexts = (name: string) =>
   Array.from((screen.getByRole("combobox", { name }) as HTMLSelectElement).options).map((o) => o.text);
 
 describe("Settings", () => {
-  it("shows the current settings", () => {
+  it("shows the current settings, a section at a time", async () => {
     setup();
 
     expect(screen.getByRole("combobox", { name: "Theme" })).toHaveDisplayValue("Tokyo Night Moon");
     expect(screen.getByRole("combobox", { name: "Font" })).toHaveDisplayValue("Default (Monaspace Neon NF)");
     expect(screen.getByRole("spinbutton", { name: "Font size" })).toHaveValue(14);
+    await openSection("Editor");
     expect(screen.getByRole("checkbox", { name: "Vim keybindings" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Wrap at a column/ })).not.toBeChecked();
     expect(screen.getByRole("spinbutton", { name: "Wrap column" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Line numbers" })).toHaveDisplayValue("Relative");
+    await openSection("Preview");
     expect(screen.getByRole("combobox", { name: "Layout" })).toHaveDisplayValue("Side by side");
     expect(screen.getByRole("checkbox", { name: "Scroll sync with the editor" })).toBeChecked();
   });
@@ -88,6 +95,7 @@ describe("Settings", () => {
 
   it("wrapping at a column saves that column; unticking saves full width", async () => {
     const onsave = setup();
+    await openSection("Editor");
 
     await userEvent.click(screen.getByRole("checkbox", { name: /Wrap at a column/ }));
     expect(onsave.mock.lastCall![0].editor.line_width).toBe(100);
@@ -95,6 +103,7 @@ describe("Settings", () => {
 
   it("line numbers save as absolute, relative or off", async () => {
     const onsave = setup();
+    await openSection("Editor");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Line numbers" }), "Off");
     expect(onsave.mock.lastCall![0].editor.line_numbers).toBe("off");
@@ -104,6 +113,7 @@ describe("Settings", () => {
     const settings = defaultSettings();
     settings.editor.line_width = 80;
     const onsave = setup({ settings });
+    await openSection("Editor");
     const column = screen.getByRole("spinbutton", { name: "Wrap column" });
 
     await userEvent.clear(column);
@@ -117,6 +127,7 @@ describe("Settings", () => {
 
   it("the preview layout saves as side-by-side, hidden or preview-only", async () => {
     const onsave = setup();
+    await openSection("Preview");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Layout" }), "Preview only");
     expect(onsave.mock.lastCall![0].preview).toEqual({ layout: "preview-only", scroll_sync: true });
@@ -127,6 +138,7 @@ describe("Settings", () => {
 
   it("scroll sync saves on and off", async () => {
     const onsave = setup();
+    await openSection("Preview");
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Scroll sync with the editor" }));
 
@@ -154,8 +166,9 @@ describe("Settings: Spaces and startup", () => {
     return { onsave, onmcp };
   }
 
-  it("shows each Space's MCP access", () => {
+  it("shows each Space's MCP access", async () => {
     setupSpaces();
+    await openSection("Spaces");
 
     expect(screen.getByRole("combobox", { name: "MCP access for notes" })).toHaveDisplayValue("Read-write");
     expect(screen.getByRole("combobox", { name: "MCP access for work" })).toHaveDisplayValue("Read-only");
@@ -164,6 +177,7 @@ describe("Settings: Spaces and startup", () => {
 
   it("changing a Space's MCP access saves it for that Space", async () => {
     const { onmcp } = setupSpaces();
+    await openSection("Spaces");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "MCP access for notes" }), "Read-only");
 
@@ -172,6 +186,7 @@ describe("Settings: Spaces and startup", () => {
 
   it("the startup Space is the default Space unless one is chosen", async () => {
     const { onsave } = setupSpaces();
+    await openSection("Startup");
     const first = screen.getByRole("combobox", { name: "Open first" });
 
     expect(first).toHaveDisplayValue("The default Space (notes)");
@@ -182,6 +197,7 @@ describe("Settings: Spaces and startup", () => {
 
   it("choosing the default Space again saves none", async () => {
     const { onsave } = setupSpaces({ space: "work", restore_session: true });
+    await openSection("Startup");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Open first" }), "The default Space (notes)");
 
@@ -190,6 +206,7 @@ describe("Settings: Spaces and startup", () => {
 
   it("a fresh window starts in TODAY unless another mode is chosen", async () => {
     const { onsave } = setupSpaces();
+    await openSection("Startup");
     const start = screen.getByRole("combobox", { name: "Start in" });
 
     expect(start).toHaveDisplayValue("TODAY");
@@ -201,11 +218,113 @@ describe("Settings: Spaces and startup", () => {
 
   it("reopening the last session's windows and Pages saves on and off", async () => {
     const { onsave } = setupSpaces();
+    await openSection("Startup");
     const restore = screen.getByRole("checkbox", { name: "Reopen last session's windows and Pages" });
 
     expect(restore).toBeChecked();
     await userEvent.click(restore);
 
     expect(onsave.mock.lastCall![0].startup).toEqual({ restore_session: false });
+  });
+});
+
+describe("Settings: sections, search and reset", () => {
+  it("lists the sections, Appearance open first; j/k in the list move between them", async () => {
+    setup();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual([
+      "Appearance",
+      "Editor",
+      "Preview",
+      "Keybindings",
+      "Spaces",
+      "Startup",
+      "Help",
+    ]);
+    expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("checkbox", { name: "Vim keybindings" })).toBeNull();
+
+    within(nav).getByRole("button", { name: "Appearance" }).focus();
+    await userEvent.keyboard("j");
+    expect(within(nav).getByRole("button", { name: "Editor" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: "Editor" })).toHaveFocus();
+    expect(screen.getByRole("checkbox", { name: "Vim keybindings" })).toBeInTheDocument();
+    await userEvent.keyboard("k");
+    expect(screen.getByRole("combobox", { name: "Theme" })).toBeInTheDocument();
+  });
+
+  it("every row has its help text", () => {
+    setup();
+
+    expect(screen.getByText(/Colours for the whole app/)).toBeInTheDocument();
+    expect(screen.getByText(/The editor and preview text size/)).toBeInTheDocument();
+  });
+
+  it("search shows the matching rows from every section; <esc> clears it, then closes", async () => {
+    const onsave = setup();
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search settings" }), "scroll");
+    expect(screen.getByRole("checkbox", { name: "Scroll sync with the editor" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
+
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search settings" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search settings" }), "font");
+    expect(screen.getByRole("combobox", { name: "Font" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Font size" })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search settings" }), "zzz");
+    expect(screen.getByText(/No setting matches/)).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveValue("");
+    expect(onsave.onclose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onsave.onclose).toHaveBeenCalled();
+  });
+
+  it("Reset to defaults puts the open section back as slate ships it, and only that section", async () => {
+    const settings = defaultSettings();
+    settings.editor = { vim: false, line_width: 72, line_numbers: "off" };
+    settings.appearance.font_size = 20;
+    const onsave = setup({ settings });
+    await openSection("Editor");
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+
+    expect(onsave.mock.lastCall![0].editor).toEqual(defaultSettings().editor);
+    expect(onsave.mock.lastCall![0].appearance.font_size).toBe(20);
+  });
+
+  it("Done closes", async () => {
+    const onsave = setup();
+
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(onsave.onclose).toHaveBeenCalled();
+  });
+
+  it("Help is a section: the docs, with their own topics", async () => {
+    setup();
+
+    await openSection("Help");
+
+    expect(screen.getByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Getting started" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset to defaults" })).toBeNull();
+  });
+
+  it("opens at the section and Help topic asked for", () => {
+    const view: SettingsView = {
+      settings: defaultSettings(),
+      fonts: [],
+      font: "ui-monospace",
+      default_font: "ui-monospace",
+      default_keys: defaultSettings().keys,
+      ...fakeCatalog(),
+    };
+    render(Settings, { view, spaces: [], onsave: vi.fn(), onmcp: vi.fn(), onclose: vi.fn(), section: "help", topic: "grill-rounds" });
+
+    expect(screen.getByRole("article", { name: "Grill rounds" })).toBeInTheDocument();
   });
 });

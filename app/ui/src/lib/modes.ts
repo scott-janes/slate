@@ -46,6 +46,10 @@ export interface ModeContext {
   readonly harpoon: Harpoon;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
+  /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */
+  fileToProject(path: string): void;
+  /** Bumped after each filing, so views read their Pages again. */
+  readonly filed: number;
 }
 
 export interface ModeViewProps {

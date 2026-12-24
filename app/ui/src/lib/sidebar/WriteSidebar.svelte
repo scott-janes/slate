@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { KeyBinding } from "../keymap";
 
-  export type WriteAction = "move" | "filter" | "clear" | "add" | "dir" | "rename" | "relocate" | "delete";
+  export type WriteAction = "move" | "filter" | "clear" | "add" | "dir" | "rename" | "relocate" | "delete" | "file";
 
   /** WRITE's sidebar keys; the footer shows them too. */
   export const WRITE_KEYS: KeyBinding<WriteAction>[] = [
@@ -11,6 +11,7 @@
     { keys: ["r"], action: "rename", label: "rename" },
     { keys: ["d"], action: "delete", label: "delete" },
     { keys: ["m"], action: "relocate", label: "move" },
+    { keys: ["f"], action: "file", label: "file" },
     { keys: ["/"], action: "filter", label: "filter" },
     { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
   ];
@@ -23,7 +24,8 @@
   // Backlinks (the Pages linking to the open one, each at its line). While it has focus: j/k move between rows, Enter
   // opens, `/` filters, and on the focused row `a` adds a Page, `A` a
   // folder, `r` renames, `m` moves and `d` deletes (after y), all through
-  // slate-core (`ctx.files`). The keys are `WRITE_KEYS`. The shell
+  // slate-core (`ctx.files`); `f` files a plan (a plan.md, its folder, or
+  // an Inbox Page) to a project. The keys are `WRITE_KEYS`. The shell
   // (Sidebar.svelte) switches sources.
   import { tick } from "svelte";
   import FileTree from "../FileTree.svelte";
@@ -123,6 +125,11 @@
     relocate: () => {
       const page = focusedPage();
       if (page) void ask({ kind: "move", label: "Move to", value: page, target: page });
+    },
+    file: () => {
+      const row = focusedRow();
+      const path = row?.dataset.path ?? "";
+      ctx.fileToProject(row?.dataset.kind === "folder" ? `${path}/plan.md` : path);
     },
     delete: () => {
       const page = focusedPage();

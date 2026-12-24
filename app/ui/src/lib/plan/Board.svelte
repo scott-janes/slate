@@ -43,6 +43,7 @@
     VIEWS,
     chipsOf,
     columnsFor,
+    isUnfiled,
     moveChange,
     nextChange,
     pageEdit,
@@ -57,6 +58,8 @@
   let board = $state<Board | null>(null);
   let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
   let showRecent = $state(true);
+  /** Only Unfiled cards (Inbox Pages no project holds yet): `u`, or the Unfiled button. */
+  let unfiledOnly = $state(false);
   /** The Card whose menu is open (`.` or a right-click), and the item under the cursor. */
   let menu = $state<{ card: Card; at: number } | null>(null);
   let menuHost = $state<HTMLElement>();
@@ -79,7 +82,14 @@
 
   const columns = $derived(columnsFor(filter.view, showRecent));
   const personalView = $derived(filter.view === "personal");
-  const cardsIn = (i: number): Card[] => (board && columns[i] ? board[columns[i].field] : []);
+  const cardsIn = (i: number): Card[] => {
+    const all = board && columns[i] ? board[columns[i].field] : [];
+    return unfiledOnly ? all.filter(isUnfiled) : all;
+  };
+  /** How many Unfiled cards the Board has (open ones). */
+  const unfiledCount = $derived(
+    board ? [...board.todo, ...board.awaiting, ...board.in_progress, ...board.blocked].filter(isUnfiled).length : 0,
+  );
   const selected = $derived(cardsIn(col)[row] ?? null);
   const total = $derived(
     board ? board.todo.length + board.awaiting.length + board.in_progress.length + board.blocked.length : 0,
@@ -119,9 +129,10 @@
     row = Math.max(0, Math.min(row, cardsIn(col).length - 1));
   }
 
-  // Reads the Board when the Space or the filter changes (and on mount).
+  // Reads the Board when the Space or the filter changes, after a filing (and on mount).
   $effect(() => {
     void ctx.space;
+    void ctx.filed;
     void $state.snapshot(filter);
     untrack(() => void load());
   });
@@ -355,6 +366,14 @@
       const todo = todoOrSay(selected);
       if (todo) void grillWithClaude(todo);
     },
+    file: () => {
+      if (selected && isUnfiled(selected)) ctx.fileToProject(selected.path);
+      else if (selected) ctx.report("f files an Unfiled plan (an Inbox Page) to a project");
+    },
+    unfiled: () => {
+      unfiledOnly = !unfiledOnly;
+      clamp();
+    },
     close: () => {
       if (!grill) return false;
       closeSplit();
@@ -387,14 +406,18 @@
   const cardHints = (card: Card): [string, string][] =>
     card.round
       ? [["<cr>", "answer"]]
-      : keyHints(CARD_KEYS.filter((b) => card.personal || (b.action !== "plan" && b.action !== "grill")));
+      : keyHints(
+          CARD_KEYS.filter(
+            (b) => (card.personal || (b.action !== "plan" && b.action !== "grill")) && (b.action !== "file" || isUnfiled(card)),
+          ),
+        );
 
   /** What the hint line shows: the key typed waiting for its second, the selected card's keys, or an empty column. */
   const hints = $derived.by((): [string, string][] => {
     if (pending === "p") return [["p", "priority: 1 2 3"]];
     if (pending === "m") return [["m", "move: h l"]];
     if (selected) return cardHints(selected);
-    return [["h/l", "empty column: another column"]];
+    return [["h/l", unfiledOnly ? "no Unfiled cards here: another column, or u shows all" : "empty column: another column"]];
   });
 
   // Keeps the selected card (or an empty column's placeholder) in view as j/k/h/l move.
@@ -427,7 +450,8 @@
       />
     {/key}
   {:else}
-  <header class="flex items-center gap-x-3 border-b border-chrome-border px-4 py-1.5 text-sm">
+  <header class="flex h-12 shrink-0 items-center gap-x-3 border-b border-chrome-border px-4">
+    <svg viewBox="0 0 16 16" class="h-4 w-4 text-chrome-muted" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10M10 3v10" /></svg>
     <span class="font-semibold">Board</span>
     <span class="whitespace-nowrap text-chrome-muted">{ctx.space ?? ""} · {total} cards</span>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -462,6 +486,17 @@
       <select class={select} aria-label="Done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
       </select>
+      <button
+        class="btn btn-secondary btn-sm"
+        aria-pressed={unfiledOnly}
+        title="Only Inbox Pages no project holds yet (u)"
+        onclick={() => {
+          unfiledOnly = !unfiledOnly;
+          clamp();
+        }}
+      >
+        <span class="badge-dot" aria-hidden="true"></span>Unfiled {unfiledCount}
+      </button>
     </div>
     <p class="ml-auto flex min-w-0 gap-3 overflow-hidden whitespace-nowrap text-xs text-chrome-muted" aria-label="Board keys">
       {#each keyHints(BOARD_KEYS) as [k, label] (k)}
@@ -470,7 +505,10 @@
     </p>
   </header>
   {#if notice}
-    <p role="status" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-muted">{notice}</p>
+    <!-- A toast: it floats, so the columns don't move. -->
+    <p role="status" class="toast absolute right-4 bottom-10 z-20 max-w-[min(560px,80%)]">
+      <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-accent" aria-hidden="true"></span>{notice}
+    </p>
   {/if}
   {#if adding !== null}
     <label class="flex items-center gap-2 border-b border-chrome-border px-4 py-1 text-sm">
@@ -502,7 +540,7 @@
           drop(column.id);
         }}
       >
-        <h2 class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">
+        <h2 class="mb-2 flex items-center gap-2 border-b border-chrome-border px-1 pb-2 text-sm font-semibold text-chrome-muted">
           <span class="h-2 w-2 rounded-full" style:background={`var(--chips-${column.token})`} aria-hidden="true"></span>
           <span class="text-chrome-fg">{column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label}</span>
           <span class="font-normal">{cardsIn(ci).length}</span>
@@ -516,9 +554,11 @@
                 draggable="true"
                 data-card={card.id}
                 class={[
-                  "block w-full cursor-default rounded border px-3 py-2 text-left text-sm",
-                  ci === col && ri === row ? "border-chrome-accent bg-chrome-selected" : "border-chrome-border bg-chrome-sidebar",
-                  column.id === "done" && "py-1",
+                  "block w-full cursor-default rounded-md border px-3 py-2.5 text-left text-sm",
+                  ci === col && ri === row
+                    ? "border-chrome-accent bg-chrome-selected ring-1 ring-chrome-accent"
+                    : "border-chrome-border bg-chrome-sidebar hover:bg-chrome-hover",
+                  column.id === "done" && "py-1.5",
                 ]}
                 ondragstart={() => (dragged = { card, from: column.id })}
                 onclick={() => {
@@ -536,7 +576,7 @@
                 {#if column.id === "done"}
                   <span class="block truncate" title={card.title}>{card.title}</span>
                 {:else}
-                  <span class="block font-medium">{card.title}</span>
+                  <span class="block font-semibold">{card.title}</span>
                   <span class="block text-xs text-chrome-muted">
                     {#if card.page}
                       {[card.kind, card.project, agentName(card.agent)].filter(Boolean).join(" · ")}
@@ -545,8 +585,11 @@
                     {/if}
                     {board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""}
                   </span>
-                  {#if chipsOf(card).length || progressOf(card)}
-                    <span class="mt-1 flex flex-wrap items-center gap-1">
+                  {#if chipsOf(card).length || progressOf(card) || isUnfiled(card)}
+                    <span class="mt-2 flex flex-wrap items-center gap-1">
+                      {#if isUnfiled(card)}
+                        <span class="badge" data-testid="unfiled"><span class="badge-dot" aria-hidden="true"></span>Unfiled</span>
+                      {/if}
                       {#each chipsOf(card) as c (c.key)}
                         <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
                       {/each}
@@ -562,8 +605,8 @@
             <li
               aria-current={ci === col ? "true" : undefined}
               class={[
-                "rounded border border-dashed px-3 py-2 text-center text-xs text-chrome-muted",
-                ci === col ? "border-chrome-accent text-chrome-fg" : "border-chrome-border",
+                "empty-state",
+                ci === col && "border-chrome-accent text-chrome-fg",
               ]}
             >
               Empty
@@ -591,7 +634,7 @@
       role="menu"
       tabindex="0"
       aria-label="Card menu: {menu.card.title}"
-      class="absolute right-4 top-20 z-10 w-56 rounded border border-chrome-accent bg-chrome-sidebar p-1 text-sm shadow-lg focus:outline-none"
+      class="dialog absolute right-4 top-20 z-10 w-56 p-1 text-sm focus:outline-none"
       bind:this={menuHost}
     >
       {#each MENU_ITEMS as item, i (item.id)}
@@ -599,7 +642,7 @@
           type="button"
           role="menuitem"
           tabindex="-1"
-          class={["flex w-full items-center gap-2 rounded px-2 py-0.5 text-left hover:bg-chrome-hover", i === menu.at && "bg-chrome-selected"]}
+          class={["flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-chrome-hover", i === menu.at && "bg-chrome-selected"]}
           onclick={() => menu && pick(item, menu.card)}
         >
           <kbd class="w-8 text-chrome-fg">{item.key === "Enter" ? "<cr>" : item.key}</kbd>

@@ -129,6 +129,9 @@ export const GRILL_COMMANDS: { action: GrillAction; label: string; keys: string 
   { action: "prev", label: "Grill: previous question", keys: "[q" },
 ];
 
+/** Keys slate fixes for a leader action, beside its leader keys. */
+const FIXED_KEYS: Record<string, string[]> = { settings: ["⌘,"], help: ["F1"] };
+
 /** Every slate action for the palette: leader actions (with any global shortcut), the global ones, then the window's own. */
 export function paletteCommands(host: Pick<PickerHost, "settings" | "labels" | "leaderHandlers" | "extra">): Command[] {
   const k = host.settings()?.keys;
@@ -141,7 +144,7 @@ export function paletteCommands(host: Pick<PickerHost, "settings" | "labels" | "
     .map((a) => ({
       id: a,
       label: labels[a],
-      keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : [])],
+      keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : []), ...(FIXED_KEYS[a] ?? [])],
       ready: a in host.leaderHandlers,
       run: () => host.leaderHandlers[a]?.(),
     }));
@@ -158,8 +161,9 @@ export function paletteCommands(host: Pick<PickerHost, "settings" | "labels" | "
 }
 
 export interface WindowCommandsHost {
-  toggleSettings(): void;
   openKeybindings(): void;
+  /** Files a plan to a project (the open Page, if it is one). */
+  fileToProject(): void;
   openSwitcher(): void;
   toggleFrontmatter(): void;
   newPage(): void;
@@ -188,8 +192,8 @@ export function windowCommands(host: WindowCommandsHost): Command[] {
     else host.report("Open a Page first");
   };
   return [
-    command("settings", "Settings", host.toggleSettings, ["⌘,"]),
     command("keybindings", "Keybindings", host.openKeybindings),
+    command("file-to-project", "File to project…", host.fileToProject, ["f"]),
     command("switch-space", "Switch Space", host.openSwitcher, ["⌘⇧O"]),
     command("toggle-frontmatter", "Toggle frontmatter", host.toggleFrontmatter),
     command("new-page", "New Page", host.newPage),

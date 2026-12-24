@@ -72,10 +72,14 @@ pub enum LeaderAction {
     Harpoon4,
     NewFromTemplate,
     NewTemplate,
+    /// Open Settings (`SPC ,`).
+    Settings,
+    /// Open Help, the bundled docs (`SPC ?`; also F1).
+    Help,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 29] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -103,6 +107,8 @@ impl LeaderAction {
         Self::Harpoon4,
         Self::NewFromTemplate,
         Self::NewTemplate,
+        Self::Settings,
+        Self::Help,
     ];
 
     /// The name in config.toml and over IPC.
@@ -135,6 +141,8 @@ impl LeaderAction {
             Self::Harpoon4 => "harpoon-4",
             Self::NewFromTemplate => "new-from-template",
             Self::NewTemplate => "new-template",
+            Self::Settings => "settings",
+            Self::Help => "help",
         }
     }
 
@@ -168,6 +176,8 @@ impl LeaderAction {
             Self::Harpoon4 => "h4",
             Self::NewFromTemplate => "nt",
             Self::NewTemplate => "nT",
+            Self::Settings => ",",
+            Self::Help => "?",
         }
     }
 }
@@ -204,6 +214,8 @@ impl LeaderAction {
             Self::Harpoon4 => "Pin 4",
             Self::NewFromTemplate => "New from template",
             Self::NewTemplate => "New template",
+            Self::Settings => "Settings",
+            Self::Help => "Help",
         }
     }
 }

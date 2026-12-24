@@ -73,6 +73,8 @@ export interface SettingsView {
   default_font: string;
   /** The keybindings' defaults (slate-core `Keys::default`). */
   default_keys: Settings["keys"];
+  /** Every setting as slate ships it (slate-core `Settings::default`), for "Reset to defaults". */
+  defaults: Settings;
   /** Every leader action, in order: its name, label and default keys. */
   leader_actions: { name: LeaderAction; label: string; keys: string }[];
   /** Names for the first keys of multi-key leader bindings (which-key groups). */
@@ -264,6 +266,23 @@ export interface Plan {
   tickets: { path: string; id: string; title: string; state: string | null }[];
 }
 
+/** An Inbox Page no project holds yet (slate-core `filing::Unfiled`). */
+export interface Unfiled {
+  path: string;
+  title: string;
+  /** `plan` or `note`. */
+  kind: string;
+  state: string | null;
+}
+
+/** A folder in `projects/` (slate-core `filing::Project`). */
+export interface Project {
+  name: string;
+  folder: string;
+  /** How many plans it holds. */
+  plans: number;
+}
+
 /** One Space's part of Today (slate-core `board::SpaceToday`). */
 export interface SpaceToday {
   space: string;
@@ -405,6 +424,12 @@ export const api = {
   board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
   /** The plans tree: every folder holding a plan.md. */
   plans: (space: string) => invoke<Plan[]>("plans", { space }),
+  /** The Inbox's plans and notes, not filed to a project yet. */
+  unfiled: (space: string) => invoke<Unfiled[]>("unfiled", { space }),
+  /** The folders in `projects/`, with their plan counts. */
+  projects: (space: string) => invoke<Project[]>("projects", { space }),
+  /** Files the plan at `plan` to `project` (its folder moves into the project); its plan.md's new path. */
+  filePlan: (space: string, plan: string, project: string) => invoke<string>("file_plan", { space, plan, project }),
   /** The `limit` most recently modified Pages. */
   recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
   /** Moves a Page card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */

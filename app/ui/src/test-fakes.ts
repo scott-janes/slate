@@ -67,6 +67,8 @@ export const defaultSettings = (): Settings => ({
       "harpoon-4": "h4",
       "new-from-template": "nt",
       "new-template": "nT",
+      settings: ",",
+      help: "?",
     },
     shortcuts: {
       "quick-switcher": "cmd+p",
@@ -106,6 +108,8 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "harpoon-4": "Pin 4",
   "new-from-template": "New from template",
   "new-template": "New template",
+  settings: "Settings",
+  help: "Help",
 };
 
 /** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
@@ -120,7 +124,8 @@ const FAKE_RESERVED: Record<string, string> = {
 };
 
 /** What a settings view carries beside the settings: slate-core's leader actions, groups and reserved shortcuts. */
-export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_groups" | "reserved_shortcuts"> => ({
+export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_groups" | "reserved_shortcuts" | "defaults"> => ({
+  defaults: defaultSettings(),
   leader_actions: Object.entries(FAKE_LEADER_LABELS).map(([name, label]) => ({
     name,
     label,
@@ -710,6 +715,65 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
             };
           });
         return plans;
+      }
+      case "unfiled": {
+        // Rough stand-in for the core's Space::unfiled (tested in Rust).
+        const here = pagesOf(shown(args.space));
+        const inbox = Object.keys(here)
+          .filter((p) => /^[iI]nbox\//.test(p) && !/^[iI]nbox\/cards\.md$/.test(p))
+          .sort();
+        const planFolders = inbox.filter((p) => p.endsWith("/plan.md")).map((p) => p.slice(0, -"/plan.md".length));
+        return inbox
+          .filter((p) => p.endsWith("/plan.md") || !planFolders.some((f) => p.startsWith(`${f}/`)))
+          .map((path) => {
+            const plan = path.endsWith("/plan.md") || front(here[path], "type") === "plan";
+            const name = path.endsWith("/plan.md") ? path.slice(0, -"/plan.md".length) : path.slice(0, -3);
+            return {
+              path,
+              title: here[path].split("\n").find((l) => l.startsWith("# "))?.slice(2).trim() ?? name.slice(name.lastIndexOf("/") + 1),
+              kind: plan ? "plan" : "note",
+              state: front(here[path], "state") ?? front(here[path], "status"),
+            };
+          });
+      }
+      case "projects": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const names = new Set(
+          [...Object.keys(here), ...foldersOf(space).map((f) => `${f}/`)]
+            .map((p) => /^[pP]rojects\/([^/]+)\//.exec(p)?.[1])
+            .filter((n): n is string => !!n),
+        );
+        return [...names].sort().map((name) => ({
+          name,
+          folder: `projects/${name}`,
+          plans: Object.keys(here).filter((p) => p.startsWith(`projects/${name}/`) && p.endsWith("/plan.md")).length,
+        }));
+      }
+      case "file_plan": {
+        // Rough stand-in for the core's file_plan (tested in Rust): the plan's
+        // folder (or Page) moves to projects/<p>/plans/<name>/ with project: set.
+        const here = pagesOf(shown(args.space));
+        const [plan, project] = [args.plan as string, args.project as string];
+        if (!(plan in here)) throw `no Page \`${plan}\` in Space \`${current}\``;
+        if (!project || project.includes("/")) throw `\`${project}\` isn't a project name`;
+        const folder = plan.endsWith("/plan.md") ? plan.slice(0, -"/plan.md".length) : null;
+        let name = (folder ?? plan.slice(0, -3)).replace(/^.*\//, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (!/^\d{4}-\d{2}-\d{2}-/.test(name)) name = `2026-12-24-${name}`;
+        const target = `projects/${project}/plans/${name}`;
+        if (Object.keys(here).some((p) => p.startsWith(`${target}/`))) throw `\`${target}\` is already there`;
+        const moves: [string, string][] = folder
+          ? Object.keys(here).filter((p) => p.startsWith(`${folder}/`)).map((p) => [p, `${target}${p.slice(folder.length)}`])
+          : [[plan, `${target}/plan.md`]];
+        for (const [from, to] of moves) {
+          here[to] = here[from];
+          delete here[from];
+        }
+        const text = here[`${target}/plan.md`];
+        here[`${target}/plan.md`] = text.startsWith("---\n")
+          ? text.replace(/\n---\n/, `\nproject: ${project}\n---\n`)
+          : `---\nproject: ${project}\n---\n${text}`;
+        return `${target}/plan.md`;
       }
       case "add_ticket": {
         // Rough stand-in for the core's add_ticket (tested in Rust).

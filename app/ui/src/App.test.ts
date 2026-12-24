@@ -185,6 +185,7 @@ describe("App", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Theme" }), "Tokyo Night Day");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Editor" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Vim keybindings" }));
 
     await waitFor(() => expect(backend.of("save_settings")).toHaveLength(2));

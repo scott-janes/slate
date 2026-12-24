@@ -74,6 +74,26 @@ export function createFileOps(host: FileOpsHost): SidebarContext["files"] {
       }
       return true;
     },
+    filePlan: async (plan, project) => {
+      const space = host.space();
+      if (!space) return null;
+      const folder = plan.endsWith("/plan.md") ? plan.slice(0, -"/plan.md".length) : null;
+      const open = session.page?.path ?? null;
+      const inside = (p: string) => p === plan || (!!folder && p.startsWith(`${folder}/`));
+      if (open && inside(open) && !(await settle(open))) return null;
+      let to = "";
+      if (!(await change(async () => (to = await api.filePlan(space, plan, project))))) return null;
+      const target = to.slice(0, -"/plan.md".length);
+      const follow = (p: string) => (p === plan ? to : `${target}${p.slice(folder?.length ?? 0)}`);
+      host.moved(plan, to);
+      if (open && open !== plan && inside(open)) host.moved(open, follow(open));
+      host.notice(`Filed to ${target}/`);
+      if (open && inside(open) && host.space() === space) {
+        session.clear();
+        await host.open(follow(open));
+      }
+      return to;
+    },
     deletePage: async (path) => {
       const space = host.space();
       if (!space || !(await settle(path))) return false;

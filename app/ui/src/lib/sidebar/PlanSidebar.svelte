@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { KeyBinding } from "../keymap";
 
-  export type PlanAction = "move" | "open" | "fold" | "filter" | "clear" | "ticket" | "round" | "rename" | "delete" | "state";
+  export type PlanAction = "move" | "open" | "fold" | "filter" | "clear" | "ticket" | "round" | "rename" | "delete" | "state" | "file";
 
   /** The plans sidebar's keys; the footer shows them too. */
   export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
@@ -15,6 +15,7 @@
     { keys: ["r"], action: "rename", label: "rename" },
     { keys: ["d"], action: "delete", label: "delete" },
     { keys: ["s"], action: "state", label: "state" },
+    { keys: ["f"], action: "file", label: "file" },
   ];
 </script>
 
@@ -27,11 +28,13 @@
   // filters; on the focused row's plan, `a` adds a ticket (Ticket
   // template) and `g` the next grill round (Grill round template); `s`
   // cycles the state of the plan or ticket; `r` renames the Page and `d`
-  // trashes it (after y). All through slate-core. Reads the plans again
+  // trashes it (after y); `f` files the plan (or an Unfiled Page) to a
+  // project. Above the plans, **Unfiled**: the Inbox's plans and notes no
+  // project holds yet, with a count. All through slate-core. Reads the plans again
   // whenever the watcher reports a change, and after each of its own.
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { api, type Plan } from "../api";
+  import { api, type Plan, type Unfiled } from "../api";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { latest } from "../latest";
@@ -41,6 +44,7 @@
   let { ctx, source }: SidebarProps = $props();
 
   let plans = $state<Plan[]>([]);
+  let unfiled = $state<Unfiled[]>([]);
   let host = $state<HTMLElement>();
   let filter = $state("");
   let filtering = $state(false);
@@ -124,16 +128,25 @@
     if (!space || !ctx.space?.exists) return;
     const newest = reads.start();
     try {
-      const next = await api.plans(space);
-      if (ctx.space?.name === space && newest()) plans = next;
+      const [next, inbox] = await Promise.all([api.plans(space), api.unfiled(space)]);
+      if (ctx.space?.name === space && newest()) {
+        plans = next;
+        unfiled = inbox;
+      }
     } catch (e) {
       ctx.report(message(e));
     }
   }
 
   $effect(() => {
+    void ctx.filed;
     if (ctx.space?.name) void load();
   });
+
+  /** The Unfiled Pages the filter leaves (the plans source only). */
+  const unfiledShown = $derived(
+    source === "plans" ? unfiled.filter((u) => !filter || `${u.title} ${u.path}`.toLowerCase().includes(filter.toLowerCase())) : [],
+  );
 
   onMount(() => {
     const unlisten = api.onPageChanges((batch) => {
@@ -287,6 +300,15 @@
       const page = focusedPage();
       if (page) confirming = page;
     },
+    file: () => {
+      const row = nav.focused();
+      if (!row) return void ctx.report("f files a plan: move to it first");
+      if (row.dataset.unfiled) return ctx.fileToProject(row.dataset.path ?? "");
+      const folder = planOf(row);
+      const plan = plans.find((p) => p.folder === folder);
+      if (plan) ctx.fileToProject(plan.path);
+      else ctx.report("f files a plan: move to it first");
+    },
     state: () => {
       const row = nav.focused();
       const path = row?.dataset.kind === "folder" ? plans.find((p) => p.folder === row.dataset.path)?.path : row?.dataset.path;
@@ -323,6 +345,40 @@
       <span class="text-chrome-accent">/</span>
       <input class="field min-w-0 flex-1" aria-label="Filter" bind:this={filterInput} bind:value={filter} onkeydown={filterKey} />
     </label>
+  {/if}
+  {#if unfiledShown.length}
+    <section aria-label="Unfiled" class="mb-2 px-1">
+      <h3 class="section-label flex items-center gap-2 px-2 pt-1 pb-1">
+        Unfiled <span class="count">{unfiled.length}</span>
+        <span class="ml-auto flex items-center gap-1 normal-case tracking-normal"><kbd>f</kbd> file</span>
+      </h3>
+      <ul class="text-sm">
+        {#each unfiledShown as u (u.path)}
+          <li>
+            <button
+              class={[
+                "flex w-full items-center gap-2 truncate rounded-md px-2 py-1 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none",
+                u.path === ctx.current && "bg-chrome-selected",
+              ]}
+              data-row={u.path}
+              data-path={u.path}
+              data-kind="page"
+              data-unfiled="true"
+              title={u.path}
+              onclick={() => void ctx.open(u.path)}
+            >
+              <span class="truncate">{u.title}</span>
+              <span class="ml-auto shrink-0 text-xs text-chrome-muted" style:color={u.state && TONES[u.state] ? `var(--chips-${TONES[u.state]})` : undefined}
+                >{u.state ?? u.kind}</span
+              >
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+    {#if source === "plans"}
+      <h3 class="section-label flex items-center gap-2 px-3 pb-1">Plans <span class="count">{plans.length}</span></h3>
+    {/if}
   {/if}
   <ul class="min-h-0 flex-1 overflow-y-auto px-1 pb-2 text-sm" aria-label={source === "grill" ? "Grill rounds" : source === "tickets" ? "Tickets" : "Plans"}>
     {#each rows as row (row.id)}

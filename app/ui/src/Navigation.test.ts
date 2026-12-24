@@ -460,6 +460,7 @@ describe("the Keybindings screen", () => {
     render(App);
     await openPage("todo");
     await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(within(await screen.findByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Keybindings" }));
     await screen.findByRole("group", { name: "Keybindings" });
     return backend;
   }

@@ -32,6 +32,7 @@
     type GrillRound,
     type McpAccess,
     type OpenCounts,
+    type Project,
     type PageChanges,
     type PreviewLayout,
     type GlobalAction,
@@ -59,7 +60,8 @@
   import GrillForm from "./lib/grill/GrillForm.svelte";
   import { latest } from "./lib/latest";
   import Preview from "./lib/Preview.svelte";
-  import Settings from "./lib/Settings.svelte";
+  import Settings, { type SettingsSection } from "./lib/Settings.svelte";
+  import FileToProject from "./lib/FileToProject.svelte";
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
   import type { SidebarContext } from "./lib/sidebar/types";
   import StatusBar from "./lib/StatusBar.svelte";
@@ -85,6 +87,13 @@
   const grillReads = latest();
   let showFrontmatter = $state(false);
   let settingsOpen = $state(false);
+  /** The section Settings opens at, and the Help topic. */
+  let settingsSection = $state<SettingsSection>("appearance");
+  let settingsPane = $state<ReturnType<typeof Settings>>();
+  /** The plan `f` is filing, and the projects it may go to (null while read). */
+  let filing = $state<{ plan: string; projects: Project[] | null } | null>(null);
+  /** Bumped after each filing, so the views and sidebars read again. */
+  let filed = $state(0);
   let error = $state<string | null>(null);
   /** This window's app mode (kept in the session). */
   let mode = $state<AppMode>("write");
@@ -503,7 +512,7 @@
   function closePicker() {
     picker = null;
     void tick().then(() => {
-      if (!picker && !prompt && !harpoonOpen) focusMain();
+      if (!picker && !prompt && !harpoonOpen && !filing) focusMain();
     });
   }
 
@@ -517,7 +526,7 @@
   function closePrompt() {
     prompt = null;
     void tick().then(() => {
-      if (!picker && !prompt && !harpoonOpen) focusMain();
+      if (!picker && !prompt && !harpoonOpen && !filing) focusMain();
     });
   }
 
@@ -535,17 +544,69 @@
     "toggle-preview": togglePreview,
   };
 
-  /** Opens Settings at the Keybindings screen. */
-  async function openKeybindings() {
+  /** Opens Settings at `section` (focused, so its keys work); closes it if it shows that already. */
+  async function openSettings(section: SettingsSection, toggle = true) {
+    if (settingsOpen && toggle && settingsSection === section) {
+      settingsOpen = false;
+      void tick().then(focusMain);
+      return;
+    }
+    keys.cancel();
+    settingsSection = section;
     settingsOpen = true;
     await tick();
-    document.getElementById("keybindings-title")?.scrollIntoView?.({ block: "start" });
+    await settingsPane?.show(section);
+    settingsPane?.focus();
+  }
+
+  /** Opens Settings at the Keybindings screen. */
+  function openKeybindings() {
+    void openSettings("keybindings", false);
+  }
+
+  function toggleSettings() {
+    if (settingsOpen) {
+      settingsOpen = false;
+      void tick().then(focusMain);
+    } else void openSettings("appearance", false);
+  }
+
+  /** A plan `f` can file: a plan.md, or a Page in the Inbox. */
+  const fileable = (path: string) => path.endsWith("/plan.md") || /^[iI]nbox\//.test(path);
+
+  /** `f`: asks which project to file the plan at `path` to. */
+  function fileToProject(path: string | null) {
+    const name = space?.name;
+    if (!name) return;
+    if (!path || !fileable(path)) {
+      error = "f files a plan to a project: a plan.md, or a plan or note in the Inbox";
+      return;
+    }
+    keys.cancel();
+    picker = null;
+    filing = { plan: path, projects: null };
+    api.projects(name).then(
+      (projects) => {
+        if (filing?.plan === path) filing = { plan: path, projects };
+      },
+      (e) => (error = message(e)),
+    );
+  }
+
+  async function fileTo(project: string) {
+    const plan = filing?.plan;
+    filing = null;
+    if (!plan) return;
+    const to = await files.filePlan(plan, project);
+    if (to) filed++;
+    await tick();
+    focusMain();
   }
 
   const extraCommands = () =>
     windowCommands({
-      toggleSettings: () => (settingsOpen = !settingsOpen),
-      openKeybindings: () => void openKeybindings(),
+      openKeybindings,
+      fileToProject: () => fileToProject(session.page?.path ?? null),
       openSwitcher,
       toggleFrontmatter: () => (showFrontmatter = !showFrontmatter),
       newPage: () => pickers.newPage(),
@@ -608,6 +669,8 @@
     "copy-link": () => void copy.copyLink(),
     "copy-for-claude": () => void copy.copyForClaude(),
     zen: toggleZen,
+    settings: () => void openSettings("appearance"),
+    help: () => void openSettings("help"),
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
@@ -674,6 +737,10 @@
     todos,
     report: (e) => (error = e),
     files,
+    fileToProject,
+    get filed() {
+      return filed;
+    },
   };
 
   const modeCtx: ModeContext = {
@@ -696,6 +763,10 @@
     todos,
     harpoon,
     report: (e) => (error = e),
+    fileToProject,
+    get filed() {
+      return filed;
+    },
   };
 
   const current = $derived(modeOf(mode));
@@ -754,7 +825,8 @@
 
   function keydown(e: KeyboardEvent) {
     routeKey(e, {
-      toggleSettings: () => (settingsOpen = !settingsOpen),
+      toggleSettings,
+      help: () => void openSettings("help"),
       toggleSwitcher: () => {
         if (!switcherOpen) loadSpaces();
         switcherOpen = !switcherOpen;
@@ -765,7 +837,7 @@
         globalHandlers[action]();
         return true;
       },
-      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen,
+      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing,
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => sidebar?.key(e) ?? false,
@@ -815,6 +887,18 @@
   />
 {/if}
 
+{#if filing}
+  <FileToProject
+    plan={filing.plan}
+    projects={filing.projects}
+    onfile={(project) => void fileTo(project)}
+    onclose={() => {
+      filing = null;
+      void tick().then(focusMain);
+    }}
+  />
+{/if}
+
 {#if harpoonOpen}
   <HarpoonMenu
     {harpoon}
@@ -850,7 +934,7 @@
       if (open) void tick().then(() => sidebar?.focus());
     }}
     onswitchspace={openSwitcher}
-    onsettings={() => (settingsOpen = !settingsOpen)}
+    onsettings={toggleSettings}
   />
 
   <main class="flex min-w-0 flex-1 flex-col" aria-label={current.label}>
@@ -858,12 +942,19 @@
       <p role="alert" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-danger">{error}</p>
     {/if}
     {#if notice}
-      <p role="status" aria-label="Notice" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-muted">{notice}</p>
+      <!-- A toast: it floats, so nothing under it moves. -->
+      <p role="status" aria-label="Notice" class="toast fixed right-4 bottom-10 z-30 max-w-[min(560px,80vw)]">
+        <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-accent" aria-hidden="true"></span>
+        <span class="min-w-0 break-words">{notice}</span>
+        <button class="btn btn-quiet btn-sm ml-2" aria-label="Dismiss" onclick={() => (notice = null)}>×</button>
+      </p>
     {/if}
 
     {#if settingsOpen && settings}
-      <div class="flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-1">
         <Settings
+          bind:this={settingsPane}
+          section={settingsSection}
           view={settings}
           {spaces}
           onsave={saveSettings}

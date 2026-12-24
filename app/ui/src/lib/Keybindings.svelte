@@ -91,12 +91,12 @@
   const GLOBALS = Object.entries(GLOBAL_ACTIONS) as [GlobalAction, string][];
   const LEADERS = $derived(actions.map((a) => [a.name, a.label] as [LeaderAction, string]));
 
-  const button = "rounded border border-chrome-border px-2 text-xs hover:bg-chrome-hover";
-  const row = "flex items-center gap-3 py-0.5";
+  const button = "btn btn-secondary btn-sm";
+  const row = "flex items-center gap-3 border-b border-chrome-border px-4 py-2 last:border-b-0";
 </script>
 
-<fieldset class="space-y-3" aria-labelledby="keybindings-title">
-  <legend id="keybindings-title" class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Keybindings</legend>
+<fieldset class="space-y-6" aria-labelledby="keybindings-title">
+  <legend id="keybindings-title" class="sr-only">Keybindings</legend>
 
   {#if problem}
     <p role="alert" aria-label="Keybindings problem" class="text-sm text-chrome-danger">{problem}</p>
@@ -115,7 +115,10 @@
     {/if}
   {/snippet}
 
-  <table class="w-full text-sm" aria-label="Shortcuts">
+  <div>
+  <h3 class="mb-1 text-sm font-semibold">Shortcuts</h3>
+  <p class="mb-2 text-xs text-chrome-muted">Work anywhere in the window, over the editor and the picker.</p>
+  <table class="panel w-full overflow-hidden text-sm" aria-label="Shortcuts">
     <tbody>
       {#each GLOBALS as [action, label] (action)}
         <tr class={row}>
@@ -135,8 +138,12 @@
       {/each}
     </tbody>
   </table>
+  </div>
 
-  <table class="w-full text-sm" aria-label="Reserved shortcuts">
+  <div>
+  <h3 class="mb-1 text-sm font-semibold">Reserved</h3>
+  <p class="mb-2 text-xs text-chrome-muted">slate's own keys and macOS's: no shortcut may take them.</p>
+  <table class="panel w-full overflow-hidden text-sm" aria-label="Reserved shortcuts">
     <tbody>
       {#each reserved as { shortcut, what } (shortcut)}
         <tr class="{row} text-chrome-muted">
@@ -147,8 +154,12 @@
       {/each}
     </tbody>
   </table>
+  </div>
 
-  <table class="w-full text-sm" aria-label="Leader keys">
+  <div>
+  <h3 class="mb-1 text-sm font-semibold">Leader keys</h3>
+  <p class="mb-2 text-xs text-chrome-muted">The keys after the leader, in Vim normal mode. Record, then type the keys and &lt;cr&gt;.</p>
+  <table class="panel w-full overflow-hidden text-sm" aria-label="Leader keys">
     <tbody>
       <tr class={row}>
         <th scope="row" class="flex-1 text-left font-normal">Leader (in Vim normal mode)</th>
@@ -190,8 +201,6 @@
       {/each}
     </tbody>
   </table>
+  </div>
 
-  <button class={button} onclick={() => void save((n) => Object.assign(n, $state.snapshot(defaults)), "every key is back to its default")}
-    >Reset all to defaults</button
-  >
 </fieldset>
