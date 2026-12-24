@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** Settings' sections, in the order the list shows them. */
-  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "agents" | "startup" | "help";
+  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "agents" | "notifications" | "startup" | "help";
 
   export const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "appearance", label: "Appearance" },
@@ -9,6 +9,7 @@
     { id: "keybindings", label: "Keybindings" },
     { id: "spaces", label: "Spaces" },
     { id: "agents", label: "Agents" },
+    { id: "notifications", label: "Notifications" },
     { id: "startup", label: "Startup" },
     { id: "help", label: "Help" },
   ];
@@ -26,6 +27,10 @@
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code or OpenCode from slate: the default agent, terminal, idle sessions, the exact commands, and Connect (MCP, sw skills)." },
+    notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a Card arrives in Awaiting you, in any Space. Clicking it opens the Card." },
+    runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
+    p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only Cards with priority 1 notify; the rest wait in TODAY." },
+    quiet: { section: "notifications", group: "Quiet hours", label: "Quiet hours", help: "No notifications from the first time up to the second (it may cross midnight). What arrives meanwhile isn't kept for later." },
     first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
     start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },
     restore: { section: "startup", group: "When slate starts", label: "Reopen last session's windows and Pages", help: "Each window comes back with its Space, Page and mode." },
@@ -44,7 +49,9 @@
   import { tick } from "svelte";
   import {
     SYSTEM_MONOSPACE,
+    defaultNotifications,
     type AppMode,
+    type NotificationSettings,
     type LineNumbers,
     type McpAccess,
     type PreviewLayout,
@@ -66,6 +73,7 @@
   import KeysIcon from "@lucide/svelte/icons/keyboard";
   import SpacesIcon from "@lucide/svelte/icons/folder";
   import StartupIcon from "@lucide/svelte/icons/power";
+  import NotificationsIcon from "@lucide/svelte/icons/bell";
   import HelpIcon from "@lucide/svelte/icons/circle-help";
   import SearchIcon from "@lucide/svelte/icons/search";
 
@@ -76,6 +84,7 @@
     keybindings: KeysIcon,
     spaces: SpacesIcon,
     agents: AgentsIcon,
+    notifications: NotificationsIcon,
     startup: StartupIcon,
     help: HelpIcon,
   } as const;
@@ -145,11 +154,22 @@
   type Row = { section: SettingsSection; group: string; label: string; help: string };
   const R: Record<keyof typeof FIXED_ROWS, Row> = FIXED_ROWS;
   const MCP_GROUP = "Claude's access (MCP)";
+  const NOTIFY_GROUP = "Spaces that notify";
   /** Every row, the Spaces' too, for the section list and search. */
   const rows = $derived<Row[]>([
     ...Object.values(R),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
+    ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
+  const notifications = $derived<NotificationSettings>(s.notifications ?? defaultNotifications());
+
+  /** Changes `[notifications]` and saves. */
+  function saveNotify(change: (n: NotificationSettings) => void) {
+    save((next) => {
+      next.notifications ??= defaultNotifications();
+      change(next.notifications);
+    });
+  }
 
   const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
   const matches = (r: Row) => {
@@ -162,6 +182,7 @@
   const hits = $derived(words.length ? rows.filter(matches).length : -1);
   const sectionLabel = $derived(SECTIONS.find((x) => x.id === section)?.label ?? "");
   const spaceRow = (name: string) => rows.find((r) => r.section === "spaces" && r.label === name);
+  const notifyRow = (name: string) => rows.find((r) => r.group === NOTIFY_GROUP && r.label === name);
 
   /** Puts the open section back as slate ships it. */
   async function reset() {
@@ -170,12 +191,12 @@
       const keys = $state.snapshot(view.default_keys) as Settings["keys"];
       if (onsavekeys) await onsavekeys(keys);
       else save((n) => (n.keys = keys));
-    } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup" || section === "agents") {
+    } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup" || section === "agents" || section === "notifications") {
       const part = section;
       save((n) => Object.assign(n, { [part]: $state.snapshot(d[part]) }));
     }
   }
-  const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings", "agents"].includes(section) && !words.length);
+  const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings", "agents", "notifications"].includes(section) && !words.length);
 
   function navKey(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -468,6 +489,116 @@
                         <option value="read-write">Read-write</option>
                         <option value="read-only">Read-only</option>
                       </select>
+                    </SettingRow>
+                  {/if}
+                {:else}
+                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(R.notify.group)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{R.notify.group}</legend>
+              <div class="panel">
+                {#if shown(R.notify)}
+                  <SettingRow label={R.notify.label} help={R.notify.help} for="setting-notify">
+                    <input
+                      id="setting-notify"
+                      class="toggle"
+                      type="checkbox"
+                      checked={notifications.enabled}
+                      onchange={(e) => saveNotify((n) => (n.enabled = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#if shown(R.runs)}
+                  <SettingRow label={R.runs.label} help={R.runs.help} for="setting-notify-runs">
+                    <input
+                      id="setting-notify-runs"
+                      class="toggle"
+                      type="checkbox"
+                      disabled={!notifications.enabled}
+                      checked={notifications.agent_runs}
+                      onchange={(e) => saveNotify((n) => (n.agent_runs = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#if shown(R.p1)}
+                  <SettingRow label={R.p1.label} help={R.p1.help} for="setting-notify-p1">
+                    <input
+                      id="setting-notify-p1"
+                      class="toggle"
+                      type="checkbox"
+                      disabled={!notifications.enabled}
+                      checked={notifications.priority_one_only}
+                      onchange={(e) => saveNotify((n) => (n.priority_one_only = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(R.quiet.group)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{R.quiet.group}</legend>
+              <div class="panel">
+                {#if shown(R.quiet)}
+                  <SettingRow label={R.quiet.label} help={R.quiet.help} for="setting-quiet">
+                    <input
+                      class="field"
+                      type="time"
+                      aria-label="Quiet from"
+                      disabled={!notifications.enabled || !notifications.quiet_hours}
+                      value={notifications.quiet_from}
+                      onchange={(e) => e.currentTarget.value && saveNotify((n) => (n.quiet_from = e.currentTarget.value))}
+                    />
+                    <span class="text-xs text-chrome-muted">to</span>
+                    <input
+                      class="field"
+                      type="time"
+                      aria-label="Quiet to"
+                      disabled={!notifications.enabled || !notifications.quiet_hours}
+                      value={notifications.quiet_to}
+                      onchange={(e) => e.currentTarget.value && saveNotify((n) => (n.quiet_to = e.currentTarget.value))}
+                    />
+                    <input
+                      id="setting-quiet"
+                      class="toggle"
+                      type="checkbox"
+                      disabled={!notifications.enabled}
+                      checked={notifications.quiet_hours}
+                      onchange={(e) => saveNotify((n) => (n.quiet_hours = e.currentTarget.checked))}
+                    />
+                  </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(NOTIFY_GROUP) || (section === "notifications" && !words.length)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{NOTIFY_GROUP}</legend>
+              <div class="panel">
+                {#each spaces as space (space.name)}
+                  {#if shown(notifyRow(space.name))}
+                    <SettingRow label={space.name} help={space.path} for="setting-notify-{space.name}">
+                      <input
+                        id="setting-notify-{space.name}"
+                        class="toggle"
+                        type="checkbox"
+                        disabled={!notifications.enabled}
+                        checked={!notifications.muted_spaces.includes(space.name)}
+                        onchange={(e) => {
+                          const on = e.currentTarget.checked;
+                          saveNotify((n) => {
+                            n.muted_spaces = n.muted_spaces.filter((m) => m !== space.name);
+                            if (!on) n.muted_spaces.push(space.name);
+                          });
+                        }}
+                      />
                     </SettingRow>
                   {/if}
                 {:else}

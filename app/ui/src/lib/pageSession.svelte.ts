@@ -27,6 +27,8 @@ export interface PageSessionHost {
   editor(): EditorPane | undefined;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
+  /** Shows a notice (a toast): where a dropped side was kept, a Page gone outside slate. */
+  notice(text: string): void;
   /** slate wrote the Page (its git state may have changed). */
   wrote(): void;
 }
@@ -41,8 +43,6 @@ export class PageSession {
   saveState = $state<"saved" | "unsaved" | "saving">("saved");
   /** The open Page changed on disk while it had unsaved edits: the disk's text. */
   conflict = $state<PageText | null>(null);
-  /** Where the side a conflict button dropped was kept. */
-  notice = $state<string | null>(null);
 
   readonly #host: PageSessionHost;
   readonly #autosave: Autosave;
@@ -87,7 +87,6 @@ export class PageSession {
       this.liveText = text;
       this.#synced = { space, path, text };
       this.saveState = "saved";
-      this.notice = null;
       this.#host.report(null);
       return true;
     } catch (e) {
@@ -113,7 +112,6 @@ export class PageSession {
     this.liveText = "";
     this.saveState = "saved";
     this.conflict = null;
-    this.notice = null;
   }
 
   /** The editor's text changed: save it once typing pauses. */
@@ -155,7 +153,7 @@ export class PageSession {
     const mine = changes.find((c) => c.path === path);
     if (!path || !mine || this.#synced?.space !== space) return;
     if (mine.kind === "removed") {
-      this.#host.report(`${path} was deleted or moved outside slate; its text is still here, and typing saves it again`);
+      this.#host.notice(`${path} was deleted or moved outside slate; its text is still here, and typing saves it again`);
       return;
     }
     // The window may have moved on (another Page or Space) while reading.
@@ -198,7 +196,7 @@ export class PageSession {
     this.#synced = { space: synced.space, ...conflict };
     this.conflict = null;
     this.saveState = "saved";
-    this.notice = `Your edits are kept at ${file}`;
+    this.#host.notice(`Your edits are kept at ${file}`);
   }
 
   /** Saves the unsaved edits over the outside change, keeping the disk's text in the cache folder first. */
@@ -211,7 +209,7 @@ export class PageSession {
     // Saved over the disk's text as it was shown; if it changed again, that is a new conflict.
     this.#synced = { space: synced.space, ...conflict };
     this.conflict = null;
-    this.notice = `The version from disk is kept at ${file}`;
+    this.#host.notice(`The version from disk is kept at ${file}`);
     this.#autosave.change(conflict.path, this.#host.editor()?.text() ?? this.liveText);
     await this.flush();
   }

@@ -29,6 +29,8 @@
     type AgentKind,
     type AppMode,
     type Backlink,
+    type Capture,
+    type CaptureTarget,
     type GitState,
     type GrillRound,
     type McpAccess,
@@ -74,6 +76,9 @@
   import { AgentStore } from "./lib/agent/agents.svelte";
   import AgentPanel from "./lib/agent/AgentPanel.svelte";
   import PresenceBadge from "./lib/agent/PresenceBadge.svelte";
+  import QuickCapture from "./lib/QuickCapture.svelte";
+  import ToastStack from "./lib/ToastStack.svelte";
+  import { Toasts } from "./lib/toasts.svelte";
   import { fuzzySource } from "./lib/picker/source";
 
   /** How long after the last edit the status bar recounts the Page's open Cards. */
@@ -101,7 +106,10 @@
   let filing = $state<{ plan: string; projects: Project[] | null } | null>(null);
   /** Bumped after each filing, so the views and sidebars read again. */
   let filed = $state(0);
-  let error = $state<string | null>(null);
+  /** Errors and notices, as stacked toasts. */
+  const toasts = new Toasts();
+  /** Quick capture's float is open. */
+  let capturing = $state(false);
   /** This window's app mode (kept in the session). */
   let mode = $state<AppMode>("write");
   /** The sidebar expanded (else its rail). */
@@ -131,16 +139,14 @@
   let previewHost = $state<HTMLElement>();
   let viewHost = $state<HTMLElement>();
   let modeView = $state<ModeViewExports>();
-  /** What a file change from the sidebar left to say (where a deleted Page's copy is). */
-  let notice = $state<string | null>(null);
   /** The modes a view opened a Page in WRITE from, most recent last: <C-o> goes back. */
   let jumps: AppMode[] = [];
   const MAX_JUMPS = 20;
 
   /** The agent runner: runs, their output, presence (an alternative to Copy for Claude). */
   const agents = new AgentStore({
-    report: (e) => (error = e),
-    notice: (text) => (notice = text),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
     wrote: (run, pages) => {
       if (run.space !== space?.name || run.mode !== "headless") return;
       // A grill round the run wrote opens to answer; other Pages open when
@@ -155,12 +161,13 @@
   const session = new PageSession({
     space: () => space?.name ?? null,
     editor: () => editorPane,
-    report: (e) => (error = e),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
     wrote: () => refreshGit(),
   });
 
   onMount(() => {
-    api.settings().then((v) => (settings = v), (e) => (error = message(e)));
+    api.settings().then((v) => (settings = v), (e) => toasts.error(message(e)));
     api.space().then(
       (v) => {
         space = v;
@@ -168,7 +175,7 @@
         refreshGit();
         if (v.page && v.pages.includes(v.page)) void open(v.page);
       },
-      (e) => (error = message(e)),
+      (e) => toasts.error(message(e)),
     );
     loadSpaces();
     const beforeUnload = () => void session.flush();
@@ -176,6 +183,8 @@
     window.addEventListener("focus", refreshGit);
     const unlisten = api.onPageChanges((changes) => outsideChanges(changes));
     const stopAgents = agents.start();
+    // The system-wide quick-capture shortcut brought this window forward.
+    const unlistenCapture = api.onQuickCapture(openCapture);
     // Presence fades on its own: look again now and then.
     const presenceTimer = window.setInterval(() => void agents.refreshPresence(), 15_000);
     // A slate:// link for this Space was followed elsewhere: open its Page here.
@@ -197,13 +206,14 @@
       unlistenAll.then((stop) => stop()).catch(() => {});
       unlistenLinks.then((stop) => stop()).catch(() => {});
       stopAgents.then((stop) => stop()).catch(() => {});
+      unlistenCapture.then((stop) => stop()).catch(() => {});
       window.clearInterval(presenceTimer);
       void session.flush();
     };
   });
 
   function loadSpaces() {
-    api.spaces().then((v) => (spaces = v), (e) => (error = message(e)));
+    api.spaces().then((v) => (spaces = v), (e) => toasts.error(message(e)));
   }
 
   /** The Space's git branch and uncommitted Pages, for the status bar. */
@@ -295,7 +305,7 @@
       const v = await api.space();
       if (space?.name === name) space = v;
     } catch (e) {
-      error = message(e);
+      toasts.error(message(e));
     }
   }
 
@@ -340,7 +350,7 @@
       if (here || !space?.exists) await switchHere(name);
       else await api.openSpace(name);
     } catch (e) {
-      error = message(e);
+      toasts.error(message(e));
     }
   }
 
@@ -352,7 +362,7 @@
     const next = await api.switchSpace(name);
     if (!next) return; // Another window shows it, and came forward.
     session.clear();
-    error = null;
+    toasts.error(null);
     skippedCreate = false;
     editorStatus = null;
     recent = [];
@@ -379,18 +389,18 @@
       space = await api.createSpace();
       loadSpaces();
       refreshGit();
-      error = null;
+      toasts.error(null);
     } catch (e) {
-      error = `Couldn't create the Space: ${message(e)}`;
+      toasts.error(`Couldn't create the Space: ${message(e)}`);
     }
   }
 
   async function setMcpAccess(name: string, access: McpAccess) {
     try {
       spaces = await api.setMcpAccess(name, access);
-      error = null;
+      toasts.error(null);
     } catch (e) {
-      error = `Couldn't change MCP access: ${message(e)}`;
+      toasts.error(`Couldn't change MCP access: ${message(e)}`);
     }
   }
 
@@ -518,7 +528,7 @@
   /** A link to `path` was followed (the preview, or `gd`). */
   function openLink(path: string) {
     if (!space?.pages.includes(path)) {
-      error = `There's no Page ${path} yet`;
+      toasts.error(`There's no Page ${path} yet`);
       return;
     }
     void openAnywhere(path);
@@ -534,8 +544,8 @@
     session,
     space: () => space?.name ?? null,
     mode: () => mode,
-    report: (e) => (error = e),
-    notice: (text) => (notice = text),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
     root: () => space?.path ?? null,
     takeSelection: () => editorPane?.takeSelection() ?? null,
   });
@@ -549,12 +559,33 @@
     const ext = subtype === "jpeg" ? "jpg" : subtype;
     try {
       const link = await api.saveImage(name, path, ext, await base64Of(file));
-      error = null;
+      toasts.error(null);
       return link;
     } catch (e) {
-      error = message(e);
+      toasts.error(message(e));
       return null;
     }
+  }
+
+  /** Opens quick capture (⌘⇧Space, here or from any app), over anything else open. */
+  function openCapture() {
+    keys.cancel();
+    harpoonOpen = false;
+    prompt = null;
+    picker = null;
+    capturing = true;
+  }
+
+  /** Quick capture saved: says where, and shows it if it is this Space. */
+  function captured(target: CaptureTarget, kind: Capture["kind"]) {
+    capturing = false;
+    const where = target.space === space?.name ? target.path : `${target.space}/${target.path}`;
+    toasts.info(kind === "todo" ? `Added to ${where}` : `Saved ${where}`);
+    if (target.space === space?.name) {
+      void reloadSpace();
+      void todos.load();
+    }
+    void tick().then(focusMain);
   }
 
   function showPicker(source: PickerSource) {
@@ -587,7 +618,7 @@
 
   function jumpToPin(n: number) {
     const path = harpoon.at(n);
-    if (!path) error = `No pin ${n}: SPC h a pins the open Page`;
+    if (!path) toasts.error(`No pin ${n}: SPC h a pins the open Page`);
     else openLink(path);
   }
 
@@ -595,7 +626,7 @@
   const globalHandlers: Record<GlobalAction, () => void> = {
     "quick-switcher": () => pickers.quickSwitcher(),
     "command-palette": () => pickers.commandPalette(),
-    "quick-capture": () => (notice = "Quick capture comes with TICK-016"),
+    "quick-capture": openCapture,
     "toggle-preview": togglePreview,
     "run-agent": () => void runAgent(null),
   };
@@ -605,7 +636,7 @@
     const name = space?.name;
     const path = session.page?.path;
     if (!name || !path) {
-      error = "Open a Page to run an agent on it";
+      toasts.error("Open a Page to run an agent on it");
       return;
     }
     await session.flush();
@@ -668,7 +699,7 @@
     const name = space?.name;
     if (!name) return;
     if (!path || !fileable(path)) {
-      error = "f files a plan to a project: a plan.md, or a plan or note in the Inbox";
+      toasts.error("f files a plan to a project: a plan.md, or a plan or note in the Inbox");
       return;
     }
     keys.cancel();
@@ -678,7 +709,7 @@
       (projects) => {
         if (filing?.plan === path) filing = { plan: path, projects };
       },
-      (e) => (error = message(e)),
+      (e) => toasts.error(message(e)),
     );
   }
 
@@ -704,7 +735,7 @@
       runGrill: (action) => mode === "write" && !!grillRound && !!grillForm?.run(action),
       ask,
       closePrompt,
-      report: (e) => (error = e),
+      report: (e) => toasts.error(e),
     });
 
   const pickers = createPickers({
@@ -720,8 +751,8 @@
     open: (path, line) => void openAnywhere(path, line),
     openList: (paths) => void openAsBuffers(paths),
     reload: reloadSpace,
-    report: (e) => (error = e),
-    notice: (text) => (notice = text),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
     settings: () => settings?.settings ?? null,
     labels: () => labels,
     get leaderHandlers() {
@@ -771,13 +802,13 @@
   };
 
   const harpoon = new Harpoon({
-    report: (e) => (error = e),
-    notice: (text) => (notice = text),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
   });
 
   const todos = new TodoStore({
     coreEdit: (paths, run) => session.coreEdit(paths, run),
-    report: (e) => (error = e),
+    report: (e) => toasts.error(e),
     root: (name) => (space?.name === name ? space.path : null),
   });
 
@@ -788,8 +819,8 @@
       await reloadSpace();
       refreshGit();
     },
-    report: (e) => (error = e),
-    notice: (text) => (notice = text),
+    report: (e) => toasts.error(e),
+    notice: (text) => toasts.info(text),
     open: (path) => open(path),
     moved: (from, to) => {
       recent = to === null ? recent.filter((p) => p !== from) : recent.map((p) => (p === from ? to : p));
@@ -832,7 +863,7 @@
     },
     coreEdit: (paths, run) => session.coreEdit(paths, run),
     todos,
-    report: (e) => (error = e),
+    report: (e) => toasts.error(e),
     files,
     fileToProject,
     get filed() {
@@ -859,7 +890,7 @@
     coreEdit: (paths, run) => session.coreEdit(paths, run),
     todos,
     harpoon,
-    report: (e) => (error = e),
+    report: (e) => toasts.error(e),
     agents,
     fileToProject,
     get filed() {
@@ -913,10 +944,10 @@
   async function saveSettings(next: SettingsData, quiet = false): Promise<string | null> {
     try {
       settings = await api.saveSettings(next);
-      error = null;
+      toasts.error(null);
       return null;
     } catch (e) {
-      if (!quiet) error = `Couldn't save settings: ${message(e)}`;
+      if (!quiet) toasts.error(`Couldn't save settings: ${message(e)}`);
       return message(e);
     }
   }
@@ -935,7 +966,7 @@
         globalHandlers[action]();
         return true;
       },
-      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing,
+      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing || capturing,
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => (sidebar?.key(e) ?? false) || helpKey(e),
@@ -991,6 +1022,17 @@
     initial={prompt.value}
     onsubmit={prompt.submit}
     onclose={closePrompt}
+  />
+{/if}
+
+{#if capturing}
+  <QuickCapture
+    space={space?.name ?? null}
+    onsaved={captured}
+    onclose={() => {
+      capturing = false;
+      void tick().then(focusMain);
+    }}
   />
 {/if}
 
@@ -1054,19 +1096,7 @@
   </div>
 
   <main class="flex min-w-0 flex-1 flex-col bg-chrome-bg" aria-label={current.label}>
-    {#if error}
-      <p role="alert" class="flex items-center gap-2 border-b border-chrome-border px-4 py-2 text-sm text-chrome-danger">
-        <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-danger" aria-hidden="true"></span>{error}
-      </p>
-    {/if}
-    {#if notice}
-      <!-- A toast: it floats, so nothing under it moves. -->
-      <p role="status" aria-label="Notice" class="toast fixed right-4 bottom-10 z-30 max-w-[min(560px,80vw)]">
-        <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-accent" aria-hidden="true"></span>
-        <span class="min-w-0 break-words">{notice}</span>
-        <button class="btn btn-quiet btn-sm ml-2" aria-label="Dismiss" onclick={() => (notice = null)}>×</button>
-      </p>
-    {/if}
+    <ToastStack {toasts} />
 
     {#if settingsOpen && settings}
       <div class="min-h-0 flex-1">
@@ -1140,9 +1170,6 @@
           {showFrontmatter ? "Hide frontmatter" : "Show frontmatter"}
         </button>
       </header>
-      {#if session.notice}
-        <p role="status" class="border-b border-chrome-border bg-chrome-sidebar px-4 py-1.5 text-sm text-chrome-muted">{session.notice}</p>
-      {/if}
       {#if session.conflict?.path === session.page.path}
         <div
           role="region"
@@ -1192,7 +1219,7 @@
                 pages={space.pages}
                 path={grillRound.path}
                 view={grillRound.round}
-                report={(e) => (error = e)}
+                report={(e) => toasts.error(e)}
                 coreEdit={(paths, run) => session.coreEdit(paths, run)}
                 onsendanswers={() => {
                   if (space && grillRound) void agents.sendAnswers(space.name, grillRound.path);
@@ -1209,8 +1236,8 @@
                 space={space?.name ?? null}
                 pages={space?.pages ?? []}
                 onopen={openLink}
-                onslate={(link) => api.openLink(link).catch((e) => (error = message(e)))}
-                onexternal={(url) => api.openExternal(url).catch((e) => (error = message(e)))}
+                onslate={(link) => api.openLink(link).catch((e) => toasts.error(message(e)))}
+                onexternal={(url) => api.openExternal(url).catch((e) => toasts.error(message(e)))}
               />
             {/if}
           </div>

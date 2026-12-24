@@ -63,6 +63,35 @@ export interface Settings {
   };
   /** `[agents]`: the agent runner (slate-core `AgentsSettings`). Left out: the defaults. */
   agents?: AgentsSettings;
+  /** `[notifications]` (slate-core `NotificationSettings`). Left out: the defaults. */
+  notifications?: NotificationSettings;
+}
+
+/** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */
+export interface NotificationSettings {
+  enabled: boolean;
+  /** Spaces that never notify; every other Space does. */
+  muted_spaces: string[];
+  /** Quiet from `quiet_from` up to `quiet_to` (`HH:MM`, crossing midnight when needed). */
+  quiet_hours: boolean;
+  quiet_from: string;
+  quiet_to: string;
+  /** Only priority 1 Cards notify. */
+  priority_one_only: boolean;
+  /** A finished agent run notifies. */
+  agent_runs: boolean;
+}
+
+/** Quick capture: a todo onto `todo.md` or a note into the Inbox, of the default Space. */
+export interface Capture {
+  kind: "todo" | "note";
+  text: string;
+}
+
+/** Where quick capture saves: a Space and a Page in it. */
+export interface CaptureTarget {
+  space: string;
+  path: string;
 }
 
 /** An agent CLI slate can run (slate-core `AgentKind`). */
@@ -506,6 +535,9 @@ export const SPACE_CHANGES_EVENT = "space-changes";
 /** The event agent runs are reported on (`AGENT_EVENT` in app.rs). */
 export const AGENT_EVENT = "agent-event";
 
+/** The event a window opens quick capture on, when the system-wide shortcut is pressed (`QUICK_CAPTURE` in app.rs). */
+export const QUICK_CAPTURE_EVENT = "quick-capture";
+
 export const api = {
   /** This window's Space. */
   space: () => invoke<SpaceView>("space"),
@@ -673,7 +705,26 @@ export const api = {
   presence: () => invoke<Presence[]>("presence"),
   onAgentEvent: (handler: (event: AgentEvent) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<AgentEvent>(AGENT_EVENT, (e) => handler(e.payload)),
+
+  /** Where quick capture would save `capture` (the default Space). */
+  captureTarget: (capture: Capture) => invoke<CaptureTarget>("capture_target", { capture }),
+  /** Saves `capture` into the default Space; where it went. */
+  capture: (capture: Capture) => invoke<CaptureTarget>("capture", { capture }),
+  /** Calls `handler` when the system-wide quick-capture shortcut brings this window forward. */
+  onQuickCapture: (handler: () => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen(QUICK_CAPTURE_EVENT, () => handler()),
 };
+
+/** The notification settings, defaults filled. */
+export const defaultNotifications = (): NotificationSettings => ({
+  enabled: true,
+  muted_spaces: [],
+  quiet_hours: false,
+  quiet_from: "22:00",
+  quiet_to: "08:00",
+  priority_one_only: false,
+  agent_runs: true,
+});
 
 /** The CSS generic family for the system monospace font (matches slate-core). */
 export const SYSTEM_MONOSPACE = "ui-monospace";

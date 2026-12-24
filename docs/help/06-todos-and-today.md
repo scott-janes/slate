@@ -29,4 +29,20 @@ Todos with no due date, or due today or earlier, are today's; later ones are
 upcoming. The sidebar (`SPC e`) has **Lists** (every Space's `todo.md`, then
 upcoming todos) and **Done** (todos ticked today).
 
+## Quick capture (`⌘⇧Space`)
+
+`⌘⇧Space` works from any app. It brings slate forward and opens a small
+float that asks **Todo or Note?**. `Tab` switches between them, `<cr>` saves
+and `<esc>` cancels. Before you save, the float shows where the line will go:
+
+- **Todo** adds `* [ ] <text>` to the end of `todo.md`.
+- **Note** makes a new Page in the Inbox, named after the text
+  (`inbox/plan-a-csv-import.md`), with `type: note` and
+  `state: needs-triage`. A name that is already taken gets `-2`, `-3`, …;
+  a Page is never written over. File it later with `f` or `/sw:grill`.
+
+Both go to the **default Space**, whichever window you're in; the float names
+the Space when it isn't this window's. It opens on the kind you saved last.
+Change the shortcut in Settings → Keybindings (**Quick capture**).
+
 Next: [Links and Copy for Claude](07-links-and-copy-for-claude.md).

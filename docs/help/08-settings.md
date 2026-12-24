@@ -14,10 +14,39 @@ section you are on back as slate ships it.
 | Preview | where the preview sits and whether it follows the editor |
 | Keybindings | the leader, every leader binding and the global shortcuts |
 | Spaces | what Claude may do in each Space through `slate mcp` |
+| Agents | running Claude Code or OpenCode from slate |
+| Notifications | macOS notifications: on or off, finished agent runs, priority 1 only, quiet hours, which Spaces notify |
 | Startup | which Space opens first, the mode a window starts in, and whether the last session comes back |
 | Help | these pages |
 
 Type in **Search** to find a setting by name or by what it does.
+
+## Notifications
+
+slate sends a macOS notification when a Card lands in Awaiting you in any
+Space, from Claude, git or another editor (not your own edits). It also sends
+one when an agent run slate started finishes or stops. Clicking a
+notification opens that Card's Page. The first one asks macOS for permission.
+If none appear, check System Settings → Notifications → slate.
+
+- **Notify me** turns all of it on or off.
+- **When an agent run finishes** covers the runs only.
+- **Priority 1 only** limits Card notifications to `[priority: 1]` and
+  `priority: 1` Pages. The rest still wait in TODAY.
+- **Quiet hours** (22:00 to 08:00 unless you change them, and they may
+  cross midnight) send nothing. What arrives meanwhile isn't sent later.
+- **Spaces that notify**: untick a Space to silence it.
+
+Cards already waiting when slate starts don't notify. A Card that leaves
+Awaiting you and comes back notifies again.
+
+## Toasts
+
+Messages inside slate are toasts in the bottom right, stacked. Errors are red
+and stay ten seconds; notices stay five. A toast waits while the pointer is
+on it, and × dismisses it. Errors include a failed save or a refused tick.
+Notices include a Page changed or deleted outside slate, or where a dropped
+side was kept.
 
 ## The file
 
@@ -38,6 +67,15 @@ scroll_sync = true
 [startup]
 restore_session = true
 mode = "today"
+
+[notifications]
+enabled = true
+agent_runs = true
+priority_one_only = false
+quiet_hours = false
+quiet_from = "22:00"
+quiet_to = "08:00"
+muted_spaces = []           # Space names that never notify
 
 [keys]
 leader = "space"

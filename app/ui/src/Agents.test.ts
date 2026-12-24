@@ -52,7 +52,8 @@ async function start(page: string, options: Parameters<typeof fakeBackend>[1] = 
 
 const panel = () => screen.getByRole("region", { name: "Agent panel" });
 const output = () => within(panel()).getByLabelText("Agent output");
-const notice = () => screen.getByRole("status", { name: "Notice" });
+/** The newest notice toast. */
+const notice = () => screen.getAllByRole("status", { name: "Notice" }).at(-1);
 
 describe("running an agent", () => {
   it("SPC a a runs the open Page's next step with the default agent: the Agent panel streams its output and history", async () => {

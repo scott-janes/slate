@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]` and `[agents]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]` and `[notifications]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -32,6 +32,8 @@ pub struct Settings {
     pub keys: Keys,
     #[serde(default)]
     pub agents: crate::agents::AgentsSettings,
+    #[serde(default)]
+    pub notifications: crate::notify::NotificationSettings,
 }
 
 /// What a leader binding does. The UI holds each one's label and whether
@@ -276,7 +278,7 @@ const RETIRED_DEFAULTS: [(LeaderAction, &str); 1] = [(LeaderAction::CopyLink, "y
 pub enum GlobalAction {
     QuickSwitcher,
     CommandPalette,
-    /// The quick-capture window (comes with notifications and capture).
+    /// Quick capture: also a system-wide shortcut, from any app.
     QuickCapture,
     TogglePreview,
     /// Run the open Page's next sw step with the default agent.

@@ -160,6 +160,25 @@ describe("App", () => {
     ).toHaveTextContent("Couldn't save: the Page uid can't change");
   });
 
+  it("save errors and changes made outside slate are toasts, stacked, not a bar", async () => {
+    const backend = fakeBackend({ "a.md": "A\n" });
+    render(App);
+    await openPage("a");
+
+    await backend.outside({ "a.md": null });
+    const gone = await screen.findByRole("status", { name: "Notice" });
+    expect(gone).toHaveTextContent("a.md was deleted or moved outside slate");
+    backend.fail("save_page", "the disk is full");
+    typeAtEnd("!");
+
+    expect(await screen.findByRole("alert", {}, { timeout: SAVE_DELAY_MS * 3 })).toHaveTextContent("Couldn't save: the disk is full");
+    expect(gone).toBeInTheDocument();
+    for (const toast of [gone, screen.getByRole("alert")]) {
+      expect(toast).toHaveClass("toast");
+      expect(toast.closest("[aria-label=Notifications]")).not.toBeNull();
+    }
+  });
+
   it("applies the saved theme and font on start", async () => {
     fakeBackend(
       {},
@@ -198,6 +217,7 @@ describe("App", () => {
         startup: { restore_session: true },
         keys: defaultSettings().keys,
         agents: defaultSettings().agents,
+        notifications: defaultSettings().notifications,
       },
     });
     expect(document.documentElement.style.getPropertyValue("--chrome-bg")).toBe("#e1e2e7");

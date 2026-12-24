@@ -43,6 +43,7 @@ fn custom() -> Settings {
         },
         keys: Keys::default(),
         agents: Default::default(),
+        notifications: Default::default(),
     }
 }
 
@@ -76,6 +77,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             },
             keys: Keys::default(),
             agents: Default::default(),
+            notifications: Default::default(),
         }
     );
     assert!(
@@ -314,6 +316,19 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
     let agents = json.as_object_mut().unwrap().remove("agents").unwrap();
     assert_eq!(agents["default"], "claude");
     assert_eq!(agents["opencode"]["headless"], "opencode run <prompt>");
+    let notifications = json
+        .as_object_mut()
+        .unwrap()
+        .remove("notifications")
+        .unwrap();
+    assert_eq!(
+        notifications,
+        serde_json::json!({
+            "enabled": true, "muted_spaces": [], "quiet_hours": false,
+            "quiet_from": "22:00", "quiet_to": "08:00",
+            "priority_one_only": false, "agent_runs": true
+        })
+    );
 
     assert_eq!(
         json,
@@ -325,6 +340,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
         })
     );
     json["keys"] = keys;
+    json["notifications"] = notifications;
     let back: Settings = serde_json::from_value(json).unwrap();
     assert_eq!(back, custom());
 }
