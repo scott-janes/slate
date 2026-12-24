@@ -9,6 +9,8 @@ export interface Autosave {
   change(path: string, text: string): void;
   /** Save any pending change now (e.g. before opening another Page). */
   flush(): Promise<void>;
+  /** Drop any pending change without saving it (e.g. reloading from disk). */
+  cancel(): void;
 }
 
 export function createAutosave(
@@ -40,5 +42,10 @@ export function createAutosave(
       timer = setTimeout(() => void flush(), delayMs);
     },
     flush,
+    cancel() {
+      clearTimeout(timer);
+      timer = undefined;
+      pending = null;
+    },
   };
 }

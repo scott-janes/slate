@@ -1,7 +1,8 @@
 // A fake slate backend for component tests: Tauri `invoke` answered by
 // mockIPC from in-memory Pages and settings, recording every call.
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { Settings, SettingsView } from "./lib/api";
+import { PAGE_CHANGES_EVENT, type PageChange, type Settings, type SettingsView } from "./lib/api";
 
 export interface Call {
   cmd: string;
@@ -28,9 +29,13 @@ export function fakeBackend(
     default_font: "Monaspace Neon NF",
   });
 
-  mockIPC((cmd, payload) => {
+  /** Commands held until released (see `hold`). */
+  const held = new Map<string, Promise<void>>();
+
+  mockIPC(async (cmd, payload) => {
     const args = (payload ?? {}) as Record<string, unknown>;
     calls.push({ cmd, args });
+    await held.get(cmd);
     switch (cmd) {
       case "space":
         return { name: "notes", pages: Object.keys(pages).sort() };
@@ -58,12 +63,34 @@ export function fakeBackend(
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
-  });
+  }, { shouldMockEvents: true });
 
   return {
     calls,
     pages,
     /** The calls of one command. */
     of: (cmd: string) => calls.filter((c) => c.cmd === cmd),
+    /** Holds every `cmd` call until the returned function is called. */
+    hold(cmd: string): () => void {
+      let release = () => {};
+      held.set(cmd, new Promise<void>((r) => (release = r)));
+      return () => {
+        held.delete(cmd);
+        release();
+      };
+    },
+    /**
+     * Writes (or, with `null`, deletes) Pages as Claude or git would, then
+     * sends the change event the app's watcher would.
+     */
+    async outside(changed: Record<string, string | null>): Promise<void> {
+      const changes: PageChange[] = Object.entries(changed).map(([path, text]) => {
+        const kind = text === null ? "removed" : path in pages ? "changed" : "added";
+        if (text === null) delete pages[path];
+        else pages[path] = text;
+        return { path, kind, origin: "outside" };
+      });
+      await emit(PAGE_CHANGES_EVENT, changes);
+    },
   };
 }

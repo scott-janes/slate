@@ -24,6 +24,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
+import { cardChips, changedLines } from "./decorations";
 import { hideFrontmatter } from "./frontmatter";
 
 const v = (name: string) => `var(--${name})`;
@@ -59,6 +60,10 @@ const theme = EditorView.theme({
     fontSize: "0.85em",
     padding: "0 16px",
     userSelect: "none",
+  },
+  ".cm-changed-line": {
+    backgroundColor: `color-mix(in srgb, ${v("chrome-accent")} 22%, transparent)`,
+    transition: "background-color 0.4s",
   },
   ".cm-panels": { backgroundColor: v("chrome-sidebar"), color: v("chrome-fg") },
   ".cm-vim-panel input": { color: v("editor-fg") },
@@ -162,6 +167,8 @@ export class EditorConfig {
       keymap.of([...defaultKeymap, ...historyKeymap]),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(highlight),
+      cardChips(),
+      changedLines(),
       EditorView.lineWrapping,
       theme,
     ];
@@ -178,4 +185,21 @@ export class EditorConfig {
       ],
     });
   }
+}
+
+/**
+ * The one change that turns `old` into `text`: everything between their
+ * common start and common end, so the rest (and the cursor in it) stays.
+ */
+export function diffChange(old: string, text: string): { from: number; to: number; insert: string } {
+  let from = 0;
+  while (from < old.length && from < text.length && old[from] === text[from]) from++;
+  let end = 0;
+  while (
+    end < old.length - from &&
+    end < text.length - from &&
+    old[old.length - 1 - end] === text[text.length - 1 - end]
+  )
+    end++;
+  return { from, to: old.length - end, insert: text.slice(from, text.length - end) };
 }

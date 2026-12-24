@@ -56,4 +56,16 @@ describe("autosave", () => {
 
     expect(onError).toHaveBeenCalledWith("disk full");
   });
+
+  it("cancel drops a pending change unsaved", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const autosave = createAutosave(save, 400);
+
+    autosave.change("a.md", "mine");
+    autosave.cancel();
+    await vi.advanceTimersByTimeAsync(1000);
+    await autosave.flush();
+
+    expect(save).not.toHaveBeenCalled();
+  });
 });

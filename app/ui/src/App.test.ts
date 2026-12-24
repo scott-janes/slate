@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { SAVE_DELAY_MS } from "./lib/autosave";
+import { FLASH_MS } from "./lib/decorations";
 import { defaultSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -24,6 +25,28 @@ async function openPage(name: string) {
 function editorView(): EditorView {
   return EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
 }
+
+/** Puts the cursor at `column` (0-based) of 1-based `line`. */
+function cursorTo(line: number, column: number) {
+  const view = editorView();
+  view.dispatch({ selection: { anchor: view.state.doc.line(line).from + column } });
+}
+
+function cursor(): { line: number; column: number } {
+  const view = editorView();
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  return { line: line.number, column: head - line.from };
+}
+
+/** Types `text` at 1-based `line`, `column`, as a user would. */
+function typeAt(line: number, column: number, text: string) {
+  const view = editorView();
+  const at = view.state.doc.line(line).from + column;
+  view.dispatch({ changes: { from: at, insert: text }, userEvent: "input.type" });
+}
+
+const settle = (ms = SAVE_DELAY_MS * 2) => new Promise((r) => setTimeout(r, ms));
 
 /** Types as a user would: through the view, appending at the end. */
 function typeAtEnd(text: string) {
@@ -259,6 +282,174 @@ describe("App", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't tick the task: line 1 of `a.md` has changed");
       expect(editorView().state.doc.toString()).toBe("- [ ] milk\n");
+    });
+  });
+
+  describe("changes made outside slate", () => {
+    const notice = () => screen.queryByRole("region", { name: "Changed outside slate" });
+
+    it("reload the open Page keeping the cursor, and flash the changed lines", async () => {
+      const backend = fakeBackend({ "a.md": "one\ntwo\nthree\n" });
+      render(App);
+      const content = await openPage("a");
+      cursorTo(3, 2);
+
+      await backend.outside({ "a.md": "one, edited\nadded\ntwo\nthree\n" });
+
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("one, edited\nadded\ntwo\nthree\n"));
+      expect(cursor()).toEqual({ line: 4, column: 2 });
+      const flashed = () => Array.from(content.querySelectorAll(".cm-changed-line")).map((l) => l.textContent);
+      expect(flashed()).toEqual(["one, edited", "added"]);
+      expect(within(screen.getByRole("article", { name: "Preview" })).getByText("added", { exact: false })).toBeInTheDocument();
+      await waitFor(() => expect(flashed()).toEqual([]), { timeout: FLASH_MS * 2 });
+      // It came from disk: it isn't saved back.
+      expect(backend.of("save_page")).toEqual([]);
+      expect(screen.getByText("Saved")).toBeInTheDocument();
+    });
+
+    it("leave the open Page alone when another Page changed", async () => {
+      const backend = fakeBackend({ "a.md": "A\n", "b.md": "B\n" });
+      render(App);
+      await openPage("a");
+
+      await backend.outside({ "b.md": "B, edited\n" });
+      await settle(50);
+
+      expect(backend.of("read_page")).toHaveLength(1);
+      expect(editorView().state.doc.toString()).toBe("A\n");
+    });
+
+    it("keep unsaved edits, hold saving and offer to reload from disk", async () => {
+      const backend = fakeBackend({ "a.md": "one\n" });
+      render(App);
+      await openPage("a");
+      typeAtEnd("mine\n");
+
+      await backend.outside({ "a.md": "one\ntheirs\n" });
+
+      expect(await screen.findByRole("region", { name: "Changed outside slate" })).toHaveTextContent(
+        "a.md changed outside slate while you were editing",
+      );
+      expect(editorView().state.doc.toString()).toBe("one\nmine\n");
+      await settle();
+      expect(backend.of("save_page")).toEqual([]);
+      expect(backend.pages["a.md"]).toBe("one\ntheirs\n");
+
+      await userEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
+      expect(notice()).toBeNull();
+      await settle();
+      expect(backend.of("save_page")).toEqual([]);
+      expect(screen.getByText("Saved")).toBeInTheDocument();
+    });
+
+    it("keeping my edits saves them over the outside change", async () => {
+      const backend = fakeBackend({ "a.md": "one\n" });
+      render(App);
+      await openPage("a");
+      typeAtEnd("mine\n");
+      await backend.outside({ "a.md": "one\ntheirs\n" });
+      await screen.findByRole("region", { name: "Changed outside slate" });
+
+      await userEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
+
+      await waitFor(() => expect(backend.of("save_page")).toHaveLength(1));
+      expect(backend.pages["a.md"]).toBe("one\nmine\n");
+      expect(notice()).toBeNull();
+    });
+
+    it("update the tree when Pages are added, removed or renamed", async () => {
+      const backend = fakeBackend({ "a.md": "A\n", "old.md": "O\n" });
+      render(App);
+      const tree = await screen.findByRole("tree", { name: "Pages" });
+      await within(tree).findByRole("button", { name: "old" });
+
+      await backend.outside({ "old.md": null, "renamed.md": "O\n", "new.md": "N\n" });
+
+      await waitFor(() =>
+        expect(within(tree).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["a", "new", "renamed"]),
+      );
+    });
+  });
+
+  describe("chips", () => {
+    const PAGE = "# Plan\n* [ ] Ship [status: awaiting-you] [priority: 1] [id: TICK-007]\n- [ ] plain [estimate: 3]\n";
+
+    it("show Card attributes as chips in the editor, and the raw text on the cursor's line", async () => {
+      fakeBackend({ "a.md": PAGE });
+      render(App);
+      const content = await openPage("a");
+      const line2 = () => content.querySelectorAll(".cm-line")[1] as HTMLElement;
+
+      await waitFor(() => expect(line2().querySelectorAll(".chip")).toHaveLength(3));
+      const chips = Array.from(line2().querySelectorAll<HTMLElement>(".chip"));
+      expect(chips.map((c) => [c.getAttribute("aria-label"), c.textContent])).toEqual([
+        ["status: awaiting-you", "awaiting-you"],
+        ["priority: 1", "P1"],
+        ["id: TICK-007", "TICK-007"],
+      ]);
+      expect(chips[0].style.getPropertyValue("--chip-color")).toBe("var(--chips-awaiting-you)");
+      expect(line2()).not.toHaveTextContent("[status:");
+      expect(content).toHaveTextContent("plain [estimate: 3]");
+
+      cursorTo(2, 0);
+
+      await waitFor(() => expect(line2().querySelectorAll(".chip")).toHaveLength(0));
+      expect(line2()).toHaveTextContent("* [ ] Ship [status: awaiting-you] [priority: 1] [id: TICK-007]");
+      // Only the view changes: the text is all still there.
+      expect(editorView().state.doc.toString()).toBe(PAGE);
+    });
+
+    it("show in the preview", async () => {
+      fakeBackend({ "a.md": PAGE });
+      render(App);
+      await openPage("a");
+
+      const preview = screen.getByRole("article", { name: "Preview" });
+      expect(within(preview).getByLabelText("status: awaiting-you")).toHaveTextContent("awaiting-you");
+    });
+  });
+
+  describe("typing while a tick is in flight", () => {
+    const preview = () => screen.getByRole("article", { name: "Preview" });
+
+    it("keeps what was typed and merges the tick into it", async () => {
+      const backend = fakeBackend({ "a.md": "- [ ] milk\n- [ ] eggs\n" });
+      render(App);
+      await openPage("a");
+      const release = backend.hold("toggle_task");
+
+      await userEvent.click(within(preview()).getByRole("checkbox", { name: "milk" }));
+      await waitFor(() => expect(backend.of("toggle_task")).toHaveLength(1));
+      typeAtEnd("bread\n");
+      release();
+
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("- [x] milk\n- [ ] eggs\nbread\n"));
+      await waitFor(() => expect(backend.pages["a.md"]).toBe("- [x] milk\n- [ ] eggs\nbread\n"), {
+        timeout: SAVE_DELAY_MS * 3,
+      });
+      expect(within(preview()).getByRole("checkbox", { name: "milk" })).toBeChecked();
+    });
+
+    it("refuses the tick, keeping the typing, if the task's line was edited meanwhile", async () => {
+      const backend = fakeBackend({ "a.md": "- [ ] milk\n- [ ] eggs\n" });
+      render(App);
+      await openPage("a");
+      const release = backend.hold("toggle_task");
+
+      await userEvent.click(within(preview()).getByRole("checkbox", { name: "milk" }));
+      await waitFor(() => expect(backend.of("toggle_task")).toHaveLength(1));
+      typeAt(1, 10, " and oat milk");
+      release();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Didn't tick the task: its line was edited while it was being ticked; tick it again",
+      );
+      expect(editorView().state.doc.toString()).toBe("- [ ] milk and oat milk\n- [ ] eggs\n");
+      await waitFor(() => expect(backend.pages["a.md"]).toBe("- [ ] milk and oat milk\n- [ ] eggs\n"), {
+        timeout: SAVE_DELAY_MS * 3,
+      });
     });
   });
 });

@@ -1,8 +1,9 @@
 //! The desktop app: a Tauri v2 window over the default Space. Each command
 //! is a thin call into slate-core; the UI (`app/ui`) calls them by name
-//! through `invoke`.
+//! through `invoke`. A watcher on the default Space sends Pages changed
+//! outside slate to the UI as `page-changes` events.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::Date;
 use serde::Serialize;
@@ -10,12 +11,19 @@ use slate_core::clock::Clock;
 use slate_core::pages::Author;
 use slate_core::settings::Settings;
 use slate_core::spaces::SpacesConfig;
+use slate_core::watcher::{Change, Origin, Timing, Watcher};
+
+/// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
+/// in `ui/src/lib/api.ts`).
+const PAGE_CHANGES: &str = "page-changes";
 
 /// What the app keeps between commands.
 struct State {
     config: SpacesConfig,
     clock: Arc<dyn Clock>,
     fonts: OnceLock<Vec<String>>,
+    /// Watches the default Space; `None` if it couldn't start.
+    watcher: Mutex<Option<Watcher>>,
 }
 
 impl State {
@@ -74,12 +82,47 @@ pub fn read_page(config: &SpacesConfig, path: &str) -> CommandResult<String> {
     Ok(page.text().to_string())
 }
 
-pub fn save_page(config: &SpacesConfig, path: &str, text_: &str) -> CommandResult<()> {
+/// Watches the default Space, calling `send` with each batch of Pages
+/// changed outside slate (slate's own writes, told to the watcher by
+/// `save_page` and `toggle_task`, are left out).
+pub fn watch(
+    config: &SpacesConfig,
+    timing: Arc<dyn Timing>,
+    send: impl Fn(Vec<Change>) + Send + 'static,
+) -> CommandResult<Watcher> {
     let spaces = config.load().map_err(text)?;
-    spaces
+    let space = spaces.default_space();
+    Watcher::start(
+        space,
+        slate_core::watcher::DEBOUNCE,
+        timing,
+        move |changes| {
+            let outside: Vec<Change> = changes
+                .into_iter()
+                .filter(|c| c.origin == Origin::Outside)
+                .collect();
+            if !outside.is_empty() {
+                send(outside);
+            }
+        },
+    )
+    .map_err(text)
+}
+
+pub fn save_page(
+    config: &SpacesConfig,
+    watcher: Option<&Watcher>,
+    path: &str,
+    text_: &str,
+) -> CommandResult<()> {
+    let spaces = config.load().map_err(text)?;
+    let written = spaces
         .default_space()
         .write(path, text_, Author::User)
         .map_err(text)?;
+    if let Some(watcher) = watcher {
+        watcher.wrote(&written);
+    }
     Ok(())
 }
 
@@ -87,6 +130,7 @@ pub fn save_page(config: &SpacesConfig, path: &str, text_: &str) -> CommandResul
 /// at `path`, which must still read `expected` (Cards get their Done date).
 pub fn toggle_task(
     config: &SpacesConfig,
+    watcher: Option<&Watcher>,
     path: &str,
     line: usize,
     expected: &str,
@@ -97,6 +141,9 @@ pub fn toggle_task(
         .default_space()
         .toggle_task(path, line, expected, Author::User, today)
         .map_err(text)?;
+    if let Some(watcher) = watcher {
+        watcher.wrote(&toggled.written);
+    }
     Ok(ToggledTask {
         done: toggled.done,
         text: toggled.text,
@@ -141,7 +188,8 @@ mod commands {
         path: String,
         text: String,
     ) -> CommandResult<()> {
-        super::save_page(&state.config, &path, &text)
+        let watcher = state.watcher.lock().unwrap();
+        super::save_page(&state.config, watcher.as_ref(), &path, &text)
     }
 
     #[tauri::command]
@@ -151,7 +199,15 @@ mod commands {
         line: usize,
         text: String,
     ) -> CommandResult<ToggledTask> {
-        super::toggle_task(&state.config, &path, line, &text, state.clock.today())
+        let watcher = state.watcher.lock().unwrap();
+        super::toggle_task(
+            &state.config,
+            watcher.as_ref(),
+            &path,
+            line,
+            &text,
+            state.clock.today(),
+        )
     }
 
     #[tauri::command]
@@ -186,6 +242,21 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             config,
             clock,
             fonts: OnceLock::new(),
+            watcher: Mutex::new(None),
+        })
+        .setup(|app| {
+            use tauri::{Emitter, Manager};
+            let handle = app.handle().clone();
+            let state = app.state::<State>();
+            let timing = Arc::new(slate_core::watcher::RealTiming::default());
+            match watch(&state.config, timing, move |changes| {
+                let _ = handle.emit(PAGE_CHANGES, changes);
+            }) {
+                Ok(watcher) => *state.watcher.lock().unwrap() = Some(watcher),
+                // The app still works; it just won't see outside changes.
+                Err(e) => eprintln!("slate: not watching for outside changes: {e}"),
+            }
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::space,
@@ -238,7 +309,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
 
-        save_page(&config, "plans/a.md", "# A, edited\n").unwrap();
+        save_page(&config, None, "plans/a.md", "# A, edited\n").unwrap();
 
         assert_eq!(
             read_page(&config, "plans/a.md").unwrap(),
@@ -252,6 +323,7 @@ mod tests {
         let config = config_with_space(root.path());
         save_page(
             &config,
+            None,
             "b.md",
             "# B\n* [ ] Ship [status: in-progress]\n- [ ] plain\n",
         )
@@ -260,12 +332,13 @@ mod tests {
 
         let card = toggle_task(
             &config,
+            None,
             "b.md",
             2,
             "* [ ] Ship [status: in-progress]",
             today,
         );
-        let plain = toggle_task(&config, "b.md", 3, "- [ ] plain", today);
+        let plain = toggle_task(&config, None, "b.md", 3, "- [ ] plain", today);
 
         let after = "# B\n* [x] Ship [status: in-progress] [done: 2026-12-24]\n- [x] plain\n";
         assert_eq!(
@@ -292,7 +365,7 @@ mod tests {
         let config = config_with_space(root.path());
         let today: Date = "2026-12-24".parse().unwrap();
 
-        let err = toggle_task(&config, "b.md", 1, "- [ ] gone", today).unwrap_err();
+        let err = toggle_task(&config, None, "b.md", 1, "- [ ] gone", today).unwrap_err();
 
         assert!(err.contains("line 1 of `b.md`"), "{err}");
         assert_eq!(read_page(&config, "b.md").unwrap(), "# B\n");
@@ -312,5 +385,42 @@ mod tests {
         let view = save_settings(&config, &fonts, chosen).unwrap();
         assert_eq!(view.font, "Menlo");
         assert_eq!(space(&config).unwrap().name, "notes");
+    }
+
+    #[test]
+    fn the_watcher_sends_outside_changes_but_not_the_apps_own_saves_and_ticks() {
+        use slate_core::watcher::{ChangeKind, ManualTiming};
+        use std::time::{Duration, Instant};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let timing = Arc::new(ManualTiming::new());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let watcher = watch(&config, timing.clone(), move |c| {
+            let _ = tx.send(c);
+        })
+        .unwrap();
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        save_page(&config, Some(&watcher), "b.md", "# B\n- [ ] milk\n").unwrap();
+        toggle_task(&config, Some(&watcher), "b.md", 2, "- [ ] milk", today).unwrap();
+        std::fs::write(root.path().join("notes/plans/a.md"), "# A, by Claude\n").unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while watcher.pending() != ["b.md", "plans/a.md"] {
+            assert!(Instant::now() < until, "pending: {:?}", watcher.pending());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        timing.advance(slate_core::watcher::DEBOUNCE);
+
+        let batch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            batch,
+            vec![Change {
+                path: "plans/a.md".to_string(),
+                kind: ChangeKind::Changed,
+                origin: Origin::Outside,
+            }]
+        );
     }
 }

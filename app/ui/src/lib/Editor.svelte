@@ -1,11 +1,12 @@
 <script lang="ts">
   // CodeMirror 6 over one Page. Opening another Page (a new `page`) replaces
   // the document; settings and the frontmatter toggle reconfigure in place.
-  import { Annotation, EditorState } from "@codemirror/state";
+  import { Annotation, ChangeSet, EditorState } from "@codemirror/state";
   import { EditorView } from "@codemirror/view";
   import { onDestroy, onMount, untrack } from "svelte";
   import type { Settings } from "./api";
-  import { EditorConfig } from "./editor";
+  import { FLASH_MS, flashLines } from "./decorations";
+  import { EditorConfig, diffChange } from "./editor";
 
   interface Props {
     /** The open Page: a new object means a newly opened Page. */
@@ -26,13 +27,23 @@
   let view: EditorView | undefined;
   const config = new EditorConfig();
 
+  /** Core writes in flight: the text they started from and the edits made since. */
+  interface CoreEdit {
+    before: string;
+    since: ChangeSet;
+  }
+  const inFlight = new Set<CoreEdit>();
+
   function stateFor(p: { path: string; text: string }): EditorState {
+    inFlight.clear();
     return EditorState.create({
       doc: p.text,
       extensions: [
         config.extensions(editor, showFrontmatter),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged && !update.transactions.some((t) => t.annotation(fromCore))) {
+          if (!update.docChanged) return;
+          for (const edit of inFlight) edit.since = edit.since.compose(update.changes);
+          if (!update.transactions.some((t) => t.annotation(fromCore))) {
             onchange(p.path, update.state.doc.toString());
           }
         }),
@@ -52,31 +63,71 @@
     });
   });
 
-  /**
-   * Shows `text`, which the core has written (e.g. a task ticked in the
-   * preview): only the changed part is replaced, so the cursor, scroll and
-   * undo history stay, and it isn't saved again.
-   */
-  export function replaceText(text: string) {
-    if (!view) return;
-    const old = view.state.doc.toString();
-    if (old === text) return;
-    let from = 0;
-    while (from < old.length && from < text.length && old[from] === text[from]) from++;
-    let end = 0;
-    while (
-      end < old.length - from &&
-      end < text.length - from &&
-      old[old.length - 1 - end] === text[text.length - 1 - end]
-    )
-      end++;
-    view.dispatch({
-      changes: { from, to: old.length - end, insert: text.slice(from, text.length - end) },
-      annotations: fromCore.of(true),
-    });
+  /** The text in the editor now. */
+  export function text(): string {
+    return view?.state.doc.toString() ?? "";
   }
 
-  onDestroy(() => view?.destroy());
+  /**
+   * Starts a core write from the text as it is now (e.g. ticking a task):
+   * edits made while it is in flight are kept, see `finishCoreEdit`.
+   */
+  export function startCoreEdit(): CoreEdit {
+    const edit = { before: text(), since: ChangeSet.empty(view?.state.doc.length ?? 0) };
+    inFlight.add(edit);
+    return edit;
+  }
+
+  /**
+   * Shows `written`, the text the core wrote from `edit.before`, merged
+   * with whatever was typed meanwhile. If something typed meanwhile touched
+   * 1-based line `line` of the text it started from, nothing is merged and
+   * this returns false. Merged text isn't saved again unless it differs
+   * from what the core wrote (the caller checks with `text()`).
+   */
+  export function finishCoreEdit(edit: CoreEdit, written: string, line?: number): boolean {
+    inFlight.delete(edit);
+    if (!view || view.state.doc.length !== edit.since.newLength) return false;
+    if (line !== undefined) {
+      const start = lineStart(edit.before, line);
+      const end = start + (edit.before.split("\n")[line - 1]?.length ?? 0);
+      if (edit.since.touchesRange(start, end)) return false;
+    }
+    const core = ChangeSet.of(diffChange(edit.before, written), edit.before.length);
+    view.dispatch({ changes: core.map(edit.since), annotations: fromCore.of(true) });
+    return true;
+  }
+
+  function lineStart(text: string, line: number): number {
+    let at = 0;
+    for (let n = 1; n < line; n++) at = text.indexOf("\n", at) + 1;
+    return at;
+  }
+
+  let clearFlash: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Shows `text`, the Page as changed outside slate: only the changed part
+   * is replaced, so the cursor, scroll and undo history stay, and the
+   * changed lines are highlighted for a moment. It isn't saved again.
+   */
+  export function reload(disk: string) {
+    if (!view) return;
+    const change = diffChange(view.state.doc.toString(), disk);
+    if (change.from === change.to && !change.insert) return;
+    view.dispatch({
+      changes: change,
+      effects: flashLines.of([{ from: change.from, to: change.from + change.insert.length }]),
+      annotations: fromCore.of(true),
+    });
+    clearTimeout(clearFlash);
+    clearFlash = setTimeout(() => view?.dispatch({ effects: flashLines.of([]) }), FLASH_MS);
+  }
+
+  onDestroy(() => {
+    clearTimeout(clearFlash);
+    view?.destroy();
+  });
 
   // The Page the view holds, so only a newly opened Page replaces it.
   let shown = untrack(() => page);
