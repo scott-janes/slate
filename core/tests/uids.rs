@@ -6,9 +6,7 @@ mod support;
 
 use slate_core::links::{RandomUids, UidSource};
 use slate_core::pages::Author;
-use slate_core::spaces::{Spaces, SpacesConfig};
-use support::block;
-use tempfile::TempDir;
+use support::{TempSpace, block};
 
 /// Hands out the given UIDs in order.
 struct Seq(Vec<&'static str>);
@@ -21,60 +19,20 @@ impl UidSource for Seq {
 }
 
 /// Two Spaces in temp dirs: `notes` (the default) and `work`.
-struct Env {
-    root: TempDir,
+fn env() -> TempSpace {
+    TempSpace::with(&["notes", "work"])
 }
 
-impl Env {
-    fn new() -> Self {
-        let root = TempDir::new().unwrap();
-        let config_dir = root.path().join("config");
-        std::fs::create_dir_all(&config_dir).unwrap();
-        std::fs::write(
-            config_dir.join("config.toml"),
-            format!(
-                "[[space]]\nname = \"notes\"\npath = \"{}\"\n\n\
-                 [[space]]\nname = \"work\"\npath = \"{}\"\n",
-                root.path().join("notes").display(),
-                root.path().join("work").display(),
-            ),
-        )
-        .unwrap();
-        std::fs::create_dir_all(root.path().join("notes")).unwrap();
-        std::fs::create_dir_all(root.path().join("work")).unwrap();
-        Self { root }
-    }
-
-    fn spaces(&self) -> Spaces {
-        SpacesConfig::new(
-            self.root.path().join("config"),
-            self.root.path().join("home"),
-        )
-        .load()
-        .unwrap()
-    }
-
-    fn put(&self, space: &str, path: &str, text: &str) {
-        let file = self.root.path().join(space).join(path);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
-    }
-
-    fn contents(&self, space: &str, path: &str) -> String {
-        std::fs::read_to_string(self.root.path().join(space).join(path)).unwrap()
-    }
-
-    fn rename(&self, space: &str, from: &str, to: &str) {
-        let dir = self.root.path().join(space);
-        std::fs::create_dir_all(dir.join(to).parent().unwrap()).unwrap();
-        std::fs::rename(dir.join(from), dir.join(to)).unwrap();
-    }
+fn rename(env: &TempSpace, space: &str, from: &str, to: &str) {
+    let dir = env.dir_of(space);
+    std::fs::create_dir_all(dir.join(to).parent().unwrap()).unwrap();
+    std::fs::rename(dir.join(from), dir.join(to)).unwrap();
 }
 
 #[test]
 fn ensuring_a_uid_adds_it_as_the_last_frontmatter_key() {
-    let env = Env::new();
-    env.put(
+    let env = env();
+    env.put_in(
         "notes",
         "spec.md",
         &block("uid-added-to-frontmatter", "Before"),
@@ -90,15 +48,15 @@ fn ensuring_a_uid_adds_it_as_the_last_frontmatter_key() {
     assert_eq!(ensured.link.to_string(), "slate://notes/page/k3f9x2qa");
     assert!(ensured.added);
     assert_eq!(
-        env.contents("notes", "spec.md"),
+        env.contents_in("notes", "spec.md"),
         block("uid-added-to-frontmatter", "After")
     );
 }
 
 #[test]
 fn ensuring_a_uid_on_a_page_without_frontmatter_adds_a_block() {
-    let env = Env::new();
-    env.put(
+    let env = env();
+    env.put_in(
         "notes",
         "scratch.md",
         &block("uid-added-without-frontmatter", "Before"),
@@ -111,16 +69,16 @@ fn ensuring_a_uid_on_a_page_without_frontmatter_adds_a_block() {
         .unwrap();
 
     assert_eq!(
-        env.contents("notes", "scratch.md"),
+        env.contents_in("notes", "scratch.md"),
         block("uid-added-without-frontmatter", "After")
     );
 }
 
 #[test]
 fn a_uid_once_set_never_changes() {
-    let env = Env::new();
+    let env = env();
     let after = block("uid-added-to-frontmatter", "After");
-    env.put("notes", "spec.md", &after);
+    env.put_in("notes", "spec.md", &after);
     let spaces = env.spaces();
     let notes = spaces.get(Some("notes")).unwrap();
 
@@ -130,14 +88,14 @@ fn a_uid_once_set_never_changes() {
 
     assert_eq!(ensured.uid, "k3f9x2qa");
     assert!(!ensured.added);
-    assert_eq!(env.contents("notes", "spec.md"), after);
+    assert_eq!(env.contents_in("notes", "spec.md"), after);
 }
 
 #[test]
 fn a_new_uid_is_unique_within_the_space() {
-    let env = Env::new();
-    env.put("notes", "taken.md", "---\nuid: k3f9x2qa\n---\n");
-    env.put("notes", "scratch.md", "# Scratch\n");
+    let env = env();
+    env.put_in("notes", "taken.md", "---\nuid: k3f9x2qa\n---\n");
+    env.put_in("notes", "scratch.md", "# Scratch\n");
     let spaces = env.spaces();
     let notes = spaces.get(Some("notes")).unwrap();
 
@@ -170,8 +128,8 @@ fn random_uids_are_8_characters_from_0_9_a_z() {
 
 #[test]
 fn a_page_reads_by_path_uid_or_link_and_the_link_survives_a_rename() {
-    let env = Env::new();
-    env.put(
+    let env = env();
+    env.put_in(
         "notes",
         "Inbox/auth flow.md",
         "---\nuid: k3f9x2qa\n---\n# Auth\n",
@@ -193,7 +151,12 @@ fn a_page_reads_by_path_uid_or_link_and_the_link_survives_a_rename() {
         );
     }
 
-    env.rename("notes", "Inbox/auth flow.md", "projects/aeris/auth.md");
+    rename(
+        &env,
+        "notes",
+        "Inbox/auth flow.md",
+        "projects/aeris/auth.md",
+    );
     assert_eq!(
         notes.read("slate://notes/page/k3f9x2qa").unwrap().path(),
         "projects/aeris/auth.md"
@@ -202,8 +165,8 @@ fn a_page_reads_by_path_uid_or_link_and_the_link_survives_a_rename() {
 
 #[test]
 fn a_link_to_another_space_is_not_read_from_this_one() {
-    let env = Env::new();
-    env.put("work", "a.md", "---\nuid: k3f9x2qa\n---\n");
+    let env = env();
+    env.put_in("work", "a.md", "---\nuid: k3f9x2qa\n---\n");
     let spaces = env.spaces();
 
     let error = spaces
@@ -221,8 +184,8 @@ fn a_link_to_another_space_is_not_read_from_this_one() {
 
 #[test]
 fn locating_a_link_picks_its_space() {
-    let env = Env::new();
-    env.put("work", "plans/a.md", "---\nuid: k3f9x2qa\n---\n");
+    let env = env();
+    env.put_in("work", "plans/a.md", "---\nuid: k3f9x2qa\n---\n");
     let spaces = env.spaces();
 
     for (address, space) in [
@@ -246,11 +209,11 @@ fn locating_a_link_picks_its_space() {
 
 #[test]
 fn locating_errors_name_the_problem() {
-    let env = Env::new();
-    env.put("notes", "a.md", "---\nuid: dupe0001\n---\n");
-    env.put("notes", "b.md", "---\nuid: dupe0001\n---\n");
-    env.put("notes", "c.md", "---\nuid: both0001\n---\n");
-    env.put("work", "d.md", "---\nuid: both0001\n---\n");
+    let env = env();
+    env.put_in("notes", "a.md", "---\nuid: dupe0001\n---\n");
+    env.put_in("notes", "b.md", "---\nuid: dupe0001\n---\n");
+    env.put_in("notes", "c.md", "---\nuid: both0001\n---\n");
+    env.put_in("work", "d.md", "---\nuid: both0001\n---\n");
     let spaces = env.spaces();
     let error =
         |address: &str, space: Option<&str>| spaces.locate(address, space).unwrap_err().to_string();

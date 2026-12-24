@@ -5,47 +5,13 @@ mod support;
 
 use jiff::civil::Date;
 use slate_core::cards::{CardFilter, DoneRange};
-use slate_core::spaces::{Spaces, SpacesConfig};
-use support::block;
-use tempfile::TempDir;
+use support::{TempSpace, block};
 
-struct Env {
-    root: TempDir,
-}
-
-impl Env {
-    /// Spaces `notes` (default) and `work`, plus `gone` whose folder doesn't exist.
-    fn new() -> Self {
-        let root = TempDir::new().unwrap();
-        let config_dir = root.path().join("config");
-        std::fs::create_dir_all(&config_dir).unwrap();
-        let mut toml = String::new();
-        for (name, default) in [("notes", true), ("work", false), ("gone", false)] {
-            toml.push_str(&format!(
-                "[[space]]\nname = \"{name}\"\npath = \"{}\"\ndefault = {default}\n\n",
-                root.path().join(name).display()
-            ));
-        }
-        std::fs::write(config_dir.join("config.toml"), toml).unwrap();
-        std::fs::create_dir_all(root.path().join("notes")).unwrap();
-        std::fs::create_dir_all(root.path().join("work")).unwrap();
-        Self { root }
-    }
-
-    fn spaces(&self) -> Spaces {
-        SpacesConfig::new(
-            self.root.path().join("config"),
-            self.root.path().join("home"),
-        )
-        .load()
-        .unwrap()
-    }
-
-    fn put(&self, space: &str, path: &str, text: &str) {
-        let file = self.root.path().join(space).join(path);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text).unwrap();
-    }
+/// Spaces `notes` (default) and `work`, plus `gone` whose folder doesn't exist.
+fn env() -> TempSpace {
+    let env = TempSpace::with(&["notes", "work", "gone"]);
+    std::fs::remove_dir(env.dir_of("gone")).unwrap();
+    env
 }
 
 fn day(s: &str) -> Date {
@@ -56,34 +22,34 @@ fn day(s: &str) -> Date {
 /// macOS folders ignore case, so `Projects/` and `projects/` can't both be
 /// here), a grill round, the
 /// Done-dates example, a hidden folder and a non-markdown file.
-fn fixture(env: &Env) {
-    env.put(
+fn fixture(env: &TempSpace) {
+    env.put_in(
         "notes",
         "projects/aeris/plans/p/plan.md",
         &format!("---\ntype: plan\n---\n{}", block("card-priority", "Input")),
     );
-    env.put(
+    env.put_in(
         "notes",
         "Inbox/TICK-001.md",
         "---\ntype: ticket\nproject: slate\n---\n* [ ] Build TICK-001 [status: in-progress] [agent: scott]\n",
     );
-    env.put(
+    env.put_in(
         "notes",
         "projects/aeris/plans/p/grill/round-01.md",
         &block("grill-round", "Input"),
     );
-    env.put("notes", "done.md", &block("done-undated", "Input"));
-    env.put(
+    env.put_in("notes", "done.md", &block("done-undated", "Input"));
+    env.put_in(
         "notes",
         ".trash/old.md",
         "* [ ] Hidden [status: awaiting-you]\n",
     );
-    env.put(
+    env.put_in(
         "notes",
         "notes.txt",
         "* [ ] Not markdown [status: awaiting-you]\n",
     );
-    env.put(
+    env.put_in(
         "work",
         "inbox/todo.md",
         "* [ ] Work thing [status: blocked] [priority: 2]\n",
@@ -98,7 +64,7 @@ const TODAY: &str = "2026-01-16";
 
 #[test]
 fn a_space_lists_every_card_with_priorities_first() {
-    let env = Env::new();
+    let env = env();
     fixture(&env);
     let spaces = env.spaces();
     let notes = spaces.get(Some("notes")).unwrap();
@@ -124,7 +90,7 @@ fn a_space_lists_every_card_with_priorities_first() {
 
 #[test]
 fn every_space_skips_missing_folders() {
-    let env = Env::new();
+    let env = env();
     fixture(&env);
 
     let cards = env
@@ -139,7 +105,7 @@ fn every_space_skips_missing_folders() {
 
 #[test]
 fn filters_by_status_project_agent_kind_and_priority() {
-    let env = Env::new();
+    let env = env();
     fixture(&env);
     let spaces = env.spaces();
     let notes = spaces.get(None).unwrap();
@@ -198,9 +164,9 @@ fn filters_by_status_project_agent_kind_and_priority() {
 
 #[test]
 fn done_filters_this_week_means_since_monday() {
-    let env = Env::new();
-    env.put("notes", "done.md", &block("done-undated", "Input"));
-    env.put("notes", "open.md", "* [ ] Still open [status: blocked]\n");
+    let env = env();
+    env.put_in("notes", "done.md", &block("done-undated", "Input"));
+    env.put_in("notes", "open.md", "* [ ] Still open [status: blocked]\n");
     let spaces = env.spaces();
     let notes = spaces.get(None).unwrap();
     let query = |done: DoneRange| -> Vec<String> {
@@ -225,8 +191,8 @@ fn done_filters_this_week_means_since_monday() {
 
 #[test]
 fn this_week_on_a_monday_starts_that_day() {
-    let env = Env::new();
-    env.put("notes", "done.md", &block("done-undated", "Input"));
+    let env = env();
+    env.put_in("notes", "done.md", &block("done-undated", "Input"));
     let spaces = env.spaces();
     let filter = CardFilter {
         done: Some(DoneRange::ThisWeek),
@@ -250,7 +216,7 @@ fn this_week_on_a_monday_starts_that_day() {
 
 #[test]
 fn a_named_space_whose_folder_is_missing_is_an_error() {
-    let env = Env::new();
+    let env = env();
     let spaces = env.spaces();
 
     let err = spaces

@@ -92,49 +92,99 @@ pub fn page_of(id: &str) -> String {
         .to_string()
 }
 
-/// One Space, `notes`, in a temp dir, with its config.
+/// Spaces in a temp dir, each in its own folder `<root>/<name>`, with the
+/// Spaces config in `<root>/config` and the home in `<root>/home`. The first
+/// Space is the default; `put`, `contents` and `dir` work in it.
 pub struct TempSpace {
     root: tempfile::TempDir,
+    names: Vec<String>,
 }
 
 impl TempSpace {
+    /// One Space, `notes`.
     pub fn new() -> Self {
-        let root = tempfile::TempDir::new().unwrap();
-        let config_dir = root.path().join("config");
+        Self::with(&["notes"])
+    }
+
+    /// The Spaces `names`, in config order, each with an existing folder.
+    pub fn with(names: &[&str]) -> Self {
+        let env = Self::empty();
+        let config_dir = env.config_dir();
         std::fs::create_dir_all(&config_dir).unwrap();
-        std::fs::write(
-            config_dir.join("config.toml"),
-            format!(
-                "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
-                root.path().join("notes").display()
-            ),
-        )
-        .unwrap();
-        std::fs::create_dir_all(root.path().join("notes")).unwrap();
-        Self { root }
+        let toml: String = names
+            .iter()
+            .map(|name| {
+                format!(
+                    "[[space]]\nname = \"{name}\"\npath = \"{}\"\n\n",
+                    env.dir_of(name).display()
+                )
+            })
+            .collect();
+        std::fs::write(config_dir.join("config.toml"), toml).unwrap();
+        for name in names {
+            std::fs::create_dir_all(env.dir_of(name)).unwrap();
+        }
+        Self {
+            names: names.iter().map(|n| n.to_string()).collect(),
+            ..env
+        }
+    }
+
+    /// No Spaces and no config file yet: for tests of the Spaces config.
+    pub fn empty() -> Self {
+        Self {
+            root: tempfile::TempDir::new().unwrap(),
+            names: Vec::new(),
+        }
     }
 
     pub fn spaces(&self) -> slate_core::spaces::Spaces {
-        slate_core::spaces::SpacesConfig::new(
-            self.root.path().join("config"),
-            self.root.path().join("home"),
-        )
-        .load()
-        .unwrap()
+        self.config().load().unwrap()
     }
 
+    pub fn config(&self) -> slate_core::spaces::SpacesConfig {
+        slate_core::spaces::SpacesConfig::new(self.config_dir(), self.home())
+    }
+
+    pub fn config_dir(&self) -> std::path::PathBuf {
+        self.root.path().join("config")
+    }
+
+    pub fn home(&self) -> std::path::PathBuf {
+        self.root.path().join("home")
+    }
+
+    /// The temp dir holding everything.
+    pub fn root(&self) -> &std::path::Path {
+        self.root.path()
+    }
+
+    /// Writes a file in the first Space, creating its folders.
     pub fn put(&self, path: &str, text: &str) {
-        let file = self.root.path().join("notes").join(path);
+        self.put_in(&self.names[0], path, text);
+    }
+
+    pub fn put_in(&self, space: &str, path: &str, text: &str) {
+        let file = self.dir_of(space).join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     }
 
+    /// A file's text in the first Space.
     pub fn contents(&self, path: &str) -> String {
-        std::fs::read_to_string(self.root.path().join("notes").join(path)).unwrap()
+        self.contents_in(&self.names[0], path)
     }
 
-    /// The Space folder.
+    pub fn contents_in(&self, space: &str, path: &str) -> String {
+        std::fs::read_to_string(self.dir_of(space).join(path)).unwrap()
+    }
+
+    /// The first Space's folder.
     pub fn dir(&self) -> std::path::PathBuf {
-        self.root.path().join("notes")
+        self.dir_of(&self.names[0])
+    }
+
+    pub fn dir_of(&self, space: &str) -> std::path::PathBuf {
+        self.root.path().join(space)
     }
 }

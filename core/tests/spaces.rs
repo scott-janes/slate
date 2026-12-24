@@ -1,29 +1,18 @@
 //! Spaces config through slate-core's public API, on temp dirs only.
 
-use std::path::{Path, PathBuf};
+mod support;
+
+use std::path::PathBuf;
 
 use slate_core::spaces::{McpAccess, SpacesConfig};
-use tempfile::TempDir;
+use support::TempSpace;
 
-struct Env {
-    _root: TempDir,
-    config_dir: PathBuf,
-    home: PathBuf,
+fn env() -> TempSpace {
+    TempSpace::empty()
 }
 
-fn env() -> Env {
-    let root = TempDir::new().unwrap();
-    let config_dir = root.path().join("config/slate");
-    let home = root.path().join("home");
-    Env {
-        config_dir,
-        home,
-        _root: root,
-    }
-}
-
-fn config(env: &Env) -> SpacesConfig {
-    SpacesConfig::new(&env.config_dir, &env.home)
+fn config(env: &TempSpace) -> SpacesConfig {
+    env.config()
 }
 
 #[test]
@@ -35,16 +24,16 @@ fn without_a_config_file_chalk_in_home_is_the_only_and_default_space() {
     let names: Vec<&str> = spaces.list().iter().map(|s| s.name()).collect();
     assert_eq!(names, ["chalk"]);
     assert_eq!(spaces.default_space().name(), "chalk");
-    assert_eq!(spaces.default_space().path(), env.home.join("chalk"));
+    assert_eq!(spaces.default_space().path(), env.home().join("chalk"));
     assert!(
-        !Path::new(&env.config_dir).exists(),
+        !env.config_dir().exists(),
         "loading must not create the config dir"
     );
 }
 
-fn write_config(env: &Env, toml: &str) {
-    std::fs::create_dir_all(&env.config_dir).unwrap();
-    std::fs::write(env.config_dir.join("config.toml"), toml).unwrap();
+fn write_config(env: &TempSpace, toml: &str) {
+    std::fs::create_dir_all(env.config_dir()).unwrap();
+    std::fs::write(env.config_dir().join("config.toml"), toml).unwrap();
 }
 
 #[test]
@@ -74,7 +63,7 @@ default = true
     assert_eq!(
         listed,
         [
-            ("chalk", env.home.join("chalk"), false),
+            ("chalk", env.home().join("chalk"), false),
             ("work", PathBuf::from("/Volumes/work/notes"), true),
         ]
     );
@@ -103,7 +92,7 @@ path = "~/work"
     assert!(spaces.list()[0].is_default());
 }
 
-fn load_error(env: &Env, toml: &str) -> String {
+fn load_error(env: &TempSpace, toml: &str) -> String {
     write_config(env, toml);
     config(env).load().unwrap_err().to_string()
 }
@@ -204,8 +193,8 @@ fn an_added_space_is_saved_and_loads_back_as_the_new_default() {
     assert_eq!(
         listed,
         [
-            ("chalk", env.home.join("chalk"), false),
-            ("work", env.home.join("git/work/notes"), true),
+            ("chalk", env.home().join("chalk"), false),
+            ("work", env.home().join("git/work/notes"), true),
         ]
     );
 }
@@ -218,7 +207,7 @@ fn saved_paths_keep_the_tilde_so_the_file_stays_hand_editable() {
 
     config.save(&spaces).unwrap();
 
-    let written = std::fs::read_to_string(env.config_dir.join("config.toml")).unwrap();
+    let written = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
     assert!(written.contains("path = \"~/chalk\""), "{written}");
 }
 
@@ -310,7 +299,7 @@ fn saving_keeps_a_read_only_space_and_leaves_the_default_unwritten() {
     spaces.add("chalk", "~/chalk", false).unwrap();
     config.save(&spaces).unwrap();
 
-    let written = std::fs::read_to_string(env.config_dir.join("config.toml")).unwrap();
+    let written = std::fs::read_to_string(env.config_dir().join("config.toml")).unwrap();
     assert_eq!(written.matches("mcp = ").count(), 1, "{written}");
     assert!(written.contains("mcp = \"read-only\""), "{written}");
     let reloaded = config.load().unwrap();
