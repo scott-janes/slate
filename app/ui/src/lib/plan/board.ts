@@ -101,12 +101,40 @@ export function pageEdit(edit: CardEdit): PageEdit {
   return out;
 }
 
-/** A Page card's progress: its open of all task lines, or a grill round's questions; null with none. */
+/**
+ * What a Page card counts, saying what it counts: a grill round's open
+ * questions ("3 questions open"), a plan's open tickets ("8/25 tickets
+ * open"), else its ticked task lines ("2/5 criteria"); null with none.
+ */
 export function progressOf(card: Card): string | null {
-  const p = card.page?.progress;
-  if (!p || !p.total) return null;
-  return `${p.open}/${p.total} ${card.round ? "questions open" : "open"}`;
+  const page = card.page;
+  if (!page) return null;
+  const t = page.tickets;
+  if (t && t.total) return `${t.open}/${t.total} tickets open`;
+  const p = page.progress;
+  if (!p.total) return null;
+  if (card.round) return `${p.open} ${p.open === 1 ? "question" : "questions"} open`;
+  return `${p.total - p.open}/${p.total} criteria`;
 }
+
+/** How much of what a Page card counts is done, in percent (a plan: its tickets out of Done). */
+export function doneShare(card: Card): number {
+  const t = card.page?.tickets;
+  const p = t && t.total ? t : card.page?.progress;
+  return p && p.total ? ((p.total - p.open) / p.total) * 100 : 0;
+}
+
+/** Whether a card is a plan with tickets to expand. */
+export const hasTickets = (card: Card | null) => !!card?.page?.tickets?.total;
+
+/** Done collapsed to its count: "3 done this week". */
+export function doneCount(n: number, window: DoneWindow): string {
+  const when = window === "this-week" ? " this week" : window === "last-week" ? " last week" : "";
+  return `${n} done${when}`;
+}
+
+/** What Unfiled means, for the card and the filter's tooltip. */
+export const UNFILED_TIP = "Not in a project yet: an Inbox Page no project holds. f on its card files it to a project.";
 
 /**
  * A card's chips: its priority (shaped P1 filled, P2 outlined, P3 plain),

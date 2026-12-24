@@ -778,7 +778,7 @@ html[data-vibrancy] .sidebar {
   background: var(--chrome-fg);
 }
 
-/* The Board (lib/plan/Board.svelte): 260px columns, 12px apart; the
+/* The Board (lib/plan/Board.svelte): columns 12px apart; the
    focused column's header underlined, the selected card ringed. */
 .column-head {
   display: flex;
@@ -811,6 +811,73 @@ html[data-vibrancy] .sidebar {
   border: 1px solid transparent;
   box-shadow: inset 0 0 0 2px var(--ring);
   color: var(--chrome-fg);
+}
+/* Columns share the width (200 to 320px); Done collapsed is its count. */
+.board-column {
+  flex: 1 1 0;
+  min-width: 200px;
+  max-width: 320px;
+}
+.done-count {
+  margin-top: 8px;
+  padding: 10px 8px;
+  border: 1px dashed var(--chrome-border);
+  border-radius: 8px;
+  color: var(--chrome-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.done-count:hover {
+  color: var(--chrome-fg);
+}
+.done-count[aria-current="true"] {
+  border: 1px solid transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+  color: var(--chrome-fg);
+}
+/* A card's one action ("Answer 3 questions"): the thing Enter does. */
+.card-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--chrome-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+.card-action > kbd {
+  color: var(--chrome-muted);
+}
+.pill-key {
+  height: 14px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 14px;
+}
+/* An expanded plan card's tickets, under it. */
+.plan-tickets {
+  margin: 4px 0 0 12px;
+  padding-left: 8px;
+  border-left: var(--line);
+}
+.plan-ticket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: left;
+}
+.plan-ticket:hover {
+  background: var(--hover);
+}
+.plan-ticket[aria-current="true"] {
+  background: var(--select);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 .board-columns[data-overflowing="true"] {
   mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);

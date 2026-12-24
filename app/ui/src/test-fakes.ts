@@ -14,6 +14,7 @@ import {
   type BoardFilter,
   type Card,
   type CardEdit,
+  type PageAction,
   type PageColumn,
   type PageEdit,
   type Plan,
@@ -362,16 +363,32 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
     ? { open: questions.filter((q) => q.state === "open").length, total: questions.length }
     : { open: tasks.filter((l) => /\[ \]/.test(l)).length, total: tasks.length };
   const priority = front(text, "priority");
+  const kind = type === "grill-round" ? "grill" : (type ?? (planMd ? "plan" : null));
+  const title = lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.slice(path.lastIndexOf("/") + 1, -3);
+  const stem = path.slice(path.lastIndexOf("/") + 1, -3);
+  const ticketId = kind === "ticket" ? (front(text, "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? null) : null;
+  const action: PageAction | null =
+    column !== "awaiting-you"
+      ? null
+      : kind === "grill"
+        ? { kind: "answer", label: `Answer ${progress.open} question${progress.open === 1 ? "" : "s"}` }
+        : kind === "spec"
+          ? { kind: "approve", label: "Approve spec" }
+          : kind === "ticket"
+            ? { kind: "review", label: `Review ${ticketId ?? title}` }
+            : kind === "plan"
+              ? { kind: "review", label: "Review plan" }
+              : { kind: "open", label: "Open page" };
   return {
     id: path,
     space,
     path,
     line: 1,
-    title: lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.slice(path.lastIndexOf("/") + 1, -3),
+    title,
     done: column === "done",
     status: column,
     project: /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project"),
-    kind: type === "grill-round" ? "grill" : (type ?? (planMd ? "plan" : null)),
+    kind,
     agent: front(text, "agent") ?? "claude",
     priority: /^[123]$/.test(priority ?? "") ? (Number(priority) as 1 | 2 | 3) : null,
     done_date: front(text, "done"),
@@ -379,8 +396,57 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
     group: null,
     personal: false,
     round: questions ? progress : null,
-    page: { column, type, status, state, progress },
+    page: { column, type, status, state, progress, action, plan: front(text, "plan"), tickets: null, rolled_up: false },
   };
+}
+
+/** The fake's Board rule: 7 days after `done:` (its today is 2026-12-24). */
+const DONE_SINCE = "2026-12-17";
+
+/**
+ * Rough stand-in for the core's Board rule (tested in Rust): every Page card
+ * of a Space, linked to its plan (`plan:` naming a plan folder, else the
+ * plan folder it is in), grill rounds titled after it, plans counting their
+ * tickets, and rolled-up ones marked.
+ */
+export function fakeLinkedCards(space: string, here: Record<string, string>): Card[] {
+  const cards = Object.keys(here)
+    .sort()
+    .flatMap((path) => fakePageCard(space, path, here[path]) ?? []);
+  const plans = cards.filter((c) => c.path === "plan.md" || c.path.endsWith("/plan.md"));
+  const folder = (p: Card) => p.path.slice(0, -"plan.md".length);
+  const seen: Record<string, number> = {};
+  for (const c of cards) {
+    const key = c.page!.plan;
+    c.page!.plan = null;
+    if (!["ticket", "grill", "spec"].includes(c.kind ?? "") || plans.includes(c)) continue;
+    const plan =
+      plans.find((p) => key && folder(p).replace(/\/$/, "").split("/").pop() === key) ??
+      plans.filter((p) => c.path.startsWith(folder(p))).sort((a, b) => b.path.length - a.path.length)[0];
+    if (!plan) continue;
+    c.page!.plan = plan.path;
+    if (c.kind === "grill") {
+      seen[plan.path] = (seen[plan.path] ?? 0) + 1;
+      const n = front(here[c.path], "round") ?? /(\d+)\.md$/.exec(c.path)?.[1];
+      c.title = `Grill: ${plan.title} #${n ? Number(n) : seen[plan.path]}`;
+      c.page!.rolled_up = c.done && plan.done;
+    }
+    if (c.kind === "ticket") {
+      c.page!.rolled_up = c.page!.column === "todo" || c.page!.column === "done";
+      const r = (plan.page!.tickets ??= { open: 0, total: 0, tickets: [] });
+      r.total++;
+      if (!c.done) r.open++;
+      const stem = c.path.slice(c.path.lastIndexOf("/") + 1, -3);
+      r.tickets.push({
+        path: c.path,
+        id: front(here[c.path], "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? c.title,
+        title: c.title,
+        state: c.page!.state ?? c.page!.status,
+        column: c.page!.column,
+      });
+    }
+  }
+  return cards;
 }
 
 /** Sets frontmatter `key: value` in a Page's text, or adds it last (as the core does). */
@@ -636,16 +702,15 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
           (!filter.project || c.project === filter.project) &&
           (!filter.agent || c.agent === filter.agent) &&
           (!filter.kind || c.kind === filter.kind);
-        const paths = Object.keys(here).sort();
         const lines = view === "agent" ? [] : Object.keys(here).flatMap((path) => fakeCards(space, path, here[path]));
-        const pageCards = view === "personal" ? [] : paths.flatMap((path) => fakePageCard(space, path, here[path]) ?? []);
+        const pageCards = view === "personal" ? [] : fakeLinkedCards(space, here).filter((c) => !c.page!.rolled_up);
         const todos = lines.filter((c) => c.personal && facet(c));
         const pagesIn = pageCards.filter(facet);
         const inWindow = (c: Card) =>
           filter.done === "all"
             ? true
             : filter.done === "this-week"
-              ? !!c.done_date && c.done_date >= "2026-12-21"
+              ? !!c.done_date && c.done_date >= (c.page ? DONE_SINCE : "2026-12-21")
               : !!c.done_date && c.done_date >= "2026-12-14" && c.done_date < "2026-12-21";
         const newest = (a: Card, b: Card) => (b.done_date ?? "").localeCompare(a.done_date ?? "");
         const column = (col: string) => pagesIn.filter((c) => c.page!.column === col).sort(byPriority);
@@ -861,6 +926,19 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         here[path] = text;
         return fakePageCard(space, path, text);
       }
+      case "approve_spec": {
+        // Rough stand-in for the core's approve_spec (tested in Rust).
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const path = args.path as string;
+        let text = here[path];
+        if (text === undefined) throw `There's no Page \`${path}\` in Space \`${space}\``;
+        if (front(text, "type") !== "spec") throw `\`${path}\` isn't a spec (\`type: spec\`): only a spec is approved`;
+        text = removeFront(setFront(text, "state", "ready"), "status");
+        delete here[path];
+        here[path] = text;
+        return fakePageCard(space, path, text);
+      }
       case "add_page_card": {
         const here = pagesOf(shown(args.space));
         const title = (args.title as string).trim();
@@ -976,12 +1054,18 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
               .flatMap(([path, text]) => fakeCards(s.name, path, text))
               .filter((c) => !c.done && !c.personal);
             const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
-            const pages = Object.entries(pagesOf(s.name))
-              .sort(([a], [b]) => a.localeCompare(b))
-              .flatMap(([path, text]) => fakePageCard(s.name, path, text) ?? [])
+            const pages = fakeLinkedCards(s.name, pagesOf(s.name))
               .filter((p) => p.page?.column === "awaiting-you")
               .sort(byPriority);
-            return { space: s.name, pages, awaiting: open("awaiting-you"), in_progress: open("in-progress"), blocked: open("blocked") };
+            // A grill round is a line Card and a Page card: shown once.
+            const once = (cs: Card[]) => cs.filter((c) => c.kind !== "grill" || !pages.some((p) => p.path === c.path));
+            return {
+              space: s.name,
+              pages,
+              awaiting: once(open("awaiting-you")),
+              in_progress: once(open("in-progress")),
+              blocked: once(open("blocked")),
+            };
           });
       case "todos":
         // Rough stand-in for the core's todo lists (tested in Rust).

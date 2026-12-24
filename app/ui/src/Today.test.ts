@@ -88,12 +88,14 @@ describe("TODAY", () => {
     expect(within(there).getByText("P2")).toHaveClass("chip-outlined");
   });
 
-  it("lists the Page cards awaiting you (from page_cards) first in Awaiting you, with their type and progress; <cr> opens the Page", async () => {
+  it("lists the Page cards awaiting you (the Board's Awaiting you) first, with their type and the Board's action label; <cr> opens the Page", async () => {
     const backend = fakeBackend(
       {
         ...notes(),
         "plans/v2/plan.md": "---\ntype: plan\nstate: draft\n---\n# Plan v2\n\n* [x] one\n* [ ] two\n",
         "plans/v2/tickets/TICK-009.md": "---\ntype: ticket\nstate: todo\n---\n# TICK-009\n",
+        "plans/v2/grill/round-03.md":
+          "---\ntype: grill-round\nstatus: awaiting-you\n---\n# R\n\n* [ ] **Q1 — A?**\n  * answer:\n* [ ] **Q2 — B?**\n  * answer:\n",
       },
       { mode: "today" },
     );
@@ -102,14 +104,15 @@ describe("TODAY", () => {
 
     const awaiting = within(within(screen.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
     const rows = awaiting.getAllByRole("button");
-    expect(rows.map((r) => r.querySelector("[data-title]")?.textContent)).toEqual(["Plan v2", "Review the spec"]);
-    expect(within(rows[0]).getByText("plan")).toHaveAttribute("data-key", "kind");
-    expect(within(rows[0]).getByTestId("progress")).toHaveTextContent("1/2 open");
+    expect(rows.map((r) => r.querySelector("[data-title]")?.textContent)).toEqual(["Grill: Plan v2 #3", "Plan v2", "Review the spec"]);
+    expect(within(rows[1]).getByText("plan")).toHaveAttribute("data-key", "kind");
+    expect(within(rows[0]).getByTestId("action")).toHaveTextContent("Answer 2 questions");
+    expect(within(rows[1]).getByTestId("action")).toHaveTextContent("Review plan");
     expect(screen.queryByText("TICK-009")).toBeNull();
     expect(backend.of("today")).not.toEqual([]);
 
-    await userEvent.keyboard("jjj");
-    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    await userEvent.keyboard("jjjj");
+    expect(rows[1]).toHaveAttribute("aria-current", "true");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     await waitFor(() => expect(editorView().state.doc.toString()).toContain("# Plan v2"));

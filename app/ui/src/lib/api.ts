@@ -198,6 +198,28 @@ export interface PageInfo {
   state: string | null;
   /** Open and total task lines (a grill round: its questions). */
   progress: { open: number; total: number };
+  /** In Awaiting you: its one action, in plain words (slate-core `page_cards::Action`). */
+  action: PageAction | null;
+  /** A ticket's, grill round's or spec's plan: its `plan.md`. */
+  plan: string | null;
+  /** A plan's tickets, counted (open: not in Done) and each with its state. */
+  tickets: Rollup | null;
+  /** Counted on its plan's card instead of shown as its own. */
+  rolled_up: boolean;
+}
+
+/** What Enter does on a card in Awaiting you. */
+export interface PageAction {
+  kind: "answer" | "approve" | "review" | "open";
+  /** "Answer 3 questions", "Approve spec", "Review TICK-011". */
+  label: string;
+}
+
+/** A plan card's tickets (slate-core `page_cards::Rollup`). */
+export interface Rollup {
+  open: number;
+  total: number;
+  tickets: { path: string; id: string; title: string; state: string | null; column: PageColumn }[];
 }
 
 /** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */
@@ -442,6 +464,8 @@ export const api = {
   /** Moves a Page card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */
   setPage: (space: string, path: string, edit: PageEdit) => invoke<Card>("set_page", { space, path, edit }),
   /** The Board's `a` in the Agent view: a new Page card in the Inbox; returns its path. */
+  /** Approves a spec: `state: ready` (slate-core `approve_spec`). */
+  approveSpec: (space: string, path: string) => invoke<Card>("approve_spec", { space, path }),
   addPageCard: (space: string, title: string) => invoke<string>("add_page_card", { space, title }),
   /** Changes one Card (only its line); returns it as it is now. */
   setCard: (space: string, id: string, edit: CardEdit) => invoke<Card>("set_card", { space, id, edit }),

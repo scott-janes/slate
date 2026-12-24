@@ -43,14 +43,19 @@
     VIEWS,
     chipsOf,
     columnsFor,
+    doneCount,
+    doneShare,
+    hasTickets,
     isUnfiled,
     moveChange,
     nextChange,
     pageEdit,
     pageName,
     progressOf,
+    UNFILED_TIP,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
+  import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
   import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
@@ -60,7 +65,17 @@
 
   let board = $state<Board | null>(null);
   let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
-  let showRecent = $state(true);
+  /** Recently modified: hidden until `r` (the Board is work, not files). */
+  let showRecent = $state(false);
+  /** Done shows its count until `l` into it, or Enter or a click on it. */
+  let doneOpen = $state(false);
+  /** The plan cards expanded to list their tickets, by path. */
+  let expanded = $state<string[]>([]);
+  /** On an expanded plan card: the listed ticket selected, or null for the card. */
+  let sub = $state<number | null>(null);
+  /** The spec open for approval. */
+  let approving = $state<Card | null>(null);
+  let approveView = $state<ReturnType<typeof SpecApprove>>();
   /** Only Unfiled cards (Inbox Pages no project holds yet): `u`, or the Unfiled button. */
   let unfiledOnly = $state(false);
   /** The Card whose menu is open (`.` or a right-click), and the item under the cursor. */
@@ -78,14 +93,14 @@
   let notice = $state<string | null>(null);
   let split = $state<ReturnType<typeof GrillSplit>>();
   let filters = $state<HTMLElement>();
-  /** The Filters popover (view, agent, kind, Done window) is open. */
+  /** The Filters popover (view, agent, kind, Unfiled) is open. */
   let moreFilters = $state(false);
   let columnsHost = $state<HTMLElement>();
   /** The columns scroll sideways (some are out of view): their edge fades. */
   let overflowing = $state(false);
   /** How many of the popover's filters are set (shown on its button). */
   const setFilters = $derived(
-    [filter.view !== "agent", filter.agent, filter.kind, filter.done !== "this-week"].filter(Boolean).length,
+    [filter.view !== "agent", filter.agent, filter.kind, unfiledOnly].filter(Boolean).length,
   );
   let addInput = $state<HTMLInputElement>();
   let host = $state<HTMLElement>();
@@ -103,6 +118,11 @@
     board ? [...board.todo, ...board.awaiting, ...board.in_progress, ...board.blocked].filter(isUnfiled).length : 0,
   );
   const selected = $derived(cardsIn(col)[row] ?? null);
+  const isExpanded = (card: Card | null) => !!card && hasTickets(card) && expanded.includes(card.path);
+  /** The listed ticket selected on an expanded plan card. */
+  const selectedTicket = $derived(sub !== null && isExpanded(selected) ? (selected!.page!.tickets!.tickets[sub] ?? null) : null);
+  const isCollapsed = (id: ColumnId) => id === "done" && !doneOpen;
+  const doneColumn = $derived(columns.findIndex((c) => c.id === "done"));
   const total = $derived(
     board ? board.todo.length + board.awaiting.length + board.in_progress.length + board.blocked.length : 0,
   );
@@ -139,6 +159,21 @@
   function clamp() {
     col = Math.max(0, Math.min(col, columns.length - 1));
     row = Math.max(0, Math.min(row, cardsIn(col).length - 1));
+    if (!isExpanded(selected)) sub = null;
+    else if (sub !== null) sub = Math.min(sub, selected!.page!.tickets!.tickets.length - 1);
+  }
+
+  function expand(card: Card, open: boolean) {
+    expanded = open ? [...expanded.filter((p) => p !== card.path), card.path] : expanded.filter((p) => p !== card.path);
+    sub = null;
+  }
+
+  /** Moves to column `to`: Done opens as it is entered and closes as it is left. */
+  function toColumn(to: number) {
+    col = Math.max(0, Math.min(columns.length - 1, to));
+    doneOpen = col === doneColumn;
+    row = Math.min(row, Math.max(0, cardsIn(col).length - 1));
+    sub = null;
   }
 
   // Reads the Board when the Space or the filter changes, after a filing (and on mount).
@@ -193,11 +228,26 @@
     if (drag) moveTo(drag.card, drag.from, to);
   }
 
-  /** A grill round full screen; a Page card's Page at its top; a todo at its line. */
+  /**
+   * Enter or a click on a card: its action when it has one (a grill round
+   * full screen, a spec to approve, a ticket or Page to review in WRITE),
+   * else a plan with tickets expands or collapses, else its Page opens at
+   * its top in WRITE (a todo at its line).
+   */
   async function openCard(card: Card) {
+    const action = card.page?.action?.kind;
     if (card.round) {
       grill = card;
       await tick();
+      return;
+    }
+    if (action === "approve") {
+      approving = card;
+      await tick();
+      return;
+    }
+    if (!action && hasTickets(card)) {
+      expand(card, !isExpanded(card));
       return;
     }
     await ctx.openPage(card.path, card.page ? 1 : card.line);
@@ -243,6 +293,8 @@
 
   function closeSplit(why?: string) {
     grill = null;
+    approving = null;
+    if (why) void load();
     notice = why ?? null;
     host?.focus();
   }
@@ -332,11 +384,29 @@
   /** What each of the Board's keys does (`BOARD_KEYS`, `CARD_KEYS` in `board.ts`). */
   const handlers: KeyHandlers<BoardAction> = {
     column: (e) => {
-      col = Math.max(0, Math.min(columns.length - 1, col + (e.key === "l" ? 1 : -1)));
-      row = Math.min(row, Math.max(0, cardsIn(col).length - 1));
+      // l expands a plan card's tickets, h folds them; otherwise a column.
+      const card = selected;
+      if (e.key === "l" && card && hasTickets(card) && !isExpanded(card)) return expand(card, true);
+      if (e.key === "h" && isExpanded(card)) return expand(card!, false);
+      toColumn(col + (e.key === "l" ? 1 : -1));
     },
     card: (e) => {
-      row = Math.max(0, Math.min(cardsIn(col).length - 1, row + (e.key === "j" ? 1 : -1)));
+      const down = e.key === "j";
+      const tickets = isExpanded(selected) ? selected!.page!.tickets!.tickets : [];
+      if (down && tickets.length && (sub === null || sub < tickets.length - 1)) {
+        sub = sub === null ? 0 : sub + 1;
+        return;
+      }
+      if (!down && sub !== null) {
+        sub = sub === 0 ? null : sub - 1;
+        return;
+      }
+      const next = Math.max(0, Math.min(cardsIn(col).length - 1, row + (down ? 1 : -1)));
+      if (next === row) return;
+      row = next;
+      // Up onto an expanded plan lands on its last ticket.
+      const above = cardsIn(col)[row];
+      sub = !down && isExpanded(above) ? above.page!.tickets!.tickets.length - 1 : null;
     },
     view: cycleView,
     add: () => {
@@ -352,7 +422,9 @@
       clamp();
     },
     open: () => {
-      if (selected) void openCard(selected);
+      if (col === doneColumn && !doneOpen) doneOpen = true;
+      else if (selectedTicket) void ctx.openPage(selectedTicket.path, 1);
+      else if (selected) void openCard(selected);
     },
     menu: () => {
       if (selected) void openMenu(selected);
@@ -387,15 +459,16 @@
       clamp();
     },
     close: () => {
-      if (!grill) return false;
+      if (!grill && !approving) return false;
       closeSplit();
     },
   };
 
   /** Handles a key while the Board (or its split or menu) has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
-    // A grill round fills the view: its keys only.
+    // A grill round or a spec to approve fills the view: its keys only.
     if (grill) return split?.key(e) ?? false;
+    if (approving) return approveView?.key(e) ?? false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (menu) return menuKey(e);
     const card = selected;
@@ -414,31 +487,47 @@
     return dispatchKey([...BOARD_KEYS, ...CARD_KEYS], handlers, e);
   }
 
-  /** The selected card's hints: a grill round only answers; P and G are for todos. */
+  /** The selected card's hints: its action first; a grill round only answers; P and G are for todos. */
   const cardHints = (card: Card): [string, string][] =>
-    card.round
-      ? [["<cr>", "answer"]]
-      : keyHints(
+    selectedTicket
+      ? [["<cr>", `open ${selectedTicket.id}`], ["h", "fold"]]
+      : card.round
+      ? [["<cr>", card.page?.action?.label.toLowerCase() ?? "answer"]]
+      : [
+          ...(card.page?.action
+            ? [["<cr>", card.page.action.label.toLowerCase()] as [string, string]]
+            : hasTickets(card)
+              ? [["<cr>/l", isExpanded(card) ? "fold tickets" : "show tickets"] as [string, string]]
+              : []),
+          ...keyHints(
           CARD_KEYS.filter(
-            (b) => (card.personal || (b.action !== "plan" && b.action !== "grill")) && (b.action !== "file" || isUnfiled(card)),
+            (b) =>
+              (card.personal || (b.action !== "plan" && b.action !== "grill")) &&
+              (b.action !== "file" || isUnfiled(card)) &&
+              (b.action !== "open" || (!card.page?.action && !hasTickets(card))),
           ),
-        );
+        ),
+        ];
 
   /** What the hint line shows: the key typed waiting for its second, the selected card's keys, or an empty column. */
   const hints = $derived.by((): [string, string][] => {
     if (pending === "p") return [["p", "priority: 1 2 3"]];
     if (pending === "m") return [["m", "move: h l"]];
+    if (col === doneColumn && !doneOpen) return [["<cr>/l", "show Done"]];
     if (selected) return cardHints(selected);
-    return [["h/l", unfiledOnly ? "no Unfiled cards here: another column, or u shows all" : "empty column: another column"]];
+    return [["h/l", unfiledOnly ? "nothing here is outside a project: another column, or u shows all" : "empty column: another column"]];
   });
 
   // Keeps the selected card (or an empty column's placeholder) in view as j/k/h/l move.
   $effect(() => {
     void col;
     void row;
+    void sub;
     void board;
     void tick().then(() =>
-      host?.querySelector("[data-column] [aria-current=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
+      host
+        ?.querySelector("[data-column] [data-ticket][aria-current=true], [data-column] [aria-current=true]")
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
     );
   });
 
@@ -449,10 +538,6 @@
     column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
   const kindFor = (card: Card) => (card.page ? kindOf(card.path, card.kind) : "todo");
   /** How much of a Page card's progress is done, in percent. */
-  const doneShare = (card: Card) => {
-    const p = card.page?.progress;
-    return p && p.total ? ((p.total - p.open) / p.total) * 100 : 0;
-  };
 
   /** The Board's own keys in the footer: the moves, then `?` for the rest. */
   const boardHints = footerHints(keyHints(BOARD_KEYS), 4);
@@ -490,7 +575,9 @@
 {#snippet pillTag(pill: Pill)}
   <span class="mt-2 flex">
     {#if pill.unfiled}
-      <span class="pill" data-testid="unfiled"><span class="dot" aria-hidden="true"></span>Unfiled</span>
+      <span class="pill" data-testid="unfiled" title={UNFILED_TIP}
+        ><span class="dot" aria-hidden="true"></span>Not in a project · <kbd class="pill-key">f</kbd> to file</span
+      >
     {:else if pill.chip}
       <span
         class={["pill", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
@@ -513,6 +600,23 @@
         card={grill}
         onclose={closeSplit}
         onanswered={() => void load()}
+        report={ctx.report}
+        coreEdit={ctx.coreEdit}
+      />
+    {/key}
+  {:else if approving && ctx.space}
+    {#key approving.path}
+      <SpecApprove
+        bind:this={approveView}
+        space={ctx.space}
+        pages={ctx.pages}
+        card={approving}
+        onclose={closeSplit}
+        onedit={() => {
+          const path = approving!.path;
+          approving = null;
+          void ctx.openPage(path, 1);
+        }}
         report={ctx.report}
         coreEdit={ctx.coreEdit}
       />
@@ -541,17 +645,9 @@
         <option value="">All projects</option>
         {#each board?.facets.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
       </select>
-      <button
-        class="btn btn-secondary"
-        aria-pressed={unfiledOnly}
-        title="Only Inbox Pages no project holds yet (u)"
-        onclick={() => {
-          unfiledOnly = !unfiledOnly;
-          clamp();
-        }}
-      >
-        <span class="badge-dot" aria-hidden="true"></span>Unfiled <span class="text-chrome-muted">{unfiledCount}</span>
-      </button>
+      <select class="field w-32" aria-label="Done" title="Which Done cards show: This week is each until 7 days after its done: date" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
+        {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
+      </select>
       <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" onclick={() => (moreFilters = !moreFilters)}>
         <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if setFilters}<span class="count">{setFilters}</span>{/if}
       </button>
@@ -577,12 +673,23 @@
             {#each board?.facets.kinds ?? [] as k (k)}<option value={k}>{k}</option>{/each}
           </select>
         </label>
-        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
-          {@render row("Done")}
-          <select class="field" aria-label="Done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
-            {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
-          </select>
+        <label class="grid grid-cols-[64px_1fr] items-center gap-2" title={UNFILED_TIP}>
+          {@render row("Unfiled")}
+          <span class="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              class="toggle"
+              aria-label="Only Unfiled"
+              checked={unfiledOnly}
+              onchange={() => {
+                unfiledOnly = !unfiledOnly;
+                clamp();
+              }}
+            />
+            Only not in a project <span class="text-chrome-muted">{unfiledCount}</span>
+          </span>
         </label>
+        <p class="text-[11px] leading-4 text-chrome-muted">{UNFILED_TIP} <kbd>u</kbd> toggles it.</p>
       </div>
     </div>
   </header>
@@ -616,7 +723,8 @@
         aria-label={columnName(column)}
         data-column={column.id}
         data-focused={ci === col ? "true" : undefined}
-        class="flex min-h-0 w-[260px] shrink-0 flex-col"
+        data-collapsed={isCollapsed(column.id) ? "true" : undefined}
+        class={["flex min-h-0 flex-col", isCollapsed(column.id) ? "w-[136px] shrink-0" : "board-column"]}
         ondragover={(e) => e.preventDefault()}
         ondrop={(e) => {
           e.preventDefault();
@@ -628,19 +736,36 @@
           <span>{column.id === "done" ? "Done" : column.label}</span>
           <span class="font-normal text-chrome-muted">{cardsIn(ci).length}</span>
         </h2>
+        {#if isCollapsed(column.id)}
+          <!-- Done as its count: <cr>, l into it or a click shows its cards. -->
+          <button
+            type="button"
+            tabindex="-1"
+            class="done-count"
+            aria-current={ci === col ? "true" : undefined}
+            data-testid="done-count"
+            onclick={() => {
+              col = ci;
+              row = 0;
+              doneOpen = true;
+            }}>{doneCount(cardsIn(ci).length, filter.done)}</button
+          >
+        {:else}
         <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto pt-2 pb-3">
           {#each cardsIn(ci) as card, ri (card.id)}
-            <li aria-current={ci === col && ri === row ? "true" : undefined}>
+            <li aria-current={ci === col && ri === row && (sub === null || !isExpanded(card)) ? "true" : undefined}>
               <button
                 type="button"
                 tabindex="-1"
                 draggable="true"
                 data-card={card.id}
+                data-expanded={isExpanded(card) ? "true" : undefined}
                 class="card board-card"
                 ondragstart={() => (dragged = { card, from: column.id })}
                 onclick={() => {
                   col = ci;
                   row = ri;
+                  sub = null;
                   void openCard(card);
                 }}
                 oncontextmenu={(e) => {
@@ -653,15 +778,10 @@
                 <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
                   <KindIcon kind={kindFor(card)} />
                   {card.page ? KIND_LABELS[kindFor(card)] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
-                  {#if card.page?.progress.total}
-                    <span
-                      class="ml-auto flex items-center gap-2 font-mono tabular-nums"
-                      data-testid="progress"
-                      title={progressOf(card)}
-                      aria-label={progressOf(card)}
-                    >
+                  {#if progressOf(card)}
+                    <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>
                       <span class="meter" aria-hidden="true"><i style:width="{doneShare(card)}%"></i></span>
-                      {card.page.progress.total - card.page.progress.open}/{card.page.progress.total}
+                      {progressOf(card)}
                     </span>
                   {/if}
                 </span>
@@ -671,17 +791,42 @@
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {#if card.page?.action}
+                  <span class="card-action" data-testid="action"><kbd aria-hidden="true">↵</kbd>{card.page.action.label}</span>
+                {/if}
                 {#if pillOf(card)}
                   {@render pillTag(pillOf(card)!)}
                 {/if}
               </button>
+              {#if isExpanded(card)}
+                <ul role="list" aria-label="Tickets of {card.title}" class="plan-tickets">
+                  {#each card.page!.tickets!.tickets as t, ti (t.path)}
+                    <li>
+                      <button
+                        type="button"
+                        tabindex="-1"
+                        class="plan-ticket"
+                        data-ticket={t.path}
+                        aria-current={ci === col && ri === row && sub === ti ? "true" : undefined}
+                        onclick={() => void ctx.openPage(t.path, 1)}
+                      >
+                        <span class="dot" style:--dot={`var(--chips-${t.column === "todo" ? "fg" : t.column})`} aria-hidden="true"></span>
+                        <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
+                        <span class="min-w-0 flex-1 truncate">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
+                        <span class="text-[11px] text-chrome-muted" data-testid="ticket-state">{t.state ?? t.column}</span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
             </li>
           {:else}
             <li aria-current={ci === col ? "true" : undefined} class="empty-state">
-              {column.id === "blocked" ? "Nothing blocked" : column.id === "awaiting-you" ? "Nothing awaits you" : "Empty"}
+              {column.id === "blocked" ? "Nothing blocked" : column.id === "awaiting-you" ? "Nothing waiting on you" : "Empty"}
             </li>
           {/each}
         </ul>
+        {/if}
       </section>
     {/each}
   </div>

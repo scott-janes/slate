@@ -58,17 +58,17 @@ describe("Unfiled", () => {
     expect(unfiled).toHaveTextContent("Unfiled 2");
   });
 
-  it("an Inbox Page's card carries an Unfiled badge; u shows only Unfiled cards", async () => {
+  it("an Inbox Page's card reads Not in a project · f to file; u shows only Unfiled cards", async () => {
     await plan();
 
-    expect(within(cardOf("CSV import")!).getByTestId("unfiled")).toHaveTextContent("Unfiled");
+    expect(within(cardOf("CSV import")!).getByTestId("unfiled")).toHaveTextContent("Not in a project · f to file");
     expect(within(cardOf("v1")!).queryByTestId("unfiled")).toBeNull();
 
     document.querySelector<HTMLElement>("[data-pane=view]")!.focus();
     await userEvent.keyboard("u");
     expect(cardOf("v1")).toBeUndefined();
     expect(cardOf("CSV import")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Unfiled 1/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("checkbox", { name: "Only Unfiled", hidden: true })).toBeChecked();
     await userEvent.keyboard("u");
     expect(cardOf("v1")).toBeTruthy();
   });

@@ -8,6 +8,7 @@
 import { EditorView } from "@codemirror/view";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
+import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { fakeBackend } from "./test-fakes";
@@ -39,8 +40,15 @@ const pages = (): Record<string, string> => ({
 });
 
 const column = (name: string) => screen.getByRole("list", { name });
-const titles = (name: string) =>
-  Array.from(column(name).querySelectorAll("[data-card] [data-card-title]")).map((s) => s.textContent?.trim());
+/** A column's card titles (Done, collapsed to its count, is shown first, as a click on it does). */
+const titles = (name: string) => {
+  const count = name === "Done" ? screen.queryByTestId("done-count") : null;
+  if (count) {
+    fireEvent.click(count);
+    flushSync();
+  }
+  return Array.from(column(name).querySelectorAll("[data-card] [data-card-title]")).map((s) => s.textContent?.trim());
+};
 const selectedTitle = () =>
   document.querySelector("[aria-current=true] [data-card] [data-card-title]")?.textContent?.trim();
 const card = (title: string) =>
@@ -66,12 +74,14 @@ function editorView(): EditorView {
 }
 
 describe("the Board", () => {
-  it("shows one Page card per Page in Awaiting you, To do, In progress, Blocked, Done this week and Recently modified", async () => {
+  it("shows one Page card per Page in Awaiting you, To do, In progress, Blocked and Done this week, collapsed to its count", async () => {
     const backend = await board();
 
     const names = Array.from(document.querySelectorAll("section[data-column]")).map((s) => s.getAttribute("data-column"));
-    expect(names).toEqual(["awaiting-you", "todo", "in-progress", "blocked", "done", "recent"]);
-    expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board", "Grill — round 2"]);
+    expect(names).toEqual(["awaiting-you", "todo", "in-progress", "blocked", "done"]);
+    expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
+    expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
+    expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board", "Grill: Plan — v1 #2"]);
     expect(titles("To do")).toEqual(["Ideas"]);
     expect(titles("In progress")).toEqual(["Plan — v1", "TICK-001: Board"]);
     expect(titles("Blocked")).toEqual(["Keymap"]);
@@ -82,27 +92,31 @@ describe("the Board", () => {
     expect(document.body).not.toHaveTextContent("A line Card");
     // The core orders the columns (tested in Rust); the Board asks for this week's Done cards.
     expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
-    expect(screen.getByRole("list", { name: "Recently modified" })).toBeInTheDocument();
+    // Recently modified waits for r: the Board is work, not files.
+    expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
   });
 
-  it("a Page card shows its type, project, agent, age and progress; a grill round its open questions", async () => {
+  it("a Page card shows its type, project, agent, age and counts that say what they count", async () => {
     await board();
 
     // The fake's Pages were modified a minute apart, the last (scratch.md) a minute ago.
-    // The kind and progress (done of total) in the card's head, then project · agent · age.
-    const plan = card("Plan — v1").parentElement!;
+    // The kind and count in the card's head, then project · agent · age.
+    const plan = card("Plan — v1");
     expect(within(plan).getByTestId("kind")).toHaveTextContent("Plan");
     expect(plan).toHaveTextContent("slate · Claude · 11m");
-    expect(within(plan).getByTestId("progress")).toHaveAccessibleName("1/2 open");
-    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/2");
-    expect(within(card("Ideas").parentElement!).getByTestId("progress")).toHaveAccessibleName("2/3 open");
-    expect(card("Keymap").parentElement).toHaveTextContent("Scott");
-    expect(within(card("Grill — round 2").parentElement!).getByTestId("progress")).toHaveAccessibleName("2/3 questions open");
+    // A plan counts its tickets; a grill round its open questions; any other Page its criteria.
+    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/1 tickets open");
+    expect(within(card("Ideas")).getByTestId("progress")).toHaveTextContent("1/3 criteria");
+    expect(within(card("Grill: Plan — v1 #2")).getByTestId("progress")).toHaveTextContent("2 questions open");
+    expect(card("Keymap")).toHaveTextContent("Scott");
+    // No bare "n/m open" anywhere.
+    for (const p of screen.getAllByTestId("progress")) expect(p.textContent).not.toMatch(/\d+\/\d+\s*(open)?\s*$/);
   });
 
   it("shows at most one pill on a card, priority by shape; the kind in the card's head", async () => {
     await board();
 
+    titles("Done");
     expect(card("Release notes").querySelectorAll(".pill")).toHaveLength(0);
     const spec = card("SPEC-001 — Board");
     expect(spec.querySelectorAll(".pill")).toHaveLength(1);
@@ -158,7 +172,7 @@ describe("the Board", () => {
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "all agents");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
-    await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill — round 2"]));
+    await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill: Plan — v1 #2"]));
     expect(titles("Blocked")).toEqual([]);
     expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week", view: "agent" });
   });
@@ -172,7 +186,7 @@ describe("the Board", () => {
     await userEvent.keyboard("j");
 
     expect(screen.getByRole("combobox", { name: "Project" })).not.toHaveFocus();
-    expect(selectedTitle()).toBe("Grill — round 2");
+    expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
   });
 
   it("h/l move between columns and j/k between cards", async () => {
@@ -180,9 +194,9 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("SPEC-001 — Board");
 
     await userEvent.keyboard("j");
-    expect(selectedTitle()).toBe("Grill — round 2");
+    expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
     await userEvent.keyboard("j");
-    expect(selectedTitle()).toBe("Grill — round 2");
+    expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
     await userEvent.keyboard("l");
     expect(selectedTitle()).toBe("Ideas");
     await userEvent.keyboard("lj");
@@ -205,8 +219,9 @@ describe("the Board", () => {
 
       await userEvent.keyboard("j");
 
-      await waitFor(() => expect(scrolled.at(-1)).toBe(card("Grill — round 2").closest("li")));
-      await userEvent.keyboard("lll");
+      await waitFor(() => expect(scrolled.at(-1)).toBe(card("Grill: Plan — v1 #2").closest("li")));
+      // l on Plan — v1 shows its tickets first; l again moves on.
+      await userEvent.keyboard("llll");
       await waitFor(() => expect(scrolled.at(-1)).toBe(card("Keymap").closest("li")));
     } finally {
       Element.prototype.scrollIntoView = before;
@@ -228,14 +243,14 @@ describe("the Board", () => {
     expect(screen.getByRole("region", { name: "To do" })).toHaveAttribute("data-focused", "true");
     expect(screen.getByRole("region", { name: "Awaiting you" })).not.toHaveAttribute("data-focused");
     await userEvent.keyboard("h");
-    expect(selectedTitle()).toBe("Grill — round 2");
+    expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
   });
 
   it("the key hint line is always there, so p, m and the selection never shift the Board", async () => {
     await board();
     const hints = () => screen.getByRole("note", { name: "Card keys" });
     const boardKeys = screen.getByLabelText("Board keys");
-    expect(hints()).toHaveTextContent("<cr> open");
+    expect(hints()).toHaveTextContent("<cr> approve spec");
     // No hint inside a card: selecting one doesn't change its height.
     expect(card("SPEC-001 — Board").querySelector("[aria-label='Card keys']")).toBeNull();
 
@@ -243,7 +258,7 @@ describe("the Board", () => {
     expect(hints()).toHaveTextContent("priority: 1 2 3");
     expect(screen.getByLabelText("Board keys")).toBe(boardKeys);
     await userEvent.keyboard("2");
-    await waitFor(() => expect(hints()).toHaveTextContent("<cr> open"));
+    await waitFor(() => expect(hints()).toHaveTextContent("<cr> approve spec"));
     await userEvent.keyboard("m");
     expect(hints()).toHaveTextContent("move: h l");
     await userEvent.keyboard("{Escape}");
@@ -328,7 +343,7 @@ describe("the Board", () => {
   it("a grill round isn't dragged or ticked: it moves to Done as its questions are answered", async () => {
     const backend = await board();
 
-    await fireEvent.dragStart(card("Grill — round 2"));
+    await fireEvent.dragStart(card("Grill: Plan — v1 #2"));
     await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("A grill round moves to Done once its questions are answered");
@@ -337,12 +352,13 @@ describe("the Board", () => {
 
   it("<cr> opens the Page card's Page at the top in WRITE, and <C-o> comes back to PLAN", async () => {
     await board();
-    await userEvent.keyboard("ll");
+    await userEvent.keyboard("llj");
+    expect(selectedTitle()).toBe("TICK-001: Board");
 
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
-    await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[PLAN]));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[TICKET]));
     expect(editorView().state.selection.main.head).toBe(0);
     expect(editorView().hasFocus).toBe(true);
 
@@ -370,16 +386,16 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("Call the bank");
   });
 
-  it("Recently modified shows open Page cards from the newest Pages first; r hides it and shows it again", async () => {
+  it("Recently modified waits for r: then it shows open Page cards from the newest Pages first; r hides it again", async () => {
     const backend = await board();
+    expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
 
+    await userEvent.keyboard("r");
     await backend.outside({ "new.md": "---\nstatus: someday\n---\n# From Claude\n" });
 
     await waitFor(() => expect(titles("Recently modified")[0]).toBe("From Claude"));
     await userEvent.keyboard("r");
     expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
-    await userEvent.keyboard("r");
-    expect(screen.getByRole("list", { name: "Recently modified" })).toBeInTheDocument();
   });
 
   it("a click on a Page card opens its Page in WRITE at the top", async () => {
@@ -437,6 +453,166 @@ describe("the Board", () => {
 
     await waitFor(() => expect(titles("Blocked")).toEqual(["Review the diff", "Keymap"]));
     expect(selectedTitle()).toBe("SPEC-001 — Board");
+  });
+});
+
+describe("the Board rule", () => {
+  const V2 = "Projects/slate/plans/v2";
+  const rulePages = (): Record<string, string> => ({
+    [`${V2}/plan.md`]: "---\ntype: plan\nstate: active\n---\n# CSV import\n",
+    [`${V2}/tickets/TICK-010-parse.md`]: "---\ntype: ticket\nstate: doing\n---\n# TICK-010: Parse\n",
+    [`${V2}/tickets/TICK-011-themes.md`]: "---\ntype: ticket\nstate: review\n---\n# TICK-011: Themes\n",
+    [`${V2}/tickets/TICK-012-export.md`]: "---\ntype: ticket\nstate: todo\n---\n# TICK-012: Export\n",
+    [`${V2}/tickets/TICK-013-done.md`]: "---\ntype: ticket\nstate: done\ndone: 2026-12-22\n---\n# TICK-013: Old\n",
+    [`${V2}/grill/round-02.md`]:
+      "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Round 2\n\n* [ ] **Q1 — A?**\n  * suggestion: yes\n  * answer:\n* [ ] **Q2 — B?**\n  * answer:\n* [ ] **Q3 — C?**\n  * answer:\n",
+    [`${V2}/spec/SPEC-002.md`]: "---\ntype: spec\nstate: draft\n---\n# SPEC-002 — CSV\n\nParse it.\n",
+    "inbox/Pricing idea.md": "---\nstatus: todo\n---\n# Pricing idea\n",
+    "notes/a.md": "---\nstatus: done\ndone: 2026-12-23\n---\n# A\n",
+    "notes/b.md": "---\nstatus: done\ndone: 2026-12-18\n---\n# B\n",
+    "notes/c.md": "---\nstatus: done\ndone: 2026-12-16\n---\n# Past the week\n",
+    "notes/scratch.md": "# Just a file\n",
+  });
+
+  async function ruleBoard(extra: Record<string, string> = {}) {
+    const backend = fakeBackend({ ...rulePages(), ...extra }, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    return backend;
+  }
+
+  it("shows work, not files: a plan counts its tickets, only awaiting, in progress or blocked tickets are their own cards", async () => {
+    await ruleBoard();
+
+    expect(titles("Awaiting you")).toEqual(["Grill: CSV import #2", "SPEC-002 — CSV", "TICK-011: Themes"]);
+    expect(titles("To do")).toEqual(["Pricing idea"]);
+    expect(titles("In progress")).toEqual(["CSV import", "TICK-010: Parse"]);
+    expect(document.body).not.toHaveTextContent("TICK-012: Export");
+    expect(document.body).not.toHaveTextContent("Just a file");
+    const plan = card("CSV import");
+    expect(within(plan).getByTestId("progress")).toHaveTextContent("3/4 tickets open");
+    expect(plan.querySelector(".meter > i")).toHaveStyle({ width: "25%" });
+  });
+
+  it("each Awaiting you card shows its one action in plain words", async () => {
+    await ruleBoard();
+
+    const actions = Array.from(column("Awaiting you").querySelectorAll("[data-testid=action]")).map((a) => a.textContent?.trim());
+    expect(actions).toEqual(["↵Answer 3 questions", "↵Approve spec", "↵Review TICK-011"]);
+    expect(card("CSV import").querySelector("[data-testid=action]")).toBeNull();
+  });
+
+  it("<cr> or l expands a plan card in place to list its tickets with their states; h folds it; <cr> on a ticket opens it", async () => {
+    await ruleBoard();
+    await userEvent.keyboard("ll");
+    expect(selectedTitle()).toBe("CSV import");
+    expect(screen.queryByRole("list", { name: "Tickets of CSV import" })).toBeNull();
+
+    await userEvent.keyboard("l");
+    const list = screen.getByRole("list", { name: "Tickets of CSV import" });
+    const rows = Array.from(list.querySelectorAll("[data-ticket]")).map((r) => [
+      r.querySelector(".font-mono")?.textContent,
+      r.querySelector("[data-testid=ticket-state]")?.textContent,
+    ]);
+    expect(rows).toEqual([
+      ["TICK-010", "doing"],
+      ["TICK-011", "review"],
+      ["TICK-012", "todo"],
+      ["TICK-013", "done"],
+    ]);
+    await userEvent.keyboard("h");
+    expect(screen.queryByRole("list", { name: "Tickets of CSV import" })).toBeNull();
+    expect(selectedTitle()).toBe("CSV import");
+
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("list", { name: "Tickets of CSV import" })).toBeInTheDocument();
+    await userEvent.keyboard("jjj");
+    expect(document.querySelector("[data-ticket][aria-current=true]")).toHaveAttribute("data-ticket", `${V2}/tickets/TICK-012-export.md`);
+    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("<cr> open TICK-012");
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(rulePages()[`${V2}/tickets/TICK-012-export.md`]));
+  });
+
+  it("<cr> on a spec opens it with Approve, which sets state: ready and moves it to To do", async () => {
+    const backend = await ruleBoard();
+    await userEvent.keyboard("j");
+    expect(selectedTitle()).toBe("SPEC-002 — CSV");
+
+    await userEvent.keyboard("{Enter}");
+
+    const view = await screen.findByRole("region", { name: "Approve spec" });
+    await waitFor(() => expect(within(view).getByTestId("spec-text")).toHaveTextContent("Parse it."));
+    await userEvent.keyboard("a");
+    await waitFor(() => expect(titles("To do")).toContain("SPEC-002 — CSV"));
+    expect(backend.of("approve_spec").map((c) => c.args)).toEqual([{ space: "notes", path: `${V2}/spec/SPEC-002.md` }]);
+    expect(backend.pages[`${V2}/spec/SPEC-002.md`]).toBe("---\ntype: spec\nstate: ready\n---\n# SPEC-002 — CSV\n\nParse it.\n");
+    expect(titles("Awaiting you")).not.toContain("SPEC-002 — CSV");
+  });
+
+  it("<cr> on a grill round answers it full screen; on a ticket in review it opens the ticket", async () => {
+    await ruleBoard();
+
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: "Grill answers" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Grill answers" })).toBeNull());
+
+    await userEvent.keyboard("jj");
+    expect(selectedTitle()).toBe("TICK-011: Themes");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(rulePages()[`${V2}/tickets/TICK-011-themes.md`]));
+  });
+
+  it("Done shows its count; l into it, or a click on it, shows its cards, 7 days after done: at most", async () => {
+    await ruleBoard();
+    expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
+    expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
+
+    // The third l shows CSV import's tickets; the next ones move on.
+    await userEvent.keyboard("lllll");
+    await waitFor(() => expect(screen.getByRole("list", { name: "Done" })).toBeInTheDocument());
+    expect(Array.from(column("Done").querySelectorAll("[data-card-title]")).map((t) => t.textContent)).toEqual(["A", "B"]);
+    await userEvent.keyboard("h");
+    expect(screen.getByTestId("done-count")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("done-count"));
+    expect(screen.getByRole("list", { name: "Done" })).toBeInTheDocument();
+  });
+
+  it("an empty Awaiting you says Nothing waiting on you, and the cursor starts there", async () => {
+    fakeBackend({ "notes/x.md": "---\nstatus: todo\n---\n# X\n" }, { mode: "plan" });
+    render(App);
+
+    const empty = await screen.findByText("Nothing waiting on you");
+    expect(empty.closest("li")).toHaveAttribute("aria-current", "true");
+  });
+
+  it("an Unfiled card reads Not in a project · f to file, and the filter explains it", async () => {
+    await ruleBoard();
+
+    expect(card("Pricing idea")).toHaveTextContent("Not in a project · f to file");
+    expect(within(card("Pricing idea")).getByTestId("unfiled")).toHaveAttribute("title", expect.stringContaining("no project holds"));
+    await openFilters();
+    expect(screen.getByRole("checkbox", { name: "Only Unfiled" }).closest("label")).toHaveAttribute(
+      "title",
+      expect.stringContaining("f on its card files it"),
+    );
+  });
+
+  it("the filter bar keeps the project and the Done window; view, agent, kind and Unfiled are in Filters", async () => {
+    await ruleBoard();
+
+    const bar = screen.getByRole("group", { name: "Filters" });
+    const popover = document.getElementById("board-filters")!;
+    for (const name of ["Project", "Done"]) {
+      const select = within(bar).getByRole("combobox", { name });
+      expect(popover.contains(select)).toBe(false);
+    }
+    expect(within(bar).getByRole("combobox", { name: "Done" })).toHaveValue("this-week");
+    for (const name of ["View", "Agent", "Kind"]) expect(popover.contains(within(bar).getByRole("combobox", { name, hidden: true }))).toBe(true);
+    expect(popover.contains(within(bar).getByRole("checkbox", { name: "Only Unfiled", hidden: true }))).toBe(true);
   });
 });
 

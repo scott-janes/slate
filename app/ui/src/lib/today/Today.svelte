@@ -317,7 +317,10 @@
     {#each chipsOf(card).filter((c) => c.key !== "status") as c (c.key)}
       <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
     {/each}
-    {#if progressOf(card)}
+    {#if card.page?.action}
+      <!-- The Board's action label: what <cr> on it is for. -->
+      <span class="row-meta" data-testid="action">{card.page.action.label}</span>
+    {:else if progressOf(card)}
       <span class="row-meta font-mono tabular-nums" data-testid="progress">{progressOf(card)}</span>
     {/if}
   </button>

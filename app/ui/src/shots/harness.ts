@@ -3,7 +3,7 @@
 // after a few scripted steps. It can't show the native window (traffic
 // lights, vibrancy), so it draws a stand-in for them (`data-shots-frame`).
 //
-//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>
+//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,select:<selector>=<value>
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
@@ -58,6 +58,16 @@ async function step(s: string) {
     if (el && "value" in el) {
       el.value = arg;
       el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
+  if (kind === "select") {
+    // select:<selector>=<value>: picks an option, as the user would.
+    const at = arg.lastIndexOf("=");
+    const el = document.querySelector<HTMLSelectElement>(arg.slice(0, at));
+    if (el) {
+      el.value = arg.slice(at + 1);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
     }
     return;
   }
