@@ -5,10 +5,14 @@
 // is remembered per window in the session.
 //
 // To build a mode's view: give its entry a `view` (a component taking
-// `ModeViewProps`); until then the window shows an empty state naming
-// `ticket`. Its sidebar is registered separately (`sidebar/registry.ts`).
+// `ModeViewProps` and exporting `ModeViewExports`); until then the window
+// shows an empty state naming `ticket`. Its sidebar is registered
+// separately (`sidebar/registry.ts`). PLAN is the Board (`plan/Board.svelte`),
+// TODAY the start screen (`today/Today.svelte`).
 import type { Component } from "svelte";
 import type { AppMode, LeaderAction } from "./api";
+import Board from "./plan/Board.svelte";
+import Today from "./today/Today.svelte";
 
 /** What a mode's view gets from the window. */
 export interface ModeContext {
@@ -18,8 +22,13 @@ export interface ModeContext {
   readonly pages: string[];
   /** The Page open in WRITE (it stays open across modes). */
   readonly page: string | null;
-  /** Opens a Page and switches to WRITE. */
-  openPage(path: string): Promise<void>;
+  /**
+   * Opens a Page (at 1-based `line`, if given) and switches to WRITE;
+   * <C-o> there comes back to this mode.
+   */
+  openPage(path: string, line?: number): Promise<void>;
+  /** Makes a new, empty Page through slate-core; true if it was made. */
+  createPage(path: string): Promise<boolean>;
   setMode(mode: AppMode): void;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
@@ -27,6 +36,12 @@ export interface ModeContext {
 
 export interface ModeViewProps {
   ctx: ModeContext;
+}
+
+/** What a mode's view exports to the window. */
+export interface ModeViewExports {
+  /** Handles a key pressed while the view has focus (after the leader and <C-h/j/k/l>); true if taken. */
+  key(e: KeyboardEvent): boolean;
 }
 
 export interface Mode {
@@ -38,9 +53,11 @@ export interface Mode {
    * The view: `"editor"` for WRITE, a component once built, or null for
    * the empty state naming `ticket`.
    */
-  view: "editor" | Component<ModeViewProps> | null;
+  view: "editor" | Component<ModeViewProps, ModeViewExports> | null;
   /** The ticket that builds this mode. */
   ticket: string;
+  /** The ticket that builds its sidebar, when that isn't `ticket`. */
+  sidebarTicket?: string;
   /** One line on what the mode is for (its empty state). */
   about: string;
 }
@@ -52,8 +69,8 @@ export const MODES: Mode[] = [
     id: "plan",
     label: "PLAN",
     action: "mode-plan",
-    view: null,
-    ticket: "TICK-009 part 2",
+    view: Board,
+    ticket: "TICK-009",
     about: "Plans, grill rounds and tickets beside the Board.",
   },
   {
@@ -76,8 +93,9 @@ export const MODES: Mode[] = [
     id: "today",
     label: "TODAY",
     action: "mode-today",
-    view: null,
-    ticket: "TICK-009 part 2",
+    view: Today,
+    ticket: "TICK-009",
+    sidebarTicket: "TICK-018",
     about: "Today's todos, what awaits you, Harpoon and recent Pages.",
   },
 ];

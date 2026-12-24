@@ -64,6 +64,8 @@ export interface Settings {
     space?: string | null;
     /** Reopen the last session's windows and their open Pages. */
     restore_session: boolean;
+    /** The app mode a window opened fresh (not restored) starts in; TODAY by default. */
+    mode?: AppMode;
   };
   keys: {
     /** `"space"` or one character, pressed in Vim normal mode. */
@@ -145,6 +147,102 @@ export interface OpenCounts {
   questions: number;
 }
 
+/** The statuses a Card can be set to (slate-core `cards::STATUSES`). */
+export const STATUSES = ["awaiting-you", "in-progress", "blocked"] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** A Card (slate-core `cards::Card`): a task line with a status, or a whole grill round. */
+export interface Card {
+  /** `<path>:<line>:<hash>`; edits by id fail if the line has changed since. */
+  id: string;
+  space: string;
+  path: string;
+  /** 1-based line in the file. */
+  line: number;
+  title: string;
+  /** The box is ticked. */
+  done: boolean;
+  /** As written: usually one of `STATUSES`. */
+  status: string;
+  project: string | null;
+  kind: string | null;
+  agent: string;
+  priority: 1 | 2 | 3 | null;
+  /** `YYYY-MM-DD`. */
+  done_date: string | null;
+  /** For a grill round's Card: its open and total questions. */
+  round: { open: number; total: number } | null;
+}
+
+export type DoneWindow = "this-week" | "last-week" | "all";
+
+/** What the Board shows (slate-core `board::BoardFilter`); null matches anything. */
+export interface BoardFilter {
+  project: string | null;
+  agent: string | null;
+  kind: string | null;
+  done: DoneWindow;
+}
+
+/** One Space's Cards in columns (slate-core `board::Board`). */
+export interface Board {
+  /** Priority order. */
+  awaiting: Card[];
+  in_progress: Card[];
+  blocked: Card[];
+  /** Newest Done date first. */
+  done: Card[];
+  /** Open Cards from the most recently modified Pages first. */
+  recent: Card[];
+  facets: { projects: string[]; agents: string[]; kinds: string[] };
+}
+
+/** A plan folder (slate-core `board::Plan`). */
+export interface Plan {
+  folder: string;
+  /** Its plan.md. */
+  path: string;
+  title: string;
+  state: string | null;
+  specs: { path: string; title: string }[];
+  rounds: { path: string; title: string; status: string; open: number; total: number }[];
+  tickets: { path: string; id: string; title: string; state: string | null }[];
+}
+
+/** One Space's part of Today (slate-core `board::SpaceToday`). */
+export interface SpaceToday {
+  space: string;
+  awaiting: Card[];
+  in_progress: Card[];
+  blocked: Card[];
+}
+
+/** A Page and when it was last modified (seconds since the epoch). */
+export interface RecentPage {
+  path: string;
+  modified: number;
+}
+
+/** A grill round's question (slate-core `grill::Question`). */
+export interface Question {
+  /** `Q1`, `Q2`, … */
+  id: string;
+  text: string;
+  state: "open" | "accepted" | "answered";
+  suggestion: string | null;
+  answer: string;
+  /** Other nested bullets (`options: …`, `why: …`) as written. */
+  notes: string[];
+  line: number;
+}
+
+/** A change to a Card: fields left out stay as they are. */
+export interface CardChange {
+  status?: Status;
+  priority?: 1 | 2 | 3;
+  done?: boolean;
+}
+
 /** A batch of Pages changed outside slate in one Space. */
 export interface PageChanges {
   space: string;
@@ -161,6 +259,9 @@ export interface PageChange {
 
 /** The Tauri event the app sends each debounced batch of outside changes on. */
 export const PAGE_CHANGES_EVENT = "page-changes";
+
+/** The Tauri event every window gets each batch of changes in any Space on (for Today). */
+export const SPACE_CHANGES_EVENT = "space-changes";
 
 export const api = {
   /** This window's Space. */
@@ -193,7 +294,8 @@ export const api = {
   createPage: (space: string, path: string) => invoke<void>("create_page", { space, path }),
   /** Renames or moves a Page; refused onto a Page that is there. */
   movePage: (space: string, from: string, to: string) => invoke<void>("move_page", { space, from, to }),
-  deletePage: (space: string, path: string) => invoke<void>("delete_page", { space, path }),
+  /** Deletes a Page, keeping a copy in the Space's cache folder (`trash/`); returns where. */
+  deletePage: (space: string, path: string) => invoke<string>("delete_page", { space, path }),
   createFolder: (space: string, path: string) => invoke<void>("create_folder", { space, path }),
   /** Keeps `text`, a conflict's side about to be dropped, in the Space's cache folder; returns the file. */
   keepConflict: (space: string, path: string, text: string) =>
@@ -205,11 +307,31 @@ export const api = {
   /** The system clipboard's text. */
   clipboardText: () => invoke<string>("clipboard_text"),
   setClipboardText: (text: string) => invoke<void>("set_clipboard_text", { text }),
+  /** The Board: the Space's Cards matching `filter`, in columns. */
+  board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
+  /** The plans tree: every folder holding a plan.md. */
+  plans: (space: string) => invoke<Plan[]>("plans", { space }),
+  /** The `limit` most recently modified Pages. */
+  recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
+  /** Changes one Card (only its line); returns it as it is now. */
+  setCard: (space: string, id: string, edit: CardChange) => invoke<Card>("set_card", { space, id, edit }),
+  /** A grill round's questions. */
+  grillQuestions: (space: string, path: string) => invoke<Question[]>("grill_questions", { space, path }),
+  /** Answers a question (no `answer`: accepts its suggestion); returns the questions as they are now. */
+  answerGrill: (space: string, path: string, question: string, answer: string | null) =>
+    invoke<Question[]>("answer_grill", { space, path, question, answer }),
+  /** Adds a Card, awaiting you, to the Space's `<inbox>/cards.md`; returns that Page. */
+  addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
+  /** Today across every Space. */
+  today: () => invoke<SpaceToday[]>("today"),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   /** Calls `handler` with each batch of Pages changed outside slate in this window's Space (sent to this window only). */
   onPageChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<PageChanges>(PAGE_CHANGES_EVENT, (e) => handler(e.payload)),
+  /** Calls `handler` with each batch of changes in any Space (slate's own included). */
+  onSpaceChanges: (handler: (changes: PageChanges) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<PageChanges>(SPACE_CHANGES_EVENT, (e) => handler(e.payload)),
 };
 
 /** The CSS generic family for the system monospace font (matches slate-core). */

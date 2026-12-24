@@ -15,6 +15,8 @@
   // which-key panel of the bindings from the [keys] settings) and
   // <C-h/j/k/l> move focus between the panes (`lib/keys.ts`), as in the
   // user's Neovim setup. A lualine-style status bar runs along the bottom.
+  // A mode's view opens Pages at a line in WRITE; <C-o> there goes back to
+  // the mode it came from (a small jump list).
   import { onMount, tick } from "svelte";
   import {
     api,
@@ -33,7 +35,7 @@
   import type { EditorStatus } from "./lib/editor";
   import { type LeaderState, type Pane, createAppKeys } from "./lib/keys";
   import { type LeaderHandlers, leaderStep } from "./lib/leader";
-  import { MODES, type ModeContext, modeOf } from "./lib/modes";
+  import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
   import PageList from "./lib/PageList.svelte";
   import Preview from "./lib/Preview.svelte";
@@ -80,6 +82,12 @@
   let sidebar = $state<ReturnType<typeof Sidebar>>();
   let previewHost = $state<HTMLElement>();
   let viewHost = $state<HTMLElement>();
+  let modeView = $state<ModeViewExports>();
+  /** What a file change from the sidebar left to say (where a deleted Page's copy is). */
+  let notice = $state<string | null>(null);
+  /** The modes a view opened a Page in WRITE from, most recent last: <C-o> goes back. */
+  let jumps: AppMode[] = [];
+  const MAX_JUMPS = 20;
 
   const session = new PageSession({
     space: () => space?.name ?? null,
@@ -320,8 +328,32 @@
     else viewHost?.focus();
   }
 
+  /** <C-o> in WRITE: back to the mode a view opened the Page from. True if taken. */
+  function jumpBack(e: KeyboardEvent): boolean {
+    if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.key !== "o") return false;
+    if (mode !== "write" || !jumps.length) return false;
+    const back = jumps[jumps.length - 1];
+    jumps = jumps.slice(0, -1);
+    void setMode(back);
+    return true;
+  }
+
+  /** Opens a Page from a mode's view (at `line`) in WRITE, remembering where it came from. */
+  async function openFromView(path: string, line?: number) {
+    if (mode !== "write") jumps = [...jumps, mode].slice(-MAX_JUMPS);
+    await open(path);
+    if (session.page?.path !== path) return;
+    await setMode("write");
+    if (line) {
+      await tick();
+      editorPane?.goToLine(line);
+    }
+  }
+
   /** What each built leader action does (see `LEADER_ACTIONS`). */
   const leaderHandlers: LeaderHandlers = {
+    board: () => void setMode("plan"),
+    today: () => void setMode("today"),
     "toggle-tree": toggleSidebar,
     "recent-pages": () => (pageListOpen = true),
     "close-page": () => void closePage(),
@@ -331,7 +363,8 @@
   };
 
   /** Runs a Page file change through slate-core, then re-reads the Space and git state. */
-  async function fileChange(change: () => Promise<void>): Promise<boolean> {
+  async function fileChange(change: () => Promise<unknown>): Promise<boolean> {
+    notice = null;
     try {
       await change();
       error = null;
@@ -365,7 +398,8 @@
     get current() {
       return session.page?.path ?? null;
     },
-    open: (path) => open(path),
+    // From another mode's sidebar, a Page opens in WRITE (and <C-o> comes back).
+    open: (path) => (mode === "write" ? open(path) : openFromView(path)),
     report: (e) => (error = e),
     files: {
       createPage: (path) => fileChange(() => api.createPage(space!.name, path)),
@@ -385,8 +419,10 @@
       deletePage: async (path) => {
         if (!(await settleOpen(path))) return false;
         const wasOpen = session.page?.path === path;
-        const deleted = await fileChange(() => api.deletePage(space!.name, path));
+        let copy = "";
+        const deleted = await fileChange(async () => (copy = await api.deletePage(space!.name, path)));
         if (!deleted) return false;
+        notice = `Deleted ${path}; a copy is kept at ${copy}`;
         recent = recent.filter((p) => p !== path);
         if (wasOpen) {
           session.clear();
@@ -409,10 +445,8 @@
     get page() {
       return session.page?.path ?? null;
     },
-    openPage: async (path) => {
-      await open(path);
-      await setMode("write");
-    },
+    openPage: (path, line) => openFromView(path, line),
+    createPage: (path) => sidebarCtx.files.createPage(path),
     setMode: (next) => void setMode(next),
     report: (e) => (error = e),
   };
@@ -478,8 +512,12 @@
       // The editor passes its own keys (in Vim normal mode); text fields keep theirs.
       const target = e.target as HTMLElement | null;
       if (target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]")) return;
-      if (keys.key(e)) e.preventDefault();
-      else if (target?.closest?.("[aria-label=Sidebar]") && sidebar?.key(e)) e.preventDefault();
+      if (keys.key(e) || jumpBack(e)) e.preventDefault();
+      else if (target?.closest?.("[aria-label=Sidebar]")) {
+        if (sidebar?.key(e)) e.preventDefault();
+      } else if (mode !== "write" && (!target || target === document.body || viewHost?.contains(target)) && modeView?.key(e)) {
+        e.preventDefault();
+      }
     }
   }
 
@@ -542,6 +580,9 @@
   <main class="flex min-w-0 flex-1 flex-col" aria-label={current.label}>
     {#if error}
       <p role="alert" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-danger">{error}</p>
+    {/if}
+    {#if notice}
+      <p role="status" aria-label="Notice" class="border-b border-chrome-border px-4 py-1 text-sm text-chrome-muted">{notice}</p>
     {/if}
 
     {#if settingsOpen && settings}
@@ -629,7 +670,7 @@
             {showFrontmatter}
             onchange={(path, text) => session.changed(path, text)}
             onscrollline={scrolled}
-            onnormalkey={keys.key}
+            onnormalkey={(e) => keys.key(e) || jumpBack(e)}
             onstatus={(s) => (editorStatus = s)}
           />
         </div>
@@ -656,7 +697,7 @@
     {#if mode !== "write"}
       <section class="flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" data-pane="view" bind:this={viewHost}>
         {#if current.view && current.view !== "editor"}
-          <current.view ctx={modeCtx} />
+          <current.view bind:this={modeView} ctx={modeCtx} />
         {:else}
           <div class="m-auto max-w-md space-y-2 text-center">
             <p>

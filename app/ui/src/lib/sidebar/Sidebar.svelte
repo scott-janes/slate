@@ -124,7 +124,7 @@
       </footer>
     {:else}
       <p class="m-3 text-sm text-chrome-muted">
-        The {modeOf(mode).label} sidebar comes with {modeOf(mode).ticket}.
+        The {modeOf(mode).label} sidebar comes with {modeOf(mode).sidebarTicket ?? modeOf(mode).ticket}.
       </p>
       <footer class="mt-auto border-t border-chrome-border p-1">
         <button

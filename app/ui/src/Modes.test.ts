@@ -47,7 +47,7 @@ describe("app modes", () => {
     expect(screen.queryByText("2 PLAN")).toBeNull();
   });
 
-  it("SPC 2 switches to PLAN, which names the ticket that builds it, and records the mode", async () => {
+  it("SPC 2 switches to PLAN, the Board, and records the mode", async () => {
     const backend = fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
@@ -57,12 +57,12 @@ describe("app modes", () => {
     expect(appMode()).toHaveTextContent("PLAN");
     expect(appMode().style.background).toBe("var(--modes-plan)");
     expect(view()).toHaveAccessibleName("PLAN");
-    expect(view()).toHaveTextContent("TICK-009 part 2");
+    expect(await screen.findByRole("list", { name: "Awaiting you" })).toBeInTheDocument();
     expect(screen.getByTestId("editor-pane")).not.toBeVisible();
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "plan" }]);
   });
 
-  it("REVIEW, INSIGHTS and TODAY are SPC 3, 4 and 5, each naming its ticket", async () => {
+  it("REVIEW and INSIGHTS are SPC 3 and 4, each naming its ticket; TODAY is SPC 5", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
@@ -70,13 +70,15 @@ describe("app modes", () => {
     for (const [key, label, ticket] of [
       ["3", "REVIEW", "TICK-015"],
       ["4", "INSIGHTS", "TICK-020"],
-      ["5", "TODAY", "TICK-009 part 2"],
     ]) {
       await userEvent.keyboard(` ${key}`);
       expect(appMode()).toHaveTextContent(label);
       expect(view()).toHaveAccessibleName(label);
       expect(view()).toHaveTextContent(ticket);
     }
+    await userEvent.keyboard(" 5");
+    expect(appMode()).toHaveTextContent("TODAY");
+    expect(screen.getByRole("img", { name: "slate" })).toBeInTheDocument();
   });
 
   it("switching away and back keeps the open Page and its editor: text, unsaved edits and cursor", async () => {
@@ -99,6 +101,17 @@ describe("app modes", () => {
     expect(editorView().state.selection.main.head).toBe(6);
     expect(backend.of("read_page")).toHaveLength(1);
     await waitFor(() => expect(backend.pages["a.md"]).toBe("hello\norld\n"));
+  });
+
+  it("SPC b b opens the Board (PLAN) and SPC b t opens TODAY", async () => {
+    fakeBackend({ "a.md": "hello\n" });
+    render(App);
+    await screen.findByRole("button", { name: "a" });
+
+    await userEvent.keyboard(" bb");
+    expect(appMode()).toHaveTextContent("PLAN");
+    await userEvent.keyboard(" bt");
+    expect(appMode()).toHaveTextContent("TODAY");
   });
 
   it("a window opens in the mode its session had", async () => {

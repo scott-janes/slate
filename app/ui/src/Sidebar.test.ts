@@ -75,8 +75,13 @@ describe("the sidebar", () => {
     await userEvent.keyboard(" 2");
 
     expect(tree()).toBeNull();
-    expect(sidebar()).toHaveTextContent("TICK-009 part 2");
+    expect(screen.getByRole("tab", { name: "Plans", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
+
+    await userEvent.keyboard(" 3");
+    expect(sidebar()).toHaveTextContent("TICK-015");
+    await userEvent.keyboard(" 5");
+    expect(sidebar()).toHaveTextContent("TICK-018");
 
     await userEvent.keyboard(" 1");
     expect(tree()).toBeInTheDocument();
@@ -227,6 +232,10 @@ describe("the sidebar's inline keys", () => {
 
     await waitFor(() => expect(backend.of("delete_page").map((c) => c.args)).toEqual([{ space: "notes", path: "a.md" }]));
     await waitFor(() => expect(rows()).toEqual(["b.md"]));
+    // Deleting keeps a copy first, and says where.
+    expect(screen.getByRole("status", { name: "Notice" })).toHaveTextContent(
+      "Deleted a.md; a copy is kept at /cache/notes/trash/a.2026-12-24T09-30-00.md",
+    );
   });
 
   it("deleting the open Page closes it", async () => {

@@ -186,6 +186,17 @@ describe("Settings: Spaces and startup", () => {
     expect(onsave.mock.lastCall![0].startup).toEqual({ space: null, restore_session: true });
   });
 
+  it("a fresh window starts in TODAY unless another mode is chosen", async () => {
+    const { onsave } = setupSpaces();
+    const start = screen.getByRole("combobox", { name: "Start in" });
+
+    expect(start).toHaveDisplayValue("TODAY");
+    expect(optionTexts("Start in")).toEqual(["WRITE", "PLAN", "REVIEW", "INSIGHTS", "TODAY"]);
+    await userEvent.selectOptions(start, "PLAN");
+
+    expect(onsave.mock.lastCall![0].startup).toEqual({ restore_session: true, mode: "plan" });
+  });
+
   it("reopening the last session's windows and Pages saves on and off", async () => {
     const { onsave } = setupSpaces();
     const restore = screen.getByRole("checkbox", { name: "Reopen last session's windows and Pages" });

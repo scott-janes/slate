@@ -3,6 +3,7 @@
   // `onsave`; there is no Save button.
   import {
     SYSTEM_MONOSPACE,
+    type AppMode,
     type LineNumbers,
     type McpAccess,
     type PreviewLayout,
@@ -11,6 +12,7 @@
     type SpaceInfo,
     type ThemeId,
   } from "./api";
+  import { MODES } from "./modes";
   import { THEMES } from "./themes";
 
   interface Props {
@@ -184,6 +186,19 @@
         <option value="">The default Space ({defaultSpace})</option>
         {#each spaces as space (space.name)}
           <option value={space.name}>{space.name}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="flex items-center justify-between gap-4">
+      <span>Start in</span>
+      <select
+        class="field"
+        value={s.startup.mode ?? "today"}
+        onchange={(e) => save((n) => (n.startup.mode = e.currentTarget.value as AppMode))}
+      >
+        {#each MODES as m (m.id)}
+          <option value={m.id}>{m.label}</option>
         {/each}
       </select>
     </label>

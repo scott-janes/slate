@@ -4,6 +4,7 @@
 // `SidebarExports`, then register it here with its sources and hints.
 import type { AppMode } from "../api";
 import type { SidebarSpec } from "./types";
+import PlanSidebar from "./PlanSidebar.svelte";
 import WriteSidebar from "./WriteSidebar.svelte";
 
 export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
@@ -23,6 +24,22 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       ],
       [
         ["m", "move"],
+        ["/", "filter"],
+        ["< >", "source"],
+      ],
+    ],
+  },
+  plan: {
+    sources: [
+      { id: "plans", label: "Plans", icon: "plans" },
+      { id: "grill", label: "Grill", icon: "grill" },
+      { id: "tickets", label: "Tickets", icon: "tickets" },
+    ],
+    component: PlanSidebar,
+    hints: [
+      [
+        ["<cr>", "open"],
+        ["h l", "fold"],
         ["/", "filter"],
         ["< >", "source"],
       ],

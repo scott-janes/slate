@@ -138,6 +138,15 @@
     view?.focus();
   }
 
+  /** Puts the cursor at the start of 1-based `line` (clamped), centred, and focuses the editor. */
+  export function goToLine(line: number) {
+    if (!view) return;
+    const doc = view.state.doc;
+    const at = doc.line(Math.max(1, Math.min(line, doc.lines))).from;
+    view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+    view.focus();
+  }
+
   /** The text in the editor now. */
   export function text(): string {
     return view?.state.doc.toString() ?? "";

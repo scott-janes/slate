@@ -4,9 +4,17 @@
 // mean and are refused if the window shows another one by then.
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { attributesOf, titleOf } from "./lib/chips";
 import {
   PAGE_CHANGES_EVENT,
+  SPACE_CHANGES_EVENT,
   type AppMode,
+  type Board,
+  type BoardFilter,
+  type Card,
+  type CardChange,
+  type Plan,
+  type Question,
   type GitState,
   type McpAccess,
   type PageChange,
@@ -85,6 +93,108 @@ export interface Kept {
   text: string;
   /** Where it was kept. */
   file: string;
+}
+
+
+/** The fake's today: Thursday 2026-12-24 (this week from Monday 2026-12-21). */
+export const FAKE_TODAY = "2026-12-24";
+
+/** A frontmatter value of a Page's text. */
+function front(text: string, key: string): string | null {
+  const m = /^---\n([\s\S]*?)\n---/.exec(text);
+  const line = m?.[1].split("\n").find((l) => l.startsWith(`${key}:`));
+  return line ? line.slice(key.length + 1).trim() : null;
+}
+
+/** The grill questions of a round's text: its top-level task lines and their nested bullets. */
+export function fakeQuestions(text: string): Question[] {
+  const lines = text.split("\n");
+  const out: Question[] = [];
+  lines.forEach((line, i) => {
+    const m = /^[-*+] \[( |x|X)\] (.*)$/.exec(line);
+    if (!m) return;
+    const q: Question = {
+      id: /^\*\*Q(\d+)/.exec(m[2]) ? `Q${/^\*\*Q(\d+)/.exec(m[2])![1]}` : `Q${out.length + 1}`,
+      text: m[2],
+      state: "open",
+      suggestion: null,
+      answer: "",
+      notes: [],
+      line: i + 1,
+    };
+    for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
+      const c = lines[j].trim().replace(/^[-*+] /, "");
+      if (c.startsWith("suggestion:")) q.suggestion = c.slice(11).trim() || null;
+      else if (c.startsWith("answer:")) q.answer = c.slice(7).trim();
+      else q.notes.push(c);
+    }
+    if (m[1] !== " ") q.state = q.answer ? "answered" : "accepted";
+    out.push(q);
+  });
+  return out;
+}
+
+/** Rough stand-in for the core's Card parsing (tested in Rust): every Card of a Page. */
+export function fakeCards(space: string, path: string, text: string): Card[] {
+  const type = front(text, "type");
+  const project = /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project");
+  const kind = type === "grill-round" ? "grill" : type;
+  const lines = text.split("\n");
+  const cards: Card[] = [];
+  if (type === "grill-round") {
+    const questions = fakeQuestions(text);
+    const open = questions.filter((q) => q.state === "open").length;
+    const status = front(text, "status") ?? (questions.length && !open ? "answered" : "awaiting-you");
+    const heading = lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.replace(/\.md$/, "");
+    const statusLine = lines.findIndex((l) => l.startsWith("status:"));
+    cards.push({
+      id: `${path}:${statusLine + 1}:round`,
+      space,
+      path,
+      line: statusLine + 1,
+      title: `${heading}: ${open} of ${questions.length} open`,
+      done: status === "answered",
+      status,
+      project,
+      kind,
+      agent: "claude",
+      priority: null,
+      done_date: front(text, "done"),
+      round: { open, total: questions.length },
+    });
+  }
+  lines.forEach((line, i) => {
+    if (type === "grill-round" && /^[-*+] /.test(line)) return;
+    const task = /^\s*[-*+] \[( |x|X)\]/.exec(line);
+    if (!task) return;
+    const attrs = Object.fromEntries(attributesOf(line).map((a) => [a.key, a.value]));
+    if (!attrs.status) return;
+    const text = line.replace(/^\s*[-*+] \[.\] ?/, "");
+    cards.push({
+      id: `${path}:${i + 1}:${line}`,
+      space,
+      path,
+      line: i + 1,
+      title: titleOf(text),
+      done: task[1] !== " ",
+      status: attrs.status,
+      project: attrs.project ?? project,
+      kind: attrs.kind ?? kind,
+      agent: attrs.agent ?? "claude",
+      priority: /^[123]$/.test(attrs.priority ?? "") ? (Number(attrs.priority) as 1 | 2 | 3) : null,
+      done_date: attrs.done ?? null,
+      round: null,
+    });
+  });
+  return cards;
+}
+
+const byPriority = (a: Card, b: Card) => (a.priority ?? 9) - (b.priority ?? 9);
+
+/** Sets `[key: value]` on a line, in place or at the end (as the core does). */
+function setAttr(line: string, key: string, value: string): string {
+  const re = new RegExp(`\\[${key}: [^\\]]*\\]`);
+  return re.test(line) ? line.replace(re, `[${key}: ${value}]`) : `${line} [${key}: ${value}]`;
 }
 
 export function fakeBackend(pages: Record<string, string>, options: FakeOptions = {}) {
@@ -222,7 +332,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const path = args.path as string;
         if (!(path in here)) throw `no Page \`${path}\` in Space \`${current}\``;
         delete here[path];
-        return null;
+        return `/cache/${current}/trash/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
       }
       case "create_folder": {
         const space = shown(args.space);
@@ -254,6 +364,166 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "set_clipboard_text":
         system.clipboard = args.text as string;
         return null;
+      case "board": {
+        // Rough stand-in for the core's Board (tested in Rust).
+        const space = shown(args.space);
+        const filter = args.filter as BoardFilter;
+        const here = pagesOf(space);
+        const all = Object.entries(here).flatMap(([path, text]) => fakeCards(space, path, text));
+        const match = (c: Card) =>
+          (!filter.project || c.project === filter.project) &&
+          (!filter.agent || c.agent === filter.agent) &&
+          (!filter.kind || c.kind === filter.kind);
+        const cards = all.filter(match);
+        const open = (status: string) => cards.filter((c) => !c.done && c.status === status).sort(byPriority);
+        const inWindow = (c: Card) =>
+          filter.done === "all"
+            ? true
+            : filter.done === "this-week"
+              ? !!c.done_date && c.done_date >= "2026-12-21"
+              : !!c.done_date && c.done_date >= "2026-12-14" && c.done_date < "2026-12-21";
+        const uniq = (v: (string | null)[]) => [...new Set(v.filter((x): x is string => !!x))].sort();
+        // The Pages most recently written last.
+        const recent = Object.keys(here)
+          .reverse()
+          .flatMap((path) => fakeCards(space, path, here[path]).filter((c) => match(c) && !c.done));
+        const board: Board = {
+          awaiting: open("awaiting-you"),
+          in_progress: open("in-progress"),
+          blocked: open("blocked"),
+          done: cards
+            .filter((c) => c.done && inWindow(c))
+            .sort((a, b) => (b.done_date ?? "").localeCompare(a.done_date ?? "")),
+          recent,
+          facets: {
+            projects: uniq(all.map((c) => c.project)),
+            agents: uniq(all.map((c) => c.agent)),
+            kinds: uniq(all.map((c) => c.kind)),
+          },
+        };
+        return board;
+      }
+      case "plans": {
+        const here = pagesOf(shown(args.space));
+        const heading = (text: string) => text.split("\n").find((l) => l.startsWith("# "))?.slice(2).trim();
+        const plans: Plan[] = Object.keys(here)
+          .filter((p) => p.endsWith("/plan.md"))
+          .sort()
+          .reverse()
+          .map((path) => {
+            const folder = path.slice(0, -"/plan.md".length);
+            const inside = Object.keys(here)
+              .filter((p) => p.startsWith(`${folder}/`) && p !== path)
+              .sort();
+            const name = (p: string) => p.slice(p.lastIndexOf("/") + 1, -3);
+            return {
+              folder,
+              path,
+              title: heading(here[path]) ?? folder.slice(folder.lastIndexOf("/") + 1),
+              state: front(here[path], "state") ?? front(here[path], "status"),
+              specs: inside
+                .filter((p) => front(here[p], "type") === "spec")
+                .map((p) => ({ path: p, title: heading(here[p]) ?? name(p) })),
+              rounds: inside
+                .filter((p) => front(here[p], "type") === "grill-round")
+                .map((p) => {
+                  const qs = fakeQuestions(here[p]);
+                  const open = qs.filter((q) => q.state === "open").length;
+                  return {
+                    path: p,
+                    title: heading(here[p]) ?? name(p),
+                    status: front(here[p], "status") ?? (open ? "awaiting-you" : "answered"),
+                    open,
+                    total: qs.length,
+                  };
+                }),
+              tickets: inside
+                .filter((p) => front(here[p], "type") === "ticket")
+                .map((p) => ({
+                  path: p,
+                  id: front(here[p], "id") ?? name(p),
+                  title: heading(here[p]) ?? name(p),
+                  state: front(here[p], "state"),
+                })),
+            };
+          });
+        return plans;
+      }
+      case "recent_pages": {
+        // The Pages most recently written first.
+        const here = pagesOf(shown(args.space));
+        return Object.keys(here)
+          .reverse()
+          .slice(0, args.limit as number)
+          .map((path, i) => ({ path, modified: 1_800_000_000 - i * 60 }));
+      }
+      case "set_card": {
+        const space = shown(args.space);
+        const here = pagesOf(space);
+        const id = args.id as string;
+        const edit = args.edit as CardChange;
+        const [path, lineNo] = id.split(":");
+        const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
+        if (!card) throw `line ${lineNo} of \`${path}\` has changed since it was read; read the Cards again`;
+        if (card.round) throw `\`${path}\` is a grill round: its Card changes as its questions are answered; use answer_grill`;
+        const lines = here[path].split("\n");
+        let line = lines[card.line - 1];
+        if (edit.status) line = setAttr(line, "status", edit.status);
+        if (edit.priority) line = setAttr(line, "priority", String(edit.priority));
+        if (edit.done === true && !card.done) line = setAttr(line.replace(/\[ \]/, "[x]"), "done", FAKE_TODAY);
+        if (edit.done === false && card.done) line = line.replace(/\[[xX]\]/, "[ ]").replace(/ ?\[done: [^\]]*\]/, "");
+        lines[card.line - 1] = line;
+        here[path] = lines.join("\n");
+        return fakeCards(space, path, here[path]).find((c) => c.line === card.line);
+      }
+      case "grill_questions": {
+        const here = pagesOf(shown(args.space));
+        const text = here[args.path as string];
+        if (front(text ?? "", "type") !== "grill-round") throw `\`${args.path}\` isn't a grill round`;
+        return fakeQuestions(text);
+      }
+      case "answer_grill": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        const q = fakeQuestions(here[path]).find((q) => q.id === args.question);
+        if (!q) throw `no question \`${args.question}\` in \`${path}\``;
+        if (q.state !== "open") throw `\`${q.id}\` in \`${path}\` is already answered`;
+        const answer = (args.answer as string | null)?.trim() || null;
+        if (!answer && !q.suggestion) throw `\`${q.id}\` in \`${path}\` has no suggestion to accept; give an answer`;
+        const lines = here[path].split("\n");
+        lines[q.line - 1] = lines[q.line - 1].replace("[ ]", "[x]");
+        if (answer) {
+          let j = q.line;
+          while (j < lines.length && /^\s+\S/.test(lines[j]) && !/^\s+[-*+] answer:/.test(lines[j])) j++;
+          if (/^\s+[-*+] answer:/.test(lines[j] ?? "")) lines[j] = lines[j].replace(/answer:.*$/, `answer: ${answer}`);
+          else lines.splice(j, 0, `  * answer: ${answer}`);
+        }
+        here[path] = lines.join("\n");
+        if (fakeQuestions(here[path]).every((q) => q.state !== "open"))
+          here[path] = here[path].replace(/^status: .*$/m, "status: answered");
+        return fakeQuestions(here[path]);
+      }
+      case "add_card": {
+        const here = pagesOf(shown(args.space));
+        const title = (args.title as string).trim();
+        if (!title) throw "a Card's title is one line of text, not ``";
+        const path = "inbox/cards.md";
+        const line = `* [ ] ${title} [status: awaiting-you]\n`;
+        const before = here[path] ?? "";
+        delete here[path];
+        here[path] = before + line;
+        return path;
+      }
+      case "today":
+        return spaces
+          .filter((s) => s.exists)
+          .map((s) => {
+            const cards = Object.entries(pagesOf(s.name))
+              .flatMap(([path, text]) => fakeCards(s.name, path, text))
+              .filter((c) => !c.done);
+            const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
+            return { space: s.name, awaiting: open("awaiting-you"), in_progress: open("in-progress"), blocked: open("blocked") };
+          });
       case "settings":
         return view();
       case "save_settings":
@@ -299,11 +569,13 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       const here = pagesOf(space);
       const changes: PageChange[] = Object.entries(changed).map(([path, text]) => {
         const kind = text === null ? "removed" : path in here ? "changed" : "added";
-        if (text === null) delete here[path];
-        else here[path] = text;
+        // Written last: the most recently modified.
+        delete here[path];
+        if (text !== null) here[path] = text;
         return { path, kind, origin: "outside" };
       });
       await emit(PAGE_CHANGES_EVENT, { space, changes });
+      await emit(SPACE_CHANGES_EVENT, { space, changes });
     },
   };
 }
