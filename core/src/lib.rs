@@ -4,6 +4,7 @@ pub mod board;
 pub mod cards;
 pub mod claude;
 pub mod clock;
+pub mod filing;
 pub mod format;
 pub mod git;
 pub mod grill;

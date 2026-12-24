@@ -1408,6 +1408,32 @@ plans:
     state: null
 ```
 
+### Unfiled Pages and filing a plan
+
+A Page under the Inbox (`inbox/` or `Inbox/`) is **Unfiled**: an Inbox
+plan or note no project holds yet (PLAN's sidebar lists them above the
+projects; the Inbox's `cards.md` isn't one). A plan folder in the Inbox (a
+folder holding a `plan.md`) is its `plan.md` alone. Its kind is `plan` for
+a `plan.md` or `type: plan`, else `note`.
+
+A **project** is a folder directly in `projects/` (or `Projects/` when only
+that exists). Filing a plan to project `<p>` (slate's `f`) moves it to
+`projects/<p>/plans/<name>/`, making the project's folder if it is new:
+
+- a plan folder moves whole (every Page in it, at the same place inside);
+  a one-Page plan becomes that folder's `plan.md`;
+- `<name>` is the folder's (or Page's) name as a slug (lower case, runs of
+  anything but `a`-`z` and `0`-`9` one `-`), led by the Page's `created:`
+  date (else today) unless it starts with a `YYYY-MM-DD-` date;
+- `plan.md` gets frontmatter `project: <p>`;
+- Pages keep their text, so their `uid:`s, `slate://` links and the plan's
+  relative links still work, and pins follow; a target that is there
+  already, or a project name that isn't one folder name (not starting with
+  a dot), is refused and nothing moves.
+
+`inbox/csv-import.md` (with `created: 2026-12-20`) filed to `budget-app`
+is `projects/budget-app/plans/2026-12-20-csv-import/plan.md`.
+
 ### Adding a Card from the Board
 
 Adding a line Card to the Inbox (slate's `add_card`) appends `* [ ]

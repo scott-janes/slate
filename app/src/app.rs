@@ -17,6 +17,7 @@ use serde::Serialize;
 use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
+use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;
 use slate_core::links::{Link, RandomUids};
@@ -745,6 +746,36 @@ impl<'a> WindowSpace<'a> {
     /// The plans tree: every folder holding a `plan.md`.
     pub fn plans(&self) -> CommandResult<Vec<Plan>> {
         self.with(|space| space.plans().map_err(message))
+    }
+
+    /// The Inbox's plans and notes, not filed to a project yet.
+    pub fn unfiled(&self) -> CommandResult<Vec<Unfiled>> {
+        self.with(|space| space.unfiled().map_err(message))
+    }
+
+    /// The folders in `projects/`, with their plan counts.
+    pub fn projects(&self) -> CommandResult<Vec<Project>> {
+        self.with(|space| space.projects().map_err(message))
+    }
+
+    /// Files the plan at `plan` to `project` (its folder moves to
+    /// `projects/<project>/plans/<name>/`); returns its `plan.md`'s new path.
+    pub fn file_plan(&self, plan: &str, project: &str, today: Date) -> CommandResult<String> {
+        self.with(|space| {
+            let filed = self
+                .config
+                .file_plan(space, plan, project, Author::User, today)
+                .map_err(message)?;
+            for written in &filed.written {
+                self.wrote(written);
+            }
+            if let Some(watcher) = self.watcher {
+                for moved in &filed.moved {
+                    watcher.removed(&moved.from);
+                }
+            }
+            Ok(filed.plan)
+        })
     }
 
     /// The `limit` most recently modified Pages.
@@ -1605,6 +1636,38 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn unfiled(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<Unfiled>> {
+        on_space(&window, &state, &space, |s| s.unfiled())
+    }
+
+    #[tauri::command]
+    pub fn projects(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<Project>> {
+        on_space(&window, &state, &space, |s| s.projects())
+    }
+
+    #[tauri::command]
+    pub fn file_plan(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        plan: String,
+        project: String,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.file_plan(&plan, &project, today)
+        })
+    }
+
+    #[tauri::command]
     pub fn recent_pages(
         window: WebviewWindow,
         state: tauri::State<'_, State>,
@@ -2102,6 +2165,9 @@ pub fn run(
             commands::delete_page,
             commands::board,
             commands::plans,
+            commands::unfiled,
+            commands::projects,
+            commands::file_plan,
             commands::recent_pages,
             commands::set_card,
             commands::set_page,
@@ -3185,6 +3251,30 @@ mod tests {
         let plans = notes.plans().unwrap();
         assert_eq!(plans[0].tickets[0].state.as_deref(), Some("in-progress"));
         assert_eq!(plans[0].rounds.len(), 1);
+    }
+
+    #[test]
+    fn filing_an_unfiled_plan_moves_it_into_the_project_and_lists_the_project() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/inbox")).unwrap();
+        std::fs::write(
+            root.path().join("notes/inbox/2026-12-24-csv.md"),
+            "---\ntype: plan\n---\n# CSV\n",
+        )
+        .unwrap();
+        let notes = notes(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        assert_eq!(notes.unfiled().unwrap()[0].path, "inbox/2026-12-24-csv.md");
+        let plan = notes
+            .file_plan("inbox/2026-12-24-csv.md", "budget", today)
+            .unwrap();
+
+        assert_eq!(plan, "projects/budget/plans/2026-12-24-csv/plan.md");
+        assert!(notes.unfiled().unwrap().is_empty());
+        assert_eq!(notes.projects().unwrap()[0].name, "budget");
+        assert_eq!(notes.projects().unwrap()[0].plans, 1);
     }
 
     #[test]

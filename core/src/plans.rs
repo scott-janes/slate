@@ -180,7 +180,7 @@ fn number_after(text: &str, lead: &str) -> Option<u32> {
 }
 
 /// `title` in lower case, runs of anything but `a`-`z` and `0`-`9` one `-`.
-fn slug(title: &str) -> String {
+pub(crate) fn slug(title: &str) -> String {
     let mut out = String::new();
     for c in title.to_lowercase().chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
