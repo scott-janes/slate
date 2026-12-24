@@ -9,13 +9,16 @@ use rmcp::{Json, Peer, RoleServer, ServerHandler, ServiceExt, tool, tool_handler
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use slate_core::cards::{Card, CardEdit, CardFilter, CardStatus, DoneRange};
 use slate_core::clock::Clock;
+use slate_core::grill_wait::{WaitOutcome, WaitResult, WaitUntil};
 use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{Column, PageCard, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
+use slate_core::presence::SessionPresence;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::templates::{NewPage, TemplateSource};
 
@@ -35,6 +38,12 @@ pub async fn serve_stdio(
 pub struct SlateServer {
     config: SpacesConfig,
     clock: Arc<dyn Clock>,
+    /// This server's session: one `slate mcp` process per client. The id
+    /// is `SLATE_AGENT_SESSION` when slate started the agent (so presence
+    /// matches the plan's session), else a fresh one.
+    session_id: String,
+    /// The Pages this session wrote, published for the app (`presence`).
+    presence: Arc<Mutex<Option<SessionPresence>>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -524,6 +533,76 @@ impl From<Written> for WriteResult {
     }
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WaitArgs {
+    /// The grill round Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+    /// Give up after this many seconds (default 240, at most 1800) with outcome `timeout`; call again to keep waiting.
+    pub timeout_seconds: Option<u64>,
+    /// `all` (default): wait until every question is answered; `any`: until any question is. A rephrase request always ends the wait.
+    pub until: Option<UntilArg>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum UntilArg {
+    All,
+    Any,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WaitInfo {
+    /// `answered`, `rephrase`, `changed` (with `until: any`) or `timeout` (call again).
+    pub outcome: String,
+    pub open: usize,
+    pub total: usize,
+    /// Every answered question.
+    pub answers: Vec<WaitAnswerInfo>,
+    /// Questions answered while waiting.
+    pub newly_answered: Vec<String>,
+    /// Questions with a `rephrase:` line: reword them and remove the line.
+    pub rephrase: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WaitAnswerInfo {
+    pub id: String,
+    pub question: String,
+    /// The user's answer, or the suggestion when it was accepted.
+    pub answer: String,
+    pub accepted: bool,
+}
+
+impl From<WaitResult> for WaitInfo {
+    fn from(r: WaitResult) -> Self {
+        Self {
+            outcome: match r.outcome {
+                WaitOutcome::Answered => "answered",
+                WaitOutcome::Rephrase => "rephrase",
+                WaitOutcome::Changed => "changed",
+                WaitOutcome::Timeout => "timeout",
+            }
+            .to_string(),
+            open: r.open,
+            total: r.total,
+            answers: r
+                .answers
+                .into_iter()
+                .map(|a| WaitAnswerInfo {
+                    id: a.id,
+                    question: a.question,
+                    answer: a.answer,
+                    accepted: a.accepted,
+                })
+                .collect(),
+            newly_answered: r.newly_answered,
+            rephrase: r.rephrase,
+        }
+    }
+}
+
 /// The connected agent, named by the client's `initialize` info.
 fn agent(peer: &Peer<RoleServer>) -> Author {
     let name = peer
@@ -537,9 +616,15 @@ fn agent(peer: &Peer<RoleServer>) -> Author {
 #[tool_router]
 impl SlateServer {
     pub fn new(config: SpacesConfig, clock: Arc<dyn Clock>) -> Self {
+        let session_id = std::env::var("SLATE_AGENT_SESSION")
+            .ok()
+            .filter(|id| !id.trim().is_empty())
+            .unwrap_or_else(slate_core::agents::new_session_id);
         Self {
             config,
             clock,
+            session_id,
+            presence: Arc::new(Mutex::new(None)),
             tool_router: Self::tool_router(),
         }
     }
@@ -600,6 +685,7 @@ impl SlateServer {
         let written = space
             .write(path.as_str(), &args.text, agent(&peer))
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &written);
         Ok(Json(written.into()))
     }
 
@@ -617,6 +703,7 @@ impl SlateServer {
         let written = space
             .edit(path.as_str(), &args.old, &args.new, agent(&peer))
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &written);
         Ok(Json(written.into()))
     }
 
@@ -675,6 +762,7 @@ impl SlateServer {
         let edited = spaces
             .set_card(Some(space.name()), &args.id, &edit, agent(&peer), today)
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &edited.written);
         Ok(Json(SetCardResult {
             written: edited.written.into(),
             card: edited.card.into(),
@@ -747,6 +835,7 @@ impl SlateServer {
         let edited = space
             .set_page(path.as_str(), &edit, agent(&peer), self.clock.today())
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &edited.written);
         Ok(Json(SetPageResult {
             written: edited.written.into(),
             card: edited.card.into(),
@@ -773,6 +862,7 @@ impl SlateServer {
                 self.clock.today(),
             )
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &written);
         let page = space.read(written.path()).map_err(|e| e.to_string())?;
         let round = slate_core::grill::parse_round(page.text())
             .ok_or_else(|| format!("`{}` is no longer a grill round", written.path()))?;
@@ -809,6 +899,9 @@ impl SlateServer {
                 .ensure_uid(path.as_str(), &mut RandomUids, agent(&peer))
                 .map_err(|e| e.to_string())?;
             written = ensured.written;
+            if let Some(w) = &written {
+                self.seen(&peer, w);
+            }
             uid = Some(ensured.uid);
         }
         let link = match &uid {
@@ -875,7 +968,59 @@ impl SlateServer {
         let written = space
             .create_from_template(&new, self.clock.today(), agent(&peer))
             .map_err(|e| e.to_string())?;
+        self.seen(&peer, &written);
         Ok(Json(written.into()))
+    }
+
+    #[tool(
+        description = "Wait for the user to answer a grill round in slate, instead of asking them to say `next`. Blocks until every question of the round at `path` is answered (or, with `until: any`, any question is), or a question asks for a rephrase (a `rephrase:` line), then returns the outcome (`answered`, `rephrase`, `changed`), the open/total counts, every answer (an accepted suggestion as its text, `accepted: true`), the questions answered meanwhile, and those asking for a rephrase. Returns at once if that is already so. Gives up after `timeout_seconds` (default 240, at most 1800) with outcome `timeout`: just call it again. Nothing is spent while it waits."
+    )]
+    async fn wait_for_answers(
+        &self,
+        Parameters(args): Parameters<WaitArgs>,
+    ) -> Result<Json<WaitInfo>, String> {
+        let spaces = self.load_spaces()?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        let space = space.clone();
+        let timeout = Duration::from_secs(args.timeout_seconds.unwrap_or(240).clamp(1, 1800));
+        let until = match args.until {
+            Some(UntilArg::Any) => WaitUntil::Any,
+            _ => WaitUntil::All,
+        };
+        let path = path.as_str().to_string();
+        let result = tokio::task::spawn_blocking(move || {
+            space.wait_for_answers(
+                &path,
+                until,
+                timeout,
+                slate_core::watcher::DEBOUNCE,
+                Arc::new(slate_core::watcher::RealTiming::default()),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+        Ok(Json(result.into()))
+    }
+
+    /// Notes a write by the connected client in this session's presence
+    /// and publishes it for the app. Presence is best effort: a failure
+    /// to publish never fails the write.
+    fn seen(&self, peer: &Peer<RoleServer>, written: &Written) {
+        let client = match agent(peer) {
+            Author::Agent(name) => name,
+            _ => "unknown-agent".to_string(),
+        };
+        let mut presence = self.presence.lock().unwrap();
+        let session =
+            presence.get_or_insert_with(|| SessionPresence::new(&self.session_id, &client));
+        session.client = client;
+        session.wrote(
+            written.space(),
+            written.path(),
+            slate_core::presence::now_seconds(),
+        );
+        let _ = session.publish(&self.config.presence_dir());
     }
 
     fn load_spaces(&self) -> Result<Spaces, String> {
@@ -915,7 +1060,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`/`state:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`/`state:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
             )
     }
 }
