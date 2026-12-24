@@ -1242,6 +1242,29 @@ fn open_window_with(
     Ok(label)
 }
 
+/// A window's macOS frame, as `tauri.conf.json` gives the first one: the
+/// title bar overlaid on the page (the UI draws its own 38px bar, with the
+/// traffic lights in its first 78px), no title, and the sidebar's vibrancy
+/// behind a transparent webview.
+fn mac_frame<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    use tauri::utils::config::WindowEffectsConfig;
+    use tauri::window::{Effect, EffectState};
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
+    builder.transparent(true).effects(WindowEffectsConfig {
+        effects: vec![Effect::Sidebar],
+        state: Some(EffectState::FollowsWindowActiveState),
+        radius: None,
+        color: None,
+        ..Default::default()
+    })
+}
+
 /// Opens a new window on `space` with `page` open in `mode`.
 fn open_window<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
@@ -1252,13 +1275,17 @@ fn open_window<R: tauri::Runtime>(
     use tauri::Manager;
     let state = app.state::<State>();
     open_window_with(&state.windows, space, page, mode, |label| {
-        tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
-            .title(title(space))
-            .inner_size(1200.0, 800.0)
-            .min_inner_size(600.0, 400.0)
-            .build()
-            .map(drop)
-            .map_err(message)
+        mac_frame(tauri::WebviewWindowBuilder::new(
+            app,
+            label,
+            tauri::WebviewUrl::default(),
+        ))
+        .title(title(space))
+        .inner_size(1200.0, 800.0)
+        .min_inner_size(600.0, 400.0)
+        .build()
+        .map(drop)
+        .map_err(message)
     })?;
     sync_watchers(app);
     Ok(())

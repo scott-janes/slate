@@ -24,7 +24,7 @@ log="$out/vite.log"
 cd "$root/app"
 pnpm exec vite --port "$port" --strictPort >"$log" 2>&1 &
 vite=$!
-trap 'kill $vite 2>/dev/null; rm -rf "$profile"' EXIT INT TERM
+trap 'kill $vite 2>/dev/null || true; rm -rf "$profile"' EXIT INT TERM
 
 i=0
 until curl -sf "http://localhost:$port/shots.html" >/dev/null; do

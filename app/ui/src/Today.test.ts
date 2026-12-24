@@ -440,7 +440,7 @@ describe("the TODAY sidebar", () => {
     await start();
 
     const footer = within(sidebar()).getByRole("note", { name: "Sidebar keys" });
-    for (const k of ["<cr> open", "a add", "d delete", "x toggle", "> tomorrow", "< > source"]) expect(footer).toHaveTextContent(k);
+    for (const k of ["a add", "x toggle", "> tomorrow", "? more"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows changes in any Space", async () => {

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Every window (main, and space-N opened per Space): core events plus slate's own commands.",
   "windows": ["main", "space-*"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

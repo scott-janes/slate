@@ -3,18 +3,15 @@
 // one: write a component taking `SidebarProps` and exporting
 // `SidebarExports`, then register it here with its sources, and its key table for the footer.
 import type { AppMode } from "../api";
-import { type KeyBinding, keyHints } from "../keymap";
+import { type KeyBinding, footerHints, keyHints } from "../keymap";
 import type { SidebarSpec } from "./types";
 import PlanSidebar, { PLAN_KEYS } from "./PlanSidebar.svelte";
 import TodaySidebar, { TODAY_SIDEBAR_KEYS } from "./TodaySidebar.svelte";
 import WriteSidebar, { WRITE_KEYS } from "./WriteSidebar.svelte";
 
-/** A sidebar's footer: its keys' hints (from the same table its keys run from), four to a line, then `< >` source. */
+/** A sidebar's footer: its keys' hints (from the same table its keys run from), as many as fit its one line. */
 function footer<A extends string>(table: KeyBinding<A>[]): [string, string][][] {
-  const all = [...keyHints(table), ["< >", "source"] as [string, string]];
-  const lines: [string, string][][] = [];
-  for (let i = 0; i < all.length; i += 4) lines.push(all.slice(i, i + 4));
-  return lines;
+  return [footerHints([...keyHints(table), ["< >", "source"]], 4)];
 }
 
 export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {

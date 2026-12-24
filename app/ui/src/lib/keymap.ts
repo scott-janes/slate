@@ -43,3 +43,8 @@ export function dispatchKey<A extends string>(
 export function keyHints<A extends string>(table: readonly KeyBinding<A>[]): [string, string][] {
   return table.filter((b) => !b.hidden).map((b) => [shownKeys(b), b.label]);
 }
+
+/** At most `max` hints for a 28px hint footer: past that, the first ones and `? more` (`?` opens Help's keys). */
+export function footerHints(hints: [string, string][], max = 6): [string, string][] {
+  return hints.length <= max ? hints : [...hints.slice(0, max - 1), ["?", "more"]];
+}

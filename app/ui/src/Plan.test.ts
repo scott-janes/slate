@@ -843,7 +843,7 @@ describe("the plans sidebar", () => {
     await board();
 
     const footer = screen.getByRole("note", { name: "Sidebar keys" });
-    for (const k of ["a ticket", "g round", "r rename", "d delete", "s state"]) expect(footer).toHaveTextContent(k);
+    for (const k of ["a ticket", "g round", "s state", "? more"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows the watcher: a new grill round shows up", async () => {

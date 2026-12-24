@@ -1,10 +1,11 @@
 <script lang="ts">
   // The expanding sidebar (neo-tree style), replacing the old tree pane.
-  // Collapsed it is a ~44px rail: the mode's sources as icons, Settings,
-  // and the SPC e hint. Expanded (~300px) it shows the Space, the mode's
-  // sources as tabs switched with < and >, the mode's sidebar component
-  // (`registry.ts`), and the inline keys as footer hints. A mode with no
-  // sidebar registered names the ticket that builds it.
+  // Collapsed it is a 44px rail: the mode's sources as icons. Expanded
+  // (280px) it shows the mode's sources as tabs switched with < and >, the
+  // mode's sidebar component (`registry.ts`), and its keys in a 28px hint
+  // footer. The Space and Settings are in the title bar. A mode with no
+  // sidebar registered names the ticket that builds it. On macOS the
+  // window's vibrancy shows through it.
   import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import type { AppMode } from "../api";
@@ -17,14 +18,11 @@
     mode: AppMode;
     expanded: boolean;
     ctx: SidebarContext;
-    settingsOpen: boolean;
     /** Expand (true) or collapse it. */
     onexpand: (expanded: boolean) => void;
-    onswitchspace: () => void;
-    onsettings: () => void;
   }
 
-  let { mode, expanded, ctx, settingsOpen, onexpand, onswitchspace, onsettings }: Props = $props();
+  let { mode, expanded, ctx, onexpand }: Props = $props();
 
   const spec = $derived(SIDEBARS[mode]);
   /** The source shown, per mode. */
@@ -74,81 +72,40 @@
   data-expanded={expanded}
   data-pane={expanded ? "tree" : undefined}
   tabindex="-1"
-  class={[
-    "flex shrink-0 flex-col border-r border-chrome-border bg-chrome-sidebar focus:outline-none",
-    expanded ? "w-[300px]" : "w-11 items-center",
-  ]}
+  class={["sidebar flex shrink-0 flex-col border-r border-chrome-border focus:outline-none", expanded ? "w-[280px]" : "w-11 items-center"]}
   bind:this={host}
 >
   {#if expanded}
-    <header class="px-2 pt-2">
-      <button
-        class="section-label w-full rounded-md px-2 py-1.5 text-left hover:bg-chrome-hover"
-        aria-label="Switch Space (⌘⇧O): {ctx.space?.name ?? ''}"
-        title="Switch Space (⌘⇧O)"
-        onclick={onswitchspace}
-      >
-        {ctx.space?.name ?? "…"}
-      </button>
-    </header>
     {#if spec}
-      <div class="mb-1 flex items-center gap-1 border-b border-chrome-border px-3 pt-1 pb-2 text-xs whitespace-nowrap">
-        <span class="text-chrome-muted" aria-hidden="true">&lt;</span>
-        <div role="tablist" aria-label="Sources" class="flex gap-1">
+      <div class="flex h-9 shrink-0 items-stretch gap-1 border-b border-chrome-border pr-2 pl-3">
+        <div role="tablist" aria-label="Sources" class="flex min-w-0 items-stretch overflow-hidden">
           {#each spec.sources as s (s.id)}
-            <button
-              role="tab"
-              aria-selected={s.id === source}
-              tabindex="-1"
-              class="rounded-md px-2 py-0.5 font-medium text-chrome-muted hover:bg-chrome-hover aria-selected:bg-chrome-selected aria-selected:text-chrome-fg"
-              onclick={() => show(s.id)}
-            >
+            <button role="tab" aria-selected={s.id === source} tabindex="-1" class="source-tab" onclick={() => show(s.id)}>
               {s.label}
             </button>
           {/each}
         </div>
-        <span class="text-chrome-muted" aria-hidden="true">&gt;</span>
-        <kbd class="ml-auto">SPC e</kbd>
+        <kbd class="my-auto ml-auto" title="SPC e hides the sidebar">SPC e</kbd>
       </div>
-      <spec.component bind:this={inner} {ctx} {source} />
-      <footer class="border-t border-chrome-border px-3 py-2 text-xs">
-        <div role="note" aria-label="Sidebar keys" class="space-y-1">
-          {#each spec.hints as line, i (i)}
-            <p class="flex flex-wrap gap-x-3">
-              {#each line as [k, what] (k)}
-                <span><kbd class="text-chrome-fg">{k}</kbd> <span class="text-chrome-muted">{what}</span></span>
-              {/each}
-            </p>
-          {/each}
-        </div>
-        <button
-          class="btn btn-quiet btn-sm mt-2 w-full justify-start px-1"
-          aria-pressed={settingsOpen}
-          onclick={onsettings}
-        >
-          Settings <kbd class="ml-auto" aria-hidden="true">SPC ,</kbd>
-        </button>
+      <div class="flex min-h-0 flex-1 flex-col">
+        <spec.component bind:this={inner} {ctx} {source} />
+      </div>
+      <footer role="note" aria-label="Sidebar keys" class="hint-footer">
+        {#each spec.hints.flat() as [k, what] (k)}
+          <span><kbd>{k}</kbd> {what}</span>
+        {/each}
       </footer>
     {:else}
       <p class="m-3 text-sm text-chrome-muted">
         The {modeOf(mode).label} sidebar comes with {modeOf(mode).sidebarTicket ?? modeOf(mode).ticket}.
       </p>
-      <footer class="mt-auto border-t border-chrome-border p-1">
-        <button
-          class="btn btn-quiet w-full justify-start"
-          aria-pressed={settingsOpen}
-          onclick={onsettings}
-        >
-          Settings
-        </button>
-      </footer>
     {/if}
   {:else}
     <div role="toolbar" aria-label="Sidebar rail" aria-orientation="vertical" class="flex h-full flex-col items-center gap-1 py-2">
       {#each spec?.sources ?? [] as s (s.id)}
         <button
           class={[
-            "flex h-8 w-8 items-center justify-center rounded hover:bg-chrome-hover",
+            "flex h-8 w-8 items-center justify-center rounded-md hover:bg-[var(--hover)]",
             s.id === source ? "bg-chrome-selected text-chrome-fg" : "text-chrome-muted",
           ]}
           aria-label={s.label}
@@ -161,16 +118,6 @@
           <RailIcon name={s.icon} />
         </button>
       {/each}
-      <button
-        class="mt-auto flex h-8 w-8 items-center justify-center rounded text-chrome-muted hover:bg-chrome-hover"
-        aria-label="Settings"
-        aria-pressed={settingsOpen}
-        title="Settings (⌘,)"
-        onclick={onsettings}
-      >
-        <RailIcon name="settings" />
-      </button>
-      <span class="text-center text-[10px] leading-tight text-chrome-muted">SPC<br />e</span>
     </div>
   {/if}
 </aside>

@@ -6,11 +6,11 @@
   /** TODAY's sidebar keys; the footer shows them too. */
   export const TODAY_SIDEBAR_KEYS: KeyBinding<TodayAction>[] = [
     { keys: ["j", "k"], action: "move", label: "move", hidden: true },
-    { keys: ["Enter"], action: "open", label: "open" },
     { keys: ["a"], action: "add", label: "add" },
-    { keys: ["d"], action: "delete", label: "delete" },
     { keys: ["x"], action: "toggle", label: "toggle" },
     { keys: [">"], action: "tomorrow", label: "tomorrow" },
+    { keys: ["Enter"], action: "open", label: "open" },
+    { keys: ["d"], action: "delete", label: "delete" },
   ];
 </script>
 

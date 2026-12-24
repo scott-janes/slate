@@ -6,15 +6,15 @@
   /** The plans sidebar's keys; the footer shows them too. */
   export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
     { keys: ["j", "k"], action: "move", label: "move", hidden: true },
+    { keys: ["a"], action: "ticket", label: "ticket" },
+    { keys: ["g"], action: "round", label: "round" },
+    { keys: ["s"], action: "state", label: "state" },
     { keys: ["Enter"], action: "open", label: "open" },
     { keys: ["h", "l"], action: "fold", label: "fold", show: "h l" },
     { keys: ["/"], action: "filter", label: "filter" },
     { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
-    { keys: ["a"], action: "ticket", label: "ticket" },
-    { keys: ["g"], action: "round", label: "round" },
     { keys: ["r"], action: "rename", label: "rename" },
     { keys: ["d"], action: "delete", label: "delete" },
-    { keys: ["s"], action: "state", label: "state" },
     { keys: ["f"], action: "file", label: "file" },
   ];
 </script>

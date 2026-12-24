@@ -3,7 +3,7 @@
 // ticket, the open Page and its editor survive a switch, and each window's
 // mode is kept in the session.
 import { EditorView } from "@codemirror/view";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
@@ -42,9 +42,22 @@ describe("app modes", () => {
     expect(appMode().style.color).toBe("var(--modes-fg)");
     const blocks = Array.from(screen.getByRole("status", { name: "Status bar" }).children);
     expect(blocks.slice(0, 2).map((b) => b.getAttribute("data-testid"))).toEqual(["status-app-mode", "status-mode"]);
-    // No tabline: the mode is shown in lualine only.
-    expect(screen.queryByRole("tablist", { name: "Modes" })).toBeNull();
-    expect(screen.queryByText("2 PLAN")).toBeNull();
+    // The mode tabs in the title bar: the active one selected.
+    const tabs = screen.getByRole("tablist", { name: "Modes" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1Write", "2Plan", "3Review", "4Insights", "5Today"]);
+    expect(within(tabs).getByRole("tab", { selected: true })).toHaveTextContent("Write");
+  });
+
+  it("a mode tab in the title bar switches to its mode", async () => {
+    const backend = fakeBackend({ "a.md": "hello\n" });
+    render(App);
+    await openPage("a");
+
+    await userEvent.click(screen.getByRole("tab", { name: "5Today" }));
+
+    expect(appMode()).toHaveTextContent("TODAY");
+    expect(screen.getByRole("tab", { name: "5Today", selected: true })).toBeInTheDocument();
+    expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "today" }]);
   });
 
   it("SPC 2 switches to PLAN, the Board, and records the mode", async () => {

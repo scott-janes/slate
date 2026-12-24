@@ -2,27 +2,36 @@
 
 /* slate's design tokens, on top of the theme's colour tokens (set as CSS
    variables by applyTheme, lib/themes.ts). One scale for everything:
-   spacing on a 4/8 px grid (Tailwind's own 4 px step), Inter for the
-   chrome at 12/13/14/16/20 px, the user's monospace (--font-mono) for the
-   editor, preview and code, 6 px radii, 1 px quiet borders, one float
-   shadow and one focus ring. Components use these (as Tailwind classes or
-   the component classes below), not stray sizes or colours. */
+   - type: Inter for the chrome at 11 (meta, keycaps), 12 (secondary),
+     13 (body and rows) and 15/600 (pane titles), 20/600 for a grill
+     question; the user's monospace (--font-mono) only for the editor,
+     code, IDs and paths; the preview reads in Inter at 15/24.
+   - space on a 4 px grid; rows 24 px (--row), indent 14 px a level.
+   - three surfaces: the canvas (--chrome-bg), --surface-1 (cards, panels,
+     setting groups) and --surface-2 (popovers, dialogs, the picker). In
+     light themes cards are lighter than the canvas.
+   - one selection style: the accent at 14% (--select), never a ring; the
+     keyboard focus is a 2px inset ring (--ring, the mode's colour).
+   - radii 4 (keycaps, pills), 6 (controls), 8 (cards), 12 (overlays);
+     1 px quiet borders; one float shadow. */
 @theme {
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 13px;
   --text-sm--line-height: 20px;
-  --text-base: 14px;
+  --text-base: 13px;
   --text-base--line-height: 20px;
-  --text-lg: 16px;
-  --text-lg--line-height: 24px;
+  --text-lg: 15px;
+  --text-lg--line-height: 22px;
   --text-xl: 20px;
   --text-xl--line-height: 28px;
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 6px;
-  --radius-lg: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --shadow-sm: var(--shadow-float);
   --shadow-md: var(--shadow-float);
   --shadow-lg: var(--shadow-float);
@@ -34,22 +43,45 @@
   --color-chrome-bg: var(--chrome-bg);
   --color-chrome-sidebar: var(--chrome-sidebar);
   --color-chrome-hover: var(--chrome-hover);
-  --color-chrome-selected: var(--chrome-selected);
+  --color-chrome-selected: var(--select);
   --color-chrome-fg: var(--chrome-fg);
   --color-chrome-muted: var(--chrome-muted);
   --color-chrome-border: var(--chrome-border);
   --color-chrome-accent: var(--chrome-accent);
   --color-chrome-accent-fg: var(--chrome-accent-fg);
   --color-chrome-danger: var(--chrome-danger);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
 }
 
 :root {
   --font-ui: var(--font-sans);
   --radius: 6px;
+  --row: 24px;
+  --indent: 14px;
   /* Borders are quiet: the theme's border colour, one pixel. */
   --line: 1px solid var(--chrome-border);
-  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.45), 0 0 0 1px var(--chrome-border);
-  --focus-ring: 2px solid var(--chrome-accent);
+  --guide: color-mix(in srgb, var(--chrome-border) 40%, transparent);
+  --surface-1: color-mix(in srgb, var(--chrome-bg) 95%, white);
+  --surface-2: color-mix(in srgb, var(--chrome-bg) 92%, white);
+  --select: color-mix(in srgb, var(--chrome-accent) 14%, transparent);
+  --hover: color-mix(in srgb, var(--chrome-fg) 6%, transparent);
+  /* The window's mode colour (App sets it): the tab underline, lualine and the focus ring. */
+  --mode: var(--chrome-accent);
+  --ring: var(--mode);
+  --shadow-float: 0 24px 64px -12px rgb(0 0 0 / 0.5), 0 0 0 1px var(--chrome-border);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.12);
+  --focus-ring: 2px solid var(--ring);
+}
+:root[data-scheme="light"] {
+  --surface-1: color-mix(in srgb, var(--chrome-bg) 18%, white);
+  --surface-2: color-mix(in srgb, var(--chrome-bg) 8%, white);
+  --hover: color-mix(in srgb, var(--chrome-fg) 5%, transparent);
+  --shadow-float: 0 24px 64px -12px rgb(0 0 0 / 0.28), 0 0 0 1px var(--chrome-border);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+:root[data-density="compact"] {
+  --row: 22px;
 }
 
 html,
@@ -70,44 +102,198 @@ body {
   user-select: none;
 }
 
-/* Keyboard focus is always visible: one ring, inside the element. */
-:where(button, a, input, select, textarea, summary, [role="menu"], [role="menuitem"], [role="option"], [role="dialog"], [tabindex="0"]):focus-visible {
+/* In the app, the window is transparent behind the sidebar (macOS
+   vibrancy, tauri.conf.json): only the sidebar and title bar let it show. */
+html[data-vibrancy],
+html[data-vibrancy] body {
+  background: transparent;
+}
+
+/* Keyboard focus is always visible: one 2px ring, inside the element, in the mode's colour. */
+:where(button, a, summary, [role="menu"], [role="menuitem"], [role="option"], [role="dialog"], [tabindex="0"]):focus-visible {
   outline: var(--focus-ring) !important;
   outline-offset: -2px !important;
+}
+:where(input, select, textarea):focus-visible {
+  outline: none !important;
 }
 
 /* The shared components, in Tailwind's components layer so a utility
    (pl-8, w-20, …) on the same element still wins. */
 @layer components {
-  /* Keys in hints: small keycaps in the code font. */
+  /* The title bar (lib/TitleBar.svelte): 38px, traffic lights in its first 78px. */
+  .titlebar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 38px;
+    flex-shrink: 0;
+    padding-right: 12px;
+    background: var(--chrome-sidebar);
+    border-bottom: var(--line);
+    font-size: var(--text-xs);
+    -webkit-user-select: none;
+  }
+  html[data-vibrancy] .titlebar {
+    background: color-mix(in srgb, var(--chrome-sidebar) 72%, transparent);
+  }
+  .mode-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    color: var(--chrome-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .mode-tab:hover {
+    color: var(--chrome-fg);
+  }
+  .mode-tab[aria-selected="true"] {
+    color: var(--chrome-fg);
+  }
+  .mode-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--tab-colour);
+  }
+  .mode-tab-key {
+    color: var(--chrome-muted);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+  }
+  .titlebar-space {
+    color: var(--chrome-muted);
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .titlebar-space:hover,
+  .titlebar-icon:hover {
+    background: var(--hover);
+    color: var(--chrome-fg);
+  }
+  .titlebar-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--chrome-muted);
+  }
+
+  /* Keys in hints: keycaps in the code font, 18px tall. */
   kbd,
   .kbd {
-    display: inline-block;
-    min-width: 1.5em;
-    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    min-width: 18px;
+    padding: 0 5px;
     border: var(--line);
     border-radius: 4px;
-    background: var(--chrome-bg);
+    background: var(--surface-1);
+    box-shadow: inset 0 -1px 0 var(--chrome-border);
     color: var(--chrome-fg);
     font-family: var(--font-mono, ui-monospace, monospace);
     font-size: 11px;
-    line-height: 16px;
-    text-align: center;
+    font-weight: 500;
+    line-height: 1;
     white-space: nowrap;
+    vertical-align: middle;
   }
 
-  /* Inputs and selects. */
+  /* One hint footer per screen: 28px, at most six keys (`?` shows the rest). */
+  .hint-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 28px;
+    flex-shrink: 0;
+    padding: 0 12px;
+    border-top: var(--line);
+    color: var(--chrome-muted);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .hint-footer > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* A list row (trees, sidebars, results): 24px, an icon, one selection style. */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: var(--row);
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--chrome-fg);
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .row[aria-selected="true"],
+  .row[aria-current="true"],
+  .row.selected {
+    background: var(--select);
+  }
+  .row > svg {
+    flex-shrink: 0;
+    color: var(--chrome-muted);
+  }
+  .row-meta {
+    margin-left: auto;
+    padding-left: 8px;
+    color: var(--chrome-muted);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  /* Indent guides: one 1px line per level, at 40% of the border colour. */
+  .guides {
+    align-self: stretch;
+    display: flex;
+    flex-shrink: 0;
+  }
+  .guides > i {
+    width: var(--indent);
+    background: linear-gradient(var(--guide), var(--guide)) 6px 0 / 1px 100% no-repeat;
+  }
+
+  /* Inputs and selects: no browser outline; a 1px accent border and a 3px ring at 25% when focused. */
   .field {
-    background: var(--chrome-bg);
+    height: 28px;
+    background: var(--surface-1);
     color: var(--chrome-fg);
     border: var(--line);
     border-radius: var(--radius);
-    padding: 4px 8px;
+    padding: 0 8px;
     font: inherit;
+    line-height: 26px;
+  }
+  textarea.field {
+    height: auto;
+    padding: 6px 10px;
     line-height: 20px;
   }
   .field:focus {
     border-color: var(--chrome-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--chrome-accent) 25%, transparent);
     outline: none;
   }
   .field:disabled {
@@ -132,6 +318,7 @@ body {
     border: 1px solid transparent;
     border-radius: var(--radius);
     font: inherit;
+    font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
     cursor: default;
@@ -148,17 +335,19 @@ body {
   }
   .btn-primary kbd {
     background: transparent;
-    border-color: color-mix(in srgb, var(--chrome-accent-fg) 40%, transparent);
+    border-color: color-mix(in srgb, var(--chrome-accent-fg) 35%, transparent);
+    box-shadow: none;
     color: inherit;
   }
   .btn-secondary {
-    background: var(--chrome-sidebar);
+    background: var(--surface-1);
     border-color: var(--chrome-border);
     color: var(--chrome-fg);
+    box-shadow: var(--shadow-card);
   }
   .btn-secondary:hover,
   .btn-quiet:hover {
-    background: var(--chrome-hover);
+    background: var(--hover);
   }
   .btn-quiet {
     background: transparent;
@@ -166,6 +355,12 @@ body {
   }
   .btn-quiet:hover {
     color: var(--chrome-fg);
+  }
+  .btn-quiet kbd,
+  .btn-secondary kbd {
+    background: transparent;
+    box-shadow: none;
+    color: var(--chrome-muted);
   }
   .btn-danger {
     background: transparent;
@@ -189,7 +384,7 @@ body {
   }
   .segmented > button {
     height: 22px;
-    padding: 0 8px;
+    padding: 0 10px;
     border-radius: 4px;
     color: var(--chrome-muted);
     font-size: var(--text-xs);
@@ -199,7 +394,8 @@ body {
     color: var(--chrome-fg);
   }
   .segmented > button[aria-pressed="true"] {
-    background: var(--chrome-selected);
+    background: var(--surface-2);
+    box-shadow: 0 0 0 1px var(--chrome-border), var(--shadow-card);
     color: var(--chrome-fg);
   }
 
@@ -234,39 +430,50 @@ body {
     background: var(--chrome-accent-fg);
     transform: translateX(14px);
   }
+  input[type="checkbox"].toggle:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--chrome-accent) 25%, transparent);
+  }
 
-  /* Panels, dialogs and toasts: the surfaces. A panel sits in the page; a
-     dialog floats (the one shadow); a toast is a small dialog. */
-  .panel {
-    background: var(--chrome-sidebar);
+  /* Surfaces. A card or panel sits on the canvas (surface 1, radius 8); a
+     dialog floats (surface 2, radius 12, the one shadow, over a 40% scrim);
+     a toast is a small dialog. */
+  .panel,
+  .card {
+    background: var(--surface-1);
     border: var(--line);
-    border-radius: var(--radius);
+    border-radius: 8px;
+    box-shadow: var(--shadow-card);
   }
   .dialog {
-    background: var(--chrome-sidebar);
-    border-radius: var(--radius);
+    background: var(--surface-2);
+    border-radius: 12px;
     box-shadow: var(--shadow-float);
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 0.4);
   }
   .toast {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background: var(--chrome-sidebar);
-    border-radius: var(--radius);
+    background: var(--surface-2);
+    border-radius: 8px;
     box-shadow: var(--shadow-float);
     font-size: var(--text-sm);
   }
   .empty-state {
     border: 1px dashed var(--chrome-border);
-    border-radius: var(--radius);
+    border-radius: 8px;
     color: var(--chrome-muted);
     font-size: var(--text-xs);
     text-align: center;
     padding: 16px 8px;
   }
 
-  /* Small section labels (UNFILED, PROJECTS, a column's name). */
+  /* Small section labels (PROJECTS, DONE TODAY). */
   .section-label {
     color: var(--chrome-muted);
     font-size: 11px;
@@ -274,38 +481,76 @@ body {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
+  .pane-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 22px;
+  }
 
-  /* A quiet badge (Unfiled, a count). */
-  .badge {
+  /* A muted pill with a border (a kind, Unfiled); only P1 and blocked are tinted. */
+  .badge,
+  .pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: 20px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: var(--line);
     border-radius: 4px;
-    color: var(--chrome-fg);
-    font-size: var(--text-xs);
+    color: var(--chrome-muted);
+    font-size: 11px;
     font-weight: 500;
     white-space: nowrap;
   }
+  .badge {
+    color: var(--chrome-fg);
+  }
+  .pill-tinted {
+    color: var(--pill, var(--chrome-danger));
+    border-color: color-mix(in srgb, var(--pill, var(--chrome-danger)) 45%, transparent);
+    background: color-mix(in srgb, var(--pill, var(--chrome-danger)) 12%, transparent);
+  }
+  /* Status is a 6px dot. */
+  .dot,
   .badge-dot {
+    display: inline-block;
     width: 6px;
     height: 6px;
+    flex-shrink: 0;
     border-radius: 50%;
-    background: var(--chips-awaiting-you);
+    background: var(--dot, var(--chips-awaiting-you));
   }
   .count {
     display: inline-block;
     min-width: 18px;
     padding: 0 5px;
     border-radius: 9px;
-    background: var(--chrome-hover);
+    background: var(--hover);
     color: var(--chrome-muted);
     font-size: 11px;
     font-weight: 600;
     line-height: 16px;
     text-align: center;
+  }
+  /* A small progress bar: 40 x 3. */
+  .meter {
+    display: inline-block;
+    width: 40px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--chrome-border);
+    overflow: hidden;
+  }
+  .meter > i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--meter, var(--chrome-accent));
+  }
+  /* A matched character in a picker result. */
+  .match {
+    color: var(--chrome-accent);
+    font-weight: 600;
   }
 }
 
@@ -479,4 +724,35 @@ body {
 .preview.help-doc :is(th, td) {
   padding: 6px 10px;
   vertical-align: top;
+}
+
+/* The sidebar (lib/sidebar): the theme's sidebar colour, or on macOS the
+   window's vibrancy through a tint of it. */
+.sidebar {
+  background: var(--chrome-sidebar);
+}
+html[data-vibrancy] .sidebar {
+  background: color-mix(in srgb, var(--chrome-sidebar) 72%, transparent);
+}
+.source-tab {
+  position: relative;
+  padding: 0 5px;
+  color: var(--chrome-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.source-tab:hover,
+.source-tab[aria-selected="true"] {
+  color: var(--chrome-fg);
+}
+.source-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--chrome-fg);
 }

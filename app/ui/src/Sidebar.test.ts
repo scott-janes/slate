@@ -141,13 +141,13 @@ describe("the sidebar", () => {
     await waitFor(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
   });
 
-  it("the footer lists the inline keys", async () => {
+  it("the footer lists the first inline keys, then ? for the rest", async () => {
     fakeBackend({ "a.md": "A\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
 
     const hints = within(sidebar()).getByRole("note", { name: "Sidebar keys" });
-    for (const hint of ["a add", "A dir", "r rename", "d delete", "m move", "/ filter", "< > source"]) {
+    for (const hint of ["a add", "r rename", "d delete", "? more"]) {
       expect(hints).toHaveTextContent(hint);
     }
   });

@@ -66,6 +66,7 @@
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
   import type { SidebarContext } from "./lib/sidebar/types";
   import StatusBar from "./lib/StatusBar.svelte";
+  import TitleBar from "./lib/TitleBar.svelte";
   import Switcher from "./lib/Switcher.svelte";
   import { applyFont, applyTheme } from "./lib/themes";
   import WhichKey from "./lib/WhichKey.svelte";
@@ -279,6 +280,11 @@
     if (changes.some((c) => c.kind !== "changed")) void reloadSpace();
     void session.outside(batch.space, changes);
   }
+
+  // The mode's colour: the tab underline, lualine's block and the focus ring.
+  $effect(() => {
+    document.documentElement.style.setProperty("--mode", `var(--modes-${mode})`);
+  });
 
   $effect(() => {
     if (!settings) return;
@@ -862,7 +868,7 @@
       overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing,
       app: (e) => keys.key(e),
       jumpBack,
-      sidebar: (e) => sidebar?.key(e) ?? false,
+      sidebar: (e) => (sidebar?.key(e) ?? false) || helpKey(e),
       view:
         mode === "write"
           ? grillForm && grillRound
@@ -870,8 +876,17 @@
             : null
           : !modeView
             ? null
-            : { host: viewHost, key: (e) => modeView?.key(e) ?? false },
+            : { host: viewHost, key: (e) => (modeView?.key(e) ?? false) || helpKey(e) },
     });
+  }
+
+  /** `?` in a sidebar or view (not while typing): Help, where every key is listed (the hint footers show six). */
+  function helpKey(e: KeyboardEvent): boolean {
+    if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest("input, textarea, select, [contenteditable=true]")) return false;
+    void openSettings("help");
+    return true;
   }
 
   function openSwitcher() {
@@ -944,22 +959,31 @@
 {/if}
 
 <div class="flex h-full flex-col">
+<TitleBar
+  {mode}
+  space={space?.name ?? null}
+  screen={settingsOpen ? (settingsSection === "help" ? "Help" : "Settings") : null}
+  screenKey={settingsSection === "help" ? "SPC ?" : "SPC ,"}
+  onmode={(m) => void setMode(m)}
+  onswitchspace={openSwitcher}
+  onsettings={toggleSettings}
+/>
 <div class="flex min-h-0 flex-1">
-  <Sidebar
-    bind:this={sidebar}
-    {mode}
-    expanded={sidebarOpen}
-    ctx={sidebarCtx}
-    {settingsOpen}
-    onexpand={(open) => {
-      sidebarOpen = open;
-      if (open) void tick().then(() => sidebar?.focus());
-    }}
-    onswitchspace={openSwitcher}
-    onsettings={toggleSettings}
-  />
+  <!-- Settings and Help replace the whole window: the sidebar is hidden, not unmounted. -->
+  <div class="contents" hidden={settingsOpen}>
+    <Sidebar
+      bind:this={sidebar}
+      {mode}
+      expanded={sidebarOpen}
+      ctx={sidebarCtx}
+      onexpand={(open) => {
+        sidebarOpen = open;
+        if (open) void tick().then(() => sidebar?.focus());
+      }}
+    />
+  </div>
 
-  <main class="flex min-w-0 flex-1 flex-col" aria-label={current.label}>
+  <main class="flex min-w-0 flex-1 flex-col bg-chrome-bg" aria-label={current.label}>
     {#if error}
       <p role="alert" class="flex items-center gap-2 border-b border-chrome-border px-4 py-2 text-sm text-chrome-danger">
         <span class="h-2 w-2 shrink-0 rounded-full bg-chrome-danger" aria-hidden="true"></span>{error}

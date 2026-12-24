@@ -7,9 +7,9 @@
   export const WRITE_KEYS: KeyBinding<WriteAction>[] = [
     { keys: ["j", "k"], action: "move", label: "move", hidden: true },
     { keys: ["a"], action: "add", label: "add" },
-    { keys: ["A"], action: "dir", label: "dir" },
     { keys: ["r"], action: "rename", label: "rename" },
     { keys: ["d"], action: "delete", label: "delete" },
+    { keys: ["A"], action: "dir", label: "dir" },
     { keys: ["m"], action: "relocate", label: "move" },
     { keys: ["f"], action: "file", label: "file" },
     { keys: ["/"], action: "filter", label: "filter" },

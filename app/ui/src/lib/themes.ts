@@ -888,6 +888,7 @@ export function applyTheme(root: HTMLElement, id: ThemeId): void {
   }
   root.style.colorScheme = tokens.dark ? "dark" : "light";
   root.dataset.theme = id;
+  root.dataset.scheme = tokens.dark ? "dark" : "light";
 }
 
 /** A CSS font-family list for `font`, falling back to the system monospace. */

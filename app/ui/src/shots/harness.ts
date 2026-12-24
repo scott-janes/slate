@@ -26,6 +26,16 @@ fakeBackend(structuredClone(PAGES), {
 document.documentElement.dataset.shots = "true";
 mount(App, { target: document.getElementById("app")! });
 
+// A stand-in for the macOS traffic lights (12px, 8px apart, centred in the 38px title bar).
+const lights = document.createElement("div");
+lights.style.cssText = "position:fixed;top:13px;left:16px;display:flex;gap:8px;z-index:100;pointer-events:none";
+for (const c of ["#ff5f57", "#febc2e", "#28c840"]) {
+  const dot = document.createElement("span");
+  dot.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 0.5px rgb(0 0 0/.2)`;
+  lights.append(dot);
+}
+document.body.append(lights);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const KEYS: Record<string, string> = { SPACE: " ", COMMA: ",", ESC: "Escape", CR: "Enter", TAB: "Tab" };
 
