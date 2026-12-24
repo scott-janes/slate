@@ -14,3 +14,25 @@ MCP server (`slate mcp`) so Claude can read and edit them.
 svelte-check and the UI tests. `make dev` runs the app with hot reload;
 `make app` builds `target/debug/bundle/macos/slate.app`. Needs Rust, Node and
 pnpm (the Tauri CLI is a dev dependency in `app/`).
+
+## Install
+
+```sh
+make install
+```
+
+builds a release, copies `slate.app` to `/Applications` and links `slate`
+(the binary inside the app) into `~/.local/bin`. Both are variables:
+`make install APP_DIR=~/Applications BIN_DIR=/usr/local/bin`.
+`make uninstall` (with the same variables) removes both. Make sure the
+`BIN_DIR` is on your `PATH` (for zsh: `export PATH="$HOME/.local/bin:$PATH"`
+in `~/.zshrc`), then, in a new shell:
+
+```sh
+slate                                   # opens the app
+claude mcp add --scope user slate -- slate mcp   # Claude Code gets slate's tools
+```
+
+`slate slate://<space>/page/<uid>` (or clicking any `slate://` link) opens
+that Page in the running app. `make test-install` checks install and
+uninstall into temp dirs (it builds a release; `SKIP_BUILD=1` reuses one).
