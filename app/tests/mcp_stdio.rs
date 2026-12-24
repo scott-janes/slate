@@ -1230,6 +1230,10 @@ fn a_read_only_space_refuses_every_mcp_write_and_still_reads() {
             "resolve",
             json!({ "space": "work", "path": "todo.md", "copy_link": true }),
         ),
+        mcp.call_tool(
+            "set_page",
+            json!({ "space": "work", "path": "todo.md", "status": "blocked" }),
+        ),
     ];
 
     for result in &refused {
@@ -1290,4 +1294,109 @@ fn a_space_made_read_only_from_settings_refuses_the_next_mcp_write() {
         "{after}"
     );
     assert_eq!(contents(&dirs, "notes/a.md"), "# A, by Claude\n");
+}
+
+// Page cards: the agent Board's one card per Page.
+
+#[test]
+fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/projects/aeris/tickets/TICK-001-schema.md",
+        "---\ntype: ticket\nid: TICK-001\nstate: doing\n---\n# TICK-001: Schema\n\n\
+         * [ ] Users table [status: in-progress]\n* [x] Sessions\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let all = mcp.call_tool("page_cards", json!({ "space": "notes" }));
+    let tools = mcp.request("tools/list", json!({}));
+
+    let cards = all["structuredContent"]["cards"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{all}"));
+    let read: Vec<(&str, &str)> = cards
+        .iter()
+        .map(|c| (c["path"].as_str().unwrap(), c["column"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("projects/aeris/grill/round-01.md", "awaiting-you"),
+            ("projects/aeris/plan.md", "todo"),
+            ("projects/aeris/tickets/TICK-001-schema.md", "in-progress"),
+        ]
+    );
+    let ticket = &cards[2];
+    assert_eq!(ticket["title"], "TICK-001: Schema");
+    assert_eq!(ticket["kind"], "ticket");
+    assert_eq!(ticket["state"], "doing");
+    assert_eq!(ticket["progress"], json!({ "open": 1, "total": 2 }));
+    assert_eq!(cards[0]["round"], json!({ "open": 1, "total": 2 }));
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"page_cards") && names.contains(&"set_page"),
+        "{names:?}"
+    );
+
+    let blocked = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/tickets/TICK-001-schema", "status": "blocked", "priority": 1 }),
+    );
+    assert_eq!(
+        blocked["structuredContent"]["card"]["column"], "blocked",
+        "{blocked}"
+    );
+    assert_eq!(
+        blocked["structuredContent"]["by"],
+        json!({ "agent": "slate-tests" })
+    );
+    assert!(
+        contents(&dirs, "notes/projects/aeris/tickets/TICK-001-schema.md")
+            .starts_with("---\ntype: ticket\nid: TICK-001\nstate: blocked\npriority: 1\n---\n"),
+    );
+    let done = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/plan.md", "done": true }),
+    );
+    assert_eq!(
+        done["structuredContent"]["card"]["done_date"], "2026-01-16",
+        "{done}"
+    );
+    assert!(
+        contents(&dirs, "notes/projects/aeris/plan.md")
+            .starts_with("---\ntype: plan\nstatus: done\ndone: 2026-01-16\n---\n")
+    );
+    let only_blocked = mcp.call_tool("page_cards", json!({ "status": "blocked" }));
+    assert_eq!(
+        only_blocked["structuredContent"]["cards"][0]["path"],
+        "projects/aeris/tickets/TICK-001-schema.md"
+    );
+    assert_eq!(
+        only_blocked["structuredContent"]["cards"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let round = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/grill/round-01.md", "status": "done" }),
+    );
+    assert!(error_text(&round).contains("is a grill round"), "{round}");
+    let bad = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/plan.md", "status": "doing" }),
+    );
+    assert_eq!(
+        error_text(&bad),
+        "`doing` isn't a Board column; use awaiting-you, todo, in-progress, blocked or done"
+    );
 }

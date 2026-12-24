@@ -14,6 +14,7 @@ use std::sync::Arc;
 use slate_core::cards::{Card, CardEdit, CardFilter, CardStatus, DoneRange};
 use slate_core::clock::Clock;
 use slate_core::links::{Link, RandomUids};
+use slate_core::page_cards::{Column, PageCard, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::templates::{NewPage, TemplateSource};
@@ -211,6 +212,97 @@ impl From<Card> for CardInfo {
             }),
         }
     }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PageCardsArgs {
+    /// Space name (see `spaces`). Leave out to list Page cards from every Space.
+    pub space: Option<String>,
+    /// The Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub status: Option<String>,
+    /// Project slug, e.g. `aeris`.
+    pub project: Option<String>,
+    /// Kind: `plan`, `spec`, `ticket`, `grill`, or another Page `type:`.
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PageCardsResult {
+    pub cards: Vec<PageCardInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PageCardInfo {
+    pub space: String,
+    /// Space-relative path: pass it to `set_page` (with `space`).
+    pub path: String,
+    /// The Page's first `# ` heading, else its file name.
+    pub title: String,
+    /// The Board column, from the frontmatter: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub column: String,
+    /// The Page's `type:` (`grill-round` as `grill`).
+    pub kind: Option<String>,
+    pub project: Option<String>,
+    pub agent: String,
+    pub priority: Option<u8>,
+    /// Frontmatter `status:` and `state:` as written.
+    pub status: Option<String>,
+    pub state: Option<String>,
+    /// `YYYY-MM-DD`: frontmatter `done:`.
+    pub done_date: Option<String>,
+    /// Open and total task lines (a grill round: its questions).
+    pub progress: RoundCountInfo,
+    /// For a grill round: its open and total questions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub round: Option<RoundCountInfo>,
+}
+
+impl From<PageCard> for PageCardInfo {
+    fn from(c: PageCard) -> Self {
+        Self {
+            column: c.column.as_str().to_string(),
+            space: c.space,
+            path: c.path,
+            title: c.title,
+            kind: c.kind,
+            project: c.project,
+            agent: c.agent,
+            priority: c.priority,
+            status: c.status,
+            state: c.state,
+            done_date: c.done_date.map(|d| d.to_string()),
+            progress: RoundCountInfo {
+                open: c.progress.open,
+                total: c.progress.total,
+            },
+            round: c.round.map(|r| RoundCountInfo {
+                open: r.open,
+                total: r.total,
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetPageArgs {
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+    /// Move it to this Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub status: Option<String>,
+    /// 1 (top), 2 or 3 (low): frontmatter `priority:`.
+    pub priority: Option<u8>,
+    /// true moves it to Done (adding today's `done:`); false moves it out of Done, to To do.
+    pub done: Option<bool>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SetPageResult {
+    #[serde(flatten)]
+    pub written: WriteResult,
+    /// The Page card as it is now.
+    pub card: PageCardInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -515,6 +607,75 @@ impl SlateServer {
     }
 
     #[tool(
+        description = "List Page cards: the app's agent Board, one card per Page (plans, specs, tickets, grill rounds, and any Page with a frontmatter `status:`), in one Space or every Space when `space` is left out. Each has its Board column from its frontmatter (`status:` wins, else `state:`), title, kind, project, priority, Done date and progress (open/total task lines; a grill round's questions). Filter by `status` (the column), project and kind. Move one with `set_page`. Line Cards (task lines with a status) are `cards`."
+    )]
+    async fn page_cards(
+        &self,
+        Parameters(args): Parameters<PageCardsArgs>,
+    ) -> Result<Json<PageCardsResult>, String> {
+        let spaces = self.load_spaces()?;
+        let column = args
+            .status
+            .as_deref()
+            .map(str::parse::<Column>)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let list: Vec<&Space> = match args.space.as_deref() {
+            Some(name) => vec![space(&spaces, Some(name))?],
+            None => spaces.list().iter().filter(|s| s.path().is_dir()).collect(),
+        };
+        let mut cards = Vec::new();
+        for s in list {
+            cards.extend(s.page_cards().map_err(|e| e.to_string())?);
+        }
+        let eq = |want: &Option<String>, got: Option<&str>| {
+            want.as_deref().is_none_or(|w| Some(w) == got)
+        };
+        Ok(Json(PageCardsResult {
+            cards: cards
+                .into_iter()
+                .filter(|c| {
+                    column.is_none_or(|col| c.column == col)
+                        && eq(&args.project, c.project.as_deref())
+                        && eq(&args.kind, c.kind.as_deref())
+                })
+                .map(Into::into)
+                .collect(),
+        }))
+    }
+
+    #[tool(
+        description = "Move a Page card (see `page_cards`) to a Board column, set its priority, or tick it Done, in its frontmatter: the Page's `status:` if it has one, else its `state:` in the type's own word (a ticket's todo/doing/blocked/done/review, a plan's draft/ready/active/paused/done, a spec's draft/ready/in-progress/done), else a new `status:`. Done adds today's `done:`; leaving Done removes it. Only those frontmatter lines change. A grill round is refused: it moves to Done when its questions are answered (`answer_grill`)."
+    )]
+    async fn set_page(
+        &self,
+        Parameters(args): Parameters<SetPageArgs>,
+        peer: Peer<RoleServer>,
+    ) -> Result<Json<SetPageResult>, String> {
+        let spaces = self.load_spaces()?;
+        let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
+        self.writable(space)?;
+        let column = args
+            .status
+            .as_deref()
+            .map(str::parse::<Column>)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let edit = PageEdit {
+            column,
+            priority: args.priority,
+            done: args.done,
+        };
+        let edited = space
+            .set_page(path.as_str(), &edit, agent(&peer), self.clock.today())
+            .map_err(|e| e.to_string())?;
+        Ok(Json(SetPageResult {
+            written: edited.written.into(),
+            card: edited.card.into(),
+        }))
+    }
+
+    #[tool(
         description = "Answer a question in a grill round Page. Leave out `answer` to accept the question's suggestion (ticks it); give `answer` to write it on the question's `answer:` line and tick it. When every question is ticked the round becomes `answered`."
     )]
     async fn answer_grill(
@@ -676,7 +837,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`/`state:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
             )
     }
 }
