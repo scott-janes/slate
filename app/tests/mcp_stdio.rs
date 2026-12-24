@@ -885,6 +885,11 @@ fn resolve_names_the_page_and_its_link_and_copy_link_adds_a_uid_once() {
     );
     assert_eq!(copied["structuredContent"]["uid_added"], true, "{copied}");
     assert_eq!(
+        copied["structuredContent"]["by"],
+        json!({ "agent": "slate-tests" }),
+        "the uid write is the calling agent's: {copied}"
+    );
+    assert_eq!(
         copied["structuredContent"]["link"],
         format!("slate://notes/page/{uid}")
     );
@@ -894,6 +899,7 @@ fn resolve_names_the_page_and_its_link_and_copy_link_adds_a_uid_once() {
     );
     assert_eq!(again["structuredContent"]["uid"], uid.as_str(), "{again}");
     assert_eq!(again["structuredContent"]["uid_added"], false, "{again}");
+    assert_eq!(again["structuredContent"].get("by"), None, "{again}");
     assert_eq!(
         error_text(&missing),
         "no Page has uid `nope0001` in any Space (notes, work)"

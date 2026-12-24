@@ -256,6 +256,9 @@ pub struct ResolveResult {
     pub exists: bool,
     /// True when this call added the `uid:` (`copy_link`).
     pub uid_added: bool,
+    /// Who the `uid:` write is recorded as, when this call added it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<By>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -523,6 +526,7 @@ impl SlateServer {
     async fn resolve(
         &self,
         Parameters(args): Parameters<ResolveArgs>,
+        peer: Peer<RoleServer>,
     ) -> Result<Json<ResolveResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
@@ -532,13 +536,13 @@ impl SlateServer {
             Err(e) => return Err(e.to_string()),
         };
         let mut uid = page.as_ref().and_then(|p| p.uid());
-        let mut uid_added = false;
+        let mut written = None;
         if args.copy_link && uid.is_none() {
             self.writable(space)?;
             let ensured = space
-                .ensure_uid(path.as_str(), &mut RandomUids, Author::Slate)
+                .ensure_uid(path.as_str(), &mut RandomUids, agent(&peer))
                 .map_err(|e| e.to_string())?;
-            uid_added = ensured.added;
+            written = ensured.written;
             uid = Some(ensured.uid);
         }
         let link = match &uid {
@@ -552,7 +556,8 @@ impl SlateServer {
             uid,
             link: link.to_string(),
             exists: page.is_some(),
-            uid_added,
+            uid_added: written.is_some(),
+            by: written.map(|w| WriteResult::from(w).by),
         }))
     }
 

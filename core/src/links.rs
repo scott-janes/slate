@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::format::Document;
-use crate::pages::{Author, PageError, PagePath};
+use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::{Space, Spaces, is_valid_name};
 
 const FORMS: &str =
@@ -191,6 +191,8 @@ pub struct EnsuredUid {
     pub path: String,
     /// True when this call added the `uid:` (false: it already had one).
     pub added: bool,
+    /// The write that added the `uid:`, attributed to the caller's author.
+    pub written: Option<Written>,
 }
 
 impl Space {
@@ -232,14 +234,15 @@ impl Space {
         by: Author,
     ) -> Result<EnsuredUid, PageError> {
         let page = self.read(address)?;
-        let ensured = |uid: String, added| EnsuredUid {
+        let ensured = |uid: String, written: Option<Written>| EnsuredUid {
             link: Link::page(self.name(), &uid),
             path: page.path().to_string(),
             uid,
-            added,
+            added: written.is_some(),
+            written,
         };
         if let Some(uid) = page.uid() {
-            return Ok(ensured(uid, false));
+            return Ok(ensured(uid, None));
         }
         let taken = self.uids()?;
         let uid = (0..100)
@@ -248,8 +251,8 @@ impl Space {
             .expect("a free UID within 100 tries");
         let mut doc = Document::parse(page.text());
         doc.set("uid", &uid);
-        self.save(page.path(), doc.as_str(), by)?;
-        Ok(ensured(uid, true))
+        let written = self.save(page.path(), doc.as_str(), by)?;
+        Ok(ensured(uid, Some(written)))
     }
 
     fn only_page_with_uid(&self, uid: &str) -> Result<PagePath, PageError> {

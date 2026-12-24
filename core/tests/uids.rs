@@ -41,8 +41,16 @@ fn ensuring_a_uid_adds_it_as_the_last_frontmatter_key() {
     let notes = spaces.get(Some("notes")).unwrap();
 
     let ensured = notes
-        .ensure_uid("spec.md", &mut Seq(vec!["k3f9x2qa"]), Author::Slate)
+        .ensure_uid(
+            "spec.md",
+            &mut Seq(vec!["k3f9x2qa"]),
+            Author::Agent("claude-code".into()),
+        )
         .unwrap();
+    assert_eq!(
+        ensured.written.as_ref().unwrap().by(),
+        &Author::Agent("claude-code".into())
+    );
 
     assert_eq!(ensured.uid, "k3f9x2qa");
     assert_eq!(ensured.link.to_string(), "slate://notes/page/k3f9x2qa");
