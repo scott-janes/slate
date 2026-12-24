@@ -169,6 +169,16 @@ pub enum PageError {
     UidEdited { page: String, uid: String },
     #[error("the text to replace is empty; give text that is in `{page}` exactly once")]
     EmptyEdit { page: String },
+    #[error("there is already a Page `{page}` in Space `{space}`")]
+    PageExists { space: String, page: String },
+    #[error("there is already a folder `{folder}` in Space `{space}`")]
+    FolderExists { space: String, folder: String },
+    #[error("can't change `{page}` in Space `{space}`: {source}")]
+    Files {
+        space: String,
+        page: String,
+        source: std::io::Error,
+    },
     #[error("`{page}` in Space `{space}` changed on disk since it was read; nothing was written")]
     ChangedOnDisk {
         space: String,
@@ -372,6 +382,119 @@ impl Space {
         })
     }
 
+    /// Makes a new Page at `path` holding `text` (and any folders it needs).
+    /// A Page already there is never written over: that is `PageExists`.
+    pub fn create_page(&self, path: &str, text: &str, by: Author) -> Result<Written, PageError> {
+        let path = PagePath::parse(path)?;
+        if self.file(&path)?.exists() {
+            return Err(PageError::PageExists {
+                space: self.name().to_string(),
+                page: path.0,
+            });
+        }
+        self.put(&path, text)?;
+        Ok(Written {
+            space: self.name().to_string(),
+            path,
+            by,
+            created: true,
+            text: text.to_string(),
+        })
+    }
+
+    /// Renames or moves the Page at `from` (any address) to the path `to`,
+    /// making `to`'s folders. Its text, and so its `uid:`, is unchanged. A
+    /// Page at `to` is never written over (`PageExists`). Returns the
+    /// Page as written at `to`.
+    pub fn move_page(&self, from: &str, to: &str, by: Author) -> Result<Written, PageError> {
+        let page = self.read(from)?;
+        let source = self.file(&page.path)?;
+        let target_path = PagePath::parse(to)?;
+        let target = self.file(&target_path)?;
+        if target.exists() {
+            return Err(PageError::PageExists {
+                space: self.name().to_string(),
+                page: target_path.0,
+            });
+        }
+        let moved = || -> std::io::Result<()> {
+            std::fs::create_dir_all(target.parent().expect("a Page file is in a folder"))?;
+            std::fs::rename(&source, &target)
+        };
+        moved().map_err(|source| PageError::Files {
+            space: self.name().to_string(),
+            page: page.path.0.clone(),
+            source,
+        })?;
+        Ok(Written {
+            space: self.name().to_string(),
+            path: target_path,
+            by,
+            created: true,
+            text: page.text().to_string(),
+        })
+    }
+
+    /// Deletes the Page at `address` (its file; the folder stays).
+    pub fn delete_page(&self, address: &str) -> Result<PagePath, PageError> {
+        let path = self.locate(address)?;
+        let file = self.file(&path)?;
+        match std::fs::remove_file(&file) {
+            Ok(()) => Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(PageError::NotFound {
+                space: self.name().to_string(),
+                page: path.0,
+            }),
+            Err(source) => Err(PageError::Files {
+                space: self.name().to_string(),
+                page: path.0,
+                source,
+            }),
+        }
+    }
+
+    /// Makes the folder `folder` (Space-relative, e.g. `plans/v2`) and any
+    /// folders above it. One already there is `FolderExists`.
+    pub fn create_folder(&self, folder: &str) -> Result<(), PageError> {
+        let folder = folder_path(folder)?;
+        let dir = self.path().join(&folder);
+        let root = self.root()?;
+        let existing = dir.ancestors().find(|p| p.exists()).unwrap_or(self.path());
+        if !existing
+            .canonicalize()
+            .is_ok_and(|real| real.starts_with(&root))
+        {
+            return Err(PageError::OutsideSpace {
+                space: self.name().to_string(),
+                page: folder,
+            });
+        }
+        if dir.exists() {
+            return Err(PageError::FolderExists {
+                space: self.name().to_string(),
+                folder,
+            });
+        }
+        std::fs::create_dir_all(&dir).map_err(|source| PageError::Files {
+            space: self.name().to_string(),
+            page: folder,
+            source,
+        })
+    }
+
+    /// The Space-relative paths of every folder in the Space, sorted,
+    /// empty ones included (hidden and symlinked folders are skipped).
+    pub fn folders(&self) -> Result<Vec<String>, PageError> {
+        self.root()?;
+        let mut out = Vec::new();
+        folders_in(self.path(), "", &mut out).map_err(|source| PageError::List {
+            space: self.name().to_string(),
+            source,
+        })?;
+        out.sort();
+        Ok(out)
+    }
+
     /// Writes `text` as the whole existing Page at `path`, for edits made
     /// by other modules (Cards, grill rounds).
     pub(crate) fn save(&self, path: &str, text: &str, by: Author) -> Result<Written, PageError> {
@@ -489,6 +612,57 @@ fn walk(
         {
             out.push(path);
         }
+    }
+    Ok(())
+}
+
+/// A checked Space-relative folder path (the rules of `PagePath`, without
+/// the `.md`), with any trailing `/` dropped.
+fn folder_path(folder: &str) -> Result<String, PageError> {
+    let reject = |problem: &str| PageError::BadPath {
+        path: folder.to_string(),
+        problem: problem.to_string(),
+    };
+    let trimmed = folder.strip_suffix('/').unwrap_or(folder);
+    if trimmed.is_empty() {
+        return Err(reject("give the folder a name"));
+    }
+    if trimmed.starts_with('/') {
+        return Err(reject("Space-relative paths don't start with `/`"));
+    }
+    if trimmed.contains('\\') {
+        return Err(reject("use `/` between folders, not `\\`"));
+    }
+    for part in trimmed.split('/') {
+        match part {
+            ".." => return Err(reject("paths can't contain `..`")),
+            "." => return Err(reject("paths can't contain `.` parts")),
+            "" => return Err(reject("paths can't have empty parts (`//`)")),
+            _ if part.starts_with('.') => {
+                return Err(reject("hidden folders aren't shown in slate"));
+            }
+            _ => {}
+        }
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Collects the Space-relative paths of the folders under `space/prefix`,
+/// skipping hidden names and symlinks.
+fn folders_in(space: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(space.join(prefix))?.filter_map(Result::ok) {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let path = if prefix.is_empty() {
+            name.to_string()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        folders_in(space, &path, out)?;
+        out.push(path);
     }
     Ok(())
 }

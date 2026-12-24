@@ -228,3 +228,44 @@ fn a_deleted_page_is_removed() {
         vec![change("a.md", ChangeKind::Removed, Origin::Outside)]
     );
 }
+
+#[test]
+fn a_page_slate_moved_is_its_own_change_at_both_ends() {
+    let w = watch(&[("a.md", "# A\n"), ("b.md", "# B\n")]);
+    let space = w.env.spaces().default_space().clone();
+
+    let written = space.move_page("a.md", "done/a.md", Author::User).unwrap();
+    w.watcher.wrote(&written);
+    w.watcher.removed("a.md");
+    let gone = space.delete_page("b.md").unwrap();
+    w.watcher.removed(gone.as_str());
+    w.seen(&["a.md", "b.md"]);
+    w.settle();
+    w.timing.advance(DEBOUNCE);
+
+    assert_eq!(
+        w.next_batch(),
+        vec![
+            change("a.md", ChangeKind::Removed, Origin::Own),
+            change("b.md", ChangeKind::Removed, Origin::Own),
+            change("done/a.md", ChangeKind::Added, Origin::Own),
+        ]
+    );
+}
+
+#[test]
+fn a_page_deleted_outside_after_slate_wrote_it_is_outside() {
+    let w = watch(&[("a.md", "# A\n")]);
+    let space = w.env.spaces().default_space().clone();
+
+    let written = space.write("a.md", "# A, mine\n", Author::User).unwrap();
+    w.watcher.wrote(&written);
+    std::fs::remove_file(w.env.dir().join("a.md")).unwrap();
+    w.seen(&["a.md"]);
+    w.timing.advance(DEBOUNCE);
+
+    assert_eq!(
+        w.next_batch(),
+        vec![change("a.md", ChangeKind::Removed, Origin::Outside)]
+    );
+}

@@ -234,7 +234,7 @@ describe("the status bar", () => {
   it("shows the Vim mode, the Space and its git state, the Page's path, its open Cards and line:col", async () => {
     fakeBackend(
       { "plans/t.md": "# T\n\n- [ ] Build it [status: in-progress]\n- [ ] Review [status: awaiting-you]\n" },
-      { git: { branch: "main", uncommitted: 2 } },
+      { git: { branch: "main", uncommitted: 2, pages: [{ path: "a.md", status: "modified" }, { path: "b.md", status: "new" }] } },
     );
     render(App);
     await userEvent.click(await screen.findByRole("button", { name: /plans/ }));
@@ -277,7 +277,7 @@ describe("the status bar", () => {
     const bar = screen.getByRole("status", { name: "Status bar" });
     expect(within(bar).getByTestId("status-space")).toHaveTextContent(/^notes$/);
 
-    backend.setGit({ branch: "main", uncommitted: 1 });
+    backend.setGit({ branch: "main", uncommitted: 1, pages: [{ path: "a.md", status: "modified" }] });
     await userEvent.keyboard("x");
 
     await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes ⎇ main 1 uncommitted"), {

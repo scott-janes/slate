@@ -7,7 +7,7 @@ mod support;
 use std::path::Path;
 
 use slate_core::cards::{self, OpenCounts};
-use slate_core::git::GitState;
+use slate_core::git::{GitPage, GitState, GitStatus};
 use support::{TempSpace, block};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -29,6 +29,13 @@ fn git(dir: &Path, args: &[&str]) {
         "git {args:?}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+fn page(path: &str, status: GitStatus) -> GitPage {
+    GitPage {
+        path: path.to_string(),
+        status,
+    }
 }
 
 #[test]
@@ -59,6 +66,11 @@ fn git_state_is_the_branch_and_the_count_of_pages_changed_or_new() {
         Some(GitState {
             branch: "main".to_string(),
             uncommitted: 3,
+            pages: vec![
+                page("a.md", GitStatus::Modified),
+                page("plans/b.md", GitStatus::Deleted),
+                page("plans/new/c.md", GitStatus::New),
+            ],
         })
     );
 }
@@ -73,6 +85,7 @@ fn a_clean_repo_on_a_branch_with_no_commits_yet_has_its_branch() {
         Some(GitState {
             branch: "notes".to_string(),
             uncommitted: 0,
+            pages: vec![],
         })
     );
 }
@@ -90,6 +103,7 @@ fn a_space_inside_a_bigger_repo_counts_only_its_own_pages() {
         Some(GitState {
             branch: "main".to_string(),
             uncommitted: 1,
+            pages: vec![page("a.md", GitStatus::New)],
         })
     );
 }
@@ -137,6 +151,10 @@ fn a_renamed_page_counts_once() {
         Some(GitState {
             branch: "main".to_string(),
             uncommitted: 2,
+            pages: vec![
+                page("b.md", GitStatus::Modified),
+                page("new.md", GitStatus::Renamed),
+            ],
         })
     );
 }
@@ -169,6 +187,7 @@ fn a_branch_tracking_a_remote_is_named_without_the_remote() {
         Some(GitState {
             branch: "main".to_string(),
             uncommitted: 0,
+            pages: vec![],
         })
     );
 }
@@ -187,6 +206,7 @@ fn a_detached_head_is_named_head() {
         Some(GitState {
             branch: "HEAD".to_string(),
             uncommitted: 0,
+            pages: vec![],
         })
     );
 }

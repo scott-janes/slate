@@ -92,6 +92,8 @@ export interface SpaceView {
   exists: boolean;
   /** Space-relative Page paths, sorted. */
   pages: string[];
+  /** Every folder, empty ones included, sorted. */
+  folders: string[];
   /** The Page to reopen: the one this window had open last session. */
   page: string | null;
   /** This window's app mode, from the session. */
@@ -125,6 +127,14 @@ export interface GitState {
   branch: string;
   /** Pages changed, new, deleted or renamed since the last commit. */
   uncommitted: number;
+  /** Those Pages, Space-relative, sorted by path. */
+  pages: GitPage[];
+}
+
+/** An uncommitted Page (slate-core `git::GitPage`). */
+export interface GitPage {
+  path: string;
+  status: "modified" | "new" | "deleted" | "renamed";
 }
 
 /** What is still open on a Page (slate-core `cards::OpenCounts`). */
@@ -179,6 +189,12 @@ export const api = {
   /** Ticks or unticks the task on 1-based `line`, which must still read `text`. */
   toggleTask: (space: string, path: string, line: number, text: string) =>
     invoke<ToggledTask>("toggle_task", { space, path, line, text }),
+  /** Makes a new, empty Page; refused if one is there. */
+  createPage: (space: string, path: string) => invoke<void>("create_page", { space, path }),
+  /** Renames or moves a Page; refused onto a Page that is there. */
+  movePage: (space: string, from: string, to: string) => invoke<void>("move_page", { space, from, to }),
+  deletePage: (space: string, path: string) => invoke<void>("delete_page", { space, path }),
+  createFolder: (space: string, path: string) => invoke<void>("create_folder", { space, path }),
   /** Keeps `text`, a conflict's side about to be dropped, in the Space's cache folder; returns the file. */
   keepConflict: (space: string, path: string, text: string) =>
     invoke<string>("keep_conflict", { space, path, text }),

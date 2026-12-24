@@ -240,6 +240,17 @@ impl Watcher {
         }
     }
 
+    /// Tells the watcher slate removed the Page at `path` (deleted it, or
+    /// moved it away), so its removal is marked [`Origin::Own`].
+    pub fn removed(&self, path: &str) {
+        let mut state = self.shared.state.lock().unwrap();
+        let own = state.own.entry(path.to_string()).or_default();
+        own.push_back(REMOVED);
+        if own.len() > OWN_WRITES_KEPT {
+            own.pop_front();
+        }
+    }
+
     /// The Space-relative paths with events waiting for the debounce.
     pub fn pending(&self) -> Vec<String> {
         let state = self.shared.state.lock().unwrap();
@@ -329,8 +340,8 @@ impl Shared {
                 (Some(_), Some(_)) => ChangeKind::Changed,
                 (Some(_), None) => ChangeKind::Removed,
             };
-            let own =
-                now_hash.is_some_and(|h| state.own.get(&path).is_some_and(|o| o.contains(&h)));
+            let mine = now_hash.unwrap_or(REMOVED);
+            let own = state.own.get(&path).is_some_and(|o| o.contains(&mine));
             match now_hash {
                 Some(h) => state.known.insert(path.clone(), h),
                 None => state.known.remove(&path),
@@ -357,6 +368,9 @@ impl Shared {
         self.space.pages().unwrap_or_default()
     }
 }
+
+/// Stands for "no Page" among slate's own writes ([`Watcher::removed`]).
+const REMOVED: u64 = 0;
 
 fn hash(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();

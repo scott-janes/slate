@@ -198,6 +198,8 @@ pub struct SpaceView {
     /// Whether the folder is there; if not, the UI offers to create it.
     pub exists: bool,
     pub pages: Vec<String>,
+    /// Every folder, empty ones included (the sidebar shows them).
+    pub folders: Vec<String>,
     /// The Page to open: the one the window had open last session.
     pub page: Option<String>,
     /// The window's app mode (kept in the session).
@@ -277,6 +279,11 @@ pub fn space(
             exists,
             pages: if exists {
                 space.pages().map_err(message)?
+            } else {
+                Vec::new()
+            },
+            folders: if exists {
+                space.folders().map_err(message)?
             } else {
                 Vec::new()
             },
@@ -417,6 +424,41 @@ impl<'a> WindowSpace<'a> {
                 Err(e) => Err(e.to_string()),
             },
         )
+    }
+
+    /// Makes a new, empty Page at `path` (never over one that is there).
+    pub fn create_page(&self, path: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space.create_page(path, "", Author::User).map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
+    /// Renames or moves the Page at `from` to `to` (never over a Page).
+    pub fn move_page(&self, from: &str, to: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space.move_page(from, to, Author::User).map_err(message)?;
+            self.wrote(&written);
+            if let Some(watcher) = self.watcher {
+                watcher.removed(from);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn delete_page(&self, path: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let gone = space.delete_page(path).map_err(message)?;
+            if let Some(watcher) = self.watcher {
+                watcher.removed(gone.as_str());
+            }
+            Ok(())
+        })
+    }
+
+    pub fn create_folder(&self, path: &str) -> CommandResult<()> {
+        self.with(|space| space.create_folder(path).map_err(message))
     }
 
     /// Ticks or unticks the task on 1-based `line` of the Page at `path`,
@@ -785,6 +827,47 @@ mod commands {
         })
     }
 
+    #[tauri::command]
+    pub fn create_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.create_page(&path))
+    }
+
+    #[tauri::command]
+    pub fn move_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        from: String,
+        to: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.move_page(&from, &to))
+    }
+
+    #[tauri::command]
+    pub fn delete_page(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.delete_page(&path))
+    }
+
+    #[tauri::command]
+    pub fn create_folder(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<()> {
+        on_space(&window, &state, &space, |s| s.create_folder(&path))
+    }
+
     /// Keeps the losing side of a conflict on `path` in the Space's cache
     /// folder before it is dropped; returns the file's path.
     #[tauri::command]
@@ -934,6 +1017,10 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::save_page,
             commands::toggle_task,
             commands::keep_conflict,
+            commands::create_page,
+            commands::move_page,
+            commands::delete_page,
+            commands::create_folder,
             commands::git_state,
             commands::page_counts,
             commands::clipboard_text,
@@ -1095,6 +1182,7 @@ mod tests {
                 path: root.path().join("notes"),
                 exists: true,
                 pages: vec!["b.md".to_string(), "plans/a.md".to_string()],
+                folders: vec!["plans".to_string()],
                 page: Some("b.md".to_string()),
                 mode: AppMode::Review,
             }
@@ -1288,6 +1376,28 @@ mod tests {
             }]
         );
         assert_ne!(windows.new_label(), second, "labels aren't reused");
+    }
+
+    #[test]
+    fn the_sidebars_page_commands_make_move_and_delete_pages_and_folders_in_the_space() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let notes = notes(&config);
+
+        notes.create_page("inbox/idea.md").unwrap();
+        notes.create_folder("archive/2026").unwrap();
+        notes.move_page("plans/a.md", "archive/a.md").unwrap();
+        notes.delete_page("b.md").unwrap();
+
+        let view = space(&config, "notes", None, AppMode::Write).unwrap();
+        assert_eq!(view.pages, ["archive/a.md", "inbox/idea.md"]);
+        assert_eq!(view.folders, ["archive", "archive/2026", "inbox", "plans"]);
+        assert_eq!(
+            notes.create_page("inbox/idea.md"),
+            Err("there is already a Page `inbox/idea.md` in Space `notes`".to_string())
+        );
+        assert!(notes.move_page("archive/a.md", "../out.md").is_err());
+        assert!(!root.path().join("out.md").exists());
     }
 
     #[test]

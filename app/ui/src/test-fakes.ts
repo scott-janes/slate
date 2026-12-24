@@ -98,6 +98,16 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const store: Record<string, Record<string, string>> = { ...options.spacePages, [current]: pages };
   const pagesOf = (space: string) => (store[space] ??= {});
   const kept: Kept[] = [];
+  /** Folders made with `create_folder` (the others come from the Pages' paths). */
+  const madeFolders: Record<string, Set<string>> = {};
+  const foldersOf = (space: string) => {
+    const all = new Set(madeFolders[space] ?? []);
+    for (const path of Object.keys(pagesOf(space))) {
+      const parts = path.split("/");
+      for (let i = 1; i < parts.length; i++) all.add(parts.slice(0, i).join("/"));
+    }
+    return [...all].sort();
+  };
   let reopen = options.page ?? null;
   let mode: AppMode = options.mode ?? "write";
   let git = options.git ?? null;
@@ -115,6 +125,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       path: info.path,
       exists: info.exists,
       pages: info.exists ? Object.keys(pagesOf(current)).sort() : [],
+      folders: info.exists ? foldersOf(current) : [],
       page: reopen,
       mode,
     };
@@ -188,6 +199,37 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         lines[i] = lines[i].replace(/\[[ xX]\]/, done ? "[x]" : "[ ]");
         here[path] = lines.join("\n");
         return { done, text: here[path] };
+      }
+      // Stand-ins for the core's Page files (its path checks are tested in Rust).
+      case "create_page": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        if (path in here) throw `there is already a Page \`${path}\` in Space \`${current}\``;
+        here[path] = "";
+        return null;
+      }
+      case "move_page": {
+        const here = pagesOf(shown(args.space));
+        const [from, to] = [args.from as string, args.to as string];
+        if (!(from in here)) throw `no Page \`${from}\` in Space \`${current}\``;
+        if (to in here) throw `there is already a Page \`${to}\` in Space \`${current}\``;
+        here[to] = here[from];
+        delete here[from];
+        return null;
+      }
+      case "delete_page": {
+        const here = pagesOf(shown(args.space));
+        const path = args.path as string;
+        if (!(path in here)) throw `no Page \`${path}\` in Space \`${current}\``;
+        delete here[path];
+        return null;
+      }
+      case "create_folder": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        if (foldersOf(space).includes(path)) throw `there is already a folder \`${path}\` in Space \`${space}\``;
+        (madeFolders[space] ??= new Set()).add(path);
+        return null;
       }
       case "keep_conflict": {
         const space = shown(args.space);

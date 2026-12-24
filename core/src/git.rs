@@ -1,5 +1,6 @@
-//! A Space's git state for the status bar: its branch and how many Pages
-//! are uncommitted, from `git status` run in the Space's folder.
+//! A Space's git state for the status bar and the sidebar's Git source: its
+//! branch and its uncommitted Pages, from `git status` run in the Space's
+//! folder.
 
 use std::process::Command;
 
@@ -12,6 +13,26 @@ pub struct GitState {
     /// Pages (`.md` files) in the Space that are changed, new, deleted or
     /// renamed since the last commit.
     pub uncommitted: usize,
+    /// Those Pages, Space-relative and sorted by path.
+    pub pages: Vec<GitPage>,
+}
+
+/// An uncommitted Page.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct GitPage {
+    /// Space-relative, e.g. `plans/TICK-002.md` (a renamed Page's new path).
+    pub path: String,
+    pub status: GitStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GitStatus {
+    Modified,
+    /// Untracked or newly added.
+    New,
+    Deleted,
+    Renamed,
 }
 
 impl Space {
@@ -39,12 +60,23 @@ impl Space {
         if !out.status.success() {
             return None;
         }
-        Some(parse_status(&String::from_utf8_lossy(&out.stdout)))
+        // Porcelain paths are from the repo's root; the Space may be a folder in it.
+        let prefix = Command::new("git")
+            .args(["rev-parse", "--show-prefix"])
+            .current_dir(self.path())
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
+            .unwrap_or_default();
+        Some(parse_status(&String::from_utf8_lossy(&out.stdout), &prefix))
     }
 }
 
-/// Reads `git status --porcelain=v1 -z --branch`.
-fn parse_status(out: &str) -> GitState {
+/// Reads `git status --porcelain=v1 -z --branch`, whose paths start with
+/// `prefix` (the Space's folder in the repo, e.g. `notes/`).
+fn parse_status(out: &str, prefix: &str) -> GitState {
     let mut entries = out.split('\0').filter(|e| !e.is_empty());
     let header = entries.next().unwrap_or_default();
     let branch = header
@@ -54,7 +86,7 @@ fn parse_status(out: &str) -> GitState {
         .map(|h| h.split(' ').next().unwrap_or(h))
         .unwrap_or("HEAD")
         .to_string();
-    let mut uncommitted = 0;
+    let mut pages = Vec::new();
     while let Some(entry) = entries.next() {
         let (status, path) = entry.split_at(entry.len().min(3));
         // A rename or copy is followed by the path it came from.
@@ -62,11 +94,30 @@ fn parse_status(out: &str) -> GitState {
             entries.next();
         }
         if path.to_lowercase().ends_with(".md") {
-            uncommitted += 1;
+            let path = path.strip_prefix(prefix).unwrap_or(path).to_string();
+            pages.push(GitPage {
+                path,
+                status: status_of(status.trim_end()),
+            });
         }
     }
+    pages.sort_by(|a, b| a.path.cmp(&b.path));
     GitState {
         branch,
-        uncommitted,
+        uncommitted: pages.len(),
+        pages,
+    }
+}
+
+/// A porcelain `XY` status code as a Page's status.
+fn status_of(xy: &str) -> GitStatus {
+    if xy == "??" || xy.starts_with('A') {
+        GitStatus::New
+    } else if xy.contains('D') {
+        GitStatus::Deleted
+    } else if xy.starts_with('R') || xy.starts_with('C') {
+        GitStatus::Renamed
+    } else {
+        GitStatus::Modified
     }
 }
