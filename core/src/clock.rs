@@ -1,10 +1,13 @@
 //! The clock, injected so tests can fix it (see AGENTS.md for everything
-//! tests fake). It gives today's date for Done dates and "this week".
+//! tests fake). It gives today's date for Done dates and "this week", and
+//! the time for naming kept conflict copies.
 
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 
 pub trait Clock: Send + Sync + std::fmt::Debug {
     fn today(&self) -> Date;
+    /// The local date and time now.
+    fn now(&self) -> DateTime;
 }
 
 /// The computer's clock, in its local time zone.
@@ -15,15 +18,23 @@ impl Clock for SystemClock {
     fn today(&self) -> Date {
         jiff::ZonedDateTime::now().date()
     }
+
+    fn now(&self) -> DateTime {
+        jiff::ZonedDateTime::now().datetime()
+    }
 }
 
-/// A clock stopped on one day.
+/// A clock stopped at the start of one day.
 #[derive(Debug, Clone, Copy)]
 pub struct FixedClock(pub Date);
 
 impl Clock for FixedClock {
     fn today(&self) -> Date {
         self.0
+    }
+
+    fn now(&self) -> DateTime {
+        self.0.to_datetime(jiff::civil::Time::midnight())
     }
 }
 

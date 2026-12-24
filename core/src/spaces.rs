@@ -68,6 +68,53 @@ impl SpacesConfig {
         Ok(dir)
     }
 
+    /// Keeps `text`, the side of a conflict on the Page at `path` about to
+    /// be dropped, in `space`'s cache folder as
+    /// `conflicts/<path without .md>.<at as YYYY-MM-DDTHH-MM-SS>.md` (with
+    /// `-2`, `-3`, … if that is taken). Returns the file written.
+    pub fn keep_conflict(
+        &self,
+        space: &Space,
+        path: &str,
+        text: &str,
+        at: jiff::civil::DateTime,
+    ) -> Result<PathBuf, SpacesError> {
+        let page = crate::pages::PagePath::parse(path).map_err(|e| SpacesError::Rejected {
+            problem: e.to_string(),
+        })?;
+        let stamp = at.strftime("%Y-%m-%dT%H-%M-%S").to_string();
+        let base = self.cache_dir(space)?.join("conflicts").join(page.name());
+        let failed = |path: &Path, source| SpacesError::Cache {
+            path: path.to_path_buf(),
+            source,
+        };
+        let dir = base.parent().expect("a Page path has a file name");
+        std::fs::create_dir_all(dir).map_err(|e| failed(dir, e))?;
+        let stem = base.file_name().expect("a Page path has a file name");
+        let stem = stem.to_string_lossy();
+        for n in 1.. {
+            let name = match n {
+                1 => format!("{stem}.{stamp}.md"),
+                n => format!("{stem}.{stamp}-{n}.md"),
+            };
+            let file = dir.join(name);
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&file)
+            {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    f.write_all(text.as_bytes()).map_err(|e| failed(&file, e))?;
+                    return Ok(file);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(failed(&file, e)),
+            }
+        }
+        unreachable!("some numbered name is free")
+    }
+
     /// Adds the existing folder `folder` as the Space `name` and saves the
     /// config. A folder under the home directory is written as `~/…`.
     /// Fails, changing nothing, if the name is invalid or taken, the folder
@@ -510,7 +557,7 @@ pub enum SpacesError {
         path: PathBuf,
         problem: String,
     },
-    #[error("can't create the cache folder {}: {source}", path.display())]
+    #[error("can't write in the cache folder ({}): {source}", path.display())]
     Cache {
         path: PathBuf,
         source: std::io::Error,

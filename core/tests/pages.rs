@@ -409,3 +409,52 @@ fn pages_of_a_space_whose_folder_is_missing_is_an_error() {
 
     assert!(err.contains("doesn't exist"), "{err}");
 }
+
+#[test]
+fn a_write_based_on_the_text_on_disk_replaces_the_page() {
+    let env = env();
+    env.put("a.md", "# A\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let written = space
+        .write_over("a.md", "# A\n", "# A, edited\n", Author::User)
+        .unwrap();
+
+    assert_eq!(written.text(), "# A, edited\n");
+    assert_eq!(env.contents("a.md"), "# A, edited\n");
+}
+
+#[test]
+fn a_write_based_on_text_the_disk_no_longer_has_is_refused_with_the_disks_text() {
+    let env = env();
+    env.put("a.md", "# A, by Claude\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let err = space
+        .write_over("a.md", "# A\n", "# A, mine\n", Author::User)
+        .unwrap_err();
+
+    assert_eq!(
+        err.to_string(),
+        "`a.md` in Space `notes` changed on disk since it was read; nothing was written"
+    );
+    match err {
+        slate_core::pages::PageError::ChangedOnDisk { disk, .. } => {
+            assert_eq!(disk, "# A, by Claude\n");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(env.contents("a.md"), "# A, by Claude\n");
+}
+
+#[test]
+fn a_write_based_on_a_page_since_deleted_writes_it_again() {
+    let env = env();
+    let space = env.spaces().get(None).unwrap().clone();
+
+    space
+        .write_over("gone.md", "# Gone\n", "# Back\n", Author::User)
+        .unwrap();
+
+    assert_eq!(env.contents("gone.md"), "# Back\n");
+}

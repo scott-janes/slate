@@ -169,6 +169,13 @@ pub enum PageError {
     UidEdited { page: String, uid: String },
     #[error("the text to replace is empty; give text that is in `{page}` exactly once")]
     EmptyEdit { page: String },
+    #[error("`{page}` in Space `{space}` changed on disk since it was read; nothing was written")]
+    ChangedOnDisk {
+        space: String,
+        page: String,
+        /// The Page's text on disk now.
+        disk: String,
+    },
     #[error("can't write `{page}` in Space `{space}`: {source}")]
     Write {
         space: String,
@@ -285,6 +292,28 @@ impl Space {
             created,
             text: new.as_str().to_string(),
         })
+    }
+
+    /// `write`, only if the Page on disk still reads `base` (the text the
+    /// new one was made from), so a change made outside meanwhile is never
+    /// written over: then it is refused with `ChangedOnDisk`, which carries
+    /// the disk's text. A Page that is gone is written again.
+    pub fn write_over(
+        &self,
+        address: &str,
+        base: &str,
+        text: &str,
+        by: Author,
+    ) -> Result<Written, PageError> {
+        match self.read(address) {
+            Ok(page) if page.text() != base => Err(PageError::ChangedOnDisk {
+                space: self.name().to_string(),
+                page: page.path.0,
+                disk: page.document.as_str().to_string(),
+            }),
+            Ok(_) | Err(PageError::NotFound { .. }) => self.write(address, text, by),
+            Err(e) => Err(e),
+        }
     }
 
     /// Replaces `old` with `new` in the Page at `address`. `old` must be in

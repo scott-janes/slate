@@ -514,3 +514,46 @@ fn changing_mcp_access_of_an_unknown_space_is_an_error() {
     assert_eq!(err, "no Space named `work`; the Spaces are: chalk");
     assert!(!env.config_dir().exists());
 }
+
+#[test]
+fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
+    let env = TempSpace::with(&["notes"]);
+    let config = env.config().with_cache_root(env.root().join("cache"));
+    let spaces = config.load().unwrap();
+    let space = spaces.get(None).unwrap();
+    let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
+
+    let first = config
+        .keep_conflict(space, "plans/a.md", "# mine\n", at)
+        .unwrap();
+    let second = config
+        .keep_conflict(space, "plans/a.md", "# theirs\n", at)
+        .unwrap();
+
+    assert_eq!(
+        first,
+        env.root()
+            .join("cache/notes/conflicts/plans/a.2026-12-24T13-05-09.md")
+    );
+    assert_eq!(
+        second,
+        env.root()
+            .join("cache/notes/conflicts/plans/a.2026-12-24T13-05-09-2.md")
+    );
+    assert_eq!(std::fs::read_to_string(&first).unwrap(), "# mine\n");
+    assert_eq!(std::fs::read_to_string(&second).unwrap(), "# theirs\n");
+}
+
+#[test]
+fn a_conflict_copy_needs_a_page_path() {
+    let env = TempSpace::with(&["notes"]);
+    let config = env.config().with_cache_root(env.root().join("cache"));
+    let spaces = config.load().unwrap();
+    let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
+
+    let err = config
+        .keep_conflict(spaces.get(None).unwrap(), "../escape.md", "x", at)
+        .unwrap_err();
+
+    assert!(err.to_string().contains("`..`"), "{err}");
+}
