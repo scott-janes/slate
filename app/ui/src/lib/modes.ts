@@ -29,6 +29,12 @@ export interface ModeContext {
   openPage(path: string, line?: number): Promise<void>;
   /** Makes a new, empty Page through slate-core; true if it was made. */
   createPage(path: string): Promise<boolean>;
+  /**
+   * Runs a core edit that may write the Pages at `paths`: the open one, if
+   * among them, is saved first and shows the write in place after (see
+   * `PageSession.coreEdit`). Undefined if refused (a conflict waits).
+   */
+  coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   setMode(mode: AppMode): void;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;

@@ -62,7 +62,7 @@
       return;
     }
     try {
-      await api.setCard(card.space, card.id, { done: !card.done });
+      await ctx.coreEdit([card.path], () => api.setCard(card.space, card.id, { done: !card.done }));
       ctx.report(null);
     } catch (e) {
       ctx.report(message(e));

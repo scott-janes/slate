@@ -18,7 +18,7 @@
   import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { grillCommand } from "../todos";
+  import { INBOX_CARDS, TODO_PAGE, grillCommand } from "../todos";
   import { type ColumnId, DONE_WINDOWS, VIEWS, chipsOf, columnsFor, moveChange, nextChange, pageName } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
 
@@ -108,7 +108,8 @@
       return;
     }
     try {
-      const after = await api.setCard(space, card.id, edit);
+      const after = await ctx.coreEdit([card.path], () => api.setCard(space, card.id, edit));
+      if (!after) return;
       ctx.report(null);
       await load({ path: after.path, line: after.line });
     } catch (e) {
@@ -144,7 +145,10 @@
     if (title && space) {
       try {
         const todo = personalView;
-        const page = todo ? await api.addTodo(space, title) : await api.addCard(space, title);
+        const page = await (todo
+          ? ctx.coreEdit([TODO_PAGE], () => api.addTodo(space, title))
+          : ctx.coreEdit(INBOX_CARDS, () => api.addCard(space, title)));
+        if (!page) return;
         notice = `Added "${title}" to ${page}`;
         ctx.report(null);
         await load();
@@ -190,7 +194,8 @@
     const space = ctx.space;
     if (!space) return;
     try {
-      const plan = await api.makePlan(space, card.id);
+      const plan = await ctx.coreEdit([card.path], () => api.makePlan(space, card.id));
+      if (!plan) return;
       notice = `Made the plan ${plan}`;
       ctx.report(null);
       await load({ path: card.path, line: card.line });
@@ -441,6 +446,7 @@
         onclose={closeSplit}
         onanswered={() => void load()}
         report={ctx.report}
+        coreEdit={ctx.coreEdit}
       />
     {/key}
   {/if}

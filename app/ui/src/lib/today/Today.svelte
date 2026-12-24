@@ -16,7 +16,7 @@
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { chipsOf } from "../plan/board";
-  import { grillCommand } from "../todos";
+  import { TODO_PAGE, grillCommand } from "../todos";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -88,12 +88,12 @@
     return item?.kind === "todo" ? item.card : null;
   };
 
-  /** Runs a todo command on this Space, then reads everything again. */
-  async function onTodo(run: (space: string) => Promise<string | void>) {
+  /** Runs a todo command on this Space (it may write `paths`), then reads everything again. */
+  async function onTodo(paths: string[], run: (space: string) => Promise<string | void>) {
     const space = ctx.space;
     if (!space) return;
     try {
-      const said = await run(space);
+      const said = await ctx.coreEdit(paths, () => run(space));
       notice = said ?? null;
       ctx.report(null);
     } catch (e) {
@@ -103,17 +103,17 @@
   }
 
   const toggle = (card: Card) =>
-    onTodo(async (space) => {
+    onTodo([card.path], async (space) => {
       await api.setCard(space, card.id, { done: !card.done });
     });
   const pushToTomorrow = (card: Card) =>
-    onTodo(async (space) => {
+    onTodo([card.path], async (space) => {
       await api.pushTodo(space, card.id);
       return `${card.title}: tomorrow`;
     });
-  const makePlan = (card: Card) => onTodo(async (space) => `Made the plan ${await api.makePlan(space, card.id)}`);
+  const makePlan = (card: Card) => onTodo([card.path], async (space) => `Made the plan ${await api.makePlan(space, card.id)}`);
   const grillWithClaude = (card: Card) =>
-    onTodo(async () => {
+    onTodo([], async () => {
       const command = grillCommand(card);
       await api.setClipboardText(command);
       return `Copied: ${command}`;
@@ -123,7 +123,7 @@
     const title = adding?.trim() ?? "";
     adding = null;
     if (!title) return;
-    await onTodo(async (space) => {
+    await onTodo([TODO_PAGE], async (space) => {
       await api.addTodo(space, title);
     });
     const at = items.findIndex((i) => i.kind === "todo" && !i.card.done && i.card.title === title);

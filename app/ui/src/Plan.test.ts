@@ -271,6 +271,56 @@ describe("the Board", () => {
   });
 });
 
+describe("Board edits to the Page open in WRITE", () => {
+  it("save its unsaved edits first, then show the Card's change in the editor in place, keeping the cursor, with no conflict", async () => {
+    const backend = fakeBackend(pages(), { mode: "write", page: PLAN });
+    render(App);
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[PLAN]));
+    const end = editorView().state.doc.length;
+    editorView().dispatch({ changes: { from: end, insert: "\nmy note" }, selection: { anchor: end + 3 } });
+
+    await userEvent.keyboard(" 2");
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    await userEvent.keyboard("x");
+
+    await waitFor(() => expect(titles("Done")).toContain("Draft spec"));
+    const ticked = pages()[PLAN].replace(
+      "* [ ] Draft spec [status: awaiting-you] [priority: 1]",
+      "* [x] Draft spec [status: awaiting-you] [priority: 1] [done: 2026-12-24]",
+    );
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(`${ticked}\nmy note`));
+    expect(backend.pages[PLAN]).toBe(`${ticked}\nmy note`);
+    const order = backend.calls.map((c) => c.cmd).filter((c) => c === "save_page" || c === "set_card");
+    expect(order).toEqual(["save_page", "set_card"]);
+    // The cursor stays in "my note", moved along by the longer line above it.
+    expect(editorView().state.selection.main.head).toBe(ticked.length + 3);
+    expect(screen.queryByRole("region", { name: "Changed outside slate" })).toBeNull();
+    await userEvent.keyboard(" 1");
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+  });
+
+  it("keep what is typed while the edit is in flight", async () => {
+    const backend = fakeBackend({ ...pages(), "todo.md": "* [ ] Book dentist\n" }, { mode: "write", page: "todo.md" });
+    render(App);
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe("* [ ] Book dentist\n"));
+    await userEvent.keyboard(" 2");
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(3));
+    await userEvent.keyboard("v");
+    await waitFor(() => expect(titles("To do")).toEqual(["Book dentist"]));
+    const release = backend.hold("set_card");
+
+    await userEvent.keyboard("x");
+    await waitFor(() => expect(backend.of("set_card")).toHaveLength(1));
+    editorView().dispatch({ changes: { from: editorView().state.doc.length, insert: "typed\n" } });
+    release();
+
+    const want = "* [x] Book dentist [done: 2026-12-24]\ntyped\n";
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(want));
+    await waitFor(() => expect(backend.pages["todo.md"]).toBe(want), { timeout: 3000 });
+    expect(screen.queryByRole("region", { name: "Changed outside slate" })).toBeNull();
+  });
+});
+
 describe("the Board's Agent, Personal and All views", () => {
   const TODOS = "# Todo\n\n* [ ] Book dentist\n* [ ] Paint the shed [status: in-progress]\n* [x] Buy milk [done: 2026-12-23]\n";
 

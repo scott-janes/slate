@@ -3,6 +3,12 @@
 // `links::Link::open` does).
 import type { Card } from "./api";
 
+/** A Space's todo list (slate-core `cards::TODO_PAGE`). */
+export const TODO_PAGE = "todo.md";
+
+/** Where the Board's `a` adds Cards: `cards.md` in the Inbox (`inbox/`, or `Inbox/`). */
+export const INBOX_CARDS = ["inbox/cards.md", "Inbox/cards.md"];
+
 /** One path segment percent-encoded as the core does: only A-Z a-z 0-9 - . _ ~ stay. */
 function encode(segment: string): string {
   return Array.from(new TextEncoder().encode(segment), (b) => {

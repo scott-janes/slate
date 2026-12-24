@@ -20,9 +20,11 @@
     /** An answer was written: the Board reads again. */
     onanswered: () => void;
     report: (error: string | null) => void;
+    /** Runs the answer as a core edit of the round's Page (`ModeContext.coreEdit`). */
+    coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
   }
 
-  let { space, card, onclose, onanswered, report }: Props = $props();
+  let { space, card, onclose, onanswered, report, coreEdit }: Props = $props();
 
   let questions = $state<Question[]>([]);
   let index = $state(0);
@@ -71,7 +73,9 @@
     const q = question;
     if (!q) return;
     try {
-      questions = await api.answerGrill(space, card.path, q.id, text);
+      const after = await coreEdit([card.path], () => api.answerGrill(space, card.path, q.id, text));
+      if (!after) return;
+      questions = after;
       report(null);
     } catch (e) {
       report(message(e));

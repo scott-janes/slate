@@ -400,6 +400,7 @@
     },
     // From another mode's sidebar, a Page opens in WRITE (and <C-o> comes back).
     open: (path) => (mode === "write" ? open(path) : openFromView(path)),
+    coreEdit: (paths, run) => session.coreEdit(paths, run),
     report: (e) => (error = e),
     files: {
       createPage: (path) => fileChange(() => api.createPage(space!.name, path)),
@@ -448,6 +449,7 @@
     openPage: (path, line) => openFromView(path, line),
     createPage: (path) => sidebarCtx.files.createPage(path),
     setMode: (next) => void setMode(next),
+    coreEdit: (paths, run) => session.coreEdit(paths, run),
     report: (e) => (error = e),
   };
 

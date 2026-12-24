@@ -227,6 +227,61 @@ export class PageSession {
   }
 
   /**
+   * Runs `run`, a core edit (a Card or todo changed from a view or a
+   * sidebar) that may write the Pages at `paths`. If one of them is open,
+   * its unsaved edits are saved first (refused, returning undefined, while
+   * a conflict waits); afterwards the editor shows what the core wrote in
+   * place, keeping the cursor and anything typed meanwhile: slate's own
+   * write is never a conflict. Errors from `run` are thrown on.
+   */
+  async coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined> {
+    const path = this.page?.path;
+    if (!path || !paths.includes(path)) return run();
+    if (this.blockedByConflict()) return undefined;
+    await this.flush();
+    const space = this.#synced?.space;
+    if (!space || this.page?.path !== path || this.blockedByConflict()) return undefined;
+    const editor = this.#host.editor();
+    const edit = editor?.startCoreEdit();
+    let result: T;
+    try {
+      result = await run();
+    } catch (e) {
+      if (edit) editor?.cancelCoreEdit(edit);
+      throw e;
+    }
+    const stillOpen = () => this.page?.path === path && this.#synced?.space === space && this.#host.space() === space;
+    if (!stillOpen()) {
+      if (edit) editor?.cancelCoreEdit(edit);
+      return result;
+    }
+    let disk: string;
+    try {
+      disk = await api.readPage(space, path);
+    } catch (e) {
+      if (edit) editor?.cancelCoreEdit(edit);
+      this.#host.report(message(e));
+      return result;
+    }
+    if (!stillOpen()) {
+      if (edit) editor?.cancelCoreEdit(edit);
+      return result;
+    }
+    this.#synced = { space, path, text: disk };
+    if (editor && edit) {
+      editor.finishCoreEdit(edit, disk);
+      const now = editor.text();
+      this.liveText = now;
+      if (now !== disk) this.changed(path, now);
+    } else {
+      this.page = { path, text: disk };
+      this.liveText = disk;
+    }
+    this.#host.wrote();
+    return result;
+  }
+
+  /**
    * Ticks a task from the preview through the core, then shows its text,
    * merged with anything typed while the tick was in flight. If the task's
    * own line was edited meanwhile, the typed text stays (and is saved),
