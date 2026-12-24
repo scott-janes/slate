@@ -50,9 +50,8 @@
   import HarpoonMenu from "./lib/HarpoonMenu.svelte";
   import Picker from "./lib/picker/Picker.svelte";
   import Prompt from "./lib/picker/Prompt.svelte";
-  import { type Ask, GRILL_COMMANDS, createPickers } from "./lib/picker/commands";
+  import { type Ask, createPickers, windowCommands } from "./lib/picker/commands";
   import type { PickerSource } from "./lib/picker/source";
-  import type { Command } from "./lib/picker/sources";
   import { createCopyActions } from "./lib/copy";
   import { globalActionOf } from "./lib/shortcuts";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
@@ -514,13 +513,6 @@
     "toggle-preview": togglePreview,
   };
 
-  /** Runs `run` on the open Page; says so when none is open. */
-  function onOpenPage(run: (path: string) => void) {
-    const path = session.page?.path;
-    if (path) run(path);
-    else error = "Open a Page first";
-  }
-
   /** Opens Settings at the Keybindings screen. */
   async function openKeybindings() {
     settingsOpen = true;
@@ -528,53 +520,20 @@
     document.getElementById("keybindings-title")?.scrollIntoView?.({ block: "start" });
   }
 
-  /** The palette's commands beyond the leader and global actions: the window's own. */
-  function extraCommands(): Command[] {
-    const command = (id: string, label: string, run: () => void, keys: string[] = []): Command => ({ id, label, keys, ready: true, run });
-    const answered = (then: (value: string) => void) => (value: string) => {
-      closePrompt();
-      then(value);
-    };
-    return [
-      command("settings", "Settings", () => (settingsOpen = !settingsOpen), ["⌘,"]),
-      command("keybindings", "Keybindings", () => void openKeybindings()),
-      command("switch-space", "Switch Space", () => openSwitcher(), ["⌘⇧O"]),
-      command("toggle-frontmatter", "Toggle frontmatter", () => (showFrontmatter = !showFrontmatter)),
-      command("new-page", "New Page", () => pickers.newPage()),
-      command("new-folder", "New folder", () =>
-        ask({ title: "New folder", label: "Path", hint: "Space-relative", submit: answered((path) => void files.createFolder(path)) }),
-      ),
-      command("move-page", "Move or rename Page", () =>
-        onOpenPage((path) =>
-          ask({
-            title: "Move or rename Page",
-            label: "Move to",
-            hint: "Space-relative; never over a Page",
-            value: path,
-            submit: answered((to) => void files.movePage(path, to)),
-          }),
-        ),
-      ),
-      command("delete-page", "Delete Page", () =>
-        onOpenPage((path) =>
-          ask({
-            title: "Delete Page",
-            label: `Delete ${path}? y deletes`,
-            hint: "A copy is kept in the Space's cache folder",
-            submit: answered((answer) => {
-              if (answer.toLowerCase() === "y") void files.deletePage(path);
-            }),
-          }),
-        ),
-      ),
-      ...GRILL_COMMANDS.map(({ action, label, keys }) =>
-        command(`grill-${action}`, label, () => {
-          if (!(mode === "write" && grillRound && grillForm?.run(action)))
-            error = "Open a grill round in WRITE to answer it from the palette";
-        }, [keys]),
-      ),
-    ];
-  }
+  const extraCommands = () =>
+    windowCommands({
+      toggleSettings: () => (settingsOpen = !settingsOpen),
+      openKeybindings: () => void openKeybindings(),
+      openSwitcher,
+      toggleFrontmatter: () => (showFrontmatter = !showFrontmatter),
+      newPage: () => pickers.newPage(),
+      page: () => session.page?.path ?? null,
+      files,
+      runGrill: (action) => mode === "write" && !!grillRound && !!grillForm?.run(action),
+      ask,
+      closePrompt,
+      report: (e) => (error = e),
+    });
 
   const pickers = createPickers({
     current: () => picker,
