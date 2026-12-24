@@ -148,7 +148,10 @@ export function fakeCards(space: string, path: string, text: string): Card[] {
     const questions = fakeQuestions(text);
     const open = questions.filter((q) => q.state === "open").length;
     const status = front(text, "status") ?? (questions.length && !open ? "answered" : "awaiting-you");
-    const heading = lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.replace(/\.md$/, "");
+    const number = /(?:^|\/)round-(\d+)\.md$/.exec(path)?.[1];
+    const heading = number
+      ? `round ${Number(number)}`
+      : (lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.replace(/\.md$/, ""));
     const statusLine = lines.findIndex((l) => l.startsWith("status:"));
     cards.push({
       id: `${path}:${statusLine + 1}:round`,

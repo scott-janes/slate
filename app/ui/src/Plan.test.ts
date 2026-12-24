@@ -56,7 +56,7 @@ describe("the Board", () => {
   it("has Awaiting you in priority order (the grill round one Card), In progress, Blocked and Done this week, newest first", async () => {
     await board();
 
-    expect(titles("Awaiting you")).toEqual(["Draft spec", "Fix login", "Grill — round 2: 2 of 3 open"]);
+    expect(titles("Awaiting you")).toEqual(["Draft spec", "Fix login", "round 2: 2 of 3 open"]);
     expect(titles("In progress")).toEqual(["Build board"]);
     expect(titles("Blocked")).toEqual(["Wire MCP"]);
     expect(titles("Done")).toEqual(["Shipped Wednesday", "Shipped Monday"]);
@@ -126,7 +126,7 @@ describe("the Board", () => {
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "all agents");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
-    await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill — round 2: 2 of 3 open"]));
+    await waitFor(() => expect(titles("Awaiting you")).toEqual(["round 2: 2 of 3 open"]));
     expect(titles("Blocked")).toEqual([]);
     expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week", view: "agent" });
   });
@@ -136,9 +136,9 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("Draft spec");
 
     await userEvent.keyboard("jj");
-    expect(selectedTitle()).toBe("Grill — round 2: 2 of 3 open");
+    expect(selectedTitle()).toBe("round 2: 2 of 3 open");
     await userEvent.keyboard("j");
-    expect(selectedTitle()).toBe("Grill — round 2: 2 of 3 open");
+    expect(selectedTitle()).toBe("round 2: 2 of 3 open");
     await userEvent.keyboard("l");
     expect(selectedTitle()).toBe("Build board");
     await userEvent.keyboard("ll");
@@ -208,7 +208,7 @@ describe("the Board", () => {
   it("a grill round's Card isn't dragged or ticked: it changes as its questions are answered", async () => {
     const backend = await board();
 
-    await fireEvent.dragStart(card("Grill — round 2: 2 of 3 open"));
+    await fireEvent.dragStart(card("round 2: 2 of 3 open"));
     await fireEvent.drop(screen.getByRole("region", { name: "In progress" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("A grill round changes as its questions are answered");
@@ -412,7 +412,7 @@ describe("the grill answer split", () => {
 
     const q3 = await screen.findByRole("textbox", { name: "Answer Q3" });
     expect(q3).toHaveFocus();
-    await waitFor(() => expect(titles("Awaiting you")).toContain("Grill — round 2: 1 of 3 open"));
+    await waitFor(() => expect(titles("Awaiting you")).toContain("round 2: 1 of 3 open"));
 
     await userEvent.keyboard("{Control>}y{/Control}");
 

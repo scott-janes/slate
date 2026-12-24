@@ -530,7 +530,7 @@ fn cards_lists_every_space_or_one_and_filters() {
         titles(&all),
         [
             "Fix the login loop",
-            "Grill — round 1: 1 of 2 open",
+            "round 1: 1 of 2 open",
             "Old card",
             "Shipped",
             "Work thing"
@@ -538,7 +538,7 @@ fn cards_lists_every_space_or_one_and_filters() {
     );
     assert_eq!(titles(&work), ["Work thing"]);
     assert_eq!(titles(&this_week), ["Shipped"]);
-    assert_eq!(titles(&grill), ["Grill — round 1: 1 of 2 open"]);
+    assert_eq!(titles(&grill), ["round 1: 1 of 2 open"]);
     assert_eq!(titles(&scott), ["Work thing"]);
     assert_eq!(titles(&top), ["Fix the login loop"]);
 
@@ -680,10 +680,7 @@ fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
         .iter()
         .map(|c| c["title"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        titles,
-        ["Fix the login loop", "Grill — round 1: 1 of 2 open"]
-    );
+    assert_eq!(titles, ["Fix the login loop", "round 1: 1 of 2 open"]);
     assert_eq!(
         to_todo["structuredContent"]["card"]["personal"], true,
         "{to_todo}"

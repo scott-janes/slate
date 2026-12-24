@@ -62,7 +62,8 @@ fn grill_round_is_one_card_with_open_counts() {
 
     assert_eq!(cards.len(), 1, "{cards:#?}");
     let card = &cards[0];
-    assert_eq!(card.title, "Grill — round 1 (auth flow): 1 of 3 open");
+    // Reads as: title: "round 1: 1 of 3 open"
+    assert_eq!(card.title, "round 1: 1 of 3 open");
     assert_eq!(card.status, "awaiting-you");
     assert!(!card.done);
     assert_eq!(card.done_date, None);
@@ -70,6 +71,15 @@ fn grill_round_is_one_card_with_open_counts() {
     assert_eq!(card.kind.as_deref(), Some("grill"));
     assert_eq!(card.agent, "claude");
     assert_eq!(card.round, Some(RoundCount { open: 1, total: 3 }));
+}
+
+#[test]
+fn grill_round_title_from_heading() {
+    let id = "grill-round-title-from-heading";
+    let cards = cards::parse("notes", &page_of(id), &block(id, "Input"));
+
+    // Reads as: title: "Schema questions: 1 of 1 open"
+    assert_eq!(cards[0].title, "Schema questions: 1 of 1 open");
 }
 
 #[test]
@@ -116,10 +126,7 @@ fn compat_grill_question_attributes() {
 
     let cards = cards::parse("notes", &page_of(id), &input);
     assert_eq!(cards.len(), 1, "{cards:#?}");
-    assert_eq!(
-        cards[0].title,
-        "Grill — round 5 (slate v1): multiple spaces: 0 of 2 open"
-    );
+    assert_eq!(cards[0].title, "round 5: 0 of 2 open");
     assert_eq!(cards[0].status, "answered");
     assert!(cards[0].done);
     assert_eq!(cards[0].done_date, None);
@@ -150,7 +157,7 @@ fn other_cards_on_a_grill_round_page_are_kind_grill() {
     assert_eq!(
         got,
         [
-            ("Grill: 1 of 1 open", Some("grill")),
+            ("round 2: 1 of 1 open", Some("grill")),
             ("Ask infra", Some("grill"))
         ]
     );
@@ -396,10 +403,10 @@ fn a_round_without_status_or_heading_infers_both() {
     let open = "---\ntype: grill-round\n---\n* [ ] **Q1 — A?**\n  * answer:\n";
     let ticked = "---\ntype: grill-round\n---\n* [x] **Q1 — A?**\n  * answer:\n";
 
-    let open = cards::parse("notes", "grill/round-01.md", open);
-    let ticked = cards::parse("notes", "grill/round-01.md", ticked);
+    let open = cards::parse("notes", "grill/questions.md", open);
+    let ticked = cards::parse("notes", "grill/questions.md", ticked);
 
-    assert_eq!(open[0].title, "grill/round-01: 1 of 1 open");
+    assert_eq!(open[0].title, "grill/questions: 1 of 1 open");
     assert_eq!(open[0].status, "awaiting-you");
     assert_eq!(ticked[0].status, "answered");
     assert!(ticked[0].done);
@@ -458,5 +465,5 @@ fn a_round_with_no_questions_and_no_status_is_awaiting_you() {
 
     assert_eq!(cards[0].status, "awaiting-you");
     assert!(!cards[0].done);
-    assert_eq!(cards[0].title, "Grill: 0 of 0 open");
+    assert_eq!(cards[0].title, "round 1: 0 of 0 open");
 }

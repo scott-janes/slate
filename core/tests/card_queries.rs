@@ -80,7 +80,7 @@ fn a_space_lists_every_card_with_priorities_first() {
             "Old card",
             "Done this week",
             "Done last week",
-            "Grill — round 1 (auth flow): 1 of 3 open",
+            "round 1: 1 of 3 open",
             "Write the changelog",
             "Tidy the README",
         ]
@@ -142,7 +142,7 @@ fn filters_by_status_project_agent_kind_and_priority() {
             kind: Some("grill".into()),
             ..Default::default()
         }),
-        ["Grill — round 1 (auth flow): 1 of 3 open"]
+        ["round 1: 1 of 3 open"]
     );
     assert_eq!(
         query(CardFilter {

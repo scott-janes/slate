@@ -165,6 +165,16 @@ pub fn parse(space: &str, path: &str, text: &str) -> Vec<Card> {
     cards
 }
 
+/// `N` from a grill round's file name `round-NN.md`, leading zeros dropped.
+fn round_number(path: &str) -> Option<u32> {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let digits = file.strip_prefix("round-")?.strip_suffix(".md")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
 /// A markdown heading's text (`## Home` → `Home`), if the line is one.
 fn heading_text(line: &str) -> Option<String> {
     let rest = line.trim_start_matches('#');
@@ -202,9 +212,9 @@ impl PageContext {
         let (line, text) = doc
             .key_line("status")
             .unwrap_or_else(|| (1, doc.as_str().lines().next().unwrap_or("").to_string()));
-        let heading = round
-            .heading
-            .clone()
+        let name = round_number(path)
+            .map(|n| format!("round {n}"))
+            .or_else(|| round.heading.clone())
             .unwrap_or_else(|| path.trim_end_matches(".md").to_string());
         let open = round.open();
         let total = round.questions.len();
@@ -213,7 +223,7 @@ impl PageContext {
             path: path.to_string(),
             line,
             text,
-            title: format!("{heading}: {open} of {total} open"),
+            title: format!("{name}: {open} of {total} open"),
             done: round.status == "answered",
             status: round.status.clone(),
             project: self.project.clone(),

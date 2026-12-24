@@ -968,9 +968,10 @@ A grill round shows as **one Card**, not one per question:
   `status:` reads as `answered` when it has questions and every one is
   ticked, otherwise `awaiting-you` (a round with no questions yet included). The status is taken as written even when it disagrees
   with the boxes.
-- title: the Page's first `# ` heading, with the open count:
-  `<heading>: <open> of <total> open`. Without a heading, the Page's name
-  stands in for it.
+- title: the round's number and its open count, `round <N>: <open> of
+  <total> open`, with `N` from the file name `round-NN.md` (leading zeros
+  dropped). A round whose file isn't named `round-<digits>.md` uses its
+  first `# ` heading instead of `round <N>`, or without one the Page's name.
 - project, kind, agent: as for any Card (path or frontmatter `project:`,
   `kind: grill`, `agent: claude`).
 
@@ -1036,7 +1037,7 @@ round:
     - { id: Q2, text: "**Q2 — Sessions: stateless JWT or server-side?**", state: answered, suggestion: "server-side sessions — revocation is a requirement", answer: "server-side, but keep a JWT for the mobile app", notes: ["options: JWT · server-side"] }
     - { id: Q3, text: "**Q3 — Password rules?**", state: open, suggestion: "NIST 800-63B: length over complexity", answer: "" }
 card:
-  title: "Grill — round 1 (auth flow): 1 of 3 open"
+  title: "round 1: 1 of 3 open"
   status: awaiting-you
   done: false
   project: aeris
@@ -1047,6 +1048,33 @@ cards: 1   # the round only; questions are not Cards
 
 The question `id` is the `Qn` at the start of the bold text when there is
 one, otherwise the question's 1-based position (`Q1`, `Q2`, …).
+
+#### Example: grill-round-title-from-heading
+
+A round whose file isn't named `round-NN.md` is titled by its heading.
+
+Page: `projects/aeris/plans/2026-01-14-auth/grill/schema-questions.md`
+
+Input:
+
+```markdown
+---
+type: grill-round
+status: awaiting-you
+---
+# Schema questions
+
+* [ ] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer:
+```
+
+Reads as:
+
+```yaml
+card:
+  title: "Schema questions: 1 of 1 open"
+```
 
 #### Example: grill-accept
 
@@ -1439,7 +1467,7 @@ round:
     - { id: Q1, text: "**Q1 — Spaces in a config file?**", state: accepted }
     - { id: Q2, text: "**Q2 — A spaces tool?**", state: answered, answer: "yes, and links carry the space" }
 card:
-  title: "Grill — round 5 (slate v1): multiple spaces: 0 of 2 open"
+  title: "round 5: 0 of 2 open"
   status: answered
   done: true
   done_date: null

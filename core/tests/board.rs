@@ -73,7 +73,7 @@ fn the_board_puts_open_cards_in_status_columns_awaiting_you_in_priority_order() 
         [
             "Fix the login loop",
             "Rename the env vars",
-            "Grill — round 1 (auth flow): 1 of 3 open",
+            "round 1: 1 of 3 open",
             "Write the changelog",
             "Tidy the README",
         ]
@@ -150,10 +150,7 @@ fn filters_by_project_agent_and_kind_apply_to_every_column() {
         kind: Some("grill".into()),
         ..Default::default()
     });
-    assert_eq!(
-        titles(&grill.awaiting),
-        ["Grill — round 1 (auth flow): 1 of 3 open"]
-    );
+    assert_eq!(titles(&grill.awaiting), ["round 1: 1 of 3 open"]);
     assert!(grill.in_progress.is_empty());
 }
 
@@ -203,7 +200,7 @@ fn recently_modified_lists_open_cards_from_the_newest_pages_first() {
             "Rename the env vars",
             "Write the changelog",
             "Tidy the README",
-            "Grill — round 1 (auth flow): 1 of 3 open",
+            "round 1: 1 of 3 open",
         ]
     );
 }
