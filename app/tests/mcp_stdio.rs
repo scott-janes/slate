@@ -205,3 +205,157 @@ fn spaces_with_a_broken_config_is_a_tool_error_saying_what_is_wrong() {
         "{text}"
     );
 }
+
+/// Config with two Spaces in the temp home: `notes` (default) and `work`.
+fn two_spaces(dirs: &Dirs) {
+    std::fs::create_dir_all(&dirs.config_dir).unwrap();
+    std::fs::write(
+        dirs.config_dir.join("config.toml"),
+        "[[space]]\nname = \"notes\"\npath = \"~/notes\"\ndefault = true\n\n\
+         [[space]]\nname = \"work\"\npath = \"~/work\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dirs.home.join("notes")).unwrap();
+    std::fs::create_dir_all(dirs.home.join("work")).unwrap();
+}
+
+fn error_text(result: &Value) -> String {
+    assert_eq!(result["isError"], true, "{result}");
+    result["content"][0]["text"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn lists_the_page_tools() {
+    let dirs = dirs();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let response = mcp.request("tools/list", json!({}));
+
+    let tools = response["result"]["tools"].as_array().unwrap();
+    for name in ["read", "write", "edit"] {
+        let tool = tools
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("no `{name}` tool: {response}"));
+        let schema = &tool["inputSchema"];
+        assert!(
+            schema["properties"]["space"].is_object(),
+            "{name}: {schema}"
+        );
+        let required = schema["required"].as_array().unwrap();
+        assert!(!required.contains(&json!("space")), "{name}: {schema}");
+        assert!(required.contains(&json!("path")), "{name}: {schema}");
+    }
+}
+
+#[test]
+fn read_returns_a_page_from_the_default_or_a_named_space() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    std::fs::write(dirs.home.join("notes/idea.md"), "# Idea\n").unwrap();
+    std::fs::create_dir_all(dirs.home.join("work/plans")).unwrap();
+    std::fs::write(
+        dirs.home.join("work/plans/plan.md"),
+        "---\ntype: plan\n---\n# Plan\n",
+    )
+    .unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let default = mcp.call_tool("read", json!({ "path": "idea.md" }));
+    let work = mcp.call_tool("read", json!({ "path": "plans/plan.md", "space": "work" }));
+
+    assert_eq!(default["content"][0]["text"], "# Idea\n", "{default}");
+    assert_eq!(
+        work["content"][0]["text"], "---\ntype: plan\n---\n# Plan\n",
+        "{work}"
+    );
+}
+
+#[test]
+fn write_creates_a_page_attributed_to_the_connected_agent() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "plans/v1/plan.md", "text": "# Plan\n" }),
+    );
+
+    assert_eq!(
+        result["structuredContent"],
+        json!({
+            "space": "work",
+            "path": "plans/v1/plan.md",
+            "by": { "agent": "slate-tests" },
+            "created": true
+        }),
+        "{result}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dirs.home.join("work/plans/v1/plan.md")).unwrap(),
+        "# Plan\n"
+    );
+}
+
+#[test]
+fn edit_replaces_text_found_once() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    std::fs::write(dirs.home.join("notes/todo.md"), "- [ ] one\n- [ ] two\n").unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool(
+        "edit",
+        json!({ "path": "todo.md", "old": "- [ ] two", "new": "- [x] two" }),
+    );
+
+    assert_eq!(
+        result["structuredContent"],
+        json!({
+            "space": "notes",
+            "path": "todo.md",
+            "by": { "agent": "slate-tests" },
+            "created": false
+        }),
+        "{result}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dirs.home.join("notes/todo.md")).unwrap(),
+        "- [ ] one\n- [x] two\n"
+    );
+}
+
+#[test]
+fn page_tool_errors_name_the_problem_and_the_options() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    std::fs::write(dirs.home.join("notes/todo.md"), "- [ ] a\n- [ ] a\n").unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let unknown_space = mcp.call_tool("read", json!({ "path": "todo.md", "space": "wrok" }));
+    let bad_path = mcp.call_tool("write", json!({ "path": "../x.md", "text": "x" }));
+    let not_found = mcp.call_tool(
+        "edit",
+        json!({ "path": "todo.md", "old": "- [ ] b", "new": "" }),
+    );
+    let twice = mcp.call_tool(
+        "edit",
+        json!({ "path": "todo.md", "old": "- [ ] a", "new": "" }),
+    );
+
+    assert_eq!(
+        error_text(&unknown_space),
+        "no Space named `wrok`; the Spaces are: notes, work"
+    );
+    assert_eq!(
+        error_text(&bad_path),
+        "`../x.md` isn't a Page path: paths can't contain `..`"
+    );
+    assert!(
+        error_text(&not_found).contains("isn't in `todo.md`"),
+        "{not_found}"
+    );
+    assert!(error_text(&twice).contains("2 times"), "{twice}");
+    assert!(!dirs.home.join("x.md").exists());
+}
