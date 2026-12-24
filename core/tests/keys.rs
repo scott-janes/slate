@@ -4,7 +4,7 @@
 
 mod support;
 
-use slate_core::settings::{Keys, LeaderAction, Settings};
+use slate_core::settings::{GlobalAction, Keys, LeaderAction, Settings};
 use support::TempSpace;
 
 fn write_config(env: &TempSpace, toml: &str) {
@@ -46,6 +46,15 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("mode-insights", "4"),
             ("mode-today", "5"),
             ("zen", "z"),
+            ("command-palette", ":"),
+            ("harpoon-add", "ha"),
+            ("harpoon-menu", "hh"),
+            ("harpoon-1", "h1"),
+            ("harpoon-2", "h2"),
+            ("harpoon-3", "h3"),
+            ("harpoon-4", "h4"),
+            ("new-from-template", "nt"),
+            ("new-template", "nT"),
         ]
     );
 }
@@ -63,7 +72,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 17);
+    assert_eq!(keys.leader_bindings.len(), 26);
 }
 
 #[test]
@@ -176,4 +185,138 @@ fn a_mode_key_clashing_with_another_binding_is_an_error() {
 
     assert!(err.contains("mode-today"), "error was: {err}");
     assert!(err.contains("zen"), "error was: {err}");
+}
+
+fn shortcut(keys: &Keys, action: GlobalAction) -> &str {
+    keys.shortcuts[&action].as_str()
+}
+
+#[test]
+fn the_global_shortcuts_default_to_the_switcher_palette_capture_and_preview_keys() {
+    let keys = Settings::default().keys;
+
+    let all: Vec<(&str, &str)> = keys
+        .shortcuts
+        .iter()
+        .map(|(action, keys)| (action.name(), keys.as_str()))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("quick-switcher", "cmd+p"),
+            ("command-palette", "cmd+shift+p"),
+            ("quick-capture", "cmd+shift+space"),
+            ("toggle-preview", "cmd+\\"),
+        ]
+    );
+}
+
+#[test]
+fn a_shortcut_changed_in_config_toml_keeps_the_others() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[keys.shortcuts]\nquick-switcher = \"cmd+k\"\ntoggle-preview = \"\"\n",
+    );
+
+    let keys = env.config().load_settings().unwrap().keys;
+
+    assert_eq!(shortcut(&keys, GlobalAction::QuickSwitcher), "cmd+k");
+    assert_eq!(shortcut(&keys, GlobalAction::TogglePreview), "");
+    assert_eq!(shortcut(&keys, GlobalAction::CommandPalette), "cmd+shift+p");
+}
+
+#[test]
+fn two_shortcuts_on_the_same_keys_are_refused_naming_both() {
+    let mut keys = Keys::default();
+    keys.shortcuts
+        .insert(GlobalAction::TogglePreview, "cmd+p".to_string());
+
+    let err = keys.validate().unwrap_err();
+
+    assert!(err.contains("quick-switcher"), "{err}");
+    assert!(err.contains("toggle-preview"), "{err}");
+}
+
+#[test]
+fn a_shortcut_slate_or_macos_already_uses_is_refused_saying_what_it_does() {
+    for (taken, what) in [
+        ("cmd+,", "Settings"),
+        ("cmd+shift+o", "Space switcher"),
+        ("ctrl+h", "pane"),
+        ("cmd+c", "Copy"),
+    ] {
+        let mut keys = Keys::default();
+        keys.shortcuts
+            .insert(GlobalAction::CommandPalette, taken.to_string());
+
+        let err = keys.validate().unwrap_err();
+
+        assert!(
+            err.contains("command-palette") && err.contains(what),
+            "{taken}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_shortcut_needs_cmd_ctrl_or_alt_with_its_modifiers_in_order_and_a_known_key() {
+    for bad in [
+        "p",
+        "shift+p",
+        "shift+cmd+p",
+        "cmd+cmd+p",
+        "hyper+p",
+        "cmd+P",
+        "cmd+pageup",
+        "cmd+",
+    ] {
+        let mut keys = Keys::default();
+        keys.shortcuts
+            .insert(GlobalAction::QuickSwitcher, bad.to_string());
+
+        let err = keys.validate().unwrap_err();
+
+        assert!(err.contains("quick-switcher"), "{bad}: {err}");
+    }
+    for good in [
+        "ctrl+alt+space",
+        "alt+shift+f5",
+        "cmd+/",
+        "cmd++",
+        "ctrl+enter",
+    ] {
+        let mut keys = Keys::default();
+        keys.shortcuts
+            .insert(GlobalAction::QuickSwitcher, good.to_string());
+
+        assert_eq!(keys.validate(), Ok(()), "{good}");
+    }
+}
+
+#[test]
+fn saving_keys_that_clash_is_refused_and_writes_nothing() {
+    let env = TempSpace::empty();
+    let mut settings = Settings::default();
+    settings
+        .keys
+        .leader_bindings
+        .insert(LeaderAction::Zen, "h".to_string());
+
+    let err = env
+        .config()
+        .save_settings(&settings)
+        .unwrap_err()
+        .to_string();
+
+    assert!(err.contains("zen") && err.contains("harpoon-add"), "{err}");
+    assert!(!env.config_dir().join("config.toml").exists());
+}
+
+#[test]
+fn shortcuts_cross_the_ipc_boundary_with_the_toml_names() {
+    let json = serde_json::to_value(Settings::default().keys).unwrap();
+
+    assert_eq!(json["shortcuts"]["command-palette"], "cmd+shift+p");
+    assert_eq!(json["leader_bindings"]["harpoon-1"], "h1");
 }

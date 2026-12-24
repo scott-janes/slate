@@ -23,8 +23,10 @@ use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
+use slate_core::templates::{NewPage, TemplateSource};
 use slate_core::todos::TodoList;
 use slate_core::watcher::{Change, Origin, Timing, Watcher};
+use slate_core::wiki::{Backlink, LinksGraph};
 
 /// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
 /// in `ui/src/lib/api.ts`).
@@ -47,6 +49,8 @@ struct State {
     /// One watcher per Space (see `SpaceWatchers`). Locks are always taken
     /// windows first, then watchers.
     watchers: Mutex<SpaceWatchers>,
+    /// Each Space's links graph, for backlinks (see `SpaceLinks`).
+    links: SpaceLinks,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
 }
@@ -456,6 +460,51 @@ impl SpaceWatchers {
     }
 }
 
+/// Each Space's links graph (slate-core `LinksGraph`), built the first
+/// time its backlinks are asked for and then kept current from the Space
+/// watcher's batches, slate's own writes included.
+#[derive(Default)]
+pub struct SpaceLinks(Mutex<HashMap<String, LinksGraph>>);
+
+impl SpaceLinks {
+    /// The Pages linking to the Page at `path` in Space `space`.
+    pub fn backlinks(
+        &self,
+        config: &SpacesConfig,
+        space: &str,
+        path: &str,
+    ) -> CommandResult<Vec<Backlink>> {
+        let mut graphs = self.0.lock().unwrap();
+        if !graphs.contains_key(space) {
+            let graph = with_space(config, space, |s| LinksGraph::build(s).map_err(message))?;
+            graphs.insert(space.to_string(), graph);
+        }
+        Ok(graphs[space].backlinks(path))
+    }
+
+    /// Follows a batch of changes in one Space (nothing until its graph is built).
+    pub fn follow(&self, config: &SpacesConfig, batch: &PageChanges) {
+        let mut graphs = self.0.lock().unwrap();
+        if let Some(graph) = graphs.get_mut(&batch.space) {
+            let _ = with_space(config, &batch.space, |s| {
+                graph.update(s, &batch.changes);
+                Ok(())
+            });
+        }
+    }
+}
+
+/// A template as the "New from template" picker lists it.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct TemplateView {
+    pub name: String,
+    /// `built-in` or `space`.
+    pub source: &'static str,
+    /// A Space template's Page.
+    pub path: Option<String>,
+    pub text: String,
+}
+
 /// What became of a save.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -686,6 +735,61 @@ impl<'a> WindowSpace<'a> {
 }
 
 impl WindowSpace<'_> {
+    /// The Space's templates: the built-ins (or their overrides), then its own.
+    pub fn templates(&self) -> CommandResult<Vec<TemplateView>> {
+        self.with(|space| {
+            Ok(space
+                .templates()
+                .map_err(message)?
+                .into_iter()
+                .map(|t| TemplateView {
+                    name: t.name().to_string(),
+                    source: match t.source() {
+                        TemplateSource::BuiltIn => "built-in",
+                        TemplateSource::Space => "space",
+                    },
+                    path: t.path().map(str::to_string),
+                    text: t.text().to_string(),
+                })
+                .collect())
+        })
+    }
+
+    /// A Page titled `title` from template `template`, in the Inbox (or at
+    /// `path`: a `.md` path or a folder); returns its path.
+    pub fn create_from_template(
+        &self,
+        template: &str,
+        title: &str,
+        path: Option<String>,
+        today: Date,
+    ) -> CommandResult<String> {
+        self.with(|space| {
+            let new = NewPage {
+                template: template.to_string(),
+                title: title.to_string(),
+                path,
+                ..NewPage::default()
+            };
+            let written = space
+                .create_from_template(&new, today, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
+    }
+
+    /// A new Space template `templates/<name>.md`; returns its path.
+    pub fn create_template(&self, name: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let written = space.create_template(name, Author::User).map_err(message)?;
+            self.wrote(&written);
+            Ok(written.path().to_string())
+        })
+    }
+}
+
+impl WindowSpace<'_> {
     /// Appends a plain task titled `title` to the Space's `todo.md` (made
     /// if missing); returns `todo.md`.
     pub fn add_todo(&self, title: &str) -> CommandResult<String> {
@@ -837,6 +941,7 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             use tauri::{Emitter, EventTarget};
             let routed = {
                 let state = handle.state::<State>();
+                state.links.follow(&state.config, &batch);
                 let windows = state.windows.lock().unwrap();
                 route(&windows, batch)
             };
@@ -1407,6 +1512,79 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn templates(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<Vec<TemplateView>> {
+        on_space(&window, &state, &space, |s| s.templates())
+    }
+
+    #[tauri::command]
+    pub fn create_from_template(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        template: String,
+        title: String,
+        path: Option<String>,
+    ) -> CommandResult<String> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| {
+            s.create_from_template(&template, &title, path, today)
+        })
+    }
+
+    #[tauri::command]
+    pub fn create_template(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        name: String,
+    ) -> CommandResult<String> {
+        on_space(&window, &state, &space, |s| s.create_template(&name))
+    }
+
+    /// The Pages linking to the Page at `path`.
+    #[tauri::command]
+    pub fn backlinks(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<Backlink>> {
+        let windows = state.windows.lock().unwrap();
+        let space = windows.space_checked(window.label(), &space)?;
+        state.links.backlinks(&state.config, space, &path)
+    }
+
+    /// The Space's Harpoon pins, in order.
+    #[tauri::command]
+    pub fn pins(state: tauri::State<'_, State>, space: String) -> CommandResult<Vec<String>> {
+        state.config.pins(&space).map_err(message)
+    }
+
+    /// Pins the Page at `path` after the others (at most four); returns the pins.
+    #[tauri::command]
+    pub fn pin_page(
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<String>> {
+        state.config.pin(&space, &path).map_err(message)
+    }
+
+    /// Replaces the Space's pins (reordered or some removed); returns them.
+    #[tauri::command]
+    pub fn set_pins(
+        state: tauri::State<'_, State>,
+        space: String,
+        pins: Vec<String>,
+    ) -> CommandResult<Vec<String>> {
+        state.config.set_pins(&space, &pins).map_err(message)
+    }
+
+    #[tauri::command]
     pub fn settings(state: tauri::State<'_, State>) -> CommandResult<SettingsView> {
         super::settings(&state.config, state.fonts())
     }
@@ -1461,6 +1639,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             fonts: OnceLock::new(),
             windows: Mutex::new(Windows::default()),
             watchers: Mutex::new(SpaceWatchers::default()),
+            links: SpaceLinks::default(),
             quitting: AtomicBool::new(false),
         })
         .setup(move |app| {
@@ -1542,6 +1721,13 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             commands::set_clipboard_text,
             commands::settings,
             commands::save_settings,
+            commands::templates,
+            commands::create_from_template,
+            commands::create_template,
+            commands::backlinks,
+            commands::pins,
+            commands::pin_page,
+            commands::set_pins,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {
@@ -2084,6 +2270,57 @@ mod tests {
             root.path().join("cache/notes").is_dir(),
             "the Space's cache folder"
         );
+    }
+
+    #[test]
+    fn backlinks_follow_the_watchers_batches_including_the_apps_own_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let (watcher, timing, rx) = watched(&config);
+        let links = SpaceLinks::default();
+        assert_eq!(links.backlinks(&config, "notes", "b.md").unwrap(), vec![]);
+
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        notes
+            .save_page(
+                "plans/a.md",
+                "---\nuid: k3f9x2qa\n---\n# A\n",
+                "# A\n\nSee [[b]].\n",
+            )
+            .unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["plans/a.md"]);
+        links.follow(&config, &batch);
+
+        assert_eq!(
+            links.backlinks(&config, "notes", "b.md").unwrap(),
+            vec![Backlink {
+                path: "plans/a.md".to_string(),
+                // After the uid the save kept.
+                line: 6,
+                text: "See [[b]].".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn new_from_template_lands_in_the_inbox_and_new_template_in_templates() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let made = notes(&config).create_template("Meeting").unwrap();
+        let page = notes(&config)
+            .create_from_template("Meeting", "Standup", None, today)
+            .unwrap();
+        let listed = notes(&config).templates().unwrap();
+
+        assert_eq!(made, "templates/Meeting.md");
+        assert_eq!(page, "inbox/Standup.md");
+        assert_eq!(listed[0].name, "Plan");
+        assert_eq!(listed[0].source, "built-in");
+        let meeting = listed.iter().find(|t| t.name == "Meeting").unwrap();
+        assert_eq!(meeting.source, "space");
+        assert_eq!(meeting.path.as_deref(), Some("templates/Meeting.md"));
     }
 
     #[test]

@@ -12,6 +12,9 @@ use crate::spaces::Space;
 
 const FOLDER: &str = "templates";
 
+/// A new Space template's text ("Making a template" in the format doc).
+const NEW_TEMPLATE: &str = "---\ntype: template\ncreated: \"{{date}}\"\n---\n# {{title}}\n\n";
+
 /// The built-in templates, in the order they are listed.
 const BUILT_INS: [(&str, &str); 8] = [
     ("Plan", include_str!("../templates/plan.md")),
@@ -92,6 +95,8 @@ pub enum TemplateError {
     Exists { space: String, page: String },
     #[error("the title is empty; give the new Page a title")]
     NoTitle,
+    #[error("the name is empty; give the new template a name")]
+    NoName,
     #[error("can't list the templates of Space `{space}`: {source}")]
     List {
         space: String,
@@ -180,6 +185,24 @@ impl Space {
             });
         }
         Ok(self.write(path.as_str(), &text, by)?)
+    }
+
+    /// Makes a new Space template, `templates/<name>.md`, with
+    /// `type: template` and a starter body (see "Making a template" in the
+    /// format doc). Never replaces an existing Page.
+    pub fn create_template(&self, name: &str, by: Author) -> Result<Written, TemplateError> {
+        let name = file_name(name);
+        if name.is_empty() {
+            return Err(TemplateError::NoName);
+        }
+        let path = self.locate(&format!("{FOLDER}/{name}.md"))?;
+        if self.path().join(path.as_str()).exists() {
+            return Err(TemplateError::Exists {
+                space: self.name().to_string(),
+                page: path.as_str().to_string(),
+            });
+        }
+        Ok(self.write(path.as_str(), NEW_TEMPLATE, by)?)
     }
 
     /// The Space's Inbox folder: `inbox`, or `Inbox` when only that exists.

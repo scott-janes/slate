@@ -378,3 +378,63 @@ fn a_dangling_symlink_in_templates_does_not_break_the_list() {
 
     assert!(templates.iter().any(|t| t.name() == "Decision"));
 }
+
+#[test]
+fn new_template_makes_a_space_template_page_from_the_format_doc() {
+    let space = TempSpace::new();
+    let spaces = space.spaces();
+    let here = spaces.default_space();
+
+    // "New template `Meeting`, at `templates/Meeting.md`"
+    let written = here.create_template("Meeting", Author::User).unwrap();
+
+    assert_eq!(written.path(), "templates/Meeting.md");
+    assert_eq!(
+        space.contents("templates/Meeting.md"),
+        example("template-new")[0].text
+    );
+    let listed: Vec<_> = here
+        .templates()
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.name().to_string(), t.source()))
+        .collect();
+    assert!(listed.contains(&("Meeting".to_string(), TemplateSource::Space)));
+}
+
+#[test]
+fn a_page_from_a_new_template_has_no_type_and_its_title_and_date() {
+    let space = TempSpace::new();
+    let spaces = space.spaces();
+    let here = spaces.default_space();
+    here.create_template("Meeting", Author::User).unwrap();
+
+    let written = here
+        .create_from_template(
+            &new_page("Meeting", "Standup", None),
+            date(2026, 12, 24),
+            Author::User,
+        )
+        .unwrap();
+
+    assert_eq!(written.path(), "inbox/Standup.md");
+    assert_eq!(
+        space.contents("inbox/Standup.md"),
+        "---\ncreated: \"2026-12-24\"\n---\n# Standup\n\n"
+    );
+}
+
+#[test]
+fn new_template_refuses_an_existing_page_and_an_empty_name() {
+    let space = TempSpace::new();
+    space.put("templates/Meeting.md", "mine\n");
+    let spaces = space.spaces();
+    let here = spaces.default_space();
+
+    let taken = here.create_template("Meeting", Author::User).unwrap_err();
+    let empty = here.create_template("  ", Author::User).unwrap_err();
+
+    assert!(taken.to_string().contains("already exists"), "{taken}");
+    assert!(empty.to_string().contains("name is empty"), "{empty}");
+    assert_eq!(space.contents("templates/Meeting.md"), "mine\n");
+}

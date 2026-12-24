@@ -56,10 +56,24 @@ pub enum LeaderAction {
     ModeToday,
     /// Zen: the sidebar down to its rail, the buffer centred.
     Zen,
+    CommandPalette,
+    /// Harpoon: pin the open Page, open the pin menu, jump to pin 1-4.
+    HarpoonAdd,
+    HarpoonMenu,
+    #[serde(rename = "harpoon-1")]
+    Harpoon1,
+    #[serde(rename = "harpoon-2")]
+    Harpoon2,
+    #[serde(rename = "harpoon-3")]
+    Harpoon3,
+    #[serde(rename = "harpoon-4")]
+    Harpoon4,
+    NewFromTemplate,
+    NewTemplate,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 26] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -77,6 +91,15 @@ impl LeaderAction {
         Self::ModeInsights,
         Self::ModeToday,
         Self::Zen,
+        Self::CommandPalette,
+        Self::HarpoonAdd,
+        Self::HarpoonMenu,
+        Self::Harpoon1,
+        Self::Harpoon2,
+        Self::Harpoon3,
+        Self::Harpoon4,
+        Self::NewFromTemplate,
+        Self::NewTemplate,
     ];
 
     /// The name in config.toml and over IPC.
@@ -99,6 +122,15 @@ impl LeaderAction {
             Self::ModeInsights => "mode-insights",
             Self::ModeToday => "mode-today",
             Self::Zen => "zen",
+            Self::CommandPalette => "command-palette",
+            Self::HarpoonAdd => "harpoon-add",
+            Self::HarpoonMenu => "harpoon-menu",
+            Self::Harpoon1 => "harpoon-1",
+            Self::Harpoon2 => "harpoon-2",
+            Self::Harpoon3 => "harpoon-3",
+            Self::Harpoon4 => "harpoon-4",
+            Self::NewFromTemplate => "new-from-template",
+            Self::NewTemplate => "new-template",
         }
     }
 
@@ -122,8 +154,132 @@ impl LeaderAction {
             Self::ModeInsights => "4",
             Self::ModeToday => "5",
             Self::Zen => "z",
+            Self::CommandPalette => ":",
+            Self::HarpoonAdd => "ha",
+            Self::HarpoonMenu => "hh",
+            Self::Harpoon1 => "h1",
+            Self::Harpoon2 => "h2",
+            Self::Harpoon3 => "h3",
+            Self::Harpoon4 => "h4",
+            Self::NewFromTemplate => "nt",
+            Self::NewTemplate => "nT",
         }
     }
+}
+
+/// A shortcut that works anywhere in the window (with ⌘, Ctrl or Alt), not
+/// after the leader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GlobalAction {
+    QuickSwitcher,
+    CommandPalette,
+    /// The quick-capture window (comes with notifications and capture).
+    QuickCapture,
+    TogglePreview,
+}
+
+impl GlobalAction {
+    pub const ALL: [Self; 4] = [
+        Self::QuickSwitcher,
+        Self::CommandPalette,
+        Self::QuickCapture,
+        Self::TogglePreview,
+    ];
+
+    /// The name in config.toml and over IPC.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::QuickSwitcher => "quick-switcher",
+            Self::CommandPalette => "command-palette",
+            Self::QuickCapture => "quick-capture",
+            Self::TogglePreview => "toggle-preview",
+        }
+    }
+
+    pub fn default_shortcut(self) -> &'static str {
+        match self {
+            Self::QuickSwitcher => "cmd+p",
+            Self::CommandPalette => "cmd+shift+p",
+            Self::QuickCapture => "cmd+shift+space",
+            Self::TogglePreview => "cmd+\\",
+        }
+    }
+}
+
+/// slate's fixed shortcuts and the macOS editing ones, which no global
+/// shortcut may take: what each does.
+pub const RESERVED_SHORTCUTS: [(&str, &str); 15] = [
+    ("cmd+,", "Settings"),
+    ("cmd+shift+o", "the Space switcher"),
+    ("ctrl+h", "focus the pane left"),
+    ("ctrl+j", "focus the pane below"),
+    ("ctrl+k", "focus the pane above"),
+    ("ctrl+l", "focus the pane right"),
+    ("ctrl+o", "jump back"),
+    ("cmd+q", "Quit"),
+    ("cmd+w", "Close window"),
+    ("cmd+a", "Select all"),
+    ("cmd+c", "Copy"),
+    ("cmd+v", "Paste"),
+    ("cmd+x", "Cut"),
+    ("cmd+z", "Undo"),
+    ("cmd+shift+z", "Redo"),
+];
+
+const MODIFIERS: [&str; 4] = ["cmd", "ctrl", "alt", "shift"];
+const NAMED_KEYS: [&str; 12] = [
+    "space",
+    "enter",
+    "tab",
+    "backspace",
+    "delete",
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "escape",
+];
+
+/// Why `shortcut` isn't a valid global shortcut, if it isn't: modifiers
+/// from cmd, ctrl, alt, shift in that order (at least one of the first
+/// three), then `+` and one key: a character, `space`, `enter`, `tab`, an
+/// arrow, … or `f1`–`f12`.
+fn shortcut_problem(shortcut: &str) -> Option<String> {
+    let parts: Vec<&str> = shortcut.split('+').collect();
+    // A `+` key: the last part is empty after a trailing `+`.
+    let (mods, key) = match parts.as_slice() {
+        [mods @ .., "", ""] => (mods, "+"),
+        [mods @ .., key] => (mods, *key),
+        [] => return Some("it is empty".to_string()),
+    };
+    let order: Vec<usize> = mods
+        .iter()
+        .map(|m| MODIFIERS.iter().position(|x| x == m).unwrap_or(usize::MAX))
+        .collect();
+    if order.contains(&usize::MAX) {
+        return Some("its modifiers must be cmd, ctrl, alt or shift".to_string());
+    }
+    if order.windows(2).any(|w| w[0] >= w[1]) {
+        return Some(
+            "write its modifiers once each, in the order cmd, ctrl, alt, shift".to_string(),
+        );
+    }
+    if !order.iter().any(|i| *i < 3) {
+        return Some("it needs cmd, ctrl or alt, or it would take a key you type".to_string());
+    }
+    let one_char =
+        key.chars().count() == 1 && !key.chars().any(|c| c.is_uppercase() || c.is_whitespace());
+    let function = key
+        .strip_prefix('f')
+        .and_then(|n| n.parse::<u8>().ok())
+        .is_some_and(|n| (1..=12).contains(&n));
+    if !one_char && !function && !NAMED_KEYS.contains(&key) {
+        return Some(format!("`{key}` isn't a key slate knows"));
+    }
+    None
 }
 
 /// Keybindings: the leader (`"space"` or one character, pressed in Vim
@@ -134,6 +290,9 @@ impl LeaderAction {
 pub struct Keys {
     pub leader: String,
     pub leader_bindings: BTreeMap<LeaderAction, String>,
+    /// The global shortcuts (`[keys.shortcuts]`), e.g. `"cmd+shift+p"`;
+    /// `""` unbinds one.
+    pub shortcuts: BTreeMap<GlobalAction, String>,
 }
 
 impl Default for Keys {
@@ -144,11 +303,50 @@ impl Default for Keys {
                 .iter()
                 .map(|a| (*a, a.default_keys().to_string()))
                 .collect(),
+            shortcuts: GlobalAction::ALL
+                .iter()
+                .map(|a| (*a, a.default_shortcut().to_string()))
+                .collect(),
         }
     }
 }
 
 impl Keys {
+    /// Refuses keys that couldn't all be typed: a bad leader, two actions
+    /// on the same keys or one binding the start of another, a malformed
+    /// global shortcut, two on the same keys, or one slate or macOS
+    /// already uses. The message names the actions.
+    pub fn validate(&self) -> Result<(), String> {
+        self.check()?;
+        let bound: Vec<(&GlobalAction, &String)> = self
+            .shortcuts
+            .iter()
+            .filter(|(_, k)| !k.is_empty())
+            .collect();
+        for (i, (a, ka)) in bound.iter().enumerate() {
+            if let Some(problem) = shortcut_problem(ka) {
+                return Err(format!(
+                    "shortcut {} (\"{ka}\") isn't valid: {problem}",
+                    a.name()
+                ));
+            }
+            if let Some((_, what)) = RESERVED_SHORTCUTS.iter().find(|(k, _)| k == ka) {
+                return Err(format!(
+                    "shortcut {} (\"{ka}\") is already {what}",
+                    a.name()
+                ));
+            }
+            if let Some((b, _)) = bound[i + 1..].iter().find(|(_, kb)| kb == ka) {
+                return Err(format!(
+                    "shortcuts {} and {} are both \"{ka}\"",
+                    a.name(),
+                    b.name()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<(), String> {
         if self.leader != "space" && self.leader.chars().count() != 1 {
             return Err(format!(
@@ -197,6 +395,8 @@ impl<'de> Deserialize<'de> for Keys {
             leader: Option<String>,
             #[serde(default)]
             leader_bindings: BTreeMap<LeaderAction, String>,
+            #[serde(default)]
+            shortcuts: BTreeMap<GlobalAction, String>,
         }
         let raw = Raw::deserialize(d)?;
         let mut keys = Keys::default();
@@ -204,7 +404,8 @@ impl<'de> Deserialize<'de> for Keys {
             keys.leader = leader;
         }
         keys.leader_bindings.extend(raw.leader_bindings);
-        keys.check().map_err(serde::de::Error::custom)?;
+        keys.shortcuts.extend(raw.shortcuts);
+        keys.validate().map_err(serde::de::Error::custom)?;
         Ok(keys)
     }
 }
@@ -428,7 +629,9 @@ impl SpacesConfig {
 
     /// Writes `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]`, keeping everything else in the
     /// config file (the Spaces), creating the config directory if needed.
+    /// Keys that don't pass [`Keys::validate`] are refused, writing nothing.
     pub fn save_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
+        settings.keys.validate().map_err(SettingsError::Keys)?;
         let file = self.file();
         let _lock = self.lock().map_err(|source| SettingsError::Write {
             file: file.clone(),
@@ -453,6 +656,8 @@ impl SpacesConfig {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
+    #[error("{0}")]
+    Keys(String),
     #[error("can't read the slate config {}: {source}", file.display())]
     Read {
         file: std::path::PathBuf,

@@ -1853,6 +1853,26 @@ templates:
   Plan: built-in
 ```
 
+### Making a template
+
+"New template" makes a Space template: `templates/<name>.md` (the name made
+a file name as titles are), with `type: template` and a starter body using
+the placeholders. It never replaces an existing Page; the empty name is
+refused.
+
+#### Example: template-new
+
+New template `Meeting`, at `templates/Meeting.md`:
+
+```markdown
+---
+type: template
+created: "{{date}}"
+---
+# {{title}}
+
+```
+
 ### Built-in templates
 
 The built-ins make Pages in the sw shapes, with Cards in the lean format
