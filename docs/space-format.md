@@ -1,0 +1,1201 @@
+# The Space format
+
+This document is the contract for the files in a slate **Space**. slate's
+parser and writer (`slate-core`), the `slate mcp` tools and the sw skills'
+file fallback all follow it. When they disagree, this document wins and the
+code is fixed.
+
+Vocabulary: **Space** (a folder of markdown files), **Page** (one `.md` file,
+named by its Space-relative path without `.md`), **Page UID** (frontmatter
+`uid:`), **Card** (a task line with `[status: …]`), **Done date**
+(`[done: YYYY-MM-DD]`).
+
+The format is a superset of the sw format the skills write today (full
+explicit attributes on every Card, attributes on every grill question).
+Pages in that format parse and edit without being rewritten; see
+[Compatibility](#compatibility).
+
+## How examples are written
+
+Every rule has at least one example under a heading of the form
+`#### Example: <id>`. The id is stable: tests refer to it, so never rename one
+(add a new example instead). Inside an example, each fenced block is labelled
+by the line just before it:
+
+- `Page:` (inline, not a block): the Page's Space-relative path, when the
+  rule depends on it.
+- `Today:` (inline): the date slate uses for the example, when it matters.
+- `Input:` a whole Page, or the lines of one.
+- `Reads as:` what slate reads from the input, as YAML. Only the fields the
+  rule is about are listed.
+- `Before:` / `After:` a Page before and after an edit. Lines not shown in
+  `After:` as changed are byte-identical.
+
+Tests use these blocks verbatim as fixtures and expected values.
+
+## Pages and paths
+
+- A Page is a UTF-8 markdown file ending in `.md` anywhere inside the Space
+  folder. Its name is its path relative to the Space root, with `/`
+  separators and without `.md`: `projects/aeris/plans/2026-01-14-auth/plan`.
+- Paths never contain `..` and never leave the Space.
+- Hidden files and folders (names starting with `.`, such as `.git/`) are not
+  Pages.
+- slate keeps a file's line endings (`\n` or `\r\n`) and its trailing newline
+  as it found them when it edits a line.
+
+#### Example: page-name
+
+Page: `projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth.md`
+
+Reads as:
+
+```yaml
+name: projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth
+```
+
+## Frontmatter
+
+A Page may start with YAML frontmatter: a first line of exactly `---`, YAML
+lines, and a closing line of exactly `---`. Anything else at the top of the
+file means the Page has no frontmatter.
+
+slate reads every key and keeps every key. When slate changes a key it
+rewrites only that key's line, keeps the other keys in their order, and adds
+a new key as the last line of the frontmatter. It never reformats the
+frontmatter as a whole.
+
+#### Example: frontmatter-basic
+
+Input:
+
+```markdown
+---
+type: spec
+project: aeris
+plan: 2026-01-14-auth
+id: SPEC-001
+state: draft
+created: 2026-01-14
+---
+# SPEC-001 — Auth flow
+```
+
+Reads as:
+
+```yaml
+frontmatter:
+  type: spec
+  project: aeris
+  plan: 2026-01-14-auth
+  id: SPEC-001
+  state: draft
+  created: 2026-01-14
+```
+
+#### Example: frontmatter-none
+
+Input:
+
+```markdown
+# Scratch
+
+No frontmatter here.
+```
+
+Reads as:
+
+```yaml
+frontmatter: {}
+```
+
+#### Example: frontmatter-not-at-top
+
+The `---` block is not on the first line, so it is a thematic break and a
+paragraph, not frontmatter.
+
+Input:
+
+```markdown
+
+---
+type: note
+---
+```
+
+Reads as:
+
+```yaml
+frontmatter: {}
+```
+
+### Keys
+
+| Key | On | Meaning |
+|---|---|---|
+| `type` | every artifact | what the Page is: `plan`, `grill-round`, `spec`, `ticket`, `review`, `retro`, `handoff`, `adr`, `note`, `testing`, `template`. Drives a Card's inferred `kind`. |
+| `project` | most | the project slug. Used for a Card's project when the path doesn't give one. |
+| `uid` | any Page | the **Page UID** (see [Page UIDs](#page-uids)). Added by slate. |
+| `id` | spec, ticket | the artifact ID, e.g. `SPEC-001`, `TICK-003`. **Not** a Page UID. |
+| `state` | plan, spec, ticket, adr, inbox page | the artifact's lifecycle: plan `draft\|grilled\|ready\|moved\|done`; spec `draft\|ready\|in-progress\|done`; ticket `todo\|doing\|blocked\|done`; adr `proposed\|accepted\|superseded`; inbox `inbox\|needs-triage\|needs-info\|ready-for-plan\|ready-for-spec\|wontfix\|moved`. |
+| `status` | grill-round | `awaiting-you\|answered`: the round's Card status. |
+| `done` | grill-round | the round's Done date, `YYYY-MM-DD`, set by slate with `status: answered`. |
+| `round` | grill-round | the round number. |
+| `plan` | grill-round, spec, ticket | the plan folder's slug. |
+| `spec` | ticket | the parent spec's `id`. |
+| `blocked_by` | ticket | list of ticket `id`s in the same plan, `[]` if none. |
+| `branch` | ticket | the ticket's branch (`main` on trunk projects). |
+| `jira` | ticket | a Jira subtask key. |
+| `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
+| `source` | plan | absolute path of an external plan file. |
+| `category` | inbox page | `bug\|enhancement\|note\|plan`. |
+| `created`, `updated` | any | dates, `YYYY-MM-DD`. |
+| `page_type` | template | the `type` of Pages made from this template. |
+
+Any other key is allowed and kept.
+
+#### Example: frontmatter-ticket
+
+Input:
+
+```markdown
+---
+type: ticket
+project: slate
+plan: 2026-12-24-v1
+id: TICK-002
+spec: SPEC-001
+blocked_by: [TICK-001]
+branch: main
+state: todo
+created: 2026-12-24
+---
+# TICK-002: Pages
+```
+
+Reads as:
+
+```yaml
+frontmatter:
+  type: ticket
+  project: slate
+  plan: 2026-12-24-v1
+  id: TICK-002
+  spec: SPEC-001
+  blocked_by: [TICK-001]
+  branch: main
+  state: todo
+  created: 2026-12-24
+```
+
+#### Example: frontmatter-set-key
+
+Changing one key rewrites that line only; a new key goes last.
+
+Before:
+
+```markdown
+---
+type: grill-round
+project: aeris
+round: 1
+status: awaiting-you
+---
+# Grill — round 1
+```
+
+After (set `status: answered`, add `done: 2026-01-15`):
+
+```markdown
+---
+type: grill-round
+project: aeris
+round: 1
+status: answered
+done: 2026-01-15
+---
+# Grill — round 1
+```
+
+## Page UIDs
+
+A Page UID is a short random ID in frontmatter `uid:` that `slate://` links
+resolve to, so a link keeps working when the Page is renamed or moved.
+
+- It is 8 characters from `0-9a-z`, unique within the Space.
+- slate adds it the **first time a link to the Page is copied** (in the app or
+  through MCP), never before, so Pages nobody links stay untouched. If the
+  Page has no frontmatter, slate adds a frontmatter block holding only `uid:`.
+- Once set it never changes. Moving or renaming the Page keeps it.
+- `uid:` and `id:` are different things: `id: SPEC-001` names the artifact
+  and is only unique inside a plan; `uid:` names the file across the Space.
+  Never use one for the other.
+- If two Pages share a `uid` (a copied file), links to it are ambiguous and
+  resolving one is an error that names both Pages. slate does not fix it by
+  itself.
+
+#### Example: uid-added-to-frontmatter
+
+Before:
+
+```markdown
+---
+type: spec
+project: aeris
+id: SPEC-001
+---
+# SPEC-001 — Auth flow
+```
+
+After (first "Copy link"; the uid is random):
+
+```markdown
+---
+type: spec
+project: aeris
+id: SPEC-001
+uid: k3f9x2qa
+---
+# SPEC-001 — Auth flow
+```
+
+#### Example: uid-added-without-frontmatter
+
+Before:
+
+```markdown
+# Scratch
+```
+
+After:
+
+```markdown
+---
+uid: 7m2p0zcd
+---
+# Scratch
+```
+
+## Cards
+
+A **Card** is a task line that carries a `[status: …]` attribute. It is what
+the Board and Today show.
+
+### Task lines
+
+A task line is a list item whose text starts with a checkbox: a bullet `*`,
+`-` or `+`, a space, `[ ]` (open) or `[x]`/`[X]` (ticked), a space, then the
+text. It may be indented. Task lines inside fenced code blocks are not tasks.
+
+### Attributes
+
+An attribute is `[key: value]` anywhere in the task text: `key` is lowercase
+letters, digits and `_`; `value` is everything up to the next `]`, trimmed.
+`[[wiki links]]` are not attributes. The Card's **title** is the task text
+with its attributes removed and runs of spaces collapsed.
+
+A task line without `status` is a plain task, not a Card.
+
+#### Example: card-minimal
+
+Page: `projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth.md` with
+frontmatter `type: spec`
+
+Input:
+
+```markdown
+* [ ] Review spec [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card:
+  title: Review spec
+  done: false
+  status: awaiting-you
+  project: aeris   # from the path
+  kind: spec       # from type: spec
+  agent: claude    # default
+  priority: null
+  done_date: null
+```
+
+#### Example: card-not-a-card
+
+No `status`, so it is a plain task and no Card.
+
+Input:
+
+```markdown
+* [ ] Buy milk
+- [x] Call the bank [project: home]
+```
+
+Reads as:
+
+```yaml
+cards: []
+```
+
+#### Example: card-title-and-links
+
+Page: `Inbox/auth flow.md` with frontmatter `type: plan`
+
+Input:
+
+```markdown
+- [ ] Approve [[projects/aeris/plans/2026-01-14-auth/plan]] before Friday [status: awaiting-you] [project: aeris]
+```
+
+Reads as:
+
+```yaml
+card:
+  title: Approve [[projects/aeris/plans/2026-01-14-auth/plan]] before Friday
+  status: awaiting-you
+  project: aeris
+  kind: plan
+  agent: claude
+```
+
+#### Example: card-indented-and-in-code
+
+Only the indented task outside the code block is a Card.
+
+Page: `projects/aeris/notes/today.md` with no frontmatter
+
+Input:
+
+````markdown
+* Errands
+  * [ ] Renew the cert [status: blocked]
+
+```markdown
+* [ ] Example card in a code block [status: awaiting-you]
+```
+````
+
+Reads as:
+
+```yaml
+cards:
+  - title: Renew the cert
+    status: blocked
+    project: aeris
+    kind: null
+    agent: claude
+```
+
+### status
+
+`status` is one of:
+
+- `awaiting-you`: the user must act.
+- `in-progress`: an agent is working on it.
+- `blocked`: waiting on something outside.
+
+A Card is **done** when its box is ticked. Ticking keeps `status` as it was;
+the box, not the status, says whether a Card is done. Any other `status`
+value is kept in the file and the Card is shown with that value as written.
+
+#### Example: card-status-values
+
+Page: `projects/aeris/plans/2026-01-14-auth/tickets/TICK-001-schema.md` with
+frontmatter `type: ticket`
+
+Input:
+
+```markdown
+* [ ] Answer the open question [status: awaiting-you]
+* [ ] Build TICK-001 [status: in-progress]
+* [ ] Wait for the API key [status: blocked]
+* [x] Review TICK-001 [status: awaiting-you] [done: 2026-01-16]
+```
+
+Reads as:
+
+```yaml
+cards:
+  - { title: Answer the open question, status: awaiting-you, done: false }
+  - { title: Build TICK-001, status: in-progress, done: false }
+  - { title: Wait for the API key, status: blocked, done: false }
+  - { title: Review TICK-001, status: awaiting-you, done: true, done_date: 2026-01-16 }
+```
+
+### project (inferred from the path)
+
+When the Card has no `[project: …]`, its project is `<slug>` if the Page's
+path starts with `projects/<slug>/` or `Projects/<slug>/`. Otherwise it is
+the Page's frontmatter `project:`, and otherwise there is none.
+
+#### Example: card-project-from-lowercase-path
+
+Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Grill the auth flow [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card: { project: aeris }
+```
+
+#### Example: card-project-from-capitalised-path
+
+Page: `Projects/slate/plans/2026-12-24-v1/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Grill slate v1 [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card: { project: slate }
+```
+
+#### Example: card-project-from-frontmatter
+
+Page: `Inbox/slate insights.md` with frontmatter `type: note`,
+`project: slate`
+
+Input:
+
+```markdown
+* [ ] Triage slate insights [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card: { project: slate }
+```
+
+#### Example: card-project-none
+
+Page: `Inbox/groceries.md` with no frontmatter
+
+Input:
+
+```markdown
+* [ ] Decide on a shop [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card: { project: null }
+```
+
+### kind (inferred from the Page's type)
+
+When the Card has no `[kind: …]`, its kind comes from the Page's frontmatter
+`type:`: `grill-round` → `grill`; any other type is used as the kind as it is
+(`plan` → `plan`, `spec` → `spec`, `ticket` → `ticket`, `review`, `retro`,
+`handoff`, `note`, …). A Page without `type:` gives no kind.
+
+#### Example: card-kind-from-type
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-20-schema.md`
+with frontmatter `type: review`
+
+Input:
+
+```markdown
+* [ ] Read the review [status: awaiting-you]
+```
+
+Reads as:
+
+```yaml
+card: { kind: review }
+```
+
+#### Example: card-kind-from-grill-round-type
+
+The round Card (see [Grill rounds](#grill-rounds)) and any other Card on a
+grill round Page get `kind: grill`.
+
+Page: `projects/aeris/plans/2026-01-14-auth/grill/round-01.md` with
+frontmatter `type: grill-round`
+
+Reads as:
+
+```yaml
+kind: grill
+```
+
+### agent
+
+When the Card has no `[agent: …]`, its agent is `claude`.
+
+#### Example: card-agent-default
+
+Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Draft the spec [status: in-progress]
+* [ ] Pair on the migration [status: in-progress] [agent: scott]
+```
+
+Reads as:
+
+```yaml
+cards:
+  - { title: Draft the spec, agent: claude }
+  - { title: Pair on the migration, agent: scott }
+```
+
+### Explicit attributes win
+
+An explicit `[project: …]`, `[kind: …]` or `[agent: …]` always wins over the
+inferred value, even when they differ.
+
+#### Example: card-explicit-wins
+
+Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Ask infra about the jump host [status: blocked] [project: infra] [kind: jira] [agent: scott]
+```
+
+Reads as:
+
+```yaml
+card:
+  project: infra
+  kind: jira
+  agent: scott
+```
+
+### priority
+
+`[priority: 1|2|3]` is optional: `1` = top, `2` = normal, `3` = low. A Card
+without one has no priority and sorts after every Card that has one. Any
+other value is kept in the file and read as no priority.
+
+#### Example: card-priority
+
+Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
+`type: plan`
+
+Input:
+
+```markdown
+* [ ] Fix the login loop [status: awaiting-you] [priority: 1]
+* [ ] Rename the env vars [status: awaiting-you] [priority: 3]
+* [ ] Write the changelog [status: awaiting-you]
+* [ ] Tidy the README [status: awaiting-you] [priority: high]
+```
+
+Reads as (Awaiting-you order):
+
+```yaml
+cards:
+  - { title: Fix the login loop, priority: 1 }
+  - { title: Rename the env vars, priority: 3 }
+  - { title: Write the changelog, priority: null }
+  - { title: Tidy the README, priority: null }
+```
+
+### Done dates
+
+Ticking a Card (in slate, through MCP or by a skill) adds `[done: YYYY-MM-DD]`
+with today's date at the end of the line. Unticking removes it. A ticked Card
+without a Done date (ticked before Done dates existed) still counts as done
+but only shows under the Done column's **All** filter; **This week** means
+since Monday of the current week, **Last week** the seven days before that.
+
+#### Example: done-tick-adds-date
+
+Today: 2026-01-16
+
+Before:
+
+```markdown
+* [ ] Review TICK-001 [status: awaiting-you] [priority: 2]
+```
+
+After:
+
+```markdown
+* [x] Review TICK-001 [status: awaiting-you] [priority: 2] [done: 2026-01-16]
+```
+
+#### Example: done-untick-removes-date
+
+Before:
+
+```markdown
+* [x] Review TICK-001 [status: awaiting-you] [done: 2026-01-16]
+```
+
+After:
+
+```markdown
+* [ ] Review TICK-001 [status: awaiting-you]
+```
+
+#### Example: done-undated
+
+Today: 2026-01-16 (a Friday; this week starts Monday 2026-01-12)
+
+Input:
+
+```markdown
+* [x] Old card [status: awaiting-you]
+* [x] Done this week [status: in-progress] [done: 2026-01-12]
+* [x] Done last week [status: in-progress] [done: 2026-01-09]
+```
+
+Reads as:
+
+```yaml
+done_filters:
+  this_week: [Done this week]
+  last_week: [Done last week]
+  all: [Old card, Done this week, Done last week]
+```
+
+### Editing a Card
+
+slate changes a Card by rewriting **only that line**. Setting an attribute
+that exists replaces its value in place; setting one that doesn't appends it
+at the end of the line; attribute order and every other byte of the line
+stay as they were. The rest of the Page is byte-identical. An edit fails
+(and changes nothing) if the line is no longer what slate read.
+
+#### Example: card-edit-status
+
+Before:
+
+```markdown
+# Ticket
+
+* [ ] Build TICK-003 [[projects/aeris/plans/x/tickets/TICK-003]] [status: in-progress] [project: aeris] [id: TICK-003]
+* [ ] Another card [status: awaiting-you]
+```
+
+After (set status of the first Card to `blocked`):
+
+```markdown
+# Ticket
+
+* [ ] Build TICK-003 [[projects/aeris/plans/x/tickets/TICK-003]] [status: blocked] [project: aeris] [id: TICK-003]
+* [ ] Another card [status: awaiting-you]
+```
+
+#### Example: card-edit-priority-added
+
+Before:
+
+```markdown
+* [ ] Fix the login loop [status: awaiting-you]
+```
+
+After (set priority `1`):
+
+```markdown
+* [ ] Fix the login loop [status: awaiting-you] [priority: 1]
+```
+
+## Grill rounds
+
+A grill round is a Page with frontmatter `type: grill-round`, one file per
+set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`.
+
+- Frontmatter: `type: grill-round`, `project`, `plan`, `round`, and `status:
+  awaiting-you|answered`. `done:` is added by slate with `status: answered`.
+- **Questions** are the top-level task lines (no indentation). They carry
+  **no attributes**. The question text is the task text, usually
+  `**Qn — …?**`.
+- Under each question, nested bullets: `suggestion: …` and `answer: …`. Other
+  nested bullets (`options:`, `why:`, `example uses:`, `resolved:`, …) are
+  notes shown with the question and kept as they are.
+- The answer is the text after `answer:` on that line, plus any lines
+  indented deeper than the `answer:` bullet that follow it.
+
+### The round is one Card
+
+A grill round shows as **one Card**, not one per question:
+
+- status: frontmatter `status:`; `answered` means the Card is done, with
+  frontmatter `done:` as its Done date (none → All only).
+- title: the Page's first `# ` heading, with the open count:
+  `<heading>: <open> of <total> open`.
+- project, kind, agent: as for any Card (path or frontmatter `project:`,
+  `kind: grill`, `agent: claude`).
+
+Question lines are never Cards themselves, even if they carry `[status: …]`
+(see [Compatibility](#compatibility)).
+
+### Answer protocol
+
+| Box | `answer:` | Means |
+|---|---|---|
+| unchecked | anything | open |
+| checked | empty | the suggestion is accepted |
+| checked | filled | the user's own answer |
+
+When every question is ticked, the round's frontmatter becomes `status:
+answered` (and slate adds `done:`). Accepting ticks the question; answering
+fills the `answer:` line, then ticks it. A question without an `answer:`
+bullet gets one, added as the last nested bullet, when an answer is written.
+
+#### Example: grill-round
+
+Page: `projects/aeris/plans/2026-01-14-auth/grill/round-01.md`
+
+Input:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: awaiting-you
+---
+# Grill — round 1 (auth flow)
+
+Answer here: tick to accept the suggestion, or type your own on the
+`answer:` line first, then tick.
+
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite — zero ops, fits the single-node scope
+  * answer:
+* [x] **Q2 — Sessions: stateless JWT or server-side?**
+  * options: JWT · server-side
+  * suggestion: server-side sessions — revocation is a requirement
+  * answer: server-side, but keep a JWT for the mobile app
+* [ ] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+```
+
+Reads as:
+
+```yaml
+round:
+  status: awaiting-you
+  questions:
+    - { id: Q1, text: "**Q1 — Which database?**", state: accepted, suggestion: "SQLite — zero ops, fits the single-node scope", answer: "" }
+    - { id: Q2, text: "**Q2 — Sessions: stateless JWT or server-side?**", state: answered, suggestion: "server-side sessions — revocation is a requirement", answer: "server-side, but keep a JWT for the mobile app", notes: ["options: JWT · server-side"] }
+    - { id: Q3, text: "**Q3 — Password rules?**", state: open, suggestion: "NIST 800-63B: length over complexity", answer: "" }
+card:
+  title: "Grill — round 1 (auth flow): 1 of 3 open"
+  status: awaiting-you
+  done: false
+  project: aeris
+  kind: grill
+  agent: claude
+cards: 1   # the round only; questions are not Cards
+```
+
+The question `id` is the `Qn` at the start of the bold text when there is
+one, otherwise the question's 1-based position (`Q1`, `Q2`, …).
+
+#### Example: grill-accept
+
+Before:
+
+```markdown
+* [ ] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+```
+
+After (accept):
+
+```markdown
+* [x] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+```
+
+#### Example: grill-answer
+
+Before:
+
+```markdown
+* [ ] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer:
+```
+
+After (answer "12 characters minimum, no other rules"):
+
+```markdown
+* [x] **Q3 — Password rules?**
+  * suggestion: NIST 800-63B: length over complexity
+  * answer: 12 characters minimum, no other rules
+```
+
+#### Example: grill-round-answered
+
+Today: 2026-01-15
+
+When the last open question is ticked, the frontmatter changes too.
+
+Before:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: awaiting-you
+---
+# Grill — round 1 (auth flow)
+
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer:
+* [ ] **Q2 — Password rules?**
+  * suggestion: NIST 800-63B
+  * answer:
+```
+
+After (accept Q2):
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: answered
+done: 2026-01-15
+---
+# Grill — round 1 (auth flow)
+
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer:
+* [x] **Q2 — Password rules?**
+  * suggestion: NIST 800-63B
+  * answer:
+```
+
+#### Example: grill-multiline-answer
+
+Input:
+
+```markdown
+* [x] **Q1 — Which database?**
+  * suggestion: SQLite
+  * answer: Postgres, because:
+    the reporting team already runs it
+    and backups are solved
+```
+
+Reads as:
+
+```yaml
+question:
+  state: answered
+  answer: "Postgres, because:\nthe reporting team already runs it\nand backups are solved"
+```
+
+## Wiki links
+
+`[[<page name>]]` links to a Page by its Space-relative name without `.md`.
+`[[<page name>|<text>]]` shows `<text>`. A link to a Page that doesn't exist
+is allowed (it is shown as missing). Wiki links are never rewritten when a
+Page moves; `slate://` page links are the stable kind.
+
+#### Example: wiki-links
+
+Input:
+
+```markdown
+See [[Projects/slate/GLOSSARY]] and [[projects/aeris/plans/2026-01-14-auth/plan|the auth plan]].
+```
+
+Reads as:
+
+```yaml
+links:
+  - { target: Projects/slate/GLOSSARY, text: null }
+  - { target: projects/aeris/plans/2026-01-14-auth/plan, text: the auth plan }
+```
+
+## slate:// links
+
+Three forms. `<space>` is a Space name from the Spaces config.
+
+| Form | Resolves to |
+|---|---|
+| `slate://<space>/page/<uid>` | the Page with that `uid` in that Space |
+| `slate://page/<uid>` | the Page with that `uid`, searching every Space (default Space first); more than one match is an error naming them |
+| `slate://<space>/open/<path>` | the Page at that path in that Space (fallback for Pages without a UID) |
+
+- `<path>` is the Page name (no `.md`; a trailing `.md` is accepted), each
+  segment percent-encoded (a space is `%20`).
+- Space names are lowercase letters, digits and `-`, starting with a letter
+  or digit. `page` and `open` are reserved and can't be Space names, so
+  `slate://page/<uid>` is never read as a Space called `page`.
+- "Copy link" always produces the first form, adding a `uid` if the Page has
+  none.
+
+#### Example: link-space-page
+
+Input:
+
+```text
+slate://chalk/page/k3f9x2qa
+```
+
+Reads as:
+
+```yaml
+link: { space: chalk, uid: k3f9x2qa }
+```
+
+#### Example: link-page-any-space
+
+Input:
+
+```text
+slate://page/k3f9x2qa
+```
+
+Reads as:
+
+```yaml
+link: { space: null, uid: k3f9x2qa }
+```
+
+#### Example: link-open-path
+
+Input:
+
+```text
+slate://work/open/Inbox/auth%20flow
+```
+
+Reads as:
+
+```yaml
+link: { space: work, path: Inbox/auth flow }
+```
+
+## Templates
+
+A template makes a new Page with a known shape.
+
+- slate has built-in templates: **Plan**, **Grill round**, **Spec**,
+  **Ticket**, **Review**, **Retro**, **Handoff**, **ADR**, shared by every
+  Space.
+- A Space's own templates are Pages in its `templates/` folder with
+  frontmatter `type: template`. The template's name is its file name without
+  `.md` (`templates/Spec.md` → `Spec`). Pages in `templates/` without
+  `type: template` are ordinary Pages.
+- A Space template with the same name as a built-in (compared ignoring case)
+  overrides the built-in in that Space.
+- `page_type:` in the template's frontmatter is the `type:` of Pages made
+  from it. On create, the new Page's frontmatter is the template's, with
+  `type:` set to `page_type`'s value and `page_type` removed. Without
+  `page_type`, the `type:` line is removed.
+- Placeholders are `{{name}}`, filled on create in the frontmatter and body.
+  slate always fills `{{title}}`, `{{date}}` (today, `YYYY-MM-DD`) and
+  `{{project}}` (empty if none); others come from the caller. A placeholder
+  with no value is left as it is.
+- New Pages go to the Space's Inbox by default: `inbox/`, or `Inbox/` when
+  only that exists.
+
+#### Example: template-page
+
+Page: `templates/Decision.md`
+
+Input:
+
+```markdown
+---
+type: template
+page_type: note
+project: "{{project}}"
+created: "{{date}}"
+---
+# {{title}}
+
+* [ ] Decide {{title}} [status: awaiting-you]
+
+## Options
+```
+
+#### Example: template-create
+
+Today: 2026-01-14
+
+Created from `template-page` with title `Cache layer`, project `aeris`, at
+`Inbox/Cache layer.md`:
+
+```markdown
+---
+type: note
+project: "aeris"
+created: "2026-01-14"
+---
+# Cache layer
+
+* [ ] Decide Cache layer [status: awaiting-you]
+
+## Options
+```
+
+#### Example: template-override
+
+Page: `templates/spec.md` with frontmatter `type: template`
+
+Reads as:
+
+```yaml
+templates:
+  Spec: space   # overrides the built-in Spec in this Space
+  Plan: built-in
+```
+
+## Compatibility
+
+slate must open the sw Spaces that exist today (such as the agentic-workflow
+folder) as they are. Their pages carry every attribute explicitly and put
+attributes on each grill question. That format is valid here:
+
+- Explicit `[project:]`, `[agent:]`, `[kind:]` and `[id:]` on a Card are read
+  as written. slate never removes an attribute because it matches the
+  inferred value, and never adds one it could infer.
+- `[id: …]` and any other unknown attribute are kept in place and exposed
+  with the Card.
+- Grill questions with attributes (`[status: awaiting-you] [kind: grill]
+  [id: Q1]` …) still parse as questions: their attributes are left out of the
+  question text, are not Cards, and don't affect the answer state (the box
+  does). The round is still one Card from its frontmatter.
+- Opening, reading or editing a Page never rewrites it: only the line (or
+  frontmatter key) being changed is written, and nothing is normalised on
+  the way.
+- `Projects/<slug>/…` (capitalised) gives the project exactly like
+  `projects/<slug>/…`.
+- SilverBullet query pages (`Board.md`, `Today.md`) are ordinary Pages.
+
+#### Example: compat-full-attribute-card
+
+Page: `Projects/slate/plans/2026-12-24-v1/spec/SPEC-001-slate-v1.md` with
+frontmatter `type: spec`
+
+Input:
+
+```markdown
+* [x] Review spec [[Projects/slate/plans/2026-12-24-v1/spec/SPEC-001-slate-v1]] [status: awaiting-you] [project: slate] [agent: claude] [kind: spec] [id: SPEC-001]
+```
+
+Reads as:
+
+```yaml
+card:
+  title: Review spec [[Projects/slate/plans/2026-12-24-v1/spec/SPEC-001-slate-v1]]
+  done: true
+  status: awaiting-you
+  project: slate
+  agent: claude
+  kind: spec
+  priority: null
+  done_date: null
+  attributes: { status: awaiting-you, project: slate, agent: claude, kind: spec, id: SPEC-001 }
+```
+
+#### Example: compat-full-attribute-tick
+
+Today: 2026-12-24
+
+Before:
+
+```markdown
+* [ ] Build TICK-001 [[Projects/slate/plans/2026-12-24-v1/tickets/TICK-001-scaffold-format-spaces]] [status: in-progress] [project: slate] [agent: claude] [kind: ticket] [id: TICK-001]
+```
+
+After:
+
+```markdown
+* [x] Build TICK-001 [[Projects/slate/plans/2026-12-24-v1/tickets/TICK-001-scaffold-format-spaces]] [status: in-progress] [project: slate] [agent: claude] [kind: ticket] [id: TICK-001] [done: 2026-12-24]
+```
+
+#### Example: compat-grill-question-attributes
+
+Page: `Projects/slate/plans/2026-12-24-v1/grill/round-05.md`
+
+Input:
+
+```markdown
+---
+type: grill-round
+project: slate
+plan: 2026-12-24-v1
+round: 5
+status: answered
+---
+# Grill — round 5 (slate v1): multiple spaces
+
+* [x] **Q1 — Spaces in a config file?** [status: awaiting-you] [project: slate] [agent: claude] [kind: grill] [id: Q1]
+  * suggestion: yes
+  * answer:
+* [x] **Q2 — A spaces tool?** [status: awaiting-you] [project: slate] [agent: claude] [kind: grill] [id: Q2]
+  * suggestion: yes
+  * answer: yes, and links carry the space
+```
+
+Reads as:
+
+```yaml
+round:
+  status: answered
+  questions:
+    - { id: Q1, text: "**Q1 — Spaces in a config file?**", state: accepted }
+    - { id: Q2, text: "**Q2 — A spaces tool?**", state: answered, answer: "yes, and links carry the space" }
+card:
+  title: "Grill — round 5 (slate v1): multiple spaces: 0 of 2 open"
+  status: answered
+  done: true
+  done_date: null
+cards: 1
+```
+
+## Spaces config
+
+Not part of a Space, but written down here because the skills read it too.
+The Space list lives in `~/.config/slate/config.toml` (the directory can be
+overridden with the `SLATE_CONFIG_DIR` environment variable):
+
+```toml
+[[space]]
+name = "chalk"
+path = "~/chalk"
+default = true
+
+[[space]]
+name = "work"
+path = "~/git/work/notes"
+```
+
+- `name` follows the Space name rule above; names are unique.
+- `path` may start with `~/` for the home directory.
+- Exactly one Space may set `default = true`; with none set, the first is the
+  default.
+- With no config file, slate behaves as if it held only `chalk` → `~/chalk`
+  as the default.
