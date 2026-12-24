@@ -657,7 +657,8 @@ describe("a grill round opened from the Board", () => {
   it("<cr> on a grill round fills the main area with its first open question, suggestion and notes; the Board is hidden", async () => {
     const { split } = await openSplit();
 
-    expect(split).toHaveTextContent("round-02 · Q2 of 3");
+    expect(split).toHaveTextContent("round-02");
+    expect(split).toHaveTextContent("Q2 of 3");
     expect(split).toHaveTextContent("Done dates?");
     expect(split).toHaveTextContent("suggestion: ISO dates");
     expect(split).toHaveTextContent("why: they sort");

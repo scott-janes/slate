@@ -93,7 +93,7 @@ describe("a grill round in WRITE", () => {
   it("Save with an empty answer isn't written", async () => {
     const backend = await openRound();
 
-    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Save answer" }));
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Save and next" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Type an answer first");
     expect(backend.of("answer_grill")).toEqual([]);

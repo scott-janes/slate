@@ -15,6 +15,12 @@
   import { GrillRound } from "../grill/round.svelte";
   import { message } from "../pageSession.svelte";
   import { pageName } from "./board";
+  import { footerHints } from "../keymap";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import FlameIcon from "@lucide/svelte/icons/flame";
+
+  /** `**Q2 — Which database?**` as `Which database?`, for the rail. */
+  const railText = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
 
   interface Props {
     space: string;
@@ -114,37 +120,76 @@
   aria-label="Grill answers"
   tabindex="-1"
   data-full="true"
-  class="flex min-h-0 flex-1 flex-col border-t-2 border-chrome-border px-6 py-4 text-sm focus:outline-none"
-  style:border-top-color="var(--modes-plan)"
+  class="flex min-h-0 flex-1 flex-col focus:outline-none"
   bind:this={host}
 >
-  <header class="flex items-center gap-2 border-b border-chrome-border pb-2 text-xs">
-    <span class="font-semibold" style:color="var(--chips-awaiting-you)">{pageName(card.path)}</span>
-    {#if round.question}<span class="text-chrome-muted">· {round.question.id} of {round.questions.length}</span>{/if}
-    {#if notice}<span class="text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
-    <span class="ml-auto text-chrome-muted" data-testid="grill-counts">
-      {round.questions.length - round.open} answered · {round.open} open
+  <header class="flex h-12 shrink-0 items-center gap-3 border-b border-chrome-border px-5">
+    <FlameIcon size={14} strokeWidth={1.5} class="text-[var(--chips-priority-2)]" aria-hidden="true" />
+    <span class="text-[13px] font-semibold">{pageName(card.path)}</span>
+    <span class="truncate text-xs text-chrome-muted">{card.group ?? ""}</span>
+    {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
+    <span class="ml-auto flex items-center gap-3">
+      <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
+      <span class="font-mono text-[11px] text-chrome-muted" data-testid="grill-counts">
+        <span class="sr-only">{round.questions.length - round.open} answered · {round.open} open</span>
+        <span aria-hidden="true">{round.questions.length - round.open}/{round.questions.length}</span>
+      </span>
+      <span class="ml-3 flex items-center gap-1.5 text-xs text-chrome-muted">Back to the Board <kbd>esc</kbd></span>
     </span>
   </header>
-  {#if question}
-    <div class="mx-auto mt-4 w-full max-w-3xl min-h-0 flex-1 overflow-y-auto">
-      <GrillQuestion
-        bind:this={view}
-        {question}
-        draft={round.drafts[question.id] ?? ""}
-        ondraft={(text) => (round.drafts[question.id] = text)}
-        onlinekey={(e) => keys.line(e)}
-        onaccept={() => controls.run("accept")}
-        onsave={() => controls.run("save")}
-        onreopen={() => controls.run("reopen")}
-        onrephrase={() => controls.run("rephrase")}
-      />
-    </div>
-  {/if}
-  <footer class="mt-2 flex flex-wrap gap-x-3 border-t border-chrome-border pt-2 text-xs text-chrome-muted" aria-label="Grill keys">
-    {#each GRILL_HINTS as [k, label] (k)}
-      <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+  <div class="flex min-h-0 flex-1">
+    <nav aria-label="Questions" class="w-[260px] shrink-0 overflow-y-auto border-r border-chrome-border p-2">
+      <ol class="space-y-0.5">
+        {#each round.questions as q, i (q.id)}
+          <li>
+            <button
+              class="grill-rail-item"
+              aria-current={i === round.index ? "true" : undefined}
+              onclick={() => {
+                round.index = i;
+                void focus();
+              }}
+            >
+              <span class="font-mono text-[11px] text-chrome-muted">{q.id}</span>
+              <span class="min-w-0">
+                <span class="block truncate text-[13px] font-medium">{railText(q.text)}</span>
+                <span class="block truncate text-[11px] text-chrome-muted">
+                  {q.state === "open" ? "open" : q.state === "accepted" ? (q.suggestion ?? "accepted") : q.answer}
+                </span>
+              </span>
+              {#if q.state === "open"}
+                <span class="dot justify-self-center" style:--dot="var(--color-chrome-muted)" aria-label="open"></span>
+              {:else}
+                <CheckIcon size={14} strokeWidth={2} class="text-[var(--chips-done)]" aria-label="answered" />
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ol>
+    </nav>
+    {#if question}
+      <div class="min-h-0 flex-1 overflow-y-auto px-16 py-12">
+        <div class="max-w-[640px]">
+          <GrillQuestion
+            bind:this={view}
+            {question}
+            total={round.questions.length}
+            draft={round.drafts[question.id] ?? ""}
+            ondraft={(text) => (round.drafts[question.id] = text)}
+            onlinekey={(e) => keys.line(e)}
+            onaccept={() => controls.run("accept")}
+            onsave={() => controls.run("save")}
+            onskip={() => controls.run("next")}
+            onreopen={() => controls.run("reopen")}
+            onrephrase={() => controls.run("rephrase")}
+          />
+        </div>
+      </div>
+    {/if}
+  </div>
+  <footer class="hint-footer" aria-label="Grill keys">
+    {#each footerHints([...GRILL_HINTS, ["<esc>", "back to the Board"]], 6) as [k, label] (k)}
+      <span><kbd>{k}</kbd> {label}</span>
     {/each}
-    <span><kbd class="text-chrome-fg">&lt;esc&gt;</kbd> normal, again back to the Board</span>
   </footer>
 </section>

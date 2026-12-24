@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FlameIcon from "@lucide/svelte/icons/flame";
   // WRITE's preview for a grill round Page: the round as a form. Each
   // question is a card (`GrillQuestion`, shared with PLAN's answer split)
   // with its suggestion, Accept, an answer box and Save; ticked questions
@@ -143,21 +144,19 @@
 </script>
 
 <section
-  class="grill-form h-full overflow-y-auto px-6 py-4 text-sm focus:outline-none"
+  class="grill-form h-full overflow-y-auto px-8 py-6 focus:outline-none"
   aria-label="Grill round"
   tabindex="-1"
   data-testid="grill-form"
   bind:this={host}
 >
-  <header class="mb-3 flex flex-wrap items-center gap-2">
-    <h2 class="font-semibold">{name}</h2>
-    <span
-      class="rounded px-1.5 text-xs"
-      data-testid="grill-status"
-      style:color={view.status === "answered" ? "var(--chips-in-progress)" : "var(--chips-awaiting-you)"}
-    >
-      {view.status}
+  <header class="mx-auto mb-5 flex max-w-[720px] flex-wrap items-center gap-3">
+    <FlameIcon size={14} strokeWidth={1.5} class="text-[var(--chips-priority-2)]" aria-hidden="true" />
+    <h2 class="pane-title">{name}</h2>
+    <span class="pill" data-testid="grill-status">
+      <span class="dot" style:--dot={view.status === "answered" ? "var(--chips-done)" : "var(--chips-awaiting-you)"}></span>{view.status}
     </span>
+    <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
     <span class="text-xs text-chrome-muted" data-testid="grill-counts">
       {round.questions.length - round.open} answered · {round.open} open
     </span>
@@ -166,30 +165,27 @@
       title="Copies what continues the grill in Claude Code"
       onclick={() => controls.run("copy-next")}
     >
-      Copy next <kbd class="text-chrome-muted">gn</kbd>
+      Copy next <kbd aria-hidden="true">gn</kbd>
     </button>
   </header>
   {#if notice}
-    <p class="mb-2 text-xs text-chrome-muted" data-testid="grill-notice">{notice}</p>
+    <p class="mx-auto mb-3 max-w-[720px] text-xs text-chrome-muted" data-testid="grill-notice">{notice}</p>
   {/if}
   {#if !round.questions.length}
-    <p class="text-chrome-muted">No questions yet. They are the round's top-level task lines.</p>
+    <p class="empty-state mx-auto max-w-[720px]">No questions yet. They are the round's top-level task lines.</p>
   {/if}
-  <ol class="space-y-3">
+  <ol class="mx-auto max-w-[720px] space-y-3">
     {#each round.questions as q, i (q.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <li
-        class={[
-          "rounded border px-3 py-2",
-          i === round.index ? "border-chrome-accent" : "border-chrome-border",
-          q.state !== "open" && "opacity-80",
-        ]}
+        class={["card grill-card p-5", i === round.index && "grill-card-current", q.state !== "open" && "opacity-80"]}
         onclick={() => take(i)}
         onfocusin={() => take(i)}
       >
         <GrillQuestion
           bind:this={cards[q.id]}
           question={q}
+          total={round.questions.length}
           active={i === round.index}
           draft={round.drafts[q.id] ?? ""}
           ondraft={(text) => (round.drafts[q.id] = text)}
@@ -214,10 +210,10 @@
       </li>
     {/each}
   </ol>
-  <footer class="mt-3 flex flex-wrap gap-x-3 text-xs text-chrome-muted" aria-label="Grill keys">
+  <footer class="mx-auto mt-4 flex max-w-[720px] flex-wrap gap-x-4 gap-y-1 text-[11px] text-chrome-muted" aria-label="Grill keys">
     {#each GRILL_HINTS as [k, label] (k)}
-      <span><kbd class="text-chrome-fg">{k}</kbd> {label}</span>
+      <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
     {/each}
-    <span><kbd class="text-chrome-fg">i</kbd> answer</span>
+    <span class="inline-flex items-center gap-1.5"><kbd>i</kbd> answer</span>
   </footer>
 </section>
