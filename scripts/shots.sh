@@ -1,0 +1,65 @@
+#!/bin/sh
+# Screenshots of every screen (`make shots`): the UI over the test fakes and
+# the fixture Space (app/ui/src/shots), served by Vite and rendered by
+# headless Chrome at 1440x900, 2x, in a dark and a light theme, into
+# target/shots/<screen>-<theme>.png.
+#
+#   scripts/shots.sh                 every screen, both themes
+#   ONLY=board scripts/shots.sh      the screens whose name contains "board"
+#   THEMES=slate-light scripts/shots.sh
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/target/shots"
+port=${SHOTS_PORT:-1437}
+chrome=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
+themes=${THEMES:-"tokyo-night-moon slate-light"}
+only=${ONLY:-}
+
+[ -x "$chrome" ] || { echo "no Chrome at $chrome: set CHROME"; exit 1; }
+mkdir -p "$out"
+profile=$(mktemp -d)
+log="$out/vite.log"
+
+cd "$root/app"
+pnpm exec vite --port "$port" --strictPort >"$log" 2>&1 &
+vite=$!
+trap 'kill $vite 2>/dev/null; rm -rf "$profile"' EXIT INT TERM
+
+i=0
+until curl -sf "http://localhost:$port/shots.html" >/dev/null; do
+  i=$((i + 1))
+  [ $i -lt 100 ] || { echo "Vite didn't start: see $log"; exit 1; }
+  sleep 0.2
+done
+
+V1=projects/slate/plans/2026-12-24-v1
+
+# <name> <query>: one screen. Steps are comma separated (see harness.ts).
+SCREENS="
+01-today|mode=today
+02-write|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j
+03-board|mode=plan&steps=focus:view,key:l,key:j
+04-grill|mode=write&page=$V1/grill/round-02.md
+04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR
+05-picker|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:f,wait:300
+06-whichkey|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,wait:900
+07-settings|mode=write&page=$V1/plan.md&steps=key:meta+COMMA
+08-help|mode=plan&steps=key:F1
+09-file|mode=write&page=inbox/csv-import.md&steps=click:[data-unfiled]
+10-palette|mode=write&page=$V1/plan.md&steps=focus:editor,key:meta+shift+P,wait:300
+11-zen|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:z
+"
+
+echo "$SCREENS" | while IFS='|' read -r name query; do
+  [ -n "$name" ] || continue
+  case "$name" in *"$only"*) ;; *) continue ;; esac
+  for theme in $themes; do
+    short=$(echo "$theme" | sed 's/^tokyo-night-//; s/^slate-//')
+    file="$out/$name-$short.png"
+    "$chrome" --headless=new --disable-gpu --hide-scrollbars --window-size=1440,900 \
+      --force-device-scale-factor=2 --virtual-time-budget=8000 --user-data-dir="$profile" \
+      --screenshot="$file" "http://localhost:$port/shots.html?theme=$theme&$query" >/dev/null 2>&1
+    echo "$file"
+  done
+done

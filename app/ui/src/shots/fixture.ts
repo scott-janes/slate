@@ -1,0 +1,86 @@
+// The screenshot harness's Space (`make shots`): a chalk-like Space with
+// plans, specs, tickets, grill rounds, todos and notes, so every screen has
+// realistic content to show. Not used by the tests.
+import type { FakeOptions } from "../test-fakes";
+import { spaceInfo } from "../test-fakes";
+
+const V1 = "projects/slate/plans/2026-12-24-v1";
+const REPORTS = "projects/budget-app/plans/2026-12-15-reports";
+const BACKUPS = "projects/homelab/plans/2026-11-30-backups";
+
+const ticket = (title: string, state: string, more = "", criteria = ["[ ] Works", "[ ] Tested"]) =>
+  `---\ntype: ticket\nstate: ${state}\n${more}---\n# ${title}\n\n## Acceptance\n${criteria.map((c) => `- ${c}`).join("\n")}\n`;
+
+export const PAGES: Record<string, string> = {
+  "todo.md":
+    "# Today\n\n- [ ] Call the bank\n- [ ] Book dentist\n- [ ] Review TICK-011 themes [priority: 1]\n- [x] Renew domain [done: 2026-12-24]\n- [ ] Order birthday gift [due: 2026-12-27]\n",
+  "inbox/csv-import.md":
+    "---\ntype: plan\nstate: draft\ncreated: 2026-12-24\n---\n# CSV import\n\n## Goal\nImport bank CSVs with a preview before saving.\n\n## Tasks\n- [ ] Parse Monzo\n- [ ] Column mapping step\n- [ ] Duplicate detection\n- [ ] Preview table\n",
+  "inbox/pricing-page-idea.md": "# Pricing page idea\n\nThree tiers, annual discount.\n",
+  "inbox/reading-list-sync.md": "# Reading list sync\n\nSync the reading list from Safari.\n",
+  "inbox/cards.md": "- [ ] Reply to Sam about the API [status: awaiting-you]\n",
+  "notes/meeting-2026-12-23.md": "# Meeting 2026-12-23\n\n- Agreed the Board columns.\n- Next: TICK-009.\n",
+  "README.md": "# chalk\n\nNotes, plans and the work done with Claude.\n",
+  "projects/budget-app/plans/2026-12-02-budgets/plan.md":
+    "---\ntype: plan\nstate: done\ndone: 2026-12-22\n---\n# Budgets\n\n- [x] Categories\n- [x] Monthly view\n",
+  [`${REPORTS}/plan.md`]: "---\ntype: plan\nstate: active\n---\n# Spending reports\n\n- [x] Grill it\n- [ ] Build it\n- [ ] Ship it\n",
+  [`${REPORTS}/tickets/TICK-004-monthly-report.md`]: ticket("TICK-004 Monthly report", "doing", "priority: 2\n", ["[x] Totals", "[ ] Chart"]),
+  [`${REPORTS}/tickets/TICK-005-export-pdf.md`]: ticket("TICK-005 Export PDF", "todo", "", ["[ ] Export"]),
+  [`${BACKUPS}/plan.md`]: "---\ntype: plan\nstate: active\n---\n# Restic backups\n\n- [ ] Nightly job\n- [ ] Restore drill\n",
+  [`${BACKUPS}/grill/round-01.md`]:
+    "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 1\n\n- [ ] **Q1 — Where do backups go?**\n  - suggestion: B2, with a local copy on the NAS.\n  - answer:\n",
+  [`${V1}/plan.md`]:
+    "---\ntype: plan\nstate: active\n---\n# slate v1 plan\n\nGoal: one window per Space; Claude edits over MCP.\n\n## Tasks\n- [ ] Build TICK-009 [status: in-progress] [priority: 1]\n- [ ] Wire MCP diff [status: blocked]\n- [ ] Board filters [status: todo] [agent: claude]\n- [x] Harpoon pins [status: done] [done: 2026-12-22]\n\n## Flow\n```mermaid\nflowchart LR\n  Inbox --> Plan --> Board\n```\n\n## Open questions\n- Sync model? see [[round-02]]\n- Card ids: ulid or slug?\n\n```ts\nconst card = parseCard(line);\n```\n",
+  [`${V1}/spec/SPEC-001.md`]: "---\ntype: spec\nstate: review\npriority: 1\n---\n# CSV import spec\n\n- [ ] Signed off\n",
+  [`${V1}/grill/round-01.md`]:
+    "---\ntype: grill-round\nstatus: answered\ndone: 2026-12-23\n---\n# Grill round 1\n\n- [x] **Q1 — Which project?**\n  - suggestion: slate\n  - answer: slate\n",
+  [`${V1}/grill/round-02.md`]:
+    "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 2\n\n- [x] **Q1 — Card ids: slugs or numbers?**\n  - suggestion: Slugs. They survive renames and read well in links.\n  - why: numbers collide across plans\n  - answer: slugs\n- [ ] **Q2 — How are done dates stored?**\n  - suggestion: ISO dates in frontmatter (`done: 2026-12-24`).\n  - why: they sort as text and diff cleanly\n  - answer:\n- [ ] **Q3 — How many Board columns?**\n  - suggestion: Five: awaiting you, to do, in progress, blocked, done.\n  - answer:\n- [ ] **Q4 — Does the Board show Unfiled Pages?**\n  - suggestion: Yes, as a toggle in the filter bar.\n  - answer:\n",
+  [`${V1}/tickets/TICK-007-picker.md`]: ticket("TICK-007 Picker", "done", "done: 2026-12-22\n", ["[x] Float", "[x] Preview"]),
+  [`${V1}/tickets/TICK-009-board-filters.md`]: ticket("TICK-009 Board filters", "doing", "priority: 1\n", [
+    "[x] Project",
+    "[x] Kind",
+    "[x] Agent",
+    "[ ] Unfiled",
+    "[ ] Saved views",
+  ]),
+  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "review", "", ["[x] Moon", "[ ] Light"]),
+  [`${V1}/tickets/TICK-013-lualine-counts.md`]: ticket("TICK-013 Lualine counts", "todo", "", [
+    "[ ] Open",
+    "[ ] Awaiting",
+    "[ ] Blocked",
+    "[ ] Line",
+  ]),
+  [`${V1}/tickets/TICK-014-mcp-server.md`]: ticket("TICK-014 MCP server", "blocked", "", ["[ ] stdio"]),
+};
+
+const minutes = (n: number) => n * 60;
+
+export const OPTIONS: FakeOptions = {
+  spaces: [
+    spaceInfo("chalk", { default: true, path: "/Users/me/chalk" }),
+    spaceInfo("work", { path: "/Users/me/work" }),
+  ],
+  spacePages: {
+    work: { "todo.md": "# Today\n\n- [ ] Prep standup\n" },
+  },
+  git: {
+    branch: "main",
+    uncommitted: 3,
+    pages: [
+      { path: `${V1}/plan.md`, status: "modified" },
+      { path: `${V1}/grill/round-02.md`, status: "new" },
+      { path: `${V1}/tickets/TICK-009-board-filters.md`, status: "modified" },
+    ],
+  },
+  pins: { chalk: [`${V1}/plan.md`, `${V1}/tickets/TICK-009-board-filters.md`, "todo.md", `${V1}/spec/SPEC-001.md`] },
+  ages: {
+    [`${V1}/grill/round-02.md`]: minutes(31),
+    "inbox/csv-import.md": minutes(120),
+    [`${V1}/tickets/TICK-009-board-filters.md`]: minutes(14),
+    [`${V1}/spec/SPEC-001.md`]: minutes(60 * 26),
+    "notes/meeting-2026-12-23.md": minutes(60 * 30),
+    [`${V1}/plan.md`]: minutes(60 * 50),
+    "README.md": minutes(60 * 80),
+  },
+};

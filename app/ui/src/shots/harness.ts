@@ -1,0 +1,76 @@
+// The screenshot harness (`make shots`, scripts/shots.sh): the real App over
+// the test fakes and the fixture Space, in a theme and mode from the URL,
+// after a few scripted steps. It can't show the native window (traffic
+// lights, vibrancy), so it draws a stand-in for them (`data-shots-frame`).
+//
+//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>
+import { mount } from "svelte";
+import "@fontsource-variable/inter";
+import "../app.css";
+import App from "../App.svelte";
+import type { AppMode, ThemeId } from "../lib/api";
+import { defaultSettings, fakeBackend } from "../test-fakes";
+import { OPTIONS, PAGES } from "./fixture";
+
+const q = new URLSearchParams(location.search);
+const settings = defaultSettings();
+settings.appearance.theme = (q.get("theme") ?? "tokyo-night-moon") as ThemeId;
+settings.appearance.font_size = 13;
+settings.appearance.font_family = "Monaspace Neon NF";
+fakeBackend(structuredClone(PAGES), {
+  ...OPTIONS,
+  settings,
+  mode: (q.get("mode") ?? "today") as AppMode,
+  page: q.get("page") ?? undefined,
+});
+document.documentElement.dataset.shots = "true";
+mount(App, { target: document.getElementById("app")! });
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const KEYS: Record<string, string> = { SPACE: " ", COMMA: ",", ESC: "Escape", CR: "Enter", TAB: "Tab" };
+
+async function step(s: string) {
+  const [kind, ...rest] = s.split(":");
+  const arg = rest.join(":");
+  if (kind === "wait") return sleep(Number(arg));
+  if (kind === "focus") {
+    const el =
+      arg === "view"
+        ? document.querySelector<HTMLElement>("[data-pane=view]")
+        : arg === "editor"
+          ? document.querySelector<HTMLElement>(".cm-content")
+          : document.querySelector<HTMLElement>(arg);
+    el?.focus();
+    return;
+  }
+  if (kind === "click") {
+    document.querySelector<HTMLElement>(arg)?.click();
+    return;
+  }
+  if (kind === "key") {
+    const parts = arg.split("+");
+    const key = parts.pop()!;
+    const target = (document.activeElement as HTMLElement | null) ?? document.body;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: KEYS[key] ?? key,
+        metaKey: parts.includes("meta"),
+        ctrlKey: parts.includes("ctrl"),
+        shiftKey: parts.includes("shift"),
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+}
+
+async function run() {
+  await sleep(800);
+  for (const s of (q.get("steps") ?? "").split(",").filter(Boolean)) {
+    await step(decodeURIComponent(s));
+    await sleep(200);
+  }
+  await sleep(600);
+  document.title = "ready";
+}
+void run();

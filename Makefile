@@ -1,4 +1,4 @@
-.PHONY: test check fmt ui-check dev app release install install-app uninstall test-install
+.PHONY: test check fmt ui-check dev app shots release install install-app uninstall test-install
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -33,6 +33,12 @@ dev: $(UI_DEPS)
 # Build slate.app (debug) into target/debug/bundle/macos/.
 app: $(UI_DEPS)
 	cd app && pnpm tauri build --debug
+
+# Screenshots of every screen in a dark and a light theme (the UI over the
+# test fakes, headless Chrome at 1440x900 2x) into target/shots/.
+# ONLY=<name part> and THEMES="<id> …" narrow it.
+shots: $(UI_DEPS)
+	scripts/shots.sh
 
 $(UI_DEPS): app/package.json app/pnpm-lock.yaml
 	cd app && pnpm install --frozen-lockfile

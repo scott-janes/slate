@@ -200,6 +200,8 @@ export interface FakeOptions {
   pins?: Record<string, string[]>;
   /** Image files in the first Space, by Space-relative path: their base64 data. */
   images?: Record<string, string>;
+  /** How long ago (seconds) Pages were last written, by path: `recent_pages` lists these newest first. */
+  ages?: Record<string, number>;
 }
 
 /** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
@@ -822,6 +824,13 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "recent_pages": {
         // The Pages most recently written first.
         const here = pagesOf(shown(args.space));
+        const ages = options.ages;
+        if (ages)
+          return Object.entries(ages)
+            .filter(([path]) => path in here)
+            .sort((a, b) => a[1] - b[1])
+            .slice(0, args.limit as number)
+            .map(([path, age]) => ({ path, modified: Math.floor(Date.now() / 1000) - age }));
         return Object.keys(here)
           .reverse()
           .slice(0, args.limit as number)
