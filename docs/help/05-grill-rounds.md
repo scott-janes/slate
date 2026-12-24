@@ -43,4 +43,7 @@ paste). Claude reads the file again and writes the next round, or, when
 nothing is left to ask, writes the plan's `## Decisions` and sets
 `state: grilled`.
 
+A small plan may skip round files (lite mode: a table in `plan.md`), and
+`chat` answers in the terminal; see [The sw skills](11-the-sw-skills.md).
+
 Next: [Todos and TODAY](06-todos-and-today.md).

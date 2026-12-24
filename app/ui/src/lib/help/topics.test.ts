@@ -13,9 +13,13 @@ describe("Help topics", () => {
       "links-and-copy-for-claude",
       "settings",
       "troubleshooting",
+      "driving-from-claude",
+      "the-sw-skills",
+      "a-day-with-slate",
     ]);
     expect(TOPICS[0].title).toBe("Getting started");
     expect(TOPICS[2].title).toBe("From idea to done");
+    expect(TOPICS.slice(9).map((t) => t.title)).toEqual(["Driving from Claude", "The sw skills", "A day with slate"]);
   });
 
   it("the flow map names every step, with /sw:check as the check", () => {

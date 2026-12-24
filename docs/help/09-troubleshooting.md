@@ -44,6 +44,50 @@ again.
 Code. "refuses … read-only" means that Space is read-only for Claude: change
 it in **Settings → Spaces**.
 
+- Not listed: add it ([Driving from Claude](10-driving-from-claude.md)).
+- Listed but failing: it may point at an old build. Run
+  `claude mcp remove --scope user slate`, then add it again.
+- `slate: command not found`: run `make install` in the slate repo and check
+  `~/.local/bin` is on your `PATH`.
+
+## `SPC c` or `SPC y y` says there is nothing to copy
+
+They work on the Page open in WRITE, not on the Board or TODAY: open the Page
+first. `SPC c` knows plans, grill rounds, specs, tickets, handoffs and Inbox
+Pages; any other Page has no `/sw:` command, and a plan that is done or moved
+has nothing left to do.
+
+## A grill round will not move
+
+On purpose: a round moves to Done when its last question is answered. `<cr>`
+on it and answer, or `o` to reopen a question.
+
+## The /sw: skills are missing or act old
+
+- `/sw:… not found`: in Claude Code, `/plugin`, check `sw@agentic-workflow`
+  is installed and enabled, then restart.
+- Old behaviour after editing the skills: Claude Code runs a copy. Run
+  `/plugin marketplace update agentic-workflow`, then restart.
+- A permission prompt on every write: connect slate's MCP server, or add
+  `~/chalk` to `permissions.additionalDirectories` in
+  `~/.claude/settings.json`.
+
+## You are near a usage limit
+
+Before you run out, `/sw:handoff <what's next>`. It writes the state, the
+branch and the next command to `projects/<slug>/handoffs/`. In a new session,
+`/sw:pickup` carries on. Hand off early rather than be cut off.
+
+## A link does not open
+
+- A wiki link shown dotted points at a Page that does not exist; wiki links
+  are not rewritten when a Page moves. `SPC y y` gives a link that survives
+  a move.
+- A `slate://` link to a Space your config does not have says so: add the
+  Space (`⌘⇧O`, **Add space…**).
+- A `slate://` link does nothing outside slate: run `make install` once, so
+  macOS knows slate opens them.
+
 ## Where does config live?
 
 | File | Holds |
@@ -54,3 +98,5 @@ it in **Settings → Spaces**.
 | `~/Library/Caches/slate/<space>/` | conflicts and trash |
 
 `SLATE_CONFIG_DIR` and `SLATE_CACHE_DIR` move them.
+
+Next: [Driving from Claude](10-driving-from-claude.md).
