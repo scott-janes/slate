@@ -10,6 +10,10 @@ use crate::format::Document;
 use crate::grill::{self, Round};
 use crate::pages::{Author, PageError, Written};
 
+/// The agent a Card is for when it has no `[agent: …]` (and a grill
+/// round's Card always).
+pub const DEFAULT_AGENT: &str = "claude";
+
 /// One Card, as read from its Page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -114,7 +118,7 @@ impl PageContext {
             status: round.status.clone(),
             project: self.project.clone(),
             kind: self.kind.clone(),
-            agent: "claude".to_string(),
+            agent: DEFAULT_AGENT.to_string(),
             priority: None,
             done_date: round.done_date,
             attributes: Vec::new(),
@@ -148,7 +152,7 @@ impl PageContext {
             status,
             project: get("project").or_else(|| self.project.clone()),
             kind: get("kind").or_else(|| self.kind.clone()),
-            agent: get("agent").unwrap_or_else(|| "claude".to_string()),
+            agent: get("agent").unwrap_or_else(|| DEFAULT_AGENT.to_string()),
             priority: get("priority").and_then(|p| match p.as_str() {
                 "1" => Some(1),
                 "2" => Some(2),
