@@ -55,10 +55,12 @@ pub enum ForClaudeError {
     #[error(transparent)]
     Page(#[from] PageError),
     #[error(
-        "Copy for Claude has no `/sw:` command for `{page}` ({what}); it knows draft and \
-         grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
+        "Copy for Claude has no `/sw:` command for `{page}` ({what}); it knows draft, grilled \
+         and ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     )]
     NoCommand { page: String, what: String },
+    #[error("`{page}` is a {state} plan: nothing is left for Claude to do with it")]
+    Finished { page: String, state: String },
 }
 
 impl Space {
@@ -67,7 +69,9 @@ impl Space {
     /// | Page | command |
     /// |---|---|
     /// | `type: plan`, `state: draft` | `grill` |
-    /// | `type: plan`, `state: grilled` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan has no spec (the build skill's fast path) |
+    /// | `type: plan`, `state: grilled` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
+    /// | `type: plan`, `state: ready` | `build` |
+    /// | `type: plan`, `state: moved` or `done` | none: an error saying nothing is left to do |
     /// | `type: grill-round` | `grill` |
     /// | `type: spec` | `tickets` |
     /// | `type: ticket` | `build` |
@@ -81,12 +85,22 @@ impl Space {
         let state = doc.value("state").or_else(|| doc.value("status"));
         let command = match (kind, state) {
             (Some("plan"), Some("draft")) => Some(SwCommand::Grill),
-            (Some("plan"), Some("grilled")) => {
-                Some(if has_ticket_section(doc) && !self.plan_has_spec(&path) {
+            (Some("plan"), Some("grilled")) => Some(
+                if has_ticket_section(doc)
+                    && !self.plan_has(&path, "spec")
+                    && !self.plan_has(&path, "ticket")
+                {
                     SwCommand::Build
                 } else {
                     SwCommand::Spec
-                })
+                },
+            ),
+            (Some("plan"), Some("ready")) => Some(SwCommand::Build),
+            (Some("plan"), Some(state @ ("moved" | "done"))) => {
+                return Err(ForClaudeError::Finished {
+                    page: path,
+                    state: state.to_string(),
+                });
             }
             (Some("grill-round"), _) => Some(SwCommand::Grill),
             (Some("spec"), _) => Some(SwCommand::Tickets),
@@ -110,9 +124,14 @@ impl Space {
         })
     }
 
-    /// Whether the plan folder holding `plan` (its `plan.md`) has a spec:
-    /// a Page with `type: spec`, or in a `spec/` folder.
-    fn plan_has_spec(&self, plan: &str) -> bool {
+    /// Whether the plan folder holding `plan` (its `plan.md`) has a Page of
+    /// `kind` (`spec` or `ticket`): one with that `type:`, or without a
+    /// `type:` in the kind's folder (`spec/`, `tickets/`).
+    fn plan_has(&self, plan: &str, kind: &str) -> bool {
+        let kind_folder = match kind {
+            "ticket" => "tickets/",
+            _ => "spec/",
+        };
         let folder = plan.rsplit_once('/').map_or("", |(folder, _)| folder);
         let Ok(paths) = self.page_paths(folder) else {
             return false;
@@ -125,8 +144,8 @@ impl Space {
             let text = std::fs::read_to_string(self.path().join(path)).unwrap_or_default();
             let doc = Document::parse(text);
             match doc.value("type") {
-                Some(kind) => kind == "spec",
-                None => inside.starts_with("spec/"),
+                Some(t) => t == kind,
+                None => inside.starts_with(kind_folder),
             }
         })
     }

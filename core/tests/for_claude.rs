@@ -68,6 +68,60 @@ fn a_grilled_plan_with_a_ticket_section_and_no_spec_is_built() {
 }
 
 #[test]
+fn a_grilled_plan_with_tickets_is_not_the_fast_path() {
+    let space = TempSpace::new();
+    let plan = "---\ntype: plan\nstate: grilled\n---\n# V1\n\n## Ticket\n\nENG-142\n";
+    space.put("plans/v1/plan.md", plan);
+    space.put("plans/v1/tickets/TICK-001-a.md", "# A\n");
+    space.put("plans/v2/plan.md", plan);
+    space.put("plans/v2/work/t.md", "---\ntype: ticket\n---\n# T\n");
+
+    for plan in ["plans/v1/plan.md", "plans/v2/plan.md"] {
+        assert_eq!(
+            command(&space, plan).unwrap(),
+            format!("/sw:spec \"{}\"", absolute(&space, plan)),
+            "{plan}"
+        );
+    }
+}
+
+#[test]
+fn a_ready_plan_is_built() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v1/plan.md",
+        "---\ntype: plan\nstate: ready\n---\n# V1\n",
+    );
+
+    assert_eq!(
+        command(&space, "plans/v1/plan.md").unwrap(),
+        format!("/sw:build \"{}\"", absolute(&space, "plans/v1/plan.md"))
+    );
+}
+
+#[test]
+fn a_moved_or_done_plan_has_nothing_left_to_do() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v1/plan.md",
+        "---\ntype: plan\nstate: done\n---\n# V1\n",
+    );
+    space.put(
+        "plans/v2/plan.md",
+        "---\ntype: plan\nstate: moved\n---\n# V2\n",
+    );
+
+    assert_eq!(
+        command(&space, "plans/v1/plan.md").unwrap_err(),
+        "`plans/v1/plan.md` is a done plan: nothing is left for Claude to do with it"
+    );
+    assert_eq!(
+        command(&space, "plans/v2/plan.md").unwrap_err(),
+        "`plans/v2/plan.md` is a moved plan: nothing is left for Claude to do with it"
+    );
+}
+
+#[test]
 fn a_plans_state_may_be_written_as_status() {
     let space = TempSpace::new();
     space.put(
@@ -188,26 +242,17 @@ fn a_draft_plan_in_the_inbox_is_grilled_as_todays_g_does() {
 fn a_page_with_no_command_says_what_copy_for_claude_knows() {
     let space = TempSpace::new();
     space.put("notes/idea.md", "# Idea\n");
-    space.put(
-        "plans/v1/plan.md",
-        "---\ntype: plan\nstate: done\n---\n# V1\n",
-    );
     space.put("retros/r.md", "---\ntype: retro\n---\n# R\n");
 
     assert_eq!(
         command(&space, "notes/idea.md").unwrap_err(),
-        "Copy for Claude has no `/sw:` command for `notes/idea.md` (no `type:`); it knows draft and \
-         grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
-    );
-    assert_eq!(
-        command(&space, "plans/v1/plan.md").unwrap_err(),
-        "Copy for Claude has no `/sw:` command for `plans/v1/plan.md` (a plan with state `done`); \
-         it knows draft and grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
+        "Copy for Claude has no `/sw:` command for `notes/idea.md` (no `type:`); it knows draft, grilled and \
+         ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     );
     assert_eq!(
         command(&space, "retros/r.md").unwrap_err(),
-        "Copy for Claude has no `/sw:` command for `retros/r.md` (`type: retro`); it knows draft \
-         and grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
+        "Copy for Claude has no `/sw:` command for `retros/r.md` (`type: retro`); it knows draft, \
+         grilled and ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     );
     assert_eq!(
         command(&space, "nope.md").unwrap_err(),
