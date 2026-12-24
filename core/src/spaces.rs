@@ -190,6 +190,20 @@ impl Spaces {
         Ok(())
     }
 
+    /// The Space named `name`, or the default Space when `name` is `None`.
+    pub fn get(&self, name: Option<&str>) -> Result<&Space, SpacesError> {
+        let Some(name) = name else {
+            return Ok(self.default_space());
+        };
+        self.spaces
+            .iter()
+            .find(|s| s.name == name)
+            .ok_or_else(|| SpacesError::UnknownSpace {
+                name: name.to_string(),
+                known: self.spaces.iter().map(|s| s.name.clone()).collect(),
+            })
+    }
+
     pub fn list(&self) -> &[Space] {
         &self.spaces
     }
@@ -255,6 +269,8 @@ pub enum SpacesError {
         file: PathBuf,
         source: std::io::Error,
     },
+    #[error("no Space named `{name}`; the Spaces are: {}", known.join(", "))]
+    UnknownSpace { name: String, known: Vec<String> },
     #[error("{problem}")]
     Rejected { problem: String },
     #[error("$HOME isn't set, so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)")]

@@ -78,3 +78,14 @@ pub fn reads_as_frontmatter(id: &str) -> Vec<(String, String)> {
         })
         .collect()
 }
+
+/// The `Page:` path of an example, without the backticks.
+pub fn page_of(id: &str) -> String {
+    let heading = format!("#### Example: {id}");
+    FORMAT_DOC
+        .lines()
+        .skip_while(|l| *l != heading)
+        .find_map(|l| l.strip_prefix("Page: `")?.strip_suffix('`'))
+        .unwrap_or_else(|| panic!("example `{id}` has no `Page:` line"))
+        .to_string()
+}
