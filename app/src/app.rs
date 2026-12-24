@@ -246,25 +246,6 @@ pub struct ToggledTask {
     pub text: String,
 }
 
-/// A change to a Card from the Board: fields left out stay as they are.
-#[derive(Debug, Default, serde::Deserialize)]
-pub struct CardChange {
-    pub status: Option<String>,
-    pub priority: Option<u8>,
-    pub done: Option<bool>,
-}
-
-impl From<CardChange> for CardEdit {
-    fn from(c: CardChange) -> Self {
-        CardEdit {
-            status: c.status,
-            priority: c.priority,
-            done: c.done,
-            due: None,
-        }
-    }
-}
-
 /// A batch of outside changes in one Space, as sent to the UI.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PageChanges {
@@ -1106,12 +1087,10 @@ mod commands {
         state: tauri::State<'_, State>,
         space: String,
         id: String,
-        edit: CardChange,
+        edit: CardEdit,
     ) -> CommandResult<Card> {
         let today = state.clock.today();
-        on_space(&window, &state, &space, |s| {
-            s.set_card(&id, &edit.into(), today)
-        })
+        on_space(&window, &state, &space, |s| s.set_card(&id, &edit, today))
     }
 
     #[tauri::command]
@@ -1428,6 +1407,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slate_core::cards::CardStatus;
 
     fn config_with_space(root: &std::path::Path) -> SpacesConfig {
         let space = root.join("notes");
@@ -1948,12 +1928,11 @@ mod tests {
         let moved = notes
             .set_card(
                 &ship.id(),
-                &CardChange {
-                    status: Some("blocked".into()),
+                &CardEdit {
+                    status: Some(CardStatus::Blocked),
                     priority: Some(1),
                     ..Default::default()
-                }
-                .into(),
+                },
                 today,
             )
             .unwrap();
@@ -2073,12 +2052,14 @@ mod tests {
         let filter: BoardFilter =
             serde_json::from_value(serde_json::json!({ "project": "slate", "done": "last-week" }))
                 .unwrap();
-        let change: CardChange =
-            serde_json::from_value(serde_json::json!({ "priority": 2 })).unwrap();
+        let change: CardEdit =
+            serde_json::from_value(serde_json::json!({ "priority": 2, "status": "in-progress" }))
+                .unwrap();
 
         assert_eq!(filter.project.as_deref(), Some("slate"));
         assert_eq!(filter.done, slate_core::board::DoneWindow::LastWeek);
-        assert_eq!(CardEdit::from(change).priority, Some(2));
+        assert_eq!(change.priority, Some(2));
+        assert_eq!(change.status, Some(CardStatus::InProgress));
     }
 
     #[test]
@@ -2112,7 +2093,7 @@ mod tests {
             .set_card(
                 &ship,
                 &CardEdit {
-                    status: Some("in-progress".into()),
+                    status: Some(CardStatus::InProgress),
                     ..Default::default()
                 },
                 today,

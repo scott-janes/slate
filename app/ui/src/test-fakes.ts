@@ -12,7 +12,7 @@ import {
   type Board,
   type BoardFilter,
   type Card,
-  type CardChange,
+  type CardEdit,
   type Plan,
   type Question,
   type GitState,
@@ -483,7 +483,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const space = shown(args.space);
         const here = pagesOf(space);
         const id = args.id as string;
-        const edit = args.edit as CardChange;
+        const edit = args.edit as CardEdit;
         const [path, lineNo] = id.split(":");
         const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
         if (!card) throw `line ${lineNo} of \`${path}\` has changed since it was read; read the Cards again`;

@@ -252,7 +252,7 @@ fn a_card_can_be_set_to_todo_and_a_todo_to_in_progress() {
             .set_card(
                 &card.id(),
                 &CardEdit {
-                    status: Some(status.into()),
+                    status: Some(status.parse().unwrap()),
                     ..Default::default()
                 },
                 Author::User,

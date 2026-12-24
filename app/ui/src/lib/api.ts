@@ -147,9 +147,14 @@ export interface OpenCounts {
   questions: number;
 }
 
-/** The statuses a Card can be set to (slate-core `cards::STATUSES`); `todo` is a personal todo. */
-export const STATUSES = ["awaiting-you", "in-progress", "blocked", "todo"] as const;
-export type Status = (typeof STATUSES)[number];
+/** The statuses a Card can be set to (slate-core `cards::CardStatus::ALL`); `todo` is a personal todo. */
+export const CARD_STATUSES = ["awaiting-you", "in-progress", "blocked", "todo"] as const;
+/** A status a Card can be set to (slate-core `cards::CardStatus`). */
+export type CardStatus = (typeof CARD_STATUSES)[number];
+
+/** Whether a status as written is one a Card can be set to. */
+export const isCardStatus = (status: string): status is CardStatus =>
+  (CARD_STATUSES as readonly string[]).includes(status);
 
 /** A Card (slate-core `cards::Card`): a task line with a status, or a whole grill round. */
 export interface Card {
@@ -162,7 +167,7 @@ export interface Card {
   title: string;
   /** The box is ticked. */
   done: boolean;
-  /** As written: usually one of `STATUSES`. */
+  /** As written: usually a `CardStatus` (a grill round's is `answered` once done). */
   status: string;
   project: string | null;
   kind: string | null;
@@ -261,9 +266,9 @@ export interface Question {
   line: number;
 }
 
-/** A change to a Card: fields left out stay as they are. */
-export interface CardChange {
-  status?: Status;
+/** A change to a Card (slate-core `cards::CardEdit`): fields left out stay as they are. */
+export interface CardEdit {
+  status?: CardStatus;
   priority?: 1 | 2 | 3;
   done?: boolean;
 }
@@ -339,7 +344,7 @@ export const api = {
   /** The `limit` most recently modified Pages. */
   recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
   /** Changes one Card (only its line); returns it as it is now. */
-  setCard: (space: string, id: string, edit: CardChange) => invoke<Card>("set_card", { space, id, edit }),
+  setCard: (space: string, id: string, edit: CardEdit) => invoke<Card>("set_card", { space, id, edit }),
   /** A grill round's questions. */
   grillQuestions: (space: string, path: string) => invoke<Question[]>("grill_questions", { space, path }),
   /** Answers a question (no `answer`: accepts its suggestion); returns the questions as they are now. */

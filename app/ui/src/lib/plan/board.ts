@@ -1,8 +1,9 @@
 // The Board's columns (per view), what `>` does to a Card, and a Card's chips.
-import { STATUSES, type Board, type BoardView, type Card, type CardChange, type DoneWindow } from "../api";
+import { isCardStatus, type Board, type CardStatus, type BoardView, type Card, type CardEdit, type DoneWindow } from "../api";
 import { type Chip, chip } from "../chips";
 
-export type ColumnId = "todo" | "awaiting-you" | "in-progress" | "blocked" | "done" | "recent";
+/** A status column (its Cards have that status), Done or Recently modified. */
+export type ColumnId = CardStatus | "done" | "recent";
 
 export interface Column {
   id: ColumnId;
@@ -54,10 +55,10 @@ export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
  * What moving `card` from column `from` to column `to` changes, or null
  * for nothing (the same column, or Recently modified, which isn't a state).
  */
-export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardChange | null {
+export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardEdit | null {
   if (to === from || to === "recent") return null;
   if (to === "done") return card.done ? null : { done: true };
-  const change: CardChange = { status: to };
+  const change: CardEdit = { status: to };
   if (card.done) change.done = false;
   return change;
 }
@@ -67,7 +68,7 @@ export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardChange
  * (ticked); Blocked → In progress; any other status → Awaiting you. Null
  * when done.
  */
-export function nextChange(card: Card): CardChange | null {
+export function nextChange(card: Card): CardEdit | null {
   if (card.done) return null;
   switch (card.status) {
     case "awaiting-you":
@@ -92,7 +93,7 @@ export function chipsOf(card: Card): (Chip & { key: string })[] {
     if (c) out.push({ ...c, key });
   };
   if (card.priority) add("priority", String(card.priority));
-  if ((STATUSES as readonly string[]).includes(card.status)) add("status", card.status);
+  if (isCardStatus(card.status)) add("status", card.status);
   if (card.kind) add("kind", card.kind);
   return out;
 }

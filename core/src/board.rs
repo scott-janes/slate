@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::cards::{Card, CardError, CardFilter, DoneRange, TODO_STATUS, parse};
+use crate::cards::{Card, CardError, CardFilter, CardStatus, DoneRange, parse};
 use crate::format::Document;
 use crate::grill;
 use crate::pages::{Author, PageError, Written};
@@ -174,7 +174,7 @@ fn by_priority(cards: &mut [Card]) {
     cards.sort_by_key(|c| c.priority.unwrap_or(u8::MAX));
 }
 
-fn open_with(cards: &[Card], status: &str) -> Vec<Card> {
+fn open_with(cards: &[Card], status: CardStatus) -> Vec<Card> {
     let mut out: Vec<Card> = cards
         .iter()
         .filter(|c| !c.done && c.status == status)
@@ -271,22 +271,22 @@ impl Space {
             BoardView::Personal => {
                 let mut todo: Vec<Card> = cards
                     .iter()
-                    .filter(|c| !c.done && c.status != "in-progress")
+                    .filter(|c| !c.done && c.status != CardStatus::InProgress)
                     .cloned()
                     .collect();
                 by_priority(&mut todo);
                 (todo, Vec::new(), Vec::new())
             }
             _ => (
-                open_with(&cards, TODO_STATUS),
-                open_with(&cards, "awaiting-you"),
-                open_with(&cards, "blocked"),
+                open_with(&cards, CardStatus::Todo),
+                open_with(&cards, CardStatus::AwaitingYou),
+                open_with(&cards, CardStatus::Blocked),
             ),
         };
         Ok(Board {
             todo,
             awaiting,
-            in_progress: open_with(&cards, "in-progress"),
+            in_progress: open_with(&cards, CardStatus::InProgress),
             blocked,
             done,
             recent,
@@ -506,9 +506,9 @@ impl Spaces {
             let cards = space.cards(&open, today)?;
             out.push(SpaceToday {
                 space: space.name().to_string(),
-                awaiting: open_with(&cards, "awaiting-you"),
-                in_progress: open_with(&cards, "in-progress"),
-                blocked: open_with(&cards, "blocked"),
+                awaiting: open_with(&cards, CardStatus::AwaitingYou),
+                in_progress: open_with(&cards, CardStatus::InProgress),
+                blocked: open_with(&cards, CardStatus::Blocked),
             });
         }
         Ok(out)

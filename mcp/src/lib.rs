@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use slate_core::cards::{Card, CardEdit, CardFilter, DoneRange};
+use slate_core::cards::{Card, CardEdit, CardFilter, CardStatus, DoneRange};
 use slate_core::clock::Clock;
 use slate_core::links::{Link, RandomUids};
 use slate_core::pages::{Author, PagePath, Written};
@@ -492,8 +492,14 @@ impl SlateServer {
         let spaces = self.load_spaces()?;
         let space = space(&spaces, args.space.as_deref())?;
         self.writable(space)?;
+        let status = args
+            .status
+            .as_deref()
+            .map(str::parse::<CardStatus>)
+            .transpose()
+            .map_err(|e| e.to_string())?;
         let edit = CardEdit {
-            status: args.status,
+            status,
             priority: args.priority,
             done: args.done,
             due: None,

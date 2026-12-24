@@ -15,7 +15,7 @@
   // add_card, add_todo, make_plan); the Board reads again on each, and on
   // changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
-  import { api, type Board, type BoardFilter, type Card, type CardChange } from "../api";
+  import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { grillCommand } from "../todos";
@@ -100,7 +100,7 @@
     };
   });
 
-  async function change(card: Card, edit: CardChange) {
+  async function change(card: Card, edit: CardEdit) {
     const space = ctx.space;
     if (!space) return;
     if (card.round) {

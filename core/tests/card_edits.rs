@@ -4,7 +4,7 @@
 mod support;
 
 use jiff::civil::Date;
-use slate_core::cards::{Card, CardEdit, CardFilter};
+use slate_core::cards::{Card, CardEdit, CardFilter, CardStatus};
 use slate_core::pages::Author;
 use support::{TempSpace, block};
 
@@ -45,7 +45,7 @@ const TODAY: &str = "2026-01-16";
 
 fn status(s: &str) -> CardEdit {
     CardEdit {
-        status: Some(s.into()),
+        status: Some(s.parse().unwrap()),
         ..Default::default()
     }
 }
@@ -139,7 +139,7 @@ fn one_edit_can_set_status_priority_and_done_together() {
     assert_edit(
         "* [ ] Ship it [status: in-progress]\n",
         CardEdit {
-            status: Some("awaiting-you".into()),
+            status: Some(CardStatus::AwaitingYou),
             priority: Some(1),
             done: Some(true),
             ..Default::default()
@@ -216,7 +216,7 @@ fn bad_values_are_errors_naming_the_valid_options() {
     env.put("page.md", "* [ ] Fix it [status: awaiting-you]\n");
     let card = cards(&env).remove(0);
 
-    let bad_status = set(&env, &card, status("doing"), TODAY).unwrap_err();
+    let bad_status = "doing".parse::<CardStatus>().unwrap_err().to_string();
     let bad_priority = set(
         &env,
         &card,
@@ -363,4 +363,24 @@ fn a_card_set_through_the_spaces_with_its_space_is_edited() {
         env.contents_in("work", "todo.md"),
         "* [ ] Work thing [status: in-progress]\n"
     );
+}
+
+#[test]
+fn a_card_status_reads_and_writes_as_the_format_doc_spells_it() {
+    let all: Vec<&str> = CardStatus::ALL.iter().map(|s| s.as_str()).collect();
+    let json = serde_json::to_string(&CardStatus::InProgress).unwrap();
+    let edit: CardEdit =
+        serde_json::from_str(r#"{ "status": "awaiting-you", "done": true }"#).unwrap();
+    let bad = serde_json::from_str::<CardEdit>(r#"{ "status": "doing" }"#);
+
+    assert_eq!(all, ["awaiting-you", "in-progress", "blocked", "todo"]);
+    assert_eq!(json, r#""in-progress""#);
+    assert_eq!(
+        "blocked".parse::<CardStatus>().unwrap(),
+        CardStatus::Blocked
+    );
+    assert_eq!(edit.status, Some(CardStatus::AwaitingYou));
+    assert_eq!(edit.done, Some(true));
+    assert_eq!(edit.priority, None);
+    assert!(bad.is_err());
 }

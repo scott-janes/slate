@@ -19,7 +19,67 @@ pub const DEFAULT_AGENT: &str = "claude";
 pub const TODO_PAGE: &str = "todo.md";
 
 /// The status of a personal todo, and of a task on `todo.md` without one.
-pub const TODO_STATUS: &str = "todo";
+pub const TODO_STATUS: &str = CardStatus::Todo.as_str();
+
+/// A status a Card can be set to (see "status" in `docs/space-format.md`).
+/// A Card read from a Page keeps any status as written ([`Card::status`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CardStatus {
+    /// The user must act.
+    AwaitingYou,
+    /// An agent is working on it.
+    InProgress,
+    /// Waiting on something outside.
+    Blocked,
+    /// A personal todo.
+    Todo,
+}
+
+impl CardStatus {
+    /// Every status, in the order the format doc lists them.
+    pub const ALL: [CardStatus; 4] = [
+        CardStatus::AwaitingYou,
+        CardStatus::InProgress,
+        CardStatus::Blocked,
+        CardStatus::Todo,
+    ];
+
+    /// As written in a Page: `awaiting-you`, `in-progress`, `blocked`, `todo`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            CardStatus::AwaitingYou => "awaiting-you",
+            CardStatus::InProgress => "in-progress",
+            CardStatus::Blocked => "blocked",
+            CardStatus::Todo => "todo",
+        }
+    }
+}
+
+impl std::fmt::Display for CardStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for CardStatus {
+    type Err = CardError;
+
+    fn from_str(value: &str) -> Result<Self, CardError> {
+        CardStatus::ALL
+            .into_iter()
+            .find(|s| s.as_str() == value)
+            .ok_or_else(|| CardError::BadStatus {
+                value: value.to_string(),
+            })
+    }
+}
+
+impl PartialEq<CardStatus> for String {
+    fn eq(&self, other: &CardStatus) -> bool {
+        self == other.as_str()
+    }
+}
 
 /// One Card, as read from its Page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -556,13 +616,16 @@ impl crate::spaces::Spaces {
     }
 }
 
-/// A change to one Card. Fields left `None` stay as they are.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A change to one Card. Fields left `None` (or out of the JSON the app
+/// sends) stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct CardEdit {
-    pub status: Option<String>,
+    pub status: Option<CardStatus>,
     pub priority: Option<u8>,
     pub done: Option<bool>,
-    /// Sets `[due: …]`.
+    /// Sets `[due: …]` (pushing a todo to tomorrow; not from the app's JSON).
+    #[serde(skip)]
     pub due: Option<Date>,
 }
 
@@ -573,9 +636,6 @@ pub struct EditedCard {
     pub card: Card,
     pub written: Written,
 }
-
-/// The statuses a Card can be set to.
-pub const STATUSES: [&str; 4] = ["awaiting-you", "in-progress", "blocked", TODO_STATUS];
 
 impl Card {
     /// The Card's id: `<path>:<line>:<hash of the line>`. Edits by id fail if
@@ -625,11 +685,6 @@ impl crate::spaces::Space {
         by: Author,
         today: Date,
     ) -> Result<EditedCard, CardError> {
-        if let Some(status) = edit.status.as_deref().filter(|s| !STATUSES.contains(s)) {
-            return Err(CardError::BadStatus {
-                value: status.to_string(),
-            });
-        }
         if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
             return Err(CardError::BadPriority { value: priority });
         }
@@ -662,8 +717,8 @@ impl crate::spaces::Space {
             .expect("a Card is on a body line");
         let line = card.text.clone();
         let mut new = line;
-        if let Some(status) = &edit.status {
-            new = set_attribute(&new, "status", status);
+        if let Some(status) = edit.status {
+            new = set_attribute(&new, "status", status.as_str());
         }
         if let Some(priority) = edit.priority {
             new = set_attribute(&new, "priority", &priority.to_string());
