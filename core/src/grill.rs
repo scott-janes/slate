@@ -397,7 +397,7 @@ impl Space {
     }
 
     /// Reopens ticked question `question` of the grill round at `path`:
-    /// unticks its box and keeps its `answer:` text. An answered round goes
+    /// unticks its box and clears its `answer:` text (the bullet stays). An answered round goes
     /// back to `status: awaiting-you` without `done:`.
     pub fn reopen_grill(
         &self,
@@ -419,6 +419,13 @@ impl Space {
                 question: q.question.id.clone(),
                 answered: answered_clause(&questions),
             });
+        }
+        // The answer comes after the box, so clear it first and the box's
+        // offset stays put. The bullet stays, empty: Accept then records the
+        // suggestion, not the old answer.
+        if let Some((bullet, more)) = &q.answer {
+            let end = more.last().unwrap_or(bullet).line.end;
+            doc.replace(bullet.line.start..end, &format!("{}answer:", q.bullet));
         }
         doc.replace(q.mark..q.mark + 1, " ");
         if doc.value("status") == Some("answered") {

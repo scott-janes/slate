@@ -500,7 +500,29 @@ fn grill_reopen() {
     let round = grill::parse_round(&space.contents(ROUND)).unwrap();
     assert_eq!(round.status, "awaiting-you");
     assert_eq!(round.questions[1].state, QuestionState::Open);
-    assert_eq!(round.questions[1].answer, "12 characters minimum");
+    assert_eq!(round.questions[1].answer, "");
+}
+
+#[test]
+fn reopening_clears_a_multi_line_answer_so_accept_records_the_suggestion() {
+    let space = TempSpace::new();
+    space.put(
+        ROUND,
+        &round_with(
+            "* [x] **Q1 — Which?**\n  * suggestion: SQLite\n  * answer: Postgres\n    because ops\n  * why: cost\n",
+        ),
+    );
+
+    reopen(&space, "Q1").unwrap();
+    assert_eq!(
+        space.contents(ROUND),
+        round_with("* [ ] **Q1 — Which?**\n  * suggestion: SQLite\n  * answer:\n  * why: cost\n")
+    );
+    answer(&space, "Q1", None, "2026-01-15").unwrap();
+
+    let round = grill::parse_round(&space.contents(ROUND)).unwrap();
+    assert_eq!(round.questions[0].state, QuestionState::Accepted);
+    assert_eq!(round.questions[0].answer, "");
 }
 
 #[test]

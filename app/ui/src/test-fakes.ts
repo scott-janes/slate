@@ -671,6 +671,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         if (q.state === "open") throw `\`${q.id}\` in \`${path}\` is already open`;
         const lines = here[path].split("\n");
         lines[q.line - 1] = lines[q.line - 1].replace(/\[[xX]\]/, "[ ]");
+        // The answer is cleared (the bullet stays), so Accept records the suggestion.
+        for (let j = q.line; j < lines.length && /^\s+\S/.test(lines[j]); j++)
+          lines[j] = lines[j].replace(/^(\s+[-*+] answer:).*$/, "$1");
         here[path] = lines.join("\n");
         if (front(here[path], "status") === "answered")
           here[path] = here[path].replace(/^status: .*$/m, "status: awaiting-you").replace(/^done: .*\n/m, "");

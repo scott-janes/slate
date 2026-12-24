@@ -1210,10 +1210,12 @@ question:
 ### Reopening a question
 
 A ticked question can be reopened: its box is unticked and its `answer:`
-text is kept, so it can be edited and answered again. Only the box changes,
-plus the frontmatter when the round was answered: `status:` goes back to
-`awaiting-you` and `done:` is removed. Only ticked questions can be
-reopened.
+text is cleared (the bullet stays, empty, and continuation lines go), so an
+Accept after a reopen records the suggestion, never the old answer. slate's
+UI keeps the cleared text as the question's draft, to edit and answer
+again. Only the box and the `answer:` line change, plus the frontmatter when
+the round was answered: `status:` goes back to `awaiting-you` and `done:` is
+removed. Only ticked questions can be reopened.
 
 #### Example: grill-reopen
 
@@ -1255,7 +1257,7 @@ status: awaiting-you
   * answer:
 * [ ] **Q2 — Password rules?**
   * suggestion: NIST 800-63B
-  * answer: 12 characters minimum
+  * answer:
 ```
 
 ### Asking for a rephrase

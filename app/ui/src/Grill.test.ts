@@ -123,8 +123,19 @@ describe("a grill round in WRITE", () => {
     expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus();
     expect(backend.of("reopen_grill").map((c) => [c.args.path, c.args.question])).toEqual([[LOOSE, "Q1"]]);
     await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
-    expect(editorText()).toContain("* [ ] **Q1 — Only?**");
+    expect(editorText()).toContain("* [ ] **Q1 — Only?**\n  * suggestion: yes\n  * answer:\n");
     expect(editorText()).not.toContain("done:");
+  });
+
+  it("Accept after Reopen records the suggestion, not the old answer", async () => {
+    const backend = await openRound(LOOSE);
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveValue("no"));
+
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: "Accept suggestion" }));
+
+    await waitFor(() => expect(backend.pages[LOOSE]).toContain("* [x] **Q1 — Only?**\n  * suggestion: yes\n  * answer:\n"));
+    expect(backend.of("answer_grill").map((c) => c.args.answer)).toEqual([null]);
   });
 
   it("<c-c> asks Claude to rephrase: a rephrase line through the core, never a tick; 'rephrase requested' until Claude removes it", async () => {

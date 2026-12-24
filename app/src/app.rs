@@ -2675,12 +2675,12 @@ mod tests {
 
         assert_eq!(
             (reopened[0].state, reopened[0].answer.as_str()),
-            (slate_core::grill::QuestionState::Open, "no")
+            (slate_core::grill::QuestionState::Open, "")
         );
         assert!(rephrased[0].rephrase);
         assert_eq!(
             notes.read_page("plans/round-01.md").unwrap(),
-            "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — A?**\n  * suggestion: yes\n  * answer: no\n  * rephrase: please\n"
+            "---\ntype: grill-round\nstatus: awaiting-you\n---\n* [ ] **Q1 — A?**\n  * suggestion: yes\n  * answer:\n  * rephrase: please\n"
         );
         assert!(notes.rephrase_grill("plans/round-01.md", "Q9").is_err());
     }
