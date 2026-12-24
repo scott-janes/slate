@@ -51,6 +51,11 @@
     else host?.focus();
   }
 
+  /** Shows source `id` of this mode's sidebar (the picker's <c-q>: Buffers). */
+  export function showSource(id: string) {
+    if (spec?.sources.some((s) => s.id === id)) chosen.set(mode, id);
+  }
+
   function cycle(by: 1 | -1) {
     if (!spec) return;
     const ids = spec.sources.map((s) => s.id);

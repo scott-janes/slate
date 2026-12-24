@@ -37,6 +37,8 @@ export interface PickerHost {
   read(path: string): Promise<string>;
   /** Opens a Page in WRITE (from another mode, with <C-o> back). */
   open(path: string): void;
+  /** Opens Pages as the Buffers list (the picker's <c-q>), the first in WRITE. */
+  openList(paths: string[]): void;
   /** Reads the Space again (a Page was made). */
   reload(): Promise<void>;
   report(error: string | null): void;
@@ -70,7 +72,7 @@ export function createPickers(host: PickerHost) {
   }
 
   const pages = (title: string, list: () => string[]) =>
-    pageSource({ title, pages: list, read: host.read, open: (p) => host.open(p) });
+    pageSource({ title, pages: list, read: host.read, open: (p) => host.open(p), openList: (ps) => host.openList(ps) });
 
   return {
     quickSwitcher: () => toggle("Find Pages", () => pages("Find Pages", host.pages)),

@@ -2,11 +2,19 @@
   // The Telescope-style float (the canvas artboard "Picker"): a prompt on
   // top with the match count, the results under it with the matched
   // letters highlighted, and a preview of the selected one on the right,
-  // each in a titled border. <c-j>/<c-k> (or the arrows) move, <cr> opens,
-  // <c-v>/<c-x> open too (slate has no splits yet, so in place), <tab> puts
-  // the selected result in the prompt, <esc> closes. What it lists is a
-  // `PickerSource`.
+  // each in a titled border. The keys are the user's Telescope mappings:
+  // in the prompt (insert) <c-j>/<c-k> or the arrows move, <cr> opens,
+  // <c-v>/<c-x> open too (slate has no splits yet, so in place), <tab>
+  // marks the selected result and moves down (<s-tab> up), <c-q> opens the
+  // marked results (all of them when none is marked) as a list (Pages: the
+  // Buffers list), <c-u>/<c-d> scroll the preview, <c-p>/<c-n> cycle the
+  // prompt history, <c-c> closes and <esc> goes to normal mode. There j/k,
+  // gg/G, H/M/L move, the same ctrl keys and <tab> work, i/a type again and
+  // <esc> closes. What it lists is a `PickerSource`.
+  import { tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { highlightParts } from "../fuzzy";
+  import { pickerHistory } from "./history";
   import { latest } from "../latest";
   import { renderMarkdown } from "../markdown";
   import type { OpenHow, PickerPreview, PickerResult, PickerSource } from "./source";
@@ -24,6 +32,17 @@
   let active = $state(0);
   let preview = $state<PickerPreview | null>(null);
   let list = $state<HTMLElement>();
+  let input = $state<HTMLInputElement>();
+  let previewPane = $state<HTMLElement>();
+  /** Telescope's modes: typing in the prompt, or moving with j/k. */
+  let mode = $state<"insert" | "normal">("insert");
+  /** The marked results' ids (<tab>). */
+  const marked = new SvelteSet<string>();
+  /** In normal mode, a `g` waiting for its second. */
+  let pendingG = false;
+  /** Where <c-p>/<c-n> are in the prompt history (-1: what was typed), and what was typed. */
+  let historyAt = -1;
+  let typed = "";
   const reads = latest();
   const previews = latest();
 
@@ -67,27 +86,137 @@
     active = (active + by + results.length) % results.length;
   }
 
+  function moveTo(i: number) {
+    if (results.length) active = Math.max(0, Math.min(results.length - 1, i));
+  }
+
   function open(how: OpenHow) {
     const item = selected;
     if (!item || item.disabled) return;
+    pickerHistory.add(query);
     // Closing may drop the source prop.
     const from = source;
     onclose();
     from.open(item, how);
   }
 
-  function keydown(e: KeyboardEvent) {
+  /** <tab>/<s-tab>: (un)marks the selected result and moves on. */
+  function mark(by: 1 | -1) {
+    const item = selected;
+    if (!item) return;
+    if (marked.has(item.id)) marked.delete(item.id);
+    else marked.add(item.id);
+    move(by);
+  }
+
+  /** <c-q>: the marked results (in the list's order), or all of them, opened as a list. */
+  function openList() {
+    if (!source.openList) return;
+    const items = results.map((r) => r.item).filter((i) => !i.disabled);
+    const chosen = marked.size ? items.filter((i) => marked.has(i.id)) : items;
+    if (!chosen.length) return;
+    pickerHistory.add(query);
+    const from = source;
+    onclose();
+    from.openList?.(chosen);
+  }
+
+  function scrollPreview(by: 1 | -1) {
+    if (!previewPane) return;
+    const step = Math.max(80, previewPane.clientHeight / 2);
+    previewPane.scrollTop = Math.max(0, previewPane.scrollTop + by * step);
+  }
+
+  /** <c-p> (back) / <c-n> (forward) through the prompt history. */
+  function cycleHistory(by: 1 | -1) {
+    const entries = pickerHistory.entries;
+    if (historyAt === -1) typed = query;
+    const next = Math.max(-1, Math.min(entries.length - 1, historyAt + by));
+    if (next === historyAt) return;
+    historyAt = next;
+    query = next === -1 ? typed : entries[entries.length - 1 - next];
+  }
+
+  async function insert() {
+    mode = "insert";
+    await tick();
+    input?.focus();
+  }
+
+  function normal() {
+    mode = "normal";
+    pendingG = false;
+    dialog?.focus();
+  }
+
+  let dialog = $state<HTMLElement>();
+
+  /** The keys both modes share; true if taken. */
+  function shared(e: KeyboardEvent): boolean {
     const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
-    let handled = true;
-    if (e.key === "Escape" || (ctrl && e.key === "c")) onclose();
-    else if (e.key === "ArrowDown" || (ctrl && (e.key === "j" || e.key === "n"))) move(1);
-    else if (e.key === "ArrowUp" || (ctrl && (e.key === "k" || e.key === "p"))) move(-1);
+    if (e.key === "ArrowDown" || (ctrl && e.key === "j")) move(1);
+    else if (e.key === "ArrowUp" || (ctrl && e.key === "k")) move(-1);
     else if (e.key === "Enter") open("open");
     else if (ctrl && e.key === "v") open("vsplit");
     else if (ctrl && e.key === "x") open("split");
-    else if (e.key === "Tab" && !e.shiftKey && selected) query = selected.text;
-    else handled = false;
-    if (handled) {
+    else if (ctrl && e.key === "q") openList();
+    else if (ctrl && e.key === "d") scrollPreview(1);
+    else if (ctrl && e.key === "u") scrollPreview(-1);
+    else if (e.key === "Tab") mark(e.shiftKey ? -1 : 1);
+    else return false;
+    return true;
+  }
+
+  function insertKey(e: KeyboardEvent): boolean {
+    const ctrl = e.ctrlKey && !e.metaKey && !e.altKey;
+    if (ctrl && e.key === "c") onclose();
+    else if (e.key === "Escape") normal();
+    else if (ctrl && e.key === "p") cycleHistory(1);
+    else if (ctrl && e.key === "n") cycleHistory(-1);
+    else return shared(e);
+    return true;
+  }
+
+  function normalKey(e: KeyboardEvent): boolean {
+    if (shared(e)) return true;
+    if (e.metaKey || e.ctrlKey || e.altKey) return e.key !== "Meta" && e.key !== "Control" && e.key !== "Alt";
+    const g = pendingG;
+    pendingG = false;
+    switch (e.key) {
+      case "Escape":
+        onclose();
+        break;
+      case "j":
+        move(1);
+        break;
+      case "k":
+        move(-1);
+        break;
+      case "g":
+        if (g) moveTo(0);
+        else pendingG = true;
+        break;
+      case "G":
+      case "L":
+        moveTo(results.length - 1);
+        break;
+      case "H":
+        moveTo(0);
+        break;
+      case "M":
+        moveTo(Math.floor((results.length - 1) / 2));
+        break;
+      case "i":
+      case "a":
+        void insert();
+        break;
+    }
+    // Normal mode takes every plain key, so none reaches the app behind it.
+    return true;
+  }
+
+  function keydown(e: KeyboardEvent) {
+    if (mode === "insert" ? insertKey(e) : normalKey(e)) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -97,13 +226,16 @@
     node.focus();
   }
 
-  const HINTS: [string, string][] = [
+  const HINTS = $derived<[string, string][]>([
     ["<c-j>/<c-k>", "move"],
     ["<cr>", "open"],
     ["<c-v>/<c-x>", "open (no splits yet)"],
-    ["<tab>", "complete"],
-    ["<esc>", "close"],
-  ];
+    ["<tab>", "mark"],
+    ...(source.openList ? [["<c-q>", "open marked as Buffers"] as [string, string]] : []),
+    ["<c-u>/<c-d>", "scroll preview"],
+    ["<c-p>/<c-n>", "history"],
+    mode === "insert" ? ["<esc>", "normal"] : ["<esc>", "close"],
+  ]);
 
   const box = "relative rounded-md border border-chrome-border";
   const label = "absolute -top-2.5 left-3 bg-chrome-sidebar px-1 text-xs font-semibold";
@@ -115,8 +247,9 @@
   aria-modal="true"
   aria-label={source.title}
   tabindex="-1"
-  class="fixed inset-0 z-30 flex items-center justify-center bg-black/40"
+  class="fixed inset-0 z-30 flex items-center justify-center bg-black/40 focus:outline-none"
   onkeydown={keydown}
+  bind:this={dialog}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
@@ -135,8 +268,12 @@
             spellcheck="false"
             autocomplete="off"
             bind:value={query}
+            bind:this={input}
+            readonly={mode === "normal"}
+            onfocus={() => (mode = "insert")}
             {@attach autofocus}
           />
+          <span class="text-xs text-chrome-muted" aria-label="Picker mode">{mode === "insert" ? "INSERT" : "NORMAL"}</span>
           <span class="text-xs text-chrome-muted" aria-label="Matches">{results.length} / {total}</span>
         </div>
         <div class="{box} min-h-0 flex-1 pt-3">
@@ -146,6 +283,7 @@
               <li
                 role="option"
                 aria-selected={i === active}
+                data-marked={marked.has(result.item.id) || undefined}
                 aria-disabled={result.item.disabled || undefined}
                 class={[
                   "flex cursor-default items-center gap-2 truncate px-2 py-0.5",
@@ -160,6 +298,7 @@
                 onmousemove={() => (active = i)}
               >
                 <span aria-hidden="true" class="w-2 text-chrome-danger">{i === active ? "›" : ""}</span>
+                <span aria-hidden="true" class="w-2 text-chrome-accent">{marked.has(result.item.id) ? "+" : ""}</span>
                 <span class="truncate" data-testid="result-text"
                   >{#each highlightParts(result.item.text, result.positions) as part, j (j)}{#if part.match}<mark
                         class="bg-transparent font-bold text-chrome-accent">{part.text}</mark
@@ -176,7 +315,7 @@
       <section class="{box} mt-2 flex min-w-0 flex-[55] flex-col pt-3" aria-label="Preview of the selected result">
         {#if preview}
           <span class="{label} max-w-[90%] truncate text-chrome-fg">{preview.title}</span>
-          <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+          <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-3" data-testid="picker-preview-scroll" bind:this={previewPane}>
             {#if "markdown" in preview}
               <div class="preview text-sm" data-testid="picker-preview">{@html renderMarkdown(preview.markdown)}</div>
             {:else}

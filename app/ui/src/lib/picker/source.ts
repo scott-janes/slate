@@ -38,6 +38,8 @@ export interface PickerSource {
   preview?(item: PickerItem): PickerPreview | null | Promise<PickerPreview | null>;
   /** Opens a result; the picker closes first. */
   open(item: PickerItem, how: OpenHow): void;
+  /** Opens several results as a list (<c-q>: Telescope's quickfix list; for Pages, the Buffers list). */
+  openList?(items: PickerItem[]): void;
   /** Shown when nothing matches. */
   empty?: string;
 }

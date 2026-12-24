@@ -11,7 +11,10 @@ export function pageSource(spec: {
   pages: () => string[];
   read: (path: string) => Promise<string>;
   open: (path: string, how: OpenHow) => void;
+  /** Opens the marked Pages (<c-q>) as the Buffers list. */
+  openList?: (paths: string[]) => void;
 }): PickerSource {
+  const { openList } = spec;
   return fuzzySource({
     title: spec.title,
     noun: "Pages",
@@ -20,6 +23,7 @@ export function pageSource(spec: {
     items: () => spec.pages().map((path) => ({ id: path, text: path })),
     preview: async (item) => ({ title: item.id, markdown: await spec.read(item.id) }),
     open: (item, how) => spec.open(item.id, how),
+    openList: openList && ((items) => openList(items.map((i) => i.id))),
   });
 }
 

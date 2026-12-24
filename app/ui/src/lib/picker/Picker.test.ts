@@ -1,9 +1,10 @@
 // The Telescope-style picker over each of its sources, with `invoke` faked.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import { fakeBackend } from "../../test-fakes";
+import { pickerHistory } from "./history";
 import Picker from "./Picker.svelte";
 import type { PickerSource } from "./source";
 import { commandSource, pageSource, templateSource } from "./sources";
@@ -14,16 +15,25 @@ const PAGES = {
   "todo.md": "# Todo\n",
 };
 
-function pages(open = vi.fn()) {
+beforeEach(() => pickerHistory.clear());
+
+function pages(open = vi.fn(), openList = vi.fn()) {
   fakeBackend(PAGES);
   const source = pageSource({
     title: "Find Pages",
     pages: () => Object.keys(PAGES),
     read: (path) => api.readPage("notes", path),
     open,
+    openList,
   });
-  return { source, open };
+  return { source, open, openList };
 }
+
+const marked = () =>
+  within(screen.getByRole("listbox", { name: "Results" }))
+    .getAllByRole("option")
+    .filter((o) => o.dataset.marked === "true")
+    .map((o) => o.querySelector("[data-testid=result-text]")?.textContent);
 
 const results = () =>
   within(screen.getByRole("listbox", { name: "Results" }))
@@ -95,18 +105,122 @@ describe("the picker over Pages (the quick switcher)", () => {
     expect(screen.getByLabelText("Picker keys")).toHaveTextContent("<c-v>/<c-x> open (no splits yet)");
   });
 
-  it("<tab> puts the selected result in the prompt; <esc> closes", async () => {
+  it("<tab> marks the selected result and moves down, <s-tab> marks and moves up; <c-q> opens the marked Pages as a list", async () => {
+    const onclose = vi.fn();
+    const { source, open, openList } = pages();
+    render(Picker, { source, onclose });
+    await waitFor(() => expect(results()).toHaveLength(3));
+
+    await userEvent.keyboard("{Tab}");
+    expect(selected()).toBe("Inbox/planning-notes.md");
+    await userEvent.keyboard("{Tab}");
+    expect(marked()).toEqual(["plans/2026-12-24-v1/plan.md", "Inbox/planning-notes.md"]);
+    expect(selected()).toBe("todo.md");
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(marked()).toEqual(["plans/2026-12-24-v1/plan.md", "Inbox/planning-notes.md", "todo.md"]);
+    expect(selected()).toBe("Inbox/planning-notes.md");
+    // <tab> on a marked result unmarks it.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(marked()).toEqual(["plans/2026-12-24-v1/plan.md", "todo.md"]);
+
+    await userEvent.keyboard("{Control>}q{/Control}");
+
+    expect(onclose).toHaveBeenCalled();
+    expect(openList).toHaveBeenCalledWith(["plans/2026-12-24-v1/plan.md", "todo.md"]);
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Picker keys")).toHaveTextContent("<c-q> open marked as Buffers");
+  });
+
+  it("<c-q> with nothing marked opens every result, as Telescope sends them all", async () => {
+    const { source, openList } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("plan");
+    await waitFor(() => expect(results()).toHaveLength(2));
+
+    await userEvent.keyboard("{Control>}q{/Control}");
+
+    expect(openList).toHaveBeenCalledWith(["plans/2026-12-24-v1/plan.md", "Inbox/planning-notes.md"]);
+  });
+
+  it("<esc> goes to normal mode (j/k, gg/G move, i types again); <esc> there closes, as does <c-c>", async () => {
+    const onclose = vi.fn();
+    const { source } = pages();
+    render(Picker, { source, onclose });
+    await waitFor(() => expect(results()).toHaveLength(3));
+
+    await userEvent.keyboard("{Escape}");
+    expect(onclose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Picker mode")).toHaveTextContent("NORMAL");
+    await userEvent.keyboard("j");
+    expect(selected()).toBe("Inbox/planning-notes.md");
+    await userEvent.keyboard("G");
+    expect(selected()).toBe("todo.md");
+    await userEvent.keyboard("gg");
+    expect(selected()).toBe("plans/2026-12-24-v1/plan.md");
+    await userEvent.keyboard("k");
+    expect(selected()).toBe("todo.md");
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("");
+
+    await userEvent.keyboard("i");
+    expect(screen.getByLabelText("Picker mode")).toHaveTextContent("INSERT");
+    await userEvent.keyboard("tod");
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("tod");
+
+    await userEvent.keyboard("{Escape}{Escape}");
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("<c-c> closes from the prompt", async () => {
     const onclose = vi.fn();
     const { source } = pages();
     render(Picker, { source, onclose });
 
+    await userEvent.keyboard("{Control>}c{/Control}");
+
+    expect(onclose).toHaveBeenCalled();
+  });
+
+  it("<c-d>/<c-u> scroll the preview, from the prompt and in normal mode", async () => {
+    const { source } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+    await screen.findByTestId("picker-preview");
+    const pane = screen.getByTestId("picker-preview-scroll");
+
+    await userEvent.keyboard("{Control>}d{/Control}");
+    const down = pane.scrollTop;
+    expect(down).toBeGreaterThan(0);
+    await userEvent.keyboard("{Escape}{Control>}d{/Control}");
+    expect(pane.scrollTop).toBeGreaterThan(down);
+    await userEvent.keyboard("{Control>}u{/Control}{Control>}u{/Control}");
+    expect(pane.scrollTop).toBe(0);
+  });
+
+  it("<c-p>/<c-n> cycle the prompts opened from before, back to what was typed", async () => {
+    const { source } = pages();
+    const first = render(Picker, { source, onclose: vi.fn() });
     await userEvent.keyboard("tod");
     await waitFor(() => expect(results()).toEqual(["todo.md"]));
-    await userEvent.keyboard("{Tab}");
-    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("todo.md");
+    await userEvent.keyboard("{Enter}");
+    first.unmount();
+    const second = render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("v1{Enter}");
+    second.unmount();
 
-    await userEvent.keyboard("{Escape}");
-    expect(onclose).toHaveBeenCalled();
+    render(Picker, { source, onclose: vi.fn() });
+    const prompt = screen.getByRole("textbox", { name: "Prompt" });
+    await userEvent.keyboard("pl");
+    await userEvent.keyboard("{Control>}p{/Control}");
+    expect(prompt).toHaveValue("v1");
+    await userEvent.keyboard("{Control>}p{/Control}");
+    expect(prompt).toHaveValue("tod");
+    await userEvent.keyboard("{Control>}p{/Control}");
+    expect(prompt).toHaveValue("tod");
+    await userEvent.keyboard("{Control>}n{/Control}{Control>}n{/Control}");
+    expect(prompt).toHaveValue("pl");
+    // The selection still moves with <c-j>/<c-k> and the arrows.
+    await waitFor(() => expect(results().length).toBeGreaterThan(1));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(selected()).toBe(results()[1]);
   });
 
   it("says so when nothing matches", async () => {

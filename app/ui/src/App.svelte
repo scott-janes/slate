@@ -448,6 +448,16 @@
     editorPane?.focus();
   }
 
+  /** The picker's <c-q>: `paths` become this window's Buffers list, shown in WRITE's sidebar, and the first opens. */
+  async function openAsBuffers(paths: string[]) {
+    await openAnywhere(paths[0]);
+    if (session.page?.path !== paths[0]) return;
+    recent = [...paths];
+    sidebarOpen = true;
+    await tick();
+    sidebar?.showSource("buffers");
+  }
+
   /** A link to `path` was followed (the preview, or `gd`). */
   function openLink(path: string) {
     if (!space?.pages.includes(path)) {
@@ -546,6 +556,7 @@
     recent: () => pageList,
     read: (path) => (space ? api.readPage(space.name, path) : Promise.resolve("")),
     open: (path) => void openAnywhere(path),
+    openList: (paths) => void openAsBuffers(paths),
     reload: reloadSpace,
     report: (e) => (error = e),
     notice: (text) => (notice = text),

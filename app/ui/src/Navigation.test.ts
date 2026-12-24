@@ -102,6 +102,27 @@ describe("the quick switcher", () => {
   });
 });
 
+describe("the picker's marked Pages", () => {
+  it("<tab> marks Pages in the quick switcher and <c-q> opens them as the Buffers list, the first in WRITE", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" ff");
+    const picker = await screen.findByRole("dialog", { name: "Find Pages" });
+    await waitFor(() => expect(resultTexts(picker)).toHaveLength(3));
+    const [first, second] = resultTexts(picker);
+    await userEvent.keyboard("{Tab}{Tab}{Control>}q{/Control}");
+
+    expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
+    const buffers = await within(sidebar()).findByRole("list", { name: "Buffers" });
+    await waitFor(() =>
+      expect(within(buffers).getAllByRole("button").map((b) => b.dataset.path)).toEqual([first, second]),
+    );
+    await waitFor(() => expect(docText()).toBe(PAGES[first as keyof typeof PAGES]));
+  });
+});
+
 describe("the command palette", () => {
   it("⌘⇧P lists every slate action with its keys, marks the ones not built yet, and runs one", async () => {
     fakeBackend(PAGES);
