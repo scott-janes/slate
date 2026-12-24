@@ -16,12 +16,14 @@ use jiff::civil::{Date, DateTime};
 use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse};
 use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
+use slate_core::capture::Capture;
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
 use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;
 use slate_core::links::{Link, RandomUids};
+use slate_core::notify::{FinishedRun, Notification, Notifier};
 use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};
 use slate_core::session::{AppMode, Session, SessionWindow};
@@ -48,6 +50,10 @@ const OPEN_LINK: &str = "open-link";
 /// The event agent runs are reported on (`AGENT_EVENT` in `ui/src/lib/api.ts`).
 const AGENT_EVENT: &str = "agent-event";
 
+/// The event a window opens quick capture on (`QUICK_CAPTURE_EVENT` in
+/// `ui/src/lib/api.ts`), when the system-wide shortcut is pressed.
+const QUICK_CAPTURE: &str = "quick-capture";
+
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
 
@@ -67,6 +73,12 @@ struct State {
     /// The agent runs (see `crate::agent`), shared by every window.
     agents: crate::agent::AgentRuns,
     agent_env: AgentEnv,
+    /// What Awaiting you held last, and which runs were told about.
+    notifier: Mutex<Notifier>,
+    /// Each shown notification's id → the link its click opens.
+    notified: Mutex<HashMap<i32, String>>,
+    /// The system-wide quick-capture shortcut registered now.
+    capture_shortcut: Mutex<Option<String>>,
 }
 
 impl State {
@@ -1225,6 +1237,10 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                     if !outside.is_empty() {
                         state.agents.touched(&batch.space, &outside);
                     }
+                    // Something new in Awaiting you comes from outside slate.
+                    if !outside.is_empty() {
+                        notify_awaiting(&handle);
+                    }
                     let windows = state.windows.lock().unwrap();
                     route(&windows, batch)
                 };
@@ -1419,6 +1435,198 @@ fn focus_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+// Quick capture and notifications.
+
+/// Where quick capture saves: a Space and a Page in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CaptureTarget {
+    pub space: String,
+    pub path: String,
+}
+
+/// Where `capture` would be saved: the default Space's `todo.md`, or the
+/// note's free name in its Inbox.
+pub fn capture_target(config: &SpacesConfig, capture: &Capture) -> CommandResult<CaptureTarget> {
+    let (space, path) = load(config)?.capture_target(capture).map_err(message)?;
+    Ok(CaptureTarget { space, path })
+}
+
+/// Saves `capture` into the default Space, as slate's own write.
+pub fn capture(
+    config: &SpacesConfig,
+    watchers: &SpaceWatchers,
+    capture: &Capture,
+    today: Date,
+) -> CommandResult<CaptureTarget> {
+    let space = load(config)?.default_space().name().to_string();
+    let target = WindowSpace::new(config, &space, watchers.get(&space));
+    let written = target.with(|s| s.capture(capture, Author::User, today).map_err(message))?;
+    target.wrote(&written);
+    Ok(CaptureTarget {
+        space,
+        path: written.path().to_string(),
+    })
+}
+
+/// The window quick capture opens in: the focused one, else the one
+/// showing the default Space, else the first.
+pub fn capture_window(
+    windows: &Windows,
+    focused: Option<&str>,
+    default_space: &str,
+) -> Option<String> {
+    focused
+        .filter(|l| windows.space_of(l).is_some())
+        .or_else(|| windows.showing(default_space))
+        .or_else(|| windows.first())
+        .map(str::to_string)
+}
+
+/// A run that has ended, as the notifier takes it; `None` while it runs.
+pub fn finished_run(run: &crate::agent::RunRecord) -> Option<FinishedRun> {
+    if run.running || run.ended.is_none() {
+        return None;
+    }
+    Some(FinishedRun {
+        id: run.id,
+        space: run.space.clone(),
+        page: run.page.clone(),
+        agent: run.agent.label().to_string(),
+        exit_code: run.exit_code,
+    })
+}
+
+/// The link a notification's click opens.
+fn notification_link(note: &Notification) -> String {
+    Link::open(&note.space, &note.path).to_string()
+}
+
+/// Shows `notes` as macOS notifications; a click opens the Page.
+fn show_notifications<R: tauri::Runtime>(app: &tauri::AppHandle<R>, notes: Vec<Notification>) {
+    use tauri::Manager;
+    use tauri_plugin_notification::NotificationExt;
+    static NEXT_ID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    let state = app.state::<State>();
+    for note in notes {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        state
+            .notified
+            .lock()
+            .unwrap()
+            .insert(id, notification_link(&note));
+        if let Err(e) = app
+            .notification()
+            .builder()
+            .id(id)
+            .title(&note.title)
+            .body(&note.body)
+            .show()
+        {
+            eprintln!("slate: couldn't show a notification: {e}");
+        }
+    }
+}
+
+/// After a batch with outside changes: notify of Cards new to Awaiting you.
+fn notify_awaiting<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    let state = app.state::<State>();
+    let Ok(today) = today(&state.config, state.clock.today()) else {
+        return;
+    };
+    let settings = state.config.load_settings().unwrap_or_default();
+    let notes = state.notifier.lock().unwrap().awaiting(
+        &today,
+        &settings.notifications,
+        state.clock.now().time(),
+    );
+    show_notifications(app, notes);
+}
+
+/// An agent run changed: notify once it has finished.
+fn notify_run<R: tauri::Runtime>(app: &tauri::AppHandle<R>, run: &crate::agent::RunRecord) {
+    use tauri::Manager;
+    let Some(finished) = finished_run(run) else {
+        return;
+    };
+    let state = app.state::<State>();
+    let settings = state.config.load_settings().unwrap_or_default();
+    let note = state.notifier.lock().unwrap().run_finished(
+        &finished,
+        &settings.notifications,
+        state.clock.now().time(),
+    );
+    show_notifications(app, note.into_iter().collect());
+}
+
+/// Registers `[keys.shortcuts] quick-capture` system-wide (from any app),
+/// replacing the one registered before; an empty one registers nothing.
+fn register_capture_shortcut<R: tauri::Runtime>(app: &tauri::AppHandle<R>, settings: &Settings) {
+    use tauri::Manager;
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let state = app.state::<State>();
+    let wanted = settings
+        .keys
+        .shortcuts
+        .get(&slate_core::settings::GlobalAction::QuickCapture)
+        .filter(|s| !s.is_empty())
+        .cloned();
+    let mut current = state.capture_shortcut.lock().unwrap();
+    if *current == wanted {
+        return;
+    }
+    if let Some(old) = current.take() {
+        let _ = app.global_shortcut().unregister(old.as_str());
+    }
+    let Some(shortcut) = wanted else {
+        return;
+    };
+    let registered = app
+        .global_shortcut()
+        .on_shortcut(shortcut.as_str(), |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                open_capture(app);
+            }
+        });
+    match registered {
+        Ok(()) => *current = Some(shortcut),
+        Err(e) => eprintln!("slate: couldn't register {shortcut} for quick capture: {e}"),
+    }
+}
+
+/// The quick-capture shortcut, pressed anywhere: a window comes forward
+/// (see [`capture_window`]) and opens quick capture.
+fn open_capture<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::{Emitter, EventTarget, Manager};
+    let state = app.state::<State>();
+    let focused = app
+        .webview_windows()
+        .into_iter()
+        .find(|(_, w)| w.is_focused().unwrap_or(false))
+        .map(|(l, _)| l);
+    let default_space = state
+        .config
+        .load()
+        .map(|s| s.default_space().name().to_string())
+        .unwrap_or_default();
+    let label = capture_window(
+        &state.windows.lock().unwrap(),
+        focused.as_deref(),
+        &default_space,
+    );
+    let Some(window) = label.and_then(|l| app.get_webview_window(&l)) else {
+        return;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    let _ = app.emit_to(
+        EventTarget::webview_window(window.label()),
+        QUICK_CAPTURE,
+        (),
+    );
 }
 
 // The agent runner's side of the window commands (see `crate::agent`).
@@ -2649,10 +2857,32 @@ mod commands {
 
     #[tauri::command]
     pub fn save_settings(
+        app: tauri::AppHandle,
         state: tauri::State<'_, State>,
         settings: Settings,
     ) -> CommandResult<SettingsView> {
-        super::save_settings(&state.config, state.fonts(), settings)
+        let view = super::save_settings(&state.config, state.fonts(), settings)?;
+        super::register_capture_shortcut(&app, &view.settings);
+        Ok(view)
+    }
+
+    /// Where quick capture would save `capture` (the default Space).
+    #[tauri::command]
+    pub fn capture_target(
+        state: tauri::State<'_, State>,
+        capture: Capture,
+    ) -> CommandResult<super::CaptureTarget> {
+        super::capture_target(&state.config, &capture)
+    }
+
+    /// Saves `capture` into the default Space; returns where it went.
+    #[tauri::command]
+    pub fn capture(
+        state: tauri::State<'_, State>,
+        capture: Capture,
+    ) -> CommandResult<super::CaptureTarget> {
+        let watchers = state.watchers.lock().unwrap();
+        super::capture(&state.config, &watchers, &capture, state.clock.today())
     }
 }
 
@@ -2714,6 +2944,9 @@ pub fn run(
             Arc::new(move |event| {
                 use tauri::Emitter;
                 if let Some(app) = handle.get() {
+                    if let crate::agent::AgentEvent::Run { run } = &event {
+                        notify_run(app, run);
+                    }
                     let _ = app.emit(AGENT_EVENT, event);
                 }
             })
@@ -2721,6 +2954,8 @@ pub fn run(
         Arc::new(slate_core::presence::now_seconds),
     );
     let agent_env = AgentEnv::from_config(&config);
+    // What is waiting already when slate starts doesn't notify.
+    let notifier = Notifier::new(&today(&config, clock.today()).unwrap_or_default());
     let app = tauri::Builder::default()
         // First, so a second launch goes no further. Its links reach
         // `on_open_url` through the deep-link feature only on Windows and
@@ -2739,6 +2974,8 @@ pub fn run(
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(State {
             config,
             clock,
@@ -2749,6 +2986,9 @@ pub fn run(
             quitting: AtomicBool::new(false),
             agents,
             agent_env,
+            notifier: Mutex::new(notifier),
+            notified: Mutex::new(HashMap::new()),
+            capture_shortcut: Mutex::new(None),
         })
         .setup(move |app| {
             use tauri::Manager;
@@ -2791,6 +3031,27 @@ pub fn run(
             }
             app.state::<State>().save_session();
             sync_watchers(&handle);
+            {
+                // A notification's click opens its Page.
+                use tauri_plugin_notification::NotificationExt;
+                let clicked = handle.clone();
+                let _ = app.notification().on_action(move |performed| {
+                    let Some(id) = performed.notification().map(|n| n.id()) else {
+                        return;
+                    };
+                    let state = clicked.state::<State>();
+                    let link = state.notified.lock().unwrap().get(&id).cloned();
+                    if let Some(link) = link {
+                        open_links(&clicked, &[link]);
+                    }
+                });
+                let settings = app
+                    .state::<State>()
+                    .config
+                    .load_settings()
+                    .unwrap_or_default();
+                register_capture_shortcut(&handle, &settings);
+            }
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let opened = handle.clone();
@@ -2891,6 +3152,8 @@ pub fn run(
             commands::agent_open_terminal,
             commands::agent_history,
             commands::presence,
+            commands::capture_target,
+            commands::capture,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {
@@ -4485,5 +4748,117 @@ mod tests {
             view.agents[1].headless,
             "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'"
         );
+    }
+    #[test]
+    fn quick_capture_saves_into_the_default_space_and_says_where() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let day: Date = "2026-12-24".parse().unwrap();
+        let note = Capture::Note("Plan a CSV import".to_string());
+        let todo = Capture::Todo("Book dentist".to_string());
+        let target = |space: &str, path: &str| CaptureTarget {
+            space: space.to_string(),
+            path: path.to_string(),
+        };
+
+        assert_eq!(
+            capture_target(&config, &note).unwrap(),
+            target("notes", "inbox/plan-a-csv-import.md")
+        );
+        let watchers = SpaceWatchers::default();
+        assert_eq!(
+            capture(&config, &watchers, &note, day).unwrap(),
+            target("notes", "inbox/plan-a-csv-import.md")
+        );
+        // Never over it: the next one takes the next name.
+        assert_eq!(
+            capture(&config, &watchers, &note, day).unwrap(),
+            target("notes", "inbox/plan-a-csv-import-2.md")
+        );
+        assert_eq!(
+            capture(&config, &watchers, &todo, day).unwrap(),
+            target("notes", "todo.md")
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("notes/todo.md")).unwrap(),
+            "* [ ] Book dentist\n"
+        );
+        assert!(capture(&config, &watchers, &Capture::Todo(" ".to_string()), day).is_err());
+    }
+
+    #[test]
+    fn quick_capture_opens_in_the_focused_window_else_the_default_spaces_else_the_first() {
+        let mut windows = Windows::default();
+        assert_eq!(capture_window(&windows, None, "notes"), None);
+        windows.open("main", "work", None);
+        windows.open("space-1", "notes", None);
+
+        assert_eq!(
+            capture_window(&windows, Some("main"), "notes").as_deref(),
+            Some("main")
+        );
+        assert_eq!(
+            capture_window(&windows, None, "notes").as_deref(),
+            Some("space-1")
+        );
+        assert_eq!(
+            capture_window(&windows, Some("gone"), "home").as_deref(),
+            Some("main")
+        );
+    }
+
+    #[test]
+    fn a_run_is_told_to_the_notifier_once_it_has_ended() {
+        let mut run = crate::agent::RunRecord {
+            id: 7,
+            space: "notes".to_string(),
+            page: "plans/v1/plan.md".to_string(),
+            plan: None,
+            agent: AgentKind::Claude,
+            mode: RunMode::Headless,
+            command: String::new(),
+            prompt: String::new(),
+            session: None,
+            started: 1,
+            ended: None,
+            exit_code: None,
+            pages: Vec::new(),
+            running: true,
+        };
+        assert!(finished_run(&run).is_none());
+        run.running = false;
+        assert!(finished_run(&run).is_none(), "not started yet");
+        run.ended = Some(2);
+        run.exit_code = Some(0);
+        let finished = finished_run(&run).unwrap();
+        assert_eq!(
+            (
+                finished.id,
+                finished.space.as_str(),
+                finished.page.as_str(),
+                finished.agent.as_str(),
+                finished.exit_code
+            ),
+            (7, "notes", "plans/v1/plan.md", "Claude Code", Some(0))
+        );
+    }
+
+    #[test]
+    fn a_notification_click_opens_its_page_by_its_path_link() {
+        let note = Notification {
+            space: "notes".to_string(),
+            path: "plans/v1/plan.md".to_string(),
+            line: None,
+            title: String::new(),
+            body: String::new(),
+        };
+        let link = notification_link(&note);
+        assert_eq!(link, "slate://notes/open/plans/v1/plan");
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("notes/plans/v1")).unwrap();
+        std::fs::write(root.path().join("notes/plans/v1/plan.md"), "# V1\n").unwrap();
+        let target = route_link(&config, &Windows::default(), &link).unwrap();
+        assert_eq!(target.path, "plans/v1/plan.md");
     }
 }
