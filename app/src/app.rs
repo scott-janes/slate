@@ -1,8 +1,9 @@
 //! The desktop app: Tauri v2 windows, one Space each. Each command is a
 //! thin call into slate-core on the calling window's Space; the UI
-//! (`app/ui`) calls them by name through `invoke`. Each window has a
-//! watcher on its Space that sends Pages changed outside slate to the UI as
-//! `page-changes` events (tagged with the Space). The windows, their Spaces
+//! (`app/ui`) calls them by name through `invoke`. Each configured Space has
+//! one watcher (`SpaceWatchers`), told of slate's own writes; its batches go
+//! to every window as `space-changes` and, the outside ones only, to the
+//! window showing that Space as `page-changes` (see `route`). The windows, their Spaces
 //! and open Pages are saved as the session whenever they change, and
 //! restored on start (see `slate_core::session`).
 
@@ -29,8 +30,9 @@ use slate_core::watcher::{Change, Origin, Timing, Watcher};
 /// in `ui/src/lib/api.ts`).
 const PAGE_CHANGES: &str = "page-changes";
 
-/// The event every window gets each batch of changes in any Space on
-/// (`SPACE_CHANGES_EVENT` in `ui/src/lib/api.ts`), for Today across Spaces.
+/// The event every window gets each batch of changes in any Space on,
+/// slate's own marked `own` (`SPACE_CHANGES_EVENT` in `ui/src/lib/api.ts`),
+/// for Today across Spaces.
 const SPACE_CHANGES: &str = "space-changes";
 
 /// The window `tauri.conf.json` opens.
@@ -42,11 +44,9 @@ struct State {
     clock: Arc<dyn Clock>,
     fonts: OnceLock<Vec<String>>,
     windows: Mutex<Windows>,
-    /// Each window's watcher on its Space, by window label; missing if it
-    /// couldn't start (the Space's folder is missing, say).
-    watchers: Mutex<HashMap<String, Watcher>>,
-    /// A watcher on every configured Space, by Space name, for Today.
-    space_watchers: Mutex<HashMap<String, Watcher>>,
+    /// One watcher per Space (see `SpaceWatchers`). Locks are always taken
+    /// windows first, then watchers.
+    watchers: Mutex<SpaceWatchers>,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
 }
@@ -344,8 +344,8 @@ pub fn set_mcp_access(
 }
 
 /// Watches the Space `name` (creating its cache folder), calling `send`
-/// with each batch of Pages changed outside slate (slate's own writes,
-/// told to the watcher through `WindowSpace`, are left out).
+/// with each batch of changed Pages: slate's own writes (told to the
+/// watcher through `WindowSpace`) marked `own`, the rest `outside`.
 pub fn watch(
     config: &SpacesConfig,
     name: &str,
@@ -360,20 +360,100 @@ pub fn watch(
             slate_core::watcher::DEBOUNCE,
             timing,
             move |changes| {
-                let outside: Vec<Change> = changes
-                    .into_iter()
-                    .filter(|c| c.origin == Origin::Outside)
-                    .collect();
-                if !outside.is_empty() {
-                    send(PageChanges {
-                        space: name.clone(),
-                        changes: outside,
-                    });
-                }
+                send(PageChanges {
+                    space: name.clone(),
+                    changes,
+                })
             },
         )
         .map_err(message)
     })
+}
+
+/// Where one Space's batch of changes goes.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Routed {
+    /// To every window as `space-changes` (TODAY spans Spaces): all of them.
+    pub everyone: PageChanges,
+    /// To the window showing the Space as `page-changes`: its outside
+    /// changes only (slate's own writes are already on screen).
+    pub showing: Option<(String, PageChanges)>,
+}
+
+/// Routes a batch of changes in one Space to the windows.
+pub fn route(windows: &Windows, batch: PageChanges) -> Routed {
+    let outside: Vec<Change> = batch
+        .changes
+        .iter()
+        .filter(|c| c.origin == Origin::Outside)
+        .cloned()
+        .collect();
+    let showing = windows
+        .showing(&batch.space)
+        .filter(|_| !outside.is_empty())
+        .map(|label| {
+            (
+                label.to_string(),
+                PageChanges {
+                    space: batch.space.clone(),
+                    changes: outside,
+                },
+            )
+        });
+    Routed {
+        everyone: batch,
+        showing,
+    }
+}
+
+/// One watcher per Space, shared by every window: each window's commands
+/// tell it of their writes, and its batches are [`route`]d to the windows.
+/// Every configured Space whose folder exists is watched, whether or not a
+/// window shows it, because TODAY in any window lists every Space; a
+/// watcher goes when its Space leaves the config or its folder goes.
+#[derive(Default)]
+pub struct SpaceWatchers(HashMap<String, Watcher>);
+
+impl SpaceWatchers {
+    /// Starts a watcher (with `start`) for each of `spaces` whose folder
+    /// exists and isn't watched yet, and drops the others.
+    pub fn sync(
+        &mut self,
+        spaces: &Spaces,
+        start: &mut impl FnMut(&str) -> CommandResult<Watcher>,
+    ) {
+        let wanted: Vec<&str> = spaces
+            .list()
+            .iter()
+            .filter(|s| s.exists())
+            .map(|s| s.name())
+            .collect();
+        self.0.retain(|name, _| wanted.contains(&name.as_str()));
+        for name in wanted {
+            if self.0.contains_key(name) {
+                continue;
+            }
+            match start(name) {
+                Ok(watcher) => {
+                    self.0.insert(name.to_string(), watcher);
+                }
+                // The app still works; it just won't see changes there.
+                Err(e) => eprintln!("slate: not watching `{name}` for changes: {e}"),
+            }
+        }
+    }
+
+    pub fn get(&self, space: &str) -> Option<&Watcher> {
+        self.0.get(space)
+    }
+
+    /// The watched Spaces' names, sorted.
+    #[cfg(test)]
+    pub fn watched(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.0.keys().map(String::as_str).collect();
+        names.sort();
+        names
+    }
 }
 
 /// What became of a save.
@@ -447,10 +527,12 @@ impl<'a> WindowSpace<'a> {
     /// Renames or moves the Page at `from` to `to` (never over a Page).
     pub fn move_page(&self, from: &str, to: &str) -> CommandResult<()> {
         self.with(|space| {
+            // `from` may be a UID or link: the watcher knows the Page by its path.
+            let old = space.read(from).map_err(message)?.path().to_string();
             let written = space.move_page(from, to, Author::User).map_err(message)?;
             self.wrote(&written);
             if let Some(watcher) = self.watcher {
-                watcher.removed(from);
+                watcher.removed(&old);
             }
             Ok(())
         })
@@ -706,59 +788,31 @@ pub fn save_settings(
     settings(config, fonts)
 }
 
-/// Starts (or restarts) window `label`'s watcher on its Space, sending its
-/// outside changes to that window only. A Space whose folder is missing
-/// gets none until it is created.
-fn start_watching<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
-    use tauri::{Emitter, EventTarget, Manager};
-    let state = app.state::<State>();
-    // Locks are always taken windows first, then watchers.
-    let windows = state.windows.lock().unwrap();
-    let mut watchers = state.watchers.lock().unwrap();
-    watchers.remove(label);
-    let Some(space) = windows.space_of(label) else {
-        return;
-    };
-    let handle = app.clone();
-    let target = EventTarget::webview_window(label);
-    let timing = Arc::new(slate_core::watcher::RealTiming::default());
-    match watch(&state.config, space, timing, move |changes| {
-        let _ = handle.emit_to(target.clone(), PAGE_CHANGES, changes);
-    }) {
-        Ok(watcher) => {
-            watchers.insert(label.to_string(), watcher);
-        }
-        // The window still works; it just won't see outside changes.
-        Err(e) => eprintln!("slate: not watching `{space}` for outside changes: {e}"),
-    }
-}
-
-/// Watches every configured Space not watched yet, sending each batch of
-/// changes to every window as `space-changes`, so Today (across Spaces)
-/// stays live. These watchers aren't told of slate's own writes: Today
-/// just reads again.
-fn watch_every_space<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    use tauri::{Emitter, Manager};
+/// Brings the Space watchers in line with the config (see
+/// `SpaceWatchers::sync`); each sends its batches through [`route`].
+fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
     let state = app.state::<State>();
     let Ok(spaces) = state.config.load() else {
         return;
     };
-    let mut watchers = state.space_watchers.lock().unwrap();
-    for space in spaces.list() {
-        if watchers.contains_key(space.name()) || !space.exists() {
-            continue;
-        }
+    let mut watchers = state.watchers.lock().unwrap();
+    watchers.sync(&spaces, &mut |name| {
         let handle = app.clone();
         let timing = Arc::new(slate_core::watcher::RealTiming::default());
-        match watch(&state.config, space.name(), timing, move |changes| {
-            let _ = handle.emit(SPACE_CHANGES, changes);
-        }) {
-            Ok(watcher) => {
-                watchers.insert(space.name().to_string(), watcher);
+        watch(&state.config, name, timing, move |batch| {
+            use tauri::{Emitter, EventTarget};
+            let routed = {
+                let state = handle.state::<State>();
+                let windows = state.windows.lock().unwrap();
+                route(&windows, batch)
+            };
+            if let Some((label, changes)) = routed.showing {
+                let _ = handle.emit_to(EventTarget::webview_window(label), PAGE_CHANGES, changes);
             }
-            Err(e) => eprintln!("slate: Today won't follow `{}`: {e}", space.name()),
-        }
-    }
+            let _ = handle.emit(SPACE_CHANGES, routed.everyone);
+        })
+    });
 }
 
 fn title(space: &str) -> String {
@@ -798,7 +852,7 @@ fn open_window<R: tauri::Runtime>(
 ) -> CommandResult<()> {
     use tauri::Manager;
     let state = app.state::<State>();
-    let label = open_window_with(&state.windows, space, page, mode, |label| {
+    open_window_with(&state.windows, space, page, mode, |label| {
         tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default())
             .title(title(space))
             .inner_size(1200.0, 800.0)
@@ -807,7 +861,7 @@ fn open_window<R: tauri::Runtime>(
             .map(drop)
             .map_err(message)
     })?;
-    start_watching(app, &label);
+    sync_watchers(app);
     Ok(())
 }
 
@@ -855,7 +909,7 @@ mod commands {
         Ok(())
     }
 
-    /// Shows the Space `name` in this window, its watcher following. If
+    /// Shows the Space `name` in this window. If
     /// another window shows it already, that one comes forward instead and
     /// this returns `None`.
     #[tauri::command]
@@ -875,7 +929,7 @@ mod commands {
             return Ok(None);
         }
         let _ = window.set_title(&title(&name));
-        start_watching(&app, &label);
+        sync_watchers(&app);
         state.save_session();
         let mode = state.windows.lock().unwrap().mode_of(&label);
         super::space(&state.config, &name, None, mode).map(Some)
@@ -890,8 +944,7 @@ mod commands {
         let state = app.state::<State>();
         let name = state.space_of(window.label())?;
         super::create_space(&state.config, &name)?;
-        start_watching(&app, window.label());
-        watch_every_space(&app);
+        sync_watchers(&app);
         let mode = state.windows.lock().unwrap().mode_of(window.label());
         super::space(&state.config, &name, None, mode)
     }
@@ -904,7 +957,7 @@ mod commands {
         path: String,
     ) -> CommandResult<Vec<SpaceInfo>> {
         let added = super::add_space(&state.config, &name, &path)?;
-        watch_every_space(&app);
+        sync_watchers(&app);
         Ok(added)
     }
 
@@ -970,11 +1023,7 @@ mod commands {
         let windows = state.windows.lock().unwrap();
         let space = windows.space_checked(window.label(), space)?;
         let watchers = state.watchers.lock().unwrap();
-        f(WindowSpace::new(
-            &state.config,
-            space,
-            watchers.get(window.label()),
-        ))
+        f(WindowSpace::new(&state.config, space, watchers.get(space)))
     }
 
     #[tauri::command]
@@ -1319,8 +1368,7 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
             clock,
             fonts: OnceLock::new(),
             windows: Mutex::new(Windows::default()),
-            watchers: Mutex::new(HashMap::new()),
-            space_watchers: Mutex::new(HashMap::new()),
+            watchers: Mutex::new(SpaceWatchers::default()),
             quitting: AtomicBool::new(false),
         })
         .setup(move |app| {
@@ -1337,7 +1385,6 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
                 if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                     let _ = window.set_title(&title(&main.space));
                 }
-                start_watching(&handle, MAIN_WINDOW);
             }
             for window in windows {
                 if let Err(e) = open_window(&handle, &window.space, window.page, window.mode) {
@@ -1345,14 +1392,13 @@ pub fn run(config: SpacesConfig, clock: Arc<dyn Clock>) -> Result<(), tauri::Err
                 }
             }
             app.state::<State>().save_session();
-            watch_every_space(&handle);
+            sync_watchers(&handle);
             Ok(())
         })
         .on_window_event(|window, event| {
             use tauri::Manager;
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.state::<State>();
-                state.watchers.lock().unwrap().remove(window.label());
                 if !state.quitting.load(Ordering::Relaxed) {
                     state.windows.lock().unwrap().close(window.label());
                     state.save_session();
@@ -1866,19 +1912,58 @@ mod tests {
         assert_eq!(spaces(&config).unwrap()[0].name, "notes");
     }
 
-    #[test]
-    fn the_watcher_sends_outside_changes_but_not_the_apps_own_saves_and_ticks() {
-        use slate_core::watcher::{ChangeKind, ManualTiming};
-        use std::time::{Duration, Instant};
-
-        let root = tempfile::tempdir().unwrap();
-        let config = config_with_space(root.path());
-        let timing = Arc::new(ManualTiming::new());
+    /// The Space `notes`' watcher on a manual clock, with its batches on a channel.
+    fn watched(
+        config: &SpacesConfig,
+    ) -> (
+        Watcher,
+        Arc<slate_core::watcher::ManualTiming>,
+        std::sync::mpsc::Receiver<PageChanges>,
+    ) {
+        let timing = Arc::new(slate_core::watcher::ManualTiming::new());
         let (tx, rx) = std::sync::mpsc::channel();
-        let watcher = watch(&config, "notes", timing.clone(), move |c| {
+        let watcher = watch(config, "notes", timing.clone(), move |c| {
             let _ = tx.send(c);
         })
         .unwrap();
+        (watcher, timing, rx)
+    }
+
+    /// Waits for the watcher to see events on `paths`, then for its batch.
+    fn next_batch(
+        watcher: &Watcher,
+        timing: &slate_core::watcher::ManualTiming,
+        rx: &std::sync::mpsc::Receiver<PageChanges>,
+        paths: &[&str],
+    ) -> PageChanges {
+        use std::time::{Duration, Instant};
+        let until = Instant::now() + Duration::from_secs(10);
+        while !paths
+            .iter()
+            .all(|p| watcher.pending().iter().any(|q| q == p))
+        {
+            assert!(Instant::now() < until, "pending: {:?}", watcher.pending());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        timing.advance(slate_core::watcher::DEBOUNCE);
+        rx.recv_timeout(Duration::from_secs(5)).unwrap()
+    }
+
+    fn change(path: &str, kind: slate_core::watcher::ChangeKind, origin: Origin) -> Change {
+        Change {
+            path: path.to_string(),
+            kind,
+            origin,
+        }
+    }
+
+    #[test]
+    fn the_spaces_watcher_marks_the_apps_own_saves_and_ticks_and_sends_outside_changes_too() {
+        use slate_core::watcher::ChangeKind;
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let (watcher, timing, rx) = watched(&config);
         let today: Date = "2026-12-24".parse().unwrap();
 
         let notes = WindowSpace::new(&config, "notes", Some(&watcher));
@@ -1887,30 +1972,98 @@ mod tests {
             .unwrap();
         notes.toggle_task("b.md", 2, "- [ ] milk", today).unwrap();
         std::fs::write(root.path().join("notes/plans/a.md"), "# A, by Claude\n").unwrap();
-        let until = Instant::now() + Duration::from_secs(10);
-        while watcher.pending() != ["b.md", "plans/a.md"] {
-            assert!(Instant::now() < until, "pending: {:?}", watcher.pending());
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        std::thread::sleep(Duration::from_millis(150));
-        timing.advance(slate_core::watcher::DEBOUNCE);
+        let batch = next_batch(&watcher, &timing, &rx, &["b.md", "plans/a.md"]);
 
-        let batch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(
             batch,
             PageChanges {
                 space: "notes".to_string(),
-                changes: vec![Change {
-                    path: "plans/a.md".to_string(),
-                    kind: ChangeKind::Changed,
-                    origin: Origin::Outside,
-                }],
+                changes: vec![
+                    change("b.md", ChangeKind::Changed, Origin::Own),
+                    change("plans/a.md", ChangeKind::Changed, Origin::Outside),
+                ],
             }
         );
         assert!(
             root.path().join("cache/notes").is_dir(),
             "the Space's cache folder"
         );
+    }
+
+    #[test]
+    fn moving_a_page_by_its_uid_marks_its_old_path_removed_as_the_apps_own() {
+        use slate_core::watcher::ChangeKind;
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let (watcher, timing, rx) = watched(&config);
+
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        notes.move_page("k3f9x2qa", "c.md").unwrap();
+        let batch = next_batch(&watcher, &timing, &rx, &["c.md", "plans/a.md"]);
+
+        assert_eq!(
+            batch.changes,
+            [
+                change("c.md", ChangeKind::Added, Origin::Own),
+                change("plans/a.md", ChangeKind::Removed, Origin::Own),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_batch_goes_to_every_window_and_its_outside_changes_to_the_window_showing_the_space() {
+        use slate_core::watcher::ChangeKind;
+        let mut windows = Windows::default();
+        windows.open("main", "notes", None);
+        windows.open("space-2", "work", None);
+        let batch = |space: &str| PageChanges {
+            space: space.to_string(),
+            changes: vec![
+                change("a.md", ChangeKind::Changed, Origin::Own),
+                change("b.md", ChangeKind::Added, Origin::Outside),
+            ],
+        };
+
+        let notes = route(&windows, batch("notes"));
+        let shown_nowhere = route(&windows, batch("home"));
+
+        assert_eq!(notes.everyone, batch("notes"));
+        assert_eq!(
+            notes.showing,
+            Some((
+                "main".to_string(),
+                PageChanges {
+                    space: "notes".to_string(),
+                    changes: vec![change("b.md", ChangeKind::Added, Origin::Outside)],
+                }
+            ))
+        );
+        assert_eq!(shown_nowhere.everyone, batch("home"));
+        assert_eq!(shown_nowhere.showing, None);
+    }
+
+    #[test]
+    fn there_is_one_watcher_per_existing_space_dropped_once_the_space_is_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        std::fs::create_dir_all(root.path().join("work")).unwrap();
+        let spaces = config.add_space("work", &root.path().join("work")).unwrap();
+        let mut watchers = SpaceWatchers::default();
+        let mut started = Vec::new();
+        let mut start = |name: &str| {
+            started.push(name.to_string());
+            let timing = Arc::new(slate_core::watcher::ManualTiming::new());
+            watch(&config, name, timing, |_| {})
+        };
+
+        watchers.sync(&spaces, &mut start);
+        watchers.sync(&spaces, &mut start);
+        std::fs::remove_dir_all(root.path().join("work")).unwrap();
+        watchers.sync(&config.load().unwrap(), &mut start);
+
+        assert_eq!(started, ["notes", "work"], "each Space is watched once");
+        assert_eq!(watchers.watched(), ["notes"]);
+        assert!(watchers.get("notes").is_some() && watchers.get("work").is_none());
     }
 
     #[test]
@@ -2115,6 +2268,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(150));
         timing.advance(slate_core::watcher::DEBOUNCE);
 
-        assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+        let batch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            batch.changes.iter().all(|c| c.origin == Origin::Own),
+            "{batch:?}"
+        );
+        let mut windows = Windows::default();
+        windows.open("main", "notes", None);
+        assert_eq!(route(&windows, batch).showing, None);
     }
 }
