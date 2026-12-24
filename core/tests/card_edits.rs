@@ -25,9 +25,14 @@ fn set(env: &TempSpace, card: &Card, edit: CardEdit, today: &str) -> Result<(), 
         .get(None)
         .unwrap()
         .set_card(&card.id(), &edit, Author::Agent("tests".into()), day(today))
-        .map(|written| {
-            assert_eq!(written.path(), card.path);
-            assert_eq!(written.by(), &Author::Agent("tests".into()));
+        .map(|edited| {
+            assert_eq!(edited.written.path(), card.path);
+            assert_eq!(edited.written.by(), &Author::Agent("tests".into()));
+            assert_eq!(edited.card.line, card.line);
+            assert_eq!(
+                cards(env).into_iter().find(|c| c.line == card.line),
+                Some(edited.card)
+            );
         })
         .map_err(|e| e.to_string())
 }

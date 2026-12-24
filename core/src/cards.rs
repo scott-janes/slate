@@ -422,6 +422,14 @@ pub struct CardEdit {
     pub done: Option<bool>,
 }
 
+/// A Card after [`Space::set_card`](crate::spaces::Space::set_card): the
+/// Card as it is now, and the write.
+#[derive(Debug, Clone)]
+pub struct EditedCard {
+    pub card: Card,
+    pub written: Written,
+}
+
 /// The statuses a Card can be set to.
 pub const STATUSES: [&str; 3] = ["awaiting-you", "in-progress", "blocked"];
 
@@ -465,13 +473,14 @@ impl crate::spaces::Space {
     /// Applies `edit` to the Card with id `id` (see [`Card::id`]), rewriting
     /// only its line. Ticking adds `[done: <today>]`; unticking removes it.
     /// Fails, changing nothing, if the line is no longer what was read.
+    /// Returns the Card as it is now (with its new id).
     pub fn set_card(
         &self,
         id: &str,
         edit: &CardEdit,
         by: Author,
         today: Date,
-    ) -> Result<Written, CardError> {
+    ) -> Result<EditedCard, CardError> {
         if let Some(status) = edit.status.as_deref().filter(|s| !STATUSES.contains(s)) {
             return Err(CardError::BadStatus {
                 value: status.to_string(),
@@ -527,7 +536,12 @@ impl crate::spaces::Space {
             _ => {}
         }
         doc.replace_line(body_line.line, &new);
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        let written = self.save(page.path(), doc.as_str(), by)?;
+        let card = parse(self.name(), page.path(), doc.as_str())
+            .into_iter()
+            .find(|c| c.line == id.line)
+            .expect("an edited Card keeps its line and its status");
+        Ok(EditedCard { card, written })
     }
 }
 

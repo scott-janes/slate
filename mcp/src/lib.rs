@@ -200,7 +200,7 @@ pub struct SetCardResult {
     #[serde(flatten)]
     pub written: WriteResult,
     /// The Card as it is now (with its new `id`).
-    pub card: Option<CardInfo>,
+    pub card: CardInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -464,26 +464,12 @@ impl SlateServer {
             done: args.done,
         };
         let today = self.clock.today();
-        let written = space
+        let edited = space
             .set_card(&args.id, &edit, agent(&peer), today)
             .map_err(|e| e.to_string())?;
-        let line = args
-            .id
-            .rsplit(':')
-            .nth(1)
-            .and_then(|l| l.parse::<usize>().ok());
-        let card = space
-            .read(written.path())
-            .ok()
-            .and_then(|page| {
-                slate_core::cards::parse(space.name(), page.path(), page.text())
-                    .into_iter()
-                    .find(|c| Some(c.line) == line)
-            })
-            .map(Into::into);
         Ok(Json(SetCardResult {
-            written: written.into(),
-            card,
+            written: edited.written.into(),
+            card: edited.card.into(),
         }))
     }
 
