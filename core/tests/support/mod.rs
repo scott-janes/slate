@@ -85,7 +85,9 @@ pub fn page_of(id: &str) -> String {
     FORMAT_DOC
         .lines()
         .skip_while(|l| *l != heading)
-        .find_map(|l| l.strip_prefix("Page: `")?.strip_suffix('`'))
+        .skip(1)
+        .take_while(|l| !l.starts_with('#'))
+        .find_map(|l| l.strip_prefix("Page: `")?.split('`').next())
         .unwrap_or_else(|| panic!("example `{id}` has no `Page:` line"))
         .to_string()
 }

@@ -1,0 +1,162 @@
+//! Grill rounds: questions, the answer protocol and the round as one Card,
+//! tested with `docs/space-format.md`'s examples.
+
+mod support;
+
+use slate_core::cards::{self, RoundCount};
+use slate_core::grill::{self, QuestionState};
+use support::{block, page_of};
+
+#[test]
+fn grill_round_reads_questions_and_answer_states() {
+    let round = grill::parse_round(&block("grill-round", "Input")).expect("a grill round");
+
+    assert_eq!(round.status, "awaiting-you");
+    let got: Vec<_> = round
+        .questions
+        .iter()
+        .map(|q| {
+            (
+                q.id.as_str(),
+                q.text.as_str(),
+                q.state,
+                q.suggestion.as_deref(),
+                q.answer.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "Q1",
+                "**Q1 — Which database?**",
+                QuestionState::Accepted,
+                Some("SQLite — zero ops, fits the single-node scope"),
+                "",
+            ),
+            (
+                "Q2",
+                "**Q2 — Sessions: stateless JWT or server-side?**",
+                QuestionState::Answered,
+                Some("server-side sessions — revocation is a requirement"),
+                "server-side, but keep a JWT for the mobile app",
+            ),
+            (
+                "Q3",
+                "**Q3 — Password rules?**",
+                QuestionState::Open,
+                Some("NIST 800-63B: length over complexity"),
+                "",
+            ),
+        ]
+    );
+    assert_eq!(round.questions[1].notes, ["options: JWT · server-side"]);
+    assert!(round.questions[0].notes.is_empty());
+}
+
+#[test]
+fn grill_round_is_one_card_with_open_counts() {
+    let id = "grill-round";
+    let cards = cards::parse("notes", &page_of(id), &block(id, "Input"));
+
+    assert_eq!(cards.len(), 1, "{cards:#?}");
+    let card = &cards[0];
+    assert_eq!(card.title, "Grill — round 1 (auth flow): 1 of 3 open");
+    assert_eq!(card.status, "awaiting-you");
+    assert!(!card.done);
+    assert_eq!(card.done_date, None);
+    assert_eq!(card.project.as_deref(), Some("aeris"));
+    assert_eq!(card.kind.as_deref(), Some("grill"));
+    assert_eq!(card.agent, "claude");
+    assert_eq!(card.round, Some(RoundCount { open: 1, total: 3 }));
+}
+
+#[test]
+fn grill_multiline_answer() {
+    let questions = grill::questions(&block("grill-multiline-answer", "Input"));
+
+    assert_eq!(questions.len(), 1);
+    assert_eq!(questions[0].state, QuestionState::Answered);
+    assert_eq!(
+        questions[0].answer,
+        "Postgres, because:\nthe reporting team already runs it\nand backups are solved"
+    );
+}
+
+#[test]
+fn compat_grill_question_attributes() {
+    let id = "compat-grill-question-attributes";
+    let input = block(id, "Input");
+    let round = grill::parse_round(&input).unwrap();
+
+    assert_eq!(round.status, "answered");
+    let got: Vec<_> = round
+        .questions
+        .iter()
+        .map(|q| (q.id.as_str(), q.text.as_str(), q.state, q.answer.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (
+                "Q1",
+                "**Q1 — Spaces in a config file?**",
+                QuestionState::Accepted,
+                ""
+            ),
+            (
+                "Q2",
+                "**Q2 — A spaces tool?**",
+                QuestionState::Answered,
+                "yes, and links carry the space"
+            ),
+        ]
+    );
+
+    let cards = cards::parse("notes", &page_of(id), &input);
+    assert_eq!(cards.len(), 1, "{cards:#?}");
+    assert_eq!(
+        cards[0].title,
+        "Grill — round 5 (slate v1): multiple spaces: 0 of 2 open"
+    );
+    assert_eq!(cards[0].status, "answered");
+    assert!(cards[0].done);
+    assert_eq!(cards[0].done_date, None);
+}
+
+#[test]
+fn answered_round_card_takes_its_done_date_from_frontmatter() {
+    let after = block("grill-round-answered", "After");
+    let cards = cards::parse("notes", "projects/aeris/plans/p/grill/round-01.md", &after);
+
+    assert_eq!(cards.len(), 1);
+    assert!(cards[0].done);
+    assert_eq!(cards[0].done_date, Some("2026-01-15".parse().unwrap()));
+    assert_eq!(cards[0].round, Some(RoundCount { open: 0, total: 2 }));
+}
+
+#[test]
+fn other_cards_on_a_grill_round_page_are_kind_grill() {
+    let text = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill\n\n\
+                * [ ] **Q1 — Why?**\n  * suggestion: because\n  * answer:\n\n\
+                ## Follow-ups\n\n  * [ ] Ask infra [status: blocked]\n";
+    let cards = cards::parse("notes", "projects/aeris/plans/p/grill/round-02.md", text);
+
+    let got: Vec<_> = cards
+        .iter()
+        .map(|c| (c.title.as_str(), c.kind.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Grill: 1 of 1 open", Some("grill")),
+            ("Ask infra", Some("grill"))
+        ]
+    );
+}
+
+#[test]
+fn not_a_grill_round_without_the_type() {
+    assert!(grill::parse_round(&block("card-minimal", "Input")).is_none());
+}

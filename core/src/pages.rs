@@ -243,6 +243,19 @@ impl Space {
         })
     }
 
+    /// Writes `text` as the whole existing Page at `path`, for edits made
+    /// by other modules (Cards, grill rounds).
+    pub(crate) fn save(&self, path: &str, text: &str, by: Author) -> Result<Written, PageError> {
+        let path = PagePath::parse(path)?;
+        self.put(&path, text)?;
+        Ok(Written {
+            space: self.name().to_string(),
+            path,
+            by,
+            created: false,
+        })
+    }
+
     /// Writes the file through a hidden partial file and a rename, so a
     /// reader never sees half a Page.
     fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {

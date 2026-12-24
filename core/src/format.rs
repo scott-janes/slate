@@ -13,10 +13,20 @@ pub struct Document {
 /// One line of the text: where it starts, where its content ends (before
 /// the line ending) and where the next line starts.
 #[derive(Debug, Clone, Copy)]
-struct Line {
-    start: usize,
-    end: usize,
-    next: usize,
+pub(crate) struct Line {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) next: usize,
+}
+
+/// A markdown line of the body (after any frontmatter), with its 1-based
+/// line number in the file, and whether it is inside a fenced code block
+/// (fence lines included).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BodyLine {
+    pub(crate) number: usize,
+    pub(crate) line: Line,
+    pub(crate) in_code: bool,
 }
 
 impl Document {
@@ -51,6 +61,16 @@ impl Document {
             .map(|(_, v)| v)
     }
 
+    /// The 1-based line number and text of frontmatter key `key`'s line.
+    pub(crate) fn key_line(&self, key: &str) -> Option<(usize, String)> {
+        let line = self
+            .key_lines()
+            .into_iter()
+            .find(|l| split_key(self.line_text(*l)).is_some_and(|(k, _)| k == key))?;
+        let number = self.lines().take_while(|l| l.start < line.start).count() + 1;
+        Some((number, self.line_text(line).to_string()))
+    }
+
     /// Sets frontmatter key `key` to `value`: rewrites that key's line if it
     /// exists, otherwise adds it as the last frontmatter line.
     ///
@@ -78,8 +98,54 @@ impl Document {
         }
     }
 
+    /// The text of `line`, without its line ending.
+    pub(crate) fn line_text(&self, line: Line) -> &str {
+        &self.text[line.start..line.end]
+    }
+
+    /// Replaces the content of `line` (not its line ending) with `new`.
+    pub(crate) fn replace_line(&mut self, line: Line, new: &str) {
+        self.text.replace_range(line.start..line.end, new);
+    }
+
+    /// Every line after the frontmatter, marking those in fenced code blocks.
+    pub(crate) fn body_lines(&self) -> Vec<BodyLine> {
+        let body_start = self.fences().map_or(0, |(_, close)| close.next);
+        let mut fence: Option<(char, usize)> = None;
+        let mut out = Vec::new();
+        for (i, line) in self.lines().enumerate() {
+            if line.start < body_start {
+                continue;
+            }
+            let trimmed = self.text[line.start..line.end].trim_start();
+            let run = |c: char| trimmed.chars().take_while(|x| *x == c).count();
+            let in_code = match fence {
+                Some((c, len)) => {
+                    if run(c) >= len && trimmed.trim_end().chars().all(|x| x == c) {
+                        fence = None;
+                    }
+                    true
+                }
+                None => {
+                    for c in ['`', '~'] {
+                        if run(c) >= 3 {
+                            fence = Some((c, run(c)));
+                        }
+                    }
+                    fence.is_some()
+                }
+            };
+            out.push(BodyLine {
+                number: i + 1,
+                line,
+                in_code,
+            });
+        }
+        out
+    }
+
     /// The file's line ending: that of its first line, `\n` if it has none.
-    fn line_ending(&self) -> &'static str {
+    pub(crate) fn line_ending(&self) -> &'static str {
         match self.text.find('\n') {
             Some(i) if self.text[..i].ends_with('\r') => "\r\n",
             _ => "\n",
