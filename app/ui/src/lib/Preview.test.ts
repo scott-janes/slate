@@ -140,3 +140,24 @@ describe("blockAtLine", () => {
     expect(blockAtLine(b, 99)).toBe(b[3]);
   });
 });
+
+describe("links", () => {
+  it("clicking a wiki link or a relative .md link opens that Page; other links open nothing", async () => {
+    const onopen = vi.fn();
+    render(Preview, {
+      text: "[[Inbox/ideas|ideas]] [the plan](../plan.md) [web](https://example.com/x.md)\n",
+      theme: "tokyo-night-moon",
+      font: "Monaspace Neon NF",
+      ontoggle: vi.fn(),
+      path: "plans/v1/tickets/T1.md",
+      pages: ["Inbox/ideas.md"],
+      onopen,
+    });
+
+    await userEvent.click(screen.getByRole("link", { name: "ideas" }));
+    await userEvent.click(screen.getByRole("link", { name: "the plan" }));
+    await userEvent.click(screen.getByRole("link", { name: "web" }));
+
+    expect(onopen.mock.calls).toEqual([["Inbox/ideas.md"], ["plans/v1/plan.md"]]);
+  });
+});

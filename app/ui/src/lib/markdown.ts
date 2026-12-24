@@ -2,9 +2,12 @@
 // and strikethrough). Every block carries `data-line`, its 1-based line in
 // the Page, for scroll sync. Task lines become checkboxes carrying their
 // line; Mermaid and other fenced code are marked for the diagram renderer
-// and the highlighter (see Preview.svelte), which run after.
+// and the highlighter (see Preview.svelte), which run after. `[[wiki
+// links]]` become links carrying the Page they name (`data-page`), marked
+// missing when the Space has no such Page.
 import MarkdownIt from "markdown-it";
 import { attributesIn, chip, chipHtml, titleOf } from "./chips";
+import { wikiPath } from "./links";
 
 /** A line the core reads as a task (cards.rs `Task::parse`). */
 const TASK_LINE = /^[ \t]*[*+-] \[( |x|X)\](?: |$)/;
@@ -68,6 +71,30 @@ md.core.ruler.push("slate_lines", (state) => {
   }
 });
 
+md.inline.ruler.before("link", "wiki_link", (state, silent) => {
+  const { src, pos } = state;
+  if (src.charCodeAt(pos) !== 0x5b || src.charCodeAt(pos + 1) !== 0x5b) return false;
+  const end = src.indexOf("]]", pos + 2);
+  if (end < 0) return false;
+  const inner = src.slice(pos + 2, end);
+  const path = /[[\]\n]/.test(inner) ? null : wikiPath(inner);
+  if (!path) return false;
+  if (!silent) {
+    const token = state.push("wiki_link", "a", 0);
+    const [target, label] = inner.split("|");
+    token.meta = { path, text: (label ?? target).trim() };
+  }
+  state.pos = end + 2;
+  return true;
+});
+
+md.renderer.rules.wiki_link = (tokens, idx, _options, env) => {
+  const { path, text } = tokens[idx].meta as { path: string; text: string };
+  const pages = (env as { pages?: Set<string> } | undefined)?.pages;
+  const missing = pages && !pages.has(path);
+  return `<a href="#" class="wiki-link${missing ? " missing" : ""}" data-page="${escape(path)}"${missing ? ' title="No such Page yet"' : ""}>${escape(text)}</a>`;
+};
+
 md.renderer.rules.task_box = (tokens, idx) => {
   const { line, checked, label } = tokens[idx].meta as { line: number; checked: boolean; label: string };
   return `<input type="checkbox" class="task-box" data-line="${line}"${checked ? " checked" : ""} aria-label="${escape(label)}"> `;
@@ -97,12 +124,12 @@ function withoutFrontmatter(lines: string[]): string[] {
   return lines.map((l, i) => (i <= close ? "" : l));
 }
 
-/** The Page `text` as preview HTML. */
-export function renderMarkdown(text: string): string {
+/** The Page `text` as preview HTML; with the Space's `pages`, wiki links to other names are marked missing. */
+export function renderMarkdown(text: string, pages?: readonly string[]): string {
   const lines = withoutFrontmatter(text.split(/\r?\n/));
   sourceLines = lines;
   try {
-    return md.render(lines.join("\n"));
+    return md.render(lines.join("\n"), pages ? { pages: new Set(pages) } : {});
   } finally {
     sourceLines = [];
   }

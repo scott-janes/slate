@@ -36,7 +36,19 @@ export type LeaderAction =
   | "mode-review"
   | "mode-insights"
   | "mode-today"
-  | "zen";
+  | "zen"
+  | "command-palette"
+  | "harpoon-add"
+  | "harpoon-menu"
+  | "harpoon-1"
+  | "harpoon-2"
+  | "harpoon-3"
+  | "harpoon-4"
+  | "new-from-template"
+  | "new-template";
+
+/** A shortcut that works anywhere in the window (slate-core `GlobalAction`). */
+export type GlobalAction = "quick-switcher" | "command-palette" | "quick-capture" | "toggle-preview";
 
 /** What a window shows (slate-core `session::AppMode`); kept per window in the session. */
 export type AppMode = "write" | "plan" | "review" | "insights" | "today";
@@ -72,6 +84,8 @@ export interface Settings {
     leader: string;
     /** The keys typed after the leader, by action; `""` is unbound. Every action is present. */
     leader_bindings: Record<LeaderAction, string>;
+    /** Global shortcuts such as `"cmd+shift+p"` (modifiers cmd, ctrl, alt, shift in that order); `""` is unbound. */
+    shortcuts: Record<GlobalAction, string>;
   };
 }
 
@@ -83,6 +97,8 @@ export interface SettingsView {
   font: string;
   /** The font used when none is chosen (Monaspace Neon NF, Monaspace Neon or ui-monospace). */
   default_font: string;
+  /** The keybindings' defaults (slate-core `Keys::default`). */
+  default_keys: Settings["keys"];
 }
 
 /** The Space shown in this window. */
@@ -284,6 +300,25 @@ export interface CardEdit {
   done?: boolean;
 }
 
+/** A Page linking to another (slate-core `wiki::Backlink`). */
+export interface Backlink {
+  /** The linking Page. */
+  path: string;
+  /** The 1-based line the link is on. */
+  line: number;
+  /** That line, trimmed. */
+  text: string;
+}
+
+/** A template "New from template" offers (app `TemplateView`). */
+export interface Template {
+  name: string;
+  source: "built-in" | "space";
+  /** A Space template's Page. */
+  path: string | null;
+  text: string;
+}
+
 /** A batch of Pages changed outside slate in one Space. */
 export interface PageChanges {
   space: string;
@@ -391,6 +426,21 @@ export const api = {
   addGrillRound: (space: string, plan: string) => invoke<string>("add_grill_round", { space, plan }),
   /** Sets the next state of the plan (`plan.md`) or ticket at `path`; returns the state. */
   cycleState: (space: string, path: string) => invoke<string>("cycle_state", { space, path }),
+  /** The Space's templates: the built-ins (or their overrides), then its own. */
+  templates: (space: string) => invoke<Template[]>("templates", { space }),
+  /** A Page titled `title` from `template`, in the Inbox unless `path` (a `.md` path or a folder) is given; returns its path. */
+  createFromTemplate: (space: string, template: string, title: string, path: string | null = null) =>
+    invoke<string>("create_from_template", { space, template, title, path }),
+  /** A new Space template, `templates/<name>.md` with `type: template`; returns its path. */
+  createTemplate: (space: string, name: string) => invoke<string>("create_template", { space, name }),
+  /** The Pages linking to the Page at `path` (wiki links and relative `.md` links). */
+  backlinks: (space: string, path: string) => invoke<Backlink[]>("backlinks", { space, path }),
+  /** The Space's Harpoon pins, in order (kept beside the config, not in the Space). */
+  pins: (space: string) => invoke<string[]>("pins", { space }),
+  /** Pins a Page after the others (at most four); returns the pins. */
+  pinPage: (space: string, path: string) => invoke<string[]>("pin_page", { space, path }),
+  /** Replaces the pins (reordered, or some removed); returns them. */
+  setPins: (space: string, pins: string[]) => invoke<string[]>("set_pins", { space, pins }),
   settings: () => invoke<SettingsView>("settings"),
   saveSettings: (settings: Settings) => invoke<SettingsView>("save_settings", { settings }),
   /** Calls `handler` with each batch of Pages changed outside slate in this window's Space (sent to this window only). */

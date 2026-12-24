@@ -48,11 +48,14 @@ describe("the leader", () => {
       "b → +Board",
       "f → +Find",
       "g → +History",
+      "h → +Harpoon",
+      "n → +New",
       "1 → WRITE",
       "2 → PLAN",
       "3 → REVIEW",
       "4 → INSIGHTS",
       "5 → TODAY",
+      ": → Command palette",
       "c → Copy for Claude not yet",
       "e → Sidebar",
       "p → Toggle preview",
@@ -68,7 +71,7 @@ describe("the leader", () => {
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(find).toEqual([
       "b → Open or recent Pages",
-      "f → Quick switcher not yet",
+      "f → Quick switcher",
       "g → Search all Pages not yet",
       "r → Resume last search not yet",
     ]);
@@ -128,15 +131,20 @@ describe("the leader", () => {
     await openPage("a");
 
     await userEvent.keyboard(" fb");
-    const list = await screen.findByRole("dialog", { name: "Open Page" });
-    const options = within(list)
-      .getAllByRole("option")
-      .map((o) => o.textContent?.trim());
-    expect(options).toEqual(["a.md", "b.md", "plans/c.md"]);
+    const list = await screen.findByRole("dialog", { name: "Open or recent Pages" });
+    await waitFor(() =>
+      expect(
+        within(list)
+          .getAllByRole("option")
+          .map((o) => o.querySelector("[data-testid=result-text]")?.textContent),
+      ).toEqual(["a.md", "b.md", "plans/c.md"]),
+    );
 
-    await userEvent.keyboard("c.md{Enter}");
+    await userEvent.keyboard("c.md");
+    await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(1));
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(editorView().state.doc.toString()).toBe("C\n"));
-    expect(screen.queryByRole("dialog", { name: "Open Page" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Open or recent Pages" })).toBeNull();
   });
 
   it("bindings for features not built yet do nothing", async () => {
@@ -145,7 +153,7 @@ describe("the leader", () => {
     await openPage("a");
     const before = backend.calls.length;
 
-    await userEvent.keyboard(" ff");
+    await userEvent.keyboard(" fg");
 
     expect(popup()).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();

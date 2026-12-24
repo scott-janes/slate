@@ -23,6 +23,8 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       { id: "files", label: "Files", icon: "files" },
       { id: "buffers", label: "Buffers", icon: "buffers" },
       { id: "git", label: "Git", icon: "git" },
+      { id: "pins", label: "Pins", icon: "pins" },
+      { id: "links", label: "Backlinks", icon: "links" },
     ],
     component: WriteSidebar,
     hints: footer(WRITE_KEYS),

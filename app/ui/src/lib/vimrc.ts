@@ -9,8 +9,11 @@
 //   keep the selection (`<gv`); visual p leaves the register alone (`"_dP`).
 // - The unnamed register is the system clipboard (`clipboard=unnamedplus`).
 // - `sa` + b/i/c/l (or * _ ` [) surrounds the word or selection (mini.surround).
+// - `gd` on a wiki link or relative `.md` link opens that Page (the editor
+//   says how, through the `followLink` facet).
 //
 // Vim's keymap is global, so the mappings are made once.
+import { Facet } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
 import { api } from "./api";
@@ -19,6 +22,11 @@ import { surround, surroundStyleFor } from "./pairs";
 type CM = CodeMirror;
 
 let configured = false;
+
+/** What `gd` does in an editor: follow the link under the cursor. */
+export const followLink = Facet.define<(view: EditorView) => void, ((view: EditorView) => void) | null>({
+  combine: (values) => values[0] ?? null,
+});
 
 /** Makes the mappings, once. */
 export function configureVim(): void {
@@ -31,6 +39,12 @@ export function configureVim(): void {
   Vim.unmap("s", "visual");
   for (const context of ["normal", "visual"])
     Vim.mapCommand("sa<character>", "action", "slateSurround", {}, { context, isEdit: true });
+
+  Vim.defineAction("slateFollowLink", (cm) => {
+    const view = (cm as unknown as CM).cm6;
+    view.state.facet(followLink)?.(view);
+  });
+  Vim.mapCommand("gd", "action", "slateFollowLink", {}, { context: "normal" });
 
   Vim.defineAction("scrollToCursor", (cm, args) => {
     const view = (cm as unknown as CM).cm6;

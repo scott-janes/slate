@@ -264,3 +264,52 @@ describe("surround", () => {
     expect(doc()).toBe("hello `world`");
   });
 });
+
+describe("links", () => {
+  function linked(text: string) {
+    fakeBackend({});
+    const onopenlink = vi.fn();
+    render(Editor, {
+      props: {
+        page: { path: "plans/v1/x.md", text },
+        editor: defaultSettings().editor,
+        showFrontmatter: true,
+        onchange: () => {},
+        pages: ["plans/v1/plan.md", "Inbox/ideas.md", "todo.md"],
+        onopenlink,
+      },
+    });
+    (document.querySelector(".cm-content") as HTMLElement).focus();
+    return onopenlink;
+  }
+
+  it("gd on a wiki link or a relative .md link opens that Page, as in Neovim", async () => {
+    const onopenlink = linked("See [[Inbox/ideas|ideas]] and [the plan](plan.md).\n");
+
+    cursorTo(1, 8);
+    await userEvent.keyboard("gd");
+    cursorTo(1, 33);
+    await userEvent.keyboard("gd");
+    cursorTo(1, 0);
+    await userEvent.keyboard("gd");
+
+    expect(onopenlink.mock.calls).toEqual([["Inbox/ideas.md"], ["plans/v1/plan.md"]]);
+  });
+
+  it("[[ offers the Space's Pages and taking one writes the link, closed", async () => {
+    const { startCompletion, currentCompletions, acceptCompletion } = await import("@codemirror/autocomplete");
+    linked("");
+    await userEvent.keyboard("i");
+    for (const ch of "[[ide") typeChar(ch);
+
+    startCompletion(view());
+    await waitFor(() => expect(currentCompletions(view().state).map((c) => c.label)).toContain("Inbox/ideas"));
+    expect(currentCompletions(view().state)[0].label).toBe("Inbox/ideas");
+    // CodeMirror ignores an accept within its interaction delay (75ms) of opening.
+    await new Promise((r) => setTimeout(r, 100));
+    expect(acceptCompletion(view())).toBe(true);
+
+    expect(doc()).toBe("[[Inbox/ideas]]");
+    expect(cursor()).toEqual({ line: 1, column: 15 });
+  });
+});

@@ -12,6 +12,7 @@ function setup(overrides: Partial<SettingsView> = {}) {
     fonts: ["Menlo", "Monaspace Neon NF", "SF Pro"],
     font: "Monaspace Neon NF",
     default_font: "Monaspace Neon NF",
+    default_keys: defaultSettings().keys,
     ...overrides,
   };
   render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose: vi.fn() });
@@ -143,7 +144,7 @@ describe("Settings: Spaces and startup", () => {
     const onmcp = vi.fn();
     const settings = { ...defaultSettings(), startup };
     render(Settings, {
-      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace" },
+      view: { settings, fonts: [], font: "ui-monospace", default_font: "ui-monospace", default_keys: defaultSettings().keys },
       spaces,
       onsave,
       onmcp,

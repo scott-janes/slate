@@ -88,13 +88,13 @@ describe("TODAY", () => {
     expect(within(there).getByText("P2")).toHaveClass("chip-outlined");
   });
 
-  it("puts Awaiting you beside the todos with Harpoon under it (naming TICK-011), and lists recent Pages", async () => {
+  it("puts Awaiting you beside the todos with Harpoon under it, and lists recent Pages", async () => {
     await start();
 
     const side = screen.getByRole("region", { name: "Awaiting you" }).parentElement!;
     expect(side.parentElement).toBe(screen.getByRole("region", { name: "Todos" }).parentElement);
     expect([...side.children].map((c) => c.getAttribute("aria-label"))).toEqual(["Awaiting you", "Harpoon"]);
-    expect(screen.getByRole("region", { name: "Harpoon" })).toHaveTextContent("TICK-011");
+    expect(screen.getByRole("region", { name: "Harpoon" })).toHaveTextContent("No pins yet: SPC h a pins the open Page.");
     expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
     const recent = within(screen.getByRole("region", { name: "Recent Pages" }))
       .getAllByRole("button")

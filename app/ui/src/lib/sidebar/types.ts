@@ -1,6 +1,7 @@
 // What a mode's sidebar gets from the window, and what it gives back.
 import type { Component } from "svelte";
-import type { GitState, SpaceView } from "../api";
+import type { Backlink, GitState, SpaceView } from "../api";
+import type { Harpoon } from "../harpoon.svelte";
 import type { TodoStore } from "../todoStore.svelte";
 
 /** The window's state and actions a sidebar works with. */
@@ -12,8 +13,12 @@ export interface SidebarContext {
   readonly buffers: string[];
   /** The Page open in WRITE. */
   readonly current: string | null;
-  /** Opens a Page in WRITE. */
-  open(path: string): Promise<void>;
+  /** Opens a Page in WRITE (at 1-based `line`, if given). */
+  open(path: string, line?: number): Promise<void>;
+  /** The Pages linking to the open Page. */
+  readonly backlinks: Backlink[];
+  /** This Space's Harpoon pins. */
+  readonly harpoon: Harpoon;
   /**
    * Page files through slate-core; each refreshes the Space and follows
    * the open Page, and reports a refusal. True if it was done.
@@ -54,7 +59,7 @@ export interface SidebarSource {
   id: string;
   label: string;
   /** A `RailIcon` name. */
-  icon: "files" | "buffers" | "git" | "plans" | "grill" | "tickets" | "lists" | "done";
+  icon: "files" | "buffers" | "git" | "pins" | "links" | "plans" | "grill" | "tickets" | "lists" | "done";
 }
 
 /** A mode's sidebar: its sources (switched with < >), component and footer hints. */

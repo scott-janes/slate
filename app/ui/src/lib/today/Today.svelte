@@ -4,7 +4,7 @@
   // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
   // in file order, then those done today) on the left; Awaiting you (agent
   // Cards waiting on someone across every Space: Awaiting you, In progress
-  // and Blocked, grouped by Space) with Harpoon 1-4 (TICK-011) under it on
+  // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
   // the right; then this Space's recent Pages. Every item has its own key
   // (todos first), which opens it, as a click does; j/k move through them
   // and <cr> opens the one under the cursor. On a todo: x toggles it (with
@@ -407,8 +407,22 @@
           {/each}
         </section>
         <section aria-label="Harpoon" class={panel}>
-          <h2 class="mb-1 text-sm font-semibold">Harpoon</h2>
-          <p class="text-sm text-chrome-muted">Harpoon pins 1–4 come with TICK-011.</p>
+          <h2 class="mb-1 flex text-sm font-semibold">
+            Harpoon <span class="ml-auto text-xs font-normal text-chrome-muted">SPC h h menu</span>
+          </h2>
+          <ol class="text-sm">
+            {#each ctx.harpoon.pins as path, i (path)}
+              <li>
+                <button class={row} data-pin={i + 1} onclick={() => void ctx.openPage(path)}>
+                  {@render keycap(String(i + 1))}
+                  <span class="truncate">{path}</span>
+                  <span class="ml-auto text-xs text-chrome-muted">SPC h{i + 1}</span>
+                </button>
+              </li>
+            {:else}
+              <li class="px-2 text-chrome-muted">No pins yet: SPC h a pins the open Page.</li>
+            {/each}
+          </ol>
         </section>
       </div>
     </div>

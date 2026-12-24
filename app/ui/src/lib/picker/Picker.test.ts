@@ -1,0 +1,186 @@
+// The Telescope-style picker over each of its sources, with `invoke` faked.
+import { render, screen, waitFor, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { fakeBackend } from "../../test-fakes";
+import Picker from "./Picker.svelte";
+import type { PickerSource } from "./source";
+import { commandSource, pageSource, templateSource } from "./sources";
+
+const PAGES = {
+  "plans/2026-12-24-v1/plan.md": "---\nstate: active\n---\n# slate v1 plan\n",
+  "Inbox/planning-notes.md": "# Notes\n",
+  "todo.md": "# Todo\n",
+};
+
+function pages(open = vi.fn()) {
+  fakeBackend(PAGES);
+  const source = pageSource({
+    title: "Find Pages",
+    pages: () => Object.keys(PAGES),
+    read: (path) => api.readPage("notes", path),
+    open,
+  });
+  return { source, open };
+}
+
+const results = () =>
+  within(screen.getByRole("listbox", { name: "Results" }))
+    .queryAllByRole("option")
+    .map((o) => o.querySelector("[data-testid=result-text]")?.textContent);
+const selected = () =>
+  within(screen.getByRole("listbox", { name: "Results" }))
+    .getAllByRole("option")
+    .find((o) => o.getAttribute("aria-selected") === "true")
+    ?.querySelector("[data-testid=result-text]")?.textContent;
+
+describe("the picker over Pages (the quick switcher)", () => {
+  it("lists every Page with the count, fuzzy-matches as you type and highlights the matched letters", async () => {
+    const { source } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+
+    const dialog = screen.getByRole("dialog", { name: "Find Pages" });
+    await waitFor(() => expect(results()).toHaveLength(3));
+    expect(within(dialog).getByLabelText("Matches")).toHaveTextContent("3 / 3");
+
+    await userEvent.keyboard("plan");
+    await waitFor(() => expect(results()).toEqual(["plans/2026-12-24-v1/plan.md", "Inbox/planning-notes.md"]));
+    expect(within(dialog).getByLabelText("Matches")).toHaveTextContent("2 / 3");
+    const first = within(dialog).getAllByRole("option")[0];
+    expect([...first.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["plan"]);
+  });
+
+  it("previews the selected Page on the right, titled with its path", async () => {
+    const { source } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("v1");
+    const preview = await screen.findByTestId("picker-preview");
+    await waitFor(() => expect(preview.querySelector("h1")).toHaveTextContent("slate v1 plan"));
+    expect(screen.getByRole("region", { name: "Preview of the selected result" })).toHaveTextContent(
+      "plans/2026-12-24-v1/plan.md",
+    );
+  });
+
+  it("<c-j>/<c-k> move, <cr> opens and closes, wrapping at the ends", async () => {
+    const onclose = vi.fn();
+    const { source, open } = pages();
+    render(Picker, { source, onclose });
+    await waitFor(() => expect(results()).toHaveLength(3));
+
+    expect(selected()).toBe("plans/2026-12-24-v1/plan.md");
+    await userEvent.keyboard("{Control>}j{/Control}");
+    expect(selected()).toBe("Inbox/planning-notes.md");
+    await userEvent.keyboard("{Control>}k{/Control}{Control>}k{/Control}");
+    expect(selected()).toBe("todo.md");
+
+    await userEvent.keyboard("{Enter}");
+    expect(onclose).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith("todo.md", "open");
+  });
+
+  it("<c-v> and <c-x> open too, saying which split was asked for", async () => {
+    const { source, open } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+    await waitFor(() => expect(results()).toHaveLength(3));
+
+    await userEvent.keyboard("{Control>}v{/Control}");
+    await userEvent.keyboard("{Control>}x{/Control}");
+
+    expect(open.mock.calls).toEqual([
+      ["plans/2026-12-24-v1/plan.md", "vsplit"],
+      ["plans/2026-12-24-v1/plan.md", "split"],
+    ]);
+    expect(screen.getByLabelText("Picker keys")).toHaveTextContent("<c-v>/<c-x> open (no splits yet)");
+  });
+
+  it("<tab> puts the selected result in the prompt; <esc> closes", async () => {
+    const onclose = vi.fn();
+    const { source } = pages();
+    render(Picker, { source, onclose });
+
+    await userEvent.keyboard("tod");
+    await waitFor(() => expect(results()).toEqual(["todo.md"]));
+    await userEvent.keyboard("{Tab}");
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("todo.md");
+
+    await userEvent.keyboard("{Escape}");
+    expect(onclose).toHaveBeenCalled();
+  });
+
+  it("says so when nothing matches", async () => {
+    const { source } = pages();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("zzz");
+
+    await screen.findByText("No Pages match.");
+    expect(screen.getByLabelText("Matches")).toHaveTextContent("0 / 3");
+  });
+});
+
+describe("the picker over commands (the palette)", () => {
+  it("lists every command with its keys, runs a built one and won't run one not built yet", async () => {
+    const run = vi.fn();
+    const later = vi.fn();
+    const onclose = vi.fn();
+    const source = commandSource(() => [
+      { id: "zen", label: "Zen", keys: ["SPC z"], ready: true, run },
+      { id: "search", label: "Search all Pages", keys: ["SPC f g"], ready: false, run: later },
+    ]);
+    render(Picker, { source, onclose });
+    await waitFor(() => expect(results()).toEqual(["Zen", "Search all Pages"]));
+    expect(screen.getAllByRole("option")[1]).toHaveTextContent("not yet");
+    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.keyboard("search{Enter}");
+    expect(later).not.toHaveBeenCalled();
+    expect(onclose).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByRole("textbox", { name: "Prompt" }));
+    await userEvent.keyboard("zen{Enter}");
+    expect(run).toHaveBeenCalled();
+    expect(await screen.findByTestId("picker-preview")).toHaveTextContent("Keys: SPC z");
+  });
+});
+
+describe("the picker over templates", () => {
+  it("lists the built-ins then the Space's own, previews one and chooses it", async () => {
+    fakeBackend({ "templates/Meeting.md": "---\ntype: template\n---\n# {{title}}\n" });
+    const choose = vi.fn();
+    render(Picker, { source: templateSource(() => api.templates("notes"), choose), onclose: vi.fn() });
+
+    await waitFor(() => expect(results()).toHaveLength(9));
+    expect(results().slice(0, 2)).toEqual(["Plan", "Grill round"]);
+    expect(results().at(-1)).toBe("Meeting");
+
+    await userEvent.keyboard("meet");
+    await waitFor(() => expect(results()).toEqual(["Meeting"]));
+    expect(await screen.findByRole("region", { name: "Preview of the selected result" })).toHaveTextContent(
+      "templates/Meeting.md",
+    );
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ name: "Meeting", source: "space" })));
+  });
+});
+
+describe("a source that matches on its own (as full-text search will)", () => {
+  it("shows its results as given, newest query only", async () => {
+    const source: PickerSource = {
+      title: "Search",
+      noun: "lines",
+      results: async (q) => ({
+        results: q ? [{ item: { id: "a", text: `a.md: ${q} here` }, positions: [6] }] : [],
+        total: 10,
+      }),
+      open: vi.fn(),
+    };
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("cache");
+
+    await waitFor(() => expect(results()).toEqual(["a.md: cache here"]));
+    expect(screen.getByLabelText("Matches")).toHaveTextContent("1 / 10");
+  });
+});

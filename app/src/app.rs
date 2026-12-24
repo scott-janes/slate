@@ -239,6 +239,8 @@ pub struct SettingsView {
     pub font: String,
     /// The font used when none is chosen.
     pub default_font: String,
+    /// The keybindings' defaults, for the Keybindings screen's resets.
+    pub default_keys: slate_core::settings::Keys,
 }
 
 /// A task line after the preview ticked or unticked it.
@@ -911,6 +913,7 @@ pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<Settin
     Ok(SettingsView {
         font: settings.appearance.font(fonts),
         default_font: slate_core::settings::default_font(fonts),
+        default_keys: slate_core::settings::Keys::default(),
         fonts: fonts.to_vec(),
         settings,
     })

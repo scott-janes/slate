@@ -17,9 +17,10 @@
 </script>
 
 <script lang="ts">
-  // WRITE's sidebar, neo-tree style, with three sources: Files (the
-  // Space's tree), Buffers (Pages opened in this window) and Git (the
-  // uncommitted Pages). While it has focus: j/k move between rows, Enter
+  // WRITE's sidebar, neo-tree style, with five sources: Files (the
+  // Space's tree), Buffers (Pages opened in this window), Git (the
+  // uncommitted Pages), Pins (the Space's Harpoon pins, SPC h 1–4) and
+  // Backlinks (the Pages linking to the open one, each at its line). While it has focus: j/k move between rows, Enter
   // opens, `/` filters, and on the focused row `a` adds a Page, `A` a
   // folder, `r` renames, `m` moves and `d` deletes (after y), all through
   // slate-core (`ctx.files`). The keys are `WRITE_KEYS`. The shell
@@ -238,7 +239,8 @@
     "flex w-full items-center gap-2 truncate rounded px-2 py-0.5 text-left hover:bg-chrome-hover focus:bg-chrome-hover focus:outline-none";
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col" bind:this={host}>
+<!-- Holds focus (and so the sidebar's keys) when its source has no rows. -->
+<div class="flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
   {#if filtering || filter}
     <label class="mx-2 mb-1 flex items-center gap-1 text-sm">
       <span class="text-chrome-accent">/</span>
@@ -281,6 +283,42 @@
         {:else}
           <li class="px-3 py-2 text-chrome-muted">No Pages opened in this window yet.</li>
         {/each}
+      </ul>
+    {:else if source === "pins"}
+      <ol class="text-sm" aria-label="Pins">
+        {#each ctx.harpoon.pins as path, i (path)}
+          <li>
+            <button class={rowClass} data-path={path} data-kind="pin" onclick={() => void ctx.open(path)}>
+              <span class="w-3 text-xs text-chrome-accent">{i + 1}</span>
+              <span class="truncate">{path}</span>
+              <span class="ml-auto text-xs text-chrome-muted">SPC h{i + 1}</span>
+            </button>
+          </li>
+        {:else}
+          <li class="px-3 py-2 text-chrome-muted">No pins yet: SPC h a pins the open Page, SPC h h reorders.</li>
+        {/each}
+      </ol>
+    {:else if source === "links"}
+      <ul class="text-sm" aria-label="Backlinks">
+        {#if !ctx.current}
+          <li class="px-3 py-2 text-chrome-muted">Open a Page to see what links to it.</li>
+        {:else}
+          {#each ctx.backlinks as link (`${link.path}:${link.line}`)}
+            <li>
+              <button
+                class="{rowClass} flex-col items-start gap-0"
+                data-path={link.path}
+                data-kind="backlink"
+                onclick={() => void ctx.open(link.path, link.line)}
+              >
+                <span class="truncate">{link.path}<span class="text-chrome-muted">:{link.line}</span></span>
+                <span class="w-full truncate text-xs text-chrome-muted">{link.text}</span>
+              </button>
+            </li>
+          {:else}
+            <li class="px-3 py-2 text-chrome-muted">Nothing links to {ctx.current} yet.</li>
+          {/each}
+        {/if}
       </ul>
     {:else if source === "git"}
       <ul class="text-sm" aria-label="Uncommitted Pages">

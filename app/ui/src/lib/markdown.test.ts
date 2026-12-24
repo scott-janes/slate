@@ -104,3 +104,29 @@ describe("renderMarkdown", () => {
     expect(host.querySelector("script")).toBeNull();
   });
 });
+
+describe("wiki links", () => {
+  it("render as links carrying the Page they name, with the label or the name as text", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderMarkdown(
+      "See [[plans/v1/plan|the plan]], [[Inbox/ideas#Later]] and [[gone]].\n\n- [ ] Read [[plans/v1/plan]] [status: todo]\n",
+      ["plans/v1/plan.md", "Inbox/ideas.md"],
+    );
+
+    const links = [...host.querySelectorAll("a.wiki-link")].map((a) => [a.textContent, a.getAttribute("data-page")]);
+    expect(links).toEqual([
+      ["the plan", "plans/v1/plan.md"],
+      ["Inbox/ideas#Later", "Inbox/ideas.md"],
+      ["gone", "gone.md"],
+      ["plans/v1/plan", "plans/v1/plan.md"],
+    ]);
+    expect(host.querySelector('a[data-page="gone.md"]')).toHaveClass("missing");
+    expect(host.querySelector('a[data-page="Inbox/ideas.md"]')).not.toHaveClass("missing");
+  });
+
+  it("stay text in code", () => {
+    const host = document.createElement("div");
+    host.innerHTML = renderMarkdown("`[[a]]`\n\n```\n[[b]]\n```\n");
+    expect(host.querySelector("a")).toBeNull();
+  });
+});

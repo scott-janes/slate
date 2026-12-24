@@ -5,6 +5,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { attributesOf, titleOf } from "./lib/chips";
+import { resolveRelative } from "./lib/links";
 import {
   PAGE_CHANGES_EVENT,
   SPACE_CHANGES_EVENT,
@@ -54,9 +55,54 @@ export const defaultSettings = (): Settings => ({
       "mode-insights": "4",
       "mode-today": "5",
       zen: "z",
+      "command-palette": ":",
+      "harpoon-add": "ha",
+      "harpoon-menu": "hh",
+      "harpoon-1": "h1",
+      "harpoon-2": "h2",
+      "harpoon-3": "h3",
+      "harpoon-4": "h4",
+      "new-from-template": "nt",
+      "new-template": "nT",
+    },
+    shortcuts: {
+      "quick-switcher": "cmd+p",
+      "command-palette": "cmd+shift+p",
+      "quick-capture": "cmd+shift+space",
+      "toggle-preview": "cmd+\\",
     },
   },
 });
+
+/** The built-in templates' names, in order (their text is slate-core's). */
+export const BUILT_IN_TEMPLATES = ["Plan", "Grill round", "Spec", "Ticket", "Review", "Retro", "Handoff", "ADR"];
+
+/** Rough stand-in for slate-core's `Keys::validate` (its real rules are tested in Rust). */
+export function fakeKeysProblem(keys: Settings["keys"]): string | null {
+  const leader = Object.entries(keys.leader_bindings).filter(([, k]) => k);
+  for (const [i, [a, ka]] of leader.entries()) {
+    for (const [b, kb] of leader.slice(i + 1)) {
+      if (ka === kb) return `leader bindings ${a} and ${b} are both "${ka}"`;
+      const [short, long] = ka.length < kb.length ? [[a, ka], [b, kb]] : [[b, kb], [a, ka]];
+      if (long[1].startsWith(short[1]))
+        return `leader binding ${short[0]} ("${short[1]}") is the start of ${long[0]} ("${long[1]}"), which could never be typed`;
+    }
+  }
+  const reserved: Record<string, string> = {
+    "cmd+,": "Settings",
+    "cmd+shift+o": "the Space switcher",
+    "ctrl+h": "focus the pane left",
+    "ctrl+o": "jump back",
+    "cmd+c": "Copy",
+  };
+  const shortcuts = Object.entries(keys.shortcuts ?? {}).filter(([, k]) => k);
+  for (const [i, [a, ka]] of shortcuts.entries()) {
+    if (reserved[ka]) return `shortcut ${a} ("${ka}") is already ${reserved[ka]}`;
+    const twin = shortcuts.slice(i + 1).find(([, kb]) => kb === ka);
+    if (twin) return `shortcuts ${a} and ${twin[0]} are both "${ka}"`;
+  }
+  return null;
+}
 
 export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInfo => ({
   name,
@@ -84,6 +130,8 @@ export interface FakeOptions {
   clipboard?: string;
   /** The Pages of the other Spaces, by Space name (the first Space's are `pages`). */
   spacePages?: Record<string, Record<string, string>>;
+  /** Harpoon pins by Space name. */
+  pins?: Record<string, string[]>;
 }
 
 /** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
@@ -240,11 +288,13 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   let mode: AppMode = options.mode ?? "write";
   let git = options.git ?? null;
   const system = { clipboard: options.clipboard ?? "" };
+  const pins: Record<string, string[]> = structuredClone(options.pins ?? {});
   const view = (): SettingsView => ({
     settings,
     fonts,
     font: settings.appearance.font_family ?? "Monaspace Neon NF",
     default_font: "Monaspace Neon NF",
+    default_keys: defaultSettings().keys,
   });
   const spaceView = (): SpaceView => {
     const info = spaces.find((s) => s.name === current)!;
@@ -702,9 +752,78 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       }
       case "settings":
         return view();
-      case "save_settings":
+      case "save_settings": {
+        const problem = fakeKeysProblem((args.settings as Settings).keys);
+        if (problem) throw problem;
         settings = args.settings as Settings;
         return view();
+      }
+      // Stand-ins for the core's templates (tested in Rust).
+      case "templates": {
+        const here = pagesOf(shown(args.space));
+        const own = Object.keys(here)
+          .filter((p) => /^templates\/[^/]+\.md$/.test(p) && front(here[p], "type") === "template")
+          .sort();
+        const name = (p: string) => p.slice("templates/".length, -3);
+        return [
+          ...BUILT_IN_TEMPLATES.map((n) => {
+            const over = own.find((p) => name(p).toLowerCase() === n.toLowerCase());
+            return over
+              ? { name: n, source: "space", path: over, text: here[over] }
+              : { name: n, source: "built-in", path: null, text: `---\ntype: ${n.toLowerCase()}\n---\n# {{title}}\n` };
+          }),
+          ...own
+            .filter((p) => !BUILT_IN_TEMPLATES.some((n) => n.toLowerCase() === name(p).toLowerCase()))
+            .map((p) => ({ name: name(p), source: "space", path: p, text: here[p] })),
+        ];
+      }
+      case "create_from_template": {
+        const here = pagesOf(shown(args.space));
+        const title = (args.title as string).trim();
+        if (!title) throw "the title is empty; give the new Page a title";
+        const path = (args.path as string | null) ?? `inbox/${title.replace(/[/\\]/g, "-")}.md`;
+        if (path in here) throw `\`${path}\` already exists in Space \`${current}\`; give another title or \`path\``;
+        here[path] = `# ${title}\n\nFrom ${args.template}.\n`;
+        return path;
+      }
+      case "create_template": {
+        const here = pagesOf(shown(args.space));
+        const name = (args.name as string).trim();
+        if (!name) throw "the name is empty; give the new template a name";
+        const path = `templates/${name}.md`;
+        if (path in here) throw `\`${path}\` already exists in Space \`${current}\`; give another title or \`path\``;
+        here[path] = '---\ntype: template\ncreated: "{{date}}"\n---\n# {{title}}\n\n';
+        return path;
+      }
+      // Stand-in for the core's links graph (tested in Rust): wiki links and relative .md links.
+      case "backlinks": {
+        const here = pagesOf(shown(args.space));
+        const target = (args.path as string).replace(/(\.md)?$/, ".md");
+        const out: { path: string; line: number; text: string }[] = [];
+        for (const [path, text] of Object.entries(here).sort(([a], [b]) => a.localeCompare(b))) {
+          if (path === target) continue;
+          text.split("\n").forEach((line, i) => {
+            const wiki = [...line.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g)].map((m) => `${m[1].trim()}.md`);
+            const rel = [...line.matchAll(/\]\(([^)]+)\)/g)].map((m) => resolveRelative(path, m[1]));
+            for (const t of [...wiki, ...rel]) if (t === target) out.push({ path, line: i + 1, text: line.trim() });
+          });
+        }
+        return out;
+      }
+      case "pins":
+        return pins[args.space as string] ?? [];
+      case "pin_page": {
+        const list = (pins[args.space as string] ??= []);
+        const path = args.path as string;
+        if (!list.includes(path)) {
+          if (list.length >= 4) throw `Space \`${args.space}\` already has 4 pins; remove one first (SPC h h)`;
+          list.push(path);
+        }
+        return [...list];
+      }
+      case "set_pins":
+        pins[args.space as string] = [...(args.pins as string[])];
+        return [...pins[args.space as string]];
       default:
         throw new Error(`unexpected command ${cmd}`);
     }
@@ -719,6 +838,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     pagesOf,
     /** The conflicts' losing sides kept so far. */
     kept,
+    /** Harpoon pins by Space name. */
+    pins,
     /** The system clipboard. */
     system,
     /** Changes the Space's git state (as a commit or edit outside slate would). */

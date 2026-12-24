@@ -88,7 +88,7 @@ describe("the sidebar", () => {
     expect(tree()).toBeInTheDocument();
   });
 
-  it("< and > switch between Files, Buffers (Pages opened here) and Git (uncommitted Pages)", async () => {
+  it("< and > switch between Files, Buffers (Pages opened here), Git (uncommitted Pages), Pins and Backlinks", async () => {
     fakeBackend(
       { "a.md": "A\n", "b.md": "B\n", "plans/c.md": "C\n" },
       {
@@ -117,9 +117,13 @@ describe("the sidebar", () => {
     expect(within(sidebar()).getByTitle("new")).toHaveTextContent("N");
 
     await userEvent.keyboard(">");
+    expect(screen.getByRole("tab", { name: "Pins", selected: true })).toBeInTheDocument();
+    await userEvent.keyboard(">");
+    expect(screen.getByRole("tab", { name: "Backlinks", selected: true })).toBeInTheDocument();
+    await userEvent.keyboard(">");
     expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeInTheDocument();
     await userEvent.keyboard("<");
-    expect(screen.getByRole("tab", { name: "Git", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Backlinks", selected: true })).toBeInTheDocument();
   });
 
   it("j and k move between rows, and Enter opens a Page", async () => {

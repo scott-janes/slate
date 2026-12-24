@@ -27,6 +27,15 @@ export const LEADER_ACTIONS: Record<LeaderAction, string> = {
   "mode-insights": "INSIGHTS",
   "mode-today": "TODAY",
   zen: "Zen",
+  "command-palette": "Command palette",
+  "harpoon-add": "Pin this Page",
+  "harpoon-menu": "Pins menu",
+  "harpoon-1": "Pin 1",
+  "harpoon-2": "Pin 2",
+  "harpoon-3": "Pin 3",
+  "harpoon-4": "Pin 4",
+  "new-from-template": "New from template",
+  "new-template": "New template",
 };
 
 /** What each built leader action does; an action left out isn't built yet. */
@@ -37,6 +46,8 @@ export const LEADER_GROUPS: Record<string, string> = {
   f: "Find",
   g: "History",
   b: "Board",
+  h: "Harpoon",
+  n: "New",
 };
 
 /** One line of the popup: the next key and what it does or leads to. */

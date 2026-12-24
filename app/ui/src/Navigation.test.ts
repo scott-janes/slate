@@ -1,0 +1,412 @@
+// Keyboard-first navigation in the app (TICK-011): the Telescope-style
+// picker as the quick switcher and command palette, the global shortcuts
+// from [keys.shortcuts], wiki links and relative links followed from the
+// preview and with `gd`, backlinks following the Space's changes, New from
+// template / New template, Harpoon pins, and the Keybindings screen. The
+// core's rules (fuzzy aside) are tested in Rust; `invoke` is faked.
+import { EditorView } from "@codemirror/view";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { defaultSettings, fakeBackend, spaceInfo } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+/** Opens a Page from the file tree, expanding the folders on its path. */
+async function openPage(name: string) {
+  const path = Object.keys(PAGES_BY_NAME).includes(name) ? PAGES_BY_NAME[name] : name;
+  const parts = path.split("/");
+  const row = (kind: string, at: string) =>
+    waitFor(() => {
+      const found = document.querySelector<HTMLElement>(`[aria-label=Sidebar] [data-kind=${kind}][data-path="${at}"]`);
+      if (!found) throw new Error(`no ${kind} row ${at}`);
+      return found;
+    });
+  for (let i = 1; i < parts.length; i++) {
+    const button = await row("folder", parts.slice(0, i).join("/"));
+    if (button.closest("li")?.getAttribute("aria-expanded") === "false") await userEvent.click(button);
+  }
+  await userEvent.click(await row("page", `${path}.md`));
+  return focusEditor();
+}
+
+/** The nested Pages tests open by name. */
+const PAGES_BY_NAME: Record<string, string> = { plan: "plans/v1/plan", ideas: "Inbox/ideas" };
+
+async function focusEditor() {
+  const content = await waitFor(() => {
+    const content = document.querySelector(".cm-content");
+    if (!content) throw new Error("no editor yet");
+    return content as HTMLElement;
+  });
+  content.focus();
+  return content;
+}
+
+const editorView = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
+const docText = () => editorView().state.doc.toString();
+const sidebar = () => screen.getByRole("complementary", { name: "Sidebar" });
+
+const resultTexts = (dialog: HTMLElement) =>
+  within(dialog)
+    .queryAllByRole("option")
+    .map((o) => o.querySelector("[data-testid=result-text]")?.textContent);
+
+const PAGES = {
+  "plans/v1/plan.md": "# v1 plan\n",
+  "Inbox/ideas.md": "See [[plans/v1/plan|the plan]] and [[nowhere]].\n",
+  "todo.md": "# Todo\n",
+};
+
+describe("the quick switcher", () => {
+  it("SPC f f fuzzy-finds a Page and <cr> opens it", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" ff");
+    const picker = await screen.findByRole("dialog", { name: "Find Pages" });
+    await userEvent.keyboard("v1pl");
+    await waitFor(() => expect(resultTexts(picker)).toEqual(["plans/v1/plan.md"]));
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(docText()).toBe("# v1 plan\n"));
+    expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
+  });
+
+  it("⌘P opens it and closes it again, from the editor too", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}p{/Meta}");
+    expect(await screen.findByRole("dialog", { name: "Find Pages" })).toBeInTheDocument();
+    await userEvent.keyboard("{Meta>}p{/Meta}");
+    expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
+  });
+
+  it("follows a remapped shortcut, and the old one does nothing", async () => {
+    const settings = defaultSettings();
+    settings.keys.shortcuts["quick-switcher"] = "ctrl+alt+f";
+    fakeBackend(PAGES, { settings });
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}p{/Meta}");
+    expect(screen.queryByRole("dialog", { name: "Find Pages" })).toBeNull();
+    await userEvent.keyboard("{Control>}{Alt>}f{/Alt}{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Find Pages" })).toBeInTheDocument();
+  });
+});
+
+describe("the command palette", () => {
+  it("⌘⇧P lists every slate action with its keys, marks the ones not built yet, and runs one", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    await waitFor(() => expect(resultTexts(palette)).toContain("Zen"));
+    const texts = resultTexts(palette);
+    for (const label of ["Quick switcher", "Open or recent Pages", "Pin this Page", "New from template", "Board", "Quick capture", "Settings"])
+      expect(texts).toContain(label);
+    const option = (label: string) => within(palette).getAllByRole("option").find((o) => o.textContent?.includes(label))!;
+    expect(option("Quick switcher")).toHaveTextContent("SPC f f ⌘P");
+    expect(option("Search all Pages")).toHaveTextContent("not yet");
+
+    await userEvent.keyboard("zen{Enter}");
+
+    await waitFor(() => expect(screen.getByTestId("editor-pane")).toHaveAttribute("data-zen", "true"));
+  });
+
+  it("SPC : opens it too", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" :");
+
+    expect(await screen.findByRole("dialog", { name: "Commands" })).toBeInTheDocument();
+  });
+});
+
+describe("links", () => {
+  it("clicking a wiki link in the preview opens its Page; a missing one says so", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("ideas");
+
+    const preview = screen.getByRole("article", { name: "Preview" });
+    await userEvent.click(within(preview).getByRole("link", { name: "nowhere" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("There's no Page nowhere.md yet");
+
+    await userEvent.click(within(preview).getByRole("link", { name: "the plan" }));
+    await waitFor(() => expect(docText()).toBe("# v1 plan\n"));
+  });
+
+  it("gd on a link in the editor opens its Page", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("ideas");
+    editorView().dispatch({ selection: { anchor: 8 } });
+
+    await userEvent.keyboard("gd");
+
+    await waitFor(() => expect(docText()).toBe("# v1 plan\n"));
+  });
+});
+
+describe("backlinks", () => {
+  it("WRITE's Backlinks source lists the Pages linking to the open one, follows changes, and opens one at its line", async () => {
+    const backend = fakeBackend(PAGES);
+    render(App);
+    await openPage("plan");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
+    const list = () => within(sidebar()).getByRole("list", { name: "Backlinks" });
+    await waitFor(() => expect(list()).toHaveTextContent("Inbox/ideas.md:1"));
+
+    await backend.outside({ "notes/new.md": "# New\n\nback to [the plan](../plans/v1/plan.md)\n" });
+
+    await waitFor(() => expect(list()).toHaveTextContent("notes/new.md:3"));
+    expect(list()).toHaveTextContent("back to [the plan](../plans/v1/plan.md)");
+    await userEvent.click(within(list()).getByText(/^notes\/new\.md/));
+    await waitFor(() => expect(docText()).toContain("# New"));
+    const head = editorView().state.selection.main.head;
+    expect(editorView().state.doc.lineAt(head).number).toBe(3);
+  });
+});
+
+describe("templates", () => {
+  it("SPC n t picks a template, asks for a title and opens the new Page from the Inbox", async () => {
+    const backend = fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" nt");
+    const picker = await screen.findByRole("dialog", { name: "New from template" });
+    await waitFor(() => expect(resultTexts(picker)[0]).toBe("Plan"));
+    await userEvent.keyboard("spec{Enter}");
+    const prompt = await screen.findByRole("dialog", { name: "New from Spec" });
+    expect(prompt).toHaveTextContent("Goes to the Inbox");
+    await userEvent.keyboard("Cache layer{Enter}");
+
+    await waitFor(() => expect(docText()).toContain("# Cache layer"));
+    expect(backend.of("create_from_template").at(-1)!.args).toEqual({
+      space: "notes",
+      template: "Spec",
+      title: "Cache layer",
+      path: null,
+    });
+    expect(backend.pages["inbox/Cache layer.md"]).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Cache layer" })).toBeInTheDocument();
+  });
+
+  it("SPC n T makes a template Page in templates/ and opens it; a refusal is shown", async () => {
+    const backend = fakeBackend({ ...PAGES, "templates/Taken.md": "x\n" });
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard(" nT");
+    await screen.findByRole("dialog", { name: "New template" });
+    await userEvent.keyboard("Meeting{Enter}");
+    await waitFor(() => expect(docText()).toContain("type: template"));
+    expect(backend.pages["templates/Meeting.md"]).toContain("type: template");
+
+    await userEvent.keyboard("{Escape} nT");
+    await screen.findByRole("dialog", { name: "New template" });
+    await userEvent.keyboard("Taken{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
+  });
+});
+
+describe("Harpoon", () => {
+  it("SPC h a pins the open Page, SPC h 1–2 jump, and a fifth pin is refused", async () => {
+    const backend = fakeBackend({ ...PAGES, "a.md": "A\n", "b.md": "B\n" });
+    render(App);
+    await openPage("plan");
+    await userEvent.keyboard(" ha");
+    await openPage("todo");
+    await userEvent.keyboard(" ha");
+    expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent("Pinned todo.md as 2");
+
+    await userEvent.keyboard(" h1");
+    await waitFor(() => expect(docText()).toBe("# v1 plan\n"));
+    await userEvent.keyboard(" h2");
+    await waitFor(() => expect(docText()).toBe("# Todo\n"));
+    expect(backend.pins.notes).toEqual(["plans/v1/plan.md", "todo.md"]);
+
+    await userEvent.keyboard(" h3");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pin 3");
+
+    for (const page of ["a", "b"]) {
+      await openPage(page);
+      await userEvent.keyboard(" ha");
+    }
+    await openPage("ideas");
+    await userEvent.keyboard(" ha");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("already has 4 pins"));
+    expect(backend.pins.notes).toHaveLength(4);
+  });
+
+  it("SPC h h opens the pin menu: J/K reorder, d removes, <cr> opens", async () => {
+    const backend = fakeBackend({ ...PAGES, "a.md": "A\n" }, { pins: { notes: ["a.md", "todo.md", "plans/v1/plan.md"] } });
+    render(App);
+    await openPage("ideas");
+
+    await userEvent.keyboard(" hh");
+    const menu = await screen.findByRole("dialog", { name: "Harpoon" });
+    const pins = () => within(menu).getAllByRole("option").map((o) => o.textContent?.replace(/\s+/g, " ").trim());
+    expect(pins()).toEqual(["1 a.md", "2 todo.md", "3 plans/v1/plan.md"]);
+
+    await userEvent.keyboard("J");
+    await waitFor(() => expect(backend.pins.notes).toEqual(["todo.md", "a.md", "plans/v1/plan.md"]));
+    await userEvent.keyboard("jd");
+    await waitFor(() => expect(backend.pins.notes).toEqual(["todo.md", "a.md"]));
+    expect(pins()).toEqual(["1 todo.md", "2 a.md"]);
+    await userEvent.keyboard("K{Enter}");
+
+    await waitFor(() => expect(docText()).toBe("A\n"));
+    expect(backend.pins.notes).toEqual(["a.md", "todo.md"]);
+    expect(screen.queryByRole("dialog", { name: "Harpoon" })).toBeNull();
+  });
+
+  it("TODAY's Harpoon panel and WRITE's Pins source list the pins and open one", async () => {
+    fakeBackend(PAGES, { mode: "today", pins: { notes: ["Inbox/ideas.md", "todo.md"] } });
+    render(App);
+
+    const panel = await screen.findByRole("region", { name: "Harpoon" });
+    await waitFor(() => expect(panel).toHaveTextContent(/1\s*Inbox\/ideas\.md\s*SPC h1/));
+    await userEvent.click(within(panel).getByText("todo.md"));
+    await waitFor(() => expect(docText()).toBe("# Todo\n"));
+
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Pins" }));
+    const list = within(sidebar()).getByRole("list", { name: "Pins" });
+    expect(list).toHaveTextContent("Inbox/ideas.md");
+    await userEvent.click(within(list).getByText("Inbox/ideas.md"));
+    await waitFor(() => expect(docText()).toContain("See [[plans/v1/plan"));
+  });
+
+  it("pins are the Space's: switching Space reads the other Space's pins", async () => {
+    fakeBackend(PAGES, {
+      spaces: [spaceInfo("notes", { default: true }), spaceInfo("work")],
+      spacePages: { work: { "w.md": "W\n" } },
+      pins: { notes: ["todo.md"], work: ["w.md"] },
+    });
+    render(App);
+    await openPage("todo");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Pins" }));
+    const pins = () => within(sidebar()).getByRole("list", { name: "Pins" });
+    await waitFor(() => expect(pins()).toHaveTextContent("todo.md"));
+
+    await userEvent.keyboard("{Meta>}{Shift>}o{/Shift}{/Meta}");
+    await screen.findByRole("dialog", { name: "Switch Space" });
+    await userEvent.keyboard("{ArrowDown}{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(pins()).toHaveTextContent("w.md"));
+    expect(pins()).not.toHaveTextContent("todo.md");
+  });
+});
+
+describe("quick capture", () => {
+  it("its shortcut says it comes later", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+
+    await userEvent.keyboard("{Meta>}{Shift>} {/Shift}{/Meta}");
+
+    expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent("TICK-016");
+  });
+});
+
+describe("the Keybindings screen", () => {
+  async function openKeybindings() {
+    const backend = fakeBackend(PAGES);
+    render(App);
+    await openPage("todo");
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await screen.findByRole("group", { name: "Keybindings" });
+    return backend;
+  }
+
+  it("records a new shortcut for the quick switcher, saved through the core, and it works", async () => {
+    const backend = await openKeybindings();
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: shortcut Quick switcher" }));
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+
+    await waitFor(() => expect(screen.getByLabelText("Shortcut: Quick switcher")).toHaveTextContent("⌘K"));
+    expect(backend.of("save_settings").at(-1)!.args).toMatchObject({
+      settings: { keys: { shortcuts: { "quick-switcher": "cmd+k" } } },
+    });
+    expect(within(screen.getByRole("group", { name: "Keybindings" })).getByRole("status")).toHaveTextContent(
+      "Quick switcher is ⌘K",
+    );
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(await screen.findByRole("dialog", { name: "Find Pages" })).toBeInTheDocument();
+  });
+
+  it("refuses a shortcut another action has, or one slate already uses, with the core's message", async () => {
+    await openKeybindings();
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: shortcut Toggle preview" }));
+    await userEvent.keyboard("{Meta>}p{/Meta}");
+    expect(await screen.findByRole("alert", { name: "Keybindings problem" })).toHaveTextContent(
+      'shortcuts quick-switcher and toggle-preview are both "cmd+p"',
+    );
+    expect(screen.getByLabelText("Shortcut: Toggle preview")).toHaveTextContent("⌘\\");
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: shortcut Command palette" }));
+    await userEvent.keyboard("{Meta>}{Shift>}o{/Shift}{/Meta}");
+    expect(await screen.findByRole("alert", { name: "Keybindings problem" })).toHaveTextContent("Space switcher");
+  });
+
+  it("a shortcut needs a modifier; <esc> cancels recording", async () => {
+    const backend = await openKeybindings();
+    const saves = backend.of("save_settings").length;
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: shortcut Quick switcher" }));
+    await userEvent.keyboard("k");
+    expect(screen.getByRole("alert", { name: "Keybindings problem" })).toHaveTextContent("needs ⌘, ⌃ or ⌥");
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("button", { name: "Record: shortcut Quick switcher" })).toBeInTheDocument();
+    expect(backend.of("save_settings")).toHaveLength(saves);
+  });
+
+  it("records a leader binding until <cr>, refuses one that is the start of another, and resets to the default", async () => {
+    const backend = await openKeybindings();
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: Zen" }));
+    await userEvent.keyboard("h{Enter}");
+    expect(await screen.findByRole("alert", { name: "Keybindings problem" })).toHaveTextContent("zen");
+    expect(screen.getByRole("alert", { name: "Keybindings problem" })).toHaveTextContent("harpoon-add");
+
+    await userEvent.click(screen.getByRole("button", { name: "Record: Zen" }));
+    await userEvent.keyboard("zx{Backspace}Z{Enter}");
+    await waitFor(() => expect(screen.getByLabelText("Keys: Zen")).toHaveTextContent("SPC z Z"));
+    expect(backend.of("save_settings").at(-1)!.args).toMatchObject({
+      settings: { keys: { leader_bindings: { zen: "zZ" } } },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset: Zen" }));
+    await waitFor(() => expect(screen.getByLabelText("Keys: Zen")).toHaveTextContent("SPC z"));
+    expect(backend.of("save_settings").at(-1)!.args).toMatchObject({
+      settings: { keys: { leader_bindings: { zen: "z" } } },
+    });
+  });
+
+  it("lists every leader action and the fixed shortcuts", async () => {
+    await openKeybindings();
+
+    const leader = screen.getByRole("table", { name: "Leader keys" });
+    for (const label of ["Command palette", "Pin 4", "New template", "Board", "Zen"]) expect(leader).toHaveTextContent(label);
+    const shortcuts = screen.getByRole("table", { name: "Shortcuts" });
+    for (const label of ["Quick switcher", "Command palette", "Quick capture", "Toggle preview", "Settings", "Space switcher"])
+      expect(shortcuts).toHaveTextContent(label);
+  });
+});

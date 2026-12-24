@@ -9,7 +9,9 @@
   import type { Settings } from "./api";
   import { FLASH_MS, flashLines } from "./decorations";
   import { EditorConfig, type EditorStatus, diffChange } from "./editor";
-  import { beforeVimKey, modeName, pullClipboard, pushClipboard, vimIdle } from "./vimrc";
+  import { linkAt } from "./links";
+  import { beforeVimKey, followLink, modeName, pullClipboard, pushClipboard, vimIdle } from "./vimrc";
+  import { wikiLinkCompletion } from "./wikiComplete";
 
   interface Props {
     /** The open Page: a new object means a newly opened Page. */
@@ -25,9 +27,14 @@
      */
     onnormalkey?: (e: KeyboardEvent) => boolean;
     onstatus?: (status: EditorStatus) => void;
+    /** The Space's Pages, offered after `[[`. */
+    pages?: readonly string[];
+    /** `gd` on a link: open the Page at Space-relative `path`. */
+    onopenlink?: (path: string) => void;
   }
 
-  let { page, editor, showFrontmatter, onchange, onscrollline, onnormalkey, onstatus }: Props = $props();
+  let { page, editor, showFrontmatter, onchange, onscrollline, onnormalkey, onstatus, pages = [], onopenlink }: Props =
+    $props();
 
   /** Marks a change the core already wrote, so it isn't saved again. */
   const fromCore = Annotation.define<boolean>();
@@ -105,6 +112,13 @@
         beforeVim,
         vimStatus,
         config.extensions(editor, showFrontmatter),
+        wikiLinkCompletion(() => pages),
+        followLink.of((view) => {
+          const head = view.state.selection.main.head;
+          const line = view.state.doc.lineAt(head);
+          const target = linkAt(line.text, head - line.from, p.path);
+          if (target) onopenlink?.(target);
+        }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           for (const edit of inFlight) edit.since = edit.since.compose(update.changes);

@@ -3,10 +3,12 @@
   // text changes; then Mermaid blocks are drawn and code is highlighted,
   // each loaded only when the Page has such a block. Ticking a task asks
   // the app (`ontoggle`) to tick it through the core; the box itself only
-  // changes when the new text comes back.
+  // changes when the new text comes back. Clicking a `[[wiki link]]` or a
+  // relative `.md` link opens that Page (`onopen`).
   import type { ThemeId } from "./api";
   import { renderMermaid } from "./diagrams";
   import { highlight } from "./highlight";
+  import { resolveRelative } from "./links";
   import { lineOf, renderMarkdown } from "./markdown";
   import { blockAtLine } from "./scrollsync";
   import { theme as themeOf } from "./themes";
@@ -18,12 +20,18 @@
     font: string;
     /** Tick or untick the task on 1-based `line`, which reads `lineText`. */
     ontoggle: (line: number, lineText: string) => void;
+    /** The Page shown (relative links resolve from its folder). */
+    path?: string | null;
+    /** The Space's Pages, so links to others show as missing. */
+    pages?: readonly string[];
+    /** A link to the Page at Space-relative `path` was clicked. */
+    onopen?: (path: string) => void;
   }
 
-  let { text, theme, font, ontoggle }: Props = $props();
+  let { text, theme, font, ontoggle, path = null, pages, onopen }: Props = $props();
 
   let host: HTMLElement;
-  const html = $derived(renderMarkdown(text));
+  const html = $derived(renderMarkdown(text, pages));
 
   // Finished work, so re-rendering on each keystroke doesn't redo or flash it.
   const highlighted = new Map<string, string | null>();
@@ -100,7 +108,13 @@
       return;
     }
     // Links must not navigate the app's window away.
-    if (target.closest("a")) e.preventDefault();
+    const link = target.closest("a");
+    if (!link) return;
+    e.preventDefault();
+    const page = link.classList.contains("wiki-link")
+      ? link.dataset.page
+      : path && resolveRelative(path, link.getAttribute("href") ?? "");
+    if (page) onopen?.(page);
   }
 
   /** Scrolls so the block holding 1-based `line` is at the top. */

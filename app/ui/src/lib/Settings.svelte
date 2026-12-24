@@ -12,6 +12,7 @@
     type SpaceInfo,
     type ThemeId,
   } from "./api";
+  import Keybindings from "./Keybindings.svelte";
   import { MODES } from "./modes";
   import { THEMES } from "./themes";
 
@@ -20,12 +21,14 @@
     /** The configured Spaces, for the startup Space and MCP access. */
     spaces: SpaceInfo[];
     onsave: (settings: Settings) => void;
+    /** Saves new keys; resolves to the core's refusal, or null once saved. */
+    onsavekeys?: (keys: Settings["keys"]) => Promise<string | null>;
     /** Sets what `slate mcp` may do in a Space (saved in the Spaces config). */
     onmcp: (space: string, access: McpAccess) => void;
     onclose: () => void;
   }
 
-  let { view, spaces, onsave, onmcp, onclose }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onclose }: Props = $props();
 
   const defaultSpace = $derived(spaces.find((sp) => sp.default)?.name ?? "");
 
@@ -212,6 +215,16 @@
       />
     </label>
   </fieldset>
+
+  <Keybindings
+    keys={s.keys}
+    defaults={view.default_keys}
+    onsave={async (keys) => {
+      if (onsavekeys) return onsavekeys(keys);
+      save((n) => (n.keys = keys));
+      return null;
+    }}
+  />
 
   <fieldset class="space-y-3">
     <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Spaces: Claude's access (MCP)</legend>

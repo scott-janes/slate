@@ -12,6 +12,7 @@
 import type { Component } from "svelte";
 import type { AppMode, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
+import type { Harpoon } from "./harpoon.svelte";
 import type { TodoStore } from "./todoStore.svelte";
 import Today from "./today/Today.svelte";
 
@@ -41,6 +42,8 @@ export interface ModeContext {
   setMode(mode: AppMode): void;
   /** Every Space's todo lists and the todo commands, shared by the views and sidebars. */
   readonly todos: TodoStore;
+  /** This Space's Harpoon pins. */
+  readonly harpoon: Harpoon;
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
 }

@@ -16,17 +16,26 @@
   // <C-h/j/k/l> move focus between the panes (`lib/keys.ts`), as in the
   // user's Neovim setup. A lualine-style status bar runs along the bottom.
   // A mode's view opens Pages at a line in WRITE; <C-o> there goes back to
-  // the mode it came from (a small jump list).
+  // the mode it came from (a small jump list). The Telescope-style picker
+  // (`lib/picker`) is the quick switcher (SPC f f, ⌘P), open/recent Pages
+  // (SPC f b), the command palette (SPC :, ⌘⇧P) and "New from template";
+  // Harpoon pins (SPC h …) jump between up to four Pages; wiki links and
+  // relative .md links open their Page from the preview or with `gd`, and
+  // the open Page's backlinks follow every change in the Space. The global
+  // shortcuts come from `[keys.shortcuts]`.
   import { onMount, tick } from "svelte";
   import {
     api,
     type AppMode,
+    type Backlink,
     type GitState,
     type GrillRound,
     type McpAccess,
     type OpenCounts,
     type PageChanges,
     type PreviewLayout,
+    type GlobalAction,
+    type LeaderAction,
     type Settings as SettingsData,
     type SettingsView,
     type SpaceInfo,
@@ -37,10 +46,16 @@
   import { TodoStore } from "./lib/todoStore.svelte";
   import type { EditorStatus } from "./lib/editor";
   import { type LeaderState, type Pane, createAppKeys, routeKey } from "./lib/keys";
-  import { type LeaderHandlers, leaderStep } from "./lib/leader";
+  import { LEADER_ACTIONS, type LeaderHandlers, leaderStep } from "./lib/leader";
+  import { Harpoon } from "./lib/harpoon.svelte";
+  import HarpoonMenu from "./lib/HarpoonMenu.svelte";
+  import Picker from "./lib/picker/Picker.svelte";
+  import Prompt from "./lib/picker/Prompt.svelte";
+  import type { PickerSource } from "./lib/picker/source";
+  import { type Command, commandSource, pageSource, templateSource } from "./lib/picker/sources";
+  import { GLOBAL_ACTIONS, globalActionOf, showShortcut } from "./lib/shortcuts";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
-  import PageList from "./lib/PageList.svelte";
   import GrillForm from "./lib/grill/GrillForm.svelte";
   import { latest } from "./lib/latest";
   import Preview from "./lib/Preview.svelte";
@@ -79,7 +94,14 @@
   let zen = $state(false);
   /** Whether the sidebar was expanded before zen. */
   let sidebarBeforeZen = true;
-  let pageListOpen = $state(false);
+  /** The picker's source while it is open. */
+  let picker = $state<PickerSource | null>(null);
+  /** A one-line question (a new Page's title, a template's name) while it is asked. */
+  let prompt = $state<{ title: string; label: string; hint: string; submit: (value: string) => void } | null>(null);
+  let harpoonOpen = $state(false);
+  /** The Pages linking to the open Page. */
+  let backlinks = $state<Backlink[]>([]);
+  const backlinkReads = latest();
   /** Pages opened in this window, most recent first. */
   let recent = $state<string[]>([]);
   let leader = $state<LeaderState>({ prefix: null, shown: false });
@@ -121,12 +143,17 @@
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("focus", refreshGit);
     const unlisten = api.onPageChanges((changes) => outsideChanges(changes));
+    // The links graph follows every change in the Space, slate's own too.
+    const unlistenAll = api.onSpaceChanges((batch) => {
+      if (batch.space === space?.name) loadBacklinks();
+    });
     return () => {
       keys.cancel();
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("focus", refreshGit);
       // The window is going away: nothing to do if stopping fails.
       unlisten.then((stop) => stop()).catch(() => {});
+      unlistenAll.then((stop) => stop()).catch(() => {});
       void session.flush();
     };
   });
@@ -184,6 +211,37 @@
       },
       () => {},
     );
+  });
+
+  /** Reads the open Page's backlinks, keeping only the newest answer. */
+  function loadBacklinks() {
+    const name = space?.name;
+    const path = session.page?.path;
+    const newest = backlinkReads.start();
+    if (!name || !path || !space?.exists) {
+      backlinks = [];
+      return;
+    }
+    api.backlinks(name, path).then(
+      (b) => {
+        if (newest()) backlinks = b;
+      },
+      () => {
+        if (newest()) backlinks = [];
+      },
+    );
+  }
+
+  $effect(() => {
+    void session.page?.path;
+    void space?.name;
+    loadBacklinks();
+  });
+
+  // The pins are the Space's: read again when the window shows another.
+  $effect(() => {
+    const name = space?.exists ? space.name : null;
+    if (name !== harpoon.space) void harpoon.load(name);
   });
 
   /** Reads the Space again (its Pages and folders), unless the window has moved on. */
@@ -376,17 +434,188 @@
     }
   }
 
+  /** Opens a Page from the picker, a pin or a link: in place in WRITE, else in WRITE with <C-o> back. */
+  async function openAnywhere(path: string) {
+    if (mode !== "write") return openFromView(path);
+    await open(path);
+    await tick();
+    editorPane?.focus();
+  }
+
+  /** A link to `path` was followed (the preview, or `gd`). */
+  function openLink(path: string) {
+    if (!space?.pages.includes(path)) {
+      error = `There's no Page ${path} yet`;
+      return;
+    }
+    void openAnywhere(path);
+  }
+
+  function showPicker(source: PickerSource) {
+    keys.cancel();
+    harpoonOpen = false;
+    prompt = null;
+    picker = source;
+  }
+
+  function closePicker() {
+    picker = null;
+    void tick().then(() => {
+      if (!picker && !prompt && !harpoonOpen) focusMain();
+    });
+  }
+
+  const read = (path: string) => (space ? api.readPage(space.name, path) : Promise.resolve(""));
+
+  function quickSwitcher() {
+    if (picker?.title === "Find Pages") return closePicker();
+    showPicker(pageSource({ title: "Find Pages", pages: () => space?.pages ?? [], read, open: (p) => void openAnywhere(p) }));
+  }
+
+  function recentPages() {
+    showPicker(
+      pageSource({ title: LEADER_ACTIONS["recent-pages"], pages: () => pageList, read, open: (p) => void openAnywhere(p) }),
+    );
+  }
+
+  function commandPalette() {
+    if (picker?.title === "Commands") return closePicker();
+    showPicker(commandSource(commands));
+  }
+
+  /** Asks a one-line question; `submit` gets the answer. */
+  function ask(next: NonNullable<typeof prompt>) {
+    keys.cancel();
+    picker = null;
+    prompt = next;
+  }
+
+  function closePrompt() {
+    prompt = null;
+    void tick().then(() => {
+      if (!picker && !prompt && !harpoonOpen) focusMain();
+    });
+  }
+
+  /** Makes a Page, then shows the Space again and opens it. */
+  async function made(run: (space: string) => Promise<string>) {
+    const name = space?.name;
+    if (!name) return;
+    closePrompt();
+    try {
+      const path = await run(name);
+      error = null;
+      await reloadSpace();
+      await openAnywhere(path);
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  function newFromTemplate() {
+    const name = space?.name;
+    if (!name) return;
+    showPicker(
+      templateSource(
+        () => api.templates(name),
+        (t) =>
+          ask({
+            title: `New from ${t.name}`,
+            label: "Title",
+            hint: "Goes to the Inbox",
+            submit: (title) => void made((s) => api.createFromTemplate(s, t.name, title)),
+          }),
+      ),
+    );
+  }
+
+  function newTemplate() {
+    ask({
+      title: "New template",
+      label: "Template name",
+      hint: "Makes templates/<name>.md (type: template)",
+      submit: (name) => void made((s) => api.createTemplate(s, name)),
+    });
+  }
+
+  function jumpToPin(n: number) {
+    const path = harpoon.at(n);
+    if (!path) error = `No pin ${n}: SPC h a pins the open Page`;
+    else openLink(path);
+  }
+
+  /** What the global shortcuts do (`[keys.shortcuts]`). */
+  const globalHandlers: Record<GlobalAction, () => void> = {
+    "quick-switcher": quickSwitcher,
+    "command-palette": commandPalette,
+    "quick-capture": () => (notice = "Quick capture comes with TICK-016"),
+    "toggle-preview": togglePreview,
+  };
+
+  /** Extra commands for the palette beyond the leader and global actions. */
+  const EXTRA_COMMANDS: { id: string; label: string; keys: string[]; run: () => void }[] = [
+    { id: "settings", label: "Settings", keys: ["⌘,"], run: () => (settingsOpen = !settingsOpen) },
+    { id: "switch-space", label: "Switch Space", keys: ["⌘⇧O"], run: () => openSwitcher() },
+    { id: "toggle-frontmatter", label: "Toggle frontmatter", keys: [], run: () => (showFrontmatter = !showFrontmatter) },
+  ];
+
+  /** Every slate action for the palette: leader actions (with any global shortcut), the global ones, then the rest. */
+  function commands(): Command[] {
+    const k = settings?.settings.keys;
+    const leaderKey = k?.leader === "space" ? "SPC" : (k?.leader ?? "SPC");
+    const leaderKeys = (a: LeaderAction) => (k?.leader_bindings[a] ? [`${leaderKey} ${[...k.leader_bindings[a]].join(" ")}`] : []);
+    const shortcutKeys = (a: GlobalAction) => (k?.shortcuts?.[a] ? [showShortcut(k.shortcuts[a])] : []);
+    const list: Command[] = (Object.keys(LEADER_ACTIONS) as LeaderAction[])
+      .filter((a) => a !== "command-palette")
+      .map((a) => ({
+        id: a,
+        label: LEADER_ACTIONS[a],
+        keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : [])],
+        ready: a in leaderHandlers,
+        run: () => leaderHandlers[a]?.(),
+      }));
+    list.push({
+      id: "quick-capture",
+      label: GLOBAL_ACTIONS["quick-capture"],
+      keys: shortcutKeys("quick-capture"),
+      ready: false,
+      about: "A small window that saves a thought to the default Space's Inbox (TICK-016).",
+      run: () => {},
+    });
+    list.push(...EXTRA_COMMANDS.map((c) => ({ ...c, ready: true })));
+    return list;
+  }
+
   /** What each built leader action does (see `LEADER_ACTIONS`). */
   const leaderHandlers: LeaderHandlers = {
     board: () => void setMode("plan"),
     today: () => void setMode("today"),
     "toggle-tree": toggleSidebar,
-    "recent-pages": () => (pageListOpen = true),
+    "quick-switcher": quickSwitcher,
+    "recent-pages": recentPages,
+    "command-palette": commandPalette,
+    "new-from-template": newFromTemplate,
+    "new-template": newTemplate,
+    "harpoon-add": () => void harpoon.add(session.page?.path ?? null),
+    "harpoon-menu": () => {
+      keys.cancel();
+      picker = null;
+      harpoonOpen = true;
+    },
+    "harpoon-1": () => jumpToPin(1),
+    "harpoon-2": () => jumpToPin(2),
+    "harpoon-3": () => jumpToPin(3),
+    "harpoon-4": () => jumpToPin(4),
     "close-page": () => void closePage(),
     "toggle-preview": togglePreview,
     zen: toggleZen,
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
+
+  const harpoon = new Harpoon({
+    report: (e) => (error = e),
+    notice: (text) => (notice = text),
+  });
 
   const todos = new TodoStore({
     coreEdit: (paths, run) => session.coreEdit(paths, run),
@@ -425,8 +654,19 @@
     get current() {
       return session.page?.path ?? null;
     },
+    get backlinks() {
+      return backlinks;
+    },
+    harpoon,
     // From another mode's sidebar, a Page opens in WRITE (and <C-o> comes back).
-    open: (path) => (mode === "write" ? open(path) : openFromView(path)),
+    open: async (path, line) => {
+      if (mode !== "write") return openFromView(path, line);
+      await open(path);
+      if (line && session.page?.path === path) {
+        await tick();
+        editorPane?.goToLine(line);
+      }
+    },
     coreEdit: (paths, run) => session.coreEdit(paths, run),
     todos,
     report: (e) => (error = e),
@@ -451,6 +691,7 @@
     setMode: (next) => void setMode(next),
     coreEdit: (paths, run) => session.coreEdit(paths, run),
     todos,
+    harpoon,
     report: (e) => (error = e),
   };
 
@@ -495,12 +736,15 @@
     if (settings?.settings.preview.scroll_sync && layout === "side-by-side") previewPane?.scrollToLine(line);
   }
 
-  async function saveSettings(next: SettingsData) {
+  /** Saves the settings; returns the core's refusal, if any (also shown unless `quiet`). */
+  async function saveSettings(next: SettingsData, quiet = false): Promise<string | null> {
     try {
       settings = await api.saveSettings(next);
       error = null;
+      return null;
     } catch (e) {
-      error = `Couldn't save settings: ${message(e)}`;
+      if (!quiet) error = `Couldn't save settings: ${message(e)}`;
+      return message(e);
     }
   }
 
@@ -511,7 +755,13 @@
         if (!switcherOpen) loadSpaces();
         switcherOpen = !switcherOpen;
       },
-      overlayOpen: () => switcherOpen || pageListOpen,
+      shortcut: (e) => {
+        const action = settings ? globalActionOf(e, settings.settings.keys.shortcuts) : null;
+        if (!action) return false;
+        globalHandlers[action]();
+        return true;
+      },
+      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen,
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => sidebar?.key(e) ?? false,
@@ -544,16 +794,26 @@
   />
 {/if}
 
-{#if pageListOpen}
-  <PageList
-    pages={pageList}
+{#if picker}
+  {#key picker}
+    <Picker source={picker} onclose={closePicker} />
+  {/key}
+{/if}
+
+{#if prompt}
+  <Prompt title={prompt.title} label={prompt.label} hint={prompt.hint} onsubmit={prompt.submit} onclose={closePrompt} />
+{/if}
+
+{#if harpoonOpen}
+  <HarpoonMenu
+    {harpoon}
     onopen={(path) => {
-      pageListOpen = false;
-      void open(path).then(() => editorPane?.focus());
+      harpoonOpen = false;
+      openLink(path);
     }}
     onclose={() => {
-      pageListOpen = false;
-      editorPane?.focus();
+      harpoonOpen = false;
+      void tick().then(focusMain);
     }}
   />
 {/if}
@@ -596,6 +856,12 @@
           view={settings}
           {spaces}
           onsave={saveSettings}
+          onsavekeys={(keys) => {
+            if (!settings) return Promise.resolve(null);
+            const next = $state.snapshot(settings.settings) as SettingsData;
+            next.keys = keys;
+            return saveSettings(next, true);
+          }}
           onmcp={setMcpAccess}
           onclose={() => (settingsOpen = false)}
         />
@@ -677,6 +943,8 @@
             onscrollline={scrolled}
             onnormalkey={(e) => keys.key(e) || jumpBack(e)}
             onstatus={(s) => (editorStatus = s)}
+            pages={space?.pages ?? []}
+            onopenlink={openLink}
           />
         </div>
         {#if showPreview}
@@ -703,6 +971,9 @@
                 theme={settings.settings.appearance.theme}
                 font={settings.font}
                 ontoggle={(line, text) => void session.toggleTask(line, text)}
+                path={session.page.path}
+                pages={space?.pages ?? []}
+                onopen={openLink}
               />
             {/if}
           </div>

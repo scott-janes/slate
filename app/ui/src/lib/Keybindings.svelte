@@ -1,0 +1,187 @@
+<script lang="ts">
+  // The Keybindings screen (in Settings): the global shortcuts, the leader
+  // and every leader action from `[keys]`, each with Record (press the new
+  // keys) and Reset; slate's fixed shortcuts are listed too. Recording a
+  // global shortcut takes the next key pressed with ⌘, ⌃ or ⌥; a leader
+  // binding takes keys until <cr> (<bs> drops one). <esc> cancels. Every
+  // change is saved through slate-core, which refuses clashes (two actions
+  // on the same keys, a binding that is the start of another, a shortcut
+  // slate or macOS already uses) with a message shown here.
+  import type { GlobalAction, LeaderAction, Settings } from "./api";
+  import { LEADER_ACTIONS } from "./leader";
+  import { FIXED_SHORTCUTS, GLOBAL_ACTIONS, shortcutOf, showShortcut } from "./shortcuts";
+
+  type Keys = Settings["keys"];
+
+  interface Props {
+    keys: Keys;
+    defaults: Keys;
+    /** Saves the keys; resolves to the core's refusal, or null once saved. */
+    onsave: (keys: Keys) => Promise<string | null>;
+  }
+
+  let { keys, defaults, onsave }: Props = $props();
+
+  type Recording =
+    | { kind: "shortcut"; action: GlobalAction }
+    | { kind: "binding"; action: LeaderAction; typed: string }
+    | { kind: "leader" };
+  let recording = $state<Recording | null>(null);
+  let problem = $state<string | null>(null);
+  let saved = $state<string | null>(null);
+
+  const leaderName = $derived(keys.leader === "space" ? "SPC" : keys.leader);
+  const showBinding = (k: string) => (k ? `${leaderName} ${[...k].join(" ")}` : "none");
+
+  async function save(change: (next: Keys) => void, what: string) {
+    const next = $state.snapshot(keys) as Keys;
+    change(next);
+    recording = null;
+    const refused = await onsave(next);
+    problem = refused;
+    saved = refused ? null : what;
+  }
+
+  const MODIFIER_KEYS = ["Shift", "Control", "Alt", "Meta"];
+
+  function recordKey(e: KeyboardEvent) {
+    const r = recording;
+    if (!r) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (MODIFIER_KEYS.includes(e.key)) return;
+    if (e.key === "Escape") {
+      recording = null;
+      return;
+    }
+    if (r.kind === "shortcut") {
+      const pressed = shortcutOf(e);
+      if (!pressed) {
+        problem = "A shortcut needs ⌘, ⌃ or ⌥, or it would take a key you type";
+        return;
+      }
+      void save((n) => (n.shortcuts[r.action] = pressed), `${GLOBAL_ACTIONS[r.action]} is ${showShortcut(pressed)}`);
+    } else if (r.kind === "leader") {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+      const leader = e.key === " " ? "space" : e.key;
+      void save((n) => (n.leader = leader), `The leader is ${leader === "space" ? "Space" : leader}`);
+    } else if (e.key === "Enter") {
+      if (r.typed) void save((n) => (n.leader_bindings[r.action] = r.typed), `${LEADER_ACTIONS[r.action]} is ${showBinding(r.typed)}`);
+    } else if (e.key === "Backspace") {
+      recording = { ...r, typed: r.typed.slice(0, -1) };
+    } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      recording = { ...r, typed: r.typed + e.key };
+    }
+  }
+
+  function start(next: Recording) {
+    problem = null;
+    saved = null;
+    recording = next;
+  }
+
+  const isRecording = (kind: Recording["kind"], action?: string) =>
+    recording?.kind === kind && (!action || ("action" in recording && recording.action === action));
+
+  const GLOBALS = Object.entries(GLOBAL_ACTIONS) as [GlobalAction, string][];
+  const LEADERS = Object.entries(LEADER_ACTIONS) as [LeaderAction, string][];
+
+  const button = "rounded border border-chrome-border px-2 text-xs hover:bg-chrome-hover";
+  const row = "flex items-center gap-3 py-0.5";
+</script>
+
+<fieldset class="space-y-3" aria-labelledby="keybindings-title">
+  <legend id="keybindings-title" class="mb-2 text-xs font-semibold uppercase tracking-wide text-chrome-muted">Keybindings</legend>
+
+  {#if problem}
+    <p role="alert" aria-label="Keybindings problem" class="text-sm text-chrome-danger">{problem}</p>
+  {:else if saved}
+    <p role="status" class="text-sm text-chrome-muted">Saved: {saved}</p>
+  {/if}
+
+  {#snippet recorder(label: string, kind: Recording["kind"], begin: () => void, action?: string, typed?: string)}
+    {#if isRecording(kind, action)}
+      <button class="{button} border-chrome-accent text-chrome-accent" aria-label="Recording: {label}" onkeydown={recordKey} {@attach (n) => n.focus()}>
+        {#if kind === "binding"}{leaderName} {[...(typed ?? "")].join(" ")}… <span class="text-chrome-muted">&lt;cr&gt; done · &lt;esc&gt; cancel</span>
+        {:else}Press the keys… <span class="text-chrome-muted">&lt;esc&gt; cancel</span>{/if}
+      </button>
+    {:else}
+      <button class={button} aria-label="Record: {label}" onclick={begin}>Record</button>
+    {/if}
+  {/snippet}
+
+  <table class="w-full text-sm" aria-label="Shortcuts">
+    <tbody>
+      {#each GLOBALS as [action, label] (action)}
+        <tr class={row}>
+          <th scope="row" class="flex-1 text-left font-normal">{label}{action === "quick-capture" ? " (comes with TICK-016)" : ""}</th>
+          <td><kbd aria-label="Shortcut: {label}">{showShortcut(keys.shortcuts[action] ?? "")}</kbd></td>
+          <td class="flex gap-1">
+            {@render recorder(`shortcut ${label}`, "shortcut", () => start({ kind: "shortcut", action }), action)}
+            <button
+              class={button}
+              aria-label="Reset: shortcut {label}"
+              disabled={keys.shortcuts[action] === defaults.shortcuts[action]}
+              onclick={() => void save((n) => (n.shortcuts[action] = defaults.shortcuts[action]), `${label} is ${showShortcut(defaults.shortcuts[action])}`)}
+              >Reset</button
+            >
+          </td>
+        </tr>
+      {/each}
+      {#each FIXED_SHORTCUTS as [shortcut, what] (shortcut)}
+        <tr class="{row} text-chrome-muted">
+          <th scope="row" class="flex-1 text-left font-normal">{what}</th>
+          <td><kbd>{shortcut.split("/").length > 1 ? `${showShortcut(shortcut.split("/")[0])}/j/k/l`.replace("H/j", "h/j") : showShortcut(shortcut)}</kbd></td>
+          <td class="text-xs">fixed</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+
+  <table class="w-full text-sm" aria-label="Leader keys">
+    <tbody>
+      <tr class={row}>
+        <th scope="row" class="flex-1 text-left font-normal">Leader (in Vim normal mode)</th>
+        <td><kbd aria-label="Leader keys">{keys.leader === "space" ? "Space" : keys.leader}</kbd></td>
+        <td class="flex gap-1">
+          {@render recorder("Leader", "leader", () => start({ kind: "leader" }))}
+          <button
+            class={button}
+            aria-label="Reset: Leader"
+            disabled={keys.leader === defaults.leader}
+            onclick={() => void save((n) => (n.leader = defaults.leader), "The leader is Space")}>Reset</button
+          >
+        </td>
+      </tr>
+      {#each LEADERS as [action, label] (action)}
+        <tr class={row}>
+          <th scope="row" class="flex-1 text-left font-normal">{label}</th>
+          <td><kbd aria-label="Keys: {label}">{showBinding(keys.leader_bindings[action] ?? "")}</kbd></td>
+          <td class="flex gap-1">
+            {@render recorder(
+              label,
+              "binding",
+              () => start({ kind: "binding", action, typed: "" }),
+              action,
+              recording?.kind === "binding" && recording.action === action ? recording.typed : "",
+            )}
+            <button
+              class={button}
+              aria-label="Reset: {label}"
+              disabled={keys.leader_bindings[action] === defaults.leader_bindings[action]}
+              onclick={() =>
+                void save(
+                  (n) => (n.leader_bindings[action] = defaults.leader_bindings[action]),
+                  `${label} is ${showBinding(defaults.leader_bindings[action])}`,
+                )}>Reset</button
+            >
+          </td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+
+  <button class={button} onclick={() => void save((n) => Object.assign(n, $state.snapshot(defaults)), "every key is back to its default")}
+    >Reset all to defaults</button
+  >
+</fieldset>
