@@ -47,15 +47,15 @@ pub struct ConnectEnv<'a> {
     pub path: &'a str,
 }
 
-/// The sw plugin's marketplace folder: the sw skills folder's parent when
-/// set, else `~/git/personal/agentic-workflow`.
-fn marketplace(settings: &AgentsSettings) -> String {
+/// The sw plugin's marketplace folder (its clone of agentic-workflow): the
+/// sw skills folder as given, less a trailing `/skills`; None when it isn't set.
+fn marketplace(settings: &AgentsSettings) -> Option<String> {
     let skills = settings.sw_skills.trim().trim_end_matches('/');
-    skills
-        .strip_suffix("/skills")
-        .map(str::to_string)
-        .unwrap_or_else(|| "~/git/personal/agentic-workflow".to_string())
+    (!skills.is_empty()).then(|| skills.strip_suffix("/skills").unwrap_or(skills).to_string())
 }
+
+/// Stands in for the clone's folder in a fix while the sw skills folder is unset.
+const NO_CLONE: &str = "<your agentic-workflow clone>";
 
 /// The command registering slate's MCP server with Claude Code.
 pub fn claude_mcp_add(cli: &Path, slate: &Path) -> CommandLine {
@@ -156,6 +156,12 @@ pub fn connect_status(
             let plugins = runner.output(&plain(&cli, &["plugin", "list", "--json"], env));
             let ok = matches!(&plugins, Ok((0, out)) if out.contains("\"sw@"));
             let market = marketplace(env.settings);
+            let note = if market.is_some() {
+                "These run inside Claude Code: copy them into a Claude session."
+            } else {
+                "These run inside Claude Code: copy them into a Claude session. To fill in the folder, set the sw skills folder below."
+            };
+            let market = market.unwrap_or_else(|| NO_CLONE.to_string());
             checks.push(Check {
                 id: "skills",
                 label: "sw skills available",
@@ -171,8 +177,7 @@ pub fn connect_status(
                     ),
                     runnable: false,
                     diff: None,
-                    note: "These run inside Claude Code: copy them into a Claude session."
-                        .to_string(),
+                    note: note.to_string(),
                 }),
             });
         }
@@ -228,7 +233,10 @@ pub fn connect_status(
                     format!("no grill/SKILL.md in {}", dir.display())
                 },
                 fix: (!ok).then(|| Fix {
-                    command: format!("{}/skills", marketplace(env.settings)),
+                    command: match marketplace(env.settings) {
+                        Some(clone) => format!("{clone}/skills"),
+                        None => format!("{NO_CLONE}/skills"),
+                    },
                     runnable: false,
                     diff: None,
                     note: "Set this as the sw skills folder below.".to_string(),
@@ -388,9 +396,41 @@ mod tests {
         let fix = status.checks[2].fix.as_ref().unwrap();
         assert_eq!(
             fix.command,
-            "/plugin marketplace add ~/git/personal/agentic-workflow\n/plugin install sw@agentic-workflow"
+            "/plugin marketplace add <your agentic-workflow clone>\n/plugin install sw@agentic-workflow"
         );
+        assert!(fix.note.contains("set the sw skills folder"), "{fix:?}");
         assert!(!fix.runnable);
+    }
+
+    #[test]
+    fn the_sw_plugin_fix_uses_the_sw_skills_folder_as_given() {
+        let fake = FakeRunner::default();
+        fake.answers
+            .lock()
+            .unwrap()
+            .insert("plugin list --json".into(), (0, "[]".into()));
+        let home = tempfile::TempDir::new().unwrap();
+        let fix_for = |skills: &str| {
+            let settings = AgentsSettings {
+                sw_skills: skills.into(),
+                ..AgentsSettings::default()
+            };
+            let status = connect_status(
+                AgentKind::Claude,
+                &fake,
+                &connect_env(home.path(), &settings),
+            );
+            status.checks[2].fix.as_ref().unwrap().command.clone()
+        };
+
+        assert_eq!(
+            fix_for("~/code/aw/skills/"),
+            "/plugin marketplace add ~/code/aw\n/plugin install sw@agentic-workflow"
+        );
+        assert_eq!(
+            fix_for("~/code/aw"),
+            "/plugin marketplace add ~/code/aw\n/plugin install sw@agentic-workflow"
+        );
     }
 
     #[test]

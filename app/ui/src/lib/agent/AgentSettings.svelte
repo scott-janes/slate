@@ -141,7 +141,7 @@
       <input
         id="setting-skills"
         class="field w-72 font-mono"
-        placeholder="~/git/personal/agentic-workflow/skills"
+        placeholder="~/…/agentic-workflow/skills"
         value={agentsSettings.sw_skills}
         onchange={(e) => save((a) => (a.sw_skills = e.currentTarget.value.trim()))}
       />

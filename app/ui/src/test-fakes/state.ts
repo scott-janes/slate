@@ -141,7 +141,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
               id === "mcp" && agent === "claude"
                 ? "/opt/homebrew/bin/claude mcp add --scope user slate -- /Users/me/.local/bin/slate mcp"
                 : id === "skills" && agent === "claude"
-                  ? "/plugin marketplace add ~/git/personal/agentic-workflow\n/plugin install sw@agentic-workflow"
+                  ? "/plugin marketplace add <your agentic-workflow clone>\n/plugin install sw@agentic-workflow"
                   : `fix ${id}`,
             runnable: id === "mcp",
             diff: id === "mcp" && agent === "opencode" ? '+     "slate": { "type": "local" }' : null,
