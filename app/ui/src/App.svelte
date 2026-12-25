@@ -1414,10 +1414,11 @@
             <ArrowLeftIcon size={14} strokeWidth={1.5} aria-hidden="true" />{modeOf(jumps[jumps.length - 1]).label}
           </button>
         {/if}
-        <span class="flex min-w-0 items-center gap-1 truncate font-mono text-xs" title={session.page.path}>
+        <!-- The folders give way first; the file name always shows whole. -->
+        <span class="flex min-w-0 items-center gap-1 overflow-hidden font-mono text-xs" title={session.page.path} data-testid="breadcrumb">
           {#each session.page.path.split("/") as part, i (i)}
-            {#if i > 0}<span class="text-chrome-muted" aria-hidden="true">›</span>{/if}
-            <span class={i === session.page.path.split("/").length - 1 ? "text-chrome-fg" : "text-chrome-muted"}>{part}</span>
+            {#if i > 0}<span class="shrink-0 text-chrome-muted" aria-hidden="true">›</span>{/if}
+            <span class={i === session.page.path.split("/").length - 1 ? "shrink-0 whitespace-nowrap text-chrome-fg" : "min-w-0 truncate text-chrome-muted"}>{part}</span>
           {/each}
         </span>
         <PresenceBadge presence={agents.presence} space={space?.name ?? null} path={session.page.path} />
@@ -1433,7 +1434,7 @@
         {#if zen}<span class="text-xs text-chrome-muted">zen <kbd>SPC z</kbd></span>{/if}
         <div class="ml-auto flex items-center">
           {#if space && roundOpen}
-            <span class="text-xs text-chrome-muted" data-testid="run-waiting" title="Answer the round's questions, then Send answers"
+            <span class="text-xs whitespace-nowrap text-chrome-muted" data-testid="run-waiting" title="Answer the round's questions, then Send answers"
               >Answer {roundOpen} {roundOpen === 1 ? "question" : "questions"}</span
             >
           {:else if space}

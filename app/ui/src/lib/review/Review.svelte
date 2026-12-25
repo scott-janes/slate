@@ -418,8 +418,8 @@
     font-size: 11px;
     padding: 0 6px;
     border-radius: 8px;
-    background: var(--diff-change);
-    color: var(--modes-fg);
+    border: var(--line);
+    color: var(--chrome-muted);
   }
   .history-row {
     display: flex;

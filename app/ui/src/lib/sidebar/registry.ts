@@ -80,7 +80,7 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       changed: ["review-changed.open", "review-changed.accept-file", "review-changed.revert-file", "review-changed.accept-all"],
       history: ["review-history.open", "review-history.restore"],
     },
-    hints: [REVIEW_SIDEBAR_HINTS.slice(0, 3), [...REVIEW_SIDEBAR_HINTS.slice(3), ["< >", "source"]]],
+    hints: [footerHints([...REVIEW_SIDEBAR_HINTS, ["< >", "source"]], 3)],
   },
   insights: {
     sources: [{ id: "dashboards", label: "Dashboards", icon: "dashboards" }],

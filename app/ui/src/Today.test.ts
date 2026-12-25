@@ -177,6 +177,15 @@ describe("TODAY", () => {
     expect(titles("Blocked")).toEqual(["TICK-009"]);
   });
 
+  it("has one hint place: 6 keys and ? more", async () => {
+    fakeBackend(notes(), { mode: "today" });
+    render(App);
+    const start = await screen.findByLabelText("Start keys");
+    expect(screen.queryByLabelText("Todo keys")).toBeNull();
+    expect(start.querySelectorAll(".hint-key[title]").length).toBeLessThanOrEqual(8);
+    expect(start).toHaveTextContent("? more");
+  });
+
   it("the Capture button's tooltip shows the quick-capture shortcut from the settings", async () => {
     const settings = defaultSettings();
     settings.keys.shortcuts["quick-capture"] = "cmd+alt+k";

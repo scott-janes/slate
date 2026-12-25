@@ -57,7 +57,7 @@ describe("clickable key hints", () => {
     expect(await screen.findByRole("heading", { name: "Help", level: 1 })).toBeInTheDocument();
   });
 
-  it("the Board's hints: v cycles the view and x ticks the selected card", async () => {
+  it("the Board's hints: v cycles the view and > moves the selected card on", async () => {
     const backend = fakeBackend(
       { "notes/ask.md": "---\nstatus: awaiting-you\n---\n# Ask me\n" },
       { mode: "plan" },
@@ -74,8 +74,11 @@ describe("clickable key hints", () => {
     expect(view()).toBe("all");
 
     await userEvent.click(hint(screen.getByLabelText("Board keys"), "v"));
-    await userEvent.click(hint(screen.getByRole("note", { name: "Card keys" }), "x"));
-    await waitFor(() => expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ done: true }]));
+    // The footer holds 6 keys and ? more: the card's first 3 (x is in the card menu and Help).
+    const cardKeys = screen.getByRole("note", { name: "Card keys" });
+    expect(cardKeys.querySelectorAll("[data-keys]").length).toBeLessThanOrEqual(4);
+    await userEvent.click(hint(cardKeys, ">"));
+    await waitFor(() => expect(backend.of("set_page")).toHaveLength(1));
   });
 
   it("a which-key entry runs its action, and a group opens its keys", async () => {

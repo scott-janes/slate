@@ -611,7 +611,11 @@
     if (pending === "p") return [["1/2/3", "priority"]];
     if (pending === "m") return [["h/l", "move"]];
     if (col === doneColumn && !doneOpen) return [["<cr>/l", "show Done"]];
-    if (selected) return cardHints(selected);
+    if (selected) {
+      // The footer holds 6 keys and ? more: the card's 3 (filing first on an Unfiled card), then the Board's 3.
+      const all = cardHints(selected);
+      return [...all.filter(([k]) => k === "f"), ...all.filter(([k]) => k !== "f")].slice(0, 3);
+    }
     return [["h/l", unfiledOnly ? "nothing here is outside a project: another column, or u shows all" : "empty column: another column"]];
   });
 

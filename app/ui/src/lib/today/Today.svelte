@@ -24,7 +24,7 @@
   import { press } from "../press";
   import { onMount, tick } from "svelte";
   import { api, type Card, type RecentPage, type SpaceToday } from "../api";
-  import { type KeyBinding, type KeyHandlers, dispatchKey, keyHints } from "../keymap";
+  import { type KeyBinding, type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import { latest } from "../latest";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
@@ -414,7 +414,8 @@
         </span>
       </p>
       <p class="mt-3 flex justify-center gap-5 text-xs text-chrome-muted" aria-label="Start keys">
-        <KeyHints hints={[...START_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]]} />
+        <!-- TODAY's one hint place: 6 keys and ? more (Help lists the rest). -->
+        <KeyHints hints={footerHints([...START_HINTS, ...TODO_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]], 7)} />
       </p>
       <p class="mt-3 flex justify-center gap-2" aria-label="Start">
         <button class="btn btn-secondary btn-sm" data-action="today.new-page" title="New Page (n)" onclick={(e) => press(e.currentTarget, "n")}>New Page</button>
@@ -434,9 +435,6 @@
       <section aria-label="Todos" class={panel}>
         <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
           Today
-          <span class="ml-auto flex items-center gap-3 text-[11px] font-normal text-chrome-muted" aria-label="Todo keys">
-            <KeyHints hints={TODO_HINTS} />
-          </span>
         </h2>
         {#if adding !== null}
           <label class="mb-1 flex items-center gap-2 text-sm">

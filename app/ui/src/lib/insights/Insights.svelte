@@ -365,7 +365,9 @@
   }
   th,
   td {
-    padding: 4px 0;
+    /* Tight rows, so the table and its total fit a 1440×900 window under the tiles. */
+    padding: 2px 0;
+    line-height: 18px;
     text-align: right;
     font-weight: normal;
   }

@@ -19,7 +19,7 @@
   const FIXED_ROWS = {
     theme: { section: "appearance", group: "Theme", label: "Theme", help: "Colours for the whole app, the editor and the preview. Every theme keeps text at 4.5:1." },
     accents: { section: "appearance", group: "Theme", label: "Mode accents", help: "Each mode's colour, from the theme: the status line block and which-key." },
-    font: { section: "appearance", group: "Type", label: "Font", help: "Monospaced font for the editor, the preview and code. The interface uses Inter." },
+    font: { section: "appearance", group: "Type", label: "Font", help: "Monospaced font for the editor and code blocks. The preview and the interface use Inter." },
     size: { section: "appearance", group: "Type", label: "Font size", help: "The editor and preview text size, 8 to 48 px." },
     vim: { section: "editor", group: "Editing", label: "Vim keybindings", help: "Normal, insert and visual modes, and the SPC leader." },
     wrap: { section: "editor", group: "Editing", label: "Wrap at a column", help: "Wrap lines at a column instead of the window's width." },

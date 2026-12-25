@@ -112,9 +112,13 @@ html[data-vibrancy] body {
 }
 
 /* Keyboard focus is always visible: one 2px ring, inside the element, in the mode's colour. */
-:where(button, a, summary, [role="menu"], [role="menuitem"], [role="option"], [role="dialog"], [tabindex="0"]):focus-visible {
+:where(button, a, summary, [role="menuitem"], [role="option"], [tabindex="0"]):focus-visible {
   outline: var(--focus-ring) !important;
   outline-offset: -2px !important;
+}
+/* An overlay or menu has its 1px neutral border, not the mode's ring: its selected row shows focus. */
+:where([role="menu"], [role="dialog"]):focus-visible {
+  outline: none !important;
 }
 :where(input, select, textarea):focus-visible {
   outline: none !important;
@@ -399,6 +403,7 @@ html[data-vibrancy] body {
   }
   .segmented > button {
     height: 22px;
+    white-space: nowrap;
     padding: 0 10px;
     border-radius: 4px;
     color: var(--chrome-muted);
@@ -461,6 +466,7 @@ html[data-vibrancy] body {
   }
   .dialog {
     background: var(--surface-2);
+    border: 1px solid var(--chrome-border);
     border-radius: 12px;
     box-shadow: var(--shadow-float);
   }
