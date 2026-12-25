@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The Board's header: its title and count, the view switch, Recent,
-  // Compact, Add and the filters (`BoardFilters.svelte`). Each button
-  // presses its Board key (`press`), so a click runs what the key does.
+  // The Board's header, quiet by default: the title and count, a chip for
+  // each filter that is set ("slate ×", "This week ×": × takes it off),
+  // then Add, Compact and Filters (the popover, `BoardFilters.svelte`). Add
+  // and Compact press their Board keys (`a`, `z`), so a click runs what the
+  // key does.
   import type { Board, BoardFilter, Density } from "../api";
-  import { VIEWS } from "./board";
+  import { type FilterChip } from "./board";
   import BoardFilters from "./BoardFilters.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -13,64 +15,90 @@
   let {
     filter = $bindable(),
     open = $bindable(),
-    space,
     total,
     facets,
     density,
+    chips,
     showRecent,
     unfiledOnly,
     unfiledCount,
+    onremove,
+    ontogglerecent,
     ontoggleunfiled,
     onleave,
   }: {
     filter: BoardFilter;
     /** The Filters popover is open. */
     open: boolean;
-    space: string | null;
     /** How many open cards the Board has. */
     total: number;
     facets: Board["facets"] | null;
     density: Density;
+    /** The filters that are set, as chips. */
+    chips: FilterChip[];
     showRecent: boolean;
     unfiledOnly: boolean;
     unfiledCount: number;
+    /** × on a chip: takes that filter off. */
+    onremove: (chip: FilterChip) => void;
+    ontogglerecent: () => void;
     ontoggleunfiled: () => void;
     onleave: () => void;
   } = $props();
 
   let filters = $state<ReturnType<typeof BoardFilters>>();
 
-  /** `/`: goes to the filters. */
+  /** `/`: opens the filters on the project. */
   export function focus() {
-    filters?.focus();
+    void filters?.focus();
   }
 </script>
 
-<header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4">
+<header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4" data-testid="board-header">
   <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
   <span class="pane-title">Board</span>
-  <span class="truncate text-xs text-chrome-muted">{space ?? ""} · {total} {total === 1 ? "card" : "cards"}</span>
-  <!-- The keys' buttons: each presses its key on the Board, as typed. -->
-  <div class="segmented ml-3 shrink-0" role="group" aria-label="Board view" title="v cycles the views">
-    {#each VIEWS as v (v.id)}
-      <button aria-pressed={filter.view === v.id} data-action="board.view" onclick={() => (filter.view = v.id)}>{v.label}</button>
-    {/each}
+  <span class="shrink-0 text-xs text-chrome-muted" data-testid="board-count">{total} {total === 1 ? "card" : "cards"}</span>
+  {#if chips.length}
+    <div class="ml-1 flex min-w-0 items-center gap-1.5 overflow-hidden" role="group" aria-label="Filters set">
+      {#each chips as c (c.id)}
+        <button
+          class="pill filter-chip shrink-0"
+          aria-label="Remove filter: {c.label}"
+          title="Remove the filter {c.label}"
+          data-action={c.action}
+          onclick={() => onremove(c)}
+        >
+          {c.label} <span aria-hidden="true">×</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <div class="ml-auto flex shrink-0 items-center gap-2">
+    <button class="btn btn-secondary btn-sm" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
+      <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
+    </button>
+    <button
+      class="btn btn-quiet btn-sm"
+      aria-label="Compact cards"
+      aria-pressed={density === "compact"}
+      title="Compact cards (z)"
+      data-action="board.density"
+      onclick={(e) => press(e.currentTarget, "z")}
+    >
+      <RowsIcon size={14} strokeWidth={1.5} aria-hidden="true" />Compact
+    </button>
+    <BoardFilters
+      bind:this={filters}
+      bind:filter
+      bind:open
+      {facets}
+      set={chips.length}
+      {showRecent}
+      {unfiledOnly}
+      {unfiledCount}
+      {ontogglerecent}
+      {ontoggleunfiled}
+      {onleave}
+    />
   </div>
-  <button class="btn btn-quiet btn-sm shrink-0" aria-pressed={showRecent} title="Recent: what moved lately (r)" data-action="board.recent" onclick={(e) => press(e.currentTarget, "r")}>
-    Recent
-  </button>
-  <button
-    class="btn btn-quiet btn-sm shrink-0"
-    aria-label="Compact cards"
-    aria-pressed={density === "compact"}
-    title="Compact cards (z)"
-    data-action="board.density"
-    onclick={(e) => press(e.currentTarget, "z")}
-  >
-    <RowsIcon size={14} strokeWidth={1.5} aria-hidden="true" />Compact
-  </button>
-  <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
-    <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
-  </button>
-  <BoardFilters bind:this={filters} bind:filter bind:open {facets} {unfiledOnly} {unfiledCount} {ontoggleunfiled} {onleave} />
 </header>

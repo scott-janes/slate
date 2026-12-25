@@ -64,7 +64,7 @@ describe("clickable key hints", () => {
     );
     render(App);
     await screen.findByRole("button", { name: /Ask me/ });
-    const view = () => (document.querySelector("select[aria-label=View]") as HTMLSelectElement).value;
+    const view = () => document.querySelector("[aria-label='Board view'] [aria-pressed=true]")?.textContent?.toLowerCase();
     expect(view()).toBe("agent");
 
     await userEvent.click(hint(screen.getByLabelText("Board keys"), "v"));

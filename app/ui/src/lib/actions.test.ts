@@ -167,9 +167,9 @@ describe("every declared click place is on screen", () => {
       await userEvent.keyboard("{Escape}");
     };
     for (const title of ["Ideas", "Plan v1", "TICK-001", "Loose"]) await menuOn(title);
-    await userEvent.click(screen.getByRole("button", { name: "Personal" }));
+    await userEvent.keyboard("v");
     await menuOn("Buy milk");
-    await userEvent.click(screen.getByRole("button", { name: "Agent" }));
+    await userEvent.keyboard("vv");
     expect(missing(menus, "card-menu", ["card", "card-menu"])).toEqual([]);
 
     await userEvent.click(card);

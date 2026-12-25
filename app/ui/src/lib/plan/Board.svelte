@@ -3,12 +3,13 @@
   // (`v` cycles them): Agent, one Page card per Page (plans, specs,
   // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
   // the format doc) in Awaiting you (priority order), To do, Doing,
-  // Blocked and Done (narrow, titles only; This week / Last week / All,
+  // Blocked and Done (narrow, titles only; All, This week or Last week,
   // newest first); Personal, the todos (`todo.md` and `status: todo`, one
   // line Card each) in To do, Doing and Done; All, both. Recently modified
-  // shows too (`r` hides it). A Page card shows its type, project, agent,
+  // shows when `r` turns it on. A Page card shows its type, project, agent,
   // age and progress (open task lines, a round's open questions). Filters
-  // by project, agent and kind. The keys are the tables in `board.ts`
+  // (the header's popover) by project, agent and kind; each one set is a
+  // chip in the header. The keys are the tables in `board.ts`
   // (`BOARD_KEYS`, `CARD_KEYS`, `MENU_ITEMS`), whose hints show in a hint
   // line that is always there (so nothing shifts): h/l column (an empty
   // column's placeholder takes the selection), j/k card (kept scrolled into
@@ -40,7 +41,10 @@
     type BoardAction,
     CARD_KEYS,
     type ColumnId,
+    DEFAULT_FILTER,
     DONE_WINDOWS,
+    type FilterChip,
+    filterChips,
     menuItems,
     type MenuItem as BoardMenuItem,
     VIEWS,
@@ -69,7 +73,7 @@
   let { ctx }: ModeViewProps = $props();
 
   let board = $state<Board | null>(null);
-  let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
+  let filter = $state<BoardFilter>({ ...DEFAULT_FILTER });
   /** Comfortable or compact cards (`z`): this window's, from the session. */
   let density = $state<Density>("comfortable");
   /** Recently modified: hidden until `r` (the Board is work, not files). */
@@ -490,6 +494,24 @@
     filter.done = DONE_WINDOWS[(i + 1) % DONE_WINDOWS.length].id;
   }
 
+  function toggleRecent() {
+    showRecent = !showRecent;
+    clamp();
+  }
+
+  function toggleUnfiled() {
+    unfiledOnly = !unfiledOnly;
+    clamp();
+  }
+
+  /** × on a header chip: that filter back to what the Board opens on. */
+  function removeFilter(chip: FilterChip) {
+    if (chip.id === "recent") toggleRecent();
+    else if (chip.id === "unfiled") toggleUnfiled();
+    else filter[chip.id] = DEFAULT_FILTER[chip.id] as never;
+    host?.focus();
+  }
+
   /** What each of the Board's keys does (`BOARD_KEYS`, `CARD_KEYS` in `board.ts`). */
   const handlers: KeyHandlers<BoardAction> = {
     column: (e) => {
@@ -526,10 +548,7 @@
       headerView?.focus();
     },
     done: cycleDone,
-    recent: () => {
-      showRecent = !showRecent;
-      clamp();
-    },
+    recent: toggleRecent,
     open: () => {
       if (col === doneColumn && !doneOpen) doneOpen = true;
       else if (selectedTicket) void ctx.openPage(selectedTicket.path, 1);
@@ -563,10 +582,7 @@
       if (selected && isUnfiled(selected)) ctx.fileToProject(selected.path);
       else if (selected) ctx.report("f moves a plan with no project (an Inbox Page) to a project");
     },
-    unfiled: () => {
-      unfiledOnly = !unfiledOnly;
-      clamp();
-    },
+    unfiled: toggleUnfiled,
     pipeline: () => showPlan("pipeline"),
     stack: () => showPlan("stack"),
     density: toggleDensity,
@@ -651,7 +667,7 @@
 
   /** A column's name: Done says its window. */
   const columnName = (column: (typeof columns)[number]) =>
-    column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
+    column.id === "done" && filter.done !== "all" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
 
   /** The Board's own keys in the footer: the moves, then `?` for the rest. */
   const boardHints = footerHints(keyHints(BOARD_KEYS), 4);
@@ -736,17 +752,16 @@
     bind:this={headerView}
     bind:filter
     bind:open={moreFilters}
-    space={ctx.space}
     {total}
     facets={board?.facets ?? null}
     {density}
+    chips={filterChips(filter, showRecent, unfiledOnly)}
     {showRecent}
     {unfiledOnly}
     {unfiledCount}
-    ontoggleunfiled={() => {
-      unfiledOnly = !unfiledOnly;
-      clamp();
-    }}
+    onremove={removeFilter}
+    ontogglerecent={toggleRecent}
+    ontoggleunfiled={toggleUnfiled}
     onleave={() => host?.focus()}
   />
   {#if notice}

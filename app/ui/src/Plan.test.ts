@@ -15,24 +15,24 @@ vi.mock("mermaid", () => ({
 }));
 
 describe("the Board", () => {
-  it("shows one Page card per Page in Awaiting you, To do, Doing, Blocked and Done this week, collapsed to its count", async () => {
+  it("shows one Page card per Page in Awaiting you, To do, Doing, Blocked and Done (every date), collapsed to its count", async () => {
     const backend = await board();
 
     const names = Array.from(document.querySelectorAll("section[data-column]")).map((s) => s.getAttribute("data-column"));
     expect(names).toEqual(["awaiting-you", "todo", "in-progress", "blocked", "done"]);
-    expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
+    expect(screen.getByTestId("done-count")).toHaveTextContent("4 done");
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
     expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board", "Grill: Plan — v1 #2"]);
     expect(titles("To do")).toEqual(["Ideas"]);
     expect(titles("Doing")).toEqual(["Plan — v1", "TICK-001: Board"]);
     expect(titles("Blocked")).toEqual(["Keymap"]);
-    expect(titles("Done")).toEqual(["Release notes", "Monday notes"]);
-    expect(screen.getByRole("region", { name: "Done this week" })).toBeInTheDocument();
+    expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Last week thing", "Undated"]);
+    expect(screen.getByRole("region", { name: "Done" })).toBeInTheDocument();
     // Line Cards (task lines with a status) aren't on the agent Board.
     expect(document.body).not.toHaveTextContent("Wire MCP");
     expect(document.body).not.toHaveTextContent("A line Card");
-    // The core orders the columns (tested in Rust); the Board asks for this week's Done cards.
-    expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
+    // The core orders the columns (tested in Rust); the Board asks for every Done card (no time filter).
+    expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "all", view: "agent" });
     // Recently modified waits for r: the Board is work, not files.
     expect(screen.queryByRole("list", { name: "Recently modified" })).toBeNull();
   });
@@ -76,20 +76,21 @@ describe("the Board", () => {
     expect(within(card("Ideas")).queryByTestId("stage")).toBeNull();
   });
 
-  it("the Done filter is This week by default, then Last week or All (undated Pages only there), newest first", async () => {
+  it("the Done filter is All by default (undated Pages only there), then This week or Last week, newest first", async () => {
     const backend = await board();
 
     await openFilters();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Done" }), "This week");
+    await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
+    expect(screen.getByRole("region", { name: "Done this week" })).toBeInTheDocument();
+
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Done" }), "Last week");
     await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
     expect(screen.getByRole("region", { name: "Done last week" })).toBeInTheDocument();
-
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Done" }), "All");
-    await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Last week thing", "Undated"]));
     expect(backend.of("board").map((c) => (c.args.filter as { done: string }).done)).toEqual([
+      "all",
       "this-week",
       "last-week",
-      "all",
     ]);
   });
 
@@ -97,11 +98,11 @@ describe("the Board", () => {
     await board();
 
     await userEvent.keyboard("d");
+    await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
+    await userEvent.keyboard("d");
     await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
     await userEvent.keyboard("d");
     await waitFor(() => expect(titles("Done")).toHaveLength(4));
-    await userEvent.keyboard("d");
-    await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
   });
 
   it("filters by project, agent and kind, offering what the Space's Pages have; / goes to the filters", async () => {
@@ -114,17 +115,17 @@ describe("the Board", () => {
       within(screen.getByRole("combobox", { name: "Agent" }))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["all agents", "claude", "scott"]);
+    ).toEqual(["All agents", "claude", "scott"]);
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "scott");
     await waitFor(() => expect(titles("Awaiting you")).toEqual([]));
     expect(titles("Blocked")).toEqual(["Keymap"]);
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "all agents");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "All agents");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
     await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill: Plan — v1 #2"]));
     expect(titles("Blocked")).toEqual([]);
-    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "this-week", view: "agent" });
+    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: "grill", done: "all", view: "agent" });
   });
 
   it("<esc> in the filters goes back to the Board, whose keys work again", async () => {
@@ -135,7 +136,7 @@ describe("the Board", () => {
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("j");
 
-    expect(screen.getByRole("combobox", { name: "Project" })).not.toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Project", hidden: true })).not.toHaveFocus();
     expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
   });
 
@@ -267,7 +268,7 @@ describe("the Board", () => {
 
     await userEvent.keyboard("x");
 
-    await waitFor(() => expect(titles("Done")).toEqual(["SPEC-001 — Board", "Release notes", "Monday notes"]));
+    await waitFor(() => expect(titles("Done")).toEqual(["SPEC-001 — Board", "Release notes", "Monday notes", "Last week thing", "Undated"]));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ done: true }]);
     expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstatus: done\nstage: draft\npriority: 1\ndone: 2026-12-24\n---\n# SPEC-001 — Board\n");
   });
@@ -281,7 +282,7 @@ describe("the Board", () => {
     await waitFor(() => expect(titles("Blocked")).toEqual(["Ideas", "Keymap"]));
 
     await fireEvent.dragStart(card("Keymap"));
-    await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
+    await fireEvent.drop(screen.getByRole("region", { name: "Done" }));
     await waitFor(() => expect(titles("Done")).toContain("Keymap"));
 
     expect(backend.of("set_page").map((c) => [c.args.path, c.args.edit])).toEqual([
@@ -294,7 +295,7 @@ describe("the Board", () => {
     const backend = await board();
 
     await fireEvent.dragStart(card("Grill: Plan — v1 #2"));
-    await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
+    await fireEvent.drop(screen.getByRole("region", { name: "Done" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("A grill round moves to Done once its questions are answered");
     expect(backend.of("set_page")).toEqual([]);

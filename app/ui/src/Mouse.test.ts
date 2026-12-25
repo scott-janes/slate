@@ -180,10 +180,11 @@ describe("the editor's right-click menu", () => {
 });
 
 describe("the Board's header", () => {
-  it("the view switch picks a view (v cycles them); Recent and Add do r and a", async () => {
+  it("Filters' view switch picks a view (v cycles them); Recently modified and Add do r and a", async () => {
     fakeBackend(pages(), { mode: "plan" });
     render(App);
-    const views = await screen.findByRole("group", { name: "Board view" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
+    const views = screen.getByRole("group", { name: "Board view" });
 
     expect(within(views).getByRole("button", { name: "Agent" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(views).getByRole("button", { name: "All" }));
@@ -191,7 +192,7 @@ describe("the Board's header", () => {
     await userEvent.keyboard("v");
     expect(within(views).getByRole("button", { name: "Agent" })).toHaveAttribute("aria-pressed", "true");
 
-    await userEvent.click(screen.getByRole("button", { name: "Recent" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Recently modified" }));
     expect(await screen.findByRole("list", { name: "Recently modified" })).toBeInTheDocument();
     await userEvent.click(screen.getByTitle("Add a card (a)"));
     expect(screen.getByRole("textbox", { name: "New card" })).toHaveFocus();

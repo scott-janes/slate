@@ -6,6 +6,7 @@
 import {
   isCardStatus,
   type Board,
+  type BoardFilter,
   type BoardView,
   type Card,
   type CardEdit,
@@ -54,11 +55,36 @@ export function columnsFor(view: BoardView, recent: boolean): Column[] {
     .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"));
 }
 
+/** The Done windows, in the order `d` cycles them: All (no time filter) first. */
 export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "this-week", label: "This week" },
   { id: "last-week", label: "Last week" },
-  { id: "all", label: "All" },
 ];
+
+/** What the Board opens on: Agent, every project, every Done date. A filter away from it is a chip. */
+export const DEFAULT_FILTER: BoardFilter = { project: null, agent: null, kind: null, done: "all", view: "agent" };
+
+/** A filter that is set, as the header's chip: × on it takes the filter off. */
+export interface FilterChip {
+  id: "project" | "done" | "view" | "kind" | "agent" | "recent" | "unfiled";
+  label: string;
+  /** The Board action the chip is a click place of too (its key toggles the same filter). */
+  action?: string;
+}
+
+/** The chips for what is set: the project, Done window, view, kind, agent, Recently modified, No project. */
+export function filterChips(filter: BoardFilter, recent: boolean, unfiled: boolean): FilterChip[] {
+  const out: FilterChip[] = [];
+  if (filter.project) out.push({ id: "project", label: filter.project });
+  if (filter.done !== "all") out.push({ id: "done", label: DONE_WINDOWS.find((w) => w.id === filter.done)?.label ?? filter.done, action: "board.done" });
+  if (filter.view !== "agent") out.push({ id: "view", label: filter.view === "personal" ? "Personal" : "All views", action: "board.view" });
+  if (filter.kind) out.push({ id: "kind", label: `kind: ${filter.kind}` });
+  if (filter.agent) out.push({ id: "agent", label: `agent: ${filter.agent}` });
+  if (recent) out.push({ id: "recent", label: "Recently modified", action: "board.recent" });
+  if (unfiled) out.push({ id: "unfiled", label: "No project", action: "board.unfiled" });
+  return out;
+}
 
 /**
  * What moving `card` from column `from` to column `to` changes, or null

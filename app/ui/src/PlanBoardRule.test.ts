@@ -124,9 +124,10 @@ describe("the Board rule", () => {
     expect(backend.of("review_diff").map((c) => c.args.path)).toContain(`${V2}/tickets/TICK-011-themes.md`);
   });
 
-  it("Done shows its count; l into it, or a click on it, shows its cards done this week (since Monday)", async () => {
+  it("Done shows its count; l into it, or a click on it, shows its cards (This week: done since Monday)", async () => {
     await ruleBoard();
-    expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
+    await userEvent.keyboard("d");
+    await waitFor(() => expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week"));
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
 
     // The third l shows CSV import's tickets; the next ones move on.
@@ -159,18 +160,14 @@ describe("the Board rule", () => {
     );
   });
 
-  it("the filter bar keeps the project and the Done window; view, agent, kind and Unfiled are in Filters", async () => {
+  it("Filters holds the view, project, Done window, agent, kind and No project; the header shows none of them", async () => {
     await ruleBoard();
 
-    const bar = screen.getByRole("group", { name: "Filters" });
     const popover = document.getElementById("board-filters")!;
-    for (const name of ["Project", "Done"]) {
-      const select = within(bar).getByRole("combobox", { name });
-      expect(popover.contains(select)).toBe(false);
-    }
-    expect(within(bar).getByRole("combobox", { name: "Done" })).toHaveValue("this-week");
-    for (const name of ["View", "Agent", "Kind"]) expect(popover.contains(within(bar).getByRole("combobox", { name, hidden: true }))).toBe(true);
-    expect(popover.contains(within(bar).getByRole("checkbox", { name: "Only Pages with no project", hidden: true }))).toBe(true);
+    for (const name of ["Project", "Done", "Agent", "Kind"]) expect(popover.contains(screen.getByRole("combobox", { name, hidden: true }))).toBe(true);
+    expect(popover.contains(screen.getByRole("group", { name: "Board view", hidden: true }))).toBe(true);
+    expect(popover.contains(screen.getByRole("checkbox", { name: "Only Pages with no project", hidden: true }))).toBe(true);
+    expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
   });
 });
 
