@@ -85,18 +85,25 @@ describe("an expanded plan card", () => {
     expect(selectedRow()).toBe("TICK-012");
   });
 
-  it("r builds the selected row's ticket, <cr> opens it; both are buttons on the row", async () => {
+  it("R builds the selected row's ticket, <cr> opens it; both are buttons on the row", async () => {
     const { backend, list } = await expanded();
 
     await userEvent.keyboard("jjj");
     expect(selectedRow()).toBe("TICK-012");
-    expect(hints()).toContain("r build TICK-012");
+    expect(hints()).toContain("R build TICK-012");
     expect(hints()).toContain("<cr> open");
     const row = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
     expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveAttribute("data-action", "plan-row.build");
     expect(within(row).getByRole("button", { name: "Open TICK-012" })).toHaveAttribute("data-action", "plan-row.open");
-    await userEvent.keyboard("r");
+    expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveTextContent("Build R");
+    await userEvent.keyboard("R");
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T(12, "export")]));
+    // On a row it can't build, R does nothing.
+    await userEvent.keyboard("jj");
+    expect(selectedRow()).toBe("TICK-014");
+    await userEvent.keyboard("R");
+    expect(backend.of("agent_run")).toHaveLength(1);
+    await userEvent.keyboard("kk");
 
     // A click on another row's Build builds that one.
     const doing = list.querySelector<HTMLElement>(`[data-ticket="${T(10, "parse")}"]`)!;

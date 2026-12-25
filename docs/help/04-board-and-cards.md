@@ -55,7 +55,7 @@ id and the title without the id, on up to two lines (hover for all of it).
 - A blocked one says what it **waits on** ("waits on TICK-036", the
   plan's tickets in its `blocked_by` not yet done). `<cr>` on it, or a
   click on "waits on", selects that ticket.
-- The selected (or hovered) row shows **▶ Build** (`r`) and **Open**
+- The selected (or hovered) row shows **▶ Build** (`R`) and **Open**
   (`<cr>`). Build is only on tickets in progress or next. The hint line
   shows the row's keys.
 - At most 8 open rows show. Past that, **+N more · Pipeline `i`** opens the
@@ -122,7 +122,7 @@ modified (the Pages touched last) as a sixth column, and hides it again.
 | `j` `k` | card, and the rows of an expanded plan (the selection stays in view) |
 | `<cr>` | the card's action in Awaiting you; on a plan, show or fold its tickets; on a listed ticket, open it (a blocked one: select what it waits on); else open the Page at its top in WRITE (`<C-o>` comes back) |
 | `l` on a plan | show its tickets (`l` again moves on); `h` folds them |
-| `r` on a listed ticket | build it (in progress or next); elsewhere `r` is Recently modified |
+| `R` on a listed ticket | build it (in progress or next) |
 | `l` `h` on "N done" | show or fold the plan's done tickets |
 | `>` | next column: To do or Awaiting you, then Doing, then Done |
 | `m` then `h` `l` | move the card a column (or drag it) |

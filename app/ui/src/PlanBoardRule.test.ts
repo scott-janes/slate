@@ -85,7 +85,7 @@ describe("the Board rule", () => {
     expect(screen.getByRole("list", { name: "Tickets of CSV import" })).toBeInTheDocument();
     await userEvent.keyboard("jjj");
     expect(document.querySelector("[data-ticket][aria-current=true]")).toHaveAttribute("data-ticket", `${V2}/tickets/TICK-012-export.md`);
-    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("r build TICK-012 <cr> open");
+    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("R build TICK-012 <cr> open");
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));

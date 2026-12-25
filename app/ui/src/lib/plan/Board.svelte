@@ -667,7 +667,7 @@
     if (row.kind === "done") return [[row.open ? "h" : "l", row.open ? "fold done" : "show done"], ["<cr>", row.open ? "fold done" : "show done"]];
     const t = row.ticket;
     if (t.group !== "done" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
-    return [...(buildable(row) ? [["r", `build ${t.id}`] as [string, string]] : []), ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
+    return [...(buildable(row) ? [["R", `build ${t.id}`] as [string, string]] : []), ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
   };
 
   /** The selected card's hints: its action first; a grill round only answers; P and G are for todos. */

@@ -63,7 +63,7 @@ export type PlanRowAction = "build" | "open" | "done";
 
 /** The keys on a selected row of an expanded plan card (before the Board's own). */
 export const PLAN_ROW_KEYS: KeyBinding<PlanRowAction>[] = [
-  { keys: ["r"], action: "build", label: "build" },
+  { keys: ["R"], action: "build", label: "build" },
   { keys: ["Enter"], action: "open", label: "open" },
   { keys: ["l", "h"], action: "done", label: "show or fold done" },
 ];

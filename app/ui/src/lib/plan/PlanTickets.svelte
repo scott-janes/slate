@@ -3,7 +3,7 @@
   // many are open, then each group's heading and rows (a dot, the id, the
   // title without its id on up to two lines, `next` on the first Next,
   // `waits on TICK-NNN` on a blocked one), "+N more · Pipeline i" past the
-  // cap, and "N done ▸". The selected or hovered row shows ▶ Build (r) and
+  // cap, and "N done ▸". The selected or hovered row shows ▶ Build (R) and
   // Open (<cr>); both press their key on the Board, so a click runs what
   // the key runs. The Board (`Board.svelte`) holds the selection (`sub`).
   import type { Card } from "../api";
@@ -84,9 +84,9 @@
               tabindex="-1"
               class="btn btn-secondary btn-sm"
               aria-label="Build {row.ticket.id}"
-              title="Build {row.ticket.id} (r)"
+              title="Build {row.ticket.id} (R)"
               data-action="plan-row.build"
-              onclick={(e) => pressOn(e, i, "r")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build <kbd>r</kbd></button
+              onclick={(e) => pressOn(e, i, "R")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build <kbd>R</kbd></button
             >
           {/if}
           <button
