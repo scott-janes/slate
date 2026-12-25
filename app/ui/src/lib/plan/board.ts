@@ -178,6 +178,8 @@ export type BoardAction =
   | "grill"
   | "file"
   | "unfiled"
+  | "pipeline"
+  | "stack"
   | "close";
 
 /** The Board's own keys, shown in its header. */
@@ -204,6 +206,8 @@ export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["P"], action: "plan", label: "make plan" },
   { keys: ["G"], action: "grill", label: "grill with Claude" },
   { keys: ["f"], action: "file", label: "file to project" },
+  { keys: ["i"], action: "pipeline", label: "pipeline" },
+  { keys: ["s"], action: "stack", label: "stack" },
 ];
 
 /** One item of a Card's menu (`.` or a right-click): its key and what it does. */

@@ -73,14 +73,60 @@ last) as a sixth column, and hides it again.
 | `x` | tick or untick |
 | `f` | file an Unfiled plan to a project |
 | `u` | show only Unfiled Pages (again: all) |
+| `i` | the plan's pipeline (on a plan, or any card of one) |
+| `s` | the plan's stack of tickets |
 | `.` | the card's menu (a right-click too) |
 | `a` | add a Page card to the Inbox (a todo in Personal) |
 | `/` | the filter bar (the project dropdown first) |
 | `r` | show or hide Recently modified |
-| `<esc>` | back from the filters, a grill round or a spec |
+| `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |
 
 Moving a Page card writes its frontmatter (`status:`, or `state:` in its
 type's own word); moving a todo rewrites its one line.
+
+## Pipeline and stack
+
+`i` on a plan card (or on a ticket, spec or grill round of the plan) shows
+the plan's **pipeline**: seven columns, **Idea → Grill → Spec → Tickets →
+Build → Check → Done**, each with its state (active, done, skipped or
+waiting) and the Pages it holds:
+
+- **Idea**: the plan itself; **Grill**: its rounds and their open questions;
+  **Spec**: its specs; **Tickets**: tickets not started; **Build**: tickets
+  `doing` or in review; **Check**: the reviews and their open fixes;
+  **Done**: finished tickets.
+- `h` `l` move between stages, `j` `k` between Pages, `<cr>` opens one in
+  WRITE.
+
+`s` shows the plan's **stack**: its tickets in the order they build, each
+after the tickets in its `blocked_by`, indented one step per blocker. On a
+stacked project that is the order of the branches and their PRs. Each row
+has the ticket's repo status (below); `o` opens its PR in the browser, `r`
+asks git and GitHub again. `i` and `s` switch between the two views; `<esc>`
+is back to the Board.
+
+## Repo status on ticket cards
+
+Ticket cards show where their code is, read from the project's repo (its
+row in the Space's `_config.md`: `Repo path`, `Base branch`, `Flow`):
+
+- **Stacked** projects: the ticket's `branch:`, `↑` commits ahead of and `↓`
+  behind the base branch, uncommitted files while it is checked out, its
+  last commit, and its pull request and CI from `gh` (`PR #12 open`, `CI
+  failing`). A branch that isn't made yet says **no branch yet**.
+- **Trunk** projects (`flow: trunk`): the base branch and the ticket's
+  commits on it (those whose subject starts `TICK-NNN:`), with the last one.
+
+slate runs `git` and `gh` in the background and keeps each answer about 20
+seconds, so the Board never waits. A ticket whose project has no repo row,
+or whose repo can't be read, shows nothing. `gh` needs to be installed and
+logged in for PR and CI state.
+
+## Jira badge
+
+A plan with a `ticket:` in its frontmatter shows a Jira badge: the key and
+`ticket_type:`. A click opens the issue, from the link in the plan's
+`## Ticket` section. slate never calls Jira: the `jira` skill writes these.
 
 ## Unfiled
 

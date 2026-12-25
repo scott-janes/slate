@@ -408,6 +408,97 @@ export interface PageInfo {
   tickets: Rollup | null;
   /** Counted on its plan's card instead of shown as its own. */
   rolled_up: boolean;
+  /** A plan's Jira badge (frontmatter `ticket:`); absent or null without one. */
+  jira?: Jira | null;
+}
+
+/** A plan's Jira issue (slate-core `pipeline::Jira`): slate never calls Jira. */
+export interface Jira {
+  key: string;
+  /** `ticket_type:` (Story, Bug, …). */
+  type: string | null;
+  /** The link in the plan's `## Ticket` section. */
+  url: string | null;
+}
+
+/** A plan's stages, in order (slate-core `pipeline::StageId`). */
+export type StageId = "idea" | "grill" | "spec" | "tickets" | "build" | "check" | "done";
+export type StageState = "active" | "done" | "skipped" | "waiting";
+
+/** One Page in a stage (slate-core `pipeline::StageItem`). */
+export interface StageItem {
+  path: string;
+  title: string;
+  /** A ticket's id, else the file name (the plan: its title). */
+  label: string;
+  state: string | null;
+  /** A grill round's open questions, a review's open fixes. */
+  open: number | null;
+}
+
+export interface Stage {
+  id: StageId;
+  label: string;
+  state: StageState;
+  items: StageItem[];
+}
+
+/** A plan's pipeline (slate-core `pipeline::Pipeline`). */
+export interface Pipeline {
+  plan: string;
+  title: string;
+  state: string | null;
+  jira: Jira | null;
+  stages: Stage[];
+}
+
+/** A ticket in its plan's stack (slate-core `pipeline::StackTicket`). */
+export interface StackTicket {
+  path: string;
+  id: string;
+  title: string;
+  state: string | null;
+  branch: string | null;
+  blocked_by: string[];
+  /** Ids in `blocked_by` no ticket of the plan has. */
+  missing: string[];
+  /** 0 with no blockers, else one more than its deepest blocker. */
+  depth: number;
+}
+
+/** A commit as a card shows it. */
+export interface CommitLine {
+  short: string;
+  subject: string;
+  /** Seconds since the epoch. */
+  time: number;
+}
+
+/** A ticket's pull request, from `gh` (slate-core `repo_status::PrStatus`). */
+export interface PrStatus {
+  number: number;
+  state: "open" | "draft" | "merged" | "closed";
+  url: string;
+  checks: "passing" | "failing" | "pending" | "none";
+}
+
+/** A ticket's repo status (slate-core `repo_status::RepoStatus`). */
+export interface RepoStatus {
+  repo: string;
+  flow: "trunk" | "stacked";
+  base: string;
+  /** The ticket's branch (stacked), or the base branch (trunk). */
+  branch: string | null;
+  exists: boolean;
+  checked_out: boolean;
+  ahead: number;
+  behind: number;
+  /** Uncommitted files, while the branch is checked out. */
+  dirty: number;
+  last_commit: CommitLine | null;
+  /** Trunk: the ticket's `TICK-NNN:` commits on the base branch, newest first. */
+  commits: CommitLine[];
+  pr: PrStatus | null;
 }
 
 /** What Enter does on a card in Awaiting you. */
@@ -660,6 +751,13 @@ export const api = {
   /** Keeps `text`, a conflict's side about to be dropped, in the Space's cache folder; returns the file. */
   keepConflict: (space: string, path: string, text: string) =>
     invoke<string>("keep_conflict", { space, path, text }),
+  /** The pipeline of the plan holding the Page at `path`. */
+  planPipeline: (space: string, path: string) => invoke<Pipeline>("plan_pipeline", { space, path }),
+  /** The tickets of the plan holding the Page at `path`, in stack (`blocked_by`) order. */
+  planStack: (space: string, path: string) => invoke<StackTicket[]>("plan_stack", { space, path }),
+  /** A ticket's repo status (git, and gh for its PR); null when its project has no repo. Kept a short while; `refresh` reads again. */
+  repoStatus: (space: string, path: string, refresh = false) =>
+    invoke<RepoStatus | null>("repo_status", { space, path, refresh }),
   /** This window's Space's git branch and uncommitted Pages; null when it isn't a git repo. */
   gitState: () => invoke<GitState | null>("git_state"),
   /** Whether the Space is a git repository, has a remote, and is auto-committed. */

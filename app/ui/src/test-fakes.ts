@@ -30,6 +30,11 @@ import {
   type PageColumn,
   type PageEdit,
   type Plan,
+  type Pipeline,
+  type RepoStatus,
+  type StackTicket,
+  type Stage,
+  type StageId,
   type Question,
   type GitState,
   type McpAccess,
@@ -250,6 +255,8 @@ export interface FakeOptions {
   presence?: Presence[];
   /** The first Space's history (absent: no commits; `git` decides whether it is a repo). */
   history?: FakeHistory;
+  /** Tickets' repo status by path (`repo_status`; absent: no repo). */
+  repo?: Record<string, RepoStatus | null>;
 }
 
 /**
@@ -463,8 +470,128 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
     group: null,
     personal: false,
     round: questions ? progress : null,
-    page: { column, type, status, state, progress, action, plan: front(text, "plan"), tickets: null, rolled_up: false },
+    page: { column, type, status, state, progress, action, plan: front(text, "plan"), tickets: null, rolled_up: false, jira: kind === "plan" ? fakeJira(text) : null },
   };
+}
+
+/** Rough stand-in for the core's Jira badge (tested in Rust): `ticket:`, `ticket_type:` and the first link in `## Ticket`. */
+export function fakeJira(text: string) {
+  const key = front(text, "ticket");
+  if (!key) return null;
+  const section = /\n## Ticket\n([\s\S]*?)(\n## |$)/.exec(text)?.[1] ?? "";
+  return { key, type: front(text, "ticket_type"), url: /(https?:\/\/[^\s)>\]]+)/.exec(section)?.[1] ?? null };
+}
+
+/** The `plan.md` of the deepest plan folder holding `path`, among `here`'s Pages. */
+function fakePlanOf(here: Record<string, string>, path: string): string | null {
+  let folder = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  for (;;) {
+    const plan = folder ? `${folder}/plan.md` : "plan.md";
+    if (plan in here) return plan;
+    if (!folder) return null;
+    folder = folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
+  }
+}
+
+/** A plan's Pages as the core sorts them (rough stand-in; the rules are tested in Rust). */
+function fakePlanParts(here: Record<string, string>, path: string) {
+  const plan = fakePlanOf(here, path);
+  if (!plan) throw `\`${path}\` isn't in a plan (a folder holding a plan.md)`;
+  const folder = plan.slice(0, -"plan.md".length);
+  const stem = (p: string) => p.slice(p.lastIndexOf("/") + 1, -3);
+  const heading = (p: string) => here[p].split("\n").find((l) => l.startsWith("# "))?.slice(2).trim() ?? stem(p);
+  const parts = Object.keys(here)
+    .filter((p) => p.startsWith(folder) && p !== plan && fakePlanOf(here, p) === plan)
+    .sort()
+    .flatMap((p) => {
+      const type = front(here[p], "type");
+      const inside = p.slice(folder.length);
+      const part =
+        type === "grill-round"
+          ? "round"
+          : type === "ticket" || (!type && inside.startsWith("tickets/"))
+            ? "ticket"
+            : type === "spec" || (!type && inside.startsWith("spec/"))
+              ? "spec"
+              : type === "review" || (!type && inside.startsWith("reviews/"))
+                ? "review"
+                : null;
+      if (!part) return [];
+      const id = front(here[p], "id") ?? /^(TICK-\d+)/.exec(stem(p))?.[1] ?? stem(p);
+      return [{ path: p, part, title: heading(p), stem: stem(p), id, state: front(here[p], "state") ?? front(here[p], "status") }];
+    });
+  return { plan, parts, title: heading(plan) };
+}
+
+/** Rough stand-in for the core's pipeline (tested in Rust). */
+export function fakePipeline(here: Record<string, string>, path: string): Pipeline {
+  const { plan, parts, title } = fakePlanParts(here, path);
+  const items: Record<StageId, Stage["items"]> = { idea: [], grill: [], spec: [], tickets: [], build: [], check: [], done: [] };
+  const planState = front(here[plan], "state") ?? front(here[plan], "status");
+  items.idea.push({ path: plan, title, label: title, state: planState, open: null });
+  for (const p of parts) {
+    const open = (t: string) => t.split("\n").filter((l) => /^\s*[-*+] \[ \]/.test(l)).length;
+    if (p.part === "round") {
+      const qs = fakeQuestions(here[p.path]);
+      const o = qs.filter((q) => q.state === "open").length;
+      items.grill.push({ path: p.path, title: p.title, label: p.stem, state: front(here[p.path], "status") ?? (o ? "awaiting-you" : "answered"), open: o });
+    } else if (p.part === "spec") items.spec.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: null });
+    else if (p.part === "review") items.check.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: open(here[p.path]) });
+    else {
+      const stage: StageId = p.state === "done" ? "done" : ["doing", "in-progress", "review"].includes(p.state ?? "") ? "build" : "tickets";
+      items[stage].push({ path: p.path, title: p.title, label: p.id, state: p.state, open: null });
+    }
+  }
+  const ids: StageId[] = ["idea", "grill", "spec", "tickets", "build", "check", "done"];
+  const later = (i: number) => ids.slice(i + 1).some((id) => items[id].length);
+  const stages: Stage[] = ids.map((id, i) => {
+    const has = items[id].length > 0;
+    const state: Stage["state"] =
+      id === "idea"
+        ? later(i) ? "done" : "active"
+        : !has
+          ? later(i) ? "skipped" : "waiting"
+          : id === "grill" || id === "check"
+            ? items[id].some((x) => (x.open ?? 0) > 0) ? "active" : "done"
+            : "active";
+    return { id, label: id.charAt(0).toUpperCase() + id.slice(1), state, items: items[id] };
+  });
+  return { plan, title, state: planState, jira: fakeJira(here[plan]), stages };
+}
+
+/** Rough stand-in for the core's stack (tested in Rust): each ticket after its `blocked_by`. */
+export function fakeStack(here: Record<string, string>, path: string): StackTicket[] {
+  const tickets = fakePlanParts(here, path).parts.filter((p) => p.part === "ticket");
+  const list = (p: string) =>
+    (front(here[p], "blocked_by") ?? "").replace(/[[\]]/g, "").split(",").map((x) => x.trim()).filter(Boolean);
+  const byId = new Map(tickets.map((t) => [t.id, t]));
+  const depth = new Map<string, number>();
+  const out: StackTicket[] = [];
+  const visit = (t: (typeof tickets)[number], seen: Set<string>) => {
+    if (depth.has(t.id) || seen.has(t.id)) return;
+    seen.add(t.id);
+    let d = 0;
+    for (const b of list(t.path)) {
+      const bt = byId.get(b);
+      if (!bt) continue;
+      visit(bt, seen);
+      d = Math.max(d, (depth.get(b) ?? -1) + 1);
+    }
+    depth.set(t.id, d);
+    const blockers = list(t.path);
+    out.push({
+      path: t.path,
+      id: t.id,
+      title: t.title,
+      state: t.state,
+      branch: front(here[t.path], "branch"),
+      blocked_by: blockers.filter((b) => byId.has(b)),
+      missing: blockers.filter((b) => !byId.has(b)),
+      depth: d,
+    });
+  };
+  for (const t of tickets) visit(t, new Set());
+  return out;
 }
 
 /** The fake's Board rule: 7 days after `done:` (its today is 2026-12-24). */
@@ -578,6 +705,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const agentRuns: AgentRun[] = [];
   let presence: Presence[] = options.presence ?? [];
   const history: FakeHistory = structuredClone(options.history ?? {});
+  const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
   /** REVIEW's state per Page once you acted on it: what you reviewed, and how. */
   const reviewed: Record<string, { base: string; state: ReviewState; added: number; removed: number }> = {};
   for (const [path, r] of Object.entries(history.review ?? {})) {
@@ -988,6 +1116,13 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         };
         return board;
       }
+      case "plan_pipeline":
+        return fakePipeline(pagesOf(shown(args.space)), args.path as string);
+      case "plan_stack":
+        return fakeStack(pagesOf(shown(args.space)), args.path as string);
+      case "repo_status":
+        shown(args.space);
+        return repo[args.path as string] ?? null;
       case "plans": {
         const here = pagesOf(shown(args.space));
         const heading = (text: string) => text.split("\n").find((l) => l.startsWith("# "))?.slice(2).trim();
@@ -1625,6 +1760,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     setGit(state: GitState | null) {
       git = state;
     },
+    /** Tickets' repo status by path (what `repo_status` answers). */
+    repo,
     /** The calls of one command. */
     of: (cmd: string) => calls.filter((c) => c.cmd === cmd),
     /** Refuses every `cmd` call with `error` (null: works again), as a failing disk would. */

@@ -26,7 +26,7 @@
   // Page saves first, then shows it); the Board reads again on each, and on
   // changes the watcher reports.
   import { onMount, tick, untrack } from "svelte";
-  import { api, type Board, type BoardFilter, type Card, type CardEdit } from "../api";
+  import { api, type Board, type BoardFilter, type Card, type CardEdit, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import { agentName, ago } from "../time";
   import type { ModeViewProps } from "../modes";
@@ -55,6 +55,10 @@
     UNFILED_TIP,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
+  import PlanViews, { type PlanView } from "./PlanViews.svelte";
+  import JiraBadge from "./JiraBadge.svelte";
+  import { isTicket, planOf, repoBits } from "./repo";
+  import BranchIcon from "@lucide/svelte/icons/git-branch";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
@@ -89,6 +93,12 @@
   let pending = $state<"p" | "m" | null>(null);
   /** The grill round open in the answer split. */
   let grill = $state<Card | null>(null);
+  /** A plan's pipeline or stack filling the view (`i`, `s`). */
+  let planView = $state<{ plan: string; view: PlanView } | null>(null);
+  let planViews = $state<ReturnType<typeof PlanViews>>();
+  /** Ticket cards' repo status as it arrives (null: no repo, or it couldn't be read), by path. */
+  let repoStatus = $state<Record<string, RepoStatus | null>>({});
+  const TONES = { good: "var(--chips-done)", bad: "var(--chips-blocked)", warn: "var(--chips-awaiting-you)" };
   /** The new Card's title while `a` asks for it. */
   let adding = $state<string | null>(null);
   let notice = $state<string | null>(null);
@@ -140,6 +150,7 @@
       const next = await api.board(space, $state.snapshot(filter));
       if (ctx.space !== space || !newest()) return;
       board = next;
+      readRepoStatus(space, next);
     } catch (e) {
       ctx.report(message(e));
       return;
@@ -155,6 +166,36 @@
       }
     }
     clamp();
+  }
+
+  /**
+   * Asks the core for each ticket card's repo status (git, and gh for its
+   * PR) in the background: the Board never waits for it, and a ticket whose
+   * repo can't be read just shows none.
+   */
+  function readRepoStatus(space: string, b: Board) {
+    const tickets = [...b.awaiting, ...b.todo, ...b.in_progress, ...b.blocked, ...b.done].filter(isTicket);
+    for (const t of tickets) {
+      api
+        .repoStatus(space, t.path)
+        .then((s) => {
+          if (ctx.space === space) repoStatus[t.path] = s;
+        })
+        .catch(() => {
+          if (ctx.space === space) repoStatus[t.path] = null;
+        });
+    }
+  }
+
+  /** Opens the pipeline or stack of the selected card's plan (an expanded plan's ticket: that plan). */
+  function showPlan(view: PlanView) {
+    const card = selected;
+    const plan = card ? planOf(card) : null;
+    if (!plan) {
+      if (card) ctx.report("i and s show a plan's pipeline and stack: this card isn't in a plan");
+      return;
+    }
+    planView = { plan, view };
   }
 
   function clamp() {
@@ -463,6 +504,8 @@
       unfiledOnly = !unfiledOnly;
       clamp();
     },
+    pipeline: () => showPlan("pipeline"),
+    stack: () => showPlan("stack"),
     close: () => {
       if (!grill && !approving) return false;
       closeSplit();
@@ -471,7 +514,8 @@
 
   /** Handles a key while the Board (or its split or menu) has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
-    // A grill round or a spec to approve fills the view: its keys only.
+    // A grill round, a spec to approve or a plan's pipeline or stack fills the view: its keys only.
+    if (planView) return planViews?.key(e) ?? false;
     if (grill) return split?.key(e) ?? false;
     if (approving) return approveView?.key(e) ?? false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -509,6 +553,7 @@
             (b) =>
               (card.personal || (b.action !== "plan" && b.action !== "grill")) &&
               (b.action !== "file" || isUnfiled(card)) &&
+              ((b.action !== "pipeline" && b.action !== "stack") || !!planOf(card)) &&
               (b.action !== "open" || (!card.page?.action && !hasTickets(card))),
           ),
         ),
@@ -594,7 +639,25 @@
 {/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
-  {#if grill && ctx.space}
+  {#if planView && ctx.space}
+    {#key planView.plan}
+      <PlanViews
+        bind:this={planViews}
+        bind:view={planView.view}
+        space={ctx.space}
+        plan={planView.plan}
+        openPage={(path) => {
+          planView = null;
+          void ctx.openPage(path, 1);
+        }}
+        onclose={() => {
+          planView = null;
+          host?.focus();
+        }}
+        report={ctx.report}
+      />
+    {/key}
+  {:else if grill && ctx.space}
     <!-- A grill round fills the main area; <esc> goes back to the Board. -->
     {#key grill.path}
       <GrillSplit
@@ -802,11 +865,22 @@
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {#if isTicket(card) && repoStatus[card.path]}
+                  <span class="card-repo" data-testid="repo-status">
+                    <BranchIcon size={12} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />
+                    {#each repoBits(repoStatus[card.path]!) as b (b.key)}
+                      <span class={b.key === "commit" ? "w-full truncate" : undefined} style:color={b.tone ? TONES[b.tone] : undefined}>{b.text}</span>
+                    {/each}
+                  </span>
+                {/if}
                 {#if card.page?.action}
                   <span class="card-action" data-testid="action"><kbd aria-hidden="true">↵</kbd>{card.page.action.label}</span>
                 {/if}
                 {#if pillOf(card)}
                   {@render pillTag(pillOf(card)!)}
+                {/if}
+                {#if card.page?.jira}
+                  <span class="mt-2 flex"><JiraBadge jira={card.page.jira} report={ctx.report} /></span>
                 {/if}
               </button>
               {#if isExpanded(card)}

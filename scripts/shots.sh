@@ -48,6 +48,8 @@ SCREENS="
 03b-board-sidebar|mode=plan&steps=focus:view,key:j
 03c-board-expanded|mode=plan&steps=click:%5Bdata-card%3D%22$V1/plan.md%22%5D,focus:view,key:j,key:j
 03d-board-empty-awaiting|mode=plan&steps=select:%5Baria-label%3DProject%5D=budget-app,focus:view
+03f-board-pipeline|mode=plan&steps=focus:view,key:l,key:l,key:i,wait:400
+03g-board-stack|mode=plan&steps=focus:view,key:l,key:l,key:s,wait:400
 03e-board-done|mode=plan&steps=focus:view,key:l,key:l,key:l,key:l,key:l,key:l,key:l
 04-grill|mode=write&page=$V1/grill/round-02.md
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR,wait:300
