@@ -2367,7 +2367,7 @@ awaiting-you:
 todo:
   - { path: inbox/stray-ticket.md }   # its plan isn't in the Space: its own card (an old state: todo)
 doing:
-  - { path: plans/auth/plan.md, tickets: "3/4 tickets open" }
+  - { path: plans/auth/plan.md, tickets: "1/4 done" }
   - { path: plans/auth/tickets/TICK-001-schema.md }
 done:
   - { path: notes/release.md }        # done Monday 2026-01-12: this week
@@ -2421,7 +2421,7 @@ Board:
 
 ```yaml
 done:
-  - { path: plans/billing/plan.md, tickets: "0/1 tickets open" }
+  - { path: plans/billing/plan.md, tickets: "1/1 done" }
 ```
 
 ### Approving a spec

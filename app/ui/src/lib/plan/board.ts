@@ -101,15 +101,16 @@ export function pageEdit(edit: CardEdit): PageEdit {
 }
 
 /**
- * What a Page card counts, saying what it counts: a grill round's open
- * questions ("3 questions open"), a plan's open tickets ("8/25 tickets
- * open"), else its ticked task lines ("2/5 criteria"); null with none.
+ * What a Page card counts, saying what it counts, as its bar reads: a
+ * grill round's open questions ("3 questions open"), a plan's done tickets
+ * ("17/25 done"), else its ticked task lines ("2/5 criteria"); null with
+ * none.
  */
 export function progressOf(card: Card): string | null {
   const page = card.page;
   if (!page) return null;
   const t = page.tickets;
-  if (t && t.total) return `${t.open}/${t.total} tickets open`;
+  if (t && t.total) return `${t.total - t.open}/${t.total} done`;
   const p = page.progress;
   if (!p.total) return null;
   if (card.round) return `${p.open} ${p.open === 1 ? "question" : "questions"} open`;

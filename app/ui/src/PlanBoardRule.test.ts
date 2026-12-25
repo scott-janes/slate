@@ -46,7 +46,7 @@ describe("the Board rule", () => {
     expect(document.body).not.toHaveTextContent("TICK-012: Export");
     expect(document.body).not.toHaveTextContent("Just a file");
     const plan = card("CSV import");
-    expect(within(plan).getByTestId("progress")).toHaveTextContent("3/4 tickets open");
+    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/4 done");
     expect(plan.querySelector(".meter > i")).toHaveStyle({ width: "25%" });
   });
 

@@ -7,7 +7,7 @@ every file:
   No other Page is on the Board.
 - **A plan rolls up its tickets.** A ticket is its own card only while it
   is Awaiting you, Doing or Blocked; the rest are counted on the
-  plan's card ("8/25 tickets open") and listed when you expand it. A
+  plan's card ("17/25 done") and listed when you expand it. A
   ticket's plan is the one its `plan:` names, else the plan folder it is in.
   A ticket with no plan is always its own card.
 - **Done** shows a card while its `done:` date is this week (since
@@ -17,7 +17,7 @@ every file:
 A card shows only what its column doesn't: its kind (Plan, Spec, Ticket,
 Round), a red **P1** mark when it is priority 1 (P2 and P3 don't show on
 the card; `p` and the card's menu set them), a count that says what it counts ("3
-questions open", "2/5 criteria", "8/25 tickets open") with a bar, the
+questions open", "2/5 criteria", "17/25 done") with a bar that fills as it says, the
 title, project, agent and age, then small badges: **No project · `f` to
 move** for an Inbox Page (else a blocked state), a plan's or spec's stage
 (`grilled`, `draft`, …) and, in Awaiting you, its action ("Approve spec").
