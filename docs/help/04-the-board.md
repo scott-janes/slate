@@ -52,7 +52,8 @@ says so; Copy for Claude still works.
 ## The header and Filters
 
 The header has the title, the number of open cards, **Add**, **Compact**
-(`z`: one line per card) and **Filters** (`/`). Filters holds the view
+(`z`: one line per card, its action as one word such as **Approve**) and
+**Filters** (`/`). Filters holds the view
 (Agent, Personal, All), project, Done window, kind, agent, Recently
 modified and No project. Each filter that is set shows as a chip by the
 title; click a chip to take it off.

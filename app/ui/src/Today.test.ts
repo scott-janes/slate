@@ -90,7 +90,9 @@ describe("TODAY", () => {
     expect(within(today).queryByText("Shipped")).toBeNull();
     const there = within(today).getByRole("region", { name: "work" });
     expect(within(there).getByText("Answer Dana")).toBeInTheDocument();
-    expect(within(there).getByText("P2")).toHaveClass("chip-outlined");
+    // Only P1 shows, as on a compact Board card: P2 and P3 would crowd the row.
+    expect(within(there).queryByText("P2")).toBeNull();
+    expect(within(within(here).getByRole("list", { name: "Doing" })).getByText("P1")).toBeInTheDocument();
   });
 
   it("lists the Page cards awaiting you (the Board's Awaiting you) first, with their type and the Board's action label; <cr> opens the Page", async () => {

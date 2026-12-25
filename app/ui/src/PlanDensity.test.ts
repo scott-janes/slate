@@ -70,7 +70,11 @@ describe("the Board's density", () => {
     const spec = card("SPEC-001 — Board");
     expect(spec.querySelector("svg")).not.toBeNull();
     expect(within(spec).getByTestId("project")).toHaveTextContent("slate");
-    expect(within(spec).getByTestId("action")).toHaveTextContent("Approve spec");
+    // The action's verb, never cut: the whole of it is the tooltip.
+    expect(within(spec).getByTestId("action")).toHaveTextContent(/^Approve$/);
+    expect(within(spec).getByTestId("action")).toHaveAttribute("title", "<cr>: Approve spec");
+    expect(within(spec).getByTestId("action")).toHaveClass("shrink-0");
+    expect(within(spec).getByTestId("action")).not.toHaveClass("truncate");
     expect(spec.querySelector("[data-key=priority]")).toHaveTextContent("P1");
     // No second line: no meta, progress, repo row or stage.
     expect(within(spec).queryByTestId("stage")).toBeNull();

@@ -13,7 +13,8 @@ Space's Board, as the status bar's), with **New Page**, **Add todo** and
    heading above them.
 2. **Awaiting you**: the Board's Awaiting you cards from every Space, each
    with its action ("Answer 3 questions", "Approve spec"); a click does it.
-3. The cards in Doing or Blocked, each with its **▶** next step.
+3. The cards in Doing or Blocked, each with its **▶** next step. Rows mark
+   only **P1**.
 4. Recent Pages.
 
 On a todo:

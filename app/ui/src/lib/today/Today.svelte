@@ -357,7 +357,8 @@
       <span data-box class={["font-mono text-xs", card.done ? "text-[var(--chips-done)]" : "text-chrome-muted"]}>{card.done ? "[x]" : "[ ]"}</span>
     {/if}
     <span data-title class={["truncate", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
-    {#each chipsOf(card).filter((c) => c.key !== "status") as c (c.key)}
+    <!-- P1 only, as a compact Board card: lower priorities would crowd the row. -->
+    {#each chipsOf(card).filter((c) => c.key !== "status" && (c.key !== "priority" || c.label === "P1")) as c (c.key)}
       <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
     {/each}
     {#if card.page?.action}

@@ -68,7 +68,8 @@
   {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project">{card.project}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
   {#if card.page?.action}
-    <span class="badge ml-auto max-w-[50%] min-w-0 shrink truncate" data-testid="action" title="<cr>: {card.page.action.label}"><span class="truncate">{card.page.action.label}</span></span>
+    <!-- Compact: the action's verb, never cut; the whole label is the tooltip. -->
+    <span class="badge ml-auto shrink-0" data-testid="action" title="<cr>: {card.page.action.label}">{card.page.action.label.split(" ")[0]}</span>
   {:else if badge}
     <span class="badge ml-auto max-w-[50%] min-w-0 shrink truncate" data-testid="repo-badge" style:color={badge.tone ? TONES[badge.tone] : undefined} title={badge.text}><span class="truncate">{badge.text}</span></span>
   {:else if pill?.unfiled}
