@@ -254,11 +254,11 @@ describe("a grill round in WRITE", () => {
     expect(screen.getByTestId("editor-pane")).toBeVisible();
     expect(editorText()).toContain("* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates");
     (document.querySelector(".cm-content") as HTMLElement).focus();
-    // Vim normal mode: gg then x deletes the first character.
+    // Vim normal mode: gg (the first body line: the frontmatter is hidden) then x deletes its first character.
     await userEvent.keyboard("ggx");
-    expect(editorText().startsWith("--\ntype: grill-round")).toBe(true);
+    expect(editorText()).toContain("---\n Grill — round 2\n");
     await userEvent.keyboard("u");
-    expect(editorText().startsWith("---\ntype: grill-round")).toBe(true);
+    expect(editorText()).toBe(roundText());
 
     await userEvent.click(within(layout).getByRole("button", { name: "Preview" }));
     expect(await screen.findByRole("region", { name: "Grill round" })).toBeInTheDocument();

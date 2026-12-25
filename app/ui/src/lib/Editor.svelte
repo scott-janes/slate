@@ -2,7 +2,7 @@
   // CodeMirror 6 over one Page. Opening another Page (a new `page`) replaces
   // the document; settings and the frontmatter toggle reconfigure in place.
   import { isolateHistory } from "@codemirror/commands";
-  import { Annotation, ChangeSet, EditorState, Prec } from "@codemirror/state";
+  import { Annotation, ChangeSet, EditorState, Prec, Text } from "@codemirror/state";
   import { EditorView, ViewPlugin } from "@codemirror/view";
   import { getCM } from "@replit/codemirror-vim";
   import { onDestroy, onMount, untrack } from "svelte";
@@ -18,8 +18,10 @@
     pullClipboard,
     pushClipboard,
     selectedLineRange,
+    toggleFrontmatter,
     vimTakesAppKeys,
   } from "./vimrc";
+  import { outsideFrontmatter } from "./frontmatter";
   import { wikiLinkCompletion } from "./wikiComplete";
   import { type GitInfo, setGitInfo } from "./gitsigns";
 
@@ -41,6 +43,8 @@
     pages?: readonly string[];
     /** `gd` on a link: open the Page at Space-relative `path`. */
     onopenlink?: (path: string) => void;
+    /** `zf`: show or hide the frontmatter. */
+    ontogglefrontmatter?: () => void;
     /**
      * An image was pasted or dropped: save it (through the core) and
      * resolve to its link from the Page, or null if it wasn't saved.
@@ -60,6 +64,7 @@
     onstatus,
     pages = [],
     onopenlink,
+    ontogglefrontmatter,
     onimage,
     git = null,
   }: Props = $props();
@@ -177,12 +182,15 @@
     inFlight.clear();
     return EditorState.create({
       doc: p.text,
+      // The cursor starts on the first body line while the frontmatter is hidden.
+      selection: { anchor: showFrontmatter ? 0 : outsideFrontmatter(Text.of(p.text.split(/\r\n?|\n/)), 0) },
       extensions: [
         beforeVim,
         vimStatus,
         config.extensions(editor, showFrontmatter),
         wikiLinkCompletion(() => pages),
         followLink.of((view) => void follow(view, p.path)),
+        toggleFrontmatter.of(() => ontogglefrontmatter?.()),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           for (const edit of inFlight) edit.since = edit.since.compose(update.changes);

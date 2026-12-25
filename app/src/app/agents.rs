@@ -208,16 +208,28 @@ impl WindowSpace<'_> {
             };
             let session = match &plan {
                 Some(_) => {
+                    let log = self.run_log();
+                    // An older plan's `agent_session:` line moves to the store first.
+                    let moved = space
+                        .migrate_agent_session(path, &log, &mut RandomUids, Author::Slate)
+                        .map_err(message)?;
+                    self.wrote_all(&moved);
                     let (session, store) = crate::agent::plan_session(
-                        space.agent_session(path).as_ref(),
+                        space.agent_session(path, &log).as_ref(),
                         agent,
                         slate_core::agents::new_session_id,
                     );
                     if let Some(store) = store {
                         let written = space
-                            .set_agent_session(path, Some(&store), Author::Slate)
+                            .set_agent_session(
+                                path,
+                                Some(&store),
+                                &log,
+                                &mut RandomUids,
+                                Author::Slate,
+                            )
                             .map_err(message)?;
-                        self.wrote(&written);
+                        self.wrote_all(&written);
                     }
                     Some(session)
                 }
@@ -251,25 +263,36 @@ impl WindowSpace<'_> {
             let plan = space
                 .plan_of(path)
                 .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no agent session"))?;
-            let session = space.agent_session(path).ok_or_else(|| {
+            let session = space.agent_session(path, &self.run_log()).ok_or_else(|| {
                 format!("`{plan}` has no agent session yet: run an agent on it first (SPC a a)")
             })?;
             Ok((plan, session, space.agent_cwd(path, &env.home)))
         })
     }
 
-    /// New session: drops `agent_session:` from the Page's plan.
+    /// New session: drops the Page's plan's agent session.
     pub fn drop_agent_session(&self, path: &str) -> CommandResult<Option<String>> {
         self.with(|space| {
             let Some(plan) = space.plan_of(path) else {
                 return Ok(None);
             };
             let written = space
-                .set_agent_session(path, None, Author::User)
+                .set_agent_session(path, None, &self.run_log(), &mut RandomUids, Author::User)
                 .map_err(message)?;
-            self.wrote(&written);
+            self.wrote_all(&written);
             Ok(Some(plan))
         })
+    }
+
+    /// Where the plans' runs and agent sessions are kept (the data dir).
+    fn run_log(&self) -> slate_core::runs::RunLog {
+        slate_core::runs::RunLog::new(self.config.runs_dir())
+    }
+
+    fn wrote_all(&self, written: &[slate_core::pages::Written]) {
+        for w in written {
+            self.wrote(w);
+        }
     }
 }
 
@@ -421,7 +444,7 @@ impl WindowSpace<'_> {
     }
 
     /// The sessions of the plan holding the Page at `path`, from its run
-    /// log, its `agent_session:` and the sessions `live` now.
+    /// log, its current session and the sessions `live` now.
     pub fn plan_sessions(
         &self,
         path: &str,
@@ -435,9 +458,9 @@ impl WindowSpace<'_> {
                 .read(&plan)
                 .map_err(message)?
                 .uid()
-                .map(|uid| slate_core::runs::RunLog::new(self.config.runs_dir()).runs(&uid))
+                .map(|uid| self.run_log().runs(&uid))
                 .unwrap_or_default();
-            let current = space.agent_session(&plan);
+            let current = space.agent_session(&plan, &self.run_log());
             let cwd = space.agent_cwd(&plan, &env.home);
             let sessions = slate_core::runs::sessions(&runs, current.as_ref(), live)
                 .into_iter()
@@ -460,7 +483,7 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// Make current: `agent_session:` on the plan becomes `session`.
+    /// Make current: the plan's agent session becomes `session`.
     pub fn make_session_current(
         &self,
         path: &str,
@@ -471,30 +494,37 @@ impl WindowSpace<'_> {
                 .plan_of(path)
                 .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
             let written = space
-                .set_agent_session(path, Some(session), Author::User)
+                .set_agent_session(
+                    path,
+                    Some(session),
+                    &self.run_log(),
+                    &mut RandomUids,
+                    Author::User,
+                )
                 .map_err(message)?;
-            self.wrote(&written);
+            self.wrote_all(&written);
             Ok(plan)
         })
     }
 
     /// Forget: the session's runs leave the plan's log, and the plan's
-    /// `agent_session:` goes when it is this one. Returns the plan.
+    /// current session goes when it is this one. Returns the plan.
     pub fn forget_session(&self, path: &str, id: &str) -> CommandResult<String> {
         self.with(|space| {
             let plan = space
                 .plan_of(path)
                 .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
             if let Some(uid) = space.read(&plan).map_err(message)?.uid() {
-                slate_core::runs::RunLog::new(self.config.runs_dir())
+                self.run_log()
                     .forget(&uid, id)
                     .map_err(|e| format!("can't forget the session: {e}"))?;
             }
-            if space.agent_session(&plan).is_some_and(|s| s.id == id) {
+            let log = self.run_log();
+            if space.agent_session(&plan, &log).is_some_and(|s| s.id == id) {
                 let written = space
-                    .set_agent_session(path, None, Author::User)
+                    .set_agent_session(path, None, &log, &mut RandomUids, Author::User)
                     .map_err(message)?;
-                self.wrote(&written);
+                self.wrote_all(&written);
             }
             Ok(plan)
         })

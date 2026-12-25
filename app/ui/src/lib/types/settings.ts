@@ -41,6 +41,8 @@ export interface Settings {
     vim: boolean;
     line_width: LineWidth;
     line_numbers: LineNumbers;
+    /** Show the raw frontmatter in WRITE; off (the default), the header shows it as pills. */
+    show_frontmatter: boolean;
   };
   preview: {
     layout: PreviewLayout;

@@ -86,7 +86,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const plan = F.planOf(space, args.path as string);
       if (!plan) throw `\`${args.path}\` isn't in a plan, so it has no sessions`;
       const text = F.pagesOf(space)[plan] ?? "";
-      const current = front(text, "agent_session")?.split(":")[1] ?? null;
+      const current = F.currentSessions[plan]?.split(":")[1] ?? null;
       const title = text.split("\n").find((l) => l.startsWith("# "))?.slice(2) ?? plan;
       return { plan, title, sessions: (F.sessions[plan] ?? []).map((x) => ({ ...x, current: x.id === current })) };
     }
@@ -95,12 +95,10 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const space = F.shown(args.space);
       const plan = F.planOf(space, args.path as string);
       if (!plan) throw `\`${args.path}\` isn't in a plan`;
-      const [agent, id] = (args.session as string).split(":");
-      const here = F.pagesOf(space);
-      const text = here[plan].replace(/agent_session: .*\n/, "");
-      if (cmd === "session_make_current") here[plan] = text.replace(/\n---\n/, `\nagent_session: ${agent}:${id}\n---\n`);
+      const id = (args.session as string).split(":")[1];
+      if (cmd === "session_make_current") F.currentSessions[plan] = args.session as string;
       else {
-        if (front(here[plan], "agent_session") === args.session) here[plan] = text;
+        if (F.currentSessions[plan] === args.session) delete F.currentSessions[plan];
         F.sessions[plan] = (F.sessions[plan] ?? []).filter((x) => x.id !== id);
       }
       return null;

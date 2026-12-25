@@ -22,7 +22,7 @@ export interface Call {
 
 export const defaultSettings = (): Settings => ({
   appearance: { theme: "tokyo-night-moon", font_size: 14 },
-  editor: { vim: true, line_width: "full", line_numbers: "relative" },
+  editor: { vim: true, line_width: "full", line_numbers: "relative", show_frontmatter: false },
   preview: { layout: "side-by-side", scroll_sync: true },
   startup: { restore_session: true },
   keys: {
@@ -223,6 +223,8 @@ export interface FakeOptions {
   presence?: Presence[];
   /** Each plan's sessions (`plan_sessions`), by its `plan.md`. */
   sessions?: Record<string, Omit<AgentSessionInfo, "current">[]>;
+  /** Each plan's current agent session (`<agent>:<id>`, kept in the run store), by its `plan.md`. */
+  currentSessions?: Record<string, string>;
   /** Agent transcripts (`session_transcript`), by session id. */
   transcripts?: Record<string, TranscriptTurn[]>;
   /** The sessions at work (`live_sessions`). */

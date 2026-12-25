@@ -71,7 +71,15 @@ export class AppWindow {
   editorPane = $state<ReturnType<typeof Editor>>();
   previewPane = $state<ReturnType<typeof Preview>>();
   grillForm = $state<ReturnType<typeof GrillForm>>();
-  showFrontmatter = $state(false);
+  /** The Frontmatter pill's (or `zf`'s) choice; null follows the `editor.show_frontmatter` setting. */
+  #frontmatterShown = $state<boolean | null>(null);
+  /** WRITE shows the raw frontmatter (else pills in the header). */
+  get showFrontmatter(): boolean {
+    return this.#frontmatterShown ?? this.settings?.settings.editor.show_frontmatter ?? false;
+  }
+  set showFrontmatter(show: boolean) {
+    this.#frontmatterShown = show;
+  }
   settingsOpen = $state(false);
   /** The section Settings opens at, and the Help topic. */
   settingsSection = $state<SettingsSection>("appearance");

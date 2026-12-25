@@ -4,7 +4,7 @@
   // the left, this session's run history on the right (agent, command,
   // start and end, exit code, Pages touched), and the session's controls:
   // Stop (<c-c>: the process ends, the plan's session is kept for the next
-  // run), New session (N: the plan's agent_session: goes), Open in terminal
+  // run), New session (N: the plan's current session goes), Open in terminal
   // (T: take the session over interactively), Sessions (S: the plan's
   // Sessions view). j/k pick a run, q or <esc> closes. The history is the
   // plans' run logs, so it survives a restart.

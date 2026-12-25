@@ -83,18 +83,6 @@ describe("App", () => {
     expect(editorView().state.doc.toString()).toBe(TICKET);
   });
 
-  it("the toggle shows and hides the frontmatter", async () => {
-    fakeBackend({ "ticket.md": TICKET });
-    render(App);
-    const content = await openPage("ticket");
-
-    await userEvent.click(screen.getByRole("button", { name: "Show frontmatter" }));
-    await waitFor(() => expect(content).toHaveTextContent("type: ticket"));
-
-    await userEvent.click(screen.getByRole("button", { name: "Hide frontmatter" }));
-    await waitFor(() => expect(content).not.toHaveTextContent("type: ticket"));
-  });
-
   it("Vim keybindings are on by default: x in normal mode deletes a character", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
@@ -212,7 +200,7 @@ describe("App", () => {
     expect(backend.of("save_settings")[1].args).toEqual({
       settings: {
         appearance: { theme: "tokyo-night-day", font_size: 14 },
-        editor: { vim: false, line_width: "full", line_numbers: "relative" },
+        editor: { vim: false, line_width: "full", line_numbers: "relative", show_frontmatter: false },
         preview: { layout: "side-by-side", scroll_sync: true },
         startup: { restore_session: true },
         keys: defaultSettings().keys,

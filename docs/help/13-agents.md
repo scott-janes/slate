@@ -65,9 +65,9 @@ size works as before.
 
 ## One session per plan
 
-A plan keeps one agent session: its first run starts it and writes its id
-in `plan.md`'s frontmatter as `agent_session: claude:<id>` (or
-`opencode:<id>`). Every later run for that plan, from any of its Pages,
+A plan keeps one agent session: its first run starts it and keeps its id
+(`claude:<id>` or `opencode:<id>`) in slate's data folder, by the plan's
+`uid:`, not in the note (see [Sessions](17-sessions.md)). Every later run for that plan, from any of its Pages,
 continues the same session, so the agent remembers the grill so far.
 
 A headless Claude session stays running between runs, so the next one

@@ -122,7 +122,7 @@ export interface AgentSessionInfo {
   started: number;
   last_active: number;
   live: boolean;
-  /** The plan's `agent_session:`. */
+  /** The plan's current session (kept in the run store). */
   current: boolean;
   run_count: number;
   pages: string[];

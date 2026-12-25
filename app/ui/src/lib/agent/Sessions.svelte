@@ -2,7 +2,7 @@
   import { SESSION_KEYS, type SessionAction } from "./sessionKeys";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   // A plan's Sessions view: every agent session tied to the plan (its
-  // `agent_session:` and the earlier ones in its run log), newest first,
+  // current one and the earlier ones in its run log), newest first,
   // with agent, id, started and last active, live or ended, runs and Pages
   // touched. A session expands to its runs (step, command, start and end,
   // exit code, Pages). Each action is a button and a key, running the same

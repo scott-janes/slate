@@ -16,8 +16,8 @@ Everything can be clicked or keyed, and both do the same thing:
   move, `<cr>` runs, `<esc>` closes, or type the item's key.
 - **Buttons** for the rest: the title bar's mode tabs, Find (the pickers) and
   Help; the status bar's mode block (modes, the palette, panels) and branch
-  (History, REVIEW); WRITE's header (back, editor/split/preview, zen, pin,
-  copy, more, close); the sidebar's source icons, filter, + and hide;
+  (History, REVIEW); WRITE's header (back, frontmatter pills, editor/split/preview, zen,
+  pin, copy, more, close); the sidebar's source icons, filter, + and hide;
   REVIEW's hunk buttons and Inline / Side by side; the Board's view switch,
   Recent and Add; TODAY's New Page, Add todo and Capture.
 - **Which-key** entries (after `SPC`) are clickable too.
@@ -127,5 +127,22 @@ keep the cursor centred, visual `J` `K` move lines, `sa` then `b` `i` `c` `l`
 surrounds with bold, italic, code or a link, `gd` follows a link, and the
 unnamed register is the system clipboard. Paste (`⌘V`) or drop an image to
 put it in the Page (see [Links and Copy for Claude](07-links-and-copy-for-claude.md)).
+
+## Frontmatter pills
+
+WRITE hides a Page's frontmatter, in the editor and the preview. The header
+shows what matters in it as pills: **type**, **status**, **stage**,
+**project** and **priority** (a plan, spec or ticket with no status or
+priority shows **To do** and **No priority**). Click a pill for its menu:
+
+- **status** moves the Page to another column and **priority** sets 1 to
+  3, both as the Board does;
+- **Edit in frontmatter** (on every pill) shows the YAML with the cursor
+  on that key's line.
+
+The **Frontmatter** pill, or `zf` in the editor, shows or hides the YAML.
+Hidden, it is still in the file: line numbers count it, and `gg` goes to
+the first line after it. To always show it, turn on **Settings → Editor →
+Show frontmatter**.
 
 Next: [From idea to done](03-from-idea-to-done.md).

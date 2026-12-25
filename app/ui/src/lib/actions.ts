@@ -151,7 +151,7 @@ export const SCOPES: Scope[] = [
   {
     id: "editor",
     rows: EDITOR_KEYS,
-    places: { "follow-link": ["editor-menu", "row"] },
+    places: { "follow-link": ["editor-menu", "row"], "toggle-frontmatter": ["write-header"] },
   },
   {
     id: "board",

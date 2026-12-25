@@ -11,6 +11,7 @@
 // - `sa` + b/i/c/l (or * _ ` [) surrounds the word or selection (mini.surround).
 // - `gd` on a wiki link or relative `.md` link opens that Page (the editor
 //   says how, through the `followLink` facet).
+// - `zf` shows or hides the frontmatter (the `toggleFrontmatter` facet).
 //
 // Vim's keymap is global, so the mappings are made once.
 import { editorKeysOf } from "./editorKeys";
@@ -26,6 +27,11 @@ let configured = false;
 
 /** What `gd` does in an editor: follow the link under the cursor. */
 export const followLink = Facet.define<(view: EditorView) => void, ((view: EditorView) => void) | null>({
+  combine: (values) => values[0] ?? null,
+});
+
+/** What `zf` does in an editor: show or hide the frontmatter (the window's toggle). */
+export const toggleFrontmatter = Facet.define<() => void, (() => void) | null>({
   combine: (values) => values[0] ?? null,
 });
 
@@ -46,6 +52,10 @@ export function configureVim(): void {
     view.state.facet(followLink)?.(view);
   });
   Vim.mapCommand(editorKeysOf("follow-link"), "action", "slateFollowLink", {}, { context: "normal" });
+  Vim.defineAction("slateToggleFrontmatter", (cm) => {
+    (cm as unknown as CM).cm6.state.facet(toggleFrontmatter)?.();
+  });
+  Vim.mapCommand(editorKeysOf("toggle-frontmatter"), "action", "slateToggleFrontmatter", {}, { context: "normal" });
 
   Vim.defineAction("scrollToCursor", (cm, args) => {
     const view = (cm as unknown as CM).cm6;

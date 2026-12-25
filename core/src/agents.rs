@@ -1,7 +1,7 @@
 //! Running agent CLIs (Claude Code, OpenCode) from slate: the `[agents]`
 //! settings, the command lines slate runs (headless, streamed into the
 //! Agent panel, or interactive in a terminal), the one agent session per
-//! plan (`agent_session:` in the plan's frontmatter), the folder a run
+//! plan (kept in the run store: `crate::agent_session`), the folder a run
 //! starts in (the project's repo from `_config.md`), and finding the CLIs.
 //!
 //! Nothing here starts a process: the app's process runner does, from the
@@ -13,11 +13,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::claude::{ForClaude, SwCommand};
-use crate::format::Document;
-use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
 
-/// The frontmatter key on `plan.md` holding the plan's agent session.
+/// The frontmatter key an older `plan.md` held its agent session in
+/// (moved to the run store by `crate::agent_session`).
 pub const SESSION_KEY: &str = "agent_session";
 
 /// What a headless Claude run may use without asking: slate's MCP tools
@@ -234,7 +233,7 @@ impl Space {
     }
 }
 
-/// A plan's agent session: `agent_session: claude:<id>`.
+/// A plan's agent session: `claude:<id>`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AgentSession {
     pub agent: AgentKind,
@@ -711,14 +710,6 @@ pub fn new_session_id() -> String {
     )
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum SessionError {
-    #[error(transparent)]
-    Page(#[from] PageError),
-    #[error("`{page}` isn't in a plan (a folder holding a plan.md)")]
-    NoPlan { page: String },
-}
-
 impl Space {
     /// The `plan.md` of the deepest plan folder holding the Page at
     /// `path` (the Page itself when it is one), if any.
@@ -738,35 +729,6 @@ impl Space {
             }
             folder = folder.rsplit_once('/').map_or("", |(f, _)| f);
         }
-    }
-
-    /// The agent session of the plan holding the Page at `path`.
-    pub fn agent_session(&self, path: &str) -> Option<AgentSession> {
-        let plan = self.plan_of(path)?;
-        let page = self.read(&plan).ok()?;
-        page.document()
-            .value(SESSION_KEY)
-            .and_then(AgentSession::parse)
-    }
-
-    /// Sets (or with `None` removes) `agent_session:` on the plan holding
-    /// the Page at `path`. Only that frontmatter line changes.
-    pub fn set_agent_session(
-        &self,
-        path: &str,
-        session: Option<&AgentSession>,
-        by: Author,
-    ) -> Result<Written, SessionError> {
-        let plan = self.plan_of(path).ok_or_else(|| SessionError::NoPlan {
-            page: path.to_string(),
-        })?;
-        let page = self.read(&plan)?;
-        let mut doc = Document::parse(page.text());
-        match session {
-            Some(s) => doc.set(SESSION_KEY, &s.to_string()),
-            None => doc.remove(SESSION_KEY),
-        }
-        Ok(self.write(&plan, doc.as_str(), by)?)
     }
 
     /// Where an agent run on the Page at `path` starts: the repo of the

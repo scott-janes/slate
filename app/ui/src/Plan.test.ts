@@ -303,7 +303,8 @@ describe("the Board", () => {
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[TICKET]));
-    expect(editorView().state.selection.main.head).toBe(0);
+    // The top of the body: the frontmatter is hidden behind pills.
+    expect(editorView().state.selection.main.head).toBe(pages()[TICKET].indexOf("\n---\n") + 5);
     expect(editorView().hasFocus).toBe(true);
 
     await userEvent.keyboard("{Control>}o{/Control}");
@@ -349,7 +350,8 @@ describe("the Board", () => {
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[TICKET]));
-    expect(editorView().state.selection.main.head).toBe(0);
+    // The top of the body: the frontmatter is hidden behind pills.
+    expect(editorView().state.selection.main.head).toBe(pages()[TICKET].indexOf("\n---\n") + 5);
   });
 
   it(". opens the selected card's menu: j/k and <cr> pick priority, column, tick or open; <esc> closes it", async () => {

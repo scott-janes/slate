@@ -12,7 +12,6 @@ use slate_core::agents::{
     stream_user_message, terminal_command, wezterm_list, wezterm_spawn, wezterm_start,
 };
 use slate_core::claude::{ForClaude, SwCommand};
-use slate_core::pages::Author;
 use support::TempSpace;
 
 fn cwd() -> PathBuf {
@@ -357,36 +356,7 @@ fn a_stream_message_is_one_json_line() {
     assert_eq!(v["message"]["content"], "two\nlines");
 }
 
-// The plan's agent session.
-
-#[test]
-fn the_session_lives_on_the_plan_and_only_its_line_changes() {
-    let space = TempSpace::new();
-    let plan = "---\ntype: plan\nstate: draft\n---\n# V1\n\nBody\n";
-    space.put("plans/v1/plan.md", plan);
-    space.put(
-        "plans/v1/grill/round-01.md",
-        "---\ntype: grill-round\n---\n",
-    );
-    let spaces = space.spaces();
-    let s = spaces.default_space();
-    let session = AgentSession {
-        agent: AgentKind::Claude,
-        id: "u-1".into(),
-    };
-
-    assert_eq!(s.agent_session("plans/v1/grill/round-01.md"), None);
-    s.set_agent_session("plans/v1/grill/round-01.md", Some(&session), Author::Slate)
-        .unwrap();
-    assert_eq!(
-        space.contents("plans/v1/plan.md"),
-        "---\ntype: plan\nstate: draft\nagent_session: claude:u-1\n---\n# V1\n\nBody\n"
-    );
-    assert_eq!(s.agent_session("plans/v1/plan.md"), Some(session));
-    s.set_agent_session("plans/v1/plan.md", None, Author::Slate)
-        .unwrap();
-    assert_eq!(space.contents("plans/v1/plan.md"), plan);
-}
+// The plan's agent session (where it is kept: `tests/agent_session.rs`).
 
 #[test]
 fn a_session_value_names_its_agent() {
@@ -399,22 +369,6 @@ fn a_session_value_names_its_agent() {
     );
     assert_eq!(AgentSession::parse("vim:1"), None);
     assert_eq!(AgentSession::parse("claude:"), None);
-}
-
-#[test]
-fn a_page_outside_a_plan_has_no_session() {
-    let space = TempSpace::new();
-    space.put("inbox/idea.md", "# Idea\n");
-    let spaces = space.spaces();
-    let s = spaces.default_space();
-
-    assert_eq!(s.plan_of("inbox/idea.md"), None);
-    assert!(
-        s.set_agent_session("inbox/idea.md", None, Author::Slate)
-            .unwrap_err()
-            .to_string()
-            .contains("isn't in a plan")
-    );
 }
 
 #[test]
@@ -560,29 +514,6 @@ fn agents_settings_default_to_claude_and_read_from_config() {
 }
 
 // The format doc's examples.
-
-#[test]
-fn format_doc_plan_agent_session() {
-    let space = TempSpace::new();
-    let path = support::page_of("plan-agent-session");
-    space.put(&path, &support::block("plan-agent-session", "Before"));
-    let spaces = space.spaces();
-    let s = spaces.default_space();
-    let session = AgentSession {
-        agent: AgentKind::Claude,
-        id: "0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b".into(),
-    };
-
-    s.set_agent_session(&path, Some(&session), Author::Slate)
-        .unwrap();
-
-    assert_eq!(
-        space.contents(&path),
-        support::block("plan-agent-session", "After")
-    );
-    assert_eq!(s.agent_session(&path), Some(session));
-    assert!(support::block("plan-agent-session", "Reads as").contains("agent: claude"));
-}
 
 #[test]
 fn format_doc_agent_run_folder() {

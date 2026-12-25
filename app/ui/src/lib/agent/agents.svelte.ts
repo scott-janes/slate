@@ -285,7 +285,7 @@ export class AgentStore {
     }
   }
 
-  /** Forget: the session leaves the plan's run log (and its agent_session: if current). */
+  /** Forget: the session leaves the plan's run log (and stops being current). */
   async forget(space: string, plan: string, session: AgentSessionInfo): Promise<boolean> {
     try {
       await api.sessionForget(space, plan, sessionKey(session));

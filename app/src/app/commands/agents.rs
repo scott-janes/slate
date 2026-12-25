@@ -141,7 +141,7 @@ pub fn agent_stop(
     Ok(state.agents.stop(&space, &plan))
 }
 
-/// New session: stops the plan's process and drops its `agent_session:`.
+/// New session: stops the plan's process and drops its current session.
 #[tauri::command]
 pub fn agent_new_session(
     window: WebviewWindow,
@@ -285,7 +285,7 @@ pub fn plan_sessions(
     })
 }
 
-/// Make current: the plan's `agent_session:` becomes `session` (`<agent>:<id>`).
+/// Make current: the plan's current session becomes `session` (`<agent>:<id>`).
 #[tauri::command]
 pub fn session_make_current(
     window: WebviewWindow,
@@ -306,7 +306,7 @@ pub fn session_make_current(
 }
 
 /// Forget: the session's runs leave the plan's log (and its
-/// `agent_session:` when it is the current one).
+/// current session when it is this one).
 #[tauri::command]
 pub fn session_forget(
     window: WebviewWindow,

@@ -1,8 +1,9 @@
 <script lang="ts">
   // WRITE's header over the open Page: back to the mode it came from, the
-  // breadcrumb, presence, the plan's session, Unfiled, the save state, the
-  // Run button (or the open grill questions), the layout, the grill round's
-  // Raw toggle, frontmatter, and the Page actions (zen, pin, Copy, ⋯, close).
+  // breadcrumb, the frontmatter pills (and the Frontmatter toggle),
+  // presence, the plan's session, No project, the save state, the Run button
+  // (or the open grill questions), the layout, the grill round's Raw
+  // toggle, and the Page actions (zen, pin, Copy, ⋯, close).
   import type { PreviewLayout } from "../api";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
   import RunButton from "../agent/RunButton.svelte";
@@ -12,6 +13,7 @@
   import { runAgent } from "./commands";
   import { run } from "./leaderHandlers";
   import { copyItems, leaderKeysOf, moreItems, showMenu } from "./menus";
+  import FrontmatterPills from "./FrontmatterPills.svelte";
   import { fileToProject } from "./overlays";
   import type { AppWindow } from "./window.svelte";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
@@ -47,13 +49,14 @@
       <ArrowLeftIcon size={14} strokeWidth={1.5} aria-hidden="true" />{modeOf(w.jumps[w.jumps.length - 1]).label}
     </button>
   {/if}
-  <!-- The folders give way first; the file name always shows whole. -->
+  <!-- The folders give way first, then the file name (the frontmatter pills keep their room). -->
   <span class="flex min-w-0 items-center gap-1 overflow-hidden font-mono text-xs" title={path} data-testid="breadcrumb">
     {#each path.split("/") as part, i (i)}
       {#if i > 0}<span class="shrink-0 text-chrome-muted" aria-hidden="true">›</span>{/if}
-      <span class={i === path.split("/").length - 1 ? "shrink-0 whitespace-nowrap text-chrome-fg" : "min-w-0 truncate text-chrome-muted"}>{part}</span>
+      <span class={i === path.split("/").length - 1 ? "min-w-[12ch] truncate whitespace-nowrap text-chrome-fg" : "min-w-0 shrink-[100] truncate text-chrome-muted"}>{part}</span>
     {/each}
   </span>
+  <FrontmatterPills {w} {path} />
   <PresenceBadge presence={w.agents.presence} space={space?.name ?? null} {path} />
   {#if space && /(^|\/)plan\.md$/.test(path)}
     <SessionChip agents={w.agents} space={space.name} {path} />
@@ -94,9 +97,6 @@
       <button aria-pressed={w.grillRaw} onclick={() => (w.grillRaw = !w.grillRaw)}>Raw markdown</button>
     </div>
   {/if}
-  <button class="btn btn-quiet btn-sm" aria-pressed={w.showFrontmatter} onclick={() => (w.showFrontmatter = !w.showFrontmatter)}>
-    {w.showFrontmatter ? "Hide frontmatter" : "Show frontmatter"}
-  </button>
   <span class="flex items-center gap-0.5" role="group" aria-label="Page actions">
     <button class="titlebar-icon" data-action="zen" aria-label="Zen" aria-pressed={w.zen} title="Zen ({leaderKeysOf(w, 'zen')})" onclick={() => run(w, "zen")}>
       <FocusIcon size={14} strokeWidth={1.5} />
