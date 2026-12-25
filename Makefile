@@ -1,4 +1,4 @@
-.PHONY: test check fmt ui-check dev app shots release install install-app uninstall test-install
+.PHONY: test check bench fmt ui-check dev app shots release install install-app uninstall test-install
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -19,6 +19,11 @@ check: $(UI_DEPS)
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
 	$(MAKE) ui-check
+
+# Times slate-core on a generated 10k-Page Space against the budgets in
+# docs/bench.md (core/examples/bench.rs). Not part of `make check`.
+bench:
+	cargo run --release -p slate-core --example bench
 
 ui-check: $(UI_DEPS)
 	cd app && pnpm check

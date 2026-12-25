@@ -9,6 +9,7 @@ mod support;
 mod board;
 mod cards;
 mod history;
+mod integrity;
 mod links;
 mod pages;
 mod search;
