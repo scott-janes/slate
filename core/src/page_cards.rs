@@ -113,9 +113,9 @@ pub enum ActionKind {
     Answer,
     /// Approve a spec (`state: ready`).
     Approve,
-    /// Review a ticket or plan.
+    /// Review a ticket in REVIEW.
     Review,
-    /// Open the Page.
+    /// Open the Page in WRITE (a plan, any other Page).
     Open,
 }
 
@@ -259,7 +259,8 @@ impl PageCard {
                     ActionKind::Review,
                     format!("Review {}", ticket_id.as_deref().unwrap_or(&title)),
                 ),
-                Some("plan") => (ActionKind::Review, "Review plan".to_string()),
+                // Opens it in WRITE: there is no plan to review in REVIEW.
+                Some("plan") => (ActionKind::Open, "Review plan".to_string()),
                 _ => (ActionKind::Open, "Open page".to_string()),
             };
             Action { kind, label }

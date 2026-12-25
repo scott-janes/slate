@@ -462,3 +462,24 @@ fn approving_drops_a_status_and_only_takes_a_spec() {
         "---\ntype: ticket\nstate: review\n---\n# T\n"
     );
 }
+
+/// A draft plan waits on you, and `<cr>` opens it in WRITE (Help 04's
+/// table): its action is Open, labelled "Review plan".
+#[test]
+fn a_draft_plan_awaits_you_and_its_action_opens_it() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/p/plan.md",
+        "---\ntype: plan\nstate: draft\n---\n# P\n",
+    );
+
+    let b = board(&env, &BoardFilter::default());
+
+    let plan = pages(&b.awaiting)[0];
+    assert_eq!(plan.path, "plans/p/plan.md");
+    let act = plan.action.as_ref().unwrap();
+    assert_eq!(
+        (act.kind, act.label.as_str()),
+        (ActionKind::Open, "Review plan")
+    );
+}

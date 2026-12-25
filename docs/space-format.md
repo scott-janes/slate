@@ -1953,7 +1953,7 @@ The Board shows work that needs the user or is moving, not every Page:
   | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
   | spec | `approve` | `Approve spec` |
   | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
-  | plan | `review` | `Review plan` |
+  | plan | `open` (opens it in WRITE) | `Review plan` |
   | any other | `open` | `Open page` |
 
 #### Example: board-rule
