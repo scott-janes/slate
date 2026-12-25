@@ -113,6 +113,17 @@ fn project_map_flow() {
 }
 
 #[test]
+fn the_project_map_is_the_first_table_with_repo_and_slug_columns() {
+    let map = "# Owners\n\n| Who | Owns |\n|---|---|\n| me | slate |\n\n# Project map\n\n\
+| Repo path | Slug | Base branch | Flow |\n|---|---|---|---|\n| ~/git/slate | `slate` | main | trunk |\n";
+
+    let slate = project_row(map, "slate").unwrap();
+
+    assert_eq!(slate.repo, "~/git/slate");
+    assert_eq!(slate.flow, Flow::Trunk);
+}
+
+#[test]
 fn a_trunk_ticket_shows_its_commits_on_main_by_their_prefix_and_gh_is_never_asked() {
     let (env, repo) = setup("main", "trunk", "branch: main\n");
     commit(&repo, "a", "TICK-001: schema");

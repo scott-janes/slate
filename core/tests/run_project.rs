@@ -322,3 +322,45 @@ fn format_doc_agent_run_project() {
         support::block("agent-run-project", "After")
     );
 }
+
+#[test]
+fn a_table_above_the_project_map_is_skipped_and_never_doubles_the_map() {
+    let above = "---\ntype: config\n---\n# Owners\n\n\
+| Who | Owns |\n|---|---|\n| me | everything |\n\n";
+    let map = format!(
+        "{above}# Project map\n\n\
+| Repo path | Slug | Base branch | Flow | Notes |\n\
+|---|---|---|---|---|\n\
+| ~/git/slate | slate | main | trunk | local only |\n"
+    );
+    let space = TempSpace::new();
+    space.put("_config.md", &map);
+    space.put("plans/x/plan.md", "---\nproject: slate\n---\n# X\n");
+    let dir = repo(&space, "git/slate");
+    let other = repo(&space, "git/slate2");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+
+    assert_eq!(s.run_place("plans/x/plan.md", &home).cwd, Some(dir));
+    s.set_run_project(
+        "plans/x/plan.md",
+        "slate",
+        Some(&other.display().to_string()),
+        &home,
+        Author::Slate,
+    )
+    .unwrap();
+
+    let text = space.contents("_config.md");
+    assert_eq!(text.matches("| Slug |").count(), 1, "{text}");
+    assert!(text.starts_with(above), "{text}");
+    assert!(
+        text.contains(&format!(
+            "| {} | slate | main | trunk | local only |",
+            other.display()
+        )),
+        "{text}"
+    );
+    assert_eq!(s.run_place("plans/x/plan.md", &home).cwd, Some(other));
+}

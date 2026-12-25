@@ -94,6 +94,10 @@ is `space-format.md`.
   (`Space::set_run_project`: the plan's `project:` and the project map
   row). The UI asks through `lib/agent/RunProject.svelte` before every run
   (`AgentStore.run`, Send answers).
+- `project_map.rs` is the `_config.md` project map's table, found and
+  edited in one place (`MapTable::find`: the first table with repo and
+  slug columns, other tables skipped; `slugs`, `with_repo`), for
+  `repo_status.rs` and `run_project.rs`.
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
   settings, the prompt for a Page's next step (Claude `/sw:<cmd>`, OpenCode
   told to read the skill's SKILL.md), the exact headless / interactive /

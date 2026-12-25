@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::format::Document;
 use crate::pages::{Author, PageError, Written};
+use crate::project_map::{slugs, with_repo};
 use crate::repo_status::project_row;
 use crate::spaces::{Space, expand};
 
@@ -67,7 +68,6 @@ pub enum RunProjectError {
 
 /// The project map's file.
 const CONFIG: &str = "_config.md";
-const HEADER: &str = "| Repo path | Slug | Base branch | Flow | Notes |\n|---|---|---|---|---|\n";
 
 impl Space {
     /// Where a run on the Page at `path` starts: its project's repo (the
@@ -182,7 +182,7 @@ impl Space {
             .projects()
             .map(|ps| ps.into_iter().map(|p| p.name).collect())
             .unwrap_or_default();
-        names.extend(map_slugs(&map));
+        names.extend(slugs(&map));
         names.sort();
         names.dedup();
         names
@@ -200,84 +200,4 @@ fn filed_in(plan: &str) -> Option<&str> {
     ["projects/", "Projects/"]
         .iter()
         .find_map(|prefix| plan.strip_prefix(prefix)?.split_once('/').map(|(p, _)| p))
-}
-
-fn cells(line: &str) -> Vec<String> {
-    line.trim()
-        .trim_matches('|')
-        .split('|')
-        .map(|c| c.trim().to_string())
-        .collect()
-}
-
-/// The map's table: its lines' indexes (header first) and its repo and
-/// slug columns, as `project_row` finds them.
-fn table(lines: &[&str]) -> Option<(Vec<usize>, usize, usize)> {
-    let start = lines.iter().position(|l| l.trim_start().starts_with('|'))?;
-    let header: Vec<String> = cells(lines[start])
-        .iter()
-        .map(|h| h.trim_matches('`').to_lowercase())
-        .collect();
-    let repo = header.iter().position(|h| h.contains("repo"))?;
-    let slug = header.iter().position(|h| h == "slug")?;
-    let rows = (start..lines.len())
-        .take_while(|&i| lines[i].trim_start().starts_with('|'))
-        .collect();
-    Some((rows, repo, slug))
-}
-
-/// The slugs in the map's table.
-fn map_slugs(map: &str) -> Vec<String> {
-    let lines: Vec<&str> = map.lines().collect();
-    let Some((rows, _, slug)) = table(&lines) else {
-        return Vec::new();
-    };
-    rows.iter()
-        .skip(1)
-        .map(|&i| cells(lines[i]))
-        .filter(|c| !c.iter().all(|c| c.chars().all(|ch| "-: ".contains(ch))))
-        .filter_map(|c| c.get(slug).map(|s| s.trim_matches('`').to_string()))
-        .filter(|s| !s.is_empty())
-        .collect()
-}
-
-/// `map` (none: a new one) with `project`'s repo: its row's repo cell
-/// replaced, else a row added at the end of the table, else a table added.
-fn with_repo(map: Option<&str>, project: &str, repo: &str) -> String {
-    let Some(map) = map else {
-        return format!(
-            "---\ntype: config\n---\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |\n"
-        );
-    };
-    let lines: Vec<&str> = map.lines().collect();
-    let Some((rows, repo_col, slug_col)) = table(&lines) else {
-        let sep = if map.ends_with('\n') { "" } else { "\n" };
-        return format!("{map}{sep}\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |\n");
-    };
-    let width = cells(lines[rows[0]]).len();
-    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-    let found = rows.iter().skip(1).copied().find(|&i| {
-        cells(lines[i])
-            .get(slug_col)
-            .is_some_and(|s| s.trim_matches('`') == project)
-    });
-    let row = |mut c: Vec<String>| {
-        c.resize(width.max(repo_col + 1).max(slug_col + 1), String::new());
-        c[repo_col] = repo.to_string();
-        format!("| {} |", c.join(" | "))
-    };
-    match found {
-        Some(i) => out[i] = row(cells(lines[i])),
-        None => {
-            let mut c = vec![String::new(); width];
-            c[slug_col] = project.to_string();
-            let at = rows[rows.len() - 1] + 1;
-            out.insert(at, row(c));
-        }
-    }
-    let mut text = out.join("\n");
-    if map.ends_with('\n') {
-        text.push('\n');
-    }
-    text
 }

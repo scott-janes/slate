@@ -25,6 +25,7 @@ pub mod pins;
 pub mod pipeline;
 pub mod plans;
 pub mod presence;
+pub mod project_map;
 pub mod repo_status;
 pub mod review;
 pub mod run_project;

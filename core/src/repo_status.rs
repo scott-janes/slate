@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::format::Document;
 use crate::page_cards::ticket_id;
+use crate::project_map::{self, MapTable};
 use crate::runner::{CommandRunner, Ran};
 use crate::spaces::Space;
 
@@ -34,40 +35,22 @@ pub struct ProjectRow {
     pub flow: Flow,
 }
 
-/// `slug`'s row in a `_config.md` project map: the first markdown table
-/// with a column whose header contains "repo" and one named "slug"; its
-/// `Base branch` and `Flow` columns when it has them.
+/// `slug`'s row in a `_config.md` project map (see [`MapTable::find`]),
+/// with its `Base branch` and `Flow` when the map has those columns.
 pub fn project_row(map: &str, slug: &str) -> Option<ProjectRow> {
-    let cells = |line: &str| -> Vec<String> {
-        line.trim()
-            .trim_matches('|')
-            .split('|')
-            .map(|c| c.trim().trim_matches('`').to_string())
-            .collect()
-    };
-    let mut lines = map.lines().filter(|l| l.trim_start().starts_with('|'));
-    let header: Vec<String> = cells(lines.next()?)
-        .into_iter()
-        .map(|h| h.to_lowercase())
-        .collect();
-    let repo = header.iter().position(|h| h.contains("repo"))?;
-    let slug_col = header.iter().position(|h| h == "slug")?;
-    let base = header.iter().position(|h| h.contains("base"));
-    let flow = header.iter().position(|h| h == "flow");
-    let row = lines
-        .map(cells)
-        .filter(|row| !row.iter().all(|c| c.chars().all(|ch| "-: ".contains(ch))))
-        .find(|row| row.get(slug_col).is_some_and(|s| s == slug))?;
+    let lines: Vec<&str> = map.lines().collect();
+    let table = MapTable::find(&lines)?;
+    let (_, row) = table.row(&lines, slug)?;
     let cell = |i: Option<usize>| {
         i.and_then(|i| row.get(i))
+            .map(|c| project_map::plain(c))
             .filter(|c| !c.is_empty())
-            .cloned()
+            .map(str::to_string)
     };
-    let repo = cell(Some(repo))?;
     Some(ProjectRow {
-        repo,
-        base: cell(base),
-        flow: match cell(flow).map(|f| f.to_lowercase()).as_deref() {
+        repo: cell(Some(table.repo))?,
+        base: cell(table.base),
+        flow: match cell(table.flow).map(|f| f.to_lowercase()).as_deref() {
             Some("trunk") => Flow::Trunk,
             _ => Flow::Stacked,
         },

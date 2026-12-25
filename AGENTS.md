@@ -32,7 +32,8 @@ and MCP are thin layers over it.
   the Board rule), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`),
-  `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`,
+  `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the
+  `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `minilm.rs` (the real embedder).
