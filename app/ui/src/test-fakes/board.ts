@@ -131,7 +131,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
         });
       return plans;
     }
-    case "unfiled": {
+    case "no_project": {
       // Rough stand-in for the core's Space::unfiled (tested in Rust).
       const here = F.pagesOf(F.shown(args.space));
       const inbox = Object.keys(here)
@@ -277,7 +277,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       here[path] = text;
       return fakePageCard(space, path, text);
     }
-    case "add_page_card": {
+    case "add_card": {
       const here = F.pagesOf(F.shown(args.space));
       const title = (args.title as string).trim();
       if (!title) throw "a card's title is one line of text, not ``";
@@ -286,7 +286,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       here[path] = `---\nstatus: awaiting-you\ncreated: ${FAKE_TODAY}\n---\n# ${title}\n`;
       return path;
     }
-    case "set_card": {
+    case "set_task": {
       const space = F.shown(args.space);
       const here = F.pagesOf(space);
       const id = args.id as string;
@@ -371,7 +371,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       }
       return fakeQuestions(here[path]);
     }
-    case "add_card": {
+    case "add_task": {
       const here = F.pagesOf(F.shown(args.space));
       const title = (args.title as string).trim();
       if (!title) throw "a task's title is one line of text, not ``";

@@ -223,7 +223,7 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("SPEC-001 — Board");
     expect(backend.of("set_page").map((c) => [c.args.path, c.args.edit])).toEqual([[SPEC, { column: "doing" }]]);
     expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstatus: doing\nstage: draft\npriority: 1\n---\n# SPEC-001 — Board\n");
-    expect(backend.of("set_card")).toEqual([]);
+    expect(backend.of("set_task")).toEqual([]);
   });
 
   it("m then l or h moves a Page card a column; p then 1, 2 or 3 sets its priority", async () => {
@@ -324,7 +324,7 @@ describe("the Board", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "New Page card" }), "Call the bank{Enter}");
 
     await waitFor(() => expect(titles("Awaiting you")).toContain("Call the bank"));
-    expect(backend.of("add_page_card").map((c) => c.args)).toEqual([{ space: "notes", title: "Call the bank" }]);
+    expect(backend.of("add_card").map((c) => c.args)).toEqual([{ space: "notes", title: "Call the bank" }]);
     expect(backend.pages["inbox/Call the bank.md"]).toBe("---\nstatus: awaiting-you\ncreated: 2026-12-24\n---\n# Call the bank\n");
     expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent('Added "Call the bank" as inbox/Call the bank.md');
     expect(selectedTitle()).toBe("Call the bank");

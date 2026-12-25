@@ -130,26 +130,26 @@ export const api = {
   openLink: (link: string) => invoke<void>("open_link", { link }),
   /** Opens an http(s) or mailto link in the default browser or mail app. */
   openExternal: (url: string) => invoke<void>("open_external", { url }),
-  /** The Board: the Space's Page cards and todos matching `filter`, in columns. */
+  /** The Board: the Space's cards and todos matching `filter`, in columns. */
   board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
   /** The plans tree: every folder holding a plan.md. */
   plans: (space: string) => invoke<Plan[]>("plans", { space }),
-  /** The Inbox's plans and notes, not filed to a project yet. */
-  unfiled: (space: string) => invoke<Unfiled[]>("unfiled", { space }),
+  /** No project: the Inbox's plans and notes no project holds yet. */
+  noProject: (space: string) => invoke<Unfiled[]>("no_project", { space }),
   /** The folders in `projects/`, with their plan counts. */
   projects: (space: string) => invoke<Project[]>("projects", { space }),
   /** Files the plan at `plan` to `project` (its folder moves into the project); its plan.md's new path. */
   filePlan: (space: string, plan: string, project: string) => invoke<string>("file_plan", { space, plan, project }),
   /** The `limit` most recently modified Pages. */
   recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
-  /** Moves a Page card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */
+  /** Moves a card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */
   setPage: (space: string, path: string, edit: PageEdit) => invoke<Card>("set_page", { space, path, edit }),
-  /** The Board's `a` in the Agent view: a new Page card in the Inbox; returns its path. */
   /** Approves a spec: `state: ready` (slate-core `approve_spec`). */
   approveSpec: (space: string, path: string) => invoke<Card>("approve_spec", { space, path }),
-  addPageCard: (space: string, title: string) => invoke<string>("add_page_card", { space, title }),
-  /** Changes one Card (only its line); returns it as it is now. */
-  setCard: (space: string, id: string, edit: CardEdit) => invoke<Card>("set_card", { space, id, edit }),
+  /** The Board's `a` in the Agent view: a new card (a Page) in the Inbox; returns its path. */
+  addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
+  /** Changes one task (only its line); returns it as it is now. */
+  setTask: (space: string, id: string, edit: CardEdit) => invoke<Card>("set_task", { space, id, edit }),
   /** A grill round's questions. */
   grillQuestions: (space: string, path: string) => invoke<Question[]>("grill_questions", { space, path }),
   /** Answers a question (no `answer`: accepts its suggestion); returns the questions as they are now. */
@@ -163,8 +163,8 @@ export const api = {
     invoke<Question[]>("rephrase_grill", { space, path, question }),
   /** The grill round in a Page's text, or null when it isn't one. */
   grillRound: (text: string) => invoke<GrillRound | null>("grill_round", { text }),
-  /** Adds a Card, awaiting you, to the Space's `<inbox>/cards.md`; returns that Page. */
-  addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
+  /** Adds a task, awaiting you, to the Space's `<inbox>/cards.md`; returns that Page. */
+  addTask: (space: string, title: string) => invoke<string>("add_task", { space, title }),
   /** Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`. */
   todayDate: () => invoke<string>("today_date"),
   /** INSIGHTS over every Space (`space` null) or one, for the last `days` days (7, 14, 30 or 90). */

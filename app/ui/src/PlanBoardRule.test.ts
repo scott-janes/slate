@@ -207,10 +207,10 @@ describe("Board edits to the Page open in WRITE", () => {
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
     await userEvent.keyboard("v");
     await waitFor(() => expect(titles("To do")).toEqual(["Book dentist"]));
-    const release = backend.hold("set_card");
+    const release = backend.hold("set_task");
 
     await userEvent.keyboard("x");
-    await waitFor(() => expect(backend.of("set_card")).toHaveLength(1));
+    await waitFor(() => expect(backend.of("set_task")).toHaveLength(1));
     editorView().dispatch({ changes: { from: editorView().state.doc.length, insert: "typed\n" } });
     release();
 

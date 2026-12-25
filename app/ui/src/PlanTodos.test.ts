@@ -74,7 +74,7 @@ describe("the Board's Agent, Personal and All views", () => {
     await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
     await waitFor(() => expect(titles("Done")).toContain("Ask Sam"));
 
-    expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([
+    expect(backend.of("set_task").map((c) => c.args.edit)).toEqual([
       { status: "in-progress" },
       { status: "todo" },
       { done: true },

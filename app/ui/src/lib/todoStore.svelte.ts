@@ -67,7 +67,7 @@ export class TodoStore {
 
   /** Ticks or unticks a todo (its Done date follows); the Card as it is now. */
   toggle(card: Card) {
-    return this.#edit([card.path], () => api.setCard(card.space, card.id, { done: !card.done }));
+    return this.#edit([card.path], () => api.setTask(card.space, card.id, { done: !card.done }));
   }
 
   /** Sets a todo due tomorrow; the Card as it is now. */

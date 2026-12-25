@@ -242,7 +242,7 @@
     }
     try {
       const after = await ctx.coreEdit([card.path], () =>
-        card.page ? api.setPage(space, card.path, pageEdit(edit)) : api.setCard(space, card.id, edit),
+        card.page ? api.setPage(space, card.path, pageEdit(edit)) : api.setTask(space, card.id, edit),
       );
       if (!after) return;
       ctx.report(null);
@@ -302,7 +302,7 @@
         const todo = personalView;
         const page = await (todo
           ? ctx.coreEdit([TODO_PAGE], () => api.addTodo(space, title))
-          : ctx.coreEdit([], () => api.addPageCard(space, title)));
+          : ctx.coreEdit([], () => api.addCard(space, title)));
         if (!page) return;
         notice = todo ? `Added "${title}" to ${page}` : `Added "${title}" as ${page}`;
         ctx.report(null);

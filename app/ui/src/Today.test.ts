@@ -333,7 +333,7 @@ describe("TODAY's todos", () => {
     await userEvent.keyboard("jjx");
     await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Buy milk\n"));
 
-    expect(backend.of("set_card").map((c) => c.args.edit)).toEqual([{ done: true }, { done: false }]);
+    expect(backend.of("set_task").map((c) => c.args.edit)).toEqual([{ done: true }, { done: false }]);
   });
 
   it("a (or t) adds a todo to todo.md", async () => {
@@ -405,7 +405,7 @@ describe("TODAY's todos", () => {
     expect(item("Review the spec").button).toHaveAttribute("aria-current", "true");
     await userEvent.keyboard("x>PG");
 
-    expect(backend.of("set_card")).toEqual([]);
+    expect(backend.of("set_task")).toEqual([]);
     expect(backend.of("push_todo")).toEqual([]);
     expect(backend.of("make_plan")).toEqual([]);
   });

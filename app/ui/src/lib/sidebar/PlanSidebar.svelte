@@ -117,7 +117,7 @@
     if (!space || !ctx.space?.exists) return;
     const newest = reads.start();
     try {
-      const [next, inbox] = await Promise.all([api.plans(space), api.unfiled(space)]);
+      const [next, inbox] = await Promise.all([api.plans(space), api.noProject(space)]);
       if (ctx.space?.name === space && newest()) {
         plans = next;
         unfiled = inbox;

@@ -18,7 +18,7 @@ const PAGES: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob<string>("../../tests/fixtures/space/**/*.md", { query: "?raw", import: "default", eager: true })).map(([path, text]) => [path.slice(ROOT.length), text]),
 );
 /** The commands that change a Page. */
-const WRITES = ["save_page", "toggle_task", "create_page", "move_page", "delete_page", "keep_conflict", "set_page", "set_card", "answer_grill"];
+const WRITES = ["save_page", "toggle_task", "create_page", "move_page", "delete_page", "keep_conflict", "set_page", "set_task", "answer_grill"];
 
 describe("opening a Page", () => {
   it("the fixture has its odd Pages", () => {

@@ -37,7 +37,7 @@ pub fn approve_spec(
 }
 
 #[tauri::command]
-pub fn add_page_card(
+pub fn add_card(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -104,7 +104,7 @@ pub fn plans(
 }
 
 #[tauri::command]
-pub fn unfiled(
+pub fn no_project(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -146,7 +146,7 @@ pub fn recent_pages(
 }
 
 #[tauri::command]
-pub fn set_card(
+pub fn set_task(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -209,7 +209,7 @@ pub fn rephrase_grill(
 }
 
 #[tauri::command]
-pub fn add_card(
+pub fn add_task(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
