@@ -225,6 +225,22 @@
     untrack(() => void load());
   });
 
+  // The status bar's counts were clicked: the Agent view, that column selected.
+  $effect(() => {
+    const want = ctx.boardColumn;
+    if (!want) return;
+    untrack(() => {
+      ctx.clearBoardColumn?.();
+      filter.view = "agent";
+      unfiledOnly = false;
+      const at = columnsFor("agent", showRecent).findIndex((c) => c.id === want);
+      if (at < 0) return;
+      col = at;
+      row = 0;
+      sub = null;
+    });
+  });
+
   onMount(() => {
     api.boardDensity().then(
       (d) => (density = d),

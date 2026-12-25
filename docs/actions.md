@@ -48,7 +48,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC y y` | `copy-link` | Copy link | palette | → WRITE header copy menu, editor menu, tree menu, card menu |
 | `SPC y f` | `copy-file-ref` | Copy file:line reference | palette | → editor menu, copy menu |
 | `SPC y c` | `copy-code` | Copy selection as code block | palette | → editor menu, copy menu |
-| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu) |
+| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu; `mode-plan` also the status bar's `N awaiting · M doing`, TICK-033) |
 | `SPC z` | `zen` | Zen | palette | → WRITE header zen button |
 | `SPC :` / ⌘⇧P | `command-palette` | Command palette | — | → title bar palette button, status bar mode menu |
 | `SPC h a` | `harpoon-add` | Pin this Page | palette | → WRITE header pin button, editor menu, tree menu |

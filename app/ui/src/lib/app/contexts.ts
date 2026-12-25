@@ -91,5 +91,9 @@ export function modeContext(w: AppWindow): ModeContext {
     review: w.review,
     reviewPage: (path) => void reviewPage(w, path),
     insights: w.insights,
+    get boardColumn() {
+      return w.boardColumn;
+    },
+    clearBoardColumn: () => (w.boardColumn = null),
   };
 }

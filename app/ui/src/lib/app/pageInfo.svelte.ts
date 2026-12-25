@@ -2,7 +2,8 @@
 // Page and Space as they change: the Space's git state (the status bar),
 // the open Page's last commit and blame (the editor's gitsigns), its open
 // Cards and questions (the status bar, once typing pauses), its grill round
-// (WRITE's grill form, as the text is typed) and its backlinks. Each read
+// (WRITE's grill form, as the text is typed) and its backlinks; and the
+// Space's Board counts (the status bar's `N awaiting · M doing`). Each read
 // keeps only the newest answer (`latest`).
 import { untrack } from "svelte";
 import { api, type Backlink, type GitState, type GrillRound, type OpenCounts } from "../api";
@@ -22,11 +23,14 @@ export class PageInfo {
   grillRound = $state<{ path: string; round: GrillRound } | null>(null);
   /** The Pages linking to the open Page. */
   backlinks = $state<Backlink[]>([]);
+  /** The Space's Board (Agent view): how many cards await you and how many are doing (TODAY's read). */
+  work = $state<{ awaiting: number; doing: number } | null>(null);
 
   private readonly w: AppWindow;
   private readonly gitReads = latest();
   private readonly grillReads = latest();
   private readonly backlinkReads = latest();
+  private readonly workReads = latest();
 
   constructor(w: AppWindow) {
     this.w = w;
@@ -78,6 +82,13 @@ export class PageInfo {
       void w.space?.name;
       this.loadBacklinks();
     });
+
+    // The Board counts follow the Space, and are read again on each mode switch.
+    $effect(() => {
+      void w.space?.name;
+      void w.mode;
+      untrack(() => this.loadWork());
+    });
   }
 
   loadGitInfo() {
@@ -112,6 +123,27 @@ export class PageInfo {
         if (this.w.space?.name === name) this.git = g;
       },
       () => (this.git = null),
+    );
+  }
+
+  /** Reads the Space's Board counts for the status bar (null when there is no Space to read). */
+  loadWork() {
+    const space = this.w.space;
+    const newest = this.workReads.start();
+    if (!space?.exists) {
+      this.work = null;
+      return;
+    }
+    const name = space.name;
+    // TODAY's read: its Page cards are the Board's Awaiting you and Doing (Agent view).
+    api.today().then(
+      (groups) => {
+        const g = groups.find((g) => g.space === name);
+        if (newest() && this.w.space?.name === name) this.work = g ? { awaiting: g.pages.length, doing: g.pages_in_progress.length } : null;
+      },
+      () => {
+        if (newest()) this.work = null;
+      },
     );
   }
 

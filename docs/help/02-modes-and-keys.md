@@ -11,15 +11,15 @@ Everything can be clicked or keyed, and both do the same thing:
 
 - **Key hints** at the foot of a view or sidebar are buttons: click `r rename`
   and it does what `r` does, on the row you're on.
-- **Right-click** a Board card, a sidebar row, a line in the editor, a REVIEW
-  hunk or a grill question for its menu. Each item shows its key; `j`/`k`
+- **Right-click** a Board card, a TODAY row, a sidebar row, a line in the
+  editor, a REVIEW hunk or a grill question for its menu. Each item shows its key; `j`/`k`
   move, `<cr>` runs, `<esc>` closes, or type the item's key.
 - **Buttons** for the rest: the title bar's mode tabs, Find (the pickers) and
   Help; the status bar's mode block (modes, the palette, panels) and branch
   (History, REVIEW); WRITE's header (back, editor/split/preview, zen, pin,
   copy, more, close); the sidebar's source icons, filter, + and hide;
   REVIEW's hunk buttons and Inline / Side by side; the Board's view switch,
-  Recent and Add; TODAY's New Page, Add todo and Capture.
+  Recent, Compact and Add; TODAY's New Page, Add todo and Capture.
 - **Which-key** entries (after `SPC`) are clickable too.
 
 ## The five modes
@@ -36,6 +36,11 @@ The modes are the tabs in the title bar (`1 Write` … `5 Today`; click one or
 press its keys); the open mode's tab is underlined in its colour. The mode
 also shows in the first block of the status line, in the same colour. A new
 window starts in TODAY unless Settings says otherwise.
+
+The right side of the status line says, in every mode, how much of this
+Space's Board is waiting: `2 awaiting · 3 doing`. Click either to go to
+the Board with that column selected (`SPC 2` goes to the Board too). With
+nothing awaiting or doing, it says `SPC keys ? help` instead.
 
 Each pane ends in one line of hints, its most used keys; `?` (outside a text
 field) opens Help for the rest.

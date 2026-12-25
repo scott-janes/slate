@@ -44,6 +44,7 @@ export function mountWindow(w: AppWindow): () => void {
     const space = w.space;
     if (batch.space !== space?.name) return;
     w.info.loadBacklinks();
+    w.info.loadWork();
     // A pinned Page gone outside slate is no longer listed.
     if (batch.changes.some((c) => c.kind === "removed" && harpoon.pins.includes(c.path))) void harpoon.load(space.name);
   });
