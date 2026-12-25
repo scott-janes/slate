@@ -3,6 +3,8 @@
 //! - `slate` starts the desktop app (Tauri v2, see `app`).
 //! - `slate mcp` starts the MCP stdio server (see the `slate-mcp` crate),
 //!   with no window.
+//! - `slate migrate-status <space> [--dry-run]` rewrites a Space's old
+//!   `state:` lines to `status:`/`stage:` (see `slate_core::status`).
 
 mod agent;
 mod app;
@@ -13,13 +15,14 @@ use std::process::ExitCode;
 
 use slate_core::spaces::{SpacesConfig, SpacesError};
 
-const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio";
+const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         None => run_app(Vec::new()),
         Some("mcp") => run_mcp(),
+        Some("migrate-status") => run_migrate_status(&args[1..]),
         Some(link) if link.starts_with("slate://") => run_app(args),
         Some(other) => {
             eprintln!("slate: unknown command: {other}\n{USAGE}");
@@ -76,6 +79,38 @@ fn run_mcp() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("slate mcp: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `slate migrate-status <space> [--dry-run]`: lists each Page it rewrites
+/// (or would), then the commit.
+fn run_migrate_status(args: &[String]) -> ExitCode {
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let names: Vec<&String> = args.iter().filter(|a| *a != "--dry-run").collect();
+    let [name] = names.as_slice() else {
+        eprintln!("slate migrate-status: give one Space name\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    let result = config()
+        .and_then(|config| config.load())
+        .map_err(Into::<Box<dyn std::error::Error>>::into)
+        .and_then(|spaces| Ok(spaces.get(Some(name.as_str()))?.migrate_status(dry_run)?));
+    match result {
+        Ok(migrated) => {
+            let verb = if dry_run { "would rewrite" } else { "rewrote" };
+            for page in &migrated.pages {
+                println!("{page}");
+            }
+            println!("{verb} {} page(s) in {name}", migrated.pages.len());
+            if let Some(commit) = migrated.commit {
+                println!("committed {} {}", commit.short, commit.subject);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("slate migrate-status: {e}");
             ExitCode::FAILURE
         }
     }

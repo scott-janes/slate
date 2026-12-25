@@ -16,3 +16,88 @@ fn slate_with_an_unknown_command_fails_and_shows_usage() {
     assert!(stderr.contains("slate mcp"), "stderr was: {stderr}");
     assert!(stderr.contains("slate <slate://"), "stderr was: {stderr}");
 }
+
+/// `slate migrate-status <space> [--dry-run]` on a temp Space in git, with
+/// the config, home, cache and data in temp dirs.
+fn migrate(root: &std::path::Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_slate"))
+        .arg("migrate-status")
+        .args(args)
+        .env("SLATE_CONFIG_DIR", root.join("config"))
+        .env("HOME", root.join("home"))
+        .env_remove("SLATE_CACHE_DIR")
+        .env_remove("SLATE_DATA_DIR")
+        .output()
+        .expect("run slate migrate-status")
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn migrate_status_dry_runs_then_rewrites_and_commits_once() {
+    let root = tempfile::tempdir().unwrap();
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("t")).unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::create_dir_all(root.path().join("home")).unwrap();
+    std::fs::write(
+        root.path().join("config/config.toml"),
+        format!(
+            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            space.display()
+        ),
+    )
+    .unwrap();
+    let old = "---\ntype: ticket\nstate: doing\n---\n# T\n";
+    std::fs::write(space.join("t/a.md"), old).unwrap();
+    std::fs::write(space.join("b.md"), "# B\n").unwrap();
+    git(&space, &["init", "--quiet", "--initial-branch=main"]);
+    git(&space, &["add", "-A"]);
+    git(&space, &["commit", "--quiet", "-m", "Start"]);
+
+    let dry = migrate(root.path(), &["notes", "--dry-run"]);
+    assert!(dry.status.success(), "{dry:?}");
+    assert_eq!(
+        String::from_utf8(dry.stdout).unwrap(),
+        "t/a.md\nwould rewrite 1 page(s) in notes\n"
+    );
+    assert_eq!(std::fs::read_to_string(space.join("t/a.md")).unwrap(), old);
+
+    let done = migrate(root.path(), &["notes"]);
+    assert!(done.status.success(), "{done:?}");
+    let out = String::from_utf8(done.stdout).unwrap();
+    assert!(
+        out.starts_with("t/a.md\nrewrote 1 page(s) in notes\ncommitted "),
+        "{out}"
+    );
+    assert!(out.ends_with(" slate: migrate status\n"), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(space.join("t/a.md")).unwrap(),
+        "---\ntype: ticket\nstatus: doing\n---\n# T\n"
+    );
+    assert_eq!(
+        git(&space, &["log", "-1", "--format=%s"]),
+        "slate: migrate status\n"
+    );
+
+    let again = migrate(root.path(), &["notes"]);
+    assert_eq!(
+        String::from_utf8(again.stdout).unwrap(),
+        "rewrote 0 page(s) in notes\n"
+    );
+
+    let bad = migrate(root.path(), &[]);
+    assert_eq!(bad.status.code(), Some(2));
+    let missing = migrate(root.path(), &["nope"]);
+    assert!(!missing.status.success());
+}
