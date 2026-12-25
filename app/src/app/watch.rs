@@ -149,7 +149,7 @@ impl SpaceLinks {
         space: &str,
         path: &str,
     ) -> CommandResult<Vec<Backlink>> {
-        let mut graphs = self.0.lock().unwrap();
+        let mut graphs = self.0.locked();
         if !graphs.contains_key(space) {
             let graph = with_space(config, space, |s| LinksGraph::build(s).map_err(message))?;
             graphs.insert(space.to_string(), graph);
@@ -159,12 +159,12 @@ impl SpaceLinks {
 
     /// Drops Space `space`'s graph; the next backlinks call builds it again.
     pub fn forget(&self, space: &str) {
-        self.0.lock().unwrap().remove(space);
+        self.0.locked().remove(space);
     }
 
     /// Follows a batch of changes in one Space (nothing until its graph is built).
     pub fn follow(&self, config: &SpacesConfig, batch: &PageChanges) {
-        let mut graphs = self.0.lock().unwrap();
+        let mut graphs = self.0.locked();
         if let Some(graph) = graphs.get_mut(&batch.space) {
             let _ = with_space(config, &batch.space, |s| {
                 graph.update(s, &batch.changes);
@@ -186,8 +186,7 @@ pub struct SpaceSearch(Mutex<HashMap<String, Arc<Mutex<Option<SearchIndex>>>>>);
 impl SpaceSearch {
     pub(super) fn slot(&self, space: &str) -> Arc<Mutex<Option<SearchIndex>>> {
         self.0
-            .lock()
-            .unwrap()
+            .locked()
             .entry(space.to_string())
             .or_default()
             .clone()
@@ -202,7 +201,7 @@ impl SpaceSearch {
         limit: usize,
     ) -> CommandResult<SearchResults> {
         let slot = self.slot(space);
-        let mut index = slot.lock().unwrap();
+        let mut index = slot.locked();
         if index.is_none() {
             *index = Some(with_space(config, space, |s| {
                 SearchIndex::open(config, s).map_err(message)
@@ -222,15 +221,15 @@ impl SpaceSearch {
 
     /// Closes Space `space`'s index; the next search opens it again.
     pub fn forget(&self, space: &str) {
-        self.0.lock().unwrap().remove(space);
+        self.0.locked().remove(space);
     }
 
     /// Follows a batch of changes in one Space (nothing until its index is open).
     pub fn follow(&self, config: &SpacesConfig, batch: &PageChanges) {
-        let Some(slot) = self.0.lock().unwrap().get(&batch.space).cloned() else {
+        let Some(slot) = self.0.locked().get(&batch.space).cloned() else {
             return;
         };
-        let mut index = slot.lock().unwrap();
+        let mut index = slot.locked();
         if let Some(index) = index.as_mut() {
             let updated = with_space(config, &batch.space, |s| {
                 index.update(s, &batch.changes).map_err(message)
@@ -250,7 +249,7 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let Ok(spaces) = state.config.load() else {
         return;
     };
-    let mut watchers = state.watchers.lock().unwrap();
+    let mut watchers = state.watchers.locked();
     let links = &state.links;
     watchers.sync(
         &spaces,
@@ -295,7 +294,7 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                     if !outside.is_empty() {
                         notify_awaiting(&handle);
                     }
-                    let windows = state.windows.lock().unwrap();
+                    let windows = state.windows.locked();
                     route(&windows, batch)
                 };
                 if let Some((label, changes)) = routed.showing {

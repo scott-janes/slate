@@ -75,7 +75,7 @@ pub(super) fn open_link<R: tauri::Runtime>(
     use tauri::{Emitter, EventTarget, Manager};
     let state = app.state::<State>();
     let target = {
-        let mut windows = state.windows.lock().unwrap();
+        let mut windows = state.windows.locked();
         let target = route_link(&state.config, &windows, link)?;
         if let Some(label) = &target.window {
             windows.set_page(label, Some(target.path.clone()));

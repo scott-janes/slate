@@ -134,7 +134,7 @@ pub fn run(
             if let Some(main) = windows.next() {
                 let state = app.state::<State>();
                 {
-                    let mut windows = state.windows.lock().unwrap();
+                    let mut windows = state.windows.locked();
                     windows.open(MAIN_WINDOW, &main.space, main.page);
                     windows.set_mode(MAIN_WINDOW, main.mode.unwrap_or_default());
                 }
@@ -158,7 +158,7 @@ pub fn run(
                         return;
                     };
                     let state = clicked.state::<State>();
-                    let link = state.notified.lock().unwrap().get(&id).cloned();
+                    let link = state.notified.locked().get(&id).cloned();
                     if let Some(link) = link {
                         open_links(&clicked, &[link]);
                     }
@@ -190,7 +190,7 @@ pub fn run(
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.state::<State>();
                 if !state.quitting.load(Ordering::Relaxed) {
-                    state.windows.lock().unwrap().close(window.label());
+                    state.windows.locked().close(window.label());
                     state.save_session();
                 }
             }

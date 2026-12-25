@@ -7,6 +7,8 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{Json, Peer, RoleServer, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use std::sync::{Arc, Mutex};
+
+use slate_core::sync::Locked;
 use std::time::Duration;
 
 use slate_core::cards::{CardEdit, CardFilter, CardStatus};
@@ -27,12 +29,6 @@ mod types;
 
 pub use types::*;
 
-/// Locks `m`, recovering it if a thread panicked while holding it, so one
-/// failed tool call doesn't stop every later write being noted.
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// Runs the MCP server on stdin/stdout until the client disconnects.
 pub async fn serve_stdio(
     config: SpacesConfig,
@@ -48,7 +44,7 @@ pub async fn serve_stdio(
         std::thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(500));
-                report(lock(&history).due(slate_core::history::now()));
+                report(history.locked().due(slate_core::history::now()));
             }
         })
     };
@@ -57,7 +53,7 @@ pub async fn serve_stdio(
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = ticker.join();
     // The client is gone: commit what is still waiting.
-    report(lock(&history).flush());
+    report(history.locked().flush());
     waited?;
     Ok(())
 }
@@ -545,7 +541,7 @@ impl SlateServer {
             Author::Agent(name) => name,
             _ => "unknown-agent".to_string(),
         };
-        let mut presence = lock(&self.presence);
+        let mut presence = self.presence.locked();
         let session =
             presence.get_or_insert_with(|| SessionPresence::new(&self.session_id, &client));
         session.client = client;
@@ -572,7 +568,7 @@ impl SlateServer {
         let Ok(space) = spaces.get(Some(written.space())) else {
             return;
         };
-        let mut waiting = lock(&self.history);
+        let mut waiting = self.history.locked();
         waiting.set_quiet(history.quiet());
         waiting.note(
             space,

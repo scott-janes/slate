@@ -21,11 +21,4 @@ pub use connect::*;
 pub use process::*;
 pub use runs::*;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
-/// Locks `m`, recovering it if a thread panicked while holding it: the
-/// runs' bookkeeping stays usable, so one failed run doesn't stop every
-/// later one.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
+use slate_core::sync::Locked;

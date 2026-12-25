@@ -6,6 +6,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use slate_core::agents::CommandLine;
+use slate_core::sync::Locked;
 
 /// What a running process reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,7 +55,7 @@ impl Process for RealProcess {
 
     fn kill(&mut self) {
         self.stdin = None;
-        let _ = super::lock(&self.child).kill();
+        let _ = self.child.locked().kill();
     }
 }
 
@@ -96,7 +97,7 @@ impl ProcessRunner for RealRunner {
                         events(ProcessEvent::Line(line));
                     }
                 }
-                let code = super::lock(&child).wait().ok().and_then(|s| s.code());
+                let code = child.locked().wait().ok().and_then(|s| s.code());
                 events(ProcessEvent::Exit(code));
             });
         }

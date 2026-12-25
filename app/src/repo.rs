@@ -7,6 +7,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
+
+use slate_core::sync::Locked;
 use std::time::{Duration, Instant};
 
 use slate_core::repo_status::RepoStatus;
@@ -59,7 +61,7 @@ impl RepoStatusCache {
     pub fn get(&self, space: &Space, path: &str, home: &Path, now: Instant) -> Answer {
         let key = (space.name().to_string(), path.to_string());
         let (flight, generation) = {
-            let mut entries = self.entries.lock().unwrap();
+            let mut entries = self.entries.locked();
             if let Some((at, answer)) = entries.kept.get(&key)
                 && now.saturating_duration_since(*at) < self.ttl
             {
@@ -78,13 +80,13 @@ impl RepoStatusCache {
             .repo_status(path, home, self.runner.as_ref())
             .map_err(|e| e.to_string());
         {
-            let mut entries = self.entries.lock().unwrap();
+            let mut entries = self.entries.locked();
             if entries.generation == generation {
                 entries.running.remove(&key);
                 entries.kept.insert(key, (now, answer.clone()));
             }
         }
-        *flight.answer.lock().unwrap() = Some(answer.clone());
+        *flight.answer.locked() = Some(answer.clone());
         flight.done.notify_all();
         answer
     }
@@ -92,7 +94,7 @@ impl RepoStatusCache {
     /// Forgets every kept answer (a refresh asked for); lookups running now
     /// aren't kept when they end.
     pub fn clear(&self) {
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = self.entries.locked();
         entries.kept.clear();
         entries.running.clear();
         entries.generation += 1;
@@ -101,12 +103,15 @@ impl RepoStatusCache {
 
 /// The answer of a lookup another caller is running.
 fn wait(flight: &Flight) -> Answer {
-    let mut answer = flight.answer.lock().unwrap();
+    let mut answer = flight.answer.locked();
     loop {
         if let Some(answer) = answer.as_ref() {
             return answer.clone();
         }
-        answer = flight.done.wait(answer).unwrap();
+        answer = flight
+            .done
+            .wait(answer)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
 }
 

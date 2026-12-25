@@ -144,14 +144,14 @@ pub(super) fn open_window_with(
     build: impl FnOnce(&str) -> CommandResult<()>,
 ) -> CommandResult<String> {
     let label = {
-        let mut windows = windows.lock().unwrap();
+        let mut windows = windows.locked();
         let label = windows.new_label();
         windows.open(&label, space, page);
         windows.set_mode(&label, mode.unwrap_or_default());
         label
     };
     if let Err(e) = build(&label) {
-        windows.lock().unwrap().close(&label);
+        windows.locked().close(&label);
         return Err(e);
     }
     Ok(label)
@@ -210,7 +210,7 @@ pub(super) fn open_window<R: tauri::Runtime>(
 pub(super) fn focus_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
     let state = app.state::<State>();
-    let first = state.windows.lock().unwrap().first().map(str::to_string);
+    let first = state.windows.locked().first().map(str::to_string);
     if let Some(window) = first.and_then(|l| app.get_webview_window(&l)) {
         let _ = window.unminimize();
         let _ = window.set_focus();

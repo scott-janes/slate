@@ -79,11 +79,7 @@ pub(super) fn show_notifications<R: tauri::Runtime>(
     let state = app.state::<State>();
     for note in notes {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        state
-            .notified
-            .lock()
-            .unwrap()
-            .insert(id, notification_link(&note));
+        state.notified.locked().insert(id, notification_link(&note));
         if let Err(e) = app
             .notification()
             .builder()
@@ -105,11 +101,11 @@ pub(super) fn notify_awaiting<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         return;
     };
     let settings = state.config.load_settings().unwrap_or_default();
-    let notes = state.notifier.lock().unwrap().awaiting(
-        &today,
-        &settings.notifications,
-        state.clock.now().time(),
-    );
+    let notes =
+        state
+            .notifier
+            .locked()
+            .awaiting(&today, &settings.notifications, state.clock.now().time());
     show_notifications(app, notes);
 }
 
@@ -124,7 +120,7 @@ pub(super) fn notify_run<R: tauri::Runtime>(
     };
     let state = app.state::<State>();
     let settings = state.config.load_settings().unwrap_or_default();
-    let note = state.notifier.lock().unwrap().run_finished(
+    let note = state.notifier.locked().run_finished(
         &finished,
         &settings.notifications,
         state.clock.now().time(),
@@ -147,7 +143,7 @@ pub(super) fn register_capture_shortcut<R: tauri::Runtime>(
         .get(&slate_core::settings::GlobalAction::QuickCapture)
         .filter(|s| !s.is_empty())
         .cloned();
-    let mut current = state.capture_shortcut.lock().unwrap();
+    let mut current = state.capture_shortcut.locked();
     if *current == wanted {
         return;
     }
@@ -185,11 +181,7 @@ pub(super) fn open_capture<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         .load()
         .map(|s| s.default_space().name().to_string())
         .unwrap_or_default();
-    let label = capture_window(
-        &state.windows.lock().unwrap(),
-        focused.as_deref(),
-        &default_space,
-    );
+    let label = capture_window(&state.windows.locked(), focused.as_deref(), &default_space);
     let Some(window) = label.and_then(|l| app.get_webview_window(&l)) else {
         return;
     };

@@ -10,7 +10,7 @@ pub fn backlinks(
     space: String,
     path: String,
 ) -> CommandResult<Vec<Backlink>> {
-    let windows = state.windows.lock().unwrap();
+    let windows = state.windows.locked();
     let space = windows.space_checked(window.label(), &space)?;
     state.links.backlinks(&state.config, space, &path)
 }
@@ -25,7 +25,7 @@ pub async fn search(
     limit: Option<usize>,
 ) -> CommandResult<SearchResults> {
     let space = {
-        let windows = state.windows.lock().unwrap();
+        let windows = state.windows.locked();
         windows.space_checked(window.label(), &space)?.to_string()
     };
     state
@@ -44,7 +44,7 @@ pub async fn semantic_search(
     limit: Option<usize>,
 ) -> CommandResult<SearchResults> {
     let space = {
-        let windows = state.windows.lock().unwrap();
+        let windows = state.windows.locked();
         windows.space_checked(window.label(), &space)?.to_string()
     };
     state
@@ -62,7 +62,7 @@ pub async fn similar_pages(
     limit: Option<usize>,
 ) -> CommandResult<SearchResults> {
     let space = {
-        let windows = state.windows.lock().unwrap();
+        let windows = state.windows.locked();
         windows.space_checked(window.label(), &space)?.to_string()
     };
     state
@@ -92,8 +92,7 @@ pub async fn enable_semantic(
         })?;
         let watched: Vec<String> = state
             .watchers
-            .lock()
-            .unwrap()
+            .locked()
             .watched()
             .into_iter()
             .map(str::to_string)

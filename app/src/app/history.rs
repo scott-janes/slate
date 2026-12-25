@@ -158,7 +158,7 @@ pub(super) fn note_changes(state: &State, batch: &PageChanges) {
         slate_core::presence::now_seconds(),
     );
     let now = slate_core::history::now();
-    let mut history = state.history.lock().unwrap();
+    let mut history = state.history.locked();
     history.set_quiet(settings.quiet());
     for change in &batch.changes {
         let by = match change.origin {
@@ -195,8 +195,7 @@ pub(super) fn uncommitted(state: &State, space: &str) -> Vec<Uncommitted> {
     );
     state
         .history
-        .lock()
-        .unwrap()
+        .locked()
         .outside(space)
         .into_iter()
         .map(|(path, at)| Uncommitted {
@@ -217,7 +216,7 @@ pub(super) fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool
     use tauri::{Emitter, Manager};
     let state = app.state::<State>();
     let flushed = {
-        let mut history = state.history.lock().unwrap();
+        let mut history = state.history.locked();
         if all {
             history.flush()
         } else {

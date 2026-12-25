@@ -16,7 +16,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+
+use crate::sync::Locked;
 use std::time::{Duration, Instant};
 
 use notify::Watcher as _;
@@ -103,23 +105,23 @@ impl ManualTiming {
     }
 
     pub fn advance(&self, by: Duration) {
-        *self.now.lock().unwrap() += by;
+        *self.now.locked() += by;
         self.moved.notify_all();
     }
 }
 
 impl Timing for ManualTiming {
     fn now(&self) -> Duration {
-        *self.now.lock().unwrap()
+        *self.now.locked()
     }
 
     fn pause(&self, _upto: Duration) {
         // Wake when the clock moves, or soon anyway to see a stop.
-        let now = self.now.lock().unwrap();
+        let now = self.now.locked();
         let _ = self
             .moved
             .wait_timeout(now, Duration::from_millis(10))
-            .unwrap();
+            .unwrap_or_else(PoisonError::into_inner);
     }
 }
 
@@ -232,7 +234,7 @@ impl Watcher {
     /// Tells the watcher slate wrote this, so the change it causes is
     /// marked [`Origin::Own`]. Call it right after the write.
     pub fn wrote(&self, written: &Written) {
-        let mut state = self.shared.state.lock().unwrap();
+        let mut state = self.shared.state.locked();
         let own = state.own.entry(written.path().to_string()).or_default();
         own.push_back(hash(written.text().as_bytes()));
         if own.len() > OWN_WRITES_KEPT {
@@ -243,7 +245,7 @@ impl Watcher {
     /// Tells the watcher slate removed the Page at `path` (deleted it, or
     /// moved it away), so its removal is marked [`Origin::Own`].
     pub fn removed(&self, path: &str) {
-        let mut state = self.shared.state.lock().unwrap();
+        let mut state = self.shared.state.locked();
         let own = state.own.entry(path.to_string()).or_default();
         own.push_back(REMOVED);
         if own.len() > OWN_WRITES_KEPT {
@@ -253,7 +255,7 @@ impl Watcher {
 
     /// The Space-relative paths with events waiting for the debounce.
     pub fn pending(&self) -> Vec<String> {
-        let state = self.shared.state.lock().unwrap();
+        let state = self.shared.state.locked();
         state.pending.iter().cloned().collect()
     }
 }
@@ -267,7 +269,7 @@ impl Drop for Watcher {
 impl Shared {
     /// Notes file events at time `now`.
     fn saw(&self, paths: &[PathBuf], now: Duration) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.locked();
         for path in paths {
             let Some(relative) = self.relative(path) else {
                 continue;
@@ -316,7 +318,7 @@ impl Shared {
     /// The changes since the last batch, once `debounce` has passed since
     /// the latest event.
     fn batch_if_due(&self, debounce: Duration, now: Duration) -> Vec<Change> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.locked();
         let waiting = !state.pending.is_empty() || state.rescan;
         if !waiting || now < state.last_event + debounce {
             return Vec::new();

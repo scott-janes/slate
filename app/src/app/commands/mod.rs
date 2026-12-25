@@ -23,8 +23,8 @@ fn on_space<T>(
     space: &str,
     f: impl FnOnce(WindowSpace) -> CommandResult<T>,
 ) -> CommandResult<T> {
-    let windows = state.windows.lock().unwrap();
+    let windows = state.windows.locked();
     let space = windows.space_checked(window.label(), space)?;
-    let watchers = state.watchers.lock().unwrap();
+    let watchers = state.watchers.locked();
     f(WindowSpace::new(&state.config, space, watchers.get(space)))
 }

@@ -130,7 +130,7 @@ impl AgentRuns {
     /// restart. A run logged as running ended when slate last quit.
     pub fn with_log(mut self, log: RunLog) -> Self {
         {
-            let mut inner = super::lock(&self.inner);
+            let mut inner = self.inner.locked();
             inner.history = log
                 .all()
                 .into_iter()
@@ -162,7 +162,9 @@ impl AgentRuns {
 
     /// Every live process: its Space, plan (or lone Page), session and agent.
     pub fn live(&self) -> Vec<LiveProcess> {
-        let mut live: Vec<LiveProcess> = super::lock(&self.inner)
+        let mut live: Vec<LiveProcess> = self
+            .inner
+            .locked()
             .live
             .iter()
             .filter_map(|(k, l)| {
@@ -213,15 +215,13 @@ impl AgentRuns {
 
     /// The runs so far, oldest first.
     pub fn history(&self) -> Vec<RunRecord> {
-        super::lock(&self.inner).history.clone()
+        self.inner.locked().history.clone()
     }
 
     /// Whether the plan (or lone Page) `plan` in `space` has a live process.
     #[cfg(test)]
     pub fn is_live(&self, space: &str, plan: &str) -> bool {
-        super::lock(&self.inner)
-            .live
-            .contains_key(&key(space, plan))
+        self.inner.locked().live.contains_key(&key(space, plan))
     }
 
     /// Starts a run (see the module doc).
@@ -233,7 +233,7 @@ impl AgentRuns {
     }
 
     fn record(&self, req: &RunRequest, command: String) -> RunRecord {
-        let mut inner = super::lock(&self.inner);
+        let mut inner = self.inner.locked();
         self.record_in(&mut inner, req, command)
     }
 
@@ -292,7 +292,7 @@ impl AgentRuns {
             .session
             .clone()
             .unwrap_or_else(|| SessionUse::New(slate_core::agents::new_session_id()));
-        let mut inner = super::lock(&self.inner);
+        let mut inner = self.inner.locked();
         if let Some(live) = inner.live.get(&k) {
             if live.run.is_some() {
                 return Err(
@@ -374,7 +374,7 @@ impl AgentRuns {
         let emit = self.emit.clone();
         let now = self.now.clone();
         Box::new(move |event| {
-            let mut guard = super::lock(&inner);
+            let mut guard = inner.locked();
             let Some(live) = guard
                 .live
                 .get_mut(&k)
@@ -421,14 +421,14 @@ impl AgentRuns {
     }
 
     fn push(&self, run: RunRecord) {
-        super::lock(&self.inner).history.push(run.clone());
+        self.inner.locked().history.push(run.clone());
         (self.emit)(AgentEvent::Run { run: Box::new(run) });
     }
 
     /// Stops the plan's (or lone Page's) process; its session is kept, so
     /// the next run resumes it. The run it was on ends with no exit code.
     pub fn stop(&self, space: &str, plan: &str) -> bool {
-        let mut inner = super::lock(&self.inner);
+        let mut inner = self.inner.locked();
         let Some(mut live) = inner.live.remove(&key(space, plan)) else {
             return false;
         };
@@ -445,7 +445,7 @@ impl AgentRuns {
 
     /// Ends every process (slate is quitting).
     pub fn stop_all(&self) {
-        let keys: Vec<String> = super::lock(&self.inner).live.keys().cloned().collect();
+        let keys: Vec<String> = self.inner.locked().live.keys().cloned().collect();
         for k in keys {
             if let Some((space, plan)) = k.split_once('\u{0}') {
                 self.stop(space, plan);
@@ -456,7 +456,9 @@ impl AgentRuns {
     /// Ends the processes idle (no output, not on a run) for
     /// `idle_minutes` as of `now`; returns how many.
     pub fn reap_idle(&self, now: i64, idle_minutes: u32) -> usize {
-        let idle: Vec<String> = super::lock(&self.inner)
+        let idle: Vec<String> = self
+            .inner
+            .locked()
             .live
             .iter()
             .filter(|(_, l)| l.run.is_none() && now - l.last_active >= i64::from(idle_minutes) * 60)
@@ -475,7 +477,7 @@ impl AgentRuns {
     pub fn touched(&self, space: &str, paths: &[String]) {
         let mut changed = Vec::new();
         {
-            let mut inner = super::lock(&self.inner);
+            let mut inner = self.inner.locked();
             for run in inner
                 .history
                 .iter_mut()

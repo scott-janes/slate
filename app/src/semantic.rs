@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use slate_core::sync::Locked;
+
 use serde::Serialize;
 use slate_core::minilm::{self, MODEL, MODEL_BYTES};
 use slate_core::search::SearchResults;
@@ -63,7 +65,7 @@ impl SpaceSemantic {
             model: MODEL,
             bytes: MODEL_BYTES,
             downloaded: minilm::is_downloaded(config, self.fake),
-            downloading: *self.downloading.lock().unwrap(),
+            downloading: *self.downloading.locked(),
             folder: minilm::models_dir(config).display().to_string(),
         }
     }
@@ -74,7 +76,7 @@ impl SpaceSemantic {
         if !settings.semantic.enabled {
             return Err(minilm::Unavailable::Off.to_string());
         }
-        let mut embedder = self.embedder.lock().unwrap();
+        let mut embedder = self.embedder.locked();
         if let Some(e) = embedder.as_ref() {
             return Ok(e.clone());
         }
@@ -86,8 +88,7 @@ impl SpaceSemantic {
 
     fn slot(&self, space: &str) -> Slot {
         self.indexes
-            .lock()
-            .unwrap()
+            .locked()
             .entry(space.to_string())
             .or_default()
             .clone()
@@ -102,7 +103,7 @@ impl SpaceSemantic {
     ) -> CommandResult<T> {
         let embedder = self.embedder(config)?;
         let slot = self.slot(space);
-        let mut index = slot.lock().unwrap();
+        let mut index = slot.locked();
         if index.is_none() {
             let spaces = config.load().map_err(|e| e.to_string())?;
             let s: &Space = spaces.get(Some(space)).map_err(|e| e.to_string())?;
@@ -151,15 +152,15 @@ impl SpaceSemantic {
 
     /// Closes Space `space`'s vectors; the next use opens them again.
     pub fn forget(&self, space: &str) {
-        self.indexes.lock().unwrap().remove(space);
+        self.indexes.locked().remove(space);
     }
 
     /// Follows a batch of changes in Space `space` (nothing until its vectors are open).
     pub fn follow(&self, config: &SpacesConfig, space: &str, changes: &[Change]) {
-        let Some(slot) = self.indexes.lock().unwrap().get(space).cloned() else {
+        let Some(slot) = self.indexes.locked().get(space).cloned() else {
             return;
         };
-        let mut index = slot.lock().unwrap();
+        let mut index = slot.locked();
         let Some(index) = index.as_mut() else {
             return;
         };
@@ -181,17 +182,17 @@ impl SpaceSemantic {
         progress: &(dyn Fn(u64, u64) + Sync),
     ) -> CommandResult<SemanticStatus> {
         {
-            let mut downloading = self.downloading.lock().unwrap();
+            let mut downloading = self.downloading.locked();
             if downloading.is_some() {
                 return Err("the model is already downloading".to_string());
             }
             *downloading = Some(0);
         }
         let fetched = minilm::download(config, self.fake, &|got, of| {
-            *self.downloading.lock().unwrap() = Some(got);
+            *self.downloading.locked() = Some(got);
             progress(got, of);
         });
-        *self.downloading.lock().unwrap() = None;
+        *self.downloading.locked() = None;
         fetched?;
         let mut settings = config.load_settings().map_err(|e| e.to_string())?;
         settings.semantic.enabled = true;
@@ -205,8 +206,8 @@ impl SpaceSemantic {
         let mut settings = config.load_settings().map_err(|e| e.to_string())?;
         settings.semantic.enabled = false;
         config.save_settings(&settings).map_err(|e| e.to_string())?;
-        *self.embedder.lock().unwrap() = None;
-        self.indexes.lock().unwrap().clear();
+        *self.embedder.locked() = None;
+        self.indexes.locked().clear();
         Ok(self.status(config))
     }
 }

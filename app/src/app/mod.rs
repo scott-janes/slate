@@ -36,6 +36,7 @@ use slate_core::search::{SearchIndex, SearchResults};
 use slate_core::session::{AppMode, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
+use slate_core::sync::Locked;
 use slate_core::templates::{NewPage, TemplateSource};
 use slate_core::todos::TodoList;
 use slate_core::watcher::{Change, Origin, Timing, Watcher};
@@ -136,8 +137,7 @@ impl State {
     /// The Space shown in window `label`.
     fn space_of(&self, label: &str) -> CommandResult<String> {
         self.windows
-            .lock()
-            .unwrap()
+            .locked()
             .space_of(label)
             .map(str::to_string)
             .ok_or_else(|| format!("window `{label}` has no Space"))
@@ -146,7 +146,7 @@ impl State {
     /// Saves the windows as the session, holding the windows' lock from
     /// the snapshot to the write so an older snapshot can't land last.
     fn save_session(&self) {
-        let windows = self.windows.lock().unwrap();
+        let windows = self.windows.locked();
         if let Err(e) = self.config.save_session(&windows.session()) {
             eprintln!("slate: {e}");
         }

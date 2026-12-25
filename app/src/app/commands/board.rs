@@ -81,8 +81,7 @@ pub async fn repo_status(
 ) -> CommandResult<Option<RepoStatus>> {
     state
         .windows
-        .lock()
-        .unwrap()
+        .locked()
         .space_checked(window.label(), &space)?;
     if refresh == Some(true) {
         state.repo_status.clear();

@@ -6,7 +6,7 @@ use super::*;
 #[tauri::command]
 pub fn space(window: WebviewWindow, state: tauri::State<'_, State>) -> CommandResult<SpaceView> {
     let (name, page, mode) = {
-        let windows = state.windows.lock().unwrap();
+        let windows = state.windows.locked();
         let name = windows.space_of(window.label()).map(str::to_string);
         let page = windows.page_of(window.label()).map(str::to_string);
         (name, page, windows.mode_of(window.label()))
@@ -26,12 +26,7 @@ pub fn spaces(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceInfo>> {
 pub async fn open_space(app: tauri::AppHandle, name: String) -> CommandResult<()> {
     let state = app.state::<State>();
     with_space(&state.config, &name, |_| Ok(()))?;
-    let showing = state
-        .windows
-        .lock()
-        .unwrap()
-        .showing(&name)
-        .map(str::to_string);
+    let showing = state.windows.locked().showing(&name).map(str::to_string);
     match showing.and_then(|label| app.get_webview_window(&label)) {
         Some(window) => window.set_focus().map_err(message)?,
         None => open_window(&app, &name, None, None)?,
@@ -54,7 +49,7 @@ pub async fn switch_space(
     with_space(&state.config, &name, |_| Ok(()))?;
     // Checked and switched under one lock, so two windows can't both
     // switch to the Space.
-    let elsewhere = state.windows.lock().unwrap().switch(&label, &name);
+    let elsewhere = state.windows.locked().switch(&label, &name);
     if let Some(other) = elsewhere.and_then(|l| app.get_webview_window(&l)) {
         other.set_focus().map_err(message)?;
         return Ok(None);
@@ -62,7 +57,7 @@ pub async fn switch_space(
     let _ = window.set_title(&title(&name));
     sync_watchers(&app);
     state.save_session();
-    let mode = state.windows.lock().unwrap().mode_of(&label);
+    let mode = state.windows.locked().mode_of(&label);
     super::space(&state.config, &name, None, mode).map(Some)
 }
 
@@ -76,7 +71,7 @@ pub async fn create_space(
     let name = state.space_of(window.label())?;
     super::create_space(&state.config, &name)?;
     sync_watchers(&app);
-    let mode = state.windows.lock().unwrap().mode_of(window.label());
+    let mode = state.windows.locked().mode_of(window.label());
     super::space(&state.config, &name, None, mode)
 }
 
@@ -124,7 +119,7 @@ pub fn set_open_page(
     state: tauri::State<'_, State>,
     path: Option<String>,
 ) -> CommandResult<()> {
-    state.windows.lock().unwrap().set_page(window.label(), path);
+    state.windows.locked().set_page(window.label(), path);
     state.save_session();
     Ok(())
 }
@@ -136,7 +131,7 @@ pub fn set_mode(
     state: tauri::State<'_, State>,
     mode: AppMode,
 ) -> CommandResult<()> {
-    state.windows.lock().unwrap().set_mode(window.label(), mode);
+    state.windows.locked().set_mode(window.label(), mode);
     state.save_session();
     Ok(())
 }

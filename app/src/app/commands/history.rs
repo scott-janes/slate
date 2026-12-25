@@ -41,8 +41,7 @@ pub async fn push(
 ) -> CommandResult<()> {
     state
         .windows
-        .lock()
-        .unwrap()
+        .locked()
         .space_checked(window.label(), &space)?;
     with_space(&state.config, &space, |s| s.push().map_err(message))
 }

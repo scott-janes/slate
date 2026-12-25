@@ -33,6 +33,6 @@ pub fn capture(
     state: tauri::State<'_, State>,
     capture: Capture,
 ) -> CommandResult<super::CaptureTarget> {
-    let watchers = state.watchers.lock().unwrap();
+    let watchers = state.watchers.locked();
     super::capture(&state.config, &watchers, &capture, state.clock.today())
 }
