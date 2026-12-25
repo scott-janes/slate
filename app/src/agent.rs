@@ -356,6 +356,11 @@ impl AgentRuns {
 
     fn record(&self, req: &RunRequest, command: String) -> RunRecord {
         let mut inner = self.inner.lock().unwrap();
+        self.record_in(&mut inner, req, command)
+    }
+
+    /// A new run record, its id taken from `inner` (whose lock the caller holds).
+    fn record_in(&self, inner: &mut Inner, req: &RunRequest, command: String) -> RunRecord {
         inner.next_id += 1;
         RunRecord {
             id: inner.next_id,
@@ -400,77 +405,83 @@ impl AgentRuns {
         opened.map(|_| run)
     }
 
+    /// The check for a live process, the message or the new process, and
+    /// the run's assignment all happen under one lock, so the process's
+    /// events (its exit above all) land before or after, never between.
     fn run_headless(&self, req: RunRequest) -> Result<RunRecord, String> {
         let k = key(&req.space, req.plan.as_deref().unwrap_or(&req.page));
         let session = req
             .session
             .clone()
             .unwrap_or_else(|| SessionUse::New(slate_core::agents::new_session_id()));
-        {
-            let mut inner = self.inner.lock().unwrap();
-            if let Some(live) = inner.live.get(&k) {
-                if live.run.is_some() {
-                    return Err(
-                        "the agent is still working on this plan: wait for it, or Stop it (<c-c> in the Agent panel)"
-                            .to_string(),
-                    );
-                }
-                if live.agent == req.agent
-                    && live.session == session.id()
-                    && req.agent == AgentKind::Claude
-                {
-                    // The plan's live process: the prompt is its next message.
-                    drop(inner);
-                    let mut run = self.record(&req, "(message to the live session)".to_string());
-                    let mut inner = self.inner.lock().unwrap();
-                    let live = inner.live.get_mut(&k).expect("still live");
-                    live.process.write_line(&stream_user_message(&req.prompt))?;
-                    live.run = Some(run.id);
-                    live.last_active = (self.now)();
-                    run.running = true;
-                    inner.history.push(run.clone());
-                    drop(inner);
-                    (self.emit)(AgentEvent::Run {
-                        run: Box::new(run.clone()),
-                    });
-                    return Ok(run);
-                }
-                // Another agent or session: this one ends first.
-                if let Some(mut old) = inner.live.remove(&k) {
-                    old.process.kill();
-                }
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(live) = inner.live.get(&k) {
+            if live.run.is_some() {
+                return Err(
+                    "the agent is still working on this plan: wait for it, or Stop it (<c-c> in the Agent panel)"
+                        .to_string(),
+                );
+            }
+            if live.agent == req.agent
+                && live.session == session.id()
+                && req.agent == AgentKind::Claude
+            {
+                // The plan's live process: the prompt is its next message.
+                let mut run = self.record_in(
+                    &mut inner,
+                    &req,
+                    "(message to the live session)".to_string(),
+                );
+                let now = (self.now)();
+                let live = inner
+                    .live
+                    .get_mut(&k)
+                    .ok_or("the agent's process has ended: run it again")?;
+                live.process.write_line(&stream_user_message(&req.prompt))?;
+                live.run = Some(run.id);
+                live.last_active = now;
+                run.running = true;
+                inner.history.push(run.clone());
+                drop(inner);
+                (self.emit)(AgentEvent::Run {
+                    run: Box::new(run.clone()),
+                });
+                return Ok(run);
+            }
+            // Another agent or session: this one ends first.
+            if let Some(mut old) = inner.live.remove(&k) {
+                old.process.kill();
             }
         }
         let mut line = headless_command(&req.settings, req.agent, &req.prompt, &session, &req.cwd)
             .map_err(|e| e.to_string())?;
         line.env = env_for(&req.path, session.id());
-        let mut run = self.record(&req, line.to_string());
+        let mut run = self.record_in(&mut inner, &req, line.to_string());
         run.running = true;
-        let generation = {
-            let mut inner = self.inner.lock().unwrap();
-            inner.next_generation += 1;
-            inner.next_generation
-        };
+        inner.next_generation += 1;
+        let generation = inner.next_generation;
+        // Its events wait on this lock until the process is in `live`.
         let events = self.sink(k.clone(), generation, req.agent);
         let mut process = self.runner.spawn(&line, events)?;
-        if let Some(first) = &line.stdin {
-            process.write_line(first)?;
-        }
+        if let Some(first) = &line.stdin
+            && let Err(e) = process.write_line(first)
         {
-            let mut inner = self.inner.lock().unwrap();
-            inner.live.insert(
-                k,
-                Live {
-                    process,
-                    agent: req.agent,
-                    session: session.id().to_string(),
-                    last_active: (self.now)(),
-                    run: Some(run.id),
-                    generation,
-                },
-            );
-            inner.history.push(run.clone());
+            process.kill();
+            return Err(e);
         }
+        inner.live.insert(
+            k,
+            Live {
+                process,
+                agent: req.agent,
+                session: session.id().to_string(),
+                last_active: (self.now)(),
+                run: Some(run.id),
+                generation,
+            },
+        );
+        inner.history.push(run.clone());
+        drop(inner);
         (self.emit)(AgentEvent::Run {
             run: Box::new(run.clone()),
         });
@@ -978,16 +989,23 @@ mod tests {
         killed: Arc<Mutex<Vec<usize>>>,
         outputs: Mutex<Vec<CommandLine>>,
         answers: Mutex<HashMap<String, (i32, String)>>,
+        /// Each process exits at once, on its own thread, and takes a while
+        /// to take its first line (a pipe that's slow to fill).
+        exits_at_once: std::sync::atomic::AtomicBool,
     }
 
     struct FakeProcess {
         n: usize,
         stdin: Arc<Mutex<Vec<String>>>,
         killed: Arc<Mutex<Vec<usize>>>,
+        slow: bool,
     }
 
     impl Process for FakeProcess {
         fn write_line(&mut self, line: &str) -> Result<(), String> {
+            if self.slow {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
             self.stdin.lock().unwrap().push(line.to_string());
             Ok(())
         }
@@ -1005,11 +1023,17 @@ mod tests {
             let stdin = Arc::new(Mutex::new(Vec::new()));
             let mut spawned = self.spawned.lock().unwrap();
             spawned.push((command.clone(), stdin.clone()));
-            self.sinks.lock().unwrap().push(Arc::new(events));
+            let events = Arc::new(events);
+            self.sinks.lock().unwrap().push(events.clone());
+            let slow = self.exits_at_once.load(Ordering::SeqCst);
+            if slow {
+                std::thread::spawn(move || events(ProcessEvent::Exit(Some(1))));
+            }
             Ok(Box::new(FakeProcess {
                 n: spawned.len() - 1,
                 stdin,
                 killed: self.killed.clone(),
+                slow,
             }))
         }
         fn output(&self, command: &CommandLine) -> Result<(i32, String), String> {
@@ -1179,6 +1203,78 @@ mod tests {
         assert_eq!(outputs, 2);
     }
 
+    /// The live process exits (on its reader thread) while a message to it
+    /// is being sent: no panic, and no run is left running with no process.
+    #[test]
+    fn an_exit_while_a_message_is_sent_to_the_live_process_never_panics_or_sticks() {
+        for _ in 0..200 {
+            let r = rig();
+            r.runs
+                .run(request(
+                    AgentKind::Claude,
+                    RunMode::Headless,
+                    "a",
+                    SessionUse::New("u1".into()),
+                ))
+                .unwrap();
+            r.fake.play(0, ProcessEvent::Line(RESULT.into()));
+            let exit = {
+                let sink = r.fake.sinks.lock().unwrap()[0].clone();
+                std::thread::spawn(move || sink(ProcessEvent::Exit(Some(0))))
+            };
+
+            let sent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                r.runs.run(request(
+                    AgentKind::Claude,
+                    RunMode::Headless,
+                    "b",
+                    SessionUse::Resume("u1".into()),
+                ))
+            }));
+            exit.join().unwrap();
+
+            let sent = sent.expect("run panicked");
+            assert!(sent.is_ok(), "{sent:?}");
+            let live = r.runs.is_live("chalk", "plans/v1/plan.md");
+            let running = r.runs.history().iter().filter(|h| h.running).count();
+            assert!(running <= usize::from(live), "a run is stuck running");
+        }
+    }
+
+    /// A process that exits while its first prompt is still being written:
+    /// its exit ends the run, which never stays running with no process.
+    #[test]
+    fn a_process_that_exits_at_once_ends_its_run() {
+        let r = rig();
+        r.fake.exits_at_once.store(true, Ordering::SeqCst);
+
+        let run = r
+            .runs
+            .run(request(
+                AgentKind::Claude,
+                RunMode::Headless,
+                "a",
+                SessionUse::New("u1".into()),
+            ))
+            .unwrap();
+
+        let mut ended = None;
+        for _ in 0..100 {
+            ended = r
+                .runs
+                .history()
+                .into_iter()
+                .find(|h| h.id == run.id && !h.running);
+            if ended.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let ended = ended.expect("the run is stuck running");
+        assert_eq!(ended.exit_code, Some(1));
+        assert!(!r.runs.is_live("chalk", "plans/v1/plan.md"));
+    }
+
     #[test]
     fn a_second_run_while_one_is_working_is_refused() {
         let r = rig();
@@ -1338,7 +1434,7 @@ mod tests {
         let opened = r.fake.outputs.lock().unwrap()[0].to_string();
         assert_eq!(
             opened,
-            "open -na Ghostty --args --working-directory=/repo -e claude --resume u1 '/sw:build \"/s/t.md\"'"
+            "open -na Ghostty --args --working-directory=/repo -e env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
         );
         assert_eq!(run.command, "claude --resume u1 '/sw:build \"/s/t.md\"'");
         assert_eq!(run.exit_code, Some(0));
@@ -1465,7 +1561,7 @@ mod tests {
             ran,
             [
                 "/opt/homebrew/bin/wezterm cli list --format json",
-                "/opt/homebrew/bin/wezterm cli spawn --cwd /repo -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+                "/opt/homebrew/bin/wezterm cli spawn --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
             ]
         );
         assert!(r.fake.spawned().is_empty());
@@ -1484,7 +1580,7 @@ mod tests {
         assert_eq!(
             r.fake.spawned(),
             [
-                "/opt/homebrew/bin/wezterm start --cwd /repo -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+                "/opt/homebrew/bin/wezterm start --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
             ]
         );
         assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "only the check");
