@@ -1,0 +1,204 @@
+# Actions: every key and where it is clicked
+
+The audit for TICK-028 ("every shortcut can also be clicked"). One row per
+key or binding: the action id it runs (as `lib/actions.ts` names it), what
+it is called, where it could be clicked before TICK-028, and the gap that
+was closed. Keys are the defaults; leader keys follow `[keys]` and are
+written `SPC …`.
+
+Places, as the registry names them:
+
+| Place | What it is |
+|---|---|
+| `palette` | A command in the palette (`SPC :`, ⌘⇧P) |
+| `which-key` | An entry in the which-key panel (clicking it runs it) |
+| `title-bar` | The title bar: mode tabs, Space, Help, Settings |
+| `status-bar` | The status bar: the mode block (mode menu) and the branch (history menu) |
+| `write-header` | WRITE's header buttons |
+| `sidebar-tabs` | The sidebar's source tabs and rail icons |
+| `sidebar-header` | A button in the sidebar's header (add, …) |
+| `footer` | A key hint in a footer or hint line (clicking it presses the key) |
+| `row` | The row, card, tile or item itself (click, double-click or hover) |
+| `button` | A visible button on the screen or dialog |
+| `card-menu` | The right-click menu on a Board card |
+| `tree-menu` | The right-click menu on a sidebar row (Files, Buffers, Git, Pins, Backlinks, Similar) |
+| `editor-menu` | The right-click menu in the editor |
+| `hunk-menu` | The right-click menu on a REVIEW hunk |
+| `grill-menu` | The right-click menu on a grill question |
+| `pane` | Clicking into the pane gives it focus |
+
+Totals are filled in from the registry once the gaps are closed (see the
+end). "Left as keys only" lists what is deliberately out of scope, and why.
+
+## Window and leader (`SPC`, `LeaderAction` in slate-core)
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `SPC e` | `toggle-tree` | Sidebar | rail icons (expand only) | no collapse button → sidebar header `«` button, palette |
+| `SPC f f` / ⌘P | `quick-switcher` | Quick switcher | palette | none on screen → title bar search button |
+| `SPC f g` | `search` | Search all Pages | palette | → title bar search menu |
+| `SPC f b` | `recent-pages` | Open or recent Pages | palette | → title bar search menu |
+| `SPC f r` | `resume-search` | Resume last search | palette | → title bar search menu |
+| `SPC g g` | `history` | History | palette | → status bar branch menu |
+| `SPC q` | `close-page` | Close Page | palette | → WRITE header ×, editor menu |
+| `SPC b b` | `board` | Board | palette, PLAN tab | — (mode tab) |
+| `SPC b t` | `today` | Today | palette, TODAY tab | — |
+| `SPC p` / ⌘\ | `toggle-preview` | Toggle preview | layout buttons | — (Editor / Split / Preview) |
+| `SPC c` | `copy-for-claude` | Copy for Claude | Run menu, palette | → WRITE header copy menu, card menu |
+| `SPC y y` | `copy-link` | Copy link | palette | → WRITE header copy menu, editor menu, tree menu, card menu |
+| `SPC y f` | `copy-file-ref` | Copy file:line reference | palette | → editor menu, copy menu |
+| `SPC y c` | `copy-code` | Copy selection as code block | palette | → editor menu, copy menu |
+| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu) |
+| `SPC z` | `zen` | Zen | palette | → WRITE header zen button |
+| `SPC :` / ⌘⇧P | `command-palette` | Command palette | — | → title bar palette button, status bar mode menu |
+| `SPC h a` | `harpoon-add` | Pin this Page | palette | → WRITE header pin button, editor menu, tree menu |
+| `SPC h h` | `harpoon-menu` | Pins menu | palette | → Pins tab header, TODAY's Harpoon heading |
+| `SPC h 1`–`4` | `harpoon-1` … `harpoon-4` | Pin 1–4 | Pins tab rows, TODAY Harpoon | — (rows) |
+| `SPC n t` | `new-from-template` | New from template | palette | → sidebar add menu |
+| `SPC n T` | `new-template` | New template | palette | → sidebar add menu |
+| `SPC ,` / ⌘, | `settings` | Settings | title bar gear | — |
+| `SPC ?` / F1 | `help` | Help | — | → title bar Help button |
+| `SPC a a` / ⌘↵ | `agent-run` | Run with the default agent | Run button, card ▶ | — |
+| `SPC a s` | `agent-pick` | Run with an agent… | Run menu | — |
+| `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
+| `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
+| `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — |
+| ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
+| ⌘⇧O | `switch-space` | Switch Space | title bar Space | — |
+| `<C-o>` | `jump-back` | Back to the mode a view opened the Page from | — | → WRITE header "‹ PLAN" back button |
+| `<C-h/j/k/l>` | `focus-pane` | Focus the pane left/below/above/right | `pane` | — (clicking a pane focuses it) |
+| `?` (views, sidebars) | `help` | Help (every key) | — | → `? more` footer hint is clickable |
+| `<` `>` (sidebar) | `sidebar.source` | Previous / next source | tabs (overflowed off-screen) | Similar unreachable → icon tabs with tooltips, all visible |
+| leader `<esc>` `<bs>` | `which-key.close` / `.back` | Close / back | — | → which-key footer hints clickable |
+
+## Board (`BOARD_KEYS`, `CARD_KEYS`, card menu)
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `h` `l` | `board.column` | column | card click selects | footer not clickable → footer |
+| `j` `k` | `board.card` | card | card click | → footer |
+| `v` | `board.view` | view | Filters popover select | hidden in a popover → header segmented Agent / Personal / All |
+| `a` | `board.add` | add | — | → header "+ Add" button |
+| `/` | `board.filter` | filter | Project select | — (the select) |
+| `d` | `board.done` | Done window | Done select | — |
+| `r` | `board.recent` | recent | — | → header "Recent" toggle |
+| `u` | `board.unfiled` | unfiled | Filters checkbox | — |
+| `<cr>` | `card.open` | open | card click, menu | — |
+| `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
+| `>` | `card.next` | next state | — | → card menu "Next state" |
+| `m h/l` | `card.move` | move | drag | → card menu "Move left / right" |
+| `p 1/2/3` | `card.priority` | priority | menu | — |
+| `x` | `card.tick` | tick | menu | — |
+| `P` | `card.plan` | make plan | — | → card menu (todos) |
+| `G` | `card.grill` | grill with Claude | — | → card menu (todos) |
+| `f` | `card.file` | file to project | "Not in a project" pill (text) | → card menu, pill is a button |
+| `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
+| `s` | `card.stack` | stack | — | → header Stack button, card menu |
+| menu `r` | `card.run` | Run: step | ▶ on the card | — |
+| menu `S` | `card.sessions` | Sessions… | menu | — |
+| menu `y` | `card.copy-link` | Copy link | — | new in the card menu |
+| menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |
+| `<esc>` | `board.close` | close split | "Back to the Board" text | → it is a button |
+
+Pipeline / stack (`PIPELINE_KEYS`, `STACK_KEYS`): `h l` stage, `j k` page or
+ticket, `<cr>` open, `i` `s` switch (segmented buttons), `o` open PR, `r`
+refresh, `<esc>` Board. Before: rows, the segmented switch. Gap: footer, `o`,
+`r`, `<esc>` → footer hints clickable, "Board" a button.
+
+Spec approval: `a` approve, `e` edit, `<esc>` back. Before: buttons for `a`
+and `e`. Gap: `<esc>` → "Back to the Board" button.
+
+## Grill (`GRILL_KEYS`: PLAN's full-view round and WRITE's grill form)
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `]q` `[q` `<c-n>` `<c-p>` | `grill.next` / `grill.prev` | next / prev question | question click, Skip | → footer, grill menu |
+| `1`–`3` | `grill.option` | pick an option | option buttons | — |
+| `i` `a` `<cr>` | `grill.answer` | answer | answer box click | → footer |
+| `o` | `grill.reopen` | reopen | Reopen button | → grill menu |
+| `gn` | `grill.copy-next` | copy next | Copy next button | — |
+| `<c-s>` | `grill.save` | save | Save and next | — |
+| `<c-y>` | `grill.accept` | accept suggestion | Accept suggestion | → grill menu |
+| `<c-c>` | `grill.rephrase` | rephrase | Ask Claude to rephrase | → grill menu |
+| `<c-enter>` | `grill.send-answers` | send answers | Send answers | — |
+| `<esc>` | `grill.leave` | back to the Board | text only | → button, footer |
+
+Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
+
+## REVIEW (`VIEW_KEYS`, `CHANGED_KEYS`, `HISTORY_KEYS`)
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `]c` `[c` | `review.next-hunk` / `prev-hunk` | next / prev hunk | — | → hunk float, hunk menu, header ↑ ↓ |
+| `ga` | `review.accept-hunk` | accept | — | → header Accept, hunk float, hunk menu |
+| `gr` | `review.revert-hunk` | revert | — | → header Revert, hunk float, hunk menu |
+| `gA` | `review.accept-file` | accept file | — | → header "Accept file", hunk menu |
+| `A` | `review.accept-all` | accept all | — | → header "Accept all" |
+| `]g` `[g` | `review.next-file` / `prev-file` | next / prev file | Changed rows | → sidebar footer |
+| `R` | `review.restore` | restore | Restore button | — |
+| `<esc>` | `review.back` | back | Back button | — |
+| `<cr>` | `review.open` | diff / show commit | rows | — |
+| `gr` (Changed) | `review.revert-file` | revert | — | → sidebar footer |
+| `P` | `review.push` | push | Push button | — |
+| `SPC g d` | `diff-inline` | inline / side by side | text only | → header segmented |
+
+## INSIGHTS (`OVERVIEW_KEYS`, `DRILL_KEYS`, `SIDEBAR_KEYS`)
+
+Every action already had a click (TICK-020: tiles, items, range buttons,
+Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
+
+## TODAY (`TODAY_KEYS`, items, `TODAY_SIDEBAR_KEYS`)
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `n` | `today.new-page` | new Page | — | → "New Page" button |
+| `a` `t` | `today.add` | add todo | — | → "Add todo" button |
+| ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
+| `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
+| `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item) |
+| item keys | `today.item` | open the item | rows | — |
+| sidebar `a` `x` `>` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
+
+## WRITE sidebar (`WRITE_KEYS`) and the other sidebars
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `j` `k` | `write-sidebar.move` | move | rows | — |
+| `a` | `write-sidebar.add` | new Page | — | → tree menu, sidebar header "+" |
+| `A` | `write-sidebar.dir` | new folder | — | → tree menu, add menu |
+| `r` | `write-sidebar.rename` | rename | — | → tree menu |
+| `m` | `write-sidebar.relocate` | move | — | → tree menu |
+| `d` | `write-sidebar.delete` | delete | — | → tree menu |
+| `f` | `write-sidebar.file` | file to project | Unfiled badge | → tree menu |
+| `/` `<esc>` | `write-sidebar.filter` / `.clear` | filter | — | → footer |
+
+PLAN sidebar (`PLAN_KEYS`: `a` ticket, `g` round, `s` state, `<cr>` open,
+`h l` fold, `/` filter, `r` rename, `d` delete, `f` file): rows click
+open/fold; the rest only keys → footer hints clickable and the tree menu on
+its rows. REVIEW, INSIGHTS and TODAY sidebars: footers clickable. Agents
+tab: rows.
+
+## Overlays
+
+| Where | Keys | Click before | Gap → closed by |
+|---|---|---|---|
+| Picker | `<c-j>/<c-k>` `<cr>` `<c-v>/<c-x>` `<tab>` `<c-q>` `<c-u>/<c-d>` `<c-s>` `<esc>` | results (click opens), mode toggle | footer → clickable |
+| Harpoon | `j/k` `J` `K` `d` `<cr>` `1-4` `<esc>` | rows open | → row ↑ ↓ × buttons, footer |
+| Which-key | the next key, `<esc>`, `<bs>` | — | → entries and footer clickable |
+| Sessions | `j k l h <cr> r t c d v q` | buttons for each | — (TICK-027) |
+| Agent panel | `j k ⌃C N T S q` | buttons | footer → clickable |
+| Run menu | `j k <cr> <esc>` | items | — |
+| Switcher, File to project, Quick capture, Prompt, Help, Keybindings | `<cr>` `<esc>` `<tab>` `[` `]` `/` | buttons for each | — |
+
+## Left as keys only
+
+These are text editing, not actions, and have their mouse equivalent in the
+editor itself (selection, the cursor, the clipboard):
+
+- Vim's own motions and operators in the editor, slate's mappings on them
+  (`<C-d>`/`<C-u>` centred, `n`/`N` centred, visual `<` `>` `J` `K`,
+  `sa`/`sd`/`sr` surround) and the markdown pairs. The editor menu covers
+  the editor's app actions (`gd` open link, copy reference / code block /
+  link, pin).
+- Typing in a field (`<cr>` saves, `<esc>` cancels) where the field has its
+  own Save / Cancel buttons.
