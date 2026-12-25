@@ -128,10 +128,6 @@
           return;
         case "back":
           return review.back();
-        case "mark-reviewed":
-          if (review.showing || !review.ticketInReview) return false;
-          void review.markTicket({ column: "doing" }, "reviewed, back to Doing");
-          return;
         case "mark-done":
           if (review.showing || !review.ticketInReview) return false;
           void review.markTicket({ done: true }, "done");
@@ -213,8 +209,7 @@
         {/if}
         {#if review.ticketInReview}
           <span class="flex items-center gap-1" role="group" aria-label="Ticket in review">
-            <button class="btn btn-secondary btn-sm" data-action="review.mark-reviewed" title="Reviewed: back to Doing (gm)" onclick={pressing("gm")}>Mark reviewed <kbd>gm</kbd></button>
-            <button class="btn btn-quiet btn-sm" data-action="review.mark-done" title="Done (gd)" onclick={pressing("gd")}>Mark done <kbd>gd</kbd></button>
+            <button class="btn btn-secondary btn-sm" data-action="review.mark-done" title="Done (gm)" onclick={pressing("gm")}>Mark done <kbd>gm</kbd></button>
           </span>
         {/if}
         <span class="flex items-center gap-1">

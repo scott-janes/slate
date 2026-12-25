@@ -228,8 +228,7 @@ export class ReviewStore {
 
   /**
    * The selected Page is a ticket in Awaiting you (`status: awaiting-you`,
-   * or an old `state:`/`status: review`): REVIEW offers Mark reviewed and
-   * Mark done for it.
+   * or an old `state:`/`status: review`): REVIEW offers Mark done for it.
    */
   get ticketInReview(): boolean {
     const text = this.diff?.current ?? "";
@@ -239,7 +238,7 @@ export class ReviewStore {
     return /^type:\s*ticket\s*$/m.test(front) && (/^(state|status):\s*review\s*$/m.test(front) || /^status:\s*awaiting-you\s*$/m.test(front));
   }
 
-  /** `gm` Mark reviewed (back to Doing) or `gd` Mark done, on the ticket in review (`set_page`). */
+  /** `gm` Mark done, on the ticket in review (`set_page`). */
   async markTicket(edit: PageEdit, said: string): Promise<boolean> {
     const space = this.deps.space();
     const path = this.selected;

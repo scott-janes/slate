@@ -1,7 +1,6 @@
 // REVIEW's keys, gitsigns style: `]c` `[c` walk hunks, `ga` accepts the hunk,
 // `gr` reverts it, `gA` accepts the file, `]g` `[g` the next or previous
-// Page; on a ticket in review, `gm` marks it reviewed (back to Doing)
-// and `gd` done. Two-key sequences, so `]` `[` `g` wait for the next key. One table
+// Page; on a ticket in review, `gm` marks it done. Two-key sequences, so `]` `[` `g` wait for the next key. One table
 // runs the keys and renders the hints (the float and the footers).
 
 export type ReviewAction =
@@ -18,7 +17,6 @@ export type ReviewAction =
   | "back"
   | "restore"
   | "push"
-  | "mark-reviewed"
   | "mark-done";
 
 export interface ReviewKey {
@@ -43,8 +41,7 @@ export const VIEW_KEYS: ReviewKey[] = [
   { keys: "[g", action: "prev-file", label: "prev file" },
   { keys: "R", action: "restore", label: "restore" },
   { keys: "Escape", action: "back", label: "back" },
-  { keys: "gm", action: "mark-reviewed", label: "mark reviewed" },
-  { keys: "gd", action: "mark-done", label: "mark done" },
+  { keys: "gm", action: "mark-done", label: "mark done" },
 ];
 
 /** The sidebar's Changed list: on the focused Page. */

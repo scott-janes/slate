@@ -77,7 +77,7 @@ it:
 |---|---|---|
 | grill round | Answer 3 questions | opens the round full screen |
 | spec | Approve spec | opens the spec; `a` approves it (`status: todo`, `stage: ready`, so it moves to To do), `e` edits it in WRITE |
-| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed; there **Mark reviewed** (`gm`) moves it back to Doing and **Mark done** (`gd`) to Done |
+| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed; there **Mark done** (`gm`) moves it to Done |
 | plan, other Page | Review plan, Open page | opens it in WRITE |
 
 TODAY lists the same cards with the same actions, and `<cr>` there does

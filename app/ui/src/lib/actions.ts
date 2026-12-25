@@ -356,7 +356,6 @@ export const SCOPES: Scope[] = [
       "prev-file": ["button", "row"],
       restore: ["button"],
       back: ["button"],
-      "mark-reviewed": ["button"],
       "mark-done": ["button"],
     },
   },

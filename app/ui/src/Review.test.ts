@@ -152,7 +152,7 @@ describe("REVIEW", () => {
     expect(backend.pages[PLAN]).toBe(newer);
   });
 
-  it("a ticket in review has a way out: Mark reviewed (gm) moves it back to Doing, Mark done (gd) to Done, through set_page", async () => {
+  it("a ticket in review has one action, Mark done (gm), through set_page; gd does nothing there", async () => {
     const IN_REVIEW = "---\ntype: ticket\nstate: review\n---\n# TICK-009\n\nmore\n";
     const backend = setup();
     backend.pages[TICKET] = IN_REVIEW;
@@ -161,15 +161,20 @@ describe("REVIEW", () => {
 
     await userEvent.keyboard("]g");
     await waitFor(() => expect(within(review()).getByTitle(TICKET)).toBeInTheDocument());
-    await userEvent.click(within(review()).getByRole("button", { name: /Mark reviewed/ }));
-    await waitFor(() => expect(backend.of("set_page").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, edit: { column: "doing" } }]));
-    expect(backend.pages[TICKET]).toContain("status: doing");
+    const group = within(review()).getByRole("group", { name: "Ticket in review" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Mark done gm"]);
+
+    await userEvent.keyboard("gd");
+    expect(backend.of("set_page")).toEqual([]);
+    await userEvent.click(within(group).getByRole("button", { name: /Mark done/ }));
+    await waitFor(() => expect(backend.of("set_page").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, edit: { done: true } }]));
+    expect(backend.pages[TICKET]).toContain("status: done");
 
     backend.outside({ [TICKET]: IN_REVIEW });
     await waitFor(() => expect(within(review()).getByRole("button", { name: /Mark done/ })).toBeInTheDocument());
-    await userEvent.keyboard("gd");
-    await waitFor(() => expect(backend.of("set_page").at(-1)?.args.edit).toEqual({ done: true }));
-    expect(backend.pages[TICKET]).toContain("status: done");
+    await userEvent.keyboard("gm");
+    await waitFor(() => expect(backend.of("set_page")).toHaveLength(2));
+    expect(backend.of("set_page").at(-1)?.args.edit).toEqual({ done: true });
   });
 
   it("reverting every hunk marks the Page reverted and moves on to the next pending one", async () => {

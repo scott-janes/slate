@@ -148,8 +148,7 @@ Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
 | `]g` `[g` | `review.next-file` / `prev-file` | next / prev file | Changed rows | → sidebar footer |
 | `R` | `review.restore` | restore | Restore button | — |
 | `<esc>` | `review.back` | back | Back button | — |
-| `gm` | `review.mark-reviewed` | mark reviewed | Mark reviewed button (a ticket in review) | — |
-| `gd` | `review.mark-done` | mark done | Mark done button (a ticket in review) | — |
+| `gm` | `review.mark-done` | mark done | Mark done button (a ticket in review) | — |
 | `<cr>` | `review.open` | diff / show commit | rows | — |
 | `gr` (Changed) | `review.revert-file` | revert | — | → sidebar footer |
 | `P` | `review.push` | push | Push button | — |
