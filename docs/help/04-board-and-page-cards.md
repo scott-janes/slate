@@ -31,10 +31,11 @@ does it:
 |---|---|---|
 | grill round | Answer 3 questions | opens the round full screen |
 | spec | Approve spec | opens the spec; `a` approves it (`state: ready`, so it moves to To do), `e` edits it in WRITE |
-| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed |
+| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed; there **Mark reviewed** (`gm`) moves it back to In progress and **Mark done** (`gd`) to Done |
 | plan, other Page | Review plan, Open page | opens it in WRITE |
 
-TODAY lists the same cards with the same actions. When nothing waits,
+TODAY lists the same cards with the same actions, and `<cr>` there does
+the same. When nothing waits,
 the column says **Nothing waiting on you**.
 
 ## The filter bar
@@ -80,6 +81,11 @@ last) as a sixth column, and hides it again.
 | `/` | the filter bar (the project dropdown first) |
 | `r` | show or hide Recently modified |
 | `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |
+
+The card's menu lists each item with its key. A key drawn as a key (`>`,
+`m h`, `p 1`, `x`, `i`, `s`) is the Board's own, so it works without the
+menu. A muted, underlined letter works only while the menu is open: `1`
+picks Priority 1, `i` In progress, `y` Copy link, and so on.
 
 Moving a Page card writes its frontmatter (`status:`, or `state:` in its
 type's own word); moving a todo rewrites its one line.

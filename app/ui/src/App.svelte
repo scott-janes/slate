@@ -61,7 +61,7 @@
   import type { PickerSource } from "./lib/picker/source";
   import { createCopyActions } from "./lib/copy";
   import { base64Of } from "./lib/images";
-  import { globalActionOf } from "./lib/shortcuts";
+  import { globalActionOf, showShortcut } from "./lib/shortcuts";
   import { MODES, type ModeContext, type ModeViewExports, modeOf } from "./lib/modes";
   import { PageSession, message } from "./lib/pageSession.svelte";
   import GrillForm from "./lib/grill/GrillForm.svelte";
@@ -525,6 +525,8 @@
   const showPreview = $derived(layout !== "hidden" && !zen);
   /** The open Page is a grill round (its preview is the grill form). */
   const onGrillRound = $derived(!!grillRound && grillRound.path === session.page?.path);
+  /** The open grill round's open questions: while there are some, there is nothing to run, only to answer. */
+  const roundOpen = $derived(onGrillRound ? (grillRound?.round.questions.filter((q) => q.state === "open").length ?? 0) : 0);
   /** A grill round shows its raw markdown beside the form (the Raw toggle); else the form fills WRITE. */
   let grillRaw = $state(false);
   const grillFull = $derived(onGrillRound && showPreview && !grillRaw);
@@ -1141,6 +1143,10 @@
     copyLink: (path) => copy.linkOf(path),
     copyForClaude: (path) => copy.forClaudeOf(path),
     run: (id) => void run(id),
+    shortcut: (action) => {
+      const keys = settings?.settings.keys.shortcuts[action];
+      return keys ? showShortcut(keys) : null;
+    },
     get filed() {
       return filed;
     },
@@ -1426,7 +1432,11 @@
         <span class="text-xs text-chrome-muted" aria-live="polite">{session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving…" : "Edited"}</span>
         {#if zen}<span class="text-xs text-chrome-muted">zen <kbd>SPC z</kbd></span>{/if}
         <div class="ml-auto flex items-center">
-          {#if space}
+          {#if space && roundOpen}
+            <span class="text-xs text-chrome-muted" data-testid="run-waiting" title="Answer the round's questions, then Send answers"
+              >Answer {roundOpen} {roundOpen === 1 ? "question" : "questions"}</span
+            >
+          {:else if space}
             <RunButton
               {agents}
               space={space.name}
@@ -1440,7 +1450,7 @@
         </div>
         <div class="segmented" role="group" aria-label="Layout">
           {#each LAYOUTS as l (l.id)}
-            <button aria-pressed={layout === l.id} onclick={() => setLayout(l.id)}>
+            <button aria-pressed={layout === l.id} data-action={l.id === "side-by-side" ? "toggle-preview" : undefined} onclick={() => setLayout(l.id)}>
               {l.label}
             </button>
           {/each}

@@ -1,9 +1,19 @@
 // The action registry: every action with a key can also be clicked
-// somewhere, and every click place in the UI names an action that exists.
-import { describe, expect, it } from "vitest";
-import { defaultSettings, fakeCatalog } from "../test-fakes";
-import { LEADER_PLACES, PLACES, SCOPES, WINDOW_KEYS, allActions, isAction, runAction, scopedItem } from "./actions";
+// somewhere, every click place in the UI names an action that exists, and
+// each screen, rendered with its menus open, has a click place
+// (`data-action`, or a footer key hint) for every action declared there.
+import { render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "../App.svelte";
+import { defaultSettings, fakeBackend, fakeCatalog } from "../test-fakes";
+import { LEADER_PLACES, PLACES, type Place, SCOPES, WINDOW_KEYS, allActions, isAction, runAction, scopedItem } from "./actions";
 import { leaderLabels } from "./leader";
+import { hintKeys } from "./press";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
 
 const labels = leaderLabels(fakeCatalog());
 const all = allActions(labels, defaultSettings().keys);
@@ -23,7 +33,9 @@ function clickPlaces(): { file: string; id: string }[] {
     new RegExp(`["'\`]((?:${scopes})\\.[a-z0-9-]+)["'\`]`, "g"),
   ];
   return Object.entries(sources).flatMap(([file, text]) =>
-    patterns.flatMap((p) => [...text.matchAll(p)].map((m) => ({ file, id: m[1] }))).filter((p) => !/\.(ts|svelte|md)$/.test(p.id)),
+    patterns
+      .flatMap((p) => [...text.matchAll(p)].flatMap((m) => m[1].split(/\s+/).map((id) => ({ file, id }))))
+      .filter((p) => !/\.(ts|svelte|md)$/.test(p.id)),
   );
 }
 
@@ -76,5 +88,100 @@ describe("the action registry", () => {
     expect(ran).toEqual(["zen", "r", "g", "a"]);
     expect(runAction("board.nothing", { leader: {} })).toBe(false);
     row.remove();
+  });
+});
+
+const PLAN = "plans/v1/plan.md";
+const pages = (): Record<string, string> => ({
+  [PLAN]: "---\ntype: plan\nstate: draft\n---\n# Plan v1\n\n* [ ] Build it [status: in-progress]\n",
+  "plans/v1/tickets/TICK-001.md": "---\ntype: ticket\nstate: doing\n---\n# TICK-001\n",
+  "notes/ideas.md": "---\nstatus: todo\n---\n# Ideas\n",
+  "inbox/loose.md": "---\nstatus: todo\n---\n# Loose\n",
+  "todo.md": "* [ ] Buy milk\n",
+});
+
+const cardOf = (title: string) =>
+  waitFor(() => {
+    const card = [...document.querySelectorAll<HTMLElement>("[data-card]")].find((c) => c.querySelector("[data-card-title]")?.textContent?.trim() === title);
+    if (!card) throw new Error(`no card ${title} in ${[...document.querySelectorAll("[data-card-title]")].map((c) => c.textContent?.trim())}`);
+    return card;
+  });
+
+/** The actions declared in `place` (of `scopes`, when given) with no matching click place under `root`. */
+function missing(root: ParentNode, place: Place, scopes?: string[]): string[] {
+  const actions = new Set([...root.querySelectorAll("[data-action]")].flatMap((e) => e.getAttribute("data-action")!.split(/\s+/)));
+  const keys = new Set([...root.querySelectorAll("[data-keys]")].map((e) => e.getAttribute("data-keys")));
+  // A footer cut to its first keys ends in `? more`, which lists the rest.
+  const more = [...root.querySelectorAll("[data-keys='?']")].some((e) => e.getAttribute("title") === "more (?)");
+  const inFooter = (a: (typeof all)[number]) => more || a.keys.some((k) => hintKeys(k).some((h) => keys.has(h)));
+  return all
+    .filter((a) => a.places.includes(place) && (!scopes || scopes.includes(a.scope)))
+    .filter((a) => !actions.has(a.id) && !(place === "footer" && inFooter(a)))
+    .map((a) => a.id);
+}
+
+async function openMenus(...names: string[]): Promise<Element[]> {
+  const menus: Element[] = [];
+  for (const name of names) {
+    await userEvent.click(screen.getByRole("button", { name }));
+    const menu = await screen.findByRole("menu");
+    menus.push(menu.cloneNode(true) as Element);
+    await userEvent.keyboard("{Escape}");
+  }
+  return menus;
+}
+
+describe("every declared click place is on screen", () => {
+  it("WRITE: the title bar and the Page header", async () => {
+    fakeBackend(pages(), { page: PLAN });
+    render(App);
+    await screen.findByRole("button", { name: "Close Page" });
+    await screen.findByRole("button", { name: /^Run ▸/ });
+    const menus = await openMenus("Find", "Copy", "More Page actions");
+    const root = document.createElement("div");
+    root.append(document.body.cloneNode(true), ...menus);
+    expect(missing(root, "title-bar")).toEqual([]);
+    // Back shows only after a Page is opened from a view: the Board test opens one.
+    expect(missing(root, "write-header").filter((a) => a !== "jump-back")).toEqual([]);
+  });
+
+  it("PLAN: the Board's footer and buttons, a card's menu; WRITE's Back after opening a card", async () => {
+    fakeBackend(pages(), { mode: "plan" });
+    render(App);
+    const card = await cardOf("Ideas");
+    expect(missing(document.body, "button", ["board"])).toEqual([]);
+    // The card keys are the selected card's: each column's first card in turn (a plan, a ticket, a plain Page).
+    const footers = document.createElement("div");
+    for (let i = 0; i < 5; i++) {
+      footers.append(document.querySelector("[aria-label='Board keys']")!.parentElement!.cloneNode(true));
+      await userEvent.keyboard("l");
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(missing(footers, "footer", ["board", "card"])).toEqual([]);
+
+    // Menus on a plain Page, a plan, a ticket (Run), an Unfiled Page (File) and a todo (Make plan, Grill).
+    const menus = document.createElement("div");
+    const menuOn = async (title: string) => {
+      await userEvent.pointer({ keys: "[MouseRight]", target: await cardOf(title) });
+      menus.append((await screen.findByRole("menu")).cloneNode(true));
+      await userEvent.keyboard("{Escape}");
+    };
+    for (const title of ["Ideas", "Plan v1", "TICK-001", "Loose"]) await menuOn(title);
+    await userEvent.click(screen.getByRole("button", { name: "Personal" }));
+    await menuOn("Buy milk");
+    await userEvent.click(screen.getByRole("button", { name: "Agent" }));
+    expect(missing(menus, "card-menu", ["card", "card-menu"])).toEqual([]);
+
+    await userEvent.click(card);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(document.querySelector('[data-action~="jump-back"]')).not.toBeNull());
+  });
+
+  it("TODAY: its footer and buttons", async () => {
+    fakeBackend(pages(), { mode: "today" });
+    render(App);
+    await screen.findByText("Buy milk");
+    expect(missing(document.body, "footer", ["today"])).toEqual([]);
+    expect(missing(document.body, "button", ["today"])).toEqual([]);
   });
 });

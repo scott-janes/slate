@@ -64,6 +64,8 @@ export class AgentStore {
   selected = $state<number | null>(null);
   /** The default agent's CLI is found (null until known): the run buttons are disabled without it. */
   connected = $state<boolean | null>(null);
+  /** The default agent (Settings → Agents), what SPC a a runs; null until read. */
+  defaultAgent = $state<AgentKind | null>(null);
   /** The plan whose Sessions view is open: a Page in it. */
   sessionsFor = $state<{ space: string; path: string } | null>(null);
 
@@ -87,6 +89,7 @@ export class AgentStore {
     try {
       const view = await api.agents();
       this.connected = !!view.agents.find((a) => a.name === view.settings.default)?.path;
+      this.defaultAgent = view.settings.default;
     } catch {
       this.connected = null;
     }

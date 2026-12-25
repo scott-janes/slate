@@ -418,9 +418,9 @@ describe("the Board", () => {
       "Next state >",
       "Move left m h",
       "Move right m l",
-      "Priority 1 1",
-      "Priority 2 2",
-      "Priority 3 3",
+      "Priority 1 1 p 1",
+      "Priority 2 2 p 2",
+      "Priority 3 3 p 3",
       "Awaiting you a",
       "In progress i",
       "Blocked b",
@@ -429,6 +429,16 @@ describe("the Board", () => {
       "Copy link y",
       "Copy for Claude c",
     ]);
+    // Board keys show as keys; the menu's own accelerators (only while it is open) look different.
+    const shown = (name: RegExp) => {
+      const item = within(menu).getByRole("menuitem", { name });
+      return [item.querySelector("kbd")?.textContent ?? null, item.querySelector("[data-accel]")?.textContent ?? null];
+    };
+    expect(shown(/Next state/)).toEqual([">", null]);
+    expect(shown(/Tick/)).toEqual(["x", null]);
+    expect(shown(/Priority 1/)).toEqual(["p 1", "1"]);
+    expect(shown(/In progress/)).toEqual([null, "i"]);
+    expect(shown(/Copy link/)).toEqual([null, "y"]);
     await userEvent.keyboard("jjjj{Enter}");
     await waitFor(() => expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ priority: 1 }]));
     expect(screen.queryByRole("menu")).toBeNull();

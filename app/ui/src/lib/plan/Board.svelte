@@ -403,10 +403,15 @@
       ...more,
     });
     const common = menuItems(card).filter((i) => i.id !== "run" && i.id !== "sessions");
+    // Board keys show as keys; the rest are the menu's own accelerators.
+    const boardKey: Record<string, string> = { open: "<cr>", tick: "x", p1: "p 1", p2: "p 2", p3: "p 3" };
+    /** The Board key an item is the click place of too. */
+    const cardAction: Record<string, string> = { open: "card.open", p1: "card.priority", p2: "card.priority", p3: "card.priority", tick: "card.tick" };
     const item = (i: BoardMenuItem, separator = false): MenuItem => ({
-      action: `card-menu.${i.id}`,
+      action: cardAction[i.id] ? `card-menu.${i.id} ${cardAction[i.id]}` : `card-menu.${i.id}`,
       label: i.label,
-      keys: i.key === "Enter" ? "<cr>" : i.key,
+      keys: boardKey[i.id],
+      accel: boardKey[i.id] === (i.key === "Enter" ? "<cr>" : i.key) ? undefined : i.key,
       separator,
       run: () => pick(i, card),
     });
@@ -423,14 +428,14 @@
     if (isUnfiled(card)) items.push(onBoard("card.file", "f", { label: "File to project…", keys: "f", separator: true }));
     if (planOf(card))
       items.push(
-        onBoard("card.pipeline", "i", { label: "Pipeline", keys: undefined, separator: true }),
-        onBoard("card.stack", "s", { label: "Stack", keys: undefined }),
+        onBoard("card.pipeline", "i", { label: "Pipeline", keys: "i", separator: true }),
+        onBoard("card.stack", "s", { label: "Stack", keys: "s" }),
       );
     items.push(...extra.map((i, n) => item(i, n === 0)));
     if (card.page)
       items.push(
-        { action: "copy-link", label: "Copy link", keys: "y", separator: true, run: () => void ctx.copyLink?.(card.path) },
-        { action: "copy-for-claude", label: "Copy for Claude", keys: "c", run: () => void ctx.copyForClaude?.(card.path) },
+        { action: "copy-link", label: "Copy link", accel: "y", separator: true, run: () => void ctx.copyLink?.(card.path) },
+        { action: "copy-for-claude", label: "Copy for Claude", accel: "c", run: () => void ctx.copyForClaude?.(card.path) },
       );
     return items;
   }
@@ -776,7 +781,7 @@
       <select class="field w-32" aria-label="Done" data-action="board.done" title="Which Done cards show: This week is each until 7 days after its done: date" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
       </select>
-      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" title="Filters (/ goes to them)" data-action="board.filter" onclick={() => (moreFilters = !moreFilters)}>
+      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" title="Filters (/ goes to them; esc closes them)" data-action="board.filter board.close" onclick={() => (moreFilters = !moreFilters)}>
         <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if setFilters}<span class="count">{setFilters}</span>{/if}
       </button>
       <div id="board-filters" role="dialog" aria-label="More filters" class="dialog absolute top-9 right-0 z-20 w-64 space-y-3 p-3" hidden={!moreFilters}>

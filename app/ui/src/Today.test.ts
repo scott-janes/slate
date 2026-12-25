@@ -10,14 +10,14 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { fakeBackend, spaceInfo } from "./test-fakes";
+import { defaultSettings, fakeBackend, spaceInfo } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
 }));
 
 const notes = (): Record<string, string> => ({
-  "plans/v1/plan.md": "# Plan\n\n* [ ] Review the spec [status: awaiting-you]\n* [ ] Build it [status: in-progress] [priority: 1]\n",
+  "plans/v1/work.md": "# Plan\n\n* [ ] Review the spec [status: awaiting-you]\n* [ ] Build it [status: in-progress] [priority: 1]\n",
   "inbox/later.md": "* [ ] Renew the cert [status: blocked]\n* [x] Shipped [status: awaiting-you] [done: 2026-12-24]\n",
   "scratch.md": "# Scratch\n",
   "todo.md": TODOS,
@@ -119,6 +119,74 @@ describe("TODAY", () => {
     await waitFor(() => expect(editorView().state.doc.toString()).toContain("# Plan v2"));
   });
 
+  it("<cr> on an Awaiting you card does its action, as on the Board: a grill round full screen, a spec to approve, a ticket in REVIEW", async () => {
+    const backend = fakeBackend(
+      {
+        ...notes(),
+        "plans/v2/plan.md": "---\ntype: plan\nstate: active\n---\n# Plan v2\n",
+        "plans/v2/spec/SPEC-002.md": "---\ntype: spec\nstate: draft\n---\n# SPEC-002 — CSV\n\nParse it.\n",
+        "plans/v2/tickets/TICK-011.md": "---\ntype: ticket\nstate: review\n---\n# TICK-011\n",
+        "plans/v2/grill/round-03.md":
+          "---\ntype: grill-round\nstatus: awaiting-you\n---\n# R\n\n* [ ] **Q1 — A?**\n  * answer:\n",
+      },
+      { mode: "today", git: { branch: "main", uncommitted: 0, pages: [] } },
+    );
+    render(App);
+    await screen.findByText("SPEC-002 — CSV");
+    const awaiting = () => within(within(screen.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
+    const open = async (title: string) => {
+      await userEvent.click(awaiting().getByText(title));
+    };
+
+    await open("Grill: Plan v2 #3");
+    expect(await screen.findByRole("region", { name: "Grill answers" })).toBeInTheDocument();
+    expect(appMode()).toHaveTextContent("TODAY");
+    await userEvent.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Grill answers" })).toBeNull());
+
+    await open("SPEC-002 — CSV");
+    const approve = await screen.findByRole("region", { name: "Approve spec" });
+    await waitFor(() => expect(within(approve).getByTestId("spec-text")).toHaveTextContent("Parse it."));
+    await userEvent.keyboard("a");
+    await waitFor(() => expect(backend.of("approve_spec").map((c) => c.args.path)).toEqual(["plans/v2/spec/SPEC-002.md"]));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Approve spec" })).toBeNull());
+
+    await open("TICK-011");
+    await waitFor(() => expect(appMode()).toHaveTextContent("REVIEW"));
+    await waitFor(() => expect(backend.of("review_diff").map((c) => c.args.path)).toContain("plans/v2/tickets/TICK-011.md"));
+  });
+
+  it("In progress and Blocked are the Board's: Page cards first, a line Card on a Page card's Page not again", async () => {
+    fakeBackend(
+      {
+        "plans/v2/plan.md": "---\ntype: plan\nstate: active\n---\n# Plan v2\n\n* [ ] Step [status: in-progress]\n",
+        "plans/v2/tickets/TICK-009.md": "---\ntype: ticket\nstate: blocked\n---\n# TICK-009\n",
+        "inbox/loose.md": "* [ ] Loose [status: in-progress]\n",
+      },
+      { mode: "today" },
+    );
+    render(App);
+    await screen.findByText("Plan v2");
+
+    const here = within(screen.getByRole("region", { name: "notes" }));
+    const titles = (list: string) =>
+      within(here.getByRole("list", { name: list }))
+        .getAllByRole("button")
+        .map((b) => b.querySelector("[data-title]")?.textContent);
+    expect(titles("In progress")).toEqual(["Plan v2", "Loose"]);
+    expect(titles("Blocked")).toEqual(["TICK-009"]);
+  });
+
+  it("the Capture button's tooltip shows the quick-capture shortcut from the settings", async () => {
+    const settings = defaultSettings();
+    settings.keys.shortcuts["quick-capture"] = "cmd+alt+k";
+    fakeBackend(notes(), { mode: "today", settings });
+    render(App);
+
+    const capture = await screen.findByRole("button", { name: "Capture" });
+    await waitFor(() => expect(capture).toHaveAttribute("title", "Quick capture (⌘⌥K)"));
+  });
+
   it("puts Awaiting you beside the todos with Harpoon under it, and lists recent Pages", async () => {
     await start();
 
@@ -130,7 +198,7 @@ describe("TODAY", () => {
     const recent = within(screen.getByRole("region", { name: "Recent Pages" }))
       .getAllByRole("button")
       .map((b) => b.getAttribute("data-path"));
-    expect(recent).toEqual(["todo.md", "scratch.md", "inbox/later.md", "plans/v1/plan.md"]);
+    expect(recent).toEqual(["todo.md", "scratch.md", "inbox/later.md", "plans/v1/work.md"]);
   });
 
   it("gives every todo, Card and Page its own key, in order, none of them TODAY's own (a, t, x, n, j, k)", async () => {
@@ -164,7 +232,7 @@ describe("TODAY", () => {
     await userEvent.keyboard(item("Build it").key!);
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
-    await waitFor(() => expect(editorView().state.doc.toString()).toBe(notes()["plans/v1/plan.md"]));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe(notes()["plans/v1/work.md"]));
     expect(editorView().state.doc.lineAt(editorView().state.selection.main.head).number).toBe(4);
 
     await userEvent.keyboard("{Control>}o{/Control}");

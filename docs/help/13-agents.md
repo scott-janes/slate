@@ -19,10 +19,13 @@ Claude".
   with Claude", "Write spec with Claude", "Build TICK-021". The label is
   the same one the palette and Copy for Claude use. The main part runs the
   step with your default agent (`SPC a a`). The **▾** part opens a menu:
-  Run with Claude Code, Run with OpenCode (`SPC a s`), Copy for Claude
+  Run with Claude Code and Run with OpenCode (each shows its key: `SPC a a`
+  for your default agent, `SPC a s` for the other), Copy for Claude
   (`SPC c`) and Open in terminal. In the menu, `j` `k` and `<cr>` work too.
-  The button hides on a Page with no next step, and while a run on the
-  plan is working it reads **Running…** with **Stop**.
+  The button hides on a Page with no next step, and on a grill round with
+  open questions, where the header reads **Answer 2 questions** instead
+  (answer them, then Send answers). While a run on the plan is working it
+  reads **Running…** with **Stop**.
 - **Board cards** whose next step is an agent's (Write spec, Make tickets,
   Build) show a small run icon on hover and on the selected card; a click
   runs the step. The card's menu (`.` or a right-click) has **Run** (`r`)

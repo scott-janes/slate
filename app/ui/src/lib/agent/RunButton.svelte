@@ -4,7 +4,8 @@
   // label is slate-core's, from Copy for Claude's mapping). The main part
   // runs the step with the default agent; ▾ opens a menu: run with Claude
   // Code or OpenCode, Copy for Claude, Open in terminal. Hidden when the
-  // Page has no next step; "Running…" with Stop while a run on its plan is
+  // Page has no next step (and, by App, on a grill round with open
+  // questions: "Answer N questions" stands there); "Running…" with Stop while a run on its plan is
   // live; disabled with a tooltip when no agent is set up.
   import { tick } from "svelte";
   import { type AgentKind, type NextStep, api } from "../api";
@@ -58,12 +59,14 @@
     needsAgent: boolean;
   }
 
-  const items: Item[] = [
-    { id: "claude", label: "Run with Claude Code", run: () => onrun("claude"), needsAgent: true },
-    { id: "opencode", label: "Run with OpenCode", run: () => onrun("opencode"), needsAgent: true },
+  /** SPC a a runs the default agent; SPC a s asks which, so it names the other. */
+  const keyFor = (agent: AgentKind) => ((agents.defaultAgent ?? "claude") === agent ? "SPC a a" : "SPC a s");
+  const items: Item[] = $derived([
+    { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
+    { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },
     { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
     { id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true },
-  ];
+  ]);
 
   async function show() {
     open = true;
@@ -101,7 +104,7 @@
       <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
     {:else}
       <span class="flex" title={disabled ? NOT_CONNECTED : `${step.copy} (SPC a a)`}>
-        <button class="btn btn-primary btn-sm run-main" {disabled} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
+        <button class="btn btn-primary btn-sm run-main" data-action="agent-run" {disabled} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
           <span aria-hidden="true">Run ▸</span>
           {step.label}
         </button>
@@ -133,6 +136,7 @@
             type="button"
             role="menuitem"
             tabindex="-1"
+            aria-label={item.label}
             class={["row w-full", i === at && "selected"]}
             disabled={item.needsAgent && disabled}
             title={item.needsAgent && disabled ? NOT_CONNECTED : undefined}

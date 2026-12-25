@@ -152,6 +152,26 @@ describe("REVIEW", () => {
     expect(backend.pages[PLAN]).toBe(newer);
   });
 
+  it("a ticket in review has a way out: Mark reviewed (gm) moves it back to In progress, Mark done (gd) to Done, through set_page", async () => {
+    const IN_REVIEW = "---\ntype: ticket\nstate: review\n---\n# TICK-009\n\nmore\n";
+    const backend = setup();
+    backend.pages[TICKET] = IN_REVIEW;
+    await ready();
+    expect(within(review()).queryByRole("button", { name: /Mark done/ })).toBeNull();
+
+    await userEvent.keyboard("]g");
+    await waitFor(() => expect(within(review()).getByTitle(TICKET)).toBeInTheDocument());
+    await userEvent.click(within(review()).getByRole("button", { name: /Mark reviewed/ }));
+    await waitFor(() => expect(backend.of("set_page").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, edit: { column: "in-progress" } }]));
+    expect(backend.pages[TICKET]).toContain("state: doing");
+
+    backend.outside({ [TICKET]: IN_REVIEW });
+    await waitFor(() => expect(within(review()).getByRole("button", { name: /Mark done/ })).toBeInTheDocument());
+    await userEvent.keyboard("gd");
+    await waitFor(() => expect(backend.of("set_page").at(-1)?.args.edit).toEqual({ done: true }));
+    expect(backend.pages[TICKET]).toContain("state: done");
+  });
+
   it("reverting every hunk marks the Page reverted and moves on to the next pending one", async () => {
     const backend = setup();
     await ready();

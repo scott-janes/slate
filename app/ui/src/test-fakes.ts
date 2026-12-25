@@ -519,7 +519,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
           : kind === "ticket"
             ? { kind: "review", label: `Review ${ticketId ?? title}` }
             : kind === "plan"
-              ? { kind: "review", label: "Review plan" }
+              ? { kind: "open", label: "Review plan" }
               : { kind: "open", label: "Open page" };
   return {
     id: path,
@@ -1587,17 +1587,24 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
               .flatMap(([path, text]) => fakeCards(s.name, path, text))
               .filter((c) => !c.done && !c.personal);
             const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
-            const pages = fakeLinkedCards(s.name, pagesOf(s.name))
-              .filter((p) => p.page?.column === "awaiting-you")
-              .sort(byPriority);
+            const board = fakeLinkedCards(s.name, pagesOf(s.name));
+            const column = (id: string) => board.filter((p) => p.page?.column === id).sort(byPriority);
+            const pages = column("awaiting-you");
             // A grill round is a line Card and a Page card: shown once.
             const once = (cs: Card[]) => cs.filter((c) => c.kind !== "grill" || !pages.some((p) => p.path === c.path));
+            // In progress and Blocked are the Board's: a line Card on a Page card shown here counts as that card.
+            const pagesInProgress = column("in-progress");
+            const pagesBlocked = column("blocked");
+            const shown = [...pages, ...pagesInProgress, ...pagesBlocked];
+            const offBoard = (cs: Card[]) => cs.filter((c) => !shown.some((p) => p.path === c.path));
             return {
               space: s.name,
               pages,
+              pages_in_progress: pagesInProgress,
+              pages_blocked: pagesBlocked,
               awaiting: once(open("awaiting-you")),
-              in_progress: once(open("in-progress")),
-              blocked: once(open("blocked")),
+              in_progress: offBoard(open("in-progress")),
+              blocked: offBoard(open("blocked")),
             };
           });
       case "todos":

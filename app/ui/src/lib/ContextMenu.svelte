@@ -4,7 +4,8 @@
   // title and status bars' menus: the actions for the thing under the
   // pointer, each with its key. It opens at the pointer (kept on screen),
   // takes focus, and is keyboard-navigable: j/k or the arrows move, <cr>
-  // runs, an item's own key runs it, <esc> or q closes. A click outside
+  // runs, an item's own key runs it (a Board key shows as a key; a key only
+  // the menu has, its accelerator, shows muted and underlined), <esc> or q closes. A click outside
   // closes it. Items are the registry's (`MenuItem` in `actions.ts`), so an
   // item runs what its key runs.
   import { onMount, tick } from "svelte";
@@ -44,10 +45,10 @@
     });
   });
 
-  /** The one key an item can be run by while the menu is open (`1`, `x`, `<cr>`), if it has one. */
-  function keyOf(item: MenuItem): KeyboardEventInit | null {
-    if (!item.keys) return null;
-    const events = keyEvents(item.keys);
+  /** The one key `keys` is (`1`, `x`, `<cr>`), if it is one key. */
+  function oneKey(keys: string | undefined): KeyboardEventInit | null {
+    if (!keys) return null;
+    const events = keyEvents(keys);
     return events.length === 1 ? events[0] : null;
   }
 
@@ -80,11 +81,9 @@
     else if (e.key === "k" || e.key === "ArrowUp") step(-1);
     else if (e.key === "Enter" && !e.ctrlKey) choose(items[at]);
     else {
-      const hit = items.find((i) => {
-        const k = keyOf(i);
-        return k && k.key === e.key && !!k.ctrlKey === e.ctrlKey;
-      });
-      choose(hit);
+      // A menu accelerator first, then an item's own one-key key.
+      const is = (k: KeyboardEventInit | null) => !!k && k.key === e.key && !!k.ctrlKey === e.ctrlKey;
+      choose(items.find((i) => is(oneKey(i.accel))) ?? items.find((i) => is(oneKey(i.keys))));
     }
     return true;
   }
@@ -129,7 +128,23 @@
       onclick={() => choose(item)}
     >
       <span class="min-w-0 flex-1 truncate">{item.label}</span>
-      {#if item.keys}<kbd class="ml-auto">{item.keys}</kbd>{/if}
+      {#if item.accel}<span class="menu-accel" data-accel title="In this menu">{item.accel}</span>{/if}
+      {#if item.keys}<kbd class={item.accel ? "" : "ml-auto"}>{item.keys}</kbd>{/if}
     </button>
   {/each}
 </div>
+
+<style>
+  /* A key only this menu has: not a key of the view, so not drawn as one. */
+  .menu-accel {
+    margin-left: auto;
+    min-width: 1ch;
+    font-size: 11px;
+    color: var(--chrome-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .menu-accel + kbd {
+    margin-left: 0.5rem;
+  }
+</style>

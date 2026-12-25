@@ -10,7 +10,9 @@
   // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
   // the right; then this Space's recent Pages. Every item has its own key
   // (todos first), which opens it, as a click does; j/k move through them
-  // and <cr> opens the one under the cursor. On a todo: x toggles it (with
+  // and <cr> opens the one under the cursor (an Awaiting you card does its
+  // action, as on the Board: a grill round full screen, a spec to approve,
+  // a ticket in REVIEW). On a todo: x toggles it (with
   // its Done date), > pushes it to tomorrow, P makes a plan from it, G
   // "Grill with Claude" (makes the plan if needed, copies `/sw:grill
   // "<plan path>"`); a (or t) adds a todo; n makes a new Page. The keys are
@@ -29,7 +31,9 @@
   import { chipsOf, progressOf } from "../plan/board";
   import { when } from "../time";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
-  import { agentLabel } from "../agent/agents.svelte";
+  import { NOT_CONNECTED, agentLabel } from "../agent/agents.svelte";
+  import GrillSplit from "../plan/GrillSplit.svelte";
+  import SpecApprove from "../plan/SpecApprove.svelte";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -64,6 +68,18 @@
   let notice = $state<string | null>(null);
   /** Today from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`. */
   let date = $state<string | null>(null);
+  /** An Awaiting you grill round answered full screen, or a spec to approve (as on the Board); <esc> comes back. */
+  let grill = $state<Card | null>(null);
+  let grillView = $state<ReturnType<typeof GrillSplit>>();
+  let approving = $state<Card | null>(null);
+  let approveView = $state<ReturnType<typeof SpecApprove>>();
+
+  function closeSplit(why?: string) {
+    grill = null;
+    approving = null;
+    if (why) notice = why;
+    void loadToday();
+  }
 
   type Item =
     | { kind: "todo"; card: Card; key?: string }
@@ -76,9 +92,13 @@
     { field: "blocked", label: "Blocked" },
   ] as const;
 
-  /** A Space's cards in one section: Awaiting you has its Page cards first, then its line Cards. */
+  /** A Space's cards in one section: its Page cards (the Board's) first, then its line Cards. */
   const section = (g: SpaceToday, field: (typeof SECTIONS)[number]["field"]): Card[] =>
-    field === "awaiting" ? [...g.pages, ...g.awaiting] : g[field];
+    field === "awaiting"
+      ? [...g.pages, ...g.awaiting]
+      : field === "in_progress"
+        ? [...g.pages_in_progress, ...g.in_progress]
+        : [...g.pages_blocked, ...g.blocked];
 
   /** This Space's todos. */
   const mine = $derived(ctx.todos.of(ctx.space));
@@ -207,7 +227,12 @@
     if (item.kind === "page") {
       await ctx.openPage(item.path);
     } else if (item.card.space === ctx.space) {
-      await ctx.openPage(item.card.path, item.card.line);
+      // An Awaiting you card does its action, as <cr> on the Board does.
+      const action = item.card.page?.action?.kind;
+      if (item.card.round && item.card.page) grill = item.card;
+      else if (action === "approve") approving = item.card;
+      else if (action === "review") ctx.reviewPage(item.card.path);
+      else await ctx.openPage(item.card.path, item.card.page ? 1 : item.card.line);
     } else {
       try {
         await api.openSpace(item.card.space);
@@ -272,6 +297,9 @@
 
   /** Handles a key while TODAY has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
+    // A grill round or a spec to approve fills the view: its keys only.
+    if (grill) return grillView?.key(e) ?? false;
+    if (approving) return approveView?.key(e) ?? false;
     if (dispatchKey(TODAY_KEYS, handlers, e)) return true;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     const at = items.findIndex((i) => i.key === e.key);
@@ -337,6 +365,44 @@
   </li>
 {/snippet}
 
+{#if grill && ctx.space}
+  {#key grill.path}
+    <GrillSplit
+      bind:this={grillView}
+      space={ctx.space}
+      root={ctx.root}
+      pages={ctx.pages}
+      card={grill}
+      onclose={closeSplit}
+      onanswered={() => void loadToday()}
+      report={ctx.report}
+      coreEdit={ctx.coreEdit}
+      onsendanswers={ctx.agents
+        ? () => {
+            if (ctx.space && grill) void ctx.agents?.sendAnswers(ctx.space, grill.path);
+          }
+        : undefined}
+      sendDisabled={ctx.agents?.connected === false ? NOT_CONNECTED : null}
+    />
+  {/key}
+{:else if approving && ctx.space}
+  {#key approving.path}
+    <SpecApprove
+      bind:this={approveView}
+      space={ctx.space}
+      pages={ctx.pages}
+      card={approving}
+      onclose={closeSplit}
+      onedit={() => {
+        const path = approving!.path;
+        approving = null;
+        void ctx.openPage(path, 1);
+      }}
+      report={ctx.report}
+      coreEdit={ctx.coreEdit}
+    />
+  {/key}
+{:else}
 <div class="min-h-0 flex-1 overflow-y-auto">
   <div class="mx-auto max-w-[960px] space-y-4 px-6 pt-10 pb-6">
     <header class="text-center">
@@ -353,7 +419,7 @@
       <p class="mt-3 flex justify-center gap-2" aria-label="Start">
         <button class="btn btn-secondary btn-sm" data-action="today.new-page" title="New Page (n)" onclick={(e) => press(e.currentTarget, "n")}>New Page</button>
         <button class="btn btn-secondary btn-sm" data-action="today.add" title="Add a todo (a)" onclick={(e) => press(e.currentTarget, "a")}>Add todo</button>
-        <button class="btn btn-quiet btn-sm" data-action="quick-capture" title="Quick capture (⌘⇧N)" onclick={() => ctx.run?.("quick-capture")}>Capture</button>
+        <button class="btn btn-quiet btn-sm" data-action="quick-capture" title={ctx.shortcut?.("quick-capture") ? `Quick capture (${ctx.shortcut("quick-capture")})` : "Quick capture"} onclick={() => ctx.run?.("quick-capture")}>Capture</button>
       </p>
       {#if creating !== null}
         <label class="mx-auto mt-2 flex max-w-sm items-center gap-2 text-sm">
@@ -400,7 +466,7 @@
               <h3 class="section-label px-2">
                 {group.space}{group.space === ctx.space ? " (this Space)" : ""}
               </h3>
-              {#if !group.pages.length && !group.awaiting.length && !group.in_progress.length && !group.blocked.length}
+              {#if SECTIONS.every((s) => !section(group, s.field).length)}
                 <p class="px-2 text-sm text-chrome-muted">Nothing waiting.</p>
               {/if}
               {#each SECTIONS as s (s.field)}
@@ -485,3 +551,4 @@
     </p>
   </div>
 </div>
+{/if}

@@ -339,6 +339,8 @@ export const SCOPES: Scope[] = [
       "prev-file": ["button", "row"],
       restore: ["button"],
       back: ["button"],
+      "mark-reviewed": ["button"],
+      "mark-done": ["button"],
     },
   },
   {
@@ -463,11 +465,13 @@ export function runAction(id: string, ctx: ActionContext): boolean {
 
 /** One item of a context menu (`ContextMenu.svelte`): the action it runs, as it shows. */
 export interface MenuItem {
-  /** The action's id (the registry's); a menu-only item uses its menu's scope, e.g. `card-menu.tick`. */
+  /** The action's id (the registry's); a menu-only item uses its menu's scope, e.g. `card-menu.tick`; a view action it also runs follows, space-separated (`card-menu.tick card.tick`). */
   action: string;
   label: string;
-  /** Its key, as hints write it (one printable key also works while the menu is open). */
+  /** Its key where the menu was opened (the Board's, the view's), as hints write it; one printable key also works while the menu is open. */
   keys?: string;
+  /** A key that runs it only while the menu is open, shown apart from `keys` (it is no key of the view's); it wins over another item's `keys`. */
+  accel?: string;
   disabled?: boolean;
   /** A line above it. */
   separator?: boolean;

@@ -136,6 +136,8 @@ Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
 | `]g` `[g` | `review.next-file` / `prev-file` | next / prev file | Changed rows | → sidebar footer |
 | `R` | `review.restore` | restore | Restore button | — |
 | `<esc>` | `review.back` | back | Back button | — |
+| `gm` | `review.mark-reviewed` | mark reviewed | Mark reviewed button (a ticket in review) | — |
+| `gd` | `review.mark-done` | mark done | Mark done button (a ticket in review) | — |
 | `<cr>` | `review.open` | diff / show commit | rows | — |
 | `gr` (Changed) | `review.revert-file` | revert | — | → sidebar footer |
 | `P` | `review.push` | push | Push button | — |
@@ -206,11 +208,11 @@ editor itself (selection, the cursor, the clipboard):
 
 From the registry (`allActions`, counted after TICK-028):
 
-- **193 keyed actions**: 36 leader, 1 global (quick capture; the other four
-  global shortcuts run leader actions), 10 window keys, and 146 in the
+- **195 keyed actions**: 36 leader, 1 global (quick capture; the other four
+  global shortcuts run leader actions), 10 window keys, and 148 in the
   views' tables (Board 9, card 11, card menu 11, Pipeline 5, Stack 6, spec 3,
   grill 11, WRITE sidebar 9, PLAN sidebar 11, TODAY sidebar 6, TODAY 8,
-  Harpoon 7, agent panel 6, Sessions 9, REVIEW 9, Changed 5, History 3,
+  Harpoon 7, agent panel 6, Sessions 9, REVIEW 11, Changed 5, History 3,
   INSIGHTS 5, drill-down 7, INSIGHTS sidebar 4, editor 1).
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree

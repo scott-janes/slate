@@ -128,6 +128,14 @@
           return;
         case "back":
           return review.back();
+        case "mark-reviewed":
+          if (review.showing || !review.ticketInReview) return false;
+          void review.markTicket({ column: "in-progress" }, "reviewed, back to In progress");
+          return;
+        case "mark-done":
+          if (review.showing || !review.ticketInReview) return false;
+          void review.markTicket({ done: true }, "done");
+          return;
       }
       return false;
     },
@@ -201,6 +209,12 @@
             <button class="btn btn-quiet btn-sm" data-action="review.revert-hunk" onclick={pressing("gr")}>Revert <kbd>gr</kbd></button>
             <button class="btn btn-quiet btn-sm" data-action="review.accept-file" onclick={pressing("gA")}>Accept file <kbd>gA</kbd></button>
             <button class="btn btn-quiet btn-sm" data-action="review-changed.accept-all" title="Accept every pending Page (A in the sidebar)" onclick={() => void review.acceptAll()}>Accept all</button>
+          </span>
+        {/if}
+        {#if review.ticketInReview}
+          <span class="flex items-center gap-1" role="group" aria-label="Ticket in review">
+            <button class="btn btn-secondary btn-sm" data-action="review.mark-reviewed" title="Reviewed: back to In progress (gm)" onclick={pressing("gm")}>Mark reviewed <kbd>gm</kbd></button>
+            <button class="btn btn-quiet btn-sm" data-action="review.mark-done" title="Done (gd)" onclick={pressing("gd")}>Mark done <kbd>gd</kbd></button>
           </span>
         {/if}
         <span class="flex items-center gap-1">

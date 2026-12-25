@@ -12,7 +12,7 @@
 // INSIGHTS the dashboards (`insights/Insights.svelte`), TODAY the start
 // screen (`today/Today.svelte`).
 import type { Component } from "svelte";
-import type { AppMode, LeaderAction } from "./api";
+import type { AppMode, GlobalAction, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
 import type { Harpoon } from "./harpoon.svelte";
 import type { TodoStore } from "./todoStore.svelte";
@@ -62,6 +62,8 @@ export interface ModeContext {
   copyForClaude?(path: string): Promise<void>;
   /** Runs a registry action (`lib/actions.ts`): a leader action, a global one. */
   run?(id: string): void;
+  /** A global shortcut as the settings have it now (`⌘⇧Space`), null when unset or not read yet. */
+  shortcut?(action: GlobalAction): string | null;
   /** Bumped after each filing, so views read their Pages again. */
   readonly filed: number;
   /** REVIEW's state (shared with its sidebar). */

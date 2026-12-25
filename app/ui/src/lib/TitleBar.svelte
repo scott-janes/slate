@@ -29,6 +29,8 @@
 
   let { mode, space, screen = null, screenKey = "esc", onaction, onfind, onswitchspace, onsettings }: Props = $props();
 
+  /** Leader actions a mode tab is the click place of too (`SPC b` is the Board, PLAN's view). */
+  const ALSO: Record<string, string> = { "mode-plan": "board", "mode-today": "today" };
   const title = (label: string) => label.charAt(0) + label.slice(1).toLowerCase();
 </script>
 
@@ -47,7 +49,7 @@
           class="mode-tab"
           style:--tab-colour="var(--modes-{m.id})"
           title="{title(m.label)} (SPC {i + 1})"
-          data-action={m.action}
+          data-action={ALSO[m.action] ? `${m.action} ${ALSO[m.action]}` : m.action}
           onclick={() => onaction(m.action)}
         >
           <span class="mode-tab-key">{i + 1}</span>{title(m.label)}
@@ -58,12 +60,12 @@
       <button class="titlebar-icon" aria-label="Find" aria-haspopup="menu" title="Find Pages, search, recent, commands (SPC f …)" onclick={(e) => onfind(e.currentTarget)}>
         <SearchIcon size={14} strokeWidth={1.5} />
       </button>
-      <button class="titlebar-space" aria-label="Switch Space (⌘⇧O): {space ?? ''}" title="Switch Space (⌘⇧O)" onclick={onswitchspace}>{space ?? ""}</button>
+      <button class="titlebar-space" data-action="switch-space" aria-label="Switch Space (⌘⇧O): {space ?? ''}" title="Switch Space (⌘⇧O)" onclick={onswitchspace}>{space ?? ""}</button>
       <kbd>SPC 1-5</kbd>
-      <button class="titlebar-icon" data-action="help" aria-label="Help" title="Help (SPC ?, F1)" onclick={() => onaction("help")}>
+      <button class="titlebar-icon" data-action="help help-f1 help-key" aria-label="Help" title="Help (SPC ?, F1)" onclick={() => onaction("help")}>
         <HelpIcon size={14} strokeWidth={1.5} />
       </button>
-      <button class="titlebar-icon" data-action="toggle-settings" aria-label="Settings" title="Settings (⌘,)" onclick={onsettings}>
+      <button class="titlebar-icon" data-action="toggle-settings settings" aria-label="Settings" title="Settings (⌘,)" onclick={onsettings}>
         <SettingsIcon size={14} strokeWidth={1.5} />
       </button>
     </div>

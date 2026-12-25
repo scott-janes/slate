@@ -120,6 +120,22 @@ describe("the WRITE header's run button", () => {
     expect(screen.queryByTestId("run-button")).toBeNull();
   });
 
+  it("is hidden on a grill round with open questions, which says to answer them instead", async () => {
+    const open = "plans/v1/grill/round-02.md";
+    const backend = fakeBackend(
+      {
+        ...pages(),
+        [open]: "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill — round 2\n\n* [ ] **Q1 — A?**\n  * answer:\n* [ ] **Q2 — B?**\n  * answer:\n",
+      },
+      { page: open, sessions: sessions() },
+    );
+    render(App);
+
+    expect(await screen.findByTestId("run-waiting")).toHaveTextContent("Answer 2 questions");
+    expect(screen.queryByTestId("run-button")).toBeNull();
+    expect(backend.of("agent_run")).toEqual([]);
+  });
+
   it("the main part runs the next step with the default agent, as SPC a a does", async () => {
     const backend = await write(PLAN);
 
@@ -136,8 +152,8 @@ describe("the WRITE header's run button", () => {
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     const menu = screen.getByRole("menu", { name: "Run Build TICK-021" });
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "Run with Claude Code",
-      "Run with OpenCode",
+      "Run with Claude Code SPC a a",
+      "Run with OpenCode SPC a s",
       "Copy for Claude SPC c",
       "Open in terminal",
     ]);
@@ -278,7 +294,10 @@ describe("the Board card's run icon", () => {
 
     await userEvent.pointer({ keys: "[MouseRight]", target: card });
     const menu = await screen.findByRole("menu", { name: "Card menu: Board" });
-    expect(within(menu).getByRole("menuitem", { name: /Run: Build/ })).toHaveTextContent("r");
+    expect(within(menu).getByRole("menuitem", { name: /Run: Build/ }).querySelector("[data-accel]")).toHaveTextContent("r");
+    // Pipeline and Stack show their Board keys.
+    expect(within(menu).getByRole("menuitem", { name: /Pipeline/ }).querySelector("kbd")).toHaveTextContent("i");
+    expect(within(menu).getByRole("menuitem", { name: /Stack/ }).querySelector("kbd")).toHaveTextContent("s");
     await userEvent.click(within(menu).getByRole("menuitem", { name: /Sessions…/ }));
 
     const view = await screen.findByRole("dialog", { name: "Sessions" });

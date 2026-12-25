@@ -6,7 +6,17 @@
 // nothing to the Space (slate-core keeps what you reviewed in the cache
 // folder); reverting writes the Page through `coreEdit`, so the open Page is
 // saved first and shows the write.
-import { api, type Commit, type CommitDiff, type HistoryInfo, type LogEntry, type ReviewDiff, type ReviewEntry } from "../api";
+import {
+  api,
+  type Commit,
+  type CommitDiff,
+  type HistoryInfo,
+  type LogEntry,
+  type PageEdit,
+  type ReviewDiff,
+  type ReviewEntry,
+} from "../api";
+import { frontmatterEnd } from "../frontmatter";
 import { latest } from "../latest";
 import { message } from "../pageSession.svelte";
 
@@ -214,6 +224,34 @@ export class ReviewStore {
     } catch (e) {
       this.deps.report(message(e));
     }
+  }
+
+  /**
+   * The selected Page is a ticket in `state: review` (it waits in Awaiting
+   * you): REVIEW offers Mark reviewed and Mark done for it.
+   */
+  get ticketInReview(): boolean {
+    const text = this.diff?.current ?? "";
+    const end = frontmatterEnd(text);
+    if (end === null) return false;
+    const front = text.slice(0, end);
+    return /^type:\s*ticket\s*$/m.test(front) && /^(state|status):\s*review\s*$/m.test(front);
+  }
+
+  /** `gm` Mark reviewed (back to In progress) or `gd` Mark done, on the ticket in review (`set_page`). */
+  async markTicket(edit: PageEdit, said: string): Promise<boolean> {
+    const space = this.deps.space();
+    const path = this.selected;
+    if (!space || !path || !this.ticketInReview) return false;
+    try {
+      const card = await this.deps.coreEdit([path], () => api.setPage(space, path, edit));
+      if (!card) return true;
+      this.deps.notice(`${card.title}: ${said}`);
+      await this.load();
+    } catch (e) {
+      this.deps.report(message(e));
+    }
+    return true;
   }
 
   /** Pushes the Space's branch (only offered with a remote). */
