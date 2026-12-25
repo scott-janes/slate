@@ -27,7 +27,8 @@
   // changes the watcher reports. `z` (or the header's toggle) switches the
   // cards between comfortable and compact (one line each), remembered per
   // window in the session. Its parts: `BoardColumn.svelte` (a column),
-  // `BoardCard.svelte` (what a card shows), `BoardFilters.svelte`.
+  // `BoardCard.svelte` (what a card shows), `BoardHeader.svelte` (the
+  // header and its filters).
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
@@ -55,13 +56,10 @@
   import GrillSplit from "./GrillSplit.svelte";
   import PlanViews, { type PlanView } from "./PlanViews.svelte";
   import BoardColumn from "./BoardColumn.svelte";
-  import BoardFilters from "./BoardFilters.svelte";
+  import BoardHeader from "./BoardHeader.svelte";
   import { isTicket, planOf } from "./repo";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
-  import KanbanIcon from "@lucide/svelte/icons/square-kanban";
-  import PlusIcon from "@lucide/svelte/icons/plus";
-  import RowsIcon from "@lucide/svelte/icons/rows-3";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
@@ -106,7 +104,7 @@
   let adding = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let split = $state<ReturnType<typeof GrillSplit>>();
-  let filtersView = $state<ReturnType<typeof BoardFilters>>();
+  let headerView = $state<ReturnType<typeof BoardHeader>>();
   /** The Filters popover (view, agent, kind, Unfiled) is open. */
   let moreFilters = $state(false);
   let columnsHost = $state<HTMLElement>();
@@ -525,7 +523,7 @@
       void tick().then(() => addInput?.focus());
     },
     filter: () => {
-      filtersView?.focus();
+      headerView?.focus();
     },
     done: cycleDone,
     recent: () => {
@@ -734,46 +732,23 @@
       />
     {/key}
   {:else}
-  <header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4">
-    <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
-    <span class="pane-title">Board</span>
-    <span class="truncate text-xs text-chrome-muted">{ctx.space ?? ""} · {total} {total === 1 ? "card" : "cards"}</span>
-    <!-- The keys' buttons: each presses its key on the Board, as typed. -->
-    <div class="segmented ml-3 shrink-0" role="group" aria-label="Board view" title="v cycles the views">
-      {#each VIEWS as v (v.id)}
-        <button aria-pressed={filter.view === v.id} data-action="board.view" onclick={() => (filter.view = v.id)}>{v.label}</button>
-      {/each}
-    </div>
-    <button class="btn btn-quiet btn-sm shrink-0" aria-pressed={showRecent} title="Recent: what moved lately (r)" data-action="board.recent" onclick={(e) => press(e.currentTarget, "r")}>
-      Recent
-    </button>
-    <button
-      class="btn btn-quiet btn-sm shrink-0"
-      aria-label="Compact cards"
-      aria-pressed={density === "compact"}
-      title="Compact cards (z)"
-      data-action="board.density"
-      onclick={(e) => press(e.currentTarget, "z")}
-    >
-      <RowsIcon size={14} strokeWidth={1.5} aria-hidden="true" />Compact
-    </button>
-    <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
-      <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
-    </button>
-    <BoardFilters
-      bind:this={filtersView}
-      bind:filter
-      bind:open={moreFilters}
-      facets={board?.facets ?? null}
-      {unfiledOnly}
-      {unfiledCount}
-      ontoggleunfiled={() => {
-        unfiledOnly = !unfiledOnly;
-        clamp();
-      }}
-      onleave={() => host?.focus()}
-    />
-  </header>
+  <BoardHeader
+    bind:this={headerView}
+    bind:filter
+    bind:open={moreFilters}
+    space={ctx.space}
+    {total}
+    facets={board?.facets ?? null}
+    {density}
+    {showRecent}
+    {unfiledOnly}
+    {unfiledCount}
+    ontoggleunfiled={() => {
+      unfiledOnly = !unfiledOnly;
+      clamp();
+    }}
+    onleave={() => host?.focus()}
+  />
   {#if notice}
     <!-- A toast: it floats, so the columns don't move. -->
     <p role="status" class="toast absolute right-4 bottom-10 z-20 max-w-[min(560px,80%)]">
