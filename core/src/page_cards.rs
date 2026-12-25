@@ -188,6 +188,11 @@ pub struct PageCard {
     pub rolled_up: bool,
     /// A plan's Jira badge (frontmatter `ticket:`; see "Jira badge").
     pub jira: Option<crate::pipeline::Jira>,
+    /// Its next step when that is an agent's ("Write spec", "Make
+    /// tickets", "Build"): the Board card's run icon. None in Awaiting you
+    /// (the card's own action is yours), in Done, and on grill rounds (they
+    /// go on with Send answers). Set by [`Space::linked_page_cards`].
+    pub run: Option<crate::claude::SwCommand>,
 }
 
 impl PageCard {
@@ -291,6 +296,7 @@ impl PageCard {
             tickets: None,
             rolled_up: false,
             jira,
+            run: None,
         })
     }
 
@@ -452,6 +458,7 @@ impl Serialize for PageCard {
             tickets: Option<&'a Rollup>,
             rolled_up: bool,
             jira: Option<&'a crate::pipeline::Jira>,
+            run: Option<&'a str>,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -501,6 +508,7 @@ impl Serialize for PageCard {
                 tickets: self.tickets.as_ref(),
                 rolled_up: self.rolled_up,
                 jira: self.jira.as_ref(),
+                run: self.run.map(|c| c.label()),
             },
         }
         .serialize(serializer)
@@ -584,6 +592,14 @@ impl Space {
     pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.page_cards()?;
         link(&mut cards);
+        for card in &mut cards {
+            let agents_step = card.action.is_none()
+                && card.column != Column::Done
+                && card.kind.as_deref() != Some("grill");
+            if agents_step {
+                card.run = self.for_claude(&card.path).ok().map(|next| next.command);
+            }
+        }
         Ok(cards)
     }
 

@@ -1,0 +1,199 @@
+//! The run buttons' labels: the Page's next step from the same mapping as
+//! Copy for Claude (`Space::for_claude`), so the WRITE header's button, the
+//! Board card's run icon, the palette and the keys agree. Spaces in temp
+//! dirs.
+
+mod support;
+
+use slate_core::agents::{AgentKind, RunMode};
+use slate_core::page_cards::PageCard;
+use support::TempSpace;
+
+fn label(space: &TempSpace, path: &str, agent: AgentKind) -> Result<String, String> {
+    space
+        .spaces()
+        .get(None)
+        .unwrap()
+        .next_step(path, agent)
+        .map(|s| s.label)
+        .map_err(|e| e.to_string())
+}
+
+fn pages() -> TempSpace {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v1/plan.md",
+        "---\ntype: plan\nstate: draft\n---\n# V1\n",
+    );
+    space.put(
+        "plans/v2/plan.md",
+        "---\ntype: plan\nstate: grilled\n---\n# V2\n",
+    );
+    space.put(
+        "plans/v3/plan.md",
+        "---\ntype: plan\nstate: ready\n---\n# V3\n",
+    );
+    space.put(
+        "plans/v2/spec/spec.md",
+        "---\ntype: spec\nstate: ready\n---\n# Spec\n",
+    );
+    space.put(
+        "plans/v3/tickets/TICK-021-board.md",
+        "---\ntype: ticket\nid: TICK-021\nstate: todo\n---\n# Board\n",
+    );
+    space.put(
+        "plans/v1/grill/round-01.md",
+        "---\ntype: grill-round\nstatus: answered\n---\n# Grill\n\n* [x] **Q1**\n  * answer: a\n",
+    );
+    space.put("inbox/idea.md", "# Idea\n");
+    space.put(
+        "handoff.md",
+        "---\ntype: handoff\nstatus: todo\n---\n# Handoff\n",
+    );
+    space.put("notes/plain.md", "# Plain\n");
+    space
+}
+
+#[test]
+fn the_button_label_is_the_next_step_with_the_agent_or_the_ticket() {
+    let space = pages();
+
+    let rows = [
+        ("plans/v1/plan.md", "Grill with Claude"),
+        ("plans/v2/plan.md", "Write spec with Claude"),
+        ("plans/v3/plan.md", "Build with Claude"),
+        ("plans/v2/spec/spec.md", "Make tickets with Claude"),
+        ("plans/v3/tickets/TICK-021-board.md", "Build TICK-021"),
+        ("plans/v1/grill/round-01.md", "Grill with Claude"),
+        ("handoff.md", "Pick up with Claude"),
+        ("inbox/idea.md", "Triage with Claude"),
+    ];
+
+    for (path, want) in rows {
+        assert_eq!(
+            label(&space, path, AgentKind::Claude).unwrap(),
+            want,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        label(&space, "plans/v1/plan.md", AgentKind::OpenCode).unwrap(),
+        "Grill with OpenCode"
+    );
+}
+
+#[test]
+fn the_next_step_carries_the_copy_for_claude_command_and_the_run_mode() {
+    let space = pages();
+    let spaces = space.spaces();
+    let s = spaces.get(None).unwrap();
+
+    let ticket = s
+        .next_step("plans/v3/tickets/TICK-021-board.md", AgentKind::Claude)
+        .unwrap();
+    let plan = s.next_step("plans/v1/plan.md", AgentKind::Claude).unwrap();
+
+    assert_eq!(ticket.command, "build");
+    assert_eq!(ticket.step, "Build");
+    assert_eq!(ticket.mode, RunMode::Terminal);
+    assert_eq!(
+        ticket.copy,
+        s.for_claude("plans/v3/tickets/TICK-021-board.md")
+            .unwrap()
+            .to_string()
+    );
+    assert_eq!(
+        (plan.step.as_str(), plan.mode),
+        ("Grill", RunMode::Headless)
+    );
+}
+
+#[test]
+fn a_page_with_no_next_step_has_no_label() {
+    let space = pages();
+    space.put(
+        "plans/v4/plan.md",
+        "---\ntype: plan\nstate: done\n---\n# V4\n",
+    );
+
+    assert!(label(&space, "notes/plain.md", AgentKind::Claude).is_err());
+    assert!(label(&space, "plans/v4/plan.md", AgentKind::Claude).is_err());
+}
+
+#[test]
+fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
+    let space = pages();
+    space.put(
+        "plans/v3/tickets/TICK-022-done.md",
+        "---\ntype: ticket\nid: TICK-022\nstate: done\ndone: 2026-12-24\n---\n# Done\n",
+    );
+    space.put(
+        "plans/v3/tickets/TICK-023-review.md",
+        "---\ntype: ticket\nid: TICK-023\nstatus: awaiting-you\n---\n# Review\n",
+    );
+    let spaces = space.spaces();
+    let s = spaces.get(None).unwrap();
+
+    let cards = s
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .map(|c: PageCard| {
+            (
+                c.path.clone(),
+                c.run.map(|r| r.label().to_string()),
+                c.action.map(|a| a.label),
+            )
+        })
+        .collect::<Vec<_>>();
+    let of = |path: &str| {
+        cards
+            .iter()
+            .find(|(p, _, _)| p == path)
+            .map(|(_, r, a)| (r.as_deref().map(str::to_string), a.clone()))
+            .unwrap()
+    };
+
+    assert_eq!(
+        of("plans/v1/plan.md"),
+        (None, Some("Review plan".to_string())),
+        "a draft plan is Awaiting you: yours to review"
+    );
+    assert_eq!(of("plans/v2/plan.md").0.as_deref(), Some("Write spec"));
+    assert_eq!(
+        of("plans/v2/spec/spec.md").0.as_deref(),
+        Some("Make tickets")
+    );
+    assert_eq!(
+        of("plans/v3/tickets/TICK-021-board.md").0.as_deref(),
+        Some("Build")
+    );
+    assert_eq!(of("plans/v3/tickets/TICK-022-done.md").0, None, "Done");
+    assert_eq!(
+        of("plans/v3/tickets/TICK-023-review.md"),
+        (None, Some("Review TICK-023".to_string())),
+        "an Awaiting you card keeps its human action"
+    );
+    assert_eq!(
+        of("plans/v1/grill/round-01.md").0,
+        None,
+        "a grill round goes on with Send answers"
+    );
+}
+
+#[test]
+fn a_page_cards_run_label_serialises_with_its_page_fields() {
+    let space = pages();
+    let spaces = space.spaces();
+    let s = spaces.get(None).unwrap();
+    let card = s
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/v2/spec/spec.md")
+        .unwrap();
+
+    let json = serde_json::to_value(&card).unwrap();
+
+    assert_eq!(json["page"]["run"], "Make tickets");
+}

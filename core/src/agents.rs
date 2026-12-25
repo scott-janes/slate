@@ -60,17 +60,41 @@ impl AgentKind {
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|a| a.name() == name)
     }
+
+    /// The short name in a button: "Grill with Claude".
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::OpenCode => "OpenCode",
+        }
+    }
 }
 
 /// The terminal a terminal run opens in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Terminal {
+    #[serde(rename = "wezterm")]
+    WezTerm,
     #[default]
     Terminal,
     Ghostty,
     #[serde(rename = "iterm")]
     ITerm,
+}
+
+impl Terminal {
+    /// As Settings → Agents lists them.
+    pub const ALL: [Self; 4] = [Self::WezTerm, Self::Terminal, Self::Ghostty, Self::ITerm];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::WezTerm => "WezTerm",
+            Self::Terminal => "Terminal",
+            Self::Ghostty => "Ghostty",
+            Self::ITerm => "iTerm",
+        }
+    }
 }
 
 /// One agent's command templates: words split on spaces, with
@@ -89,8 +113,10 @@ pub struct AgentsSettings {
     pub default: AgentKind,
     /// A live session's process ends after this many idle minutes.
     pub idle_minutes: u32,
-    /// Where terminal runs open.
-    pub terminal: Terminal,
+    /// Where terminal runs open; unset: WezTerm when installed, else
+    /// Terminal ([`AgentsSettings::terminal_for`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<Terminal>,
     /// The sw plugin's `skills/` folder, for agents that can't run `/sw:`
     /// commands (OpenCode): their prompt names the skill's `SKILL.md`.
     pub sw_skills: String,
@@ -103,7 +129,7 @@ impl Default for AgentsSettings {
         Self {
             default: AgentKind::Claude,
             idle_minutes: 30,
-            terminal: Terminal::Terminal,
+            terminal: None,
             sw_skills: String::new(),
             claude: AgentCommands {
                 headless: "claude -p <prompt>".to_string(),
@@ -118,6 +144,16 @@ impl Default for AgentsSettings {
 }
 
 impl AgentsSettings {
+    /// The terminal runs open in: the one chosen, else WezTerm when it is
+    /// installed, else Terminal.
+    pub fn terminal_for(&self, wezterm_installed: bool) -> Terminal {
+        self.terminal.unwrap_or(if wezterm_installed {
+            Terminal::WezTerm
+        } else {
+            Terminal::Terminal
+        })
+    }
+
     pub fn commands(&self, agent: AgentKind) -> &AgentCommands {
         match agent {
             AgentKind::Claude => &self.claude,
@@ -146,6 +182,53 @@ impl SwCommand {
             Self::Build | Self::Pickup => RunMode::Terminal,
             _ => RunMode::Headless,
         }
+    }
+}
+
+/// A Page's next step as the run buttons show it: from the same mapping as
+/// Copy for Claude, so button, palette and keys agree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NextStep {
+    /// The sw command (`grill`, `spec`, …).
+    pub command: String,
+    /// The step in words: "Write spec" (the Board card's run icon).
+    pub step: String,
+    /// The button: "Build TICK-021" for a ticket, else "<step> with <agent>".
+    pub label: String,
+    /// What Copy for Claude copies.
+    pub copy: String,
+    /// How the step runs by default.
+    pub mode: RunMode,
+}
+
+impl Space {
+    /// The Page at `address`'s next step with `agent` (see [`NextStep`]);
+    /// an error when Copy for Claude has nothing for it.
+    pub fn next_step(
+        &self,
+        address: &str,
+        agent: AgentKind,
+    ) -> Result<NextStep, crate::claude::ForClaudeError> {
+        let next = self.for_claude(address)?;
+        let step = next.command.label();
+        let ticket = (next.command == SwCommand::Build)
+            .then(|| {
+                let page = self.read(address).ok()?;
+                let card =
+                    crate::page_cards::PageCard::read(self.name(), page.path(), page.text())?;
+                card.ticket_id
+            })
+            .flatten();
+        Ok(NextStep {
+            command: next.command.name().to_string(),
+            step: step.to_string(),
+            label: match ticket {
+                Some(id) => format!("{step} {id}"),
+                None => format!("{step} with {}", agent.short()),
+            },
+            copy: next.to_string(),
+            mode: next.command.default_mode(),
+        })
     }
 }
 
@@ -433,9 +516,54 @@ fn command(mut words: Vec<String>, cwd: &Path, stdin: Option<String>) -> Command
     }
 }
 
+/// `wezterm cli list --format json`: read-only, and it fails when no
+/// WezTerm GUI is running, so it says whether to spawn or start.
+pub fn wezterm_list(wezterm: &Path) -> CommandLine {
+    CommandLine {
+        program: wezterm.display().to_string(),
+        args: ["cli", "list", "--format", "json"]
+            .map(str::to_string)
+            .to_vec(),
+        cwd: PathBuf::from("/"),
+        env: Vec::new(),
+        stdin: None,
+    }
+}
+
+fn wezterm_with(wezterm: &Path, first: &[&str], command: &CommandLine) -> CommandLine {
+    let mut args: Vec<String> = first.iter().map(|a| a.to_string()).collect();
+    args.extend([
+        "--cwd".to_string(),
+        command.cwd.display().to_string(),
+        "--".to_string(),
+        command.program.clone(),
+    ]);
+    args.extend(command.args.iter().cloned());
+    CommandLine {
+        program: wezterm.display().to_string(),
+        args,
+        cwd: command.cwd.clone(),
+        env: command.env.clone(),
+        stdin: None,
+    }
+}
+
+/// `wezterm cli spawn --cwd <dir> -- <command>`: a new tab in the running
+/// WezTerm.
+pub fn wezterm_spawn(wezterm: &Path, command: &CommandLine) -> CommandLine {
+    wezterm_with(wezterm, &["cli", "spawn"], command)
+}
+
+/// `wezterm start --cwd <dir> -- <command>`: WezTerm isn't running, so this
+/// starts it (the process is its GUI: don't wait for it).
+pub fn wezterm_start(wezterm: &Path, command: &CommandLine) -> CommandLine {
+    wezterm_with(wezterm, &["start"], command)
+}
+
 /// The command that opens a new `terminal` window in `command.cwd`
 /// running `command` (Ghostty through `open -na`, iTerm and Terminal
-/// through AppleScript).
+/// through AppleScript, WezTerm as a tab in the running one: see
+/// [`wezterm_spawn`] and [`wezterm_start`] for the app's choice).
 pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLine {
     let line = format!(
         "cd {} && {}",
@@ -444,6 +572,7 @@ pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLin
     );
     let applescript = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let (program, args) = match terminal {
+        Terminal::WezTerm => return wezterm_spawn(Path::new("wezterm"), command),
         Terminal::Ghostty => {
             let mut args: Vec<String> = [
                 "-na",

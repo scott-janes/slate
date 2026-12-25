@@ -34,6 +34,19 @@ impl SwCommand {
             Self::Triage => "triage",
         }
     }
+
+    /// The step in words, as the run buttons, the Board card's run icon
+    /// and the palette say it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Grill => "Grill",
+            Self::Spec => "Write spec",
+            Self::Build => "Build",
+            Self::Tickets => "Make tickets",
+            Self::Pickup => "Pick up",
+            Self::Triage => "Triage",
+        }
+    }
 }
 
 /// What Copy for Claude copies: `/sw:<command> "<file>"`.
