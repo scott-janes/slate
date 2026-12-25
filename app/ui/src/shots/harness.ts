@@ -7,20 +7,21 @@
 //   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
 //   &semantic=1 (semantic search on)
 //   &sessions=1 (the v1 plan's agent sessions, a transcript, and live sessions for the Agents tab)
+//   &density=compact (the Board's compact cards) &many=1 (a dozen more tickets in To do and Doing)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
 import App from "../App.svelte";
-import type { AppMode, ThemeId } from "../lib/api";
+import type { AppMode, Density, ThemeId } from "../lib/api";
 import { defaultSettings, fakeBackend } from "../test-fakes";
-import { AGENT_HISTORY, AGENT_OUTPUT, LIVE, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
+import { AGENT_HISTORY, AGENT_OUTPUT, LIVE, MANY_PAGES, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
 
 const q = new URLSearchParams(location.search);
 const settings = defaultSettings();
 settings.appearance.theme = (q.get("theme") ?? "tokyo-night-moon") as ThemeId;
 settings.appearance.font_size = 13;
 settings.appearance.font_family = "Monaspace Neon NF";
-const pages = structuredClone(PAGES);
+const pages = { ...structuredClone(PAGES), ...(q.get("many") ? MANY_PAGES : {}) };
 const withSessions = !!q.get("sessions");
 if (withSessions) {
   const plan = "projects/slate/plans/2026-12-24-v1/plan.md";
@@ -35,6 +36,7 @@ const backend = fakeBackend(pages, {
   mode: (q.get("mode") ?? "today") as AppMode,
   page: q.get("page") ?? undefined,
   semantic: q.get("semantic") === "1",
+  density: (q.get("density") ?? undefined) as Density | undefined,
 });
 if (q.get("agents")) backend.agentRuns.push(...structuredClone(AGENT_HISTORY));
 document.documentElement.dataset.shots = "true";
