@@ -201,6 +201,8 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
 export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
   const type = front(text, "type");
   const state = front(text, "state") ?? front(text, "status");
+  // The size rule (a grilled plan's size: small builds, anything else is specced) is a copy for the UI tests;
+  // the real one is slate-core's next_step, tested in core/tests/for_claude.rs and core/tests/run_labels.rs.
   const grilled = front(text, "size") === "small" ? "build" : "spec";
   const plan = type === "plan" ? ({ draft: "grill", grilled, ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
   const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
