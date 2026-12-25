@@ -58,7 +58,7 @@ describe("the Board rule", () => {
     expect(card("CSV import").querySelector("[data-testid=action]")).toBeNull();
   });
 
-  it("<cr> or l expands a plan card in place to list its tickets with their states; h folds it; <cr> on a ticket opens it", async () => {
+  it("<cr> or l expands a plan card in place to list its tickets in groups; h folds it; <cr> on a ticket opens it", async () => {
     await ruleBoard();
     await userEvent.keyboard("ll");
     expect(selectedTitle()).toBe("CSV import");
@@ -66,16 +66,17 @@ describe("the Board rule", () => {
 
     await userEvent.keyboard("l");
     const list = screen.getByRole("list", { name: "Tickets of CSV import" });
-    const rows = Array.from(list.querySelectorAll("[data-ticket]")).map((r) => [
-      r.querySelector(".font-mono")?.textContent,
-      r.querySelector("[data-testid=ticket-state]")?.textContent,
+    const rows = Array.from(list.querySelectorAll("[data-row]")).map((r) => [
+      r.getAttribute("data-row-label"),
+      r.querySelector("[data-testid=ticket-title]")?.textContent,
     ]);
     expect(rows).toEqual([
-      ["TICK-010", "doing"],
-      ["TICK-011", "awaiting-you"],
-      ["TICK-012", "todo"],
-      ["TICK-013", "done"],
+      ["TICK-010", "Parse"],
+      ["TICK-011", "Themes"],
+      ["TICK-012", "Export"],
+      ["1 done", undefined],
     ]);
+    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent)).toEqual(["In progress", "Awaiting you", "Next"]);
     await userEvent.keyboard("h");
     expect(screen.queryByRole("list", { name: "Tickets of CSV import" })).toBeNull();
     expect(selectedTitle()).toBe("CSV import");
@@ -84,7 +85,7 @@ describe("the Board rule", () => {
     expect(screen.getByRole("list", { name: "Tickets of CSV import" })).toBeInTheDocument();
     await userEvent.keyboard("jjj");
     expect(document.querySelector("[data-ticket][aria-current=true]")).toHaveAttribute("data-ticket", `${V2}/tickets/TICK-012-export.md`);
-    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("<cr> open TICK-012");
+    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("r build TICK-012 <cr> open");
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));

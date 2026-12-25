@@ -18,6 +18,7 @@
 import type { GlobalAction, Settings } from "./api";
 import { CARD_KEYS, BOARD_KEYS, MENU_ITEMS, RUN_ITEM, SESSIONS_ITEM } from "./plan/board";
 import { PIPELINE_KEYS, SPEC_KEYS, STACK_KEYS } from "./plan/viewKeys";
+import { PLAN_ROW_KEYS } from "./plan/planTickets";
 import { PLAN_KEYS, TODAY_SIDEBAR_KEYS, WRITE_KEYS } from "./sidebar/keys";
 import { TODAY_KEYS } from "./today/keys";
 import { HARPOON_KEYS } from "./harpoonKeys";
@@ -186,6 +187,12 @@ export const SCOPES: Scope[] = [
       pipeline: ["footer", "card-menu"],
       stack: ["footer", "card-menu"],
     },
+  },
+  {
+    // A selected row of an expanded plan card's tickets (TICK-038).
+    id: "plan-row",
+    rows: fromBindings(PLAN_ROW_KEYS),
+    places: { build: ["footer", "button"], open: ["footer", "button", "row"], done: ["footer", "row"] },
   },
   {
     id: "card-menu",

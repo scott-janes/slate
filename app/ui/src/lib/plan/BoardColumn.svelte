@@ -8,6 +8,8 @@
   import { type AgentStore, NOT_CONNECTED } from "../agent/agents.svelte";
   import type { ColumnId } from "./board";
   import BoardCard from "./BoardCard.svelte";
+  import PlanTickets from "./PlanTickets.svelte";
+  import type { PlanRow } from "./planTickets";
   import PlayIcon from "@lucide/svelte/icons/play";
 
   let {
@@ -32,6 +34,10 @@
     ondrop,
     onrun,
     onopenticket,
+    rows,
+    onselectrow,
+    ongoto,
+    ontoggledone,
     compact = false,
   }: {
     column: { id: ColumnId; label: string; token: string };
@@ -59,6 +65,13 @@
     ondrop: () => void;
     onrun: (card: Card) => void;
     onopenticket: (path: string) => void;
+    /** An expanded plan card's rows (`planTickets.ts`). */
+    rows: (card: Card) => PlanRow[];
+    /** Selects card `row` and its list's row `sub`. */
+    onselectrow: (row: number, sub: number) => void;
+    /** Selects the listed ticket a blocked row waits on. */
+    ongoto: (id: string) => void;
+    ontoggledone: (card: Card) => void;
     /** One line per card (the compact density). */
     compact?: boolean;
   } = $props();
@@ -132,25 +145,15 @@
             </button>
           {/if}
           {#if expanded(card)}
-            <ul role="list" aria-label="Tickets of {card.title}" class="plan-tickets">
-              {#each card.page!.tickets!.tickets as t, ti (t.path)}
-                <li>
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    class="plan-ticket"
-                    data-ticket={t.path}
-                    aria-current={focused && ri === row && sub === ti ? "true" : undefined}
-                    onclick={() => onopenticket(t.path)}
-                  >
-                    <span class="dot" style:--dot={`var(--chips-${t.column === "todo" ? "fg" : t.column === "doing" ? "in-progress" : t.column})`} aria-hidden="true"></span>
-                    <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
-                    <span class="min-w-0 flex-1 truncate">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
-                    <span class="text-[11px] text-chrome-muted" data-testid="ticket-state">{t.stage ?? t.column}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            <PlanTickets
+              {card}
+              rows={rows(card)}
+              selected={focused && ri === row ? sub : null}
+              onselect={(at) => onselectrow(ri, at)}
+              onopen={onopenticket}
+              {ongoto}
+              ontoggledone={() => ontoggledone(card)}
+            />
           {/if}
         </li>
       {:else}

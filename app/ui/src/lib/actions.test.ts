@@ -177,6 +177,32 @@ describe("every declared click place is on screen", () => {
     await waitFor(() => expect(document.querySelector('[data-action~="jump-back"]')).not.toBeNull());
   });
 
+  it("PLAN: an expanded plan card's rows, their buttons and the hint line", async () => {
+    fakeBackend(
+      {
+        [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Plan v1\n",
+        "plans/v1/tickets/TICK-001.md": "---\ntype: ticket\nstatus: todo\n---\n# TICK-001: A\n",
+        "plans/v1/tickets/TICK-002.md": "---\ntype: ticket\nstatus: todo\nblocked_by: [TICK-001]\n---\n# TICK-002: B\n",
+        "plans/v1/tickets/TICK-003.md": "---\ntype: ticket\nstatus: done\ndone: 2026-12-22\n---\n# TICK-003: C\n",
+      },
+      { mode: "plan" },
+    );
+    render(App);
+    await cardOf("Plan v1");
+    await userEvent.keyboard("ll");
+    await userEvent.keyboard("l");
+    const list = await screen.findByRole("list", { name: "Tickets of Plan v1" });
+    expect(missing(list, "button", ["plan-row"])).toEqual([]);
+    expect(missing(list, "row", ["plan-row"])).toEqual([]);
+    // Each row's keys in the hint line: a ticket to build, a blocked one, "1 done".
+    const footers = document.createElement("div");
+    for (let i = 0; i < 3; i++) {
+      await userEvent.keyboard("j");
+      footers.append(document.querySelector("[aria-label='Card keys']")!.cloneNode(true));
+    }
+    expect(missing(footers, "footer", ["plan-row"])).toEqual([]);
+  });
+
   it("TODAY: its footer and buttons, a row's menu", async () => {
     fakeBackend(pages(), { mode: "today" });
     render(App);
