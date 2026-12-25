@@ -20,10 +20,10 @@ const chips = () =>
     .map((c) => c.textContent?.replace(/\s+/g, " ").trim());
 
 describe("the Board's header", () => {
-  it("opens on Agent, every project, every Done date: the title, the count, Add, Compact and Filters, and no chips", async () => {
+  it("opens on Agent, every project, Done this week: the title, the count, Add, Compact and Filters, and no chips", async () => {
     const backend = await board();
 
-    expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "all", view: "agent" });
+    expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
     expect(within(header()).getByText("Board")).toBeInTheDocument();
     expect(within(header()).getByTestId("board-count")).toHaveTextContent("6 cards");
     const shown = within(header())
@@ -42,7 +42,7 @@ describe("the Board's header", () => {
     const p = within(popover());
     expect(p.getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Agent", "Personal", "All"]);
     for (const name of ["Project", "Done", "Kind", "Agent"]) expect(p.getByRole("combobox", { name })).toBeInTheDocument();
-    expect(p.getByRole("combobox", { name: "Done" })).toHaveValue("all");
+    expect(p.getByRole("combobox", { name: "Done" })).toHaveValue("this-week");
     expect(p.getByRole("checkbox", { name: "Recently modified" })).not.toBeChecked();
     expect(p.getByRole("checkbox", { name: "Only Pages with no project" })).not.toBeChecked();
 
@@ -56,15 +56,15 @@ describe("the Board's header", () => {
 
     await openFilters();
     await userEvent.selectOptions(within(popover()).getByRole("combobox", { name: "Project" }), "slate");
-    await userEvent.selectOptions(within(popover()).getByRole("combobox", { name: "Done" }), "This week");
-    await waitFor(() => expect(chips()).toEqual(["slate ×", "This week ×"]));
+    await userEvent.selectOptions(within(popover()).getByRole("combobox", { name: "Done" }), "Last week");
+    await waitFor(() => expect(chips()).toEqual(["slate ×", "Last week ×"]));
     expect(screen.getByRole("button", { name: /^Filters/ })).toHaveTextContent("2");
 
     await userEvent.click(within(header()).getByRole("button", { name: "Remove filter: slate" }));
-    await waitFor(() => expect(chips()).toEqual(["This week ×"]));
-    await userEvent.click(within(header()).getByRole("button", { name: "Remove filter: This week" }));
+    await waitFor(() => expect(chips()).toEqual(["Last week ×"]));
+    await userEvent.click(within(header()).getByRole("button", { name: "Remove filter: Last week" }));
     await waitFor(() => expect(chips()).toEqual([]));
-    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: null, done: "all", view: "agent" });
+    expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
   });
 
   it("the keys stay: v the view, d the Done window, r Recently modified, u No project; each shows its chip", async () => {
@@ -75,8 +75,8 @@ describe("the Board's header", () => {
     await userEvent.keyboard("vv");
     await waitFor(() => expect(chips()).toEqual([]));
     await userEvent.keyboard("d");
-    await waitFor(() => expect(chips()).toEqual(["This week ×"]));
-    await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
+    await waitFor(() => expect(chips()).toEqual(["Last week ×"]));
+    await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
     await userEvent.keyboard("dd");
     await waitFor(() => expect(chips()).toEqual([]));
     await userEvent.keyboard("r");

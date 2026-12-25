@@ -50,7 +50,7 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(titles("To do")).toEqual(["Ideas", "Book dentist", "Ask Sam"]);
     expect(titles("Doing")).toEqual(["Plan — v1", "TICK-001: Board", "Paint the shed"]);
     expect(titles("Blocked")).toEqual(["Keymap"]);
-    expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Last week thing", "Undated", "Buy milk"]);
+    expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Buy milk"]);
 
     await openFilters();
     await userEvent.click(within(screen.getByRole("group", { name: "Board view" })).getByRole("button", { name: "Agent" }));
@@ -72,7 +72,7 @@ describe("the Board's Agent, Personal and All views", () => {
     await fireEvent.drop(screen.getByRole("region", { name: "To do" }));
     await waitFor(() => expect(titles("To do")).toEqual(["Paint the shed", "Ask Sam"]));
     await fireEvent.dragStart(card("Ask Sam"));
-    await fireEvent.drop(screen.getByRole("region", { name: "Done" }));
+    await fireEvent.drop(screen.getByRole("region", { name: "Done this week" }));
     await waitFor(() => expect(titles("Done")).toContain("Ask Sam"));
 
     expect(backend.of("set_task").map((c) => c.args.edit)).toEqual([

@@ -10,9 +10,9 @@ every file:
   plan's card ("8/25 tickets open") and listed when you expand it. A
   ticket's plan is the one its `plan:` names, else the plan folder it is in.
   A ticket with no plan is always its own card.
-- **Done** shows every done card by default; the **This week** filter
-  (since Monday, the same week todos use) or **Last week** narrows it. A
-  plan's tickets and grill rounds leave Done with the plan.
+- **Done** shows a card while its `done:` date is this week (since
+  Monday), the same week todos use. A plan's tickets and grill rounds leave
+  Done with the plan.
 
 A card shows only what its column doesn't: its kind (Plan, Spec, Ticket,
 Round), a red **P1** mark when it is priority 1 (P2 and P3 don't show on
@@ -61,21 +61,21 @@ the column says **Nothing waiting on you**.
 
 ## The header and Filters
 
-The Board opens on the Agent view, every project and every Done date, with
+The Board opens on the Agent view, every project and Done this week, with
 the cursor in Awaiting you. The header shows only the title, the count of
 open cards, **Add**, **Compact** and **Filters**.
 
 **Filters** (or `/`) opens a popover holding the **view** (Agent, Personal,
-All), the **project**, the **Done** window (All, This week, Last week), the
+All), the **project**, the **Done** window (This week, Last week, All), the
 **kind**, the **agent**, the **Recently modified** column and **No project**
 (only Inbox Pages no project holds yet). `<esc>` or a click outside closes it.
 
 Each filter that is set shows as a chip beside the title: `slate ×`,
-`This week ×`, `Personal ×`. Click a chip to take that filter off. With
-nothing set, no chips show.
+`Last week ×`, `Personal ×`. Click a chip to take that filter off (Done
+goes back to This week). With nothing set, no chips show.
 
 All five columns fit a 1440-wide window with the sidebar open: Done shows
-only its count ("12 done", "3 done this week") until you go into it.
+only its count ("3 done this week") until you go into it.
 
 ## Views
 
@@ -86,7 +86,7 @@ only its count ("12 done", "3 done this week") until you go into it.
 - **Personal**: your todos, in To do, Doing and Done.
 - **All**: both.
 
-`d` cycles the Done window (All, This week, Last week). `r` shows Recently
+`d` cycles the Done window (This week, Last week, All). `r` shows Recently
 modified (the Pages touched last) as a sixth column, and hides it again.
 
 ## Keys

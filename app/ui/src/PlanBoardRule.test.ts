@@ -124,10 +124,9 @@ describe("the Board rule", () => {
     expect(backend.of("review_diff").map((c) => c.args.path)).toContain(`${V2}/tickets/TICK-011-themes.md`);
   });
 
-  it("Done shows its count; l into it, or a click on it, shows its cards (This week: done since Monday)", async () => {
+  it("Done shows its count; l into it, or a click on it, shows its cards done this week (since Monday)", async () => {
     await ruleBoard();
-    await userEvent.keyboard("d");
-    await waitFor(() => expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week"));
+    expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
 
     // The third l shows CSV import's tickets; the next ones move on.

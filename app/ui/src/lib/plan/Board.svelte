@@ -3,7 +3,7 @@
   // (`v` cycles them): Agent, one Page card per Page (plans, specs,
   // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
   // the format doc) in Awaiting you (priority order), To do, Doing,
-  // Blocked and Done (narrow, titles only; All, This week or Last week,
+  // Blocked and Done (narrow, titles only; This week, Last week or All,
   // newest first); Personal, the todos (`todo.md` and `status: todo`, one
   // line Card each) in To do, Doing and Done; All, both. Recently modified
   // shows when `r` turns it on. A Page card shows its type, project, agent,

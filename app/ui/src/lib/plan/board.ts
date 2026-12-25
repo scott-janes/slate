@@ -55,15 +55,15 @@ export function columnsFor(view: BoardView, recent: boolean): Column[] {
     .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"));
 }
 
-/** The Done windows, in the order `d` cycles them: All (no time filter) first. */
+/** The Done windows, in the order `d` cycles them: This week (the default) first. */
 export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
-  { id: "all", label: "All" },
   { id: "this-week", label: "This week" },
   { id: "last-week", label: "Last week" },
+  { id: "all", label: "All" },
 ];
 
-/** What the Board opens on: Agent, every project, every Done date. A filter away from it is a chip. */
-export const DEFAULT_FILTER: BoardFilter = { project: null, agent: null, kind: null, done: "all", view: "agent" };
+/** What the Board opens on: Agent, every project, Done this week. A filter away from it is a chip. */
+export const DEFAULT_FILTER: BoardFilter = { project: null, agent: null, kind: null, done: "this-week", view: "agent" };
 
 /** A filter that is set, as the header's chip: × on it takes the filter off. */
 export interface FilterChip {
@@ -77,7 +77,8 @@ export interface FilterChip {
 export function filterChips(filter: BoardFilter, recent: boolean, unfiled: boolean): FilterChip[] {
   const out: FilterChip[] = [];
   if (filter.project) out.push({ id: "project", label: filter.project });
-  if (filter.done !== "all") out.push({ id: "done", label: DONE_WINDOWS.find((w) => w.id === filter.done)?.label ?? filter.done, action: "board.done" });
+  if (filter.done !== DEFAULT_FILTER.done)
+    out.push({ id: "done", label: filter.done === "all" ? "All done" : (DONE_WINDOWS.find((w) => w.id === filter.done)?.label ?? filter.done), action: "board.done" });
   if (filter.view !== "agent") out.push({ id: "view", label: filter.view === "personal" ? "Personal" : "All views", action: "board.view" });
   if (filter.kind) out.push({ id: "kind", label: `kind: ${filter.kind}` });
   if (filter.agent) out.push({ id: "agent", label: `agent: ${filter.agent}` });
