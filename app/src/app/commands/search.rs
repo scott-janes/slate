@@ -1,0 +1,118 @@
+//! Commands behind backlinks, full-text and semantic search.
+
+use super::*;
+
+/// The Pages linking to the Page at `path`.
+#[tauri::command]
+pub fn backlinks(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<Vec<Backlink>> {
+    let windows = state.windows.lock().unwrap();
+    let space = windows.space_checked(window.label(), &space)?;
+    state.links.backlinks(&state.config, space, &path)
+}
+
+/// Full-text search of the Space's Pages (see slate-core `search`).
+#[tauri::command]
+pub async fn search(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    query: String,
+    limit: Option<usize>,
+) -> CommandResult<SearchResults> {
+    let space = {
+        let windows = state.windows.lock().unwrap();
+        windows.space_checked(window.label(), &space)?.to_string()
+    };
+    state
+        .search
+        .search(&state.config, &space, &query, limit.unwrap_or(50).min(200))
+}
+
+/// Semantic search of the Space's Pages (see slate-core `semantic`);
+/// an error while it is off.
+#[tauri::command]
+pub async fn semantic_search(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    query: String,
+    limit: Option<usize>,
+) -> CommandResult<SearchResults> {
+    let space = {
+        let windows = state.windows.lock().unwrap();
+        windows.space_checked(window.label(), &space)?.to_string()
+    };
+    state
+        .semantic
+        .search(&state.config, &space, &query, limit.unwrap_or(50).min(200))
+}
+
+/// The Pages most like the Page at `path` ("Similar pages").
+#[tauri::command]
+pub async fn similar_pages(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    limit: Option<usize>,
+) -> CommandResult<SearchResults> {
+    let space = {
+        let windows = state.windows.lock().unwrap();
+        windows.space_checked(window.label(), &space)?.to_string()
+    };
+    state
+        .semantic
+        .similar(&state.config, &space, &path, limit.unwrap_or(20).min(100))
+}
+
+/// Whether semantic search is on, and the model's size and download.
+#[tauri::command]
+pub fn semantic_status(state: tauri::State<'_, State>) -> crate::semantic::SemanticStatus {
+    state.semantic.status(&state.config)
+}
+
+/// Turns semantic search on, downloading the model first if needed
+/// (`semantic-progress` events to every window: `[bytes, of]`), then
+/// builds the watched Spaces' vectors in the background.
+#[tauri::command]
+pub async fn enable_semantic(
+    app: tauri::AppHandle,
+) -> CommandResult<crate::semantic::SemanticStatus> {
+    // The download and the first embedding take a while: off the async runtime.
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::{Emitter, Manager};
+        let state = app.state::<State>();
+        let status = state.semantic.enable(&state.config, &|got, of| {
+            let _ = app.emit(SEMANTIC_PROGRESS_EVENT, (got, of));
+        })?;
+        let watched: Vec<String> = state
+            .watchers
+            .lock()
+            .unwrap()
+            .watched()
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        for name in watched {
+            if let Err(e) = state.semantic.warm(&state.config, &name) {
+                eprintln!("slate: semantic index of `{name}` not built: {e}");
+            }
+        }
+        Ok(status)
+    })
+    .await
+    .map_err(message)?
+}
+
+/// Turns semantic search off (the model stays in the cache).
+#[tauri::command]
+pub fn disable_semantic(
+    state: tauri::State<'_, State>,
+) -> CommandResult<crate::semantic::SemanticStatus> {
+    state.semantic.disable(&state.config)
+}
