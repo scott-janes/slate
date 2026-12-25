@@ -205,7 +205,7 @@ is `space-format.md`.
 - Lives in `app/tests/mcp_stdio/` as tests: they spawn the real binary (one
   test binary, a module per tool area, the harness in `support.rs`, and
   `integrity.rs`: reads change no byte of a copied fixture Space,
-  `app/tests/fixtures/space/`).
+  `app/tests/fixtures/space/`, and add no file or folder).
 
 ## app/ (the `slate` binary)
 

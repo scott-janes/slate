@@ -6,6 +6,7 @@ use slate_core::cards::CardStatus;
 mod agents;
 mod board;
 mod capture;
+mod integrity;
 mod links;
 mod pages;
 mod settings;

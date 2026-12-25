@@ -30,16 +30,23 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Every file under `dir`, relative, with its bytes.
-fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
-    walk(dir)
-        .into_iter()
-        .map(|path| {
-            let bytes = std::fs::read(&path).unwrap();
-            let rel = Path::new(&path).strip_prefix(dir).unwrap();
-            (rel.display().to_string(), bytes)
-        })
-        .collect()
+/// Every file (with its bytes) and folder (`None`) under `dir`, relative.
+fn snapshot(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<Vec<u8>>>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() {
+                out.insert(format!("{rel}/"), None);
+                walk(root, &path, out);
+            } else {
+                out.insert(rel, Some(std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
 }
 
 #[test]
@@ -93,7 +100,7 @@ fn opening_the_board_search_and_mcp_reads_change_no_byte_of_the_space() {
     assert_eq!(
         after.keys().collect::<Vec<_>>(),
         before.keys().collect::<Vec<_>>(),
-        "files added or removed"
+        "files or folders added or removed"
     );
     for (path, bytes) in &before {
         assert!(after[path] == *bytes, "{path} changed");

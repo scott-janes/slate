@@ -25,7 +25,13 @@ The commands and seams are in AGENTS.md; this is the detail.
 - MCP stdio tests (`app/tests/mcp_stdio/`) spawn the real `slate mcp` and
   speak JSON-RPC; every MCP tool has at least one. `integrity.rs` opens,
   builds the Board, searches and reads through MCP a copy of
-  `app/tests/fixtures/space/` and asserts no byte changed.
+  `app/tests/fixtures/space/` and asserts no byte changed and no file or
+  folder came or went. Two more integrity tests cover the rest of opening
+  it: `app/src/app/tests/integrity.rs` (the app's open path with its real
+  watcher, every batch noted in `AutoCommit` and flushed, over the fixture
+  as a git repo: no byte, folder or commit) and `ui/src/integrity.test.ts`
+  (each fixture Page opened in the window's page session over the fake
+  backend writes nothing). Only the Tauri runtime between them is untested.
 - Card edits (status, done, priority) are tested for touching only their
   own line.
 - `make bench` is in `bench.md`; it is not part of `make check`.
