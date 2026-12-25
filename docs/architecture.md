@@ -440,13 +440,16 @@ is `space-format.md`.
   the core refuses it if the disk changed (shown as a conflict); either
   conflict button first keeps the side it drops in the Space's data folder
   (`conflicts/`).
-- **Look**: `app.css` is the one token layer (Inter, bundled through
+- **Look**: `app.css` imports `styles/` in order: `tokens.css` is the one
+  token layer (Inter, bundled through
   `@fontsource-variable/inter`, for the chrome at 12/13/14/16/20 px; the
   user's font for the editor, preview and code; radii, borders, one float
-  shadow, the focus ring) and the shared components (`.btn`
+  shadow, the focus ring), `base.css` the page and focus rings,
+  `components.css` the shared components (`.btn`
   primary/secondary/quiet/danger, `.field`, `.toggle`, `.segmented`,
-  `.panel`, `.dialog`, `.toast`, `.badge`, `.empty-state`): use them, not
-  ad-hoc classes.
+  `.panel`, `.dialog`, `.toast`, `.badge`, `.empty-state`: use them, not
+  ad-hoc classes), `preview.css` the preview, chips and Help, and
+  `areas.css` each area's own.
 - `lib/themes.ts` passes every theme through `legible` (text tokens nudged
   to 4.5:1), checked by `lib/contrast.test.ts`.
 - **Settings** (`lib/Settings.svelte`, `SPC ,` or ⌘,) is a section list

@@ -73,7 +73,8 @@ Vim)**:
   `lib/actions.ts` the action registry; `lib/modes.ts` the app modes.
 - Per area: `lib/picker/`, `lib/sidebar/`, `lib/plan/` (PLAN's Board),
   `lib/today/`, `lib/grill/`, `lib/review/`, `lib/insights/`, `lib/agent/`,
-  `lib/help/`; `lib/themes.ts` and `app.css` are the look.
+  `lib/help/`; `lib/themes.ts` and `app.css` (which imports
+  `styles/`: tokens, base, components, preview, areas) are the look.
 - `test-fakes.ts` + `test-fakes/`: the fake backend the UI tests use.
 
 ## Commands
@@ -104,7 +105,8 @@ Vim)**:
   temp dirs. `SLATE_TODAY` fixes the clock.
 - Every core write from the app goes through `WindowSpace` (`wrote`/
   `removed`) so the watcher marks it as slate's own.
-- No source file over 1,000 lines (`scripts/file-size.sh`); aim for 800.
+- No source file (`.rs`, `.ts`, `.svelte`, `.css`, `.js`) over 1,000 lines
+  (`scripts/file-size.sh`, tested by `scripts/file-size-test.sh`); aim for 800.
   Split by area; `scripts/file-size-allow.txt` is for generated files and
   fixtures only, each with a reason.
 - No `unwrap()` on locks or IO outside tests: return the error, or
@@ -115,6 +117,6 @@ Vim)**:
   variant in `core/src/settings.rs` plus its handler in
   `lib/app/leaderHandlers.ts`. A new Tauri command goes in its area's
   `commands/` file and in `setup.rs`'s `generate_handler!` list.
-- Use the shared CSS components in `app.css` (`.btn`, `.field`, `.panel`,
+- Use the shared CSS components in `styles/components.css` (`.btn`, `.field`, `.panel`,
   …), not ad-hoc classes. Every error and notice is a toast.
 - Commits: `TICK-NNN: <what>`.

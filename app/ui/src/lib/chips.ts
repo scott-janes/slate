@@ -67,7 +67,7 @@ const token = (name: string) => `var(--chips-${name})`;
  * (coloured text on the chip background, the usual), `filled` (P1: the
  * colour as the background), `outlined` (P2), `plain` (P3: muted text, no
  * chip) and `kind` (a Card's kind: a quieter muted outline, set apart from
- * its status). The class `chip-<shape>` in app.css.
+ * its status). The class `chip-<shape>` in styles/preview.css.
  */
 export type ChipShape = "tinted" | "filled" | "outlined" | "plain" | "kind";
 

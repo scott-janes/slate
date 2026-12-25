@@ -1,0 +1,460 @@
+/* Each area's own styles: the sidebar, the Board, grill rounds, the file
+   tree, TODAY, the status bar, Settings and a plan's pipeline. */
+
+/* The sidebar (lib/sidebar): the theme's sidebar colour, or on macOS the
+   window's vibrancy through a tint of it. */
+.sidebar {
+  background: var(--chrome-sidebar);
+}
+html[data-vibrancy] .sidebar {
+  background: color-mix(in srgb, var(--chrome-sidebar) 72%, transparent);
+}
+.source-tabs {
+  scrollbar-width: none;
+}
+.source-tab {
+  position: relative;
+  padding: 0 5px;
+  color: var(--chrome-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.source-tab:hover,
+.source-tab[aria-selected="true"] {
+  color: var(--chrome-fg);
+}
+.source-tab-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+.source-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--chrome-fg);
+}
+
+/* The Board (lib/plan/Board.svelte): columns 12px apart; the
+   focused column's header underlined, the selected card ringed. */
+.column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px;
+  border-bottom: var(--line);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-focused="true"] > .column-head {
+  box-shadow: inset 0 -2px 0 var(--ring);
+}
+.board-card {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  cursor: default;
+}
+.board-card:hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 22%, var(--chrome-border));
+}
+[aria-current="true"] > .board-card {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+/* A card's next-step button (its next step is an agent's), always shown:
+   "▶ Write spec", "▶ Build TICK-009", at the card's foot. */
+li:has(> .card-run) > .board-card {
+  padding-bottom: 42px;
+}
+/* In the flow after the card (so an expanded plan's tickets follow it),
+   pulled up into the card's foot. */
+.card-run {
+  position: relative;
+  margin: -34px 0 12px 12px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid color-mix(in srgb, var(--chrome-accent) 45%, var(--chrome-border));
+  background: color-mix(in srgb, var(--chrome-accent) 10%, var(--chrome-bg));
+  color: var(--chrome-accent);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-run:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--chrome-accent) 20%, var(--chrome-bg));
+}
+.card-run:disabled {
+  color: var(--chrome-muted);
+  border-color: var(--chrome-border);
+  background: var(--chrome-bg);
+}
+[aria-current="true"].empty-state {
+  border: 1px solid transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+  color: var(--chrome-fg);
+}
+/* Columns share the width (200 to 320px); Done collapsed is its count. */
+.board-column {
+  flex: 1 1 0;
+  min-width: 200px;
+  max-width: 320px;
+}
+.done-count {
+  margin-top: 8px;
+  padding: 10px 8px;
+  border: 1px dashed var(--chrome-border);
+  border-radius: 8px;
+  color: var(--chrome-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.done-count:hover {
+  color: var(--chrome-fg);
+}
+.done-count[aria-current="true"] {
+  border: 1px solid transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+  color: var(--chrome-fg);
+}
+/* A card's one action ("Answer 3 questions"): the thing Enter does. */
+.card-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--chrome-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+.card-action > kbd {
+  color: var(--chrome-muted);
+}
+.pill-key {
+  height: 14px;
+  min-width: 14px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 14px;
+}
+/* An expanded plan card's tickets, under it. */
+.plan-tickets {
+  margin: 4px 0 0 12px;
+  padding-left: 8px;
+  border-left: var(--line);
+}
+.plan-ticket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: left;
+}
+.plan-ticket:hover {
+  background: var(--hover);
+}
+.plan-ticket[aria-current="true"] {
+  background: var(--select);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+.board-columns[data-overflowing="true"] {
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+}
+/* A pill keeps its priority shape (P1 filled, P2 outlined, P3 plain), muted unless tinted. */
+.pill.chip-plain {
+  border-color: transparent;
+  padding: 0 2px;
+}
+.pill.chip-filled.pill-tinted {
+  background: var(--pill);
+  border-color: var(--pill);
+  color: var(--chips-bg);
+  font-weight: 600;
+}
+
+/* Grill (TICK-025): numbered option rows, the question rail. */
+.grill-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-chrome-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+.grill-option:hover:not(:disabled) {
+  background: var(--hover);
+}
+.grill-suggestion {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--chips-agent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--chips-agent) 6%, transparent);
+}
+.grill-option-chosen {
+  border-color: var(--color-chrome-accent);
+  background: var(--select);
+}
+.grill-rail-item {
+  display: grid;
+  grid-template-columns: 28px 1fr 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.grill-rail-item:hover {
+  background: var(--hover);
+}
+.grill-rail-item[aria-current="true"] {
+  background: var(--select);
+}
+.grill-progress {
+  width: 120px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-chrome-muted) 25%, transparent);
+  overflow: hidden;
+}
+.grill-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--mode);
+}
+.grill-card-current {
+  box-shadow: inset 0 0 0 2px var(--ring), var(--shadow-card);
+}
+
+/* The file tree (TICK-025): chevrons, git colours on the name. */
+:root {
+  /* Diffs: REVIEW, History and the editor's gitsigns marks. */
+  --diff-add: var(--code-string);
+  --diff-del: var(--chrome-danger);
+  --diff-change: var(--modes-review);
+  --git-modified: var(--chips-awaiting-you);
+  --git-new: var(--chips-done);
+  --git-deleted: var(--chrome-danger);
+  --git-renamed: var(--chips-in-progress);
+}
+.tree-row {
+  gap: 4px;
+  padding-left: 6px;
+}
+.tree-row > .kind-icon {
+  margin-right: 2px;
+}
+.tree-chevron {
+  display: inline-flex;
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--chrome-muted);
+}
+.tree-row[data-git="modified"] .tree-name,
+.tree-row[data-git="modified"] .tree-git {
+  color: var(--git-modified);
+}
+.tree-row[data-git="new"] .tree-name,
+.tree-row[data-git="new"] .tree-git {
+  color: var(--git-new);
+}
+.tree-row[data-git="deleted"] .tree-name,
+.tree-row[data-git="deleted"] .tree-git {
+  color: var(--git-deleted);
+}
+.tree-row[data-git="renamed"] .tree-name,
+.tree-row[data-git="renamed"] .tree-git {
+  color: var(--git-renamed);
+}
+
+/* TODAY (TICK-025): a 22px list rhythm; the jump letters as quiet keycaps. */
+.today-row {
+  height: 22px;
+}
+.today-key {
+  min-width: 18px;
+  height: 16px;
+  font-size: 10px;
+  color: var(--chrome-muted);
+  flex-shrink: 0;
+}
+.today-row[aria-current="true"] .today-key {
+  color: var(--chrome-fg);
+}
+
+/* Status bar breadcrumbs: the path's / read as › (the text stays the path). */
+.crumb-sep {
+  font-size: 0;
+  padding: 0 5px;
+}
+.crumb-sep::after {
+  content: "›";
+  font-size: 11px;
+  color: var(--chrome-muted);
+}
+
+/* Settings (lib/Settings.svelte): the section list's one selection style is
+   the row's fill; focus moves with it, so no ring on top. */
+.settings-nav-row:focus-visible {
+  outline: none !important;
+}
+.settings-nav-row:focus-visible:not([aria-current="page"]) {
+  background: var(--hover);
+}
+/* A stepper: [−][ 13 px ][+] in one bordered control. */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.stepper > button {
+  width: 28px;
+  height: 100%;
+  color: var(--chrome-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+.stepper > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--chrome-fg);
+}
+.stepper > button:disabled {
+  opacity: 0.4;
+}
+.stepper-value {
+  width: 30px;
+  height: 100%;
+  border-left: var(--line);
+  background: transparent;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.stepper-value::-webkit-inner-spin-button,
+.stepper-value::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.stepper-value:focus-visible {
+  outline: none !important;
+}
+.stepper:focus-within {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.stepper-unit {
+  padding: 0 6px 0 2px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  border-right: var(--line);
+  color: var(--chrome-muted);
+  font-size: 12px;
+}
+
+/* A plan's pipeline and stack (lib/plan/PlanViews.svelte): seven narrow
+   stage columns; the stack's rows indented by depth. */
+.pipeline-stage {
+  flex: 1 1 0;
+  min-width: 132px;
+  max-width: 260px;
+}
+.stage-item {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: var(--line);
+  border-radius: 6px;
+  background: var(--surface-1);
+  text-align: left;
+}
+.stage-item:hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 22%, var(--chrome-border));
+}
+.stage-item[aria-current="true"] {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.stack-row {
+  display: block;
+  width: calc(100% - var(--depth, 0) * 24px);
+  margin-left: calc(var(--depth, 0) * 24px);
+  padding: 8px 12px;
+  border: var(--line);
+  border-radius: 8px;
+  background: var(--surface-1);
+  text-align: left;
+}
+.stack-row:hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 22%, var(--chrome-border));
+}
+.stack-row[aria-current="true"] {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.stack-elbow {
+  color: var(--chrome-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+/* A ticket's repo status: one mono line of muted bits, coloured where it matters. */
+.stack-repo,
+.card-repo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  margin-top: 6px;
+  color: var(--chrome-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.jira-badge {
+  gap: 5px;
+  cursor: default;
+}
+.jira-badge[role="link"]:hover {
+  border-color: color-mix(in srgb, var(--chrome-fg) 30%, var(--chrome-border));
+}
+.jira-key {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--chips-in-progress);
+}
+/* TODAY's In progress row with its next-step button: the row gives way. */
+.today-run > .today-row {
+  flex: 1 1 0;
+  min-width: 0;
+}

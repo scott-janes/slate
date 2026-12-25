@@ -1,2 +1,2 @@
 # Source files allowed over 1,000 lines, each with the reason.
-# Format: <path>  <reason>. scripts/file-size.sh (in `make check`) reads it.
+# Format: <path>  <reason> (two spaces or a tab end the path). scripts/file-size.sh (in `make check`) reads it.

@@ -1,0 +1,39 @@
+/* The page itself: full height, the chrome's font and colours, the window's
+   vibrancy, and the keyboard focus rings. */
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--chrome-bg);
+  color: var(--chrome-fg);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* In the app, the window is transparent behind the sidebar (macOS
+   vibrancy, tauri.conf.json): only the sidebar and title bar let it show. */
+html[data-vibrancy],
+html[data-vibrancy] body {
+  background: transparent;
+}
+
+/* Keyboard focus is always visible: one 2px ring, inside the element, in the mode's colour. */
+:where(button, a, summary, [role="menuitem"], [role="option"], [tabindex="0"]):focus-visible {
+  outline: var(--focus-ring) !important;
+  outline-offset: -2px !important;
+}
+/* An overlay or menu has its 1px neutral border, not the mode's ring: its selected row shows focus. */
+:where([role="menu"], [role="dialog"]):focus-visible {
+  outline: none !important;
+}
+:where(input, select, textarea):focus-visible {
+  outline: none !important;
+}
