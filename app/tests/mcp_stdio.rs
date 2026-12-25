@@ -41,6 +41,9 @@ impl McpSession {
             command.env("SLATE_TODAY", today);
         }
         command.env_remove("SLATE_AGENT_SESSION");
+        // Never the real caches or data, whatever the shell exports.
+        command.env_remove("SLATE_CACHE_DIR");
+        command.env_remove("SLATE_DATA_DIR");
         for (key, value) in env {
             command.env(key, value);
         }
@@ -1905,4 +1908,45 @@ fn a_space_with_auto_commit_off_or_not_a_repository_is_never_committed() {
             .success()
     );
     assert!(!dirs.home.join("notes/.git").exists());
+}
+
+#[test]
+fn slate_mcp_moves_kept_files_out_of_an_old_cache_on_start_and_uses_the_apps_dirs() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    put(&dirs, "notes/a.md", "heron\n");
+    let root = dirs.home.parent().unwrap();
+    let (cache, data) = (root.join("cache"), root.join("data"));
+    let old = cache.join("notes/trash/b.2026-12-24T09-30-00.md");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, "# B\n").unwrap();
+    std::fs::create_dir_all(cache.join("runs")).unwrap();
+    std::fs::write(cache.join("runs/abc123.jsonl"), "{}\n").unwrap();
+    let (cache_env, data_env) = (cache.display().to_string(), data.display().to_string());
+    let mut mcp = McpSession::start_with(
+        &dirs.config_dir,
+        &dirs.home,
+        None,
+        &[
+            ("SLATE_CACHE_DIR", &cache_env),
+            ("SLATE_DATA_DIR", &data_env),
+        ],
+    );
+
+    mcp.call_tool("search", json!({ "query": "heron" }));
+
+    assert_eq!(
+        std::fs::read_to_string(data.join("notes/trash/b.2026-12-24T09-30-00.md")).unwrap(),
+        "# B\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(data.join("runs/abc123.jsonl")).unwrap(),
+        "{}\n"
+    );
+    assert!(!old.exists());
+    assert!(
+        cache.join("notes/search").is_dir(),
+        "the index stays in the cache"
+    );
+    assert!(!dirs.home.join("Library").exists());
 }
