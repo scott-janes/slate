@@ -3,7 +3,7 @@
 ## Claude can't see slate
 
 `claude mcp list` should show `slate`. Settings → Agents → **Connect**
-checks it and fixes it (**Run it**).
+checks it: **Fix…**, then **Run it**, fixes it.
 
 - Listed but failing: it may point at an old build. Run
   `claude mcp remove --scope user slate`, then **Run it** in Connect again.

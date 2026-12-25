@@ -32,8 +32,9 @@ to find a setting by what it does.
 - Each agent's commands are in `config.toml` under `[agents.claude]` and
   `[agents.opencode]`, with `<prompt>` where the prompt goes.
 
-**Connect** checks each agent, reading only, and shows the fix for a check
-that fails; it runs one only when you click **Run it**:
+**Connect** checks each agent, reading only. A check that fails has
+**Fix…** (slate shows the command, and runs it only when you click **Run
+it**) or **How to fix** (commands to copy):
 
 | Check | Looks at | Fix |
 |---|---|---|

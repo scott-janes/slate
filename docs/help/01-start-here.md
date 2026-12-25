@@ -11,17 +11,18 @@ markdown files in one folder, a **Space**: `~/chalk` to begin with.
 
 ## Connect Claude (once)
 
-1. Settings (`⌘,`) → **Agents** → **Connect**. Click **Run it** on each
-   failing check; it says how to install Claude Code if it's missing.
+1. Settings (`⌘,`) → **Agents** → **Connect**. On **slate MCP
+   connected**, click **Fix…**, then **Run it**.
 2. Clone the agentic-workflow repo (the sw skills) anywhere. In Claude
    Code, run `/plugin marketplace add <your clone>`, then
-   `/plugin install sw@agentic-workflow`, and restart Claude Code.
+   `/plugin install sw@agentic-workflow` (**How to fix** shows both), and
+   restart Claude Code.
 3. Nothing else: your first run asks which repo the code is in.
 
 ## Your first build
 
 1. TODAY opens first. Click **Add todo** (`a`), type the idea, press `<cr>`.
-2. **Plan** it (`P`). Open the plan (`<cr>`) and write what you want and why.
+2. **Plan** it (`P`). Open the plan (`⌘P`, its name) and write what and why.
 3. Click **Run ▸ Grill with Claude** (`⌘↩`). Pick the project and its repo.
 4. The questions open in slate. **Accept suggestion** or type your own:
    Claude carries on by itself once the last one is answered.

@@ -24,8 +24,8 @@ says how far a plan has got (see [Pages, cards and Spaces](03-pages-cards-and-sp
    `<cr>`. It is a line in `~/chalk/todo.md`.
 2. **Plan** (`P`) on it makes `inbox/Word count in the status bar.md` from
    the Plan template, ticks the todo and links it to the plan.
-3. The plan waits in TODAY's Awaiting you as **Review plan**. `<cr>` opens
-   it in WRITE: write two lines under `## Problem`, what you want and why.
+3. The plan waits in Awaiting you as **Review plan**. Open it there, or
+   with `⌘P` and its name, and write two lines: what you want and why.
 
 ## Grill it
 
