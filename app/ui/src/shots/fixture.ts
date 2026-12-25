@@ -9,39 +9,40 @@ const V1 = "projects/slate/plans/2026-12-24-v1";
 const REPORTS = "projects/budget-app/plans/2026-12-15-reports";
 const BACKUPS = "projects/homelab/plans/2026-11-30-backups";
 
-const ticket = (title: string, state: string, more = "", criteria = ["[ ] Works", "[ ] Tested"]) =>
-  `---\ntype: ticket\nstate: ${state}\n${more}---\n# ${title}\n\n## Acceptance\n${criteria.map((c) => `- ${c}`).join("\n")}\n`;
+/** A ticket in Board column `status` (`status:`: awaiting-you, todo, doing, blocked or done). */
+const ticket = (title: string, status: string, more = "", criteria = ["[ ] Works", "[ ] Tested"]) =>
+  `---\ntype: ticket\nstatus: ${status}\n${more}---\n# ${title}\n\n## Acceptance\n${criteria.map((c) => `- ${c}`).join("\n")}\n`;
 
 export const PAGES: Record<string, string> = {
   "todo.md":
     "# Today\n\n- [ ] Call the bank\n- [ ] Book dentist\n- [ ] Review TICK-011 themes [priority: 1]\n- [x] Renew domain [done: 2026-12-24]\n- [ ] Order birthday gift [due: 2026-12-27]\n",
   "inbox/csv-import.md":
-    "---\ntype: plan\nstate: draft\ncreated: 2026-12-24\n---\n# CSV import\n\n## Goal\nImport bank CSVs with a preview before saving.\n\n## Tasks\n- [ ] Parse Monzo\n- [ ] Column mapping step\n- [ ] Duplicate detection\n- [ ] Preview table\n",
+    "---\ntype: plan\nstatus: awaiting-you\nstage: draft\ncreated: 2026-12-24\n---\n# CSV import\n\n## Goal\nImport bank CSVs with a preview before saving.\n\n## Tasks\n- [ ] Parse Monzo\n- [ ] Column mapping step\n- [ ] Duplicate detection\n- [ ] Preview table\n",
   "inbox/pricing-page-idea.md": "# Pricing page idea\n\nThree tiers, annual discount.\n",
   "inbox/reading-list-sync.md": "# Reading list sync\n\nSync the reading list from Safari.\n",
   "inbox/cards.md": "- [ ] Reply to Sam about the API [status: awaiting-you]\n",
   "notes/meeting-2026-12-23.md": "# Meeting 2026-12-23\n\n- Agreed the Board columns.\n- Next: TICK-009.\n",
   "README.md": "# chalk\n\nNotes, plans and the work done with Claude.\n",
   "projects/budget-app/plans/2026-12-02-budgets/plan.md":
-    "---\ntype: plan\nstate: done\ndone: 2026-12-22\n---\n# Budgets\n\n- [x] Categories\n- [x] Monthly view\n",
+    "---\ntype: plan\nstatus: done\ndone: 2026-12-22\n---\n# Budgets\n\n- [x] Categories\n- [x] Monthly view\n",
   [`${REPORTS}/plan.md`]:
-    "---\ntype: plan\nstate: active\nticket: BUD-88\nticket_type: Story\n---\n# Spending reports\n\n## Ticket\n\n[BUD-88](https://acme.atlassian.net/browse/BUD-88) · Story · In Progress\n\n- [x] Grill it\n- [ ] Build it\n- [ ] Ship it\n",
+    "---\ntype: plan\nstatus: doing\nticket: BUD-88\nticket_type: Story\n---\n# Spending reports\n\n## Ticket\n\n[BUD-88](https://acme.atlassian.net/browse/BUD-88) · Story · In Progress\n\n- [x] Grill it\n- [ ] Build it\n- [ ] Ship it\n",
   [`${REPORTS}/tickets/TICK-004-monthly-report.md`]: ticket("TICK-004 Monthly report", "doing", "priority: 2\n", ["[x] Totals", "[ ] Chart"]),
   [`${REPORTS}/tickets/TICK-005-export-pdf.md`]: ticket("TICK-005 Export PDF", "todo", "", ["[ ] Export"]),
   "projects/homelab/plans/2026-12-20-dns/plan.md":
-    "---\ntype: plan\nstate: grilled\nsize: small\n---\n# Pi-hole DNS\n\n## Decisions\n\n- One Pi-hole on the NAS (lite)\n",
+    "---\ntype: plan\nstatus: todo\nstage: grilled\nsize: small\n---\n# Pi-hole DNS\n\n## Decisions\n\n- One Pi-hole on the NAS (lite)\n",
   "projects/budget-app/plans/2026-12-21-recurring/plan.md":
-    "---\ntype: plan\nstate: grilled\nsize: large\n---\n# Recurring payments\n\n## Decisions\n\n- Detect, then confirm ([[round-01]])\n",
-  [`${BACKUPS}/plan.md`]: "---\ntype: plan\nstate: active\n---\n# Restic backups\n\n- [ ] Nightly job\n- [ ] Restore drill\n",
+    "---\ntype: plan\nstatus: todo\nstage: grilled\nsize: large\n---\n# Recurring payments\n\n## Decisions\n\n- Detect, then confirm ([[round-01]])\n",
+  [`${BACKUPS}/plan.md`]: "---\ntype: plan\nstatus: doing\n---\n# Restic backups\n\n- [ ] Nightly job\n- [ ] Restore drill\n",
   [`${BACKUPS}/grill/round-01.md`]:
     "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 1\n\n- [ ] **Q1 — Where do backups go?**\n  - suggestion: B2, with a local copy on the NAS.\n  - answer:\n",
   [`${V1}/plan.md`]:
-    "---\ntype: plan\nstate: active\n---\n# slate v1 plan\n\nGoal: one window per Space; Claude edits over MCP.\n\n## Tasks\n- [ ] Build TICK-009 [status: in-progress] [priority: 1]\n- [ ] Wire MCP diff [status: blocked]\n- [ ] Board filters [status: todo] [agent: claude]\n- [x] Harpoon pins [status: done] [done: 2026-12-22]\n\n## Flow\n```mermaid\nflowchart LR\n  Inbox --> Plan --> Board\n```\n\n## Open questions\n- Sync model? see [[round-02]]\n- Card ids: ulid or slug?\n\n```ts\nconst card = parseCard(line);\n```\n",
-  [`${V1}/spec/SPEC-001.md`]: "---\ntype: spec\nstate: review\npriority: 1\n---\n# CSV import spec\n\n- [ ] Signed off\n",
+    "---\ntype: plan\nstatus: doing\n---\n# slate v1 plan\n\nGoal: one window per Space; Claude edits over MCP.\n\n## Tasks\n- [ ] Build TICK-009 [status: in-progress] [priority: 1]\n- [ ] Wire MCP diff [status: blocked]\n- [ ] Board filters [status: todo] [agent: claude]\n- [x] Harpoon pins [status: done] [done: 2026-12-22]\n\n## Flow\n```mermaid\nflowchart LR\n  Inbox --> Plan --> Board\n```\n\n## Open questions\n- Sync model? see [[round-02]]\n- Card ids: ulid or slug?\n\n```ts\nconst card = parseCard(line);\n```\n",
+  [`${V1}/spec/SPEC-001.md`]: "---\ntype: spec\nstatus: awaiting-you\nstage: draft\npriority: 1\n---\n# CSV import spec\n\n- [ ] Signed off\n",
   [`${V1}/grill/round-01.md`]:
     "---\ntype: grill-round\nstatus: answered\ndone: 2026-12-23\n---\n# Grill round 1\n\n- [x] **Q1 — Which project?**\n  - suggestion: slate\n  - answer: slate\n",
   [`${V1}/grill/round-02.md`]:
-    "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 2\n\n- [x] **Q1 — Card ids: slugs or numbers?**\n  - suggestion: Slugs. They survive renames and read well in links.\n  - why: numbers collide across plans\n  - answer: slugs\n- [ ] **Q2 — How are done dates stored?**\n  - suggestion: ISO dates in frontmatter (`done: 2026-12-24`).\n  - why: they sort as text and diff cleanly\n  - options: ISO dates in frontmatter | Inline [done: …] tags | Git history only\n  - answer:\n- [ ] **Q3 — How many Board columns?**\n  - suggestion: Five: awaiting you, to do, in progress, blocked, done.\n  - answer:\n- [ ] **Q4 — Does the Board show Unfiled Pages?**\n  - suggestion: Yes, as a toggle in the filter bar.\n  - answer:\n",
+    "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 2\n\n- [x] **Q1 — Card ids: slugs or numbers?**\n  - suggestion: Slugs. They survive renames and read well in links.\n  - why: numbers collide across plans\n  - answer: slugs\n- [ ] **Q2 — How are done dates stored?**\n  - suggestion: ISO dates in frontmatter (`done: 2026-12-24`).\n  - why: they sort as text and diff cleanly\n  - options: ISO dates in frontmatter | Inline [done: …] tags | Git history only\n  - answer:\n- [ ] **Q3 — How many Board columns?**\n  - suggestion: Five: awaiting you, to do, doing, blocked, done.\n  - answer:\n- [ ] **Q4 — Does the Board show Pages with no project?**\n  - suggestion: Yes, as a toggle in Filters.\n  - answer:\n",
   [`${V1}/tickets/TICK-007-picker.md`]: ticket("TICK-007 Picker", "done", "done: 2026-12-22\nblocked_by: []\nbranch: slate/picker\n", ["[x] Float", "[x] Preview"]),
   [`${V1}/tickets/TICK-009-board-filters.md`]: ticket("TICK-009 Board filters", "doing", "priority: 1\nblocked_by: [TICK-007]\nbranch: slate/board-filters\n", [
     "[x] Project",
@@ -50,7 +51,7 @@ export const PAGES: Record<string, string> = {
     "[ ] Unfiled",
     "[ ] Saved views",
   ]),
-  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "review", "blocked_by: [TICK-009]\nbranch: slate/themes\n", ["[x] Moon", "[ ] Light"]),
+  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "blocked_by: [TICK-009]\nbranch: slate/themes\n", ["[x] Moon", "[ ] Light"]),
   [`${V1}/tickets/TICK-013-lualine-counts.md`]: ticket("TICK-013 Lualine counts", "todo", "blocked_by: [TICK-009]\nbranch: slate/lualine\n", [
     "[ ] Open",
     "[ ] Awaiting",
@@ -72,7 +73,7 @@ export const MANY_PAGES: Record<string, string> = Object.fromEntries(
   ]),
 );
 
-/** `big=1`: slate v1 as the plan-card review saw it (TICK-038): 37 tickets, 31 done, one in progress, two next, three blocked in a chain. */
+/** `big=1`: slate v1 as the plan-card review saw it (TICK-038): 37 tickets, 31 done, one doing, two next, three blocked in a chain. */
 const BIG = "projects/slate/plans/2026-12-26-v1";
 const DONE_TITLES = [
   "Space format", "Pages", "Wiki links", "Search", "Picker", "Sidebar", "Board", "Today", "Grill form", "Review", "Themes",
@@ -82,7 +83,7 @@ const DONE_TITLES = [
 const bigTicket = (n: number, title: string, front: string) =>
   `---\ntype: ticket\nid: TICK-0${String(n).padStart(2, "0")}\n${front}---\n# TICK-0${String(n).padStart(2, "0")}: ${title}\n`;
 export const BIG_PAGES: Record<string, string> = {
-  [`${BIG}/plan.md`]: "---\ntype: plan\nstatus: doing\nstage: grilled\n---\n# Plan — slate v1\n\nThe app, the MCP server and the skills.\n",
+  [`${BIG}/plan.md`]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Plan — slate v1\n\nThe app, the MCP server and the skills.\n",
   [`${BIG}/spec/SPEC-001.md`]: "---\ntype: spec\nstatus: done\nstage: ready\ndone: 2026-12-24\n---\n# SPEC-001 — slate v1\n",
   ...Object.fromEntries(DONE_TITLES.map((t, i) => [`${BIG}/tickets/TICK-0${String(i + 1).padStart(2, "0")}.md`, bigTicket(i + 1, t, "status: done\ndone: 2026-12-24\n")])),
   [`${BIG}/tickets/TICK-032.md`]: bigTicket(32, "One status: status: is the column, stage: the lifecycle", "status: doing\n"),
