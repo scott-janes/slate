@@ -12,7 +12,7 @@ for the which-key panel, which lists the keys that can follow.
 | `SPC 1` | WRITE | the editor and its preview |
 | `SPC 2` | PLAN | the Board, with plans, grill rounds and tickets in the sidebar |
 | `SPC 3` | REVIEW | what changed outside slate, a hunk at a time, and the history |
-| `SPC 4` | INSIGHTS | dashboards (coming) |
+| `SPC 4` | INSIGHTS | dashboards: Cards done, cycle time, grill rounds, Claude vs you, stale Cards, projects |
 | `SPC 5` | TODAY | your todos and what is waiting on you |
 
 The modes are the tabs in the title bar (`1 Write` … `5 Today`; click one or
@@ -76,6 +76,7 @@ See [Links and Copy for Claude](07-links-and-copy-for-claude.md).
 |---|---|
 | `SPC g g` | the Space's history (REVIEW's History list) |
 | `SPC g d` | REVIEW's diff inline or side by side |
+| `SPC t w` | this week's review page (written once, then opened as it is) |
 | `]c` `[c` `ga` `gr` `gA` `]g` | in REVIEW: next/previous hunk, accept, revert, accept the Page, next Page |
 
 See [History and REVIEW](15-history-and-review.md).
