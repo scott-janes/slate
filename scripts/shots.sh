@@ -78,6 +78,8 @@ SCREENS="
 17d-sessions-conversation|mode=write&page=$V1/plan.md&sessions=1&steps=click:%5Bdata-testid%3Dsession-chip%5D,wait:400,key:v,wait:400
 17e-board-run|mode=plan&steps=focus:view,key:l,key:l
 17f-agents-tab|mode=plan&sessions=1&steps=click:%5Baria-label%3DSources%5D%20%5Brole%3Dtab%5D:nth-child(4),wait:400
+18-card-menu|mode=plan&steps=contextmenu:%5Bdata-card%3D%22$V1/plan.md%22%5D,wait:300
+18b-tree-menu|mode=write&page=$V1/plan.md&steps=contextmenu:%5Baria-label%3DSidebar%5D%20%5Bdata-path%3D%22$V1/plan.md%22%5D,wait:300
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 "
 

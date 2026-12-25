@@ -36,12 +36,12 @@ describe("the tree's right-click menu", () => {
     const menu = screen.getByRole("menu", { name: "Row menu: b.md" });
     expect(items(menu)).toEqual([
       "Open <cr>",
-      "add a",
-      "dir A",
-      "rename r",
-      "move m",
-      "delete d",
-      "file f",
+      "Add a",
+      "Dir A",
+      "Rename r",
+      "Move m",
+      "Delete d",
+      "File f",
       "Pin SPC h a",
       "Copy link SPC y y",
     ]);
@@ -54,7 +54,7 @@ describe("the tree's right-click menu", () => {
     await openPage("a");
 
     fireEvent.contextMenu(row("b.md"));
-    await userEvent.click(screen.getByRole("menuitem", { name: /rename/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /rename/i }));
 
     expect(within(sidebar()).getByRole("textbox", { name: "Rename" })).toHaveValue("b.md");
   });
@@ -110,8 +110,8 @@ describe("the sidebar's header", () => {
 
     await userEvent.click(within(sidebar()).getByRole("button", { name: "Add" }));
     const add = screen.getByRole("menu", { name: "Add" });
-    expect(items(add)).toEqual(["add a", "dir A", "New from template SPC n t", "New template SPC n T"]);
-    await userEvent.click(within(add).getByRole("menuitem", { name: /add/ }));
+    expect(items(add)).toEqual(["Add a", "Dir A", "New from template SPC n t", "New template SPC n T"]);
+    await userEvent.click(within(add).getByRole("menuitem", { name: /^add/i }));
     expect(within(sidebar()).getByRole("textbox", { name: "New Page" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
@@ -135,7 +135,7 @@ describe("other sidebars' row menus", () => {
     });
 
     fireEvent.contextMenu(todo);
-    await userEvent.click(screen.getByRole("menuitem", { name: /toggle/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /toggle/i }));
 
     await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [x] Buy milk [due: 2026-12-28]"));
   });

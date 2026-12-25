@@ -485,5 +485,7 @@ export function scopedItem(id: string, from: () => EventTarget | null, more: Par
   const row = scope?.rows.find((r) => r.action === id.slice(dot + 1));
   if (!row) throw new Error(`no action ${id}`);
   const key = hintKeys(row.keys)[0];
-  return { action: id, label: row.label, keys: key, run: () => press(from() ?? document.body, key), ...more };
+  // Footer labels are lower case ("rename"); a menu reads "Rename".
+  const label = row.label.charAt(0).toUpperCase() + row.label.slice(1);
+  return { action: id, label, keys: key, run: () => press(from() ?? document.body, key), ...more };
 }

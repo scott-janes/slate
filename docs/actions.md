@@ -27,8 +27,7 @@ Places, as the registry names them:
 | `grill-menu` | The right-click menu on a grill question |
 | `pane` | Clicking into the pane gives it focus |
 
-Totals are filled in from the registry once the gaps are closed (see the
-end). "Left as keys only" lists what is deliberately out of scope, and why.
+Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as keys only" lists what is deliberately out of scope, and why.
 
 ## Window and leader (`SPC`, `LeaderAction` in slate-core)
 
@@ -183,7 +182,7 @@ tab: rows.
 | Where | Keys | Click before | Gap → closed by |
 |---|---|---|---|
 | Picker | `<c-j>/<c-k>` `<cr>` `<c-v>/<c-x>` `<tab>` `<c-q>` `<c-u>/<c-d>` `<c-s>` `<esc>` | results (click opens), mode toggle | footer → clickable |
-| Harpoon | `j/k` `J` `K` `d` `<cr>` `1-4` `<esc>` | rows open | → row ↑ ↓ × buttons, footer |
+| Harpoon | `j/k` `J` `K` `d` `<cr>` `1-4` `<esc>` | rows open | footer → clickable (`J` `K` `d` on the selected row) |
 | Which-key | the next key, `<esc>`, `<bs>` | — | → entries and footer clickable |
 | Sessions | `j k l h <cr> r t c d v q` | buttons for each | — (TICK-027) |
 | Agent panel | `j k ⌃C N T S q` | buttons | footer → clickable |
@@ -202,3 +201,24 @@ editor itself (selection, the cursor, the clipboard):
   link, pin).
 - Typing in a field (`<cr>` saves, `<esc>` cancels) where the field has its
   own Save / Cancel buttons.
+
+## Totals
+
+From the registry (`allActions`, counted after TICK-028):
+
+- **193 keyed actions**: 36 leader, 1 global (quick capture; the other four
+  global shortcuts run leader actions), 10 window keys, and 146 in the
+  views' tables (Board 9, card 11, card menu 11, Pipeline 5, Stack 6, spec 3,
+  grill 11, WRITE sidebar 9, PLAN sidebar 11, TODAY sidebar 6, TODAY 8,
+  Harpoon 7, agent panel 6, Sessions 9, REVIEW 9, Changed 5, History 3,
+  INSIGHTS 5, drill-down 7, INSIGHTS sidebar 4, editor 1).
+- **Gaps the audit found** (actions whose only place was a key): the footer
+  hints, which-key entries, the card menu's move and copy items, the tree
+  rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and
+  layout, grill's accept/skip/rephrase/reopen/save, the Board's view, add
+  and recent, TODAY's add, capture and Harpoon menu, the status bar's mode
+  and branch, the editor's `gd` and copies, `<C-o>` back, `?` and `F1` help,
+  Find, and the Similar tab that scrolled off.
+- **Left with no click place: 0.** `actions.test.ts` fails if a keyed action
+  has no place, or a place in the UI names no action. Vim's motions and
+  field typing stay keys only (above).

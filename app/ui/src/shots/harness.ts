@@ -3,7 +3,7 @@
 // after a few scripted steps. It can't show the native window (traffic
 // lights, vibrancy), so it draws a stand-in for them (`data-shots-frame`).
 //
-//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,select:<selector>=<value>
+//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,contextmenu:<selector>,select:<selector>=<value>
 //   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
 //   &semantic=1 (semantic search on)
 //   &sessions=1 (the v1 plan's agent sessions, a transcript, and live sessions for the Agents tab)
@@ -95,6 +95,15 @@ async function step(s: string) {
   }
   if (kind === "click") {
     document.querySelector<HTMLElement>(arg)?.click();
+    return;
+  }
+  if (kind === "contextmenu") {
+    // contextmenu:<selector>: a right-click a third of the way into it.
+    const el = document.querySelector<HTMLElement>(arg);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 3, clientY: r.top + r.height / 2 };
+    el.dispatchEvent(new MouseEvent("contextmenu", { ...at, bubbles: true, cancelable: true, button: 2 }));
     return;
   }
   if (kind === "key") {

@@ -5,6 +5,23 @@ works in Vim normal mode and, in the editor, in visual mode (so `SPC y f`
 and `SPC y c` act on the selection), and outside text fields. Press `SPC` and wait a moment
 for the which-key panel, which lists the keys that can follow.
 
+## Click or key
+
+Everything can be clicked or keyed, and both do the same thing:
+
+- **Key hints** at the foot of a view or sidebar are buttons: click `r rename`
+  and it does what `r` does, on the row you're on.
+- **Right-click** a Board card, a sidebar row, a line in the editor, a REVIEW
+  hunk or a grill question for its menu. Each item shows its key; `j`/`k`
+  move, `<cr>` runs, `<esc>` closes, or type the item's key.
+- **Buttons** for the rest: the title bar's mode tabs, Find (the pickers) and
+  Help; the status bar's mode block (modes, the palette, panels) and branch
+  (History, REVIEW); WRITE's header (back, editor/split/preview, zen, pin,
+  copy, more, close); the sidebar's source icons, filter, + and hide;
+  REVIEW's hunk buttons and Inline / Side by side; the Board's view switch,
+  Recent and Add; TODAY's New Page, Add todo and Capture.
+- **Which-key** entries (after `SPC`) are clickable too.
+
 ## The five modes
 
 | Keys | Mode | What it is |
