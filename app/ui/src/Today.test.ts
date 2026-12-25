@@ -1,5 +1,5 @@
 // TODAY, the start screen (as ModeToday): a one-line header with the
-// core's date and the counts, this Space's todos (x toggles, a adds, > pushes to tomorrow, P makes
+// core's date and the counts, this Space's todos (x toggles, a adds, T pushes to tomorrow, P makes
 // a plan, G makes the plan if needed and copies "Grill with Claude"), and
 // beside them Awaiting you (Awaiting you, Doing and Blocked across
 // every Space, grouped by Space) with Harpoon under it, then recent Pages;
@@ -341,10 +341,10 @@ describe("TODAY's todos", () => {
     expect(backend.pagesOf("notes")["todo.md"]).toBe(`${TODOS}* [ ] Call the bank\n* [ ] Water the plants\n`);
   });
 
-  it("> pushes the todo under the cursor to tomorrow, off today's list", async () => {
+  it("T pushes the todo under the cursor to tomorrow, off today's list", async () => {
     const backend = await start();
 
-    await userEvent.keyboard(">");
+    await userEvent.keyboard("T");
 
     await waitFor(() => expect(todoTitles().map(([, t]) => t)).toEqual(["Draft slate modes", "Buy milk"]));
     expect(backend.of("push_todo").map((c) => c.args)).toEqual([{ space: "notes", id: "todo.md:3:* [ ] Book dentist" }]);
@@ -406,7 +406,7 @@ describe("TODAY's todos", () => {
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Open <cr>",
       "Toggle x",
-      "Tomorrow >",
+      "Tomorrow T",
       "Plan P",
       "Grill G",
     ]);
@@ -524,23 +524,28 @@ describe("the TODAY sidebar", () => {
     await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Upcoming" })).toHaveTextContent("Nothing pushed to later."));
   });
 
-  it("> on a todo pushes it to tomorrow; on a list it switches the source", async () => {
+  it("T on a todo pushes it to tomorrow; > always switches the source, on a todo too", async () => {
     const backend = await start();
     const upcoming = await within(sidebar()).findByRole("list", { name: "Upcoming" });
     within(upcoming).getAllByRole("button")[0].focus();
 
-    await userEvent.keyboard(">");
+    await userEvent.keyboard("T");
 
     await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Plan the trip [due: 2026-12-25]\n"));
     expect(screen.getByRole("tab", { name: "Lists", selected: true })).toBeInTheDocument();
     await waitFor(() => expect(rowTexts(within(sidebar()).getByRole("list", { name: "Upcoming" }))).toEqual(["Plan the trip 12-25"]));
+
+    within(within(sidebar()).getByRole("list", { name: "Upcoming" })).getAllByRole("button")[0].focus();
+    await userEvent.keyboard(">");
+    expect(screen.getByRole("tab", { name: "Done", selected: true })).toBeInTheDocument();
+    expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Plan the trip [due: 2026-12-25]\n");
   });
 
   it("names its keys in the footer", async () => {
     await start();
 
     const footer = within(sidebar()).getByRole("note", { name: "Sidebar keys" });
-    for (const k of ["a add", "x toggle", "> tomorrow", "? more"]) expect(footer).toHaveTextContent(k);
+    for (const k of ["a add", "x toggle", "T tomorrow", "? more"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows changes in any Space", async () => {

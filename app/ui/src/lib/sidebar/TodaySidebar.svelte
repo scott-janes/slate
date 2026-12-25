@@ -10,7 +10,7 @@
   // (or a click) opens: a list in this Space opens `todo.md` in WRITE, one
   // in another Space brings that Space's window forward, a todo opens at
   // its line; `a` adds a todo to this Space's `todo.md`; on a todo of this
-  // Space, x toggles it, `>` pushes it to tomorrow (elsewhere `>` switches
+  // Space, x toggles it, `T` pushes it to tomorrow (`>` always switches
   // the source) and `d` deletes its line (after y). The lists and commands
   // are the window's todo store (`ctx.todos`), read again whenever any
   // Space changes.

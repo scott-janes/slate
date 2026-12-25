@@ -411,7 +411,7 @@ is `space-format.md`.
   toggle, read from the text as typed through the `grill_round` command;
   `lib/app/keyRouting.ts` routes keys to it while it has focus) both use
   them, TODAY is `lib/today/Today.svelte` (this Space's todos first: `x`
-  toggle, `a`/`t` add, `>` tomorrow, `P` make plan, `G` makes the plan if
+  toggle, `a`/`t` add, `T` tomorrow, `P` make plan, `G` makes the plan if
   needed and copies `/sw:grill "<plan's absolute path>"`; the Board has the
   same `P`/`G`, `v` cycles its views, a click opens a Card and `.` or a
   right-click opens its menu). Each view's and sidebar's keys are a table
@@ -437,7 +437,7 @@ is `space-format.md`.
   sidebar takes its keys before `<` `>` switch sources. TODAY's is
   `TodaySidebar.svelte` (Lists: every Space's `todo.md` with today's done
   count, then this Space's upcoming todos; Done: todos ticked today in every
-  Space; `a` adds, and on one of this Space's todos `x` toggles, `>` pushes
+  Space; `a` adds, and on one of this Space's todos `x` toggles, `T` pushes
   to tomorrow, `d` deletes). WRITE's is `WriteSidebar.svelte` (Files /
   Buffers / Git / Pins / Backlinks / Similar (`similar_pages` for the open
   Page, read while shown; while semantic search is off a button opens

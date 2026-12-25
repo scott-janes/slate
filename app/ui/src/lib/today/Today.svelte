@@ -14,7 +14,7 @@
   // as `ContextMenu` items). An Awaiting you card does its
   // action, as on the Board: a grill round full screen, a spec to approve,
   // a ticket in REVIEW). On a todo: x toggles it (with
-  // its Done date), > pushes it to tomorrow, P makes a plan from it, G
+  // its Done date), T pushes it to tomorrow, P makes a plan from it, G
   // "Grill with Claude" (makes the plan if needed, copies `/sw:grill
   // "<plan path>"`); a (or t) adds a todo; n makes a new Page. The keys are
   // `TODAY_KEYS`, which the hint footer shows too. A Card in this Space opens at

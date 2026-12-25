@@ -106,7 +106,7 @@ An expanded plan card's selected row (`PLAN_ROW_KEYS` in `lib/plan/planTickets.t
 
 | Key | Action | Label | Click before | Gap → closed by |
 |---|---|---|---|---|
-| `r` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's **▶ Build** button (selected or hovered row) |
+| `R` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's **▶ Build** button (selected or hovered row) |
 | `<cr>` | `plan-row.open` | open (a blocked row: go to what it waits on) | row click | → the row's **Open** button; a blocked row's `waits on TICK-NNN` |
 | `l` `h` | `plan-row.done` | show or fold done | — | → a click on `N done ▸` |
 | `<cr>` on `+N more` | `card.pipeline` | pipeline | — | → `+N more · Pipeline i` is a button |
@@ -167,10 +167,10 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `a` `t` | `today.add` | add todo | — | → "Add todo" button |
 | ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
 | `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
-| `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item), the row's menu (TICK-033) |
+| `x` `T` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item), the row's menu (TICK-033) |
 | `R` | `today.run` | run next step | — | → the "▶ <step>" button on Doing rows (TICK-031) |
 | ~~item keys~~ | — | — | — | removed in TICK-033: `j` `k` `<cr>` is TODAY's one scheme; `<cr>` (Open) is in the row's menu |
-| sidebar `a` `x` `>` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
+| sidebar `a` `x` `T` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
 
 ## WRITE sidebar (`WRITE_KEYS`) and the other sidebars
 
@@ -234,7 +234,7 @@ From the registry (`allActions`, counted after TICK-028):
 - **TICK-034 adds 1**: `editor.toggle-frontmatter` (`zf`), clicked as the
   WRITE header's Frontmatter pill.
 - **TICK-038 adds 3**: an expanded plan card's row keys, `plan-row.build`
-  (`r`), `plan-row.open` (`<cr>`) and `plan-row.done` (`l`/`h`), clicked as
+  (`R`, was `r` until TICK-037), `plan-row.open` (`<cr>`) and `plan-row.done` (`l`/`h`), clicked as
   the row's ▶ Build and Open buttons and `N done ▸`.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree

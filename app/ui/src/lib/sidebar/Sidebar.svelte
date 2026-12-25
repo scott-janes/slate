@@ -47,7 +47,7 @@
   /** Handles a key pressed while the sidebar has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
     if (!expanded || !spec) return false;
-    // The sidebar's own keys first: TODAY's takes > on a todo (tomorrow).
+    // The sidebar's own keys first.
     if (inner?.key(e)) return true;
     if ((e.key === "<" || e.key === ">") && !e.metaKey && !e.ctrlKey && !e.altKey) {
       cycle(e.key === ">" ? 1 : -1);

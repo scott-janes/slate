@@ -11,7 +11,7 @@ export const TODAY_KEYS: KeyBinding<TodayViewAction>[] = [
   { keys: ["j", "k"], action: "move", label: "move" },
   { keys: ["Enter"], action: "open", label: "open" },
   { keys: ["x"], action: "toggle", label: "toggle" },
-  { keys: [">"], action: "tomorrow", label: "tomorrow" },
+  { keys: ["T"], action: "tomorrow", label: "tomorrow" },
   { keys: ["P"], action: "plan", label: "plan" },
   { keys: ["G"], action: "grill", label: "grill" },
   { keys: ["R"], action: "run", label: "run next step" },
