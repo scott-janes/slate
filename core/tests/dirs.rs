@@ -4,7 +4,15 @@
 
 mod support;
 
+use std::path::Path;
+use std::sync::Arc;
+
+use slate_core::agents::{AgentKind, RunMode};
+use slate_core::dirs::{Dirs, Migrated};
 use slate_core::review::Review;
+use slate_core::runs::{RunLog, RunRecord};
+use slate_core::search::SearchIndex;
+use slate_core::semantic::{Embedder, FakeEmbedder, SemanticIndex};
 use support::TempSpace;
 
 #[test]
@@ -63,4 +71,197 @@ fn trash_conflicts_and_review_state_are_kept_in_the_data_folder() {
     assert_eq!(trashed.copy, data.join("trash/a.2026-12-24T13-05-09.md"));
     assert_eq!(review.file(), data.join("review.json"));
     assert!(!env.root().join("cache").exists());
+}
+
+/// What an older slate left in the cache root: run logs, and per Space its
+/// trash, conflicts and REVIEW state beside the rebuildable indexes.
+fn old_cache(cache: &Path) {
+    let put = |path: &str, text: &str| {
+        let file = cache.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    put("runs/abc123.jsonl", "{\"id\":1}\n");
+    put("notes/trash/plans/a.2026-12-24T13-05-09.md", "# A\n");
+    put("notes/conflicts/b.2026-12-24T13-05-09.md", "# B\n");
+    put("notes/review.json", "{}\n");
+    put("notes/search/meta.json", "index\n");
+    put("notes/semantic/vectors.bin", "vectors\n");
+    put("work/trash/c.2026-12-24T13-05-09.md", "# C\n");
+    put(".models/model.onnx", "model\n");
+    put(".presence/s1.json", "{}\n");
+}
+
+fn split_dirs(env: &TempSpace) -> Dirs {
+    Dirs::under_home(&env.home())
+        .with_cache_root(env.root().join("cache"))
+        .with_data_root(env.root().join("data"))
+}
+
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                let rel = path.strip_prefix(dir).unwrap();
+                found.push(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn migrating_moves_durable_files_from_the_cache_and_leaves_the_rest() {
+    let env = TempSpace::new();
+    let dirs = split_dirs(&env);
+    old_cache(dirs.cache_root());
+
+    let migrated = dirs.migrate().unwrap();
+
+    assert_eq!(
+        files_under(dirs.data_root()),
+        [
+            "notes/conflicts/b.2026-12-24T13-05-09.md",
+            "notes/review.json",
+            "notes/trash/plans/a.2026-12-24T13-05-09.md",
+            "runs/abc123.jsonl",
+            "work/trash/c.2026-12-24T13-05-09.md",
+        ]
+    );
+    assert_eq!(
+        files_under(dirs.cache_root()),
+        [
+            ".models/model.onnx",
+            ".presence/s1.json",
+            "notes/search/meta.json",
+            "notes/semantic/vectors.bin",
+        ]
+    );
+    assert_eq!(migrated.moved.len(), 5);
+    assert!(migrated.left.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(
+            dirs.data_root()
+                .join("notes/trash/plans/a.2026-12-24T13-05-09.md")
+        )
+        .unwrap(),
+        "# A\n"
+    );
+    assert!(
+        !dirs.cache_root().join("notes/trash").exists(),
+        "emptied folders go"
+    );
+    assert!(!dirs.cache_root().join("runs").exists());
+}
+
+#[test]
+fn migrating_never_overwrites_what_the_data_root_has() {
+    let env = TempSpace::new();
+    let dirs = split_dirs(&env);
+    old_cache(dirs.cache_root());
+    let newer = dirs.data_root().join("notes/review.json");
+    std::fs::create_dir_all(newer.parent().unwrap()).unwrap();
+    std::fs::write(&newer, "{\"newer\":true}\n").unwrap();
+
+    let migrated = dirs.migrate().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&newer).unwrap(),
+        "{\"newer\":true}\n"
+    );
+    assert_eq!(migrated.left, [dirs.cache_root().join("notes/review.json")]);
+    assert_eq!(
+        std::fs::read_to_string(dirs.cache_root().join("notes/review.json")).unwrap(),
+        "{}\n",
+        "the cache's copy is left, not lost"
+    );
+}
+
+#[test]
+fn migrating_a_second_time_does_nothing() {
+    let env = TempSpace::new();
+    let dirs = split_dirs(&env);
+    old_cache(dirs.cache_root());
+    dirs.migrate().unwrap();
+    let data = files_under(dirs.data_root());
+    let cache = files_under(dirs.cache_root());
+
+    let again = dirs.migrate().unwrap();
+
+    assert_eq!(again, Migrated::default());
+    assert_eq!(files_under(dirs.data_root()), data);
+    assert_eq!(files_under(dirs.cache_root()), cache);
+}
+
+#[test]
+fn migrating_with_no_cache_root_does_nothing() {
+    let env = TempSpace::new();
+    let dirs = split_dirs(&env);
+
+    assert_eq!(dirs.migrate().unwrap(), Migrated::default());
+    assert!(!dirs.data_root().exists());
+}
+
+#[test]
+fn deleting_the_whole_cache_loses_only_what_rebuilds() {
+    let env = TempSpace::new();
+    env.put("a.md", "# A\n\nThe heron fishes by the pond.\n");
+    env.put("b.md", "# B\n");
+    let config = env
+        .config()
+        .with_cache_root(env.root().join("cache"))
+        .with_data_root(env.root().join("data"));
+    let spaces = config.load().unwrap();
+    let space = spaces.default_space();
+    let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
+    let embedder: Arc<dyn Embedder> = Arc::new(FakeEmbedder::default());
+    SearchIndex::open(&config, space).unwrap();
+    SemanticIndex::open(&config, space, embedder.clone()).unwrap();
+    std::fs::create_dir_all(config.models_dir()).unwrap();
+    let conflict = config.keep_conflict(space, "a.md", "# mine\n", at).unwrap();
+    let trashed = config.trash_page(space, "b.md", at).unwrap();
+    let review = Review::of(&config, space).unwrap();
+    std::fs::write(review.file(), "{}\n").unwrap();
+    let runs = RunLog::new(config.runs_dir());
+    runs.append(&run()).unwrap();
+    let durable = files_under(&env.root().join("data"));
+
+    std::fs::remove_dir_all(env.root().join("cache")).unwrap();
+
+    assert_eq!(files_under(&env.root().join("data")), durable);
+    assert!(conflict.is_file() && trashed.copy.is_file());
+    assert_eq!(runs.runs("abc123").len(), 1);
+    let search = SearchIndex::open(&config, space).unwrap();
+    assert_eq!(search.search("heron", 5).unwrap().hits[0].path, "a.md");
+    let semantic = SemanticIndex::open(&config, space, embedder).unwrap();
+    assert_eq!(
+        semantic.search("heron pond", 5).unwrap().hits[0].path,
+        "a.md"
+    );
+}
+
+fn run() -> RunRecord {
+    RunRecord {
+        id: 1,
+        space: "notes".into(),
+        page: "plans/v1/plan.md".into(),
+        plan: Some("plans/v1/plan.md".into()),
+        plan_uid: Some("abc123".into()),
+        agent: AgentKind::Claude,
+        mode: RunMode::Headless,
+        command: "claude -p".into(),
+        prompt: "/sw:grill".into(),
+        session: Some("s1".into()),
+        started: 100,
+        ended: None,
+        exit_code: None,
+        pages: Vec::new(),
+        running: true,
+    }
 }

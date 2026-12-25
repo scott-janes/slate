@@ -8,7 +8,11 @@
 //!   `$SLATE_DATA_DIR`) holds what you'd want back: each Space's trash,
 //!   conflict copies and REVIEW state (`<data root>/<space>/`) and the plans'
 //!   run logs (`runs`).
+//!
+//! [`Dirs::migrate`] moves durable files an older slate left in the cache
+//! root across to the data root.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// The cache root, under the home directory.
@@ -17,12 +21,23 @@ const CACHE_ROOT: &str = "Library/Caches/slate";
 const DATA_ROOT: &str = "Library/Application Support/slate";
 /// The run logs' folder, in the data root.
 const RUNS: &str = "runs";
+/// What a Space keeps in its data folder: folders of copies and files.
+const SPACE_DURABLE_DIRS: [&str; 2] = ["trash", "conflicts"];
+const SPACE_DURABLE_FILES: [&str; 1] = ["review.json"];
 
 /// The cache root and the data root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dirs {
     cache_root: PathBuf,
     data_root: PathBuf,
+}
+
+/// What [`Dirs::migrate`] did: the files it moved (where they are now) and
+/// those it left in the cache because the data root already had one there.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Migrated {
+    pub moved: Vec<PathBuf>,
+    pub left: Vec<PathBuf>,
 }
 
 impl Dirs {
@@ -94,4 +109,108 @@ impl Dirs {
     pub fn space_data(&self, space: &str) -> PathBuf {
         self.data_root.join(space)
     }
+
+    /// Moves the durable files an older slate kept in the cache root (run
+    /// logs, and each Space folder's `trash/`, `conflicts/` and
+    /// `review.json`) to the same places under the data root. A file the
+    /// data root already has is never overwritten: the cache's copy is left
+    /// where it is. Emptied folders are removed, so a second run finds
+    /// nothing to do. Safe to run from the app and `slate mcp` at once.
+    pub fn migrate(&self) -> io::Result<Migrated> {
+        let mut done = Migrated::default();
+        let entries = match std::fs::read_dir(&self.cache_root) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(done),
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') || !entry.file_type()?.is_dir() {
+                continue;
+            }
+            let from = entry.path();
+            let to = self.data_root.join(&name);
+            if name == RUNS {
+                move_files(&from, &to, false, &mut done)?;
+            }
+            for dir in SPACE_DURABLE_DIRS {
+                move_files(&from.join(dir), &to.join(dir), true, &mut done)?;
+                remove_if_empty(&from.join(dir));
+            }
+            for file in SPACE_DURABLE_FILES {
+                move_file(&from.join(file), &to.join(file), &mut done)?;
+            }
+            remove_if_empty(&from);
+        }
+        Ok(done)
+    }
+}
+
+/// Moves the files in `from` (and, if `deep`, its folders) to `to`.
+fn move_files(from: &Path, to: &Path, deep: bool, done: &mut Migrated) -> io::Result<()> {
+    let entries = match std::fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if kind.is_file() {
+            move_file(&src, &dst, done)?;
+        } else if kind.is_dir() && deep {
+            move_files(&src, &dst, deep, done)?;
+            remove_if_empty(&src);
+        }
+    }
+    Ok(())
+}
+
+/// Moves one file without overwriting: a hard link then removing the
+/// original, else (another volume) a copy that must be new.
+fn move_file(from: &Path, to: &Path, done: &mut Migrated) -> io::Result<()> {
+    if !from.is_file() {
+        return Ok(());
+    }
+    if to.exists() {
+        done.left.push(from.to_path_buf());
+        return Ok(());
+    }
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    match std::fs::hard_link(from, to) {
+        Ok(()) => {}
+        // Gone or taken meanwhile: the other process moved it.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            done.left.push(from.to_path_buf());
+            return Ok(());
+        }
+        Err(_) => copy_new(from, to)?,
+    }
+    match std::fs::remove_file(from) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    done.moved.push(to.to_path_buf());
+    Ok(())
+}
+
+fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut src = std::fs::File::open(from)?;
+    let mut dst = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    io::copy(&mut src, &mut dst)?;
+    dst.sync_all()
+}
+
+fn remove_if_empty(dir: &Path) {
+    // Fails, harmlessly, while anything is left in it.
+    let _ = std::fs::remove_dir(dir);
 }
