@@ -24,11 +24,11 @@
   // card's frontmatter through set_page, a todo's line through set_card,
   // answer_grill, add_page_card, the todo store) as a core edit (the open
   // Page saves first, then shows it); the Board reads again on each, and on
-  // changes the watcher reports.
+  // changes the watcher reports. Its parts: `BoardColumn.svelte` (a column),
+  // `BoardCard.svelte` (what a card shows), `BoardFilters.svelte`.
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
-  import { agentName, ago } from "../time";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { TODO_PAGE } from "../todos";
@@ -41,32 +41,24 @@
     menuItems,
     type MenuItem as BoardMenuItem,
     VIEWS,
-    chipsOf,
     columnsFor,
     doneCount,
-    doneShare,
     hasTickets,
     isUnfiled,
     moveChange,
     nextChange,
     pageEdit,
-    pageName,
-    progressOf,
     UNFILED_TIP,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
   import PlanViews, { type PlanView } from "./PlanViews.svelte";
-  import JiraBadge from "./JiraBadge.svelte";
-  import { isTicket, planOf, repoBits } from "./repo";
-  import BranchIcon from "@lucide/svelte/icons/git-branch";
-  import PlayIcon from "@lucide/svelte/icons/play";
-  import PresenceBadge from "../agent/PresenceBadge.svelte";
+  import BoardColumn from "./BoardColumn.svelte";
+  import BoardFilters from "./BoardFilters.svelte";
+  import { isTicket, planOf } from "./repo";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
-  import FilterIcon from "@lucide/svelte/icons/list-filter";
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
@@ -105,21 +97,16 @@
   let planViews = $state<ReturnType<typeof PlanViews>>();
   /** Ticket cards' repo status as it arrives (null: no repo, or it couldn't be read), by path. */
   let repoStatus = $state<Record<string, RepoStatus | null>>({});
-  const TONES = { good: "var(--chips-done)", bad: "var(--chips-blocked)", warn: "var(--chips-awaiting-you)" };
   /** The new Card's title while `a` asks for it. */
   let adding = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let split = $state<ReturnType<typeof GrillSplit>>();
-  let filters = $state<HTMLElement>();
+  let filtersView = $state<ReturnType<typeof BoardFilters>>();
   /** The Filters popover (view, agent, kind, Unfiled) is open. */
   let moreFilters = $state(false);
   let columnsHost = $state<HTMLElement>();
   /** The columns scroll sideways (some are out of view): their edge fades. */
   let overflowing = $state(false);
-  /** How many of the popover's filters are set (shown on its button). */
-  const setFilters = $derived(
-    [filter.view !== "agent", filter.agent, filter.kind, unfiledOnly].filter(Boolean).length,
-  );
   let addInput = $state<HTMLInputElement>();
   let host = $state<HTMLElement>();
   /** The Card being dragged and the column it came from. */
@@ -507,7 +494,7 @@
       void tick().then(() => addInput?.focus());
     },
     filter: () => {
-      filters?.querySelector<HTMLElement>("select[aria-label=Project]")?.focus();
+      filtersView?.focus();
     },
     done: cycleDone,
     recent: () => {
@@ -632,28 +619,12 @@
     );
   });
 
-  type Pill = { unfiled?: true; chip?: ReturnType<typeof chipsOf>[number]; tinted?: boolean };
-
   /** A column's name: Done says its window. */
   const columnName = (column: (typeof columns)[number]) =>
     column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
-  const kindFor = (card: Card) => (card.page ? kindOf(card.path, card.kind) : "todo");
-  /** How much of a Page card's progress is done, in percent. */
 
   /** The Board's own keys in the footer: the moves, then `?` for the rest. */
   const boardHints = footerHints(keyHints(BOARD_KEYS), 4);
-
-  /**
-   * A card's one pill: Unfiled, else its priority (P1 tinted, P2 outlined,
-   * P3 plain), else a line Card's status (only blocked tinted).
-   */
-  function pillOf(card: Card): Pill | null {
-    if (isUnfiled(card)) return { unfiled: true };
-    const chips = chipsOf(card).filter((c) => c.key !== "kind");
-    const chip = chips.find((c) => c.key === "priority") ?? chips[0];
-    if (!chip) return null;
-    return { chip, tinted: (chip.key === "priority" && card.priority === 1) || (chip.key === "status" && card.status === "blocked") };
-  }
 
   /** Whether the columns scroll sideways, for the edge fade. */
   function measure() {
@@ -672,22 +643,6 @@
     return () => observer?.disconnect();
   });
 </script>
-
-{#snippet pillTag(pill: Pill)}
-  <span class="mt-2 flex">
-    {#if pill.unfiled}
-      <span class="pill" data-testid="unfiled" title={UNFILED_TIP}
-        ><span class="dot" aria-hidden="true"></span>Not in a project · <kbd class="pill-key">f</kbd> to file</span
-      >
-    {:else if pill.chip}
-      <span
-        class={["pill", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
-        data-key={pill.chip.key}
-        style:--pill={pill.chip.color}>{pill.chip.label}</span
-      >
-    {/if}
-  </span>
-{/snippet}
 
 <div class="relative flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" bind:this={host}>
   {#if planView && ctx.space}
@@ -763,73 +718,19 @@
     <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
       <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
     </button>
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div
-      role="group"
-      aria-label="Filters"
-      class="relative ml-auto flex shrink-0 items-center gap-2"
-      bind:this={filters}
-      onkeydown={(e) => {
-        // <esc> leaves the filters for the Board (the select keeps every other key).
-        if (e.key === "Escape") {
-          e.preventDefault();
-          moreFilters = false;
-          host?.focus();
-        }
+    <BoardFilters
+      bind:this={filtersView}
+      bind:filter
+      bind:open={moreFilters}
+      facets={board?.facets ?? null}
+      {unfiledOnly}
+      {unfiledCount}
+      ontoggleunfiled={() => {
+        unfiledOnly = !unfiledOnly;
+        clamp();
       }}
-    >
-      <select class="field w-44" aria-label="Project" value={filter.project ?? ""} onchange={(e) => (filter.project = e.currentTarget.value || null)}>
-        <option value="">All projects</option>
-        {#each board?.facets.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
-      </select>
-      <select class="field w-32" aria-label="Done" data-action="board.done" title="Which Done cards show: This week is each until 7 days after its done: date" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
-        {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
-      </select>
-      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" title="Filters (/ goes to them; esc closes them)" data-action="board.filter board.close" onclick={() => (moreFilters = !moreFilters)}>
-        <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if setFilters}<span class="count">{setFilters}</span>{/if}
-      </button>
-      <div id="board-filters" role="dialog" aria-label="More filters" class="dialog absolute top-9 right-0 z-20 w-64 space-y-3 p-3" hidden={!moreFilters}>
-        {#snippet row(label: string)}<span class="text-xs text-chrome-muted">{label}</span>{/snippet}
-        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
-          {@render row("View")}
-          <select class="field" aria-label="View" value={filter.view} onchange={(e) => (filter.view = e.currentTarget.value as BoardFilter["view"])}>
-            {#each VIEWS as v (v.id)}<option value={v.id}>{v.label}</option>{/each}
-          </select>
-        </label>
-        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
-          {@render row("Agent")}
-          <select class="field" aria-label="Agent" value={filter.agent ?? ""} onchange={(e) => (filter.agent = e.currentTarget.value || null)}>
-            <option value="">all agents</option>
-            {#each board?.facets.agents ?? [] as a (a)}<option value={a}>{a}</option>{/each}
-          </select>
-        </label>
-        <label class="grid grid-cols-[64px_1fr] items-center gap-2">
-          {@render row("Kind")}
-          <select class="field" aria-label="Kind" value={filter.kind ?? ""} onchange={(e) => (filter.kind = e.currentTarget.value || null)}>
-            <option value="">all kinds</option>
-            {#each board?.facets.kinds ?? [] as k (k)}<option value={k}>{k}</option>{/each}
-          </select>
-        </label>
-        <label class="grid grid-cols-[64px_1fr] items-center gap-2" title={UNFILED_TIP}>
-          {@render row("Unfiled")}
-          <span class="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              class="toggle"
-              aria-label="Only Unfiled"
-              data-action="board.unfiled"
-              checked={unfiledOnly}
-              onchange={() => {
-                unfiledOnly = !unfiledOnly;
-                clamp();
-              }}
-            />
-            Only not in a project <span class="text-chrome-muted">{unfiledCount}</span>
-          </span>
-        </label>
-        <p class="text-[11px] leading-4 text-chrome-muted">{UNFILED_TIP} <kbd>u</kbd> toggles it.</p>
-      </div>
-    </div>
+      onleave={() => host?.focus()}
+    />
   </header>
   {#if notice}
     <!-- A toast: it floats, so the columns don't move. -->
@@ -857,142 +758,37 @@
     onscroll={measure}
   >
     {#each columns as column, ci (column.id)}
-      <section
-        aria-label={columnName(column)}
-        data-column={column.id}
-        data-focused={ci === col ? "true" : undefined}
-        data-collapsed={isCollapsed(column.id) ? "true" : undefined}
-        class={["flex min-h-0 flex-col", isCollapsed(column.id) ? "w-[136px] shrink-0" : "board-column"]}
-        ondragover={(e) => e.preventDefault()}
-        ondrop={(e) => {
-          e.preventDefault();
-          drop(column.id);
+      <BoardColumn
+        {column}
+        name={columnName(column)}
+        cards={cardsIn(ci)}
+        collapsed={isCollapsed(column.id)}
+        doneLabel={doneCount(cardsIn(ci).length, filter.done)}
+        focused={ci === col}
+        {row}
+        {sub}
+        expanded={isExpanded}
+        modified={board?.modified ?? {}}
+        {repoStatus}
+        agents={ctx.agents}
+        report={ctx.report}
+        onselect={(ri) => {
+          col = ci;
+          row = ri;
+          sub = null;
         }}
-      >
-        <h2 class="column-head">
-          <span class="dot" style:--dot={`var(--chips-${column.token})`} aria-hidden="true"></span>
-          <span>{column.id === "done" ? "Done" : column.label}</span>
-          <span class="font-normal text-chrome-muted">{cardsIn(ci).length}</span>
-        </h2>
-        {#if isCollapsed(column.id)}
-          <!-- Done as its count: <cr>, l into it or a click shows its cards. -->
-          <button
-            type="button"
-            tabindex="-1"
-            class="done-count"
-            aria-current={ci === col ? "true" : undefined}
-            data-testid="done-count"
-            onclick={() => {
-              col = ci;
-              row = 0;
-              doneOpen = true;
-            }}>{doneCount(cardsIn(ci).length, filter.done)}</button
-          >
-        {:else}
-        <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto pt-2 pb-3">
-          {#each cardsIn(ci) as card, ri (card.id)}
-            <li aria-current={ci === col && ri === row && (sub === null || !isExpanded(card)) ? "true" : undefined}>
-              <button
-                type="button"
-                tabindex="-1"
-                draggable="true"
-                data-card={card.id}
-                data-expanded={isExpanded(card) ? "true" : undefined}
-                class="card board-card"
-                ondragstart={() => (dragged = { card, from: column.id })}
-                onclick={() => {
-                  col = ci;
-                  row = ri;
-                  sub = null;
-                  void openCard(card);
-                }}
-                oncontextmenu={(e) => {
-                  e.preventDefault();
-                  col = ci;
-                  row = ri;
-                  sub = null;
-                  openMenu(card, { x: e.clientX, y: e.clientY });
-                }}
-              >
-                <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
-                  <KindIcon kind={kindFor(card)} />
-                  {card.page ? KIND_LABELS[kindFor(card)] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
-                  {#if ctx.agents}<PresenceBadge presence={ctx.agents.presence} space={card.space} path={card.path} />{/if}
-                  {#if progressOf(card)}
-                    <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>
-                      <span class="meter" aria-hidden="true"><i style:width="{doneShare(card)}%"></i></span>
-                      {progressOf(card)}
-                    </span>
-                  {/if}
-                </span>
-                <span class="mt-1.5 block text-[13px] leading-[18px] font-semibold" data-card-title>{card.title}</span>
-                <span class="mt-1 block truncate font-mono text-[11px] text-chrome-muted">
-                  {[card.project, agentName(card.agent), board?.modified[card.path] !== undefined ? ago(board.modified[card.path]) : ""]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {#if isTicket(card) && repoStatus[card.path]}
-                  <span class="card-repo" data-testid="repo-status">
-                    <BranchIcon size={12} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />
-                    {#each repoBits(repoStatus[card.path]!) as b (b.key)}
-                      <span class={b.key === "commit" ? "w-full truncate" : undefined} style:color={b.tone ? TONES[b.tone] : undefined}>{b.text}</span>
-                    {/each}
-                  </span>
-                {/if}
-                {#if card.page?.action}
-                  <span class="card-action" data-testid="action"><kbd aria-hidden="true">↵</kbd>{card.page.action.label}</span>
-                {/if}
-                {#if pillOf(card)}
-                  {@render pillTag(pillOf(card)!)}
-                {/if}
-                {#if card.page?.jira}
-                  <span class="mt-2 flex"><JiraBadge jira={card.page.jira} report={ctx.report} /></span>
-                {/if}
-              </button>
-              {#if card.page?.run && ctx.agents}
-                <button
-                  type="button"
-                  tabindex="-1"
-                  class="card-run"
-                  data-testid="card-run"
-                  aria-label="Run: {card.page.run}"
-                  title={ctx.agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (the card's menu: r)`}
-                  disabled={ctx.agents.connected === false}
-                  onclick={() => runCard(card)}
-                >
-                  <PlayIcon size={12} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              {/if}
-              {#if isExpanded(card)}
-                <ul role="list" aria-label="Tickets of {card.title}" class="plan-tickets">
-                  {#each card.page!.tickets!.tickets as t, ti (t.path)}
-                    <li>
-                      <button
-                        type="button"
-                        tabindex="-1"
-                        class="plan-ticket"
-                        data-ticket={t.path}
-                        aria-current={ci === col && ri === row && sub === ti ? "true" : undefined}
-                        onclick={() => void ctx.openPage(t.path, 1)}
-                      >
-                        <span class="dot" style:--dot={`var(--chips-${t.column === "todo" ? "fg" : t.column})`} aria-hidden="true"></span>
-                        <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
-                        <span class="min-w-0 flex-1 truncate">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
-                        <span class="text-[11px] text-chrome-muted" data-testid="ticket-state">{t.state ?? t.column}</span>
-                      </button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </li>
-          {:else}
-            <li aria-current={ci === col ? "true" : undefined} class="empty-state">
-              {column.id === "blocked" ? "Nothing blocked" : column.id === "awaiting-you" ? "Nothing waiting on you" : "Empty"}
-            </li>
-          {/each}
-        </ul>
-        {/if}
-      </section>
+        onopendone={() => {
+          col = ci;
+          row = 0;
+          doneOpen = true;
+        }}
+        onopen={(card) => void openCard(card)}
+        onmenu={(card, at) => openMenu(card, at)}
+        ondragstart={(card) => (dragged = { card, from: column.id })}
+        ondrop={() => drop(column.id)}
+        onrun={runCard}
+        onopenticket={(path) => void ctx.openPage(path, 1)}
+      />
     {/each}
   </div>
 
