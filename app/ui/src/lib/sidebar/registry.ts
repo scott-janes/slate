@@ -5,10 +5,11 @@
 import type { AppMode } from "../api";
 import { type KeyBinding, footerHints, keyHints } from "../keymap";
 import type { SidebarSpec } from "./types";
-import PlanSidebar, { PLAN_KEYS } from "./PlanSidebar.svelte";
-import TodaySidebar, { TODAY_SIDEBAR_KEYS } from "./TodaySidebar.svelte";
+import PlanSidebar from "./PlanSidebar.svelte";
+import TodaySidebar from "./TodaySidebar.svelte";
 import ReviewSidebar, { REVIEW_SIDEBAR_HINTS } from "./ReviewSidebar.svelte";
-import WriteSidebar, { WRITE_KEYS } from "./WriteSidebar.svelte";
+import WriteSidebar from "./WriteSidebar.svelte";
+import { PLAN_KEYS, TODAY_SIDEBAR_KEYS, WRITE_KEYS } from "./keys";
 import InsightsSidebar from "./InsightsSidebar.svelte";
 import { SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "../insights/keys";
 

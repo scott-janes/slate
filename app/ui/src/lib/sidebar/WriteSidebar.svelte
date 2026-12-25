@@ -1,23 +1,5 @@
-<script lang="ts" module>
-  import type { KeyBinding } from "../keymap";
-
-  export type WriteAction = "move" | "filter" | "clear" | "add" | "dir" | "rename" | "relocate" | "delete" | "file";
-
-  /** WRITE's sidebar keys; the footer shows them too. */
-  export const WRITE_KEYS: KeyBinding<WriteAction>[] = [
-    { keys: ["j", "k"], action: "move", label: "move", hidden: true },
-    { keys: ["a"], action: "add", label: "add" },
-    { keys: ["r"], action: "rename", label: "rename" },
-    { keys: ["d"], action: "delete", label: "delete" },
-    { keys: ["A"], action: "dir", label: "dir" },
-    { keys: ["m"], action: "relocate", label: "move" },
-    { keys: ["f"], action: "file", label: "file" },
-    { keys: ["/"], action: "filter", label: "filter" },
-    { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
-  ];
-</script>
-
 <script lang="ts">
+  import { WRITE_KEYS, type WriteAction } from "./keys";
   // WRITE's sidebar, neo-tree style, with six sources: Files (the
   // Space's tree), Buffers (Pages opened in this window), Git (the
   // uncommitted Pages), Pins (the Space's Harpoon pins, SPC h 1–4),

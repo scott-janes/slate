@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SPEC_KEYS } from "./viewKeys";
+  import { dispatchKey } from "../keymap";
   // A spec in Awaiting you, opened from the Board (Enter on its card): it
   // fills PLAN's main area with the spec as it reads, and its one action,
   // Approve (`a`), which sets `state: ready` through slate-core
@@ -62,12 +64,7 @@
 
   /** A key while the view has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
-    if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    if (e.key === "a") void approve();
-    else if (e.key === "e") onedit();
-    else if (e.key === "Escape") onclose();
-    else return false;
-    return true;
+    return dispatchKey(SPEC_KEYS, { approve: () => void approve(), edit: () => onedit(), back: () => onclose() }, e);
   }
 </script>
 
@@ -76,7 +73,7 @@
     <FileTextIcon size={14} strokeWidth={1.5} class="text-chrome-muted" aria-hidden="true" />
     <span class="truncate text-[13px] font-semibold">{card.title}</span>
     <span class="text-xs text-chrome-muted">{card.page?.state ?? ""}</span>
-    <span class="ml-auto flex items-center gap-1.5 text-xs text-chrome-muted">Back to the Board <kbd>esc</kbd></span>
+    <button type="button" class="btn btn-quiet btn-sm ml-auto" onclick={() => onclose()}>Back to the Board <kbd>esc</kbd></button>
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto px-16 py-10">
     <div class="preview max-w-[720px]" data-testid="spec-text">

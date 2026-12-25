@@ -6,9 +6,10 @@
 // own (Settings, Keybindings, the Space switcher, the file actions on the
 // open Page and the grill actions on the grill round open in WRITE).
 import { type GlobalAction, type LeaderAction, type Settings, type Template, api } from "../api";
-import type { GrillAction } from "../grill/keys";
+import { type GrillAction, grillKeysOf } from "../grill/keys";
 import type { LeaderHandlers, LeaderLabels } from "../leader";
 import { message } from "../pageSession.svelte";
+import { runAction } from "../actions";
 import type { SidebarContext } from "../sidebar/types";
 import { GLOBAL_ACTIONS, showShortcut } from "../shortcuts";
 import type { PickerSource } from "./source";
@@ -142,16 +143,18 @@ export function createPickers(host: PickerHost) {
   };
 }
 
-/** The grill actions the palette runs on the grill round open in WRITE. */
-export const GRILL_COMMANDS: { action: GrillAction; label: string; keys: string }[] = [
-  { action: "accept", label: "Grill: accept suggestion", keys: "<c-y>" },
-  { action: "save", label: "Grill: save answer", keys: "<c-s>" },
-  { action: "reopen", label: "Grill: reopen", keys: "o" },
-  { action: "rephrase", label: "Grill: ask Claude to rephrase", keys: "<c-c>" },
-  { action: "copy-next", label: "Grill: copy next", keys: "gn" },
-  { action: "next", label: "Grill: next question", keys: "]q" },
-  { action: "prev", label: "Grill: previous question", keys: "[q" },
-];
+/** The grill actions the palette runs on the grill round open in WRITE (their keys from `GRILL_KEYS`). */
+export const GRILL_COMMANDS: { action: GrillAction; label: string; keys: string }[] = (
+  [
+    ["accept", "Grill: accept suggestion"],
+    ["save", "Grill: save answer"],
+    ["reopen", "Grill: reopen"],
+    ["rephrase", "Grill: ask Claude to rephrase"],
+    ["copy-next", "Grill: copy next"],
+    ["next", "Grill: next question"],
+    ["prev", "Grill: previous question"],
+  ] as [GrillAction, string][]
+).map(([action, label]) => ({ action, label, keys: grillKeysOf(action) }));
 
 /** Keys slate fixes for a leader action, beside its leader keys. */
 const FIXED_KEYS: Record<string, string[]> = { settings: ["⌘,"], help: ["F1"] };
@@ -170,7 +173,7 @@ export function paletteCommands(host: Pick<PickerHost, "settings" | "labels" | "
       label: labels[a],
       keys: [...leaderKeys(a), ...(a in GLOBAL_ACTIONS ? shortcutKeys(a as GlobalAction) : []), ...(FIXED_KEYS[a] ?? [])],
       ready: a in host.leaderHandlers,
-      run: () => host.leaderHandlers[a]?.(),
+      run: () => void runAction(a, { leader: host.leaderHandlers }),
     }));
   list.push({
     id: "quick-capture",

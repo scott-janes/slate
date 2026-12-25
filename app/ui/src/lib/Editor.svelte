@@ -182,12 +182,7 @@
         vimStatus,
         config.extensions(editor, showFrontmatter),
         wikiLinkCompletion(() => pages),
-        followLink.of((view) => {
-          const head = view.state.selection.main.head;
-          const line = view.state.doc.lineAt(head);
-          const target = linkAt(line.text, head - line.from, p.path);
-          if (target) onopenlink?.(target);
-        }),
+        followLink.of((view) => void follow(view, p.path)),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           for (const edit of inFlight) edit.since = edit.since.compose(update.changes);
@@ -219,6 +214,48 @@
 
   export function focus() {
     view?.focus();
+  }
+
+  /** `gd` (and the editor menu's Open link): opens the Page the link under the cursor goes to; false if there's none. */
+  function follow(v: EditorView, path: string): boolean {
+    const head = v.state.selection.main.head;
+    const line = v.state.doc.lineAt(head);
+    const target = linkAt(line.text, head - line.from, path);
+    if (target) onopenlink?.(target);
+    return !!target;
+  }
+
+  /** The link under the cursor goes somewhere (the editor menu shows Open link). */
+  export function linkUnderCursor(): boolean {
+    if (!view) return false;
+    const head = view.state.selection.main.head;
+    const line = view.state.doc.lineAt(head);
+    return !!linkAt(line.text, head - line.from, page.path);
+  }
+
+  /** What `gd` does: follows the link under the cursor. */
+  export function followLinkAtCursor(): boolean {
+    return !!view && follow(view, page.path);
+  }
+
+  /**
+   * A right-click at (x, y): the cursor goes there, unless the point is
+   * inside the selection (a visual selection stays, for Copy code block).
+   */
+  export function pointAt(x: number, y: number, target: EventTarget | null = null) {
+    if (!view) return;
+    let pos = view.posAtCoords({ x, y });
+    const sel = view.state.selection.main;
+    // The line clicked, as a check on the point (it must be on that line);
+    // a right-click on the lines of a selection keeps it.
+    const lineEl = target instanceof Element ? target.closest(".cm-line") : null;
+    if (lineEl && view.contentDOM.contains(lineEl)) {
+      const line = view.state.doc.lineAt(view.posAtDOM(lineEl));
+      if (!sel.empty && line.from <= sel.to && line.to >= sel.from) return;
+      if (pos === null || pos < line.from || pos > line.to) pos = line.from;
+    }
+    if (pos === null || (!sel.empty && pos >= sel.from && pos <= sel.to)) return;
+    view.dispatch({ selection: { anchor: pos } });
   }
 
   let clearJump: ReturnType<typeof setTimeout> | undefined;

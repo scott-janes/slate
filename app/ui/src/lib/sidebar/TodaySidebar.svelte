@@ -1,20 +1,5 @@
-<script lang="ts" module>
-  import type { KeyBinding } from "../keymap";
-
-  export type TodayAction = "move" | "open" | "add" | "delete" | "toggle" | "tomorrow";
-
-  /** TODAY's sidebar keys; the footer shows them too. */
-  export const TODAY_SIDEBAR_KEYS: KeyBinding<TodayAction>[] = [
-    { keys: ["j", "k"], action: "move", label: "move", hidden: true },
-    { keys: ["a"], action: "add", label: "add" },
-    { keys: ["x"], action: "toggle", label: "toggle" },
-    { keys: [">"], action: "tomorrow", label: "tomorrow" },
-    { keys: ["Enter"], action: "open", label: "open" },
-    { keys: ["d"], action: "delete", label: "delete" },
-  ];
-</script>
-
 <script lang="ts">
+  import { TODAY_SIDEBAR_KEYS, type TodayAction } from "./keys";
   import CalendarIcon from "@lucide/svelte/icons/calendar";
   import CheckIcon from "@lucide/svelte/icons/check";
   import KindIcon from "../KindIcon.svelte";

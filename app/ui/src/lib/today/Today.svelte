@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TODAY_KEYS, type TodayViewAction as Action } from "./keys";
   // TODAY, the start screen (alpha style, as ModeToday): an ASCII slate
   // header with today's date from the app's clock, then two columns: this
   // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
@@ -39,19 +40,6 @@
    */
   const ITEM_KEYS = "sdfgweryuiopzvbm".split("");
 
-  type Action = "move" | "open" | "new-page" | "add" | "toggle" | "tomorrow" | "plan" | "grill";
-
-  /** TODAY's own keys; any other key may be an item's. */
-  const TODAY_KEYS: KeyBinding<Action>[] = [
-    { keys: ["n"], action: "new-page", label: "new Page" },
-    { keys: ["a", "t"], action: "add", label: "add todo", show: "a" },
-    { keys: ["j", "k"], action: "move", label: "move" },
-    { keys: ["Enter"], action: "open", label: "open" },
-    { keys: ["x"], action: "toggle", label: "toggle" },
-    { keys: [">"], action: "tomorrow", label: "tomorrow" },
-    { keys: ["P"], action: "plan", label: "plan" },
-    { keys: ["G"], action: "grill", label: "grill" },
-  ];
   const hintsFor = (...actions: Action[]) => keyHints(TODAY_KEYS.filter((b) => actions.includes(b.action)));
   const START_HINTS = hintsFor("new-page", "add", "move", "open");
   const TODO_HINTS = hintsFor("toggle", "tomorrow", "plan", "grill");

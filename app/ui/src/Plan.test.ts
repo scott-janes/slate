@@ -415,6 +415,9 @@ describe("the Board", () => {
     const menu = screen.getByRole("menu", { name: "Card menu: Ideas" });
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Open <cr>",
+      "Next state >",
+      "Move left m h",
+      "Move right m l",
       "Priority 1 1",
       "Priority 2 2",
       "Priority 3 3",
@@ -423,8 +426,10 @@ describe("the Board", () => {
       "Blocked b",
       "To do t",
       "Tick x",
+      "Copy link y",
+      "Copy for Claude c",
     ]);
-    await userEvent.keyboard("j{Enter}");
+    await userEvent.keyboard("jjjj{Enter}");
     await waitFor(() => expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ priority: 1 }]));
     expect(screen.queryByRole("menu")).toBeNull();
 
@@ -444,6 +449,36 @@ describe("the Board", () => {
 
     await waitFor(() => expect(titles("In progress")).toContain("Keymap"));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "in-progress" }]);
+  });
+
+  it("the card menu opens at the pointer; its Move left/right do what m h / m l do", async () => {
+    const backend = await board();
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap"), coords: { clientX: 300, clientY: 200 } });
+    const menu = screen.getByRole("menu", { name: "Card menu: Keymap" });
+    expect(menu.style.left).toBe("300px");
+    expect(menu.style.top).toBe("200px");
+    await userEvent.keyboard("{Escape}");
+    expect(selectedTitle()).toBe("Keymap");
+    await userEvent.keyboard("mh");
+    await waitFor(() => expect(titles("In progress")).toContain("Keymap"));
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Move right/ }));
+    await waitFor(() => expect(titles("Blocked")).toContain("Keymap"));
+    expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "in-progress" }, { column: "blocked" }]);
+  });
+
+  it("the card menu copies a card's link and its Copy for Claude command", async () => {
+    const backend = await board();
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
+    await userEvent.click(screen.getByRole("menuitem", { name: /Copy link/ }));
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^slate:\/\//));
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
+    await userEvent.keyboard("c");
+    await waitFor(() => expect(backend.of("for_claude").map((c) => c.args.path)).toEqual([KEYS]));
   });
 
   it("updates live when the watcher reports a change", async () => {

@@ -24,9 +24,13 @@
     editor: EditorStatus | null;
     /** In REVIEW: pending and reverted Pages, the file and hunk in hand ([n, of]). */
     review?: { pending: number; reverted: number; file: [number, number] | null; hunk: [number, number] | null } | null;
+    /** The mode block's menu (the modes, the palette, the panels), under it. */
+    onmodemenu?: (block: HTMLElement) => void;
+    /** The branch's menu (history, REVIEW). */
+    onbranchmenu?: (branch: HTMLElement) => void;
   }
 
-  let { mode, pending = null, space, git, path, counts, editor, review = null }: Props = $props();
+  let { mode, pending = null, space, git, path, counts, editor, review = null, onmodemenu, onbranchmenu }: Props = $props();
 
   const colour = $derived(`var(--modes-${mode.id})`);
 
@@ -41,14 +45,19 @@
   aria-label="Status bar"
   class="status-bar flex h-6 shrink-0 items-stretch border-t border-chrome-border bg-chrome-sidebar text-[11px] text-chrome-muted"
 >
-  <span
+  <button
+    type="button"
+    tabindex="-1"
     data-testid="status-app-mode"
     class="flex items-center px-3 font-semibold tracking-wide"
     style:background={colour}
     style:color="var(--modes-fg)"
+    aria-haspopup="menu"
+    title="Modes and panels (SPC 1-5)"
+    onclick={(e) => onmodemenu?.(e.currentTarget)}
   >
     {mode.label}
-  </span>
+  </button>
   {#if editor?.mode}
     <span
       data-testid="status-mode"
@@ -61,8 +70,14 @@
   <span data-testid="status-space" class="flex items-center gap-2 px-3">
     <span class="text-chrome-fg">{space ?? ""}</span>
     {#if git}
-      <span class="inline-flex items-center gap-1" title="git branch"
-        ><GitBranchIcon size={12} strokeWidth={1.5} aria-hidden="true" /><span class="sr-only">branch</span> {git.branch}</span
+      <button
+        type="button"
+        tabindex="-1"
+        class="status-branch inline-flex items-center gap-1"
+        title="git branch: History (SPC g g), REVIEW"
+        aria-haspopup="menu"
+        onclick={(e) => onbranchmenu?.(e.currentTarget)}
+        ><GitBranchIcon size={12} strokeWidth={1.5} aria-hidden="true" /><span class="sr-only">branch</span> {git.branch}</button
       >
       {#if git.uncommitted > 0}
         <span class="inline-flex items-center gap-1" title="Pages changed since the last commit"
@@ -110,3 +125,9 @@
     </span>
   {/if}
 </footer>
+
+<style>
+  .status-branch:hover {
+    color: var(--chrome-fg);
+  }
+</style>

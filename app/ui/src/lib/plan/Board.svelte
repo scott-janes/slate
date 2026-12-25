@@ -39,7 +39,7 @@
     type ColumnId,
     DONE_WINDOWS,
     menuItems,
-    type MenuItem,
+    type MenuItem as BoardMenuItem,
     VIEWS,
     chipsOf,
     columnsFor,
@@ -68,6 +68,9 @@
   import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
+  import ContextMenu from "../ContextMenu.svelte";
+  import { type MenuItem, scopedItem } from "../actions";
+  import { press } from "../press";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -86,9 +89,9 @@
   let approveView = $state<ReturnType<typeof SpecApprove>>();
   /** Only Unfiled cards (Inbox Pages no project holds yet): `u`, or the Unfiled button. */
   let unfiledOnly = $state(false);
-  /** The Card whose menu is open (`.` or a right-click), and the item under the cursor. */
-  let menu = $state<{ card: Card; at: number } | null>(null);
-  let menuHost = $state<HTMLElement>();
+  /** The Card whose menu is open (`.` or a right-click), and where it opened. */
+  let menu = $state<{ card: Card; x: number; y: number } | null>(null);
+  let menuView = $state<ReturnType<typeof ContextMenu>>();
   /** The selected column and Card in it. */
   let col = $state(0);
   let row = $state(0);
@@ -381,15 +384,54 @@
     }
   }
 
-  /** Opens the menu of `card` (selecting it), focused on its first item. */
-  async function openMenu(card: Card) {
+  /** Opens the menu of `card` (selecting it) at the pointer, else under the card; it takes focus. */
+  function openMenu(card: Card, at?: { x: number; y: number }) {
     if (card.round) {
       ctx.report(ROUND_REFUSED);
       return;
     }
-    menu = { card, at: 0 };
-    await tick();
-    menuHost?.focus();
+    const el = host?.querySelector(`[data-card="${CSS.escape(card.id)}"]`)?.getBoundingClientRect();
+    menu = { card, ...(at ?? { x: (el?.left ?? 0) + 24, y: (el?.bottom ?? 80) - 8 }) };
+  }
+
+  /** The card's menu: every card key and the menu's own items, each with its key; a Board key is pressed, so it runs as typed. */
+  function cardMenu(card: Card): MenuItem[] {
+    const onBoard = (action: string, keys: string, more: Partial<MenuItem> = {}) => ({
+      ...scopedItem(action, () => host ?? null),
+      run: () => press(host ?? document.body, keys.replace(/\s+/g, "")),
+      ...more,
+    });
+    const common = menuItems(card).filter((i) => i.id !== "run" && i.id !== "sessions");
+    const item = (i: BoardMenuItem, separator = false): MenuItem => ({
+      action: `card-menu.${i.id}`,
+      label: i.label,
+      keys: i.key === "Enter" ? "<cr>" : i.key,
+      separator,
+      run: () => pick(i, card),
+    });
+    const extra = menuItems(card).filter((i) => i.id === "run" || i.id === "sessions");
+    const items: MenuItem[] = [
+      item(common[0]),
+      onBoard("card.next", ">", { label: "Next state", keys: ">" }),
+      onBoard("card.move", "m h", { label: "Move left", keys: "m h", disabled: col === 0 }),
+      onBoard("card.move", "m l", { label: "Move right", keys: "m l", disabled: col >= columns.length - 1 }),
+      ...common.slice(1).map((i) => item(i, i.id === "p1" || i.id === "awaiting-you" || i.id === "tick")),
+    ];
+    if (card.personal && !card.round)
+      items.push(onBoard("card.plan", "P", { label: "Make plan", keys: "P", separator: true }), onBoard("card.grill", "G", { label: "Grill with Claude", keys: "G" }));
+    if (isUnfiled(card)) items.push(onBoard("card.file", "f", { label: "File to project…", keys: "f", separator: true }));
+    if (planOf(card))
+      items.push(
+        onBoard("card.pipeline", "i", { label: "Pipeline", keys: undefined, separator: true }),
+        onBoard("card.stack", "s", { label: "Stack", keys: undefined }),
+      );
+    items.push(...extra.map((i, n) => item(i, n === 0)));
+    if (card.page)
+      items.push(
+        { action: "copy-link", label: "Copy link", keys: "y", separator: true, run: () => void ctx.copyLink?.(card.path) },
+        { action: "copy-for-claude", label: "Copy for Claude", keys: "c", run: () => void ctx.copyForClaude?.(card.path) },
+      );
+    return items;
   }
 
   function closeMenu() {
@@ -406,7 +448,7 @@
   /** The plan a card belongs to (its own plan.md for a plan). */
   const planOfCard = (card: Card) => (card.kind === "plan" ? card.path : (card.page?.plan ?? card.path));
 
-  function pick(item: MenuItem, card: Card) {
+  function pick(item: BoardMenuItem, card: Card) {
     closeMenu();
     if (item.id === "run") runCard(card);
     else if (item.id === "sessions") ctx.agents?.openSessions(card.space, planOfCard(card));
@@ -414,21 +456,6 @@
     else if (item.id === "tick") void change(card, { done: !card.done });
     else if (item.priority) void change(card, { priority: item.priority });
     else if (item.status) void change(card, { status: item.status, ...(card.done ? { done: false } : {}) });
-  }
-
-  /** A key while the menu is open: j/k and <cr>, an item's own key, or <esc>. */
-  function menuKey(e: KeyboardEvent): boolean {
-    if (!menu) return false;
-    const { card } = menu;
-    if (e.key === "Escape") closeMenu();
-    else if (e.key === "j" || e.key === "k")
-      menu.at = Math.max(0, Math.min(menuItems(card).length - 1, menu.at + (e.key === "j" ? 1 : -1)));
-    else if (e.key === "Enter") pick(menuItems(card)[menu.at], card);
-    else {
-      const item = menuItems(card).find((i) => i.key === e.key);
-      if (item) pick(item, card);
-    }
-    return true;
   }
 
   function cycleView() {
@@ -533,7 +560,7 @@
     if (grill) return split?.key(e) ?? false;
     if (approving) return approveView?.key(e) ?? false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    if (menu) return menuKey(e);
+    if (menu) return menuView?.key(e) ?? true;
     const card = selected;
     const column = columns[col]?.id;
     if (pending) {
@@ -860,7 +887,8 @@
                   e.preventDefault();
                   col = ci;
                   row = ri;
-                  void openMenu(card);
+                  sub = null;
+                  openMenu(card, { x: e.clientX, y: e.clientY });
                 }}
               >
                 <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
@@ -956,27 +984,14 @@
   </div>
 
   {#if menu}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      role="menu"
-      tabindex="0"
-      aria-label="Card menu: {menu.card.title}"
-      class="dialog absolute right-4 top-20 z-10 w-56 p-1 text-sm focus:outline-none"
-      bind:this={menuHost}
-    >
-      {#each menuItems(menu.card) as item, i (item.id)}
-        <button
-          type="button"
-          role="menuitem"
-          tabindex="-1"
-          class={["row", i === menu.at && "selected"]}
-          onclick={() => menu && pick(item, menu.card)}
-        >
-          {item.label}
-          <kbd class="ml-auto">{item.key === "Enter" ? "<cr>" : item.key}</kbd>
-        </button>
-      {/each}
-    </div>
+    <ContextMenu
+      bind:this={menuView}
+      label="Card menu: {menu.card.title}"
+      items={cardMenu(menu.card)}
+      x={menu.x}
+      y={menu.y}
+      onclose={closeMenu}
+    />
   {/if}
   {/if}
 </div>

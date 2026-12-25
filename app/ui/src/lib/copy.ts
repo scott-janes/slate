@@ -74,7 +74,33 @@ export function createCopyActions(host: CopyHost) {
     host.notice(`Copied: ${text}`);
   }
 
+  /** A Page of this Space other than (or as well as) the open one: its link (adding its `uid:`), saved first if open. */
+  async function linkOf(path: string) {
+    const space = host.space();
+    if (!space) return;
+    try {
+      const link = await host.session.coreEdit([path], () => api.copyLink(space, path));
+      if (link !== undefined) await copied(link);
+    } catch (e) {
+      host.report(message(e));
+    }
+  }
+
+  /** Copy for Claude on any Page of this Space (a card's, a row's). */
+  async function forClaudeOf(path: string) {
+    const space = host.space();
+    if (!space) return;
+    try {
+      await host.session.flush();
+      await copied(await api.forClaude(space, path));
+    } catch (e) {
+      host.report(message(e));
+    }
+  }
+
   return {
+    linkOf,
+    forClaudeOf,
     async copyLink() {
       const page = pageToCopy("link");
       if (!page) return;

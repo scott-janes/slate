@@ -39,6 +39,10 @@ export interface SidebarContext {
   };
   /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */
   fileToProject(path: string): void;
+  /** Copy link on a Page of this Space (a row's menu). */
+  copyLink?(path: string): Promise<void>;
+  /** Runs a registry action (`lib/actions.ts`): a leader action, a global one. */
+  run?(id: string): void;
   /** Bumped after each filing, so the sidebar reads again. */
   readonly filed: number;
   /**

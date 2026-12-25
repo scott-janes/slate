@@ -13,6 +13,7 @@
 //   says how, through the `followLink` facet).
 //
 // Vim's keymap is global, so the mappings are made once.
+import { editorKeysOf } from "./editorKeys";
 import { Facet } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
@@ -44,7 +45,7 @@ export function configureVim(): void {
     const view = (cm as unknown as CM).cm6;
     view.state.facet(followLink)?.(view);
   });
-  Vim.mapCommand("gd", "action", "slateFollowLink", {}, { context: "normal" });
+  Vim.mapCommand(editorKeysOf("follow-link"), "action", "slateFollowLink", {}, { context: "normal" });
 
   Vim.defineAction("scrollToCursor", (cm, args) => {
     const view = (cm as unknown as CM).cm6;

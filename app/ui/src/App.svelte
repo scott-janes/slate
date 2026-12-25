@@ -90,6 +90,14 @@
   import { ReviewStore } from "./lib/review/reviewStore.svelte";
   import { InsightsStore } from "./lib/insights/insightsStore.svelte";
   import type { GitInfo } from "./lib/gitsigns";
+  import ContextMenu from "./lib/ContextMenu.svelte";
+  import { type MenuItem, runAction, scopedItem } from "./lib/actions";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import CopyIcon from "@lucide/svelte/icons/copy";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
+  import FocusIcon from "@lucide/svelte/icons/focus";
+  import PinIcon from "@lucide/svelte/icons/pin";
+  import XIcon from "@lucide/svelte/icons/x";
 
   /** How long after the last edit the status bar recounts the Page's open Cards. */
   const COUNTS_DELAY_MS = 200;
@@ -150,7 +158,7 @@
   let viewHost = $state<HTMLElement>();
   let modeView = $state<ModeViewExports>();
   /** The modes a view opened a Page in WRITE from, most recent last: <C-o> goes back. */
-  let jumps: AppMode[] = [];
+  let jumps = $state<AppMode[]>([]);
   const MAX_JUMPS = 20;
 
   /** The agent runner: runs, their output, presence (an alternative to Copy for Claude). */
@@ -595,6 +603,11 @@
   /** <C-o> in WRITE: back to the mode a view opened the Page from. True if taken. */
   function jumpBack(e: KeyboardEvent): boolean {
     if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.key !== "o") return false;
+    return goBack();
+  }
+
+  /** Back to the mode a view opened the Page from (<C-o>, and WRITE's back button). */
+  function goBack(): boolean {
     if (mode !== "write" || !jumps.length) return false;
     const back = jumps[jumps.length - 1];
     jumps = jumps.slice(0, -1);
@@ -940,6 +953,93 @@
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
 
+  /**
+   * Runs action `id` (the registry's, `lib/actions.ts`): a leader action's
+   * handler, a global one's, or a view's key pressed from `from`. What the
+   * title and status bars, the WRITE header and the menus call.
+   */
+  function run(id: string, from?: EventTarget | null): boolean {
+    return runAction(id, { leader: leaderHandlers, global: globalHandlers, from });
+  }
+
+  /** A leader action's keys as hints write them (`SPC f f`), "" when unbound. */
+  function leaderKeysOf(id: string): string {
+    const k = settings?.settings.keys;
+    const bound = k?.leader_bindings[id];
+    if (!bound) return "";
+    return `${k?.leader === "space" ? "SPC" : k?.leader} ${[...bound].join(" ")}`;
+  }
+
+  /** A menu item for leader action `id`: slate-core's label, its keys, its handler. */
+  const leaderItem = (id: string, more: Partial<MenuItem> = {}): MenuItem => ({
+    action: id,
+    label: labels.actions[id] ?? id,
+    keys: leaderKeysOf(id),
+    disabled: !(id in leaderHandlers),
+    run: () => run(id),
+    ...more,
+  });
+
+  /** A menu the window shows (the title and status bars', WRITE's header, the editor's), and where. */
+  let appMenu = $state<{ label: string; items: MenuItem[]; x: number; y: number; back: HTMLElement | null } | null>(null);
+
+  /** Shows a menu under `el` (a button), or at the pointer. */
+  function showMenu(label: string, items: MenuItem[], at: HTMLElement | { x: number; y: number }) {
+    keys.cancel();
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const where = at instanceof HTMLElement ? at.getBoundingClientRect() : null;
+    appMenu = where ? { label, items, x: where.left, y: where.bottom + 4, back } : { label, items, ...(at as { x: number; y: number }), back };
+  }
+
+  function closeMenu() {
+    const back = appMenu?.back;
+    appMenu = null;
+    if (back?.isConnected) back.focus();
+  }
+
+  /** The title bar's Find menu: the pickers. */
+  const findItems = () => ["quick-switcher", "search", "recent-pages", "resume-search", "command-palette"].map((id) => leaderItem(id));
+  /** The status bar's mode block: the modes, then the window's panels. */
+  const modeItems = (): MenuItem[] => [
+    ...MODES.map((m) => leaderItem(m.action, { disabled: false })),
+    leaderItem("command-palette", { separator: true }),
+    leaderItem("toggle-tree"),
+    leaderItem("agent-panel"),
+    leaderItem("help"),
+  ];
+  /** The status bar's branch: the history. */
+  const branchItems = (): MenuItem[] => [leaderItem("history"), leaderItem("mode-review"), leaderItem("diff-inline")];
+  /** WRITE's Copy menu. */
+  const copyItems = () => ["copy-link", "copy-file-ref", "copy-code", "copy-for-claude"].map((id) => leaderItem(id));
+  /** WRITE's ⋯ menu: the rest of the open Page's actions. */
+  const moreItems = (): MenuItem[] => [
+    leaderItem("harpoon-add"),
+    leaderItem("harpoon-menu"),
+    leaderItem("agent-pick", { separator: true }),
+    leaderItem("agent-panel"),
+    leaderItem("new-from-template", { separator: true }),
+    leaderItem("close-page", { separator: true }),
+  ];
+
+  /** The editor's right-click: its link (gd), the copies, pin, close. */
+  function editorMenu(e: MouseEvent) {
+    if (!editorPane) return;
+    e.preventDefault();
+    editorPane.pointAt(e.clientX, e.clientY, e.target);
+    const items: MenuItem[] = [];
+    if (editorPane.linkUnderCursor())
+      items.push({ ...scopedItem("editor.follow-link", () => null), run: () => void editorPane?.followLinkAtCursor() });
+    items.push(
+      leaderItem("copy-file-ref", { separator: items.length > 0 }),
+      leaderItem("copy-code"),
+      leaderItem("copy-link"),
+      leaderItem("copy-for-claude"),
+      leaderItem("harpoon-add", { separator: true }),
+      leaderItem("close-page"),
+    );
+    showMenu("Editor menu", items, { x: e.clientX, y: e.clientY });
+  }
+
   const harpoon = new Harpoon({
     report: (e) => toasts.error(e),
     notice: (text) => toasts.info(text),
@@ -1005,6 +1105,8 @@
     report: (e) => toasts.error(e),
     files,
     fileToProject,
+    copyLink: (path) => copy.linkOf(path),
+    run: (id) => void run(id),
     openSettings: (section) => void openSettings(section, false),
     get filed() {
       return filed;
@@ -1035,6 +1137,9 @@
     report: (e) => toasts.error(e),
     agents,
     fileToProject,
+    copyLink: (path) => copy.linkOf(path),
+    copyForClaude: (path) => copy.forClaudeOf(path),
+    run: (id) => void run(id),
     get filed() {
       return filed;
     },
@@ -1112,7 +1217,8 @@
         globalHandlers[action]();
         return true;
       },
-      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing || capturing || !!agents.sessionsFor,
+      overlayOpen: () =>
+        switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing || capturing || !!agents.sessionsFor || !!appMenu,
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => (sidebar?.key(e) ?? false) || helpKey(e),
@@ -1208,6 +1314,10 @@
   />
 {/if}
 
+{#if appMenu}
+  <ContextMenu label={appMenu.label} items={appMenu.items} x={appMenu.x} y={appMenu.y} onclose={closeMenu} />
+{/if}
+
 {#if leader.shown && leaderOptions && settings}
   <WhichKey
     leader={settings.settings.keys.leader === "space" ? "Space" : settings.settings.keys.leader}
@@ -1222,7 +1332,8 @@
   space={space?.name ?? null}
   screen={settingsOpen ? (settingsSection === "help" ? "Help" : "Settings") : null}
   screenKey={settingsSection === "help" ? "SPC ?" : "SPC ,"}
-  onmode={(m) => void setMode(m)}
+  onaction={(id) => void run(id)}
+  onfind={(el) => showMenu("Find", findItems(), el)}
   onswitchspace={openSwitcher}
   onsettings={toggleSettings}
 />
@@ -1286,6 +1397,16 @@
     <div class="flex min-h-0 flex-1 flex-col" hidden={mode !== "write"}>
     {#if session.page && settings}
       <header class="flex h-10 shrink-0 items-center gap-3 border-b border-chrome-border px-4 text-sm">
+        {#if jumps.length}
+          <button
+            class="btn btn-quiet btn-sm"
+            data-action="jump-back"
+            title="Back to {modeOf(jumps[jumps.length - 1]).label} (<C-o>)"
+            onclick={goBack}
+          >
+            <ArrowLeftIcon size={14} strokeWidth={1.5} aria-hidden="true" />{modeOf(jumps[jumps.length - 1]).label}
+          </button>
+        {/if}
         <span class="flex min-w-0 items-center gap-1 truncate font-mono text-xs" title={session.page.path}>
           {#each session.page.path.split("/") as part, i (i)}
             {#if i > 0}<span class="text-chrome-muted" aria-hidden="true">›</span>{/if}
@@ -1331,6 +1452,29 @@
         <button class="btn btn-quiet btn-sm" aria-pressed={showFrontmatter} onclick={() => (showFrontmatter = !showFrontmatter)}>
           {showFrontmatter ? "Hide frontmatter" : "Show frontmatter"}
         </button>
+        <span class="flex items-center gap-0.5" role="group" aria-label="Page actions">
+          <button class="titlebar-icon" data-action="zen" aria-label="Zen" aria-pressed={zen} title="Zen ({leaderKeysOf('zen')})" onclick={() => run("zen")}>
+            <FocusIcon size={14} strokeWidth={1.5} />
+          </button>
+          <button class="titlebar-icon" data-action="harpoon-add" aria-label="Pin this Page" title="Pin this Page ({leaderKeysOf('harpoon-add')})" onclick={() => run("harpoon-add")}>
+            <PinIcon size={14} strokeWidth={1.5} />
+          </button>
+          <button
+            class="titlebar-icon"
+            aria-label="Copy"
+            aria-haspopup="menu"
+            title="Copy link, reference, code block, for Claude ({leaderKeysOf('copy-link')} …)"
+            onclick={(e) => showMenu("Copy", copyItems(), e.currentTarget)}
+          >
+            <CopyIcon size={14} strokeWidth={1.5} />
+          </button>
+          <button class="titlebar-icon" aria-label="More Page actions" aria-haspopup="menu" title="Pin, agents, templates, close" onclick={(e) => showMenu("Page", moreItems(), e.currentTarget)}>
+            <EllipsisIcon size={14} strokeWidth={1.5} />
+          </button>
+          <button class="titlebar-icon" data-action="close-page" aria-label="Close Page" title="Close Page ({leaderKeysOf('close-page')})" onclick={() => run("close-page")}>
+            <XIcon size={14} strokeWidth={1.5} />
+          </button>
+        </span>
       </header>
       {#if session.conflict?.path === session.page.path}
         <div
@@ -1351,6 +1495,8 @@
           data-testid="editor-pane"
           data-pane="editor"
           data-zen={zen}
+          role="presentation"
+          oncontextmenu={editorMenu}
         >
           <Editor
             bind:this={editorPane}
@@ -1460,6 +1606,8 @@
   />
 {/if}
 <StatusBar
+  onmodemenu={(el) => showMenu("Modes", modeItems(), el)}
+  onbranchmenu={(el) => showMenu("History", branchItems(), el)}
   mode={current}
   pending={leader.prefix === null || !settings
     ? null

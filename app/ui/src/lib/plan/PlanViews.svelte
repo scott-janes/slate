@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PIPELINE_KEYS, STACK_KEYS, type PlanViewAction as Action } from "./viewKeys";
   // A plan's pipeline and its stack, opened from the Board (`i` and `s` on
   // a plan card or any card of the plan) and filling PLAN's main area like
   // a grill round. The pipeline is slate-core's seven stages (idea, grill,
@@ -102,23 +103,6 @@
     stage = Math.max(0, Math.min(stages.length - 1, to));
     item = Math.min(item, Math.max(0, (stages[stage]?.items.length ?? 1) - 1));
   }
-
-  type Action = "stage" | "item" | "open" | "pipeline" | "stack" | "pr" | "refresh" | "close";
-  const PIPELINE_KEYS: KeyBinding<Action>[] = [
-    { keys: ["h", "l"], action: "stage", label: "stage" },
-    { keys: ["j", "k"], action: "item", label: "page" },
-    { keys: ["Enter"], action: "open", label: "open" },
-    { keys: ["s"], action: "stack", label: "stack" },
-    { keys: ["Escape"], action: "close", label: "Board" },
-  ];
-  const STACK_KEYS: KeyBinding<Action>[] = [
-    { keys: ["j", "k"], action: "item", label: "ticket" },
-    { keys: ["Enter"], action: "open", label: "open" },
-    { keys: ["o"], action: "pr", label: "open PR" },
-    { keys: ["r"], action: "refresh", label: "refresh" },
-    { keys: ["i"], action: "pipeline", label: "pipeline" },
-    { keys: ["Escape"], action: "close", label: "Board" },
-  ];
 
   const handlers: KeyHandlers<Action> = {
     stage: (e) => toStage(stage + (e.key === "l" ? 1 : -1)),

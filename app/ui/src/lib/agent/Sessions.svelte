@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SESSION_KEYS, type SessionAction } from "./sessionKeys";
+  import { type KeyHandlers, dispatchKey } from "../keymap";
   // A plan's Sessions view: every agent session tied to the plan (its
   // `agent_session:` and the earlier ones in its run log), newest first,
   // with agent, id, started and last active, live or ended, runs and Pages
@@ -113,21 +115,28 @@
     if (forgetting) {
       if (e.key === "y" && s) void forget(s);
       else forgetting = null;
-    } else if (e.key === "Escape" || e.key === "q") onclose();
-    else if (e.key === "j") at = Math.min(sessions.length - 1, at + 1);
-    else if (e.key === "k") at = Math.max(0, at - 1);
-    else if (!s) return false;
-    else if (e.key === "l" || e.key === "Enter") toggle(s, true);
-    else if (e.key === "h") toggle(s, false);
-    else if (e.key === "r") void resume(s);
-    else if (e.key === "t") void terminal(s);
-    else if (e.key === "c" && !s.current) void makeCurrent(s);
-    else if (e.key === "d") forgetting = s.id;
-    else if (e.key === "v" && s.transcript) void conversation(s);
-    else return false;
+    } else if (!dispatchKey(SESSION_KEYS, handlers, e)) return false;
     e.preventDefault();
     return true;
   }
+
+  /** What each of `SESSION_KEYS` does on the session in hand; false: not taken. */
+  const handlers: KeyHandlers<SessionAction> = {
+    close: () => onclose(),
+    move: (e) => {
+      at = e.key === "j" ? Math.min(sessions.length - 1, at + 1) : Math.max(0, at - 1);
+    },
+    expand: () => (sessions[at] ? toggle(sessions[at], true) : false),
+    fold: () => (sessions[at] ? toggle(sessions[at], false) : false),
+    resume: () => (sessions[at] ? void resume(sessions[at]) : false),
+    terminal: () => (sessions[at] ? void terminal(sessions[at]) : false),
+    current: () => (sessions[at] && !sessions[at].current ? void makeCurrent(sessions[at]) : false),
+    forget: () => {
+      if (!sessions[at]) return false;
+      forgetting = sessions[at].id;
+    },
+    view: () => (sessions[at]?.transcript ? void conversation(sessions[at]) : false),
+  };
 </script>
 
 <div class="scrim z-40 flex items-start justify-center pt-[10vh]" role="presentation" onclick={onclose}>
