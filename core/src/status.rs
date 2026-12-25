@@ -187,26 +187,45 @@ impl Space {
     /// Rewrites every Page's `state:` (and older `status:` words) in place
     /// by the `state:` table, then commits them as `slate: migrate status`
     /// when the Space is in git. With `dry_run`, only lists them. Pages
-    /// that aren't UTF-8 text are skipped.
+    /// that aren't UTF-8 text are skipped. In git, a Page to rewrite with
+    /// uncommitted edits refuses the whole run before anything is written;
+    /// a run that fails partway commits the Pages it already rewrote.
     pub fn migrate_status(&self, dry_run: bool) -> Result<Migrated, MigrateError> {
-        let mut pages = Vec::new();
+        let mut todo = Vec::new();
         for path in self.pages()? {
             let Ok(text) = std::fs::read_to_string(self.path().join(&path)) else {
                 continue;
             };
-            let Some(new) = migrate(&path, &Document::parse(text.as_str())) else {
-                continue;
-            };
-            if !dry_run {
-                self.write_over(&path, &text, new.as_str(), Author::User)?;
+            if let Some(new) = migrate(&path, &Document::parse(text.as_str())) {
+                todo.push((path, text, new));
             }
-            pages.push(path);
         }
-        let commit = if dry_run || pages.is_empty() || !self.is_repo() {
-            None
-        } else {
-            self.commit_as(&pages, By::You, MIGRATE_SUBJECT)?
-        };
+        let pages: Vec<String> = todo.iter().map(|(p, _, _)| p.clone()).collect();
+        if dry_run {
+            return Ok(Migrated {
+                pages,
+                commit: None,
+            });
+        }
+        self.refuse_uncommitted(&pages)?;
+        let mut written = Vec::new();
+        for (path, text, new) in &todo {
+            if let Err(e) = self.write_over(path, text, new.as_str(), Author::User) {
+                self.commit_migrated(&written)?;
+                return Err(e.into());
+            }
+            written.push(path.clone());
+        }
+        let commit = self.commit_migrated(&written)?;
         Ok(Migrated { pages, commit })
+    }
+
+    /// Commits the Pages a migration rewrote as `slate: migrate status`,
+    /// when the Space is in git and any were.
+    fn commit_migrated(&self, pages: &[String]) -> Result<Option<Commit>, HistoryError> {
+        if pages.is_empty() || !self.is_repo() {
+            return Ok(None);
+        }
+        self.commit_as(pages, By::You, MIGRATE_SUBJECT)
     }
 }

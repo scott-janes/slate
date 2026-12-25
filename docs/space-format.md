@@ -1960,7 +1960,11 @@ Space by the table above, in place:
 
 It prints each Page it changes, then, when the Space is in git, commits
 them as `slate: migrate status`. `--dry-run` prints the same list and
-writes nothing. Running it again changes nothing.
+writes nothing. Running it again changes nothing. In git, a Page it would
+change that has uncommitted edits stops it before it writes anything,
+naming the Pages: commit or stash them first. A run that fails partway
+commits the Pages it had already rewritten. `slate migrate-sessions`
+does the same.
 
 #### Example: status-migrate
 

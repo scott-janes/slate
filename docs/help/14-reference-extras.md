@@ -81,3 +81,5 @@ write. `page_cards` and `set_card`, the old names of `cards` and
   `status:` and `stage:` (`--dry-run` lists them first).
 - `slate migrate-sessions <space>` moves old `agent_session:` lines into
   slate's data folder.
+- Both refuse to start while a Page they would change has uncommitted
+  edits; commit or stash those first.

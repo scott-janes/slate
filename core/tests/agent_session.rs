@@ -263,3 +263,50 @@ fn format_doc_plan_agent_session() {
         support::block("plan-agent-session", "Reads as")
     );
 }
+
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .args(["-c", "user.name=Tester", "-c", "user.email=t@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// A plan with edits not yet committed is the user's: migrating refuses,
+/// naming it, and moves nothing.
+#[test]
+fn migrating_sessions_refuses_plans_with_uncommitted_edits() {
+    let space = TempSpace::new();
+    let dir = space.dir();
+    git(&dir, &["init", "--quiet", "--initial-branch=main"]);
+    space.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nuid: plana001\nagent_session: claude:a-1\n---\n# A\n",
+    );
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "Start"]);
+    space.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nuid: plana001\nagent_session: claude:a-1\n---\n# A, editing\n",
+    );
+    let store = tempfile::TempDir::new().unwrap();
+    let log = RunLog::new(store.path());
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let err = s
+        .migrate_agent_sessions(&log, &mut Seq(0), false)
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        err.contains("plans/a/plan.md") && err.contains("uncommitted"),
+        "{err}"
+    );
+    assert!(space.contents("plans/a/plan.md").contains("agent_session"));
+    assert_eq!(log.current("plana001"), None);
+}

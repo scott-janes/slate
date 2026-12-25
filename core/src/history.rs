@@ -108,6 +108,10 @@ pub enum HistoryError {
     NotARepo(PathBuf),
     #[error("git {args} failed: {problem}")]
     Git { args: String, problem: String },
+    #[error(
+        "these Pages have uncommitted edits: {pages}. Commit or stash them, then migrate again; nothing was changed"
+    )]
+    Uncommitted { pages: String },
     #[error("no commit `{0}` changes this Page")]
     NoSuchCommit(String),
     #[error("`{0}` isn't a commit hash")]
@@ -233,8 +237,41 @@ impl Space {
         subject: Option<String>,
     ) -> Result<Option<Commit>, HistoryError> {
         let dir = self.repo()?;
-        if paths.is_empty() {
+        let changed = self.uncommitted(paths)?;
+        if changed.is_empty() {
             return Ok(None);
+        }
+        let mut add = vec!["add", "-A", "--"];
+        add.extend(changed.iter().map(String::as_str));
+        git_locking(dir, &add)?;
+        let subject =
+            subject.unwrap_or_else(|| format!("{}: {}", by.prefix(), pages(changed.len())));
+        let body = changed.join("\n");
+        let identity = self.identity()?;
+        let mut commit: Vec<&str> = identity.iter().map(String::as_str).collect();
+        commit.extend([
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "-m",
+            &subject,
+            "-m",
+            &body,
+            "--",
+        ]);
+        commit.extend(changed.iter().map(String::as_str));
+        git_locking(dir, &commit)?;
+        Ok(self.log(&["-1"], None)?.into_iter().next())
+    }
+
+    /// Those of the Pages at `paths` (Space-relative) that differ from the
+    /// last commit (edited, new or removed), sorted.
+    pub(crate) fn uncommitted(&self, paths: &[String]) -> Result<Vec<String>, HistoryError> {
+        let dir = self.repo()?;
+        if paths.is_empty() {
+            return Ok(Vec::new());
         }
         let mut args = vec![
             "status",
@@ -259,33 +296,24 @@ impl Space {
                 changed.push(path);
             }
         }
-        if changed.is_empty() {
-            return Ok(None);
-        }
         changed.sort();
-        let mut add = vec!["add", "-A", "--"];
-        add.extend(changed.iter().map(String::as_str));
-        git_locking(dir, &add)?;
-        let subject =
-            subject.unwrap_or_else(|| format!("{}: {}", by.prefix(), pages(changed.len())));
-        let body = changed.join("\n");
-        let identity = self.identity()?;
-        let mut commit: Vec<&str> = identity.iter().map(String::as_str).collect();
-        commit.extend([
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "--quiet",
-            "--no-verify",
-            "-m",
-            &subject,
-            "-m",
-            &body,
-            "--",
-        ]);
-        commit.extend(changed.iter().map(String::as_str));
-        git_locking(dir, &commit)?;
-        Ok(self.log(&["-1"], None)?.into_iter().next())
+        Ok(changed)
+    }
+
+    /// The migrations' guard (`slate migrate-status`, `migrate-sessions`):
+    /// none of the Pages at `paths` may have uncommitted edits, so the
+    /// migration's commit never takes in the user's own. Outside git, all pass.
+    pub(crate) fn refuse_uncommitted(&self, paths: &[String]) -> Result<(), HistoryError> {
+        if !self.is_repo() {
+            return Ok(());
+        }
+        let dirty = self.uncommitted(paths)?;
+        if dirty.is_empty() {
+            return Ok(());
+        }
+        Err(HistoryError::Uncommitted {
+            pages: dirty.join(", "),
+        })
     }
 
     /// `-c user.name=… -c user.email=…` when the repository has no identity.

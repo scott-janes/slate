@@ -112,7 +112,9 @@ impl Space {
 
     /// `slate migrate-sessions`: moves every plan's `agent_session:` line
     /// into the run store, then commits the plans when the Space is in
-    /// git. With `dry_run`, only lists them.
+    /// git. With `dry_run`, only lists them. In git, a plan with
+    /// uncommitted edits refuses the whole run before anything moves; a
+    /// run that fails partway commits the plans it already moved.
     pub fn migrate_agent_sessions(
         &self,
         log: &RunLog,
@@ -124,19 +126,33 @@ impl Space {
             let Ok(text) = std::fs::read_to_string(self.path().join(&path)) else {
                 continue;
             };
-            if Document::parse(text.as_str()).get(SESSION_KEY).is_none() {
-                continue;
+            if Document::parse(text.as_str()).get(SESSION_KEY).is_some() {
+                pages.push(path);
             }
-            if !dry_run {
-                self.migrate_agent_session(&path, log, uids, Author::User)?;
-            }
-            pages.push(path);
         }
-        let commit = if dry_run || pages.is_empty() || !self.is_repo() {
-            None
-        } else {
-            self.commit_as(&pages, By::You, MIGRATE_SUBJECT)?
+        if dry_run {
+            return Ok(Migrated {
+                pages,
+                commit: None,
+            });
+        }
+        self.refuse_uncommitted(&pages)?;
+        let commit = |done: &[String]| {
+            if done.is_empty() || !self.is_repo() {
+                Ok(None)
+            } else {
+                self.commit_as(done, By::You, MIGRATE_SUBJECT)
+            }
         };
+        let mut done = Vec::new();
+        for path in &pages {
+            if let Err(e) = self.migrate_agent_session(path, log, uids, Author::User) {
+                commit(&done)?;
+                return Err(e);
+            }
+            done.push(path.clone());
+        }
+        let commit = commit(&done)?;
         Ok(Migrated { pages, commit })
     }
 

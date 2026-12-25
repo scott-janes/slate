@@ -257,3 +257,67 @@ fn migrating_changes_only_the_state_status_and_stage_lines_byte_for_byte_and_twi
         }
     }
 }
+
+/// A Page with edits not yet committed is the user's: migrating refuses,
+/// naming it, and writes nothing.
+#[test]
+fn migrate_status_refuses_pages_with_uncommitted_edits() {
+    let env = TempSpace::new();
+    let dir = env.dir();
+    git(&dir, &["init", "--quiet", "--initial-branch=main"]);
+    env.put("a.md", "---\ntype: ticket\nstate: doing\n---\n# A\n");
+    env.put("b.md", "---\ntype: ticket\nstate: doing\n---\n# B\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "Start"]);
+    env.put(
+        "b.md",
+        "---\ntype: ticket\nstate: doing\n---\n# B, half edited\n",
+    );
+    let space = env.spaces().default_space().clone();
+
+    let err = space.migrate_status(false).unwrap_err().to_string();
+
+    assert!(err.contains("b.md") && !err.contains("a.md"), "{err}");
+    assert!(err.contains("uncommitted"), "{err}");
+    assert_eq!(
+        env.contents("a.md"),
+        "---\ntype: ticket\nstate: doing\n---\n# A\n"
+    );
+    assert_eq!(git(&dir, &["log", "--format=%s"]).trim(), "Start");
+    assert_eq!(
+        space.migrate_status(true).unwrap().pages,
+        ["a.md", "b.md"],
+        "a dry run still lists them"
+    );
+}
+
+/// A run that fails partway commits the Pages it already rewrote.
+#[cfg(unix)]
+#[test]
+fn migrate_status_that_fails_partway_commits_what_it_wrote() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = TempSpace::new();
+    let dir = env.dir();
+    git(&dir, &["init", "--quiet", "--initial-branch=main"]);
+    env.put("a.md", "---\ntype: ticket\nstate: doing\n---\n# A\n");
+    env.put("z/b.md", "---\ntype: ticket\nstate: doing\n---\n# B\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "Start"]);
+    let locked = dir.join("z");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let space = env.spaces().default_space().clone();
+
+    let result = space.migrate_status(false);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(
+        git(&dir, &["log", "-1", "--format=%s"]).trim(),
+        MIGRATE_SUBJECT
+    );
+    assert_eq!(git(&dir, &["status", "--porcelain"]), "");
+    assert_eq!(
+        env.contents("a.md"),
+        "---\ntype: ticket\nstatus: doing\n---\n# A\n"
+    );
+}
