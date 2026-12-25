@@ -1,4 +1,3 @@
 # Source files allowed over 1,000 lines, each with the reason.
 # Format: <path>  <reason>. scripts/file-size.sh (in `make check`) reads it.
 app/ui/src/Plan.test.ts  being split (TICK-030)
-app/ui/src/test-fakes.ts  being split (TICK-030)

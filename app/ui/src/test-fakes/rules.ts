@@ -1,0 +1,416 @@
+// Rough stand-ins for slate-core's rules over the fake's Pages (the real
+// ones are tested in Rust): grill questions, Cards, Page cards, the next
+// step, Jira, pipelines and stacks, the Board's linked cards, frontmatter edits.
+import { type AgentKind, type Card, type NextStep, type PageAction, type PageColumn, type Pipeline, type Question, type StackTicket, type Stage, type StageId } from "../lib/api";
+import { attributesOf, titleOf } from "../lib/chips";
+
+export function front(text: string, key: string): string | null {
+  const m = /^---\n([\s\S]*?)\n---/.exec(text);
+  const line = m?.[1].split("\n").find((l) => l.startsWith(`${key}:`));
+  return line ? line.slice(key.length + 1).trim() : null;
+}
+
+/** The grill questions of a round's text: its top-level task lines and their nested bullets. */
+export function fakeQuestions(text: string): Question[] {
+  const lines = text.split("\n");
+  const out: Question[] = [];
+  lines.forEach((line, i) => {
+    const m = /^[-*+] \[( |x|X)\] (.*)$/.exec(line);
+    if (!m) return;
+    const q: Question = {
+      id: /^\*\*Q(\d+)/.exec(m[2]) ? `Q${/^\*\*Q(\d+)/.exec(m[2])![1]}` : `Q${out.length + 1}`,
+      text: m[2],
+      state: "open",
+      suggestion: null,
+      answer: "",
+      notes: [],
+      rephrase: false,
+      line: i + 1,
+    };
+    for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
+      const c = lines[j].trim().replace(/^[-*+] /, "");
+      if (c.startsWith("suggestion:")) q.suggestion = c.slice(11).trim() || null;
+      else if (c.startsWith("answer:")) q.answer = c.slice(7).trim();
+      else if (c.startsWith("rephrase:")) q.rephrase = true;
+      else q.notes.push(c);
+    }
+    if (m[1] !== " ") q.state = q.answer ? "answered" : "accepted";
+    out.push(q);
+  });
+  return out;
+}
+
+/** The day after the fake's today. */
+export const FAKE_TOMORROW = "2026-12-25";
+
+/** Rough stand-in for the core's Card parsing (tested in Rust): every Card of a Page. */
+export function fakeCards(space: string, path: string, text: string): Card[] {
+  const type = front(text, "type");
+  const project = /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project");
+  const kind = type === "grill-round" ? "grill" : type;
+  const lines = text.split("\n");
+  const cards: Card[] = [];
+  if (type === "grill-round") {
+    const questions = fakeQuestions(text);
+    const open = questions.filter((q) => q.state === "open").length;
+    const status = front(text, "status") ?? (questions.length && !open ? "answered" : "awaiting-you");
+    const number = /(?:^|\/)round-(\d+)\.md$/.exec(path)?.[1];
+    const heading = number
+      ? `round ${Number(number)}`
+      : (lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.replace(/\.md$/, ""));
+    const statusLine = lines.findIndex((l) => l.startsWith("status:"));
+    cards.push({
+      id: `${path}:${statusLine + 1}:round`,
+      space,
+      path,
+      line: statusLine + 1,
+      title: `${heading}: ${open} of ${questions.length} open`,
+      done: status === "answered",
+      status,
+      project,
+      kind,
+      agent: "claude",
+      priority: null,
+      done_date: front(text, "done"),
+      due: null,
+      group: null,
+      personal: false,
+      round: { open, total: questions.length },
+    });
+  }
+  const todoList = path === "todo.md";
+  let group: string | null = null;
+  lines.forEach((line, i) => {
+    if (todoList && /^#{1,6} /.test(line)) group = line.replace(/^#+ /, "").trim();
+    if (type === "grill-round" && /^[-*+] /.test(line)) return;
+    const task = /^\s*[-*+] \[( |x|X)\]/.exec(line);
+    if (!task) return;
+    const attrs = Object.fromEntries(attributesOf(line).map((a) => [a.key, a.value]));
+    if (todoList) attrs.status ??= "todo";
+    if (!attrs.status) return;
+    const text = line.replace(/^\s*[-*+] \[.\] ?/, "");
+    cards.push({
+      id: `${path}:${i + 1}:${line}`,
+      space,
+      path,
+      line: i + 1,
+      title: titleOf(text),
+      done: task[1] !== " ",
+      status: attrs.status,
+      project: attrs.project ?? project,
+      kind: attrs.kind ?? kind,
+      agent: attrs.agent ?? "claude",
+      priority: /^[123]$/.test(attrs.priority ?? "") ? (Number(attrs.priority) as 1 | 2 | 3) : null,
+      done_date: attrs.done ?? null,
+      due: attrs.due ?? null,
+      group: todoList ? group : null,
+      personal: todoList || attrs.status === "todo",
+      round: null,
+    });
+  });
+  return cards;
+}
+
+export const byPriority = (a: Card, b: Card) => (a.priority ?? 9) - (b.priority ?? 9);
+
+const STATE_COLUMNS: Record<string, PageColumn> = {
+  draft: "awaiting-you",
+  review: "awaiting-you",
+  grilled: "todo",
+  ready: "todo",
+  todo: "todo",
+  doing: "in-progress",
+  "in-progress": "in-progress",
+  active: "in-progress",
+  blocked: "blocked",
+  paused: "blocked",
+  done: "done",
+  moved: "done",
+};
+const COLUMN_NAMES = ["awaiting-you", "todo", "in-progress", "blocked", "done"];
+
+/** Rough stand-in for the core's Page cards (tested in Rust): the Page card a Page is, if any. */
+export function fakePageCard(space: string, path: string, text: string): Card | null {
+  if (path === "todo.md") return null;
+  const type = front(text, "type");
+  const status = front(text, "status");
+  const state = front(text, "state");
+  const planMd = path === "plan.md" || path.endsWith("/plan.md");
+  if (!["plan", "spec", "ticket", "grill-round"].includes(type ?? "") && !(planMd && !type) && !status) return null;
+  const questions = type === "grill-round" ? fakeQuestions(text) : null;
+  const roundStatus = questions ? (status ?? (questions.length && questions.every((q) => q.state !== "open") ? "answered" : "awaiting-you")) : status;
+  const read = (v: string | null) =>
+    v === "answered" ? "done" : v && COLUMN_NAMES.includes(v) ? (v as PageColumn) : v ? STATE_COLUMNS[v] : undefined;
+  const column: PageColumn = read(roundStatus) ?? (state ? STATE_COLUMNS[state] : undefined) ?? "todo";
+  const lines = text.split("\n");
+  const tasks = lines.filter((l) => /^\s*[-*+] \[( |x|X)\]/.test(l));
+  const progress = questions
+    ? { open: questions.filter((q) => q.state === "open").length, total: questions.length }
+    : { open: tasks.filter((l) => /\[ \]/.test(l)).length, total: tasks.length };
+  const priority = front(text, "priority");
+  const kind = type === "grill-round" ? "grill" : (type ?? (planMd ? "plan" : null));
+  const title = lines.find((l) => l.startsWith("# "))?.slice(2).trim() ?? path.slice(path.lastIndexOf("/") + 1, -3);
+  const stem = path.slice(path.lastIndexOf("/") + 1, -3);
+  const ticketId = kind === "ticket" ? (front(text, "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? null) : null;
+  const action: PageAction | null =
+    column !== "awaiting-you"
+      ? null
+      : kind === "grill"
+        ? { kind: "answer", label: `Answer ${progress.open} question${progress.open === 1 ? "" : "s"}` }
+        : kind === "spec"
+          ? { kind: "approve", label: "Approve spec" }
+          : kind === "ticket"
+            ? { kind: "review", label: `Review ${ticketId ?? title}` }
+            : kind === "plan"
+              ? { kind: "open", label: "Review plan" }
+              : { kind: "open", label: "Open page" };
+  return {
+    id: path,
+    space,
+    path,
+    line: 1,
+    title,
+    done: column === "done",
+    status: column,
+    project: /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project"),
+    kind,
+    agent: front(text, "agent") ?? "claude",
+    priority: /^[123]$/.test(priority ?? "") ? (Number(priority) as 1 | 2 | 3) : null,
+    done_date: front(text, "done"),
+    due: null,
+    group: null,
+    personal: false,
+    round: questions ? progress : null,
+    page: {
+      column,
+      type,
+      status,
+      state,
+      progress,
+      action,
+      plan: front(text, "plan"),
+      tickets: null,
+      rolled_up: false,
+      jira: kind === "plan" ? fakeJira(text) : null,
+      run: action || column === "done" || kind === "grill" ? null : (fakeNextStep("", path, text)?.step ?? null),
+    },
+  };
+}
+
+/** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
+export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
+  const type = front(text, "type");
+  const state = front(text, "state") ?? front(text, "status");
+  const plan = type === "plan" ? ({ draft: "grill", grilled: "spec", ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
+  const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
+  const command = plan ?? (type === "plan" ? undefined : byType[type ?? ""]) ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
+  if (!command) return null;
+  const step = ({ grill: "Grill", spec: "Write spec", build: "Build", tickets: "Make tickets", pickup: "Pick up", triage: "Triage" } as Record<string, string>)[command];
+  const stem = path.slice(path.lastIndexOf("/") + 1, -3);
+  const ticket = type === "ticket" ? (front(text, "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? null) : null;
+  return {
+    command,
+    step,
+    label: ticket ? `${step} ${ticket}` : `${step} with ${agent === "claude" ? "Claude" : "OpenCode"}`,
+    copy: `/sw:${command} "${root}/${path}"`,
+    mode: agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
+  };
+}
+
+/** Rough stand-in for the core's Jira badge (tested in Rust): `ticket:`, `ticket_type:` and the first link in `## Ticket`. */
+export function fakeJira(text: string) {
+  const key = front(text, "ticket");
+  if (!key) return null;
+  const section = /\n## Ticket\n([\s\S]*?)(\n## |$)/.exec(text)?.[1] ?? "";
+  return { key, type: front(text, "ticket_type"), url: /(https?:\/\/[^\s)>\]]+)/.exec(section)?.[1] ?? null };
+}
+
+/** The `plan.md` of the deepest plan folder holding `path`, among `here`'s Pages. */
+function fakePlanOf(here: Record<string, string>, path: string): string | null {
+  let folder = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  for (;;) {
+    const plan = folder ? `${folder}/plan.md` : "plan.md";
+    if (plan in here) return plan;
+    if (!folder) return null;
+    folder = folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
+  }
+}
+
+/** A plan's Pages as the core sorts them (rough stand-in; the rules are tested in Rust). */
+function fakePlanParts(here: Record<string, string>, path: string) {
+  const plan = fakePlanOf(here, path);
+  if (!plan) throw `\`${path}\` isn't in a plan (a folder holding a plan.md)`;
+  const folder = plan.slice(0, -"plan.md".length);
+  const stem = (p: string) => p.slice(p.lastIndexOf("/") + 1, -3);
+  const heading = (p: string) => here[p].split("\n").find((l) => l.startsWith("# "))?.slice(2).trim() ?? stem(p);
+  const parts = Object.keys(here)
+    .filter((p) => p.startsWith(folder) && p !== plan && fakePlanOf(here, p) === plan)
+    .sort()
+    .flatMap((p) => {
+      const type = front(here[p], "type");
+      const inside = p.slice(folder.length);
+      const part =
+        type === "grill-round"
+          ? "round"
+          : type === "ticket" || (!type && inside.startsWith("tickets/"))
+            ? "ticket"
+            : type === "spec" || (!type && inside.startsWith("spec/"))
+              ? "spec"
+              : type === "review" || (!type && inside.startsWith("reviews/"))
+                ? "review"
+                : null;
+      if (!part) return [];
+      const id = front(here[p], "id") ?? /^(TICK-\d+)/.exec(stem(p))?.[1] ?? stem(p);
+      return [{ path: p, part, title: heading(p), stem: stem(p), id, state: front(here[p], "state") ?? front(here[p], "status") }];
+    });
+  return { plan, parts, title: heading(plan) };
+}
+
+/** Rough stand-in for the core's pipeline (tested in Rust). */
+export function fakePipeline(here: Record<string, string>, path: string): Pipeline {
+  const { plan, parts, title } = fakePlanParts(here, path);
+  const items: Record<StageId, Stage["items"]> = { idea: [], grill: [], spec: [], tickets: [], build: [], check: [], done: [] };
+  const planState = front(here[plan], "state") ?? front(here[plan], "status");
+  items.idea.push({ path: plan, title, label: title, state: planState, open: null });
+  for (const p of parts) {
+    const open = (t: string) => t.split("\n").filter((l) => /^\s*[-*+] \[ \]/.test(l)).length;
+    if (p.part === "round") {
+      const qs = fakeQuestions(here[p.path]);
+      const o = qs.filter((q) => q.state === "open").length;
+      items.grill.push({ path: p.path, title: p.title, label: p.stem, state: front(here[p.path], "status") ?? (o ? "awaiting-you" : "answered"), open: o });
+    } else if (p.part === "spec") items.spec.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: null });
+    else if (p.part === "review") items.check.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: open(here[p.path]) });
+    else {
+      const stage: StageId = p.state === "done" ? "done" : ["doing", "in-progress", "review"].includes(p.state ?? "") ? "build" : "tickets";
+      items[stage].push({ path: p.path, title: p.title, label: p.id, state: p.state, open: null });
+    }
+  }
+  const ids: StageId[] = ["idea", "grill", "spec", "tickets", "build", "check", "done"];
+  const later = (i: number) => ids.slice(i + 1).some((id) => items[id].length);
+  const stages: Stage[] = ids.map((id, i) => {
+    const has = items[id].length > 0;
+    const state: Stage["state"] =
+      id === "idea"
+        ? later(i) ? "done" : "active"
+        : !has
+          ? later(i) ? "skipped" : "waiting"
+          : id === "grill" || id === "check"
+            ? items[id].some((x) => (x.open ?? 0) > 0) ? "active" : "done"
+            : "active";
+    return { id, label: id.charAt(0).toUpperCase() + id.slice(1), state, items: items[id] };
+  });
+  return { plan, title, state: planState, jira: fakeJira(here[plan]), stages };
+}
+
+/** Rough stand-in for the core's stack (tested in Rust): each ticket after its `blocked_by`. */
+export function fakeStack(here: Record<string, string>, path: string): StackTicket[] {
+  const tickets = fakePlanParts(here, path).parts.filter((p) => p.part === "ticket");
+  const list = (p: string) =>
+    (front(here[p], "blocked_by") ?? "").replace(/[[\]]/g, "").split(",").map((x) => x.trim()).filter(Boolean);
+  const byId = new Map(tickets.map((t) => [t.id, t]));
+  const depth = new Map<string, number>();
+  const out: StackTicket[] = [];
+  const visit = (t: (typeof tickets)[number], seen: Set<string>) => {
+    if (depth.has(t.id) || seen.has(t.id)) return;
+    seen.add(t.id);
+    let d = 0;
+    for (const b of list(t.path)) {
+      const bt = byId.get(b);
+      if (!bt) continue;
+      visit(bt, seen);
+      d = Math.max(d, (depth.get(b) ?? -1) + 1);
+    }
+    depth.set(t.id, d);
+    const blockers = list(t.path);
+    out.push({
+      path: t.path,
+      id: t.id,
+      title: t.title,
+      state: t.state,
+      branch: front(here[t.path], "branch"),
+      blocked_by: blockers.filter((b) => byId.has(b)),
+      missing: blockers.filter((b) => !byId.has(b)),
+      depth: d,
+    });
+  };
+  for (const t of tickets) visit(t, new Set());
+  return out;
+}
+
+/** The fake's Board rule: 7 days after `done:` (its today is 2026-12-24). */
+export const DONE_SINCE = "2026-12-17";
+
+/**
+ * Rough stand-in for the core's Board rule (tested in Rust): every Page card
+ * of a Space, linked to its plan (`plan:` naming a plan folder, else the
+ * plan folder it is in), grill rounds titled after it, plans counting their
+ * tickets, and rolled-up ones marked.
+ */
+export function fakeLinkedCards(space: string, here: Record<string, string>): Card[] {
+  const cards = Object.keys(here)
+    .sort()
+    .flatMap((path) => fakePageCard(space, path, here[path]) ?? []);
+  const plans = cards.filter((c) => c.path === "plan.md" || c.path.endsWith("/plan.md"));
+  const folder = (p: Card) => p.path.slice(0, -"plan.md".length);
+  const seen: Record<string, number> = {};
+  for (const c of cards) {
+    const key = c.page!.plan;
+    c.page!.plan = null;
+    if (!["ticket", "grill", "spec"].includes(c.kind ?? "") || plans.includes(c)) continue;
+    const plan =
+      plans.find((p) => key && folder(p).replace(/\/$/, "").split("/").pop() === key) ??
+      plans.filter((p) => c.path.startsWith(folder(p))).sort((a, b) => b.path.length - a.path.length)[0];
+    if (!plan) continue;
+    c.page!.plan = plan.path;
+    if (c.kind === "grill") {
+      seen[plan.path] = (seen[plan.path] ?? 0) + 1;
+      const n = front(here[c.path], "round") ?? /(\d+)\.md$/.exec(c.path)?.[1];
+      c.title = `Grill: ${plan.title} #${n ? Number(n) : seen[plan.path]}`;
+      c.page!.rolled_up = c.done && plan.done;
+    }
+    if (c.kind === "ticket") {
+      c.page!.rolled_up = c.page!.column === "todo" || c.page!.column === "done";
+      const r = (plan.page!.tickets ??= { open: 0, total: 0, tickets: [] });
+      r.total++;
+      if (!c.done) r.open++;
+      const stem = c.path.slice(c.path.lastIndexOf("/") + 1, -3);
+      r.tickets.push({
+        path: c.path,
+        id: front(here[c.path], "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? c.title,
+        title: c.title,
+        state: c.page!.state ?? c.page!.status,
+        column: c.page!.column,
+      });
+    }
+  }
+  return cards;
+}
+
+/** Sets frontmatter `key: value` in a Page's text, or adds it last (as the core does). */
+export function setFront(text: string, key: string, value: string): string {
+  const m = /^---\n([\s\S]*?\n)?---\n/.exec(text);
+  if (!m) return `---\n${key}: ${value}\n---\n${text}`;
+  const body = m[1] ?? "";
+  const re = new RegExp(`^${key}:.*$`, "m");
+  const next = re.test(body) ? body.replace(re, `${key}: ${value}`) : `${body}${key}: ${value}\n`;
+  return `---\n${next}---\n${text.slice(m[0].length)}`;
+}
+
+export function removeFront(text: string, key: string): string {
+  const m = /^---\n([\s\S]*?\n)?---\n/.exec(text);
+  if (!m) return text;
+  const body = (m[1] ?? "").replace(new RegExp(`^${key}:.*\n`, "m"), "");
+  return `---\n${body}---\n${text.slice(m[0].length)}`;
+}
+
+export const STATE_WORDS: Record<string, Partial<Record<PageColumn, string>>> = {
+  plan: { "awaiting-you": "draft", todo: "ready", "in-progress": "active", blocked: "paused", done: "done" },
+  spec: { "awaiting-you": "draft", todo: "ready", "in-progress": "in-progress", done: "done" },
+  ticket: { "awaiting-you": "review", todo: "todo", "in-progress": "doing", blocked: "blocked", done: "done" },
+};
+
+/** Sets `[key: value]` on a line, in place or at the end (as the core does). */
+export function setAttr(line: string, key: string, value: string): string {
+  const re = new RegExp(`\\[${key}: [^\\]]*\\]`);
+  return re.test(line) ? line.replace(re, `[${key}: ${value}]`) : `${line} [${key}: ${value}]`;
+}

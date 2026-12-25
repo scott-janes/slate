@@ -1,0 +1,93 @@
+// The fake backend's commands for git, history and REVIEW.
+import { type Commit, type ReviewEntry } from "../lib/api";
+import { diffLines } from "../lib/diff";
+import { revertHunk, applyHunk } from "./defaults";
+import { type FakeState, UNHANDLED } from "./state";
+
+/** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
+export function historyCommands(F: FakeState, cmd: string, args: Record<string, unknown>): unknown {
+  switch (cmd) {
+    case "git_state":
+      return F.git;
+    case "history_info":
+      F.shown(args.space);
+      return { repo: !!F.git, remote: !!F.history.remote, auto_commit: !(F.settings.history?.off ?? []).includes(F.current) };
+    case "git_init":
+      F.shown(args.space);
+      F.git = { branch: "main", uncommitted: 0, pages: [] };
+      return null;
+    case "push":
+      F.shown(args.space);
+      return null;
+    case "page_history":
+      F.shown(args.space);
+      return F.history.commits?.[args.path as string] ?? [];
+    case "space_history": {
+      F.shown(args.space);
+      const all = Object.entries(F.history.commits ?? {}).flatMap(([path, list]) => list.map((c) => ({ ...c, path })));
+      return all
+        .filter((c, i) => all.findIndex((o) => o.hash === c.hash) === i)
+        .sort((a, b) => b.time - a.time)
+        .map(({ path: _path, ...c }) => ({ ...c, pages: all.filter((o) => o.hash === c.hash).map((o) => o.path).sort() }));
+    }
+    case "commit_diff": {
+      F.shown(args.space);
+      const path = args.path as string;
+      const list = F.history.commits?.[path] ?? [];
+      const at = list.findIndex((c) => c.hash === args.hash);
+      if (at < 0) throw `no commit \`${args.hash}\` changes this Page`;
+      const after = F.history.texts?.[`${list[at].hash}:${path}`] ?? "";
+      const before = list[at + 1] ? (F.history.texts?.[`${list[at + 1].hash}:${path}`] ?? "") : "";
+      return { commit: list[at], before, after, hunks: diffLines(before, after) };
+    }
+    case "page_head":
+      F.shown(args.space);
+      return F.history.heads?.[args.path as string] ?? null;
+    case "page_blame":
+      F.shown(args.space);
+      return F.history.blame?.[args.path as string] ?? [];
+    case "restore_page": {
+      const space = F.shown(args.space);
+      const path = args.path as string;
+      const commit = (F.history.commits?.[path] ?? []).find((c) => c.hash === args.hash);
+      if (!commit) throw `no commit \`${args.hash}\` changes this Page`;
+      F.pagesOf(space)[path] = F.history.texts?.[`${commit.hash}:${path}`] ?? "";
+      const made: Commit = { ...commit, hash: "restored0000", short: "restore", by: "you", subject: `slate: restore ${path} to ${commit.short}`, time: commit.time + 1 };
+      (F.history.commits ??= {})[path] = [made, ...(F.history.commits[path] ?? [])];
+      return made;
+    }
+    case "review_list": {
+      F.shown(args.space);
+      return Object.keys(F.history.review ?? {})
+        .filter((p) => p in F.pagesOf(F.current))
+        .map((p) => F.reviewDiff(p).entry)
+        .filter((e) => e.state !== "pending" || e.added + e.removed > 0)
+        .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path)) satisfies ReviewEntry[];
+    }
+    case "review_diff":
+      F.shown(args.space);
+      return F.reviewDiff(args.path as string);
+    case "review_accept": {
+      F.shown(args.space);
+      const path = args.path as string;
+      const d = F.reviewDiff(path);
+      const hunk = args.hunk as number | null;
+      if (hunk !== null && !d.hunks[hunk]) throw `there is no hunk ${hunk + 1} to review: the Page changed, look again`;
+      F.reviewing(path, d, { base: hunk === null ? d.current : applyHunk(d.base, d.hunks[hunk]), state: "accepted" });
+      return F.reviewDiff(path);
+    }
+    case "review_revert": {
+      const space = F.shown(args.space);
+      const path = args.path as string;
+      const d = F.reviewDiff(path);
+      const hunk = args.hunk as number | null;
+      if (args.reviewed !== d.current) throw `\`${path}\` in Space \`${space}\` changed on disk since it was read; nothing was written`;
+      if (hunk !== null && !d.hunks[hunk]) throw `there is no hunk ${hunk + 1} to review: the Page changed, look again`;
+      F.pagesOf(space)[path] = hunk === null ? d.base : revertHunk(d.current, d.hunks[hunk]);
+      F.reviewing(path, d, { state: "reverted" });
+      return F.reviewDiff(path);
+    }
+    default:
+      return UNHANDLED;
+  }
+}
