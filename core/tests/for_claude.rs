@@ -154,10 +154,34 @@ fn a_ready_plan_is_built() {
         "plans/v1/plan.md",
         "---\ntype: plan\nstate: ready\n---\n# V1\n",
     );
+    space.put(
+        "plans/v1/tickets/TICK-001-a.md",
+        "---\ntype: ticket\n---\n# A\n",
+    );
 
     assert_eq!(
         command(&space, "plans/v1/plan.md").unwrap(),
         format!("/sw:build \"{}\"", absolute(&space, "plans/v1/plan.md"))
+    );
+}
+
+/// A specced plan with no tickets yet makes them first; it builds once
+/// the plan folder has tickets.
+#[test]
+fn a_specced_plan_without_tickets_makes_tickets() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v1/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: specced\n---\n# V1\n",
+    );
+    space.put(
+        "plans/v1/spec/SPEC-001-a.md",
+        "---\ntype: spec\nstatus: todo\nstage: ready\n---\n# A\n",
+    );
+
+    assert_eq!(
+        command(&space, "plans/v1/plan.md").unwrap(),
+        format!("/sw:tickets \"{}\"", absolute(&space, "plans/v1/plan.md"))
     );
 }
 

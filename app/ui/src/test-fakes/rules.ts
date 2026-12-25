@@ -243,7 +243,7 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
   const grilled = front(text, "size") === "small" ? "build" : "spec";
   const plan =
     type === "plan" && read.column !== "done"
-      ? ({ draft: "grill", grilling: "grill", grilled, specced: "build" } as Record<string, string>)[read.stage ?? ""]
+      ? ({ draft: "grill", grilling: "grill", grilled, specced: "tickets" } as Record<string, string>)[read.stage ?? ""]
       : undefined;
   const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
   const command = plan ?? (type === "plan" ? undefined : byType[type ?? ""]) ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
@@ -450,7 +450,7 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
     const num = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
     r.tickets.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || (a.priority ?? 9) - (b.priority ?? 9) || num(a.id) - num(b.id) || a.id.localeCompare(b.id));
   }
-  // The folder outranks the stage (slate-core's for_claude): a plan with tickets builds, their spec has no step.
+  // The folder outranks the stage (slate-core's for_claude): a plan with tickets builds (a specced one without makes them), their spec has no step.
   for (const c of cards) {
     const plan = c.page!.plan ? cards.find((p) => p.path === c.page!.plan) : plans.includes(c) ? c : null;
     if (!plan?.page!.tickets?.total || !c.page!.run) continue;

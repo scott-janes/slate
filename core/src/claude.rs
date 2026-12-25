@@ -93,7 +93,8 @@ impl Space {
     /// | `type: plan`, `stage: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
     /// | `type: plan`, `stage: grilled`, `size: large` | `spec` |
     /// | `type: plan`, `stage: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section (the build skill's fast path) |
-    /// | `type: plan`, `stage: specced` | `build` |
+    /// | `type: plan`, `stage: specced`, the plan folder has tickets | `build` |
+    /// | `type: plan`, `stage: specced`, no tickets | `tickets` |
     /// | `type: grill-round` | `grill` |
     /// | `type: spec`, its plan folder has tickets | none: an error saying to Build its plan |
     /// | `type: spec` | `tickets` |
@@ -134,7 +135,10 @@ impl Space {
                 _ if has_ticket_section(doc) => SwCommand::Build,
                 _ => SwCommand::Spec,
             }),
-            (Some("plan"), Some("specced")) => Some(SwCommand::Build),
+            (Some("plan"), Some("specced")) if self.plan_has(&path, "ticket") => {
+                Some(SwCommand::Build)
+            }
+            (Some("plan"), Some("specced")) => Some(SwCommand::Tickets),
             (Some("grill-round"), _) => Some(SwCommand::Grill),
             (Some("spec"), _) => match self.plan_md_of(&path) {
                 Some(plan) if self.plan_has(&plan, "ticket") => {

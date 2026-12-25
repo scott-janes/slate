@@ -19,7 +19,8 @@ The run buttons run the same command.
 | a grilled plan, `size: small` | `/sw:build`, straight from its Decisions |
 | a grilled plan, `size: large` | `/sw:spec` |
 | a grilled plan with no size | `/sw:spec`; `/sw:build` when it has a `## Ticket` section |
-| a specced plan, or a ticket | `/sw:build` |
+| a specced plan whose folder has tickets, or a ticket | `/sw:build` |
+| a specced plan with no tickets | `/sw:tickets` |
 | a spec | `/sw:tickets` |
 | a handoff | `/sw:pickup` |
 | any other Page in the Inbox | `/sw:triage` |
