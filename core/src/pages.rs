@@ -114,6 +114,17 @@ pub struct Written {
 }
 
 impl Written {
+    /// A Page moved, folder and all, to `path`, where it holds `text`.
+    pub(crate) fn moved(space: &str, path: PagePath, by: Author, text: String) -> Self {
+        Self {
+            space: space.to_string(),
+            path,
+            by,
+            created: true,
+            text,
+        }
+    }
+
     pub fn space(&self) -> &str {
         &self.space
     }

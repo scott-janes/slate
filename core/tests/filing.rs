@@ -232,3 +232,111 @@ fn filing_refuses_a_bad_project_name_or_a_plan_already_there_and_moves_nothing()
     assert!(file("p").contains("already"), "{}", file("p"));
     assert_eq!(env.contents("inbox/2026-01-01-a.md"), "# A\n");
 }
+
+#[test]
+fn filing_a_plan_folder_takes_its_assets_and_leaves_nothing_behind() {
+    let env = TempSpace::new();
+    env.put(
+        "inbox/2026-12-02-budgets/plan.md",
+        "# Budgets\n\n![](assets/budgets-1.png)\n",
+    );
+    env.put("inbox/2026-12-02-budgets/assets/budgets-1.png", "PNG");
+    let config = env.config();
+    let notes = notes_of(&env);
+    config
+        .pin(&notes, "inbox/2026-12-02-budgets/plan.md")
+        .unwrap();
+
+    config
+        .file_plan(
+            &notes,
+            "inbox/2026-12-02-budgets/plan.md",
+            "budget-app",
+            Author::User,
+            day("2026-12-24"),
+        )
+        .unwrap();
+
+    let folder = "projects/budget-app/plans/2026-12-02-budgets";
+    assert_eq!(
+        env.contents(&format!("{folder}/assets/budgets-1.png")),
+        "PNG"
+    );
+    assert!(!env.dir().join("inbox/2026-12-02-budgets").exists());
+    assert_eq!(
+        config.pins(&notes).unwrap(),
+        vec![format!("{folder}/plan.md")]
+    );
+}
+
+#[test]
+fn filing_a_one_page_plan_takes_the_images_it_links() {
+    let env = TempSpace::new();
+    env.put(
+        "inbox/csv-import.md",
+        "# CSV\n\n![](assets/csv-import-1.png)\n",
+    );
+    env.put("inbox/assets/csv-import-1.png", "PNG");
+    env.put("inbox/assets/other-1.png", "other");
+    let notes = notes_of(&env);
+
+    let filed = env
+        .config()
+        .file_plan(
+            &notes,
+            "inbox/csv-import.md",
+            "p",
+            Author::User,
+            day("2026-12-24"),
+        )
+        .unwrap();
+
+    let folder = filed.plan.strip_suffix("/plan.md").unwrap();
+    assert_eq!(
+        env.contents(&format!("{folder}/assets/csv-import-1.png")),
+        "PNG"
+    );
+    assert!(!env.dir().join("inbox/assets/csv-import-1.png").exists());
+    assert_eq!(env.contents("inbox/assets/other-1.png"), "other");
+}
+
+#[test]
+fn a_plan_folder_is_filed_whole_or_not_at_all() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = TempSpace::new();
+    env.put("inbox/2026-12-02-budgets/plan.md", "# Budgets\n");
+    env.put("inbox/2026-12-02-budgets/zz-notes.md", "notes\n");
+    // A Page that can't be read (sorted after plan.md).
+    let locked = env.dir().join("inbox/2026-12-02-budgets/zz-notes.md");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let notes = notes_of(&env);
+
+    let filed = env.config().file_plan(
+        &notes,
+        "inbox/2026-12-02-budgets/plan.md",
+        "budget-app",
+        Author::User,
+        day("2026-12-24"),
+    );
+
+    let folder = "projects/budget-app/plans/2026-12-02-budgets";
+    let at = |root: &str| {
+        ["plan.md", "zz-notes.md"].map(|p| env.dir().join(format!("{root}/{p}")).exists())
+    };
+    let (source, target) = (at("inbox/2026-12-02-budgets"), at(folder));
+    assert!(
+        source == [true, true] && target == [false, false]
+            || source == [false, false] && target == [true, true],
+        "half filed: {filed:?} source {source:?} target {target:?}"
+    );
+    let moved = if target[1] {
+        format!("{folder}/zz-notes.md")
+    } else {
+        "inbox/2026-12-02-budgets/zz-notes.md".into()
+    };
+    std::fs::set_permissions(
+        env.dir().join(moved),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+}

@@ -183,13 +183,15 @@ fn check_project(project: &str) -> Result<(), SpacesError> {
 
 impl SpacesConfig {
     /// Files the plan at `plan` (a plan's `plan.md`, or a one-Page plan) to
-    /// `project`: its folder (every Page in it), or the one Page as
-    /// `plan.md`, moves to `projects/<project>/plans/<name>/` (`Projects/`
+    /// `project`: its folder (whole, `assets/` and all, in one rename), or
+    /// the one Page as `plan.md` with the images it links in its folder's
+    /// `assets/`, moves to `projects/<project>/plans/<name>/` (`Projects/`
     /// when only that exists; the project's folder is made if new), and
     /// `plan.md` gets `project: <project>`. `<name>` is the plan folder's
     /// (or Page's) name as a slug, led by its `created:` date (else
     /// `today`) unless it starts with one. Refused, moving nothing, when
-    /// the project name isn't one folder name or the target is there.
+    /// the project name isn't one folder name or the target is there; a
+    /// failure part-way moves back what moved.
     pub fn file_plan(
         &self,
         space: &Space,
@@ -239,17 +241,100 @@ impl SpacesConfig {
                 to: format!("{target}/plan.md"),
             }],
         };
+        // The files that move: a plan folder whole (its `assets/` and any
+        // other file in it), or a one-Page plan and the images it links
+        // in its folder's `assets/` (so its `assets/…` links still work).
+        let files: Vec<(String, String)> = match &folder {
+            Some(folder) => vec![(folder.clone(), target.clone())],
+            None => {
+                let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+                let assets = if dir.is_empty() {
+                    "assets/".to_string()
+                } else {
+                    format!("{dir}/assets/")
+                };
+                let mut files = vec![(path.clone(), format!("{target}/plan.md"))];
+                for image in space.page_images(&path).map_err(rejected)? {
+                    if let Some(rel) = image.path.strip_prefix(&assets) {
+                        files.push((image.path.clone(), format!("{target}/assets/{rel}")));
+                    }
+                }
+                files
+            }
+        };
 
-        let mut written = Vec::new();
-        for m in &moves {
-            written.push(self.move_page(space, &m.from, &m.to, by.clone())?.written);
+        let root = space.path();
+        let made = root.join(&target);
+        let parent = made.parent().expect("the target is in a project");
+        std::fs::create_dir_all(parent).map_err(rejected)?;
+        // Taken first, so a plan filed there meanwhile is never written over.
+        std::fs::create_dir(&made).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => rejected(format!(
+                "`{target}` is already there: rename the plan or pick another project"
+            )),
+            _ => rejected(e),
+        })?;
+        let mut done: Vec<&(String, String)> = Vec::new();
+        let undo = |done: &[&(String, String)]| {
+            for (from, to) in done.iter().rev() {
+                let _ = std::fs::rename(root.join(to), root.join(from));
+            }
+            remove_empty(&made);
+        };
+        for file in &files {
+            let (from, to) = file;
+            let moved = (|| {
+                let to = root.join(to);
+                std::fs::create_dir_all(to.parent().expect("a file is in a folder"))?;
+                if to.exists() && !(folder.is_some() && to == made) {
+                    return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+                }
+                std::fs::rename(root.join(from), to)
+            })();
+            if let Err(e) = moved {
+                undo(&done);
+                return Err(rejected(format!("can't move `{from}`: {e}")));
+            }
+            done.push(file);
         }
         let plan_md = format!("{target}/plan.md");
-        let mut doc = space.read(&plan_md).map_err(rejected)?.document().clone();
-        doc.set("project", project);
-        written.push(space.save(&plan_md, doc.as_str(), by).map_err(rejected)?);
-        if let Some(folder) = folder {
-            remove_empty(&space.path().join(folder));
+        let with_project = space.read(&plan_md).map_err(rejected).and_then(|page| {
+            let mut doc = page.document().clone();
+            doc.set("project", project);
+            space
+                .save(&plan_md, doc.as_str(), by.clone())
+                .map_err(rejected)
+        });
+        let plan_written = match with_project {
+            Ok(w) => w,
+            Err(e) => {
+                undo(&done);
+                return Err(e);
+            }
+        };
+
+        // The move is done: pins follow, and each Page at its new path is
+        // the app's own write (for the watcher).
+        let mut written = Vec::new();
+        for m in &moves {
+            let _ = self.repin(space, &m.from, Some(&m.to));
+            if m.to != plan_md
+                && let Ok(page) = space.read(&m.to)
+                && let Ok(to) = crate::pages::PagePath::parse(&m.to)
+            {
+                written.push(Written::moved(
+                    space.name(),
+                    to,
+                    by.clone(),
+                    page.text().to_string(),
+                ));
+            }
+        }
+        written.push(plan_written);
+        if folder.is_none() {
+            // A one-Page plan's `assets/`, if it took the last image there.
+            let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+            let _ = std::fs::remove_dir(root.join(dir).join("assets"));
         }
         Ok(Filed {
             plan: plan_md,

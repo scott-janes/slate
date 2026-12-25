@@ -1467,8 +1467,9 @@ A **project** is a folder directly in `projects/` (or `Projects/` when only
 that exists). Filing a plan to project `<p>` (slate's `f`) moves it to
 `projects/<p>/plans/<name>/`, making the project's folder if it is new:
 
-- a plan folder moves whole (every Page in it, at the same place inside);
-  a one-Page plan becomes that folder's `plan.md`;
+- a plan folder moves whole (every Page in it, at the same place inside,
+  its `assets/` and any other file too); a one-Page plan becomes that
+  folder's `plan.md`, taking the images it links in its folder's `assets/`;
 - `<name>` is the folder's (or Page's) name as a slug (lower case, runs of
   anything but `a`-`z` and `0`-`9` one `-`), led by the Page's `created:`
   date (else today) unless it starts with a `YYYY-MM-DD-` date;
@@ -1476,7 +1477,8 @@ that exists). Filing a plan to project `<p>` (slate's `f`) moves it to
 - Pages keep their text, so their `uid:`s, `slate://` links and the plan's
   relative links still work, and pins follow; a target that is there
   already, or a project name that isn't one folder name (not starting with
-  a dot), is refused and nothing moves.
+  a dot), is refused and nothing moves; a filing that fails part-way is
+  undone.
 
 `inbox/csv-import.md` (with `created: 2026-12-20`) filed to `budget-app`
 is `projects/budget-app/plans/2026-12-20-csv-import/plan.md`.
