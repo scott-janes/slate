@@ -1754,7 +1754,15 @@ An agent run on a Page starts in its project's repo: the Page's project
 in the Space's `_config.md` project map, the first markdown table with a
 `Slug` column and a column whose header contains `Repo` (`Repo path`);
 that row's repo (`~/` is the home folder) is the folder, if it exists.
-Otherwise the run starts in the Space's folder.
+A Page inside a plan whose own project isn't known takes its plan's
+(`plan.md`'s). A Page outside any plan (an Inbox Page, a handoff) with no
+repo runs in the Space's folder; a Page in a plan never does: when the plan
+has no project, or its project has no row or the row's repo isn't a folder,
+slate asks for them first, then writes `project: <slug>` on the plan's
+`plan.md` (unless it is filed in `projects/<slug>/`) and the project's row:
+its `Repo path` cell replaced when it has a row, else a row added at the end
+of the table (the other cells empty), else a project map made. The repo must
+be an existing folder outside the Space's.
 
 #### Example: agent-run-folder
 
@@ -1778,6 +1786,37 @@ Reads as:
 ```yaml
 slate: ~/git/personal/slate
 aeris: none
+```
+
+#### Example: agent-run-project
+
+Page: `_config.md`
+
+Before:
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+```
+
+After (`budget` at `~/git/budget` for `plans/csv/plan.md`, which gets `project: budget`):
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+| ~/git/budget | budget |  |  |  |
 ```
 
 ## Page cards

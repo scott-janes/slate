@@ -27,6 +27,7 @@ pub mod plans;
 pub mod presence;
 pub mod repo_status;
 pub mod review;
+pub mod run_project;
 pub mod runner;
 pub mod runs;
 pub mod search;

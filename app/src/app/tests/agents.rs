@@ -18,6 +18,22 @@ fn agent_env(root: &std::path::Path) -> AgentEnv {
     }
 }
 
+/// A repo folder for project `p` in the Space's `_config.md`; plans that
+/// say `project: p` run there.
+fn give_repo(root: &std::path::Path) -> std::path::PathBuf {
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(
+        root.join("notes/_config.md"),
+        format!(
+            "| Repo path | Slug |\n|---|---|\n| {} | p |\n",
+            repo.display()
+        ),
+    )
+    .unwrap();
+    repo
+}
+
 #[test]
 fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
     let root = tempfile::TempDir::new().unwrap();
@@ -27,9 +43,10 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
     std::fs::create_dir_all(space.join("plans/v1")).unwrap();
     std::fs::write(
         space.join("plans/v1/plan.md"),
-        "---\ntype: plan\nstate: draft\n---\n# V1\n",
+        "---\ntype: plan\nstate: draft\nproject: p\n---\n# V1\n",
     )
     .unwrap();
+    let repo = give_repo(root.path());
 
     let first = notes(&config)
         .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
@@ -49,7 +66,7 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
     assert_eq!(first.agent, AgentKind::Claude);
     assert_eq!(first.mode, RunMode::Headless);
     assert_eq!(first.plan.as_deref(), Some("plans/v1/plan.md"));
-    assert_eq!(first.cwd, space);
+    assert_eq!(first.cwd, repo, "the project's repo, never the Space");
     assert_eq!(
         first.prompt,
         format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
@@ -71,9 +88,10 @@ fn a_ticket_runs_in_a_terminal_and_send_answers_grills_the_plan() {
     std::fs::create_dir_all(space.join("plans/v1/grill")).unwrap();
     std::fs::write(
         space.join("plans/v1/plan.md"),
-        "---\ntype: plan\nstate: ready\n---\n# V1\n",
+        "---\ntype: plan\nstate: ready\nproject: p\n---\n# V1\n",
     )
     .unwrap();
+    give_repo(root.path());
     std::fs::write(
         space.join("plans/v1/tickets/TICK-001.md"),
         "---\ntype: ticket\n---\n# T\n",
@@ -121,7 +139,7 @@ fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
     std::fs::create_dir_all(space.join("plans/v1/tickets")).unwrap();
     std::fs::write(
         space.join("plans/v1/plan.md"),
-        "---\ntype: plan\nstate: draft\n---\n# Plan v1\n",
+        "---\ntype: plan\nstate: draft\nproject: p\n---\n# Plan v1\n",
     )
     .unwrap();
     std::fs::write(
@@ -129,6 +147,7 @@ fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
         "---\ntype: ticket\nid: TICK-021\nstate: todo\n---\n# T\n",
     )
     .unwrap();
+    give_repo(root);
     space
 }
 
@@ -461,5 +480,51 @@ fn settings_show_the_exact_commands_before_the_first_run() {
     assert_eq!(
         view.agents[1].headless,
         "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'"
+    );
+}
+
+#[test]
+fn a_plan_with_no_project_is_refused_until_its_project_and_repo_are_given() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+    let plan = "---\ntype: plan\nstate: draft\n---\n# V1\n";
+    std::fs::write(space.join("plans/v1/plan.md"), plan).unwrap();
+    let repo = root.path().join("code");
+    std::fs::create_dir_all(&repo).unwrap();
+
+    let place = notes(&config).run_place("plans/v1/plan.md", &env).unwrap();
+    let refused = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap_err();
+
+    assert_eq!(place.need, Some(slate_core::run_project::RunNeed::Project));
+    assert!(refused.contains("pick its project and repo"), "{refused}");
+    assert_eq!(
+        std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+        plan,
+        "a refused run writes nothing (no uid, no session)"
+    );
+
+    let after = notes(&config)
+        .set_run_project(
+            "plans/v1/plan.md",
+            "aeris",
+            Some(&repo.display().to_string()),
+            &env,
+        )
+        .unwrap();
+    let run = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+
+    assert_eq!(after.need, None);
+    assert_eq!(run.cwd, repo);
+    assert!(
+        std::fs::read_to_string(space.join("_config.md"))
+            .unwrap()
+            .contains("| aeris |")
     );
 }

@@ -234,6 +234,35 @@ pub fn next_step(
     on_space(&window, &state, &space, |s| s.next_step(&path, agent))
 }
 
+/// Where a run on the Page starts, or what Run must ask first.
+#[tauri::command]
+pub fn run_place(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<slate_core::run_project::RunPlace> {
+    on_space(&window, &state, &space, |s| {
+        s.run_place(&path, &state.agent_env)
+    })
+}
+
+/// Run's project and repo picker: writes the plan's `project:` and the
+/// project's `_config.md` row.
+#[tauri::command]
+pub fn set_run_project(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    project: String,
+    repo: Option<String>,
+) -> CommandResult<slate_core::run_project::RunPlace> {
+    on_space(&window, &state, &space, |s| {
+        s.set_run_project(&path, &project, repo.as_deref(), &state.agent_env)
+    })
+}
+
 /// The Sessions view: the sessions of the plan holding `path`.
 #[tauri::command]
 pub fn plan_sessions(

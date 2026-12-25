@@ -160,6 +160,22 @@ impl WindowSpace<'_> {
                 .join(" ");
         }
         self.with(|space| {
+            // A Page in a plan runs in its project's repo, never the Space's
+            // folder: refused (before anything is written) until it has one.
+            let place = space.run_place(path, &env.home);
+            let cwd = match (place.cwd, place.need, place.project) {
+                (Some(cwd), _, _) => cwd,
+                (None, _, Some(project)) => {
+                    return Err(format!(
+                        "`{project}` has no repo in _config.md: pick its project and repo first (Run asks for them)"
+                    ));
+                }
+                (None, _, None) => {
+                    return Err(format!(
+                        "`{path}` is in a plan with no project: pick its project and repo first (Run asks for them)"
+                    ));
+                }
+            };
             let (next, page) = match purpose {
                 RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
                 RunFor::SendAnswers => {
@@ -215,7 +231,7 @@ impl WindowSpace<'_> {
                 agent,
                 mode: mode.unwrap_or(next.command.default_mode(agent)),
                 prompt,
-                cwd: space.agent_cwd(path, &env.home),
+                cwd,
                 terminal: env.terminal(&settings),
                 wezterm: env.wezterm(),
                 session,
@@ -362,6 +378,36 @@ impl WindowSpace<'_> {
             None => self.config.load_settings().map_err(message)?.agents.default,
         };
         self.with(|space| space.next_step(path, agent).map_err(message))
+    }
+
+    /// Where a run on the Page at `path` starts, or what Run must ask
+    /// first (its plan's project, the project's repo).
+    pub fn run_place(
+        &self,
+        path: &str,
+        env: &AgentEnv,
+    ) -> CommandResult<slate_core::run_project::RunPlace> {
+        self.with(|space| Ok(space.run_place(path, &env.home)))
+    }
+
+    /// Run's answer: the plan's project and (when given) the project's repo,
+    /// written through slate-core; where the run starts now.
+    pub fn set_run_project(
+        &self,
+        path: &str,
+        project: &str,
+        repo: Option<&str>,
+        env: &AgentEnv,
+    ) -> CommandResult<slate_core::run_project::RunPlace> {
+        self.with(|space| {
+            let written = space
+                .set_run_project(path, project, repo, &env.home, Author::Slate)
+                .map_err(message)?;
+            for w in &written {
+                self.wrote(w);
+            }
+            Ok(space.run_place(path, &env.home))
+        })
     }
 
     /// The plan of the Page at `path`: its `plan.md` and title.

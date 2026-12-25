@@ -289,6 +289,8 @@ pub fn run(
             commands::agents::agent_open_terminal,
             commands::agents::agent_history,
             commands::agents::next_step,
+            commands::agents::run_place,
+            commands::agents::set_run_project,
             commands::agents::plan_sessions,
             commands::agents::session_make_current,
             commands::agents::session_forget,

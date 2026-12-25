@@ -1,0 +1,324 @@
+//! Asking for a plan's project and repo before a run: `Space::run_place`
+//! says where a run on a Page starts, or what slate must ask first (a Page
+//! in a plan never runs in the Space's folder), and
+//! `Space::set_run_project` records the answer (the plan's `project:` and
+//! the project's `_config.md` row). Spaces in temp dirs.
+
+mod support;
+
+use slate_core::pages::Author;
+use slate_core::run_project::{ProjectRepo, RunNeed};
+use support::TempSpace;
+
+const MAP: &str = "---\ntype: config\n---\n# Project map\n\n\
+| Repo path | Slug | Base branch | Flow | Notes |\n\
+|---|---|---|---|---|\n\
+| ~/git/slate | slate | main | trunk | local only |\n";
+
+fn repo(space: &TempSpace, rel: &str) -> std::path::PathBuf {
+    let dir = space.home().join(rel);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_plan_whose_project_has_a_repo_runs_there() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("projects/slate/plans/v1/plan.md", "# V1\n");
+    space.put("projects/slate/plans/v1/tickets/TICK-001-a.md", "# A\n");
+    space.put("plans/x/plan.md", "---\nproject: slate\n---\n# X\n");
+    space.put(
+        "plans/x/tickets/TICK-002-b.md",
+        "---\ntype: ticket\n---\n# B\n",
+    );
+    let dir = repo(&space, "git/slate");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    for path in [
+        "projects/slate/plans/v1/plan.md",
+        "projects/slate/plans/v1/tickets/TICK-001-a.md",
+        "plans/x/plan.md",
+        "plans/x/tickets/TICK-002-b.md",
+    ] {
+        let place = s.run_place(path, &space.home());
+        assert_eq!(place.need, None, "{path}");
+        assert_eq!(place.cwd.as_deref(), Some(dir.as_path()), "{path}");
+        assert_eq!(place.project.as_deref(), Some("slate"), "{path}");
+    }
+}
+
+#[test]
+fn a_plan_with_no_project_asks_for_one_and_never_runs_in_the_space() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put(
+        "plans/x/plan.md",
+        "---\ntype: plan\nstate: draft\n---\n# X\n",
+    );
+    space.put(
+        "plans/x/grill/round-01.md",
+        "---\ntype: grill-round\n---\n# R\n",
+    );
+    space.put("projects/aeris/plans/a/plan.md", "# A\n");
+    repo(&space, "git/slate");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let place = s.run_place("plans/x/grill/round-01.md", &space.home());
+
+    assert_eq!(place.need, Some(RunNeed::Project));
+    assert_eq!(place.cwd, None);
+    assert_eq!(place.project, None);
+    assert_eq!(
+        place.projects,
+        vec![
+            ProjectRepo {
+                name: "aeris".into(),
+                repo: None
+            },
+            ProjectRepo {
+                name: "slate".into(),
+                repo: Some("~/git/slate".into())
+            },
+        ],
+        "the projects/ folders and the _config.md rows, by name"
+    );
+}
+
+#[test]
+fn a_project_without_a_repo_asks_for_the_repo() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("projects/aeris/plans/a/plan.md", "# A\n");
+    space.put("projects/slate/plans/v1/plan.md", "# V1\n");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let no_row = s.run_place("projects/aeris/plans/a/plan.md", &space.home());
+    // slate's row names ~/git/slate, which isn't there.
+    let missing = s.run_place("projects/slate/plans/v1/plan.md", &space.home());
+
+    assert_eq!(no_row.need, Some(RunNeed::Repo));
+    assert_eq!(no_row.project.as_deref(), Some("aeris"));
+    assert_eq!(missing.need, Some(RunNeed::Repo));
+    assert_eq!(missing.cwd, None);
+}
+
+#[test]
+fn a_page_outside_a_plan_still_runs_in_the_space() {
+    let space = TempSpace::new();
+    space.put("inbox/idea.md", "# Idea\n");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let place = s.run_place("inbox/idea.md", &space.home());
+
+    assert_eq!(place.need, None);
+    assert_eq!(place.cwd, Some(space.dir()));
+}
+
+#[test]
+fn picking_a_project_and_repo_writes_the_plan_and_a_new_config_row() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put(
+        "plans/x/plan.md",
+        "---\ntype: plan\nstate: draft\n---\n# X\n",
+    );
+    let dir = repo(&space, "git/aeris");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let written = s
+        .set_run_project(
+            "plans/x/plan.md",
+            "aeris",
+            Some("~/git/aeris"),
+            &space.home(),
+            Author::Slate,
+        )
+        .unwrap();
+
+    assert_eq!(written.len(), 2);
+    assert_eq!(
+        space.contents("plans/x/plan.md"),
+        "---\ntype: plan\nstate: draft\nproject: aeris\n---\n# X\n"
+    );
+    assert_eq!(
+        space.contents("_config.md"),
+        format!("{MAP}| ~/git/aeris | aeris |  |  |  |\n")
+    );
+    assert_eq!(s.run_place("plans/x/plan.md", &space.home()).cwd, Some(dir));
+}
+
+#[test]
+fn a_repo_for_a_project_with_a_row_replaces_only_its_repo_cell() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("projects/slate/plans/v1/plan.md", "# V1\n");
+    repo(&space, "code/slate");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let written = s
+        .set_run_project(
+            "projects/slate/plans/v1/plan.md",
+            "slate",
+            Some("~/code/slate"),
+            &space.home(),
+            Author::Slate,
+        )
+        .unwrap();
+
+    assert_eq!(written.len(), 1, "the plan is in projects/slate/ already");
+    assert_eq!(
+        space.contents("_config.md"),
+        MAP.replace("| ~/git/slate |", "| ~/code/slate |")
+    );
+    assert_eq!(space.contents("projects/slate/plans/v1/plan.md"), "# V1\n");
+}
+
+#[test]
+fn a_space_without_a_project_map_gets_one() {
+    let space = TempSpace::new();
+    space.put("plans/x/plan.md", "# X\n");
+    repo(&space, "git/aeris");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    s.set_run_project(
+        "plans/x/plan.md",
+        "aeris",
+        Some("~/git/aeris"),
+        &space.home(),
+        Author::Slate,
+    )
+    .unwrap();
+
+    assert_eq!(
+        space.contents("_config.md"),
+        "---\ntype: config\n---\n# Project map\n\n\
+| Repo path | Slug | Base branch | Flow | Notes |\n\
+|---|---|---|---|---|\n\
+| ~/git/aeris | aeris |  |  |  |\n"
+    );
+}
+
+#[test]
+fn picking_a_project_that_has_a_repo_needs_no_repo() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("plans/x/plan.md", "# X\n");
+    repo(&space, "git/slate");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    let written = s
+        .set_run_project(
+            "plans/x/plan.md",
+            "slate",
+            None,
+            &space.home(),
+            Author::Slate,
+        )
+        .unwrap();
+
+    assert_eq!(written.len(), 1);
+    assert_eq!(space.contents("_config.md"), MAP);
+    assert_eq!(s.run_place("plans/x/plan.md", &space.home()).need, None);
+}
+
+#[test]
+fn a_repo_that_is_missing_or_the_space_itself_is_refused() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("plans/x/plan.md", "# X\n");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+    let inside = space.dir().join("projects");
+    std::fs::create_dir_all(&inside).unwrap();
+    let space_dir = space.dir().display().to_string();
+    let inside_dir = inside.display().to_string();
+
+    for (repo, why) in [
+        (Some("~/nowhere"), "isn't a folder"),
+        (Some(space_dir.as_str()), "the Space's folder"),
+        (Some(inside_dir.as_str()), "the Space's folder"),
+        (None, "has no repo"),
+        (Some(""), "has no repo"),
+    ] {
+        let err = s
+            .set_run_project("plans/x/plan.md", "aeris", repo, &home, Author::Slate)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(why), "{repo:?}: {err}");
+    }
+    assert_eq!(space.contents("_config.md"), MAP, "nothing written");
+    assert_eq!(space.contents("plans/x/plan.md"), "# X\n");
+}
+
+#[test]
+fn a_project_is_a_plain_name_and_a_filed_plan_keeps_its_own() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("plans/x/plan.md", "# X\n");
+    space.put("projects/slate/plans/v1/plan.md", "# V1\n");
+    let dir = repo(&space, "git/aeris");
+    let repo_text = dir.display().to_string();
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+
+    for bad in ["", "a/b", "a|b", ".x"] {
+        assert!(
+            s.set_run_project(
+                "plans/x/plan.md",
+                bad,
+                Some(&repo_text),
+                &home,
+                Author::Slate
+            )
+            .is_err(),
+            "{bad:?}"
+        );
+    }
+    let err = s
+        .set_run_project(
+            "projects/slate/plans/v1/plan.md",
+            "aeris",
+            Some(&repo_text),
+            &home,
+            Author::Slate,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("projects/slate/"), "{err}");
+}
+
+#[test]
+fn format_doc_agent_run_project() {
+    let space = TempSpace::new();
+    let path = support::page_of("agent-run-project");
+    space.put(&path, &support::block("agent-run-project", "Before"));
+    space.put("plans/csv/plan.md", "# CSV\n");
+    repo(&space, "git/budget");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+
+    s.set_run_project(
+        "plans/csv/plan.md",
+        "budget",
+        Some("~/git/budget"),
+        &space.home(),
+        Author::Slate,
+    )
+    .unwrap();
+
+    assert_eq!(
+        space.contents(&path),
+        support::block("agent-run-project", "After")
+    );
+}
