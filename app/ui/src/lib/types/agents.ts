@@ -1,0 +1,150 @@
+// The agent runner (the app's `agent.rs`, slate-core `agents`, `runs`,
+// `presence`): agents, runs, sessions and their events.
+// Types only, as the app's commands send them; `lib/api.ts` re-exports them.
+
+/** An agent CLI slate can run (slate-core `AgentKind`). */
+export type AgentKind = "claude" | "opencode";
+
+export type AgentTerminal = "wezterm" | "terminal" | "ghostty" | "iterm";
+
+/** How a run happens: headless (streamed into the Agent panel) or in a terminal. */
+export type RunMode = "headless" | "terminal";
+
+export interface AgentsSettings {
+  default: AgentKind;
+  /** A live session's process ends after this many idle minutes. */
+  idle_minutes: number;
+  /** Where terminal runs open; absent or null: WezTerm when installed, else Terminal. */
+  terminal?: AgentTerminal | null;
+  /** The sw plugin's `skills/` folder, for OpenCode (which can't run `/sw:` commands). */
+  sw_skills: string;
+  claude: { headless: string; interactive: string };
+  opencode: { headless: string; interactive: string };
+}
+
+/** One agent in Settings → Agents. */
+export interface AgentInfo {
+  name: AgentKind;
+  label: string;
+  /** Its CLI, if found. */
+  path: string | null;
+  /** The exact headless command a plan's first run uses. */
+  headless: string;
+  /** The exact terminal command. */
+  interactive: string;
+}
+
+export interface AgentsView {
+  agents: AgentInfo[];
+  settings: AgentsSettings;
+}
+
+/** One Connect check: CLI found, slate MCP connected, sw skills available. */
+export interface ConnectCheck {
+  id: "cli" | "mcp" | "skills";
+  label: string;
+  ok: boolean;
+  detail: string;
+  fix: {
+    /** The exact command (one per line). */
+    command: string;
+    /** slate runs it after you confirm; otherwise it is shown to copy. */
+    runnable: boolean;
+    /** A config file edit, as a diff. */
+    diff: string | null;
+    note: string;
+  } | null;
+}
+
+export interface ConnectStatus {
+  agent: AgentKind;
+  checks: ConnectCheck[];
+}
+
+/** One agent run (app `RunRecord`). */
+export interface AgentRun {
+  id: number;
+  space: string;
+  page: string;
+  plan: string | null;
+  /** Its plan's `uid:`: the run log it is kept in. */
+  plan_uid?: string | null;
+  agent: AgentKind;
+  mode: RunMode;
+  command: string;
+  prompt: string;
+  session: string | null;
+  /** Unix seconds. */
+  started: number;
+  ended: number | null;
+  exit_code: number | null;
+  /** Pages changed outside slate while it ran. */
+  pages: string[];
+  running: boolean;
+}
+
+/** A Page's next step as the run buttons say it (slate-core `NextStep`, from Copy for Claude's mapping). */
+export interface NextStep {
+  /** The sw command: `grill`, `spec`, `tickets`, `build`, `pickup`, `triage`. */
+  command: string;
+  /** The step in words: "Write spec" (the Board card's run icon). */
+  step: string;
+  /** The button: "Build TICK-021", else "<step> with <agent>". */
+  label: string;
+  /** What Copy for Claude copies. */
+  copy: string;
+  mode: RunMode;
+}
+
+/** One agent session of a plan (slate-core `SessionSummary`, with whether a transcript is there). */
+export interface AgentSessionInfo {
+  agent: AgentKind;
+  id: string;
+  /** Unix seconds (0 with no runs yet). */
+  started: number;
+  last_active: number;
+  live: boolean;
+  /** The plan's `agent_session:`. */
+  current: boolean;
+  run_count: number;
+  pages: string[];
+  /** Newest first. */
+  runs: AgentRun[];
+  /** "View conversation" has the agent's own transcript to open. */
+  transcript: boolean;
+}
+
+/** A plan's Sessions view. */
+export interface PlanSessions {
+  plan: string;
+  title: string;
+  sessions: AgentSessionInfo[];
+}
+
+/** An agent session at work now (the PLAN sidebar's Agents tab). */
+export interface LiveSession {
+  id: string;
+  agent: string;
+  plan: string | null;
+  plan_title: string | null;
+  pages: string[];
+  last_seen: number;
+}
+
+/** One turn of an agent's own transcript (slate-core `transcript::Turn`). */
+export interface TranscriptTurn {
+  role: "user" | "assistant" | "tool";
+  text: string;
+  at: string | null;
+}
+
+export type AgentEvent = { kind: "run"; run: AgentRun } | { kind: "output"; run: number; line: string };
+
+/** An agent session writing Pages lately (slate-core `SessionPresence`). */
+export interface Presence {
+  id: string;
+  /** The MCP client's name, e.g. `claude-code`. */
+  client: string;
+  last_seen: number;
+  pages: { space: string; path: string; at: number }[];
+}
