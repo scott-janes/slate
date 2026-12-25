@@ -9,6 +9,8 @@ import PlanSidebar, { PLAN_KEYS } from "./PlanSidebar.svelte";
 import TodaySidebar, { TODAY_SIDEBAR_KEYS } from "./TodaySidebar.svelte";
 import ReviewSidebar, { REVIEW_SIDEBAR_HINTS } from "./ReviewSidebar.svelte";
 import WriteSidebar, { WRITE_KEYS } from "./WriteSidebar.svelte";
+import InsightsSidebar from "./InsightsSidebar.svelte";
+import { SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "../insights/keys";
 
 /** A sidebar's footer: its keys' hints (from the same table its keys run from), as many as fit its one line. */
 function footer<A extends string>(table: KeyBinding<A>[]): [string, string][][] {
@@ -43,6 +45,11 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
     ],
     component: ReviewSidebar,
     hints: [REVIEW_SIDEBAR_HINTS.slice(0, 3), [...REVIEW_SIDEBAR_HINTS.slice(3), ["< >", "source"]]],
+  },
+  insights: {
+    sources: [{ id: "dashboards", label: "Dashboards", icon: "dashboards" }],
+    component: InsightsSidebar,
+    hints: [keyHints(INSIGHTS_SIDEBAR_KEYS)],
   },
   today: {
     sources: [

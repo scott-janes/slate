@@ -75,7 +75,7 @@ describe("app modes", () => {
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "plan" }]);
   });
 
-  it("REVIEW is SPC 3, INSIGHTS SPC 4 naming its ticket; TODAY is SPC 5", async () => {
+  it("REVIEW is SPC 3, INSIGHTS SPC 4 (its tiles); TODAY is SPC 5", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
@@ -86,7 +86,7 @@ describe("app modes", () => {
     expect(within(view()).getByRole("region", { name: "Review" })).toBeInTheDocument();
     await userEvent.keyboard(" 4");
     expect(appMode()).toHaveTextContent("INSIGHTS");
-    expect(view()).toHaveTextContent("TICK-020");
+    expect(await within(view()).findByText("Cards done per day")).toBeInTheDocument();
     await userEvent.keyboard(" 5");
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByRole("img", { name: "slate" })).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe("app modes", () => {
     render(App);
 
     await waitFor(() => expect(appMode()).toHaveTextContent("INSIGHTS"));
-    expect(view()).toHaveTextContent("TICK-020");
+    expect(await within(view()).findByText("Cycle time")).toBeInTheDocument();
   });
 
   it("the which-key panel lists the modes as ready", async () => {

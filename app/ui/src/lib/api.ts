@@ -444,6 +444,82 @@ export interface Stage {
 }
 
 /** A plan's pipeline (slate-core `pipeline::Pipeline`). */
+/** One Card or Page behind an INSIGHTS tile (slate-core `insights::Item`). */
+export interface InsightItem {
+  space: string;
+  path: string;
+  /** A line Card's 1-based line; null for a Page. */
+  line: number | null;
+  title: string;
+  /** The number it adds, in words: `19d`, `6.0d`, `1 open`. */
+  detail: string;
+}
+
+export interface DayCount {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  count: number;
+}
+
+export interface WeekCycle {
+  /** `w52`: the ISO week. */
+  label: string;
+  start: string;
+  median: number | null;
+  count: number;
+}
+
+export interface EditGroup {
+  label: string;
+  claude: number;
+  you: number;
+}
+
+export interface ProjectRow {
+  project: string;
+  open: number;
+  in_progress: number;
+  blocked: number;
+  done: number;
+}
+
+/** INSIGHTS' numbers, all computed in slate-core (`insights::Insights`); the UI only draws them. */
+export interface Insights {
+  from: string;
+  to: string;
+  days: number;
+  spaces: string[];
+  throughput: { days: DayCount[]; total: number; per_day: number; best: DayCount | null; items: InsightItem[] };
+  cycle: {
+    count: number;
+    median: number | null;
+    p90: number | null;
+    weeks: WeekCycle[];
+    earlier: number | null;
+    change_pct: number | null;
+    items: InsightItem[];
+  };
+  grill: {
+    rounds: number;
+    closed: number;
+    open_rounds: number;
+    questions: number;
+    answered: number;
+    accepted: number;
+    avg_hours: number | null;
+    items: InsightItem[];
+  };
+  edits: { claude: number; you: number; groups: EditGroup[]; items: InsightItem[] };
+  stale: { days: number; items: InsightItem[] };
+  projects: { rows: ProjectRow[]; total: ProjectRow; items: InsightItem[] };
+}
+
+/** The weekly review page: where it is, and whether this run wrote it (never over one that is there). */
+export interface WeeklyReview {
+  path: string;
+  created: boolean;
+}
+
 export interface Pipeline {
   plan: string;
   title: string;
@@ -842,6 +918,10 @@ export const api = {
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
   /** Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`. */
   todayDate: () => invoke<string>("today_date"),
+  /** INSIGHTS over every Space (`space` null) or one, for the last `days` days (7, 14, 30 or 90). */
+  insights: (days: number, space: string | null) => invoke<Insights>("insights", { days, space }),
+  /** `SPC t w`: writes this week's review page in the Space unless it is there; where it is. */
+  weeklyReview: (space: string) => invoke<WeeklyReview>("weekly_review", { space }),
   /** Today across every Space. */
   today: () => invoke<SpaceToday[]>("today"),
   /** Every Space's todos: today's, upcoming and done today. */
