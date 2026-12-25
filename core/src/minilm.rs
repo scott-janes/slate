@@ -8,7 +8,8 @@
 //! a model that isn't there is [`Unavailable::NotDownloaded`].
 //!
 //! `SLATE_EMBEDDER=fake` swaps in [`FakeEmbedder`](crate::semantic::FakeEmbedder)
-//! (no download), for tests and for trying the app without the model.
+//! (no download), for tests: only in a build with the `fake-embedder`
+//! feature, which the app's tests turn on. Any other build ignores it.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,9 +50,10 @@ pub enum Unavailable {
     Load(String),
 }
 
-/// Whether `SLATE_EMBEDDER=fake` asks for the fake embedder.
+/// Whether `SLATE_EMBEDDER=fake` asks for the fake embedder: never without
+/// the `fake-embedder` feature (a test build's).
 pub fn fake_from_env() -> bool {
-    std::env::var("SLATE_EMBEDDER").is_ok_and(|v| v == "fake")
+    cfg!(feature = "fake-embedder") && std::env::var("SLATE_EMBEDDER").is_ok_and(|v| v == "fake")
 }
 
 /// Where the model is kept: `<cache root>/.models`.

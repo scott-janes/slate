@@ -32,3 +32,5 @@ tauri-plugin-notification = "2.8.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# The tests (mcp_stdio's semantic search) run slate with SLATE_EMBEDDER=fake.
+slate-core = { workspace = true, features = ["fake-embedder"] }

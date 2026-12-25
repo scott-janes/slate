@@ -16,6 +16,11 @@ tempfile = "3"
 tantivy = "0.27.0"
 fastembed = { version = "8.1.2", default-features = false, features = ["hf-hub-native-tls", "ort-download-binaries-native-tls", "fancy-regex"] }
 
+[features]
+# `SLATE_EMBEDDER=fake` (the fake embedder, no download) works only with
+# this, which the app's tests turn on; a release ignores the variable.
+fake-embedder = []
+
 [dev-dependencies]
 tempfile = "3"
 serde_json = "1"
