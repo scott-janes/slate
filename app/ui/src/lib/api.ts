@@ -67,6 +67,8 @@ export interface Settings {
   history?: HistorySettings;
   /** `[notifications]` (slate-core `NotificationSettings`). Left out: the defaults. */
   notifications?: NotificationSettings;
+  /** `[semantic]`: switched only by `enableSemantic`/`disableSemantic` (saving settings keeps it). */
+  semantic?: { enabled: boolean };
 }
 
 /** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */
@@ -664,6 +666,20 @@ export interface SearchResults {
   total: number;
 }
 
+/** Semantic search's state (app `SemanticStatus`), for Settings → Search. */
+export interface SemanticStatus {
+  enabled: boolean;
+  /** `all-MiniLM-L6-v2`. */
+  model: string;
+  /** What the download weighs. */
+  bytes: number;
+  downloaded: boolean;
+  /** Bytes so far while it downloads, else null. */
+  downloading: number | null;
+  /** Where the model is kept (slate's cache). */
+  folder: string;
+}
+
 export interface Backlink {
   /** The linking Page. */
   path: string;
@@ -707,6 +723,8 @@ export const SPACE_CHANGES_EVENT = "space-changes";
 
 /** The event every window gets when slate committed in a Space: the Space's name (`HISTORY_EVENT` in app.rs). */
 export const HISTORY_EVENT = "history-changed";
+/** Sent to every window while the semantic model downloads: `[bytes so far, of]` (`SEMANTIC_PROGRESS_EVENT` in app.rs). */
+export const SEMANTIC_PROGRESS_EVENT = "semantic-progress";
 
 /** The event agent runs are reported on (`AGENT_EVENT` in app.rs). */
 export const AGENT_EVENT = "agent-event";
@@ -871,6 +889,16 @@ export const api = {
   backlinks: (space: string, path: string) => invoke<Backlink[]>("backlinks", { space, path }),
   /** Full-text search of the Space's Pages (words, "phrases", -word, title:, path:; the last word as a prefix). */
   search: (space: string, query: string, limit?: number) => invoke<SearchResults>("search", { space, query, limit }),
+  /** Semantic search: the Pages closest in meaning to `query` (an error while it is off). */
+  semanticSearch: (space: string, query: string, limit?: number) =>
+    invoke<SearchResults>("semantic_search", { space, query, limit }),
+  /** The Pages most like the Page at `path` (an error while semantic search is off). */
+  similarPages: (space: string, path: string, limit?: number) => invoke<SearchResults>("similar_pages", { space, path, limit }),
+  semanticStatus: () => invoke<SemanticStatus>("semantic_status"),
+  /** Turns semantic search on: downloads the model first if needed (see `onSemanticProgress`). */
+  enableSemantic: () => invoke<SemanticStatus>("enable_semantic"),
+  /** Turns semantic search off (the model stays in the cache). */
+  disableSemantic: () => invoke<SemanticStatus>("disable_semantic"),
   /** The Space's Harpoon pins, in order (kept beside the config, not in the Space). */
   pins: (space: string) => invoke<string[]>("pins", { space }),
   /** Pins a Page after the others (at most four); returns the pins. */
@@ -891,6 +919,9 @@ export const api = {
   /** Calls `handler` with a Space's name each time slate commits there. */
   onHistory: (handler: (space: string) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<string>(HISTORY_EVENT, (e) => handler(e.payload)),
+  /** The semantic model's download, as it comes: bytes so far, of how many. */
+  onSemanticProgress: (handler: (got: number, of: number) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<[number, number]>(SEMANTIC_PROGRESS_EVENT, (e) => handler(e.payload[0], e.payload[1])),
 
   // The agent runner: an alternative to Copy for Claude, never a replacement.
   /** Settings → Agents: the agents, their CLIs and the exact commands. */

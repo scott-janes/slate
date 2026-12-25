@@ -391,3 +391,77 @@ describe("the picker over full-text search (SPC f g)", () => {
     expect(selected()).toBe("Inbox/pets.md");
   });
 });
+
+describe("the search picker's semantic mode (<c-s> or the Text / Semantic toggle)", () => {
+  const TEXTS = {
+    "plans/v1/plan.md": "# Search plan\n\nUse tantivy for full-text search.\n\nThe heron fishes by the pond.\n",
+    "Inbox/pets.md": "# Pets\n\nA garden for the cat.\n",
+  };
+
+  function search(semantic: boolean, open = vi.fn()) {
+    const backend = fakeBackend(TEXTS, { semantic });
+    const source = searchSource({
+      search: (q) => api.search("notes", q),
+      semantic: (q) => api.semanticSearch("notes", q),
+      read: (path) => api.readPage("notes", path),
+      open,
+    });
+    return { source, open, backend };
+  }
+
+  const mode = (name: string) => within(screen.getByRole("group", { name: "Search mode" })).getByRole("button", { name });
+
+  it("<c-s> switches to semantic search: the same words, found by meaning, opened at the closest paragraph", async () => {
+    const { source, open, backend } = search(true);
+    render(Picker, { source, onclose: vi.fn() });
+    expect(mode("Text")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("a heron at the pond");
+    await waitFor(() => expect(screen.getByRole("listbox", { name: "Results" })).toHaveTextContent("No Pages match."));
+
+    await userEvent.keyboard("{Control>}s{/Control}");
+
+    expect(mode("Semantic")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(results()).toEqual(["plans/v1/plan.md"]));
+    expect(backend.of("semantic_search").at(-1)?.args).toEqual({ space: "notes", query: "a heron at the pond", limit: undefined });
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveAttribute("placeholder", "Describe what you're looking for…");
+    expect(screen.getByLabelText("Picker keys")).toHaveTextContent("<c-s> text search");
+    await userEvent.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledWith("plans/v1/plan.md", 5, "open");
+  });
+
+  it("clicking the toggle does what <c-s> does, and back", async () => {
+    const { source, backend } = search(true);
+    render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("garden cat");
+
+    await userEvent.click(mode("Semantic"));
+    await waitFor(() => expect(backend.of("semantic_search")).toHaveLength(1));
+    expect(mode("Semantic")).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(mode("Text"));
+    expect(mode("Text")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(results()).toEqual(["Inbox/pets.md"]));
+    expect(backend.of("semantic_search")).toHaveLength(1);
+  });
+
+  it("while semantic search is off it says how to turn it on", async () => {
+    const { source } = search(false);
+    render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("{Control>}s{/Control}heron");
+
+    await waitFor(() => expect(screen.getByRole("listbox", { name: "Results" })).toHaveTextContent("Semantic search is off: turn it on in Settings → Search"));
+  });
+
+  it("resumed (SPC f r), it is still in the mode it was left in", async () => {
+    const { source } = search(true);
+    const { unmount } = render(Picker, { source, onclose: vi.fn() });
+    await userEvent.keyboard("{Control>}s{/Control}heron");
+    await waitFor(() => expect(results()).toEqual(["plans/v1/plan.md"]));
+    unmount();
+
+    render(Picker, { source, onclose: vi.fn() });
+
+    expect(mode("Semantic")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(results()).toEqual(["plans/v1/plan.md"]));
+  });
+});

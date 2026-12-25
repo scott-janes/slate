@@ -83,6 +83,10 @@ export function createPickers(host: PickerHost) {
         const space = host.space();
         return space ? api.search(space, query) : Promise.resolve({ hits: [], total: 0 });
       },
+      semantic: (query) => {
+        const space = host.space();
+        return space ? api.semanticSearch(space, query) : Promise.resolve({ hits: [], total: 0 });
+      },
       read: host.read,
       open: (path, line) => host.open(path, line),
       openList: (paths) => host.openList(paths),

@@ -18,10 +18,12 @@
 </script>
 
 <script lang="ts">
-  // WRITE's sidebar, neo-tree style, with five sources: Files (the
+  // WRITE's sidebar, neo-tree style, with six sources: Files (the
   // Space's tree), Buffers (Pages opened in this window), Git (the
-  // uncommitted Pages), Pins (the Space's Harpoon pins, SPC h 1–4) and
-  // Backlinks (the Pages linking to the open one, each at its line). While it has focus: j/k move between rows, Enter
+  // uncommitted Pages), Pins (the Space's Harpoon pins, SPC h 1–4),
+  // Backlinks (the Pages linking to the open one, each at its line) and
+  // Similar (the Pages most like the open one, by semantic search, each at
+  // its closest paragraph; read while the source shows). While it has focus: j/k move between rows, Enter
   // opens, `/` filters, and on the focused row `a` adds a Page, `A` a
   // folder, `r` renames, `m` moves and `d` deletes (after y), all through
   // slate-core (`ctx.files`); `f` files a plan (a plan.md, its folder, or
@@ -34,6 +36,9 @@
   import { rowNav } from "./rowNav";
   import { editingMap } from "../agent/agents.svelte";
   import type { SidebarProps } from "./types";
+  import { api, type SearchHit } from "../api";
+  import { latest } from "../latest";
+  import { message } from "../pageSession.svelte";
 
   let { ctx, source }: SidebarProps = $props();
 
@@ -64,6 +69,36 @@
   const marks = $derived(Object.fromEntries((ctx.git?.pages ?? []).map((p) => [p.path, p.status])));
   /** Pages an agent session is writing now: "Claude", "OpenCode". */
   const editing = $derived(editingMap(ctx.agents?.presence ?? [], ctx.space?.name ?? null));
+
+  /** Similar: the open Page's closest Pages, or why there are none. */
+  let similar = $state<{ page: string; hits: SearchHit[] } | null>(null);
+  let similarProblem = $state<string | null>(null);
+  const similarReads = latest();
+  $effect(() => {
+    if (source !== "similar") return;
+    const name = ctx.space?.name;
+    const page = ctx.current;
+    // Read again as the Space changes.
+    void ctx.space?.pages;
+    const newest = similarReads.start();
+    if (!name || !page) {
+      similar = null;
+      return;
+    }
+    api.similarPages(name, page).then(
+      (r) => {
+        if (!newest()) return;
+        similar = { page, hits: r.hits };
+        similarProblem = null;
+      },
+      (e) => {
+        if (!newest()) return;
+        similar = null;
+        similarProblem = message(e);
+      },
+    );
+  });
+  const semanticOff = $derived(similarProblem?.startsWith("semantic search is off") ?? false);
 
   const STATUS_LETTER = { modified: "M", new: "N", deleted: "D", renamed: "R" } as const;
 
@@ -330,6 +365,35 @@
             </li>
           {:else}
             <li class="empty-state m-2">Nothing links to {ctx.current} yet.</li>
+          {/each}
+        {/if}
+      </ul>
+    {:else if source === "similar"}
+      <ul class="text-sm" aria-label="Similar pages">
+        {#if !ctx.current}
+          <li class="empty-state m-2">Open a Page to see the Pages most like it.</li>
+        {:else if semanticOff}
+          <li class="empty-state m-2 flex flex-col items-start gap-2">
+            <span>Semantic search is off. Turned on, this lists the Pages closest in meaning to the open one.</span>
+            <button class="btn btn-secondary btn-sm" onclick={() => ctx.openSettings?.("search")}>Turn it on in Settings</button>
+          </li>
+        {:else if similarProblem}
+          <li class="empty-state m-2">{similarProblem}</li>
+        {:else if similar}
+          {#each similar.hits as hit (hit.path)}
+            <li>
+              <button
+                class="{rowClass} h-auto flex-col items-start gap-0 py-1"
+                data-path={hit.path}
+                data-kind="page"
+                onclick={() => void ctx.open(hit.path, hit.line)}
+              >
+                <span class="truncate">{hit.path}<span class="text-chrome-muted">:{hit.line}</span></span>
+                <span class="w-full truncate text-xs text-chrome-muted">{hit.snippet}</span>
+              </button>
+            </li>
+          {:else}
+            <li class="empty-state m-2">Nothing like {similar.page} yet.</li>
           {/each}
         {/if}
       </ul>

@@ -13,7 +13,9 @@
   // <esc> closes. What it lists is a `PickerSource`; one with a `memory`
   // (full-text search) opens again where it was left (SPC f r). A result
   // with a snippet (a search hit) shows it on a second line with its words
-  // marked, and its preview is scrolled to the hit's line, marked too.
+  // marked, and its preview is scrolled to the hit's line, marked too. A
+  // source with `modes` (search: Text / Semantic) shows them as a toggle in
+  // the prompt; <c-s> moves to the next, a click picks one.
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { highlightParts } from "../fuzzy";
@@ -56,9 +58,21 @@
   let typed = "";
   const reads = latest();
   const previews = latest();
+  // svelte-ignore state_referenced_locally
+  /** The source's mode (`modes.current`), mirrored so a switch re-reads. */
+  let modeAt = $state(source.modes?.current ?? 0);
+
+  /** Uses mode `i` (the toggle's click, and <c-s>). */
+  function chooseMode(i: number) {
+    if (!source.modes) return;
+    source.modes.set(i);
+    modeAt = i;
+    if (mode === "insert") input?.focus();
+  }
 
   $effect(() => {
     const q = query;
+    void modeAt;
     const newest = reads.start();
     void Promise.resolve(source.results(q)).then((r) => {
       if (!newest()) return;
@@ -75,7 +89,8 @@
     source.memory.active = active;
   });
 
-  const emptyText = $derived(typeof source.empty === "function" ? source.empty(query) : (source.empty ?? "Nothing matches."));
+  const emptyText = $derived((void modeAt, void results, typeof source.empty === "function" ? source.empty(query) : (source.empty ?? "Nothing matches.")));
+  const placeholder = $derived(source.modes?.placeholders?.[modeAt] ?? source.placeholder ?? source.title);
 
   const selected = $derived(results[active]?.item ?? null);
 
@@ -197,6 +212,7 @@
     else if (ctrl && e.key === "d") scrollPreview(1);
     else if (ctrl && e.key === "u") scrollPreview(-1);
     else if (e.key === "Tab") mark(e.shiftKey ? -1 : 1);
+    else if (ctrl && e.key === "s" && source.modes) chooseMode((modeAt + 1) % source.modes.names.length);
     else return false;
     return true;
   }
@@ -271,6 +287,9 @@
     ["<c-v>/<c-x>", "open (no splits yet)"],
     ["<tab>", "mark"],
     ...(source.openList ? [["<c-q>", "open marked as Buffers"] as [string, string]] : [["<c-u>/<c-d>", "scroll preview"] as [string, string]]),
+    ...(source.modes
+      ? [["<c-s>", `${source.modes.names[(modeAt + 1) % source.modes.names.length].toLowerCase()} search`] as [string, string]]
+      : []),
     mode === "insert" ? ["<esc>", "normal"] : ["<esc>", "close"],
   ]);
 
@@ -316,7 +335,7 @@
         class="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-chrome-muted"
         type="text"
         aria-label="Prompt"
-        placeholder={source.placeholder ?? source.title}
+        {placeholder}
         spellcheck="false"
         autocomplete="off"
         bind:value={query}
@@ -325,6 +344,13 @@
         onfocus={() => (mode = "insert")}
         {@attach autofocus}
       />
+      {#if source.modes}
+        <span class="segmented shrink-0" role="group" aria-label="Search mode">
+          {#each source.modes.names as name, i (name)}
+            <button type="button" aria-pressed={i === modeAt} title="<c-s>" onmousedown={(e) => e.preventDefault()} onclick={() => chooseMode(i)}>{name}</button>
+          {/each}
+        </span>
+      {/if}
       <span class="font-mono text-[11px] text-chrome-muted" aria-label="Picker mode">{mode === "insert" ? "INSERT" : "NORMAL"}</span>
       <span class="font-mono text-[11px] text-chrome-muted tabular-nums" aria-label="Matches">{results.length} / {total}</span>
     </div>

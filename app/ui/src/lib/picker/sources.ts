@@ -89,32 +89,78 @@ export function templateSource(templates: () => Promise<Template[]>, choose: (te
   };
 }
 
+const TEXT_PLACEHOLDER = 'Words, "a phrase", -word, title:, path:…';
+const SEMANTIC_PLACEHOLDER = "Describe what you're looking for…";
+
+/** What the picker says when semantic search can't run: how to turn it on, if that is why. */
+function semanticProblem(error: unknown): string {
+  const text = typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
+  if (text.startsWith("semantic search is off")) return "Semantic search is off: turn it on in Settings → Search.";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
- * Full-text search (`SPC f g`): slate-core finds the Pages; each lists with
- * the line that best shows the match, its words marked, and previews at that
- * line. One source per window keeps its query and selection for `SPC f r`.
+ * Search all Pages (`SPC f g`): full-text, and (given `semantic`) semantic
+ * search, switched with `<c-s>` or the prompt's Text / Semantic toggle.
+ * slate-core finds the Pages; each lists with the line that best shows the
+ * match (full-text: its words marked; semantic: the closest paragraph) and
+ * previews at that line. One source per window keeps its query, selection
+ * and mode for `SPC f r`.
  */
 export function searchSource(spec: {
   search: (query: string) => Promise<SearchResults>;
+  /** Semantic search (an error while it is off, shown in the list). */
+  semantic?: (query: string) => Promise<SearchResults>;
   read: (path: string) => Promise<string>;
   open: (path: string, line: number, how: OpenHow) => void;
   openList?: (paths: string[]) => void;
 }): PickerSource {
   /** The last hits by path: the line and words to preview and open at. */
   let shown = new Map<string, { line: number; words: string[] }>();
-  const { openList } = spec;
+  /** Why semantic search found nothing (it is off, …). */
+  let problem: string | null = null;
+  const { openList, semantic } = spec;
+  const modes = semantic
+    ? {
+        names: ["Text", "Semantic"],
+        current: 0,
+        set(i: number) {
+          this.current = i;
+        },
+        placeholders: [TEXT_PLACEHOLDER, SEMANTIC_PLACEHOLDER],
+      }
+    : undefined;
   return {
     title: "Search all Pages",
     noun: "Pages",
-    placeholder: 'Words, "a phrase", -word, title:, path:…',
-    empty: (query) => (query.trim() ? "No Pages match." : 'Type to search every Page: words, "a phrase", -word, title:, path:'),
+    placeholder: TEXT_PLACEHOLDER,
+    empty: (query) =>
+      problem ??
+      (query.trim()
+        ? "No Pages match."
+        : modes?.current === 1
+          ? "Type to find Pages by meaning: a question, or a few words"
+          : 'Type to search every Page: words, "a phrase", -word, title:, path:'),
     memory: { query: "", active: 0 },
+    modes,
     async results(query) {
+      problem = null;
       if (!query.trim()) {
         shown = new Map();
         return { results: [], total: 0 };
       }
-      const found = await spec.search(query);
+      let found: SearchResults;
+      if (semantic && modes?.current === 1) {
+        try {
+          found = await semantic(query);
+        } catch (e) {
+          problem = semanticProblem(e);
+          shown = new Map();
+          return { results: [], total: 0 };
+        }
+      } else {
+        found = await spec.search(query);
+      }
       shown = new Map(
         found.hits.map((h) => {
           const chars = Array.from(h.snippet);

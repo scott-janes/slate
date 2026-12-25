@@ -1,11 +1,12 @@
 <script lang="ts" module>
   /** Settings' sections, in the order the list shows them. */
-  export type SettingsSection = "appearance" | "editor" | "preview" | "keybindings" | "spaces" | "agents" | "notifications" | "startup" | "help";
+  export type SettingsSection = "appearance" | "editor" | "preview" | "search" | "keybindings" | "spaces" | "agents" | "notifications" | "startup" | "help";
 
   export const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "appearance", label: "Appearance" },
     { id: "editor", label: "Editor" },
     { id: "preview", label: "Preview" },
+    { id: "search", label: "Search" },
     { id: "keybindings", label: "Keybindings" },
     { id: "spaces", label: "Spaces" },
     { id: "agents", label: "Agents" },
@@ -25,6 +26,7 @@
     numbers: { section: "editor", group: "Editing", label: "Line numbers", help: "Relative counts from the cursor line, as in Neovim." },
     layout: { section: "preview", group: "Preview", label: "Layout", help: "Where the rendered Page sits beside the editor." },
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
+    semantic: { section: "search", group: "Semantic search", label: "Semantic search", help: "Find Pages by meaning as well as by their words: SPC f g, then <c-s>, and Similar pages beside the open Page. Turning it on downloads a small model once; it runs on this Mac." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code or OpenCode from slate: the default agent, terminal, idle sessions, the exact commands, and Connect (MCP, sw skills)." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
@@ -67,6 +69,7 @@
   import AgentsIcon from "@lucide/svelte/icons/bot";
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
+  import SemanticSetting from "./SemanticSetting.svelte";
   import { THEMES } from "./themes";
   import AppearanceIcon from "@lucide/svelte/icons/eye";
   import EditorIcon from "@lucide/svelte/icons/type";
@@ -82,6 +85,7 @@
     appearance: AppearanceIcon,
     editor: EditorIcon,
     preview: PreviewIcon,
+    search: SearchIcon,
     keybindings: KeysIcon,
     spaces: SpacesIcon,
     agents: AgentsIcon,
@@ -460,6 +464,17 @@
                       onchange={(e) => save((n) => (n.preview.scroll_sync = e.currentTarget.checked))}
                     />
                   </SettingRow>
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(R.semantic.group)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{R.semantic.group}</legend>
+              <div class="panel">
+                {#if shown(R.semantic)}
+                  <SemanticSetting label={R.semantic.label} help={R.semantic.help} />
                 {/if}
               </div>
             </fieldset>

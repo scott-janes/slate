@@ -90,7 +90,7 @@ describe("the sidebar", () => {
     expect(tree()).toBeInTheDocument();
   });
 
-  it("< and > switch between Files, Buffers (Pages opened here), Git (uncommitted Pages), Pins and Backlinks", async () => {
+  it("< and > switch between Files, Buffers (Pages opened here), Git (uncommitted Pages), Pins, Backlinks and Similar", async () => {
     fakeBackend(
       { "a.md": "A\n", "b.md": "B\n", "plans/c.md": "C\n" },
       {
@@ -123,9 +123,11 @@ describe("the sidebar", () => {
     await userEvent.keyboard(">");
     expect(screen.getByRole("tab", { name: "Backlinks", selected: true })).toBeInTheDocument();
     await userEvent.keyboard(">");
+    expect(screen.getByRole("tab", { name: "Similar", selected: true })).toBeInTheDocument();
+    await userEvent.keyboard(">");
     expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeInTheDocument();
     await userEvent.keyboard("<");
-    expect(screen.getByRole("tab", { name: "Backlinks", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Similar", selected: true })).toBeInTheDocument();
   });
 
   it("j and k move between rows, and Enter opens a Page", async () => {
@@ -381,5 +383,57 @@ describe("zen (SPC z)", () => {
     expect(sidebar()).toHaveAttribute("data-expanded", "true");
     expect(screen.getByRole("article", { name: "Preview" })).toBeInTheDocument();
     expect(screen.getByTestId("editor-pane")).toHaveAttribute("data-zen", "false");
+  });
+});
+
+describe("Similar pages (WRITE's sidebar, with semantic search on)", () => {
+  const PAGES = {
+    "cats.md": "# Cats\n\nThe cat sleeps in the garden.\n",
+    "garden.md": "# Garden\n\nRoses.\n\nA cat digs in the garden.\n",
+    "rivers.md": "# Rivers\n\nAn otter swims.\n",
+  };
+
+  it("lists the Pages most like the open one, each opening at its closest paragraph", async () => {
+    const backend = fakeBackend(PAGES, { semantic: true });
+    render(App);
+    await openPage("cats");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Similar" }));
+
+    const list = await screen.findByRole("list", { name: "Similar pages" });
+    await waitFor(() => expect(rows()).toEqual(["garden.md"]));
+    expect(list).toHaveTextContent("A cat digs in the garden.");
+    expect(backend.of("similar_pages").at(-1)?.args).toEqual({ space: "notes", path: "cats.md", limit: undefined });
+
+    await userEvent.click(within(list).getByRole("button", { name: /garden\.md/ }));
+    await waitFor(() => expect(document.querySelector(".cm-content")).toHaveTextContent("Roses."));
+    await waitFor(() => expect(document.querySelector(".cm-jump-line")).toHaveTextContent("A cat digs in the garden."));
+  });
+
+  it("follows the open Page", async () => {
+    fakeBackend(PAGES, { semantic: true });
+    render(App);
+    await openPage("cats");
+    await userEvent.click(screen.getByRole("tab", { name: "Similar" }));
+    await waitFor(() => expect(rows()).toEqual(["garden.md"]));
+
+    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
+    await openPage("rivers");
+    await userEvent.click(screen.getByRole("tab", { name: "Similar" }));
+
+    await waitFor(() => expect(screen.getByRole("list", { name: "Similar pages" })).toHaveTextContent("Nothing like rivers.md yet."));
+  });
+
+  it("while semantic search is off it says so, with a button to Settings → Search", async () => {
+    fakeBackend(PAGES);
+    render(App);
+    await openPage("cats");
+    await userEvent.click(screen.getByRole("tab", { name: "Similar" }));
+
+    const list = await screen.findByRole("list", { name: "Similar pages" });
+    await waitFor(() => expect(list).toHaveTextContent("Semantic search is off."));
+    await userEvent.click(within(list).getByRole("button", { name: "Turn it on in Settings" }));
+
+    expect(await screen.findByRole("checkbox", { name: "Semantic search" })).toBeInTheDocument();
   });
 });

@@ -35,6 +35,21 @@ export type OpenHow = "open" | "vsplit" | "split";
  */
 export type PickerPreview = { title: string; markdown: string; line?: number; words?: string[] } | { title: string; text: string };
 
+/**
+ * Ways of searching the same query that the picker switches between
+ * (full-text and semantic search): `<c-s>` goes to the next, and the
+ * prompt's toggle picks one by click. Both call `set`.
+ */
+export interface PickerModes {
+  /** Their names, in order, as the toggle shows them: "Text", "Semantic". */
+  names: string[];
+  /** The one in use. */
+  current: number;
+  set(i: number): void;
+  /** Each one's placeholder, by index (else the source's). */
+  placeholders?: string[];
+}
+
 export interface PickerSource {
   /** The prompt's titled border, and the dialog's name: "Find Pages". */
   title: string;
@@ -55,6 +70,8 @@ export interface PickerSource {
    * the same source again resumes them (Telescope's resume, `SPC f r`).
    */
   memory?: { query: string; active: number };
+  /** Ways to search, switched with `<c-s>` or the toggle. */
+  modes?: PickerModes;
 }
 
 /** A source over a fixed list, fuzzy-matched on each item's text. */

@@ -9,6 +9,7 @@ import { resolveRelative } from "./lib/links";
 import {
   AGENT_EVENT,
   HISTORY_EVENT,
+  SEMANTIC_PROGRESS_EVENT,
   PAGE_CHANGES_EVENT,
   SPACE_CHANGES_EVENT,
   QUICK_CAPTURE_EVENT,
@@ -257,7 +258,16 @@ export interface FakeOptions {
   history?: FakeHistory;
   /** Tickets' repo status by path (`repo_status`; absent: no repo). */
   repo?: Record<string, RepoStatus | null>;
+  /** Semantic search is on (default off, the model not downloaded). */
+  semantic?: boolean;
 }
+
+/** What the fake says while semantic search is off (the app's `Unavailable::Off`). */
+export const SEMANTIC_OFF =
+  "semantic search is off: turn it on in slate's Settings → Search (it downloads the all-MiniLM-L6-v2 model, about 91 MB), or search with `mode: text`";
+
+/** The fake's model download size (slate-core `MODEL_BYTES`). */
+export const FAKE_MODEL_BYTES = 91_102_036;
 
 /**
  * The first Space's history, as rough stand-ins for slate-core's history
@@ -706,6 +716,41 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   let presence: Presence[] = options.presence ?? [];
   const history: FakeHistory = structuredClone(options.history ?? {});
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
+  const semantic = { enabled: options.semantic ?? false, downloaded: options.semantic ?? false };
+  const semanticStatus = () => ({
+    enabled: semantic.enabled,
+    model: "all-MiniLM-L6-v2",
+    bytes: FAKE_MODEL_BYTES,
+    downloaded: semantic.downloaded,
+    downloading: null,
+    folder: "/Users/me/Library/Caches/slate/.models",
+  });
+  /**
+   * A rough stand-in for slate-core's semantic ranking (tested in Rust with
+   * a fake embedder): a Page scores by the words its best paragraph shares
+   * with `words` (stop words aside); the hit shows that paragraph's first line.
+   */
+  const STOP = new Set(["a", "an", "the", "of", "and", "or", "to", "in", "on", "for", "is", "it", "by"]);
+  const wordsOf = (text: string) => new Set([...text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)].map((m) => m[0]).filter((w) => !STOP.has(w)));
+  function closest(space: string, words: Set<string>, skip: string | null, limit: number) {
+    const hits = Object.entries(pagesOf(space))
+      .filter(([path]) => path !== skip)
+      .flatMap(([path, text]) => {
+        const lines = text.split("\n");
+        let best = { score: 0, line: 0 };
+        lines.forEach((line, i) => {
+          if (/^\s*#/.test(line) || !line.trim()) return;
+          const shared = [...wordsOf(line)].filter((w) => words.has(w)).length;
+          if (shared > best.score) best = { score: shared, line: i };
+        });
+        if (!best.score) return [];
+        const heading = lines.find((l) => l.startsWith("# "));
+        const title = heading ? heading.slice(2).trim() : (path.split("/").pop() ?? path).replace(/\.md$/, "");
+        return [{ path, title, line: best.line + 1, snippet: lines[best.line].trim(), ranges: [], score: best.score / Math.max(1, words.size) }];
+      })
+      .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+    return { hits: hits.slice(0, limit), total: hits.length };
+  }
   /** REVIEW's state per Page once you acted on it: what you reviewed, and how. */
   const reviewed: Record<string, { base: string; state: ReviewState; added: number; removed: number }> = {};
   for (const [path, r] of Object.entries(history.review ?? {})) {
@@ -1521,7 +1566,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "save_settings": {
         const problem = fakeKeysProblem((args.settings as Settings).keys);
         if (problem) throw problem;
-        settings = args.settings as Settings;
+        // Like the app: `[semantic]` is switched only by enable/disable_semantic.
+        settings = { ...(args.settings as Settings), semantic: settings.semantic };
         return view();
       }
       // Stand-ins for the core's templates (tested in Rust).
@@ -1599,6 +1645,35 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
             return [{ path, title, line: Math.max(best, 0) + 1, snippet, ranges, score: 1 }];
           });
         return { hits: hits.slice(0, (args.limit as number | undefined) ?? 50), total: hits.length };
+      }
+      case "semantic_status":
+        return semanticStatus();
+      case "enable_semantic":
+        // The download's progress, as the app sends it.
+        if (!semantic.downloaded) {
+          await emit(SEMANTIC_PROGRESS_EVENT, [FAKE_MODEL_BYTES / 2, FAKE_MODEL_BYTES]);
+          await emit(SEMANTIC_PROGRESS_EVENT, [FAKE_MODEL_BYTES, FAKE_MODEL_BYTES]);
+        }
+        semantic.enabled = semantic.downloaded = true;
+        settings = { ...settings, semantic: { enabled: true } };
+        return semanticStatus();
+      case "disable_semantic":
+        semantic.enabled = false;
+        settings = { ...settings, semantic: { enabled: false } };
+        return semanticStatus();
+      case "semantic_search": {
+        if (!semantic.enabled) throw SEMANTIC_OFF;
+        const query = args.query as string;
+        if (!query.trim()) return { hits: [], total: 0 };
+        return closest(shown(args.space), wordsOf(query), null, (args.limit as number | undefined) ?? 50);
+      }
+      case "similar_pages": {
+        if (!semantic.enabled) throw SEMANTIC_OFF;
+        const here = pagesOf(shown(args.space));
+        const text = here[args.path as string];
+        if (text === undefined) return { hits: [], total: 0 };
+        const body = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+        return closest(shown(args.space), wordsOf(body), args.path as string, (args.limit as number | undefined) ?? 20);
       }
       case "backlinks": {
         const here = pagesOf(shown(args.space));
@@ -1815,6 +1890,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     async committed(space = current): Promise<void> {
       await emit(HISTORY_EVENT, space);
     },
+    /** Semantic search's state: `enabled`, and whether the model is `downloaded`. */
+    semantic,
     /** Replaces the agent sessions `presence` lists. */
     setPresence(next: Presence[]) {
       presence = next;

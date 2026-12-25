@@ -1,7 +1,9 @@
-import { render, screen, within } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { defaultSettings, fakeCatalog, spaceInfo } from "../test-fakes";
+import { emit } from "@tauri-apps/api/event";
+import { defaultSettings, fakeBackend, fakeCatalog, spaceInfo } from "../test-fakes";
+import { SEMANTIC_PROGRESS_EVENT } from "./api";
 import type { Settings as SettingsData, SettingsView } from "./api";
 import Settings from "./Settings.svelte";
 
@@ -350,6 +352,7 @@ describe("Settings: sections, search and reset", () => {
       "Appearance",
       "Editor",
       "Preview",
+      "Search",
       "Keybindings",
       "Spaces",
       "Agents",
@@ -469,5 +472,71 @@ describe("History settings", () => {
     const saved = onsave.mock.calls.map((c) => (c[0] as SettingsData).history);
     expect(saved).toContainEqual({ quiet_seconds: 120, off: [] });
     expect(saved.at(-1)).toEqual({ quiet_seconds: 60, off: ["notes"] });
+  });
+});
+
+describe("Settings: Search (semantic search)", () => {
+  const toggle = () => screen.getByRole("checkbox", { name: "Semantic search" });
+
+  it("is off by default, and says which model it downloads and how big it is", async () => {
+    fakeBackend({});
+    setup();
+
+    await openSection("Search");
+
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).not.toBeChecked();
+    const row = toggle().closest("[data-setting]")!;
+    expect(row).toHaveTextContent("all-MiniLM-L6-v2");
+    expect(row).toHaveTextContent("91 MB");
+    expect(screen.getByText(/Not downloaded yet/)).toBeInTheDocument();
+  });
+
+  it("turning it on downloads the model with its progress shown, then it is on", async () => {
+    const backend = fakeBackend({});
+    setup();
+    await openSection("Search");
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    const release = backend.hold("enable_semantic");
+
+    await userEvent.click(toggle());
+
+    expect(toggle()).toBeDisabled();
+    await emit(SEMANTIC_PROGRESS_EVENT, [45_551_018, 91_102_036]);
+    const bar = await screen.findByRole("progressbar", { name: "Model download" });
+    expect(bar).toHaveAttribute("value", "45551018");
+    expect(screen.getByText("46 MB of 91 MB")).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).toBeChecked();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(backend.of("enable_semantic")).toHaveLength(1);
+    expect(screen.getByText(/Downloaded to \/Users\/me\/Library\/Caches\/slate\/.models/)).toBeInTheDocument();
+  });
+
+  it("turning it off keeps the model", async () => {
+    const backend = fakeBackend({}, { semantic: true });
+    setup();
+    await openSection("Search");
+    await waitFor(() => expect(toggle()).toBeChecked());
+
+    await userEvent.click(toggle());
+
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(backend.of("disable_semantic")).toHaveLength(1);
+    expect(screen.getByText(/Downloaded to/)).toBeInTheDocument();
+  });
+
+  it("a failed download says why and stays off", async () => {
+    const backend = fakeBackend({});
+    backend.fail("enable_semantic", "can't load the all-MiniLM-L6-v2 model: no network");
+    setup();
+    await openSection("Search");
+    await waitFor(() => expect(toggle()).toBeEnabled());
+
+    await userEvent.click(toggle());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("no network");
+    expect(toggle()).not.toBeChecked();
   });
 });

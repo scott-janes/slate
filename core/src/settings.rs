@@ -375,7 +375,10 @@ pub const RESERVED_SHORTCUTS: [(&str, &str); 26] = [
     ),
     ("ctrl+l", "focus the pane right"),
     ("ctrl+o", "jump back"),
-    ("ctrl+s", "save the grill answer"),
+    (
+        "ctrl+s",
+        "save the grill answer, or switch the search picker between text and semantic",
+    ),
     ("ctrl+y", "accept the grill suggestion"),
     (
         "ctrl+enter",

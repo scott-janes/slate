@@ -937,6 +937,7 @@
     report: (e) => toasts.error(e),
     files,
     fileToProject,
+    openSettings: (section) => void openSettings(section, false),
     get filed() {
       return filed;
     },
