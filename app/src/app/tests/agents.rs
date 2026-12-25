@@ -1,0 +1,465 @@
+//! Agent runs: what a run needs, prepared on a temp Space (the process
+//! runner's own tests are in `crate::agent`).
+
+use super::*;
+
+/// An `AgentEnv` whose PATH holds only `claude` (a stub, never run).
+fn agent_env(root: &std::path::Path) -> AgentEnv {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let claude = bin.join("claude");
+    std::fs::write(&claude, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    AgentEnv {
+        home: root.join("home"),
+        path: bin.display().to_string(),
+        extra: Vec::new(),
+    }
+}
+
+#[test]
+fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nstate: draft\n---\n# V1\n",
+    )
+    .unwrap();
+
+    let first = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+    let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
+    let id = text
+        .lines()
+        .find_map(|l| l.strip_prefix("agent_session: claude:"))
+        .expect("the session is on the plan")
+        .to_string();
+    let second = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+
+    assert_eq!(first.session, Some(SessionUse::New(id.clone())));
+    assert_eq!(second.session, Some(SessionUse::Resume(id)));
+    assert_eq!(first.agent, AgentKind::Claude);
+    assert_eq!(first.mode, RunMode::Headless);
+    assert_eq!(first.plan.as_deref(), Some("plans/v1/plan.md"));
+    assert_eq!(first.cwd, space);
+    assert_eq!(
+        first.prompt,
+        format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+    );
+    assert_eq!(
+        first.settings.claude.headless,
+        format!("{} -p <prompt>", root.path().join("bin/claude").display()),
+        "the CLI found is what runs"
+    );
+}
+
+#[test]
+fn a_ticket_runs_in_a_terminal_and_send_answers_grills_the_plan() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1/tickets")).unwrap();
+    std::fs::create_dir_all(space.join("plans/v1/grill")).unwrap();
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nstate: ready\n---\n# V1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        space.join("plans/v1/tickets/TICK-001.md"),
+        "---\ntype: ticket\n---\n# T\n",
+    )
+    .unwrap();
+    std::fs::write(
+        space.join("plans/v1/grill/round-01.md"),
+        "---\ntype: grill-round\n---\n",
+    )
+    .unwrap();
+
+    let ticket = notes(&config)
+        .prepare_run(
+            "plans/v1/tickets/TICK-001.md",
+            None,
+            None,
+            RunFor::NextStep,
+            &env,
+        )
+        .unwrap();
+    let answers = notes(&config)
+        .prepare_run(
+            "plans/v1/grill/round-01.md",
+            None,
+            Some(RunMode::Headless),
+            RunFor::SendAnswers,
+            &env,
+        )
+        .unwrap();
+
+    assert_eq!(ticket.mode, RunMode::Terminal);
+    assert!(ticket.prompt.starts_with("/sw:build "));
+    assert_eq!(
+        answers.prompt,
+        format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+    );
+    assert!(
+        matches!(answers.session, Some(SessionUse::Resume(_))),
+        "the plan's one session"
+    );
+}
+
+fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
+    let space = root.join("notes");
+    std::fs::create_dir_all(space.join("plans/v1/tickets")).unwrap();
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nstate: draft\n---\n# Plan v1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        space.join("plans/v1/tickets/TICK-021.md"),
+        "---\ntype: ticket\nid: TICK-021\nstate: todo\n---\n# T\n",
+    )
+    .unwrap();
+    space
+}
+
+#[test]
+fn a_run_names_its_plans_log_and_opens_in_wezterm_when_installed() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = put_plan(root.path());
+
+    let first = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+    let wezterm = root.path().join("bin/wezterm");
+    std::fs::write(&wezterm, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&wezterm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let second = notes(&config)
+        .prepare_run(
+            "plans/v1/tickets/TICK-021.md",
+            None,
+            None,
+            RunFor::NextStep,
+            &env,
+        )
+        .unwrap();
+
+    let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
+    let uid = text
+        .lines()
+        .find_map(|l| l.strip_prefix("uid: "))
+        .expect("the plan has a uid for its log");
+    assert_eq!(first.plan_uid.as_deref(), Some(uid));
+    assert_eq!(
+        second.plan_uid.as_deref(),
+        Some(uid),
+        "the same plan, the same log"
+    );
+    assert_eq!(first.terminal, slate_core::agents::Terminal::Terminal);
+    assert_eq!(second.terminal, slate_core::agents::Terminal::WezTerm);
+    assert_eq!(second.wezterm, Some(wezterm));
+}
+
+#[test]
+fn the_run_label_comes_from_the_core() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    put_plan(root.path());
+
+    let plan = notes(&config).next_step("plans/v1/plan.md", None).unwrap();
+    let ticket = notes(&config)
+        .next_step("plans/v1/tickets/TICK-021.md", Some(AgentKind::OpenCode))
+        .unwrap();
+
+    assert_eq!(plan.label, "Grill with Claude");
+    assert_eq!(ticket.label, "Build TICK-021");
+    assert!(notes(&config).next_step("b.md", None).is_err());
+}
+
+fn logged(config: &SpacesConfig, uid: &str, id: u64, session: &str) {
+    slate_core::runs::RunLog::new(config.runs_dir())
+        .append(&crate::agent::RunRecord {
+            id,
+            space: "notes".into(),
+            page: "plans/v1/plan.md".into(),
+            plan: Some("plans/v1/plan.md".into()),
+            plan_uid: Some(uid.into()),
+            agent: AgentKind::Claude,
+            mode: RunMode::Headless,
+            command: "claude -p".into(),
+            prompt: "/sw:grill".into(),
+            session: Some(session.into()),
+            started: 100 * id as i64,
+            ended: Some(100 * id as i64 + 30),
+            exit_code: Some(0),
+            pages: vec!["plans/v1/plan.md".into()],
+            running: false,
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_plans_sessions_come_from_its_log_and_can_be_made_current_or_forgotten() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = put_plan(root.path());
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nstate: draft\nuid: plan0001\nagent_session: claude:s2\n---\n# Plan v1\n",
+    )
+    .unwrap();
+    logged(&config, "plan0001", 1, "s1");
+    logged(&config, "plan0001", 2, "s1");
+    logged(&config, "plan0001", 3, "s2");
+    // s1's transcript, in a fixture home.
+    let projects = slate_core::transcript::claude_project_dir(&env.home, &space);
+    std::fs::create_dir_all(&projects).unwrap();
+    std::fs::write(
+        projects.join("s1.jsonl"),
+        "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n",
+    )
+    .unwrap();
+
+    let view = notes(&config)
+        .plan_sessions("plans/v1/tickets/TICK-021.md", &["s2".to_string()], &env)
+        .unwrap();
+
+    assert_eq!(
+        (view.plan.as_str(), view.title.as_str()),
+        ("plans/v1/plan.md", "Plan v1")
+    );
+    let rows: Vec<(&str, usize, bool, bool, bool)> = view
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                s.summary.id.as_str(),
+                s.summary.run_count,
+                s.summary.current,
+                s.summary.live,
+                s.transcript,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [("s2", 1, true, true, false), ("s1", 2, false, false, true)]
+    );
+    let turns = notes(&config)
+        .session_transcript(
+            "plans/v1/plan.md",
+            &AgentSession {
+                agent: AgentKind::Claude,
+                id: "s1".into(),
+            },
+            &env,
+        )
+        .unwrap();
+    assert_eq!(turns[0].text, "hi");
+
+    notes(&config)
+        .make_session_current(
+            "plans/v1/plan.md",
+            &AgentSession {
+                agent: AgentKind::Claude,
+                id: "s1".into(),
+            },
+        )
+        .unwrap();
+    let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
+    assert!(text.contains("agent_session: claude:s1\n"), "{text}");
+
+    notes(&config)
+        .forget_session("plans/v1/plan.md", "s1")
+        .unwrap();
+    let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
+    assert!(
+        !text.contains("agent_session"),
+        "the current one goes: {text}"
+    );
+    let view = notes(&config)
+        .plan_sessions("plans/v1/plan.md", &[], &env)
+        .unwrap();
+    let ids: Vec<&str> = view
+        .sessions
+        .iter()
+        .map(|s| s.summary.id.as_str())
+        .collect();
+    assert_eq!(ids, ["s2"]);
+}
+
+#[test]
+fn the_agents_tab_lists_live_sessions_with_their_plans() {
+    let presence = vec![
+        slate_core::presence::SessionPresence {
+            id: "s1".into(),
+            client: "claude-code".into(),
+            last_seen: 500,
+            pages: vec![
+                slate_core::presence::Touched {
+                    space: "notes".into(),
+                    path: "plans/v1/grill/round-01.md".into(),
+                    at: 500,
+                },
+                slate_core::presence::Touched {
+                    space: "work".into(),
+                    path: "x.md".into(),
+                    at: 400,
+                },
+            ],
+        },
+        slate_core::presence::SessionPresence {
+            id: "elsewhere".into(),
+            client: "opencode".into(),
+            last_seen: 600,
+            pages: vec![slate_core::presence::Touched {
+                space: "work".into(),
+                path: "y.md".into(),
+                at: 600,
+            }],
+        },
+    ];
+    let live = vec![
+        crate::agent::LiveProcess {
+            space: "notes".into(),
+            plan: "plans/v2/plan.md".into(),
+            session: "s2".into(),
+            agent: AgentKind::OpenCode,
+            last_active: 700,
+        },
+        crate::agent::LiveProcess {
+            space: "notes".into(),
+            plan: "plans/v1/plan.md".into(),
+            session: "s1".into(),
+            agent: AgentKind::Claude,
+            last_active: 450,
+        },
+    ];
+
+    let rows = live_sessions("notes", &live, &presence, |page| {
+        let folder = page
+            .split("/grill/")
+            .next()
+            .unwrap()
+            .trim_end_matches("/plan.md");
+        Some((format!("{folder}/plan.md"), format!("Plan {folder}")))
+    });
+
+    let got: Vec<(&str, &str, Option<&str>, i64)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.id.as_str(),
+                r.agent.as_str(),
+                r.plan.as_deref(),
+                r.last_seen,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("s2", "OpenCode", Some("plans/v2/plan.md"), 700),
+            ("s1", "Claude", Some("plans/v1/plan.md"), 500)
+        ]
+    );
+    assert_eq!(
+        rows[1].pages,
+        ["plans/v1/grill/round-01.md"],
+        "only this Space's"
+    );
+}
+
+#[test]
+fn a_missing_cli_or_a_page_with_no_step_is_refused() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+
+    let opencode = notes(&config).prepare_run(
+        "b.md",
+        Some(AgentKind::OpenCode),
+        None,
+        RunFor::NextStep,
+        &env,
+    );
+    let no_step = notes(&config).prepare_run("b.md", None, None, RunFor::NextStep, &env);
+
+    assert!(
+        opencode
+            .unwrap_err()
+            .starts_with("OpenCode isn't installed")
+    );
+    assert!(
+        no_step
+            .unwrap_err()
+            .starts_with("Copy for Claude has no `/sw:` command")
+    );
+}
+
+#[test]
+fn new_session_drops_the_plans_session() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+    let plan = "---\ntype: plan\n---\n# V1\n";
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nagent_session: claude:u1\n---\n# V1\n",
+    )
+    .unwrap();
+
+    let dropped = notes(&config)
+        .drop_agent_session("plans/v1/plan.md")
+        .unwrap();
+
+    assert_eq!(dropped.as_deref(), Some("plans/v1/plan.md"));
+    assert_eq!(
+        std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+        plan
+    );
+    assert_eq!(notes(&config).drop_agent_session("b.md").unwrap(), None);
+}
+
+#[test]
+fn settings_show_the_exact_commands_before_the_first_run() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+
+    let view = agents_view(&config, &env).unwrap();
+
+    let claude = &view.agents[0];
+    assert_eq!(claude.name, "claude");
+    assert_eq!(
+        claude.path.as_deref(),
+        Some(root.path().join("bin/claude").to_str().unwrap())
+    );
+    assert!(
+        claude.headless.starts_with(
+            "cd '<project repo>' && claude -p --input-format stream-json --output-format stream-json --verbose --session-id '<session id>' --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none"
+        ),
+        "{}",
+        claude.headless
+    );
+    assert!(claude.headless.contains("stdin: {"), "{}", claude.headless);
+    assert_eq!(view.agents[1].path, None);
+    assert_eq!(
+        view.agents[1].headless,
+        "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'"
+    );
+}
