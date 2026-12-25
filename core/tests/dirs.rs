@@ -266,11 +266,11 @@ fn run() -> RunRecord {
     }
 }
 
-/// Help 17 tells you where a plan's run history is: the data root's
+/// Help (Reference: settings and files) tells you where a plan's run history is: the data root's
 /// `runs`, never the cache (which macOS may empty).
 #[test]
 fn help_names_the_folder_the_run_logs_are_in() {
-    let help = include_str!("../../docs/help/17-sessions.md");
+    let help = include_str!("../../docs/help/13-reference-settings-and-files.md");
     let home = Path::new("~");
     let runs = Dirs::under_home(home).runs_dir();
 

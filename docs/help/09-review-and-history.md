@@ -1,0 +1,48 @@
+# REVIEW and history
+
+slate keeps each Space's history in git without you thinking about it.
+REVIEW shows what changed outside slate (Claude, another editor, a `git
+pull`), so you can keep or undo it a hunk at a time.
+
+## Auto-commit
+
+Once nothing has changed for 60 seconds, slate commits the Pages that
+changed: `slate: 3 pages`. Claude's writes through slate are committed as
+`slate (claude): …`, and changes from other apps as `slate (outside): …`.
+Nothing else you staged is touched, and slate never pushes on its own.
+
+A Space that isn't a git repository is never committed: REVIEW offers
+**Make it a repository (git init)**.
+
+## REVIEW
+
+The sidebar's **Changed** list holds the Pages changed outside slate this
+week. The view shows a Page's diff, side by side or inline, against what
+you last reviewed. The buttons above it, and a small float by the hunk in
+hand, show these keys:
+
+| Key | Does |
+|---|---|
+| `]c` | the next hunk |
+| `ga` | accept it: the Page stays as it is |
+| `gr` | revert it: slate writes the old lines back |
+| `gm` | on a ticket in review: **Mark done** |
+
+When every hunk is accepted or reverted, REVIEW moves to the next Page. If
+the Page changes again later it comes back, diffed against what you
+accepted.
+
+## History
+
+Under the diff, **History** lists the Page's commits: who made each (you,
+Claude or someone else), its subject and its age. Click one to see what it
+changed; **Restore** puts the Page back to it as a new commit, so nothing
+is lost.
+
+`SPC g g` opens the whole Space's log, with **Push** when there is a
+remote.
+
+## In the editor
+
+WRITE's gutter marks lines that differ from the last commit. On a line
+Claude wrote, a dim `Claude, 14m ago` follows the cursor.

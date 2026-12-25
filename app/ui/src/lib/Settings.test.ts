@@ -439,7 +439,7 @@ describe("Settings: sections, search and reset", () => {
     await openSection("Help");
 
     expect(screen.getByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Getting started" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Start here" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset to defaults" })).toBeNull();
   });
 

@@ -198,17 +198,32 @@ describe("Settings and Help keys", () => {
     await waitFor(() => expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull());
   });
 
-  it("SPC ? and F1 open Help, at its first topic", async () => {
+  it("SPC ? and F1 open Help, at Start here", async () => {
     await app();
 
     await userEvent.keyboard(" ?");
-    expect(await screen.findByRole("article", { name: "Getting started" })).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "Start here" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("article", { name: "Getting started" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Start here" })).toBeNull());
 
     document.querySelector<HTMLElement>(".cm-content")!.focus();
     await userEvent.keyboard("{F1}");
     expect(await screen.findByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
+  });
+
+  it("? on a view (or a footer's ? more) opens Help at Reference: keys, where every key is", async () => {
+    fakeBackend({ "todo.md": "* [ ] Call the bank\n" }, { mode: "today" });
+    render(App);
+    const view = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-pane=view]");
+      if (!found) throw new Error("no view yet");
+      return found;
+    });
+    view.focus();
+
+    await userEvent.keyboard("?");
+
+    expect(await screen.findByRole("article", { name: "Reference: keys" })).toBeInTheDocument();
   });
 
   it("the palette lists Settings with ⌘, and Help with F1", async () => {

@@ -1,0 +1,38 @@
+# Start here
+
+slate turns your ideas into code with Claude. Your notes are plain
+markdown files in one folder, a **Space**: `~/chalk` to begin with.
+
+## Install (once)
+
+1. In your copy of the slate repo, run `make install`. It puts slate in
+   `/Applications` and `slate` in `~/.local/bin`, which must be on your `PATH`.
+2. Open slate. It offers to make `~/chalk`: click **Create it (git init)**.
+
+## Connect Claude (once)
+
+1. Settings (`⌘,`) → **Agents** → **Connect**. Click **Run it** on each
+   failing check; it says how to install Claude Code if it's missing.
+2. Clone the agentic-workflow repo (the sw skills) anywhere. In Claude
+   Code, run `/plugin marketplace add <your clone>`, then
+   `/plugin install sw@agentic-workflow`, and restart Claude Code.
+3. Nothing else: your first run asks which repo the code is in.
+
+## Your first build
+
+1. TODAY opens first. Click **Add todo** (`a`), type the idea, press `<cr>`.
+2. **Plan** it (`P`). Open the plan (`<cr>`) and write what you want and why.
+3. Click **Run ▸ Grill with Claude** (`⌘↩`). Pick the project and its repo.
+4. The questions open in slate. **Accept suggestion** or type your own:
+   Claude carries on by itself once the last one is answered.
+5. Click **▶ Build** on the plan's card. Claude builds it test-first in a
+   terminal, then reviews its own work. A bigger plan offers **▶ Write
+   spec** first.
+6. Anything waiting on you shows in TODAY.
+
+## Stuck?
+
+- Every button shows its key, and a right-click shows a menu.
+- `⌘P` finds a Page, `⌘⇧P` runs any command, `?` lists every key.
+- Rather stay in the terminal? `SPC c` copies the next `/sw:` command.
+- Each step in full: [Your first plan](02-your-first-plan.md).

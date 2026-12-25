@@ -1,0 +1,54 @@
+# Running agents
+
+slate can run Claude Code (or OpenCode) for you. It is another way to do
+the same work: the command it runs is the one Copy for Claude copies.
+
+## Run the next step
+
+- **Run ▸ \<next step\>** in a Page's header ("Grill with Claude", "Build
+  TICK-021") runs it with your default agent: `SPC a a` or `⌘↩`. Its **▾**
+  has Run with Claude Code, Run with OpenCode, Copy for Claude and Open in
+  terminal. `SPC a s` asks which agent first.
+- **▶** buttons on Board cards and TODAY's rows run their next step.
+- A grill round with open questions has no Run: answer it instead.
+
+| Step | Runs |
+|---|---|
+| grill, spec, tickets, check | in the background: the Agent panel shows it |
+| build, pickup | in a terminal: WezTerm, Terminal, Ghostty or iTerm |
+
+## Where it runs
+
+A run starts in the project's repo, from `_config.md`. When a plan has no
+project, or its project has no repo yet, slate asks first: pick a project
+(or type a name for **New project**), then give the repo's folder (`~/` is
+your home). slate writes `project:` on the plan and the row in
+`_config.md`, then runs. A plan never runs in your notes folder.
+
+## One session per plan
+
+A plan keeps one agent session, so later runs remember the grill so far.
+It ends after the idle time in Settings → Agents (30 minutes) or when slate
+quits; the next run resumes it.
+
+A plan's header shows a chip such as **Claude · 3 runs · 12m ago**. Click
+it for the plan's **Sessions**: each session's runs, **Resume here**,
+**Open in terminal**, **Make current**, **Forget** and **View
+conversation** (what Claude said, read from Claude Code's own files).
+
+## The Agent panel
+
+`SPC a p` shows what the agent is doing: its text, the tools it calls and
+the result, and the plan's earlier runs with the Pages each one touched.
+**Stop** (`<c-c>`) ends the run but keeps the session; **New session**
+starts the next run fresh.
+
+When an agent writes a Page through slate, its card, its row in the
+sidebar and the open Page say **Claude · editing**.
+
+## Permissions
+
+slate never skips the agent's permission checks. A background Claude run
+may use slate's tools and read files, and anything else is refused; a
+terminal run asks you as usual. The exact commands are in Settings →
+Agents ([Reference: settings and files](13-reference-settings-and-files.md)).

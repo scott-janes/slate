@@ -469,9 +469,11 @@ is `space-format.md`.
   to 4.5:1), checked by `lib/contrast.test.ts`.
 - **Settings** (`lib/Settings.svelte`, `SPC ,` or ⌘,) is a section list
   (`SECTIONS`) and grouped `SettingRow`s, with search and Reset to defaults;
-  its Help section is `lib/help/Help.svelte` (`SPC ?`, F1) over
-  `docs/help/*.md`, bundled with `?raw` (`lib/help/topics.ts`: headings,
-  search).
+  its Help section is `lib/help/Help.svelte` (`SPC ?`, F1; `?` in a view
+  opens Reference: keys) over `docs/help/*.md`, bundled with `?raw`
+  (`lib/help/topics.ts`: headings, search, `MOVED` for the topics that
+  went). `lib/help/helpKeys.test.ts` checks every key Help names against
+  the action registry, and that each feature page names at most five.
 - `lib/FileToProject.svelte` is `f`'s project picker (PLAN sidebar, Board
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an

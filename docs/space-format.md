@@ -1903,7 +1903,7 @@ A grill round's `answered` reads as `done` (and a grill round without
 `proposed`, an Inbox page's `needs-triage`). The Board shows it as a pill
 on the card; it never decides the column. It does pick the card's action
 in Awaiting you (see [The Board rule](#the-board-rule)) and the next
-`/sw:` step (Help, "Links and Copy for Claude").
+`/sw:` step (Help, "The sw skills").
 
 ### Old `state:`
 

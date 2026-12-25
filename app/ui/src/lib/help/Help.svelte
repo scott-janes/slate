@@ -8,7 +8,7 @@
   // The content is the bundled `docs/help/*.md` (`topics.ts`).
   import { tick } from "svelte";
   import { renderMarkdown } from "../markdown";
-  import { type HelpTopic, TOPICS, searchHelp } from "./topics";
+  import { type HelpTopic, TOPICS, findTopic, searchHelp } from "./topics";
 
   interface Props {
     /** The topic shown first (an id); the first topic if none. */
@@ -19,7 +19,7 @@
   let { topic: initial, topics = TOPICS }: Props = $props();
 
   /** The topic to show first. */
-  const first = () => topics.find((t) => t.id === initial)?.id ?? topics[0]?.id ?? "";
+  const first = () => (initial ? findTopic(topics, initial)?.id : undefined) ?? topics[0]?.id ?? "";
   let current = $state(first());
   let query = $state("");
   let searchInput = $state<HTMLInputElement>();
@@ -44,8 +44,9 @@
   });
 
   export async function open(id: string) {
-    if (!topics.some((t) => t.id === id)) return;
-    current = id;
+    const to = findTopic(topics, id);
+    if (!to) return;
+    current = to.id;
     await tick();
     scroller?.scrollTo?.({ top: 0 });
   }
@@ -61,7 +62,7 @@
     e.preventDefault();
     const href = a.getAttribute("href") ?? "";
     const file = href.replace(/^\.\//, "").split("#")[0];
-    const to = topics.find((t) => t.file === file);
+    const to = findTopic(topics, file);
     if (to) void open(to.id);
   }
 

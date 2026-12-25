@@ -498,8 +498,8 @@ export class AppWindow {
     });
   }
 
-  /** Opens Settings at `section` (focused, so its keys work); closes it if it shows that already. */
-  async openSettings(section: SettingsSection, toggle = true) {
+  /** Opens Settings at `section` (and Help at `topic`), focused so its keys work; closes it if it shows that already. */
+  async openSettings(section: SettingsSection, toggle = true, topic?: string) {
     if (this.settingsOpen && toggle && this.settingsSection === section) {
       this.settingsOpen = false;
       void tick().then(() => this.focusMain());
@@ -509,7 +509,7 @@ export class AppWindow {
     this.settingsSection = section;
     this.settingsOpen = true;
     await tick();
-    await this.settingsPane?.show(section);
+    await this.settingsPane?.show(section, topic);
     this.settingsPane?.focus();
   }
 

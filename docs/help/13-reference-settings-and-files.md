@@ -1,0 +1,110 @@
+# Reference: settings and files
+
+## Settings
+
+`SPC ,`, `⌘,` or the gear opens Settings over the whole window. Every
+change saves at once to `~/.config/slate/config.toml`; there is no Save.
+**Reset to defaults** puts the section you are on back. Type in **Search**
+to find a setting by what it does.
+
+| Section | Holds |
+|---|---|
+| Appearance | theme, font and size (eight themes, each at 4.5:1 contrast or more) |
+| Editor | Vim keys, wrapping, line numbers, Show frontmatter |
+| Preview | where the preview sits; scroll sync |
+| Search | semantic search on or off, and its model |
+| Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
+| Spaces | what Claude may do in each Space; History: the auto-commit quiet period (5 seconds or more), and auto-commit per Space |
+| Agents | the default agent, the terminal, idle sessions, the exact commands, sw skills folder, Connect |
+| Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
+| Insights | open INSIGHTS, write the weekly review |
+| Startup | the Space a new window opens, the mode it starts in, reopening the last session |
+| Help | these pages (`SPC ?`, `F1`, or `?` outside a text field) |
+
+## Agents and Connect
+
+- **Default agent**: what `SPC a a` and **Run** use.
+- **Terminal**: WezTerm, Terminal, Ghostty or iTerm. Automatic is WezTerm
+  when it is installed (a new tab in the running WezTerm), else Terminal.
+- **End idle sessions after**: minutes (30).
+- **sw skills folder**: the plugin's `skills/` folder, for OpenCode, which
+  can't load Claude Code plugins.
+- Each agent's commands are in `config.toml` under `[agents.claude]` and
+  `[agents.opencode]`, with `<prompt>` where the prompt goes.
+
+**Connect** checks each agent, reading only, and shows the fix for a check
+that fails; it runs one only when you click **Run it**:
+
+| Check | Looks at | Fix |
+|---|---|---|
+| CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`) |
+| slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json` | `claude mcp add --scope user slate -- slate mcp`; OpenCode: slate adds it, backing the file up first |
+| sw skills available | `claude plugin list`; OpenCode: the sw skills folder | in Claude Code: `/plugin marketplace add <your agentic-workflow clone>`, `/plugin install sw@agentic-workflow` |
+
+## Permissions
+
+A background Claude run gets `--allowedTools mcp__slate,Read,Grep,Glob`
+and `--permission-prompts none`: anything else is refused, never asked.
+Terminal runs ask you as usual. OpenCode can't be held to slate's tools,
+so its runs open in a terminal. To let the skills write your notes from
+any repo without asking, add your Space's folder to
+`permissions.additionalDirectories` in `~/.claude/settings.json`.
+
+## Notifications and toasts
+
+A macOS notification comes when a card or task lands in Awaiting you in
+any Space, from Claude, git or another editor (not you), and when an agent
+run slate started finishes. A click opens its Page. Quiet hours (22:00 to
+08:00 unless you change them) send nothing, and nothing is sent later.
+
+Messages inside slate are toasts at the bottom right: errors stay ten
+seconds, notices five, and × dismisses one.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `~/.config/slate/config.toml` | the Spaces and every setting |
+| `~/.config/slate/session.toml` | open windows: each one's Space, Page and mode |
+| `~/.config/slate/pins.toml` | pins |
+| `~/Library/Application Support/slate/<space>/` | trash, conflict copies and what you've reviewed (`review.json`) |
+| `~/Library/Application Support/slate/runs/` | each plan's agent runs and its current session |
+| `~/Library/Caches/slate/<space>/` | the search index and semantic vectors |
+| `~/Library/Caches/slate/.models` | the semantic search model |
+
+Caches are safe to delete: slate rebuilds them. A plan's runs are in
+`~/Library/Application Support/slate/runs/<plan uid>.jsonl`, by the `uid:`
+slate gives the plan, so they follow it when it moves; its session is in
+`<plan uid>.session` beside it. Delete the file to forget the history.
+`SLATE_CONFIG_DIR`, `SLATE_DATA_DIR` and `SLATE_CACHE_DIR` move these.
+
+A Space's own files:
+
+| File | Holds |
+|---|---|
+| `todo.md` | your todos |
+| `inbox/` | new plans and captured notes |
+| `projects/<project>/` | a project's plans, `TESTING.md`, handoffs, retros |
+| `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow` |
+| `templates/` | your templates |
+| `reviews/weekly/` | the weekly reviews |
+
+A project map row:
+
+```markdown
+| Repo path | Slug | Base branch | Flow |
+|---|---|---|---|
+| ~/code/my-app | my-app | main | stacked |
+```
+
+## A Space's MCP access
+
+To let Claude read a Space but never write to it, set its access to
+read-only in Settings → Spaces, or in `config.toml`:
+
+```toml
+[[space]]
+name = "work"
+path = "~/work/notes"
+mcp = "read-only"
+```

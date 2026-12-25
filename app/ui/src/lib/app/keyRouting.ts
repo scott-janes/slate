@@ -60,11 +60,11 @@ export function keydown(w: AppWindow, e: KeyboardEvent) {
   });
 }
 
-/** `?` in a sidebar or view (not while typing): Help, where every key is listed (the hint footers show six). */
+/** `?` in a sidebar or view (not while typing): Help's Reference: keys, where every key is listed (the hint footers show six). */
 function helpKey(w: AppWindow, e: KeyboardEvent): boolean {
   if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
   const t = e.target as HTMLElement | null;
   if (t?.closest("input, textarea, select, [contenteditable=true]")) return false;
-  void w.openSettings("help");
+  void w.openSettings("help", true, "reference-keys");
   return true;
 }

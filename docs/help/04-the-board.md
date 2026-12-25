@@ -1,0 +1,61 @@
+# The Board
+
+PLAN (`SPC 2`) is the Board: work that needs you or is moving, not every
+file. Its five columns are **Awaiting you**, **To do**, **Doing**,
+**Blocked** and **Done**, each the Page's `status:`.
+
+## What is on it
+
+- Plans, specs, tickets and grill rounds, and any Page with a `status:`.
+- A plan's tickets are counted on its card ("17/25 done"). A ticket is a
+  card of its own only while it is Awaiting you, Doing or Blocked.
+- **Done** shows what was done this week (since Monday).
+- A Page in the Inbox reads **No project · `f` to move**: **Move to
+  project…** (`f`) files it.
+
+A card shows its kind, a red **P1** when it is priority 1, a count with a
+bar ("2/5 criteria"), the title, project, agent and age, and its stage.
+
+## Awaiting you
+
+Awaiting you means Claude is stopped until you act. Each card says its one
+action, and `<cr>` (or a click) does it:
+
+| Card | Action | Does |
+|---|---|---|
+| grill round | Answer 3 questions | opens the round |
+| spec | Approve spec | opens the spec, with **Approve** and **Edit** |
+| ticket | Review TICK-011 | opens it in REVIEW, with **Mark done** |
+| plan, other Page | Review plan, Open page | opens it in WRITE |
+
+TODAY lists the same cards, with the same actions.
+
+## Next steps
+
+A card whose next step is Claude's shows it as a button at its foot:
+**▶ Write spec** on a large grilled plan, **▶ Build** on a small one,
+**▶ Make tickets** on a spec. A click runs it with your default agent
+([Running agents](08-running-agents.md)). With no agent set up the button
+says so; Copy for Claude still works.
+
+## A plan's tickets
+
+`<cr>` on a plan card lists its tickets under it, open work first: **In
+progress**, **Awaiting you**, **Next** and **Blocked**.
+
+- The first in Next is marked **next**: what to build now.
+- A blocked ticket says what it **waits on**; a click goes there.
+- The selected row shows **▶ Build** and **Open**.
+- At most 8 open rows show; **+N more** opens the plan's pipeline.
+- Done tickets fold into **31 done ▸**; a click shows them.
+
+## The header and Filters
+
+The header has the title, the number of open cards, **Add**, **Compact**
+(`z`: one line per card) and **Filters** (`/`). Filters holds the view
+(Agent, Personal, All), project, Done window, kind, agent, Recently
+modified and No project. Each filter that is set shows as a chip by the
+title; click a chip to take it off.
+
+Right-click a card for everything else, each item with its
+key; [Reference: keys](12-reference-keys.md) has them all.

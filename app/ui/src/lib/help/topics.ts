@@ -70,6 +70,33 @@ export function topicsOf(files: Record<string, string>): HelpTopic[] {
 /** The bundled topics. */
 export const TOPICS: HelpTopic[] = topicsOf(FILES);
 
+/**
+ * Topics that went (TICK-037 rewrote Help), by their old id, and the topic
+ * each one's content went to: an old id, or a link to its old file, opens
+ * that topic instead.
+ */
+export const MOVED: Record<string, string> = {
+  "getting-started": "start-here",
+  "modes-and-keys": "reference-keys",
+  "from-idea-to-done": "your-first-plan",
+  "a-day-with-slate": "your-first-plan",
+  "board-and-cards": "the-board",
+  "todos-and-today": "today-and-capture",
+  "links-and-copy-for-claude": "pages-cards-and-spaces",
+  settings: "reference-settings-and-files",
+  "driving-from-claude": "reference-extras",
+  agents: "running-agents",
+  sessions: "running-agents",
+  "history-and-review": "review-and-history",
+  insights: "reference-extras",
+};
+
+/** The topic `idOrFile` names: a topic's id or file name, or (through `moved`) one that went. */
+export function findTopic(topics: HelpTopic[], idOrFile: string, moved: Record<string, string> = MOVED): HelpTopic | undefined {
+  const id = idOrFile.replace(/^\d+-/, "").replace(/\.md$/, "");
+  return topics.find((t) => t.id === id || t.file === idOrFile) ?? topics.find((t) => t.id === moved[id]);
+}
+
 export interface HelpHit {
   topic: HelpTopic;
   /** The first matching line (or the title), as plain text. */
