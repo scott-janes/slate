@@ -43,6 +43,28 @@ disabled and says so. A run on a plan with no project (or a project with
 no repo) asks for them first (see Agents). Awaiting you cards have no run
 button: their action is yours.
 
+## A plan's tickets
+
+`<cr>` or `l` on a plan card lists its tickets under it, open work first:
+how many are open, then **In progress**, **Awaiting you**, **Next** (To
+do, waiting on nothing open) and **Blocked**, each by priority, then id.
+An empty group is left out. Each row is a dot in its column's colour, the
+id and the title without the id, on up to two lines (hover for all of it).
+
+- The first ticket in Next is marked **next**: what to build now.
+- A blocked one says what it **waits on** ("waits on TICK-036", the
+  plan's tickets in its `blocked_by` not yet done). `<cr>` on it, or a
+  click on "waits on", selects that ticket.
+- The selected (or hovered) row shows **▶ Build** (`r`) and **Open**
+  (`<cr>`). Build is only on tickets in progress or next. The hint line
+  shows the row's keys.
+- At most 8 open rows show. Past that, **+N more · Pipeline `i`** opens the
+  plan's pipeline, which lists every ticket.
+- Done tickets fold to **31 done ▸**. `l` or a click on it shows them,
+  `h` folds them again. Each plan remembers this while the Board is open.
+
+The card's count reads its bar: "31/37 done" with the bar 84% full.
+
 ## Awaiting you
 
 Awaiting you means Claude is stopped until you act: a Page with
@@ -89,9 +111,11 @@ last) as a sixth column, and hides it again.
 | Key | Does |
 |---|---|
 | `h` `l` | column (an empty column's placeholder takes the selection); `l` into Done shows its cards |
-| `j` `k` | card, and the tickets of an expanded plan (the selection stays in view) |
-| `<cr>` | the card's action in Awaiting you; on a plan, show or fold its tickets; on a listed ticket, open it; else open the Page at its top in WRITE (`<C-o>` comes back) |
+| `j` `k` | card, and the rows of an expanded plan (the selection stays in view) |
+| `<cr>` | the card's action in Awaiting you; on a plan, show or fold its tickets; on a listed ticket, open it (a blocked one: select what it waits on); else open the Page at its top in WRITE (`<C-o>` comes back) |
 | `l` on a plan | show its tickets (`l` again moves on); `h` folds them |
+| `r` on a listed ticket | build it (in progress or next); elsewhere `r` is Recently modified |
+| `l` `h` on "N done" | show or fold the plan's done tickets |
 | `>` | next column: To do or Awaiting you, then Doing, then Done |
 | `m` then `h` `l` | move the card a column (or drag it) |
 | `p` then `1` `2` `3` | priority |
