@@ -197,7 +197,7 @@ fn is_web(s: &str) -> bool {
 }
 
 /// `[TICK-001, TICK-002]` (or a single id) as ids.
-fn id_list(value: &str) -> Vec<String> {
+pub(crate) fn id_list(value: &str) -> Vec<String> {
     value
         .trim()
         .trim_start_matches('[')

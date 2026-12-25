@@ -2208,9 +2208,13 @@ The Board shows work that needs the user or is moving, not every Page:
   `2026-01-14-auth`), else the plan folder it is in (the deepest folder
   above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
   plan is always its own card, in its own column.
-- **A plan card rolls up its tickets**: it counts them ("8/25 tickets
-  open": open is every ticket not in Done) and lists each with its stage,
-  else its column.
+- **A plan card rolls up its tickets**: it counts them (open is every
+  ticket not in Done, of all of them) and lists them open work first, in
+  groups: `doing` (in Doing), `awaiting-you`, `next` (in To do and waiting
+  on nothing open), `blocked` (in Blocked, or in To do with a `blocked_by`
+  ticket not yet in Done), then `done`; by `priority:` (none last), then
+  id, inside each. Each listed ticket carries its stage, column, group,
+  priority and `blocked_by`, kept to the plan's tickets not yet in Done.
   A plan with no tickets counts its own task lines instead.
 - **Done** is the frontmatter `done:` only (never when a file was
   modified): a card without one isn't shown in Done. A plan's tickets

@@ -20,7 +20,7 @@ is `space-format.md`.
   `Space::page_cards`, the Board rule (`board_cards(today, rolled_up)` /
   `linked_page_cards`: tickets, grill rounds and specs linked to their plan
   by `plan:` else folder, grill rounds titled `Grill: <plan> #n`, a plan's
-  tickets counted in `tickets` (`Rollup`), `rolled_up` tickets left off the
+  tickets counted in `tickets` (`Rollup`, from `rollup.rs`: grouped Doing, Awaiting you, Next, Blocked, Done, each ticket's open `blocked_by`), `rolled_up` tickets left off the
   Board, Done while `done:` is this week (since Monday); `page_board` and `Spaces::today`
   read it), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, open, from type and stage, with its label), `approve_spec`

@@ -168,11 +168,27 @@ export interface PageAction {
   label: string;
 }
 
-/** A plan card's tickets (slate-core `page_cards::Rollup`). */
+/** A plan card's tickets (slate-core `rollup::Rollup`), listed open work first. */
 export interface Rollup {
   open: number;
   total: number;
-  tickets: { path: string; id: string; title: string; stage: string | null; column: PageColumn }[];
+  tickets: RolledTicket[];
+}
+
+/** Where a plan card lists a ticket (slate-core `rollup::TicketGroup`), in list order. */
+export type TicketGroup = "doing" | "awaiting-you" | "next" | "blocked" | "done";
+
+/** One ticket on its plan's card (slate-core `rollup::RolledTicket`). */
+export interface RolledTicket {
+  path: string;
+  id: string;
+  title: string;
+  stage: string | null;
+  column: PageColumn;
+  group: TicketGroup;
+  priority: 1 | 2 | 3 | null;
+  /** The plan's tickets it waits on that are not yet in Done. */
+  blocked_by: string[];
 }
 
 /** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */
