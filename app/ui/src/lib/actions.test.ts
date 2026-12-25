@@ -177,11 +177,14 @@ describe("every declared click place is on screen", () => {
     await waitFor(() => expect(document.querySelector('[data-action~="jump-back"]')).not.toBeNull());
   });
 
-  it("TODAY: its footer and buttons", async () => {
+  it("TODAY: its footer and buttons, a row's menu", async () => {
     fakeBackend(pages(), { mode: "today" });
     render(App);
     await screen.findByText("Buy milk");
     expect(missing(document.body, "footer", ["today"])).toEqual([]);
     expect(missing(document.body, "button", ["today"])).toEqual([]);
+    await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByText("Buy milk").closest("button")! });
+    const menu = await screen.findByRole("menu");
+    expect(missing(menu, "today-menu", ["today"])).toEqual([]);
   });
 });

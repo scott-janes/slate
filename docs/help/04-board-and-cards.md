@@ -14,13 +14,21 @@ every file:
   Monday), the same week todos use. A plan's tickets and grill rounds leave
   Done with the plan.
 
-A card shows its kind (Plan, Spec, Ticket, Round), a count that says what
-it counts ("3 questions open", "2/5 criteria", "8/25 tickets open") with a
-bar, the title, project, agent and age, and at most one pill: **No
-project · `f` to move** for an Inbox Page, else its priority, else a
-blocked state; a plan or spec also shows its stage (`grilled`, `draft`,
-…) as a pill. A grill round is titled after its plan: "Grill: CSV import
-#2".
+A card shows only what its column doesn't: its kind (Plan, Spec, Ticket,
+Round), a red **P1** mark when it is priority 1 (P2 and P3 don't show on
+the card; `p` and the card's menu set them), a count that says what it counts ("3
+questions open", "2/5 criteria", "8/25 tickets open") with a bar, the
+title, project, agent and age, then small badges: **No project · `f` to
+move** for an Inbox Page (else a blocked state), a plan's or spec's stage
+(`grilled`, `draft`, …) and, in Awaiting you, its action ("Approve spec").
+A grill round is titled after its plan: "Grill: CSV import #2".
+
+**Compact** (`z`, or the header's **Compact** button) makes every card one
+line: its kind icon, P1 if it is, the title, the project, and one badge,
+the action in Awaiting you or, on a ticket, the most telling bit of its
+repo status (`CI failing`, `2 uncommitted`, `PR #44 open`). A compact card
+has no Run button: `r` in its menu runs the step. `z` again goes back to
+comfortable. Each window remembers its choice, across restarts too.
 
 A card whose next step is the agent's shows it as a button at its foot,
 whether or not it is selected: **▶ Write spec** on a grilled plan, **▶
@@ -93,6 +101,7 @@ last) as a sixth column, and hides it again.
 | `a` | add a card (a new Page) to the Inbox (a todo in Personal) |
 | `/` | the filter bar (the project dropdown first) |
 | `r` | show or hide Recently modified |
+| `z` | compact cards (one line each) or comfortable; the **Compact** button in the header too |
 | `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |
 
 The card's menu lists each item with its key. A key drawn as a key (`>`,

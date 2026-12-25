@@ -1,6 +1,6 @@
 // The fake backend's commands for Spaces, Pages, settings,
 // links, templates, search, pins, images and quick capture.
-import { type AppMode, type Capture, type Card, type McpAccess, SEMANTIC_PROGRESS_EVENT, type Settings } from "../lib/api";
+import { type AppMode, type Capture, type Density, type Card, type McpAccess, SEMANTIC_PROGRESS_EVENT, type Settings } from "../lib/api";
 import { emit } from "@tauri-apps/api/event";
 import { resolveRelative } from "../lib/links";
 import { BUILT_IN_TEMPLATES, fakeKeysProblem, spaceInfo, SEMANTIC_OFF, FAKE_MODEL_BYTES } from "./defaults";
@@ -41,6 +41,11 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
       return null;
     case "set_mode":
       F.mode = args.mode as AppMode;
+      return null;
+    case "board_density":
+      return F.density;
+    case "set_board_density":
+      F.density = args.density as Density;
       return null;
     case "read_page":
       return F.pagesOf(F.shown(args.space))[args.path as string];

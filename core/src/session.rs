@@ -18,8 +18,9 @@ pub struct Session {
     pub windows: Vec<SessionWindow>,
 }
 
-/// One window: its Space, the Page open in it (Space-relative) and its
-/// app mode (left out: WRITE).
+/// One window: its Space, the Page open in it (Space-relative), its
+/// app mode (left out: WRITE) and its Board's density (left out:
+/// comfortable).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionWindow {
     pub space: String,
@@ -27,6 +28,18 @@ pub struct SessionWindow {
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<AppMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub density: Option<Density>,
+}
+
+/// How tall the Board's cards are: comfortable (every detail) or compact
+/// (one line each). `z` on the Board switches them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Density {
+    #[default]
+    Comfortable,
+    Compact,
 }
 
 /// What a window shows: the editor (WRITE), plans and the Board (PLAN),
@@ -70,6 +83,7 @@ pub fn startup_windows(spaces: &Spaces, startup: &Startup, last: &Session) -> Ve
         space: space.name().to_string(),
         page: None,
         mode: Some(startup.mode),
+        density: None,
     }]
 }
 

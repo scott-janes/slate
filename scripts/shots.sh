@@ -47,6 +47,8 @@ SCREENS="
 02b-write-pills|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=focus:editor
 02c-write-pill-menu|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=click:%5Bdata-pill%3Dstatus%5D,wait:300
 03-board|mode=plan&steps=focus:view,key:SPACE,key:e,key:l,key:j
+03i-board-compact|mode=plan&density=compact&many=1&steps=focus:view,key:l,key:l
+03j-board-comfortable-many|mode=plan&many=1&steps=focus:view,key:l,key:l
 03b-board-sidebar|mode=plan&steps=focus:view,key:j
 03c-board-expanded|mode=plan&steps=click:%5Bdata-card%3D%22$V1/plan.md%22%5D,focus:view,key:j,key:j
 03d-board-empty-awaiting|mode=plan&steps=select:%5Baria-label%3DProject%5D=budget-app,focus:view
@@ -55,6 +57,7 @@ SCREENS="
 03h-board-next-steps|mode=plan
 03e-board-done|mode=plan&steps=focus:view,key:l,key:l,key:l,key:l,key:l,key:l,key:l
 04-grill|mode=write&page=$V1/grill/round-02.md
+04c-grill-answered|mode=write&page=$V1/grill/round-02.md&steps=focus:%5Bdata-testid%3Dgrill-form%5D,key:2,key:ctrl%2Bs,wait:300,type:Five%20columns,key:ctrl%2Bs,wait:300
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR,wait:300
 05b-search|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:g,wait:300,type:grill,wait:400
 05c-search-semantic|mode=write&page=$V1/plan.md&semantic=1&steps=focus:editor,key:SPACE,key:f,key:g,wait:300,type:how%20do%20agents%20ask%20me%20questions,key:ctrl%2Bs,wait:400

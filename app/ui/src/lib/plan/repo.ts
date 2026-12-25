@@ -44,6 +44,21 @@ export function repoBits(s: RepoStatus, now = Date.now() / 1000): RepoBit[] {
   return out;
 }
 
+/**
+ * The one bit a compact card shows: failing CI, else uncommitted files,
+ * else the PR (good when its CI passes), else ahead/behind or the commit
+ * count, else the branch.
+ */
+export function repoBadge(s: RepoStatus): RepoBit | null {
+  const bits = repoBits(s);
+  const find = (key: RepoBit["key"]) => bits.find((b) => b.key === key);
+  const ci = find("ci");
+  if (ci?.tone === "bad") return ci;
+  const pr = find("pr");
+  const picked = find("dirty") ?? (pr && (ci?.tone === "good" ? { ...pr, tone: "good" as const } : pr)) ?? find("none") ?? find("sync") ?? find("commits") ?? find("branch");
+  return picked ?? null;
+}
+
 /** The `plan.md` of the plan a card belongs to: a plan its own, a ticket, round or spec its plan's. */
 export function planOf(card: Card): string | null {
   if (!card.page) return null;

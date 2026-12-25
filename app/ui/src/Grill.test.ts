@@ -60,12 +60,55 @@ describe("a grill round in WRITE", () => {
     expect(q2).not.toHaveTextContent("why:");
     expect(within(q2).getByRole("button", { name: "Accept suggestion" })).toBeEnabled();
     expect(within(q2).getByRole("textbox", { name: "Answer Q2" })).toBeInTheDocument();
+    // A ticked question not in hand is one line: the question and its answer.
     const q1 = question("Q1");
-    expect(within(q1).getByRole("note")).toHaveTextContent("Suggestion accepted");
+    expect(q1).toHaveAttribute("data-collapsed", "true");
+    expect(q1.textContent?.replace(/\s+/g, " ").trim()).toBe("Q1 Card ids? slugs");
     expect(within(q1).queryByRole("textbox")).toBeNull();
-    expect(within(q1).getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    expect(within(q1).queryByTestId("suggestion")).toBeNull();
     // The first open question is in hand.
     expect(active()).toBe("Q2");
+    expect(q2).not.toHaveAttribute("data-collapsed");
+  });
+
+  it("a click on a ticked question's line opens it up in hand, with its answer and Reopen; moving on folds it again", async () => {
+    await openRound();
+
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Card ids\?/ }));
+
+    expect(active()).toBe("Q1");
+    expect(question("Q1")).not.toHaveAttribute("data-collapsed");
+    expect(within(question("Q1")).getByRole("note")).toHaveTextContent("Suggestion accepted");
+    expect(within(question("Q1")).getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+    form().focus();
+    await userEvent.keyboard("]q");
+    expect(active()).toBe("Q2");
+    expect(question("Q1")).toHaveAttribute("data-collapsed", "true");
+  });
+
+  it("<cr> on a ticked question in hand reopens it, as o does", async () => {
+    const backend = await openRound();
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Card ids\?/ }));
+    form().focus();
+
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus());
+  });
+
+  it("1, 2 or 3 off the answer box pick that option of the open question in hand", async () => {
+    const options = "* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates\n  * options: ISO dates | Inline tags | Git history\n  * answer:\n";
+    const backend = fakeBackend({ ...pages(), [ROUND]: roundText().replace("* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates\n  * why: they sort\n  * answer:\n", options) }, { page: ROUND });
+    render(App);
+    await screen.findByRole("region", { name: "Grill round" });
+    await waitFor(() => expect(active()).toBe("Q2"));
+    form().focus();
+
+    await userEvent.keyboard("2");
+
+    expect(screen.getByRole("textbox", { name: "Answer Q2" })).toHaveValue("Inline tags");
+    expect(backend.of("answer_grill")).toEqual([]);
   });
 
   it("Accept ticks the question through answer_grill and the editor shows the core's write", async () => {
@@ -77,7 +120,9 @@ describe("a grill round in WRITE", () => {
     expect(backend.of("answer_grill").map((c) => [c.args.path, c.args.question, c.args.answer])).toEqual([
       [ROUND, "Q2", null],
     ]);
-    await waitFor(() => expect(within(question("Q2")).getByRole("note")).toHaveTextContent("Suggestion accepted"));
+    // Answered and no longer in hand: one line with the suggestion it took.
+    await waitFor(() => expect(question("Q2")).toHaveAttribute("data-collapsed", "true"));
+    expect(question("Q2")).toHaveTextContent("ISO dates");
     expect(active()).toBe("Q3");
   });
 
@@ -90,7 +135,8 @@ describe("a grill round in WRITE", () => {
     expect(backend.pages[ROUND]).toContain("* [x] **Q2 — Done dates?**");
     await waitFor(() => expect(editorText()).toContain("  * answer: ISO, always"));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q3" })).toHaveFocus());
-    expect(within(question("Q2")).getByRole("note")).toHaveTextContent("Answered: ISO, always");
+    expect(question("Q2")).toHaveAttribute("data-collapsed", "true");
+    expect(question("Q2")).toHaveTextContent("ISO, always");
   });
 
   it("Save with an empty answer isn't written", async () => {

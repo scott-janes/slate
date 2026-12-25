@@ -1,5 +1,5 @@
 //! Commands for a window's Space: show, open, switch, create, add, and
-//! the window's open Page and app mode (the session).
+//! the window's open Page, app mode and Board density (the session).
 
 use super::*;
 
@@ -120,6 +120,24 @@ pub fn set_open_page(
     path: Option<String>,
 ) -> CommandResult<()> {
     state.windows.locked().set_page(window.label(), path);
+    state.save_session();
+    Ok(())
+}
+
+/// This window's Board density, from the session.
+#[tauri::command]
+pub fn board_density(window: WebviewWindow, state: tauri::State<'_, State>) -> Density {
+    state.windows.locked().density_of(window.label())
+}
+
+/// Records this window's Board density, for the session.
+#[tauri::command]
+pub fn set_board_density(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    density: Density,
+) -> CommandResult<()> {
+    state.windows.locked().set_density(window.label(), density);
     state.save_session();
     Ok(())
 }

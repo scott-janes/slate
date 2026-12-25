@@ -1,6 +1,6 @@
 // The fake backend's state (one per `fakeBackend`): every Space's Pages,
 // the settings, history, REVIEW, agents, pins, and the helpers over them.
-import { type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
+import { type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
 import { type Call, type FakeHistory, type FakeOptions, type Kept, FAKE_MODEL_BYTES, defaultSettings, fakeCatalog, spaceInfo } from "./defaults";
 
@@ -30,6 +30,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   };
   let reopen = options.page ?? null;
   let mode: AppMode = options.mode ?? "write";
+  let density: Density = options.density ?? "comfortable";
   let git = options.git ?? null;
   const system = { clipboard: options.clipboard ?? "" };
   const images: Record<string, string> = { ...options.images };
@@ -246,6 +247,12 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     },
     set mode(v) {
       mode = v;
+    },
+    get density() {
+      return density;
+    },
+    set density(v) {
+      density = v;
     },
     get git() {
       return git;

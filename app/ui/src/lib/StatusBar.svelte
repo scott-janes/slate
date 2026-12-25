@@ -2,8 +2,10 @@
   // The status bar, lualine style: the app mode (in its theme colour) ·
   // Vim mode · Space and git state · the Page's path in the Space · the
   // leader keys typed so far · its open Cards and grill questions ·
-  // line:col (in the mode colour, as lualine's last block). Never empty:
-  // with nothing else to say, it names the leader and Help.
+  // the Space's Board counts (`N awaiting · M doing`, in every mode; a
+  // click opens the Board on that column) · line:col (in the mode colour,
+  // as lualine's last block). Never empty: with nothing else to say, it
+  // names the leader and Help.
   import GitBranchIcon from "@lucide/svelte/icons/git-branch";
   import type { GitState, OpenCounts } from "./api";
   import type { EditorStatus } from "./editor";
@@ -28,9 +30,15 @@
     onmodemenu?: (block: HTMLElement) => void;
     /** The branch's menu (history, REVIEW). */
     onbranchmenu?: (branch: HTMLElement) => void;
+    /** The Space's Board counts: cards awaiting you and doing (null: not read). */
+    work?: { awaiting: number; doing: number } | null;
+    /** A count clicked: the Board, on that column. */
+    onwork?: (column: "awaiting-you" | "in-progress") => void;
   }
 
-  let { mode, pending = null, space, git, path, counts, editor, review = null, onmodemenu, onbranchmenu }: Props = $props();
+  let { mode, pending = null, space, git, path, counts, editor, review = null, onmodemenu, onbranchmenu, work = null, onwork }: Props = $props();
+
+  const busy = $derived(!!work && (work.awaiting > 0 || work.doing > 0));
 
   const colour = $derived(`var(--modes-${mode.id})`);
 
@@ -115,7 +123,27 @@
         ><span class="dot" style:--dot="var(--chips-awaiting-you)"></span>{plural(counts.questions, "open question", "open questions")}</span
       >
     {/if}
-    {#if pending === null && !(counts && (counts.cards || counts.questions)) && !editor && !review}
+    {#if busy && work}
+      <span data-testid="status-work" class="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          tabindex="-1"
+          class="status-link inline-flex items-center gap-1.5"
+          data-action="mode-plan"
+          title="The Board's Awaiting you column (SPC 2)"
+          onclick={() => onwork?.("awaiting-you")}><span class="dot" style:--dot="var(--chips-awaiting-you)"></span>{work.awaiting} awaiting</button
+        >
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          tabindex="-1"
+          class="status-link inline-flex items-center gap-1.5"
+          data-action="mode-plan"
+          title="The Board's Doing column (SPC 2)"
+          onclick={() => onwork?.("in-progress")}><span class="dot" style:--dot="var(--chips-in-progress)"></span>{work.doing} doing</button
+        >
+      </span>
+    {:else if pending === null && !(counts && (counts.cards || counts.questions)) && !editor && !review}
       <span data-testid="status-hint" class="inline-flex items-center gap-1.5"><kbd>SPC</kbd> keys <kbd>?</kbd> help</span>
     {/if}
   </span>
@@ -127,7 +155,8 @@
 </footer>
 
 <style>
-  .status-branch:hover {
+  .status-branch:hover,
+  .status-link:hover {
     color: var(--chrome-fg);
   }
 </style>

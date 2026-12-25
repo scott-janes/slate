@@ -67,6 +67,23 @@ html[data-vibrancy] .sidebar {
 .board-card:hover {
   border-color: color-mix(in srgb, var(--chrome-fg) 22%, var(--chrome-border));
 }
+/* Compact (TICK-033, `z`): one 30px line per card. */
+.board-card[data-density="compact"] {
+  padding: 5px 10px;
+}
+.card-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 20px;
+  font-size: 12px;
+}
+.card-line > .badge {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
+}
 [aria-current="true"] > .board-card {
   border-color: transparent;
   box-shadow: inset 0 0 0 2px var(--ring);
@@ -134,18 +151,13 @@ li:has(> .card-run) > .board-card {
   box-shadow: inset 0 0 0 2px var(--ring);
   color: var(--chrome-fg);
 }
-/* A card's one action ("Answer 3 questions"): the thing Enter does. */
-.card-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  color: var(--chrome-fg);
-  font-size: 12px;
-  font-weight: 500;
-}
-.card-action > kbd {
-  color: var(--chrome-muted);
+/* P1, the one priority a card shows (TICK-033): a small mark in its head. */
+.priority-mark {
+  color: var(--chips-priority-1);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .pill-key {
   height: 14px;
@@ -253,6 +265,24 @@ li:has(> .card-run) > .board-card {
 .grill-card-current {
   box-shadow: inset 0 0 0 2px var(--ring), var(--shadow-card);
 }
+/* A ticked question not in hand (TICK-033): one 36px line, the question and its answer. */
+.grill-card-folded {
+  padding: 0;
+}
+.grill-folded {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  text-align: left;
+}
+.grill-folded:hover {
+  background: var(--hover);
+  border-radius: inherit;
+}
 
 /* The file tree (TICK-025): chevrons, git colours on the name. */
 :root {
@@ -295,19 +325,9 @@ li:has(> .card-run) > .board-card {
   color: var(--git-renamed);
 }
 
-/* TODAY (TICK-025): a 22px list rhythm; the jump letters as quiet keycaps. */
+/* TODAY (TICK-025): a 22px list rhythm; j/k and <cr> move and open (no jump letters, TICK-033). */
 .today-row {
   height: 22px;
-}
-.today-key {
-  min-width: 18px;
-  height: 16px;
-  font-size: 10px;
-  color: var(--chrome-muted);
-  flex-shrink: 0;
-}
-.today-row[aria-current="true"] .today-key {
-  color: var(--chrome-fg);
 }
 
 /* Status bar breadcrumbs: the path's / read as › (the text stays the path). */

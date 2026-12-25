@@ -179,6 +179,7 @@ export type BoardAction =
   | "unfiled"
   | "pipeline"
   | "stack"
+  | "density"
   | "close";
 
 /** The Board's own keys, shown in its header. */
@@ -191,6 +192,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["d"], action: "done", label: "done" },
   { keys: ["r"], action: "recent", label: "recent" },
   { keys: ["u"], action: "unfiled", label: "no project" },
+  { keys: ["z"], action: "density", label: "compact cards" },
   { keys: ["Escape"], action: "close", label: "close", hidden: true },
 ];
 

@@ -25,6 +25,7 @@ Places, as the registry names them:
 | `editor-menu` | The right-click menu in the editor |
 | `hunk-menu` | The right-click menu on a REVIEW hunk |
 | `grill-menu` | The right-click menu on a grill question |
+| `today-menu` | The right-click menu on a TODAY row (TICK-033) |
 | `pane` | Clicking into the pane gives it focus |
 
 Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as keys only" lists what is deliberately out of scope, and why.
@@ -47,7 +48,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC y y` | `copy-link` | Copy link | palette | → WRITE header copy menu, editor menu, tree menu, card menu |
 | `SPC y f` | `copy-file-ref` | Copy file:line reference | palette | → editor menu, copy menu |
 | `SPC y c` | `copy-code` | Copy selection as code block | palette | → editor menu, copy menu |
-| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu) |
+| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu; `mode-plan` also the status bar's `N awaiting · M doing`, TICK-033) |
 | `SPC z` | `zen` | Zen | palette | → WRITE header zen button |
 | `SPC :` / ⌘⇧P | `command-palette` | Command palette | — | → title bar palette button, status bar mode menu |
 | `SPC h a` | `harpoon-add` | Pin this Page | palette | → WRITE header pin button, editor menu, tree menu |
@@ -82,6 +83,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `d` | `board.done` | Done window | Done select | — |
 | `r` | `board.recent` | recent | — | → header "Recent" toggle |
 | `u` | `board.unfiled` | no project | Filters checkbox | — |
+| `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |
@@ -156,9 +158,9 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `a` `t` | `today.add` | add todo | — | → "Add todo" button |
 | ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
 | `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
-| `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item) |
+| `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item), the row's menu (TICK-033) |
 | `R` | `today.run` | run next step | — | → the "▶ <step>" button on Doing rows (TICK-031) |
-| item keys | `today.item` | open the item | rows | — |
+| ~~item keys~~ | — | — | — | removed in TICK-033: `j` `k` `<cr>` is TODAY's one scheme; `<cr>` (Open) is in the row's menu |
 | sidebar `a` `x` `>` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
 
 ## WRITE sidebar (`WRITE_KEYS`) and the other sidebars

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card, RepoStatus } from "../api";
-import { planOf, prLabel, repoBits } from "./repo";
+import { planOf, prLabel, repoBadge, repoBits } from "./repo";
 
 const NOW = 1_800_000_000;
 
@@ -70,6 +70,20 @@ describe("repoBits", () => {
     expect(ci("passing")).toMatchObject({ text: "CI passing", tone: "good" });
     expect(ci("pending")).toMatchObject({ text: "CI pending" });
     expect(ci("none")).toBeUndefined();
+  });
+});
+
+describe("repoBadge", () => {
+  it("is the one bit a compact card shows: failing CI, else uncommitted files, else the PR, else where the branch is", () => {
+    const pr = (checks: "passing" | "failing" | "pending") => ({ number: 7, state: "open" as const, url: "u", checks });
+    expect(repoBadge(status({ dirty: 2, pr: pr("failing") }))).toEqual({ key: "ci", text: "CI failing", tone: "bad" });
+    expect(repoBadge(status({ dirty: 2, pr: pr("passing") }))).toEqual({ key: "dirty", text: "2 uncommitted", tone: "warn" });
+    expect(repoBadge(status({ pr: pr("passing") }))).toEqual({ key: "pr", text: "PR #7 open", tone: "good" });
+    expect(repoBadge(status({ pr: pr("pending") }))).toEqual({ key: "pr", text: "PR #7 open" });
+    expect(repoBadge(status({ ahead: 3 }))).toEqual({ key: "sync", text: "↑3" });
+    expect(repoBadge(status({ exists: false }))).toEqual({ key: "none", text: "no branch yet" });
+    expect(repoBadge(status({ flow: "trunk", branch: "main" }))?.text).toBe("no commits yet");
+    expect(repoBadge(status({}))).toEqual({ key: "branch", text: "feat/a" });
   });
 });
 

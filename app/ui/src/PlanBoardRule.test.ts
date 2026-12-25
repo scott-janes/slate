@@ -54,7 +54,7 @@ describe("the Board rule", () => {
     await ruleBoard();
 
     const actions = Array.from(column("Awaiting you").querySelectorAll("[data-testid=action]")).map((a) => a.textContent?.trim());
-    expect(actions).toEqual(["↵Answer 3 questions", "↵Approve spec", "↵Review TICK-011"]);
+    expect(actions).toEqual(["Answer 3 questions", "Approve spec", "Review TICK-011"]);
     expect(card("CSV import").querySelector("[data-testid=action]")).toBeNull();
   });
 

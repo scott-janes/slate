@@ -3,6 +3,7 @@
   // head and count, then its cards (`BoardCard`), each with its Run button
   // and, expanded, a plan's tickets; Done collapsed shows only its count.
   // Cards drag between columns; a click opens one, a right-click its menu.
+  // Compact, each card is one line and has no Run button (its menu's `r`).
   import type { Card, RepoStatus } from "../api";
   import { type AgentStore, NOT_CONNECTED } from "../agent/agents.svelte";
   import type { ColumnId } from "./board";
@@ -31,6 +32,7 @@
     ondrop,
     onrun,
     onopenticket,
+    compact = false,
   }: {
     column: { id: ColumnId; label: string; token: string };
     /** The column's name (Done says its window). */
@@ -57,6 +59,8 @@
     ondrop: () => void;
     onrun: (card: Card) => void;
     onopenticket: (path: string) => void;
+    /** One line per card (the compact density). */
+    compact?: boolean;
   } = $props();
 </script>
 
@@ -88,7 +92,7 @@
         onclick={onopendone}>{doneLabel}</button
       >
     {:else}
-    <ul role="list" aria-label={column.label} class="min-h-8 space-y-2 overflow-y-auto pt-2 pb-3">
+    <ul role="list" aria-label={column.label} class={["min-h-8 overflow-y-auto pt-2 pb-3", compact ? "space-y-1" : "space-y-2"]}>
       {#each cards as card, ri (card.id)}
         <li aria-current={focused && ri === row && (sub === null || !expanded(card)) ? "true" : undefined}>
           <button
@@ -97,6 +101,7 @@
             draggable="true"
             data-card={card.id}
             data-expanded={expanded(card) ? "true" : undefined}
+            data-density={compact ? "compact" : "comfortable"}
             class="card board-card"
             ondragstart={() => ondragstart(card)}
             onclick={() => {
@@ -109,9 +114,9 @@
               onmenu(card, { x: e.clientX, y: e.clientY });
             }}
           >
-            <BoardCard {card} modified={modified[card.path]} repo={repoStatus[card.path]} {agents} {report} />
+            <BoardCard {card} modified={modified[card.path]} repo={repoStatus[card.path]} {agents} {report} {compact} />
           </button>
-          {#if card.page?.run && agents}
+          {#if card.page?.run && agents && !compact}
             <button
               type="button"
               tabindex="-1"

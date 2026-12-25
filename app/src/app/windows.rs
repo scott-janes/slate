@@ -1,5 +1,5 @@
-//! The open windows (`Windows`: each one's Space, Page and app mode, which
-//! is the session) and opening a new one.
+//! The open windows (`Windows`: each one's Space, Page, app mode and Board
+//! density, which is the session) and opening a new one.
 
 use super::*;
 
@@ -22,6 +22,7 @@ impl Windows {
                 space: space.to_string(),
                 page,
                 mode: None,
+                density: None,
             },
         ));
     }
@@ -35,6 +36,18 @@ impl Windows {
     pub fn set_mode(&mut self, label: &str, mode: AppMode) {
         if let Some(w) = self.get_mut(label) {
             w.mode = (mode != AppMode::Write).then_some(mode);
+        }
+    }
+
+    /// Window `label`'s Board density (comfortable unless set).
+    pub fn density_of(&self, label: &str) -> Density {
+        self.get(label).and_then(|w| w.density).unwrap_or_default()
+    }
+
+    /// Window `label`'s Board is now `density`; comfortable, the default, is left out of the session.
+    pub fn set_density(&mut self, label: &str, density: Density) {
+        if let Some(w) = self.get_mut(label) {
+            w.density = (density != Density::Comfortable).then_some(density);
         }
     }
 

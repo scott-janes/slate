@@ -62,6 +62,16 @@ export const PAGES: Record<string, string> = {
   [`${V1}/tickets/TICK-014-mcp-server.md`]: ticket("TICK-014 MCP server", "blocked", "blocked_by: [TICK-013, TICK-021]\nbranch: slate/mcp\n", ["[ ] stdio"]),
 };
 
+/** `many=1`: a busy plan, a dozen tickets each in To do and Doing (the compact Board's shot). */
+const POLISH = "projects/slate/plans/2026-12-25-polish";
+const POLISH_TITLES = ["Toasts", "Fonts", "Icons", "Focus rings", "Scrollbars", "Empty states", "Tooltips", "Menus", "Dialogs", "Tabs", "Badges", "Kbd hints", "Spacing"];
+export const MANY_PAGES: Record<string, string> = Object.fromEntries(
+  POLISH_TITLES.flatMap((t, i) => [
+    [`${POLISH}/tickets/TICK-${100 + i}.md`, ticket(`TICK-${100 + i} ${t}`, "doing", i === 2 ? "priority: 1\n" : "", ["[x] Draft", "[ ] Ship"])],
+    [`${POLISH}/tickets/TICK-${200 + i}.md`, ticket(`TICK-${200 + i} ${t} polish`, "todo")],
+  ]),
+);
+
 const minutes = (n: number) => n * 60;
 const NOW_S = Math.floor(Date.now() / 1000);
 const repoStatus = (branch: string, more: Partial<RepoStatus>): RepoStatus => ({

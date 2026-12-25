@@ -365,5 +365,10 @@
         hunk: review.diff?.hunks.length ? [review.hunk + 1, review.diff.hunks.length] : null,
       }
     : null}
+  work={w.info.work}
+  onwork={(column) => {
+    w.boardColumn = column;
+    void w.setMode("plan");
+  }}
 />
 </div>

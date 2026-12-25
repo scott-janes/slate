@@ -9,7 +9,7 @@ import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline
 import type { Commit, CommitDiff, GitState, HistoryInfo, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
-import type { AppMode, Capture, CaptureTarget, NotificationSettings, Settings, SettingsView } from "./types/settings";
+import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
 
 export * from "./types/settings";
 export * from "./types/agents";
@@ -56,6 +56,10 @@ export const api = {
   setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
   /** Records this window's app mode, for the next session. */
   setMode: (mode: AppMode) => invoke<void>("set_mode", { mode }),
+  /** This window's Board density, from the session. */
+  boardDensity: () => invoke<Density>("board_density"),
+  /** Records this window's Board density, for the next session. */
+  setBoardDensity: (density: Density) => invoke<void>("set_board_density", { density }),
   // The Page commands name the Space they mean: the app refuses them if
   // the window shows another Space by the time they arrive.
   readPage: (space: string, path: string) => invoke<string>("read_page", { space, path }),

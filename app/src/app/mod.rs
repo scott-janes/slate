@@ -33,7 +33,7 @@ use slate_core::pipeline::{Pipeline, StackTicket};
 use slate_core::repo_status::RepoStatus;
 use slate_core::review::{Review, ReviewDiff, ReviewEntry, Uncommitted};
 use slate_core::search::{SearchIndex, SearchResults};
-use slate_core::session::{AppMode, Session, SessionWindow};
+use slate_core::session::{AppMode, Density, Session, SessionWindow};
 use slate_core::settings::Settings;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::sync::Locked;

@@ -1,22 +1,23 @@
 <script lang="ts">
   import { TODAY_KEYS, type TodayViewAction as Action } from "./keys";
-  // TODAY, the start screen (alpha style, as ModeToday): an ASCII slate
-  // header with today's date from the app's clock, then two columns: this
+  // TODAY, the start screen (as ModeToday): one header line with today's
+  // date from the app's clock and the counts, then two columns: this
   // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
   // in file order, then those done today) on the left; Awaiting you (Page
   // cards awaiting you, from the core's page_cards, with their type and
   // progress, then agent Cards waiting on someone across every Space:
   // Awaiting you, Doing
   // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
-  // the right; then this Space's recent Pages. Every item has its own key
-  // (todos first), which opens it, as a click does; j/k move through them
-  // and <cr> opens the one under the cursor (an Awaiting you card does its
+  // the right; then this Space's recent Pages. One navigation scheme: j/k
+  // move through the items (todos first) and <cr> opens the one under the
+  // cursor, as a click does; a right-click opens the row's menu (its keys,
+  // as `ContextMenu` items). An Awaiting you card does its
   // action, as on the Board: a grill round full screen, a spec to approve,
   // a ticket in REVIEW). On a todo: x toggles it (with
   // its Done date), > pushes it to tomorrow, P makes a plan from it, G
   // "Grill with Claude" (makes the plan if needed, copies `/sw:grill
   // "<plan path>"`); a (or t) adds a todo; n makes a new Page. The keys are
-  // `TODAY_KEYS`, which the hints show too. A Card in this Space opens at
+  // `TODAY_KEYS`, which the hint footer shows too. A Card in this Space opens at
   // its line in WRITE (<C-o> comes back); one in another Space brings that
   // Space's window forward. Live: it reads again whenever any Space
   // changes. The todos come from the window's todo store (`ctx.todos`).
@@ -35,28 +36,16 @@
   import GrillSplit from "../plan/GrillSplit.svelte";
   import SpecApprove from "../plan/SpecApprove.svelte";
   import PlayIcon from "@lucide/svelte/icons/play";
+  import ContextMenu from "../ContextMenu.svelte";
+  import { type MenuItem, scopedItem } from "../actions";
 
   let { ctx }: ModeViewProps = $props();
 
   /** How many recent Pages show. */
   const RECENT = 6;
-  /**
-   * The keys items get, in order: none of TODAY's own keys (a, t, j, k, n,
-   * x) nor c, q, h, l and /, kept for later.
-   */
-  const ITEM_KEYS = "sdfgweryuiopzvbm".split("");
-
   const hintsFor = (...actions: Action[]) => keyHints(TODAY_KEYS.filter((b) => actions.includes(b.action)));
   const START_HINTS = hintsFor("new-page", "add", "move", "open");
   const TODO_HINTS = hintsFor("toggle", "tomorrow", "plan", "grill");
-
-  const ASCII = [
-    "     _       _",
-    " ___| | __ _| |_ ___",
-    "/ __| |/ _` | __/ _ \\",
-    "\\__ \\ | (_| | ||  __/",
-    "|___/_|\\__,_|\\__\\___|",
-  ].join("\n");
 
   let groups = $state<SpaceToday[]>([]);
   /** The new todo's title while `a` asks for it. */
@@ -82,10 +71,11 @@
     void loadToday();
   }
 
-  type Item =
-    | { kind: "todo"; card: Card; key?: string }
-    | { kind: "card"; card: Card; key?: string }
-    | { kind: "page"; path: string; modified: number; key?: string };
+  type Item = { kind: "todo"; card: Card } | { kind: "card"; card: Card } | { kind: "page"; path: string; modified: number };
+
+  /** The row whose menu is open (a right-click), and where. */
+  let menu = $state<{ at: number; row: HTMLElement; x: number; y: number } | null>(null);
+  let menuView = $state<ReturnType<typeof ContextMenu>>();
 
   const SECTIONS = [
     { field: "awaiting", label: "Awaiting you" },
@@ -105,12 +95,12 @@
   const mine = $derived(ctx.todos.of(ctx.space));
   const todos = $derived(mine ? [...mine.today, ...mine.done_today] : []);
 
-  /** Every item in cursor order, keyed: todos, the Cards by Space, then recent Pages. */
+  /** Every item in cursor order: todos, the Cards by Space, then recent Pages. */
   const items = $derived.by(() => {
     const all: Item[] = todos.map((card) => ({ kind: "todo", card }));
     for (const g of groups) for (const s of SECTIONS) for (const card of section(g, s.field)) all.push({ kind: "card", card });
     for (const p of recent) all.push({ kind: "page", path: p.path, modified: p.modified });
-    return all.map((item, i) => ({ ...item, key: ITEM_KEYS[i] }));
+    return all;
   });
   const indexOfCard = (card: Card) =>
     items.findIndex((i) => i.kind !== "page" && i.card.id === card.id && i.card.space === card.space);
@@ -314,13 +304,32 @@
     // A grill round or a spec to approve fills the view: its keys only.
     if (grill) return grillView?.key(e) ?? false;
     if (approving) return approveView?.key(e) ?? false;
-    if (dispatchKey(TODAY_KEYS, handlers, e)) return true;
-    if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const at = items.findIndex((i) => i.key === e.key);
-    if (at < 0) return false;
-    choose(at);
-    return true;
+    if (menu) return menuView?.key(e) ?? true;
+    return dispatchKey(TODAY_KEYS, handlers, e);
   }
+
+  /** A right-click on item `at`'s row: the cursor goes there and its menu opens at the pointer. */
+  function rowMenu(e: MouseEvent, at: number) {
+    e.preventDefault();
+    cursor = at;
+    menu = { at, row: e.currentTarget as HTMLElement, x: e.clientX, y: e.clientY };
+  }
+
+  /** A row's menu: Open, then on a todo its keys (Tomorrow only while it is open). Each presses its key from the row. */
+  function menuOf(at: number, row: HTMLElement): MenuItem[] {
+    const item = items[at];
+    const from = () => row;
+    const out = [scopedItem("today.open", from)];
+    if (item?.kind === "todo") {
+      out.push(scopedItem("today.toggle", from));
+      if (!item.card.done) out.push(scopedItem("today.tomorrow", from));
+      out.push(scopedItem("today.plan", from), scopedItem("today.grill", from));
+    }
+    return out;
+  }
+
+  /** What a row's menu says it is for. */
+  const menuLabel = (item: Item | undefined) => (item ? (item.kind === "page" ? split(item.path).name : item.card.title) : "");
 
   /** `YYYY-MM-DD` as "Thursday 24 December" (read at noon, so no time zone moves the day). */
   const longDate = (d: string) =>
@@ -331,18 +340,14 @@
   const split = (path: string) => ({ name: path.slice(path.lastIndexOf("/") + 1), dir: path.slice(0, path.lastIndexOf("/") + 1) });
 </script>
 
-{#snippet keycap(key: string | undefined)}
-  <kbd class="today-key">{key ?? ""}</kbd>
-{/snippet}
-
 {#snippet cardRow(card: Card, todo: boolean, at = indexOfCard(card))}
   <button
     class={row}
     aria-current={at === cursor ? "true" : undefined}
     data-card={card.id}
     onclick={() => choose(at)}
+    oncontextmenu={(e) => rowMenu(e, at)}
   >
-    {@render keycap(items[at]?.key)}
     {#if todo}
       <span data-box class={["font-mono text-xs", card.done ? "text-[var(--chips-done)]" : "text-chrome-muted"]}>{card.done ? "[x]" : "[ ]"}</span>
     {/if}
@@ -367,8 +372,8 @@
       data-path={page.path}
       title={page.path}
       onclick={() => choose(at)}
+      oncontextmenu={(e) => rowMenu(e, at)}
     >
-      {@render keycap(items[at]?.key)}
       <KindIcon kind={kindOf(page.path)} />
       <span class="flex min-w-0 items-baseline gap-2"
         ><span class="order-2 truncate text-xs text-chrome-muted">{split(page.path).dir}</span
@@ -417,33 +422,30 @@
     />
   {/key}
 {:else}
+<div class="flex min-h-0 flex-1 flex-col">
 <div class="min-h-0 flex-1 overflow-y-auto">
-  <div class="mx-auto max-w-[960px] space-y-4 px-6 pt-10 pb-6">
-    <header class="text-center">
-      <pre role="img" aria-label="slate" class="inline-block text-left leading-tight" style:color="var(--modes-today)">{ASCII}</pre>
-      <p class="mt-3 text-[13px]">
-        <span data-testid="today-date">{date ? longDate(date) : ""}</span> ·
+  <div class="mx-auto max-w-[960px] space-y-4 px-6 pt-4 pb-6">
+    <!-- One line: the date and the counts, then the start buttons. -->
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="today-header">
+      <p class="min-w-0 truncate text-[13px]">
+        <span class="font-semibold" data-testid="today-date">{date ? longDate(date) : ""}</span> ·
         <span class="text-chrome-muted">
           {ctx.space ?? ""} · {mine?.done_today.length ?? 0} of {todos.length} done · {waiting} awaiting you
         </span>
       </p>
-      <p class="mt-3 flex justify-center gap-5 text-xs text-chrome-muted" aria-label="Start keys">
-        <!-- TODAY's one hint place: 6 keys and ? more (Help lists the rest). -->
-        <KeyHints hints={footerHints([...START_HINTS, ...TODO_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]], 7)} />
-      </p>
-      <p class="mt-3 flex justify-center gap-2" aria-label="Start">
+      <span class="ml-auto flex shrink-0 gap-2" role="group" aria-label="Start">
         <button class="btn btn-secondary btn-sm" data-action="today.new-page" title="New Page (n)" onclick={(e) => press(e.currentTarget, "n")}>New Page</button>
         <button class="btn btn-secondary btn-sm" data-action="today.add" title="Add a todo (a)" onclick={(e) => press(e.currentTarget, "a")}>Add todo</button>
         <button class="btn btn-quiet btn-sm" data-action="quick-capture" title={ctx.shortcut?.("quick-capture") ? `Quick capture (${ctx.shortcut("quick-capture")})` : "Quick capture"} onclick={() => ctx.run?.("quick-capture")}>Capture</button>
-      </p>
-      {#if creating !== null}
-        <label class="mx-auto mt-2 flex max-w-sm items-center gap-2 text-sm">
-          <span class="text-chrome-muted">New Page</span>
-          <input class="field min-w-0 flex-1" aria-label="New Page" bind:this={createInput} bind:value={creating} onkeydown={createKey} />
-        </label>
-      {/if}
-      {#if notice}<p role="status" class="mt-1 text-sm text-chrome-muted">{notice}</p>{/if}
+      </span>
     </header>
+    {#if creating !== null}
+      <label class="flex max-w-sm items-center gap-2 text-sm">
+        <span class="text-chrome-muted">New Page</span>
+        <input class="field min-w-0 flex-1" aria-label="New Page" bind:this={createInput} bind:value={creating} onkeydown={createKey} />
+      </label>
+    {/if}
+    {#if notice}<p role="status" class="text-sm text-chrome-muted">{notice}</p>{/if}
 
     <div class="grid items-start gap-4 md:grid-cols-2">
       <section aria-label="Todos" class={panel}>
@@ -546,7 +548,7 @@
             {#each ctx.harpoon.pins as path, i (path)}
               <li>
                 <button class={row} data-pin={i + 1} onclick={() => void ctx.openPage(path)}>
-                  {@render keycap(String(i + 1))}
+                  <span class="w-3 shrink-0 font-mono text-[11px] text-chrome-muted">{i + 1}</span>
                   <KindIcon kind={kindOf(path)} />
                   <span class="flex min-w-0 items-baseline gap-2"
                     ><span class="order-2 truncate text-xs text-chrome-muted">{split(path).dir}</span
@@ -574,9 +576,25 @@
       </ul>
     </section>
 
-    <p class="pt-2 text-center font-mono text-[11px] text-chrome-muted" data-testid="today-stats">
-      {ctx.space ?? ""} · {todos.length} todos · {waiting} awaiting you · {ctx.harpoon.pins.length} pins · {recent.length} recent Pages
-    </p>
   </div>
 </div>
+<!-- TODAY's one hint place: 6 keys and ? more (Help lists the rest). -->
+<footer role="note" class="hint-footer gap-4 px-4" aria-label="Start keys">
+  <KeyHints hints={footerHints([...START_HINTS, ...TODO_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]], 7)} />
+</footer>
+</div>
+{#if menu}
+  <ContextMenu
+    bind:this={menuView}
+    label="Today menu: {menuLabel(items[menu.at])}"
+    items={menuOf(menu.at, menu.row)}
+    x={menu.x}
+    y={menu.y}
+    onclose={() => {
+      const row = menu?.row;
+      menu = null;
+      if (row?.isConnected) row.focus();
+    }}
+  />
+{/if}
 {/if}

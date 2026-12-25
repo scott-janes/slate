@@ -24,10 +24,12 @@
   // card's frontmatter through set_page, a todo's line through set_card,
   // answer_grill, add_page_card, the todo store) as a core edit (the open
   // Page saves first, then shows it); the Board reads again on each, and on
-  // changes the watcher reports. Its parts: `BoardColumn.svelte` (a column),
+  // changes the watcher reports. `z` (or the header's toggle) switches the
+  // cards between comfortable and compact (one line each), remembered per
+  // window in the session. Its parts: `BoardColumn.svelte` (a column),
   // `BoardCard.svelte` (what a card shows), `BoardFilters.svelte`.
   import { onMount, tick, untrack } from "svelte";
-  import { api, type Board, type BoardFilter, type Card, type CardEdit, type RepoStatus } from "../api";
+  import { api, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
@@ -59,6 +61,7 @@
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import RowsIcon from "@lucide/svelte/icons/rows-3";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
@@ -69,6 +72,8 @@
 
   let board = $state<Board | null>(null);
   let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
+  /** Comfortable or compact cards (`z`): this window's, from the session. */
+  let density = $state<Density>("comfortable");
   /** Recently modified: hidden until `r` (the Board is work, not files). */
   let showRecent = $state(false);
   /** Done shows its count until `l` into it, or Enter or a click on it. */
@@ -220,7 +225,27 @@
     untrack(() => void load());
   });
 
+  // The status bar's counts were clicked: the Agent view, that column selected.
+  $effect(() => {
+    const want = ctx.boardColumn;
+    if (!want) return;
+    untrack(() => {
+      ctx.clearBoardColumn?.();
+      filter.view = "agent";
+      unfiledOnly = false;
+      const at = columnsFor("agent", showRecent).findIndex((c) => c.id === want);
+      if (at < 0) return;
+      col = at;
+      row = 0;
+      sub = null;
+    });
+  });
+
   onMount(() => {
+    api.boardDensity().then(
+      (d) => (density = d),
+      (e) => ctx.report(message(e)),
+    );
     const unlisten = api.onPageChanges((batch) => {
       if (batch.space === ctx.space) void load();
     });
@@ -456,6 +481,12 @@
     filter.view = VIEWS[(i + 1) % VIEWS.length].id;
   }
 
+  /** `z`: comfortable ⇄ compact, recorded for this window's session. */
+  function toggleDensity() {
+    density = density === "compact" ? "comfortable" : "compact";
+    api.setBoardDensity(density).catch((e) => ctx.report(message(e)));
+  }
+
   function cycleDone() {
     const i = DONE_WINDOWS.findIndex((w) => w.id === filter.done);
     filter.done = DONE_WINDOWS[(i + 1) % DONE_WINDOWS.length].id;
@@ -540,6 +571,7 @@
     },
     pipeline: () => showPlan("pipeline"),
     stack: () => showPlan("stack"),
+    density: toggleDensity,
     close: () => {
       if (!grill && !approving) return false;
       closeSplit();
@@ -715,6 +747,16 @@
     <button class="btn btn-quiet btn-sm shrink-0" aria-pressed={showRecent} title="Recent: what moved lately (r)" data-action="board.recent" onclick={(e) => press(e.currentTarget, "r")}>
       Recent
     </button>
+    <button
+      class="btn btn-quiet btn-sm shrink-0"
+      aria-label="Compact cards"
+      aria-pressed={density === "compact"}
+      title="Compact cards (z)"
+      data-action="board.density"
+      onclick={(e) => press(e.currentTarget, "z")}
+    >
+      <RowsIcon size={14} strokeWidth={1.5} aria-hidden="true" />Compact
+    </button>
     <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
       <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
     </button>
@@ -788,6 +830,7 @@
         ondrop={() => drop(column.id)}
         onrun={runCard}
         onopenticket={(path) => void ctx.openPage(path, 1)}
+        compact={density === "compact"}
       />
     {/each}
   </div>
