@@ -48,7 +48,7 @@ The commands and seams are in AGENTS.md; this is the detail.
   watcher hasn't reported yet.
 - Rough stand-ins over the fake's Pages (`fakeCards`, `fakeQuestions`; its
   today is 2026-12-24), whose real rules are tested in Rust: the Board
-  (`fakePageCard` for Page cards, `set_page`, `add_page_card`), plans,
+  (`fakePageCard` for Page cards, `set_page`, `add_card`), plans,
   Today, todos (`todos`, `add_todo`, `push_todo`, `delete_todo`,
   `make_plan`), plan (`add_ticket`, `add_grill_round`, `cycle_state`), Card
   and grill commands (`grill_round`, `answer_grill`, `reopen_grill`,

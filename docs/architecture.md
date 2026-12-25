@@ -29,7 +29,7 @@ is `space-format.md`.
   `priority:`; a grill round refused) and `add_page_card` (the Board's `a`),
   and `BoardCard` (a Page card or a line Card, as a Board column holds them;
   a Page card serialises with a line Card's fields plus `page`). Line Cards
-  are untouched: `cards`, `set_card`, Today and todos still read them.
+  are untouched: MCP `tasks`, `set_task`, Today and todos still read them.
 - `status.rs` is the one status field: `status:` (the column words) and
   `stage:` (the lifecycle), the old `state:` table (`from_state`) used to
   read old Pages (`read`, `label`) and to rewrite them (`migrate`,
@@ -86,7 +86,7 @@ is `space-format.md`.
   the preview, image kinds only). `Spaces::today` carries each Space's Page
   cards in Awaiting you (`pages`) beside its line Cards, a grill round's
   line Card left out when its Page card is there.
-- `filing.rs` is Unfiled and filing: `Space::unfiled` (the Inbox's Pages,
+- `filing.rs` is No project and Move to project: `Space::unfiled` (the Inbox's Pages,
   not `cards.md`; a plan folder as its `plan.md`), `Space::projects`
   (folders under `projects/`, with plan counts) and
   `SpacesConfig::file_plan` (moves a plan, folder and all, to
@@ -195,9 +195,16 @@ is `space-format.md`.
 
 - Thin rmcp stdio server over slate-core; one function per tool in `lib.rs`
   (`SlateServer`, the `#[tool_router]` tools), their argument and result
-  types in `types.rs` (`cards`/`set_card` for line Cards,
-  `page_cards`/`set_page` for the agent Board's Page cards; `page_cards`
+  types in `types.rs` (`tasks`/`set_task` for tasks, the line Cards;
+  `cards`/`set_page` for the agent Board's cards, the Page cards; `cards`
   follows the Board rule, `rolled_up: true` adds the rolled-up tickets).
+  `listing.rs` holds what the tools share with their deprecated aliases
+  (TICK-036, removed next release): `page_cards` (= `cards`), `set_card`
+  (= `set_task`, its task under `card`) and `cards` called with a task
+  filter (`agent`, `priority`, `done`, `personal`, status `in-progress`),
+  which lists tasks under `cards`. User-facing words are card (Page card),
+  task (line Card), No project (Unfiled) and Move to project; the code
+  keeps the old names inside.
   `read` returns the Page's text, then (when it has images) a second content
   block listing them with absolute paths. Each session records the Pages it
   writes (presence, id from `SLATE_AGENT_SESSION` when slate started the
@@ -380,7 +387,7 @@ is `space-format.md`.
   `action` (a spec opens `SpecApprove.svelte`, `a` approves); Done shows its
   count until `l` into it; Recently modified waits for `r`; counts and Done
   wording in `board.ts` (`progressOf`, `doneCount`); a Page card's moves go
-  through `set_page`, a todo's through `set_card` (`pageEdit` in `board.ts`
+  through `set_page`, a todo's through `set_task` (`pageEdit` in `board.ts`
   turns one edit into the other); <cr> opens a Page card's Page at its top,
   a todo at its line; an empty column's `Empty` placeholder takes the
   selection; the selected card is scrolled into view; the card keys sit in a
@@ -525,7 +532,7 @@ is `space-format.md`.
   `keyRouting.ts` (`keydown` through `routeKey`, panes), `menus.ts`
   (`leaderKeysOf`, the menus), `commands.ts` (agent runs, the palette's
   extra commands, weekly review, history, images), `overlays.ts` (quick
-  capture, file to project, Harpoon menu, switcher), `spaces.ts`
+  capture, move to project, Harpoon menu, switcher), `spaces.ts`
   (choosing, adding, creating Spaces), `contexts.ts` (the `ctx` sidebars
   and mode views get), `mount.ts` (start-up reads and event listeners),
   `WriteHeader.svelte` and `MissingSpace.svelte`.

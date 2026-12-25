@@ -28,7 +28,8 @@ and MCP are thin layers over it.
   `Keys`, leader actions), `templates.rs`, `links.rs` (`slate://`, UIDs,
   `locate`), `wiki.rs` (wiki links, `LinksGraph`), `pins.rs`, `assets.rs`
   (images), `filing.rs`, `capture.rs`, `format.rs`.
-- Cards and boards: `cards.rs` (line Cards), `page_cards.rs` (Page cards,
+- Cards and boards (the UI and MCP say **task** for a line Card and
+  **card** for a Page card): `cards.rs` (line Cards), `page_cards.rs` (Page cards,
   the Board rule), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`),

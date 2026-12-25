@@ -81,7 +81,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `/` | `board.filter` | filter | Project select | — (the select) |
 | `d` | `board.done` | Done window | Done select | — |
 | `r` | `board.recent` | recent | — | → header "Recent" toggle |
-| `u` | `board.unfiled` | unfiled | Filters checkbox | — |
+| `u` | `board.unfiled` | no project | Filters checkbox | — |
 | `<cr>` | `card.open` | open | card click, menu | — |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |
@@ -90,7 +90,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `x` | `card.tick` | tick | menu | — |
 | `P` | `card.plan` | make plan | — | → card menu (todos) |
 | `G` | `card.grill` | grill with Claude | — | → card menu (todos) |
-| `f` | `card.file` | file to project | "Not in a project" pill (text) | → card menu, pill is a button |
+| `f` | `card.file` | move to project | "No project" pill (text) | → card menu, pill is a button |
 | `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
 | `s` | `card.stack` | stack | — | → header Stack button, card menu |
 | menu `r` | `card-menu.run` | Run: step | ▶ on the card | the card's labelled "▶ <step>" button, always shown (TICK-031) |
@@ -171,7 +171,7 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `r` | `write-sidebar.rename` | rename | — | → tree menu |
 | `m` | `write-sidebar.relocate` | move | — | → tree menu |
 | `d` | `write-sidebar.delete` | delete | — | → tree menu |
-| `f` | `write-sidebar.file` | file to project | Unfiled badge | → tree menu |
+| `f` | `write-sidebar.file` | move to project | No project badge | → tree menu |
 | `/` `<esc>` | `write-sidebar.filter` / `.clear` | filter | — | → footer |
 
 PLAN sidebar (`PLAN_KEYS`: `a` ticket, `g` round, `s` state, `<cr>` open,
@@ -192,7 +192,7 @@ tab: rows.
 | Agent panel | `j k ⌃C N T S q` | buttons | footer → clickable |
 | Run menu | `j k <cr> <esc>` | items | — |
 | Run's project and repo picker | `<c-j>/<c-k>` `<cr>` `<c-n>` `<esc>` | rows, New project row, Choose / Save and run, Cancel / Back (TICK-031) | — |
-| Switcher, File to project, Quick capture, Prompt, Help, Keybindings | `<cr>` `<esc>` `<tab>` `[` `]` `/` | buttons for each | — |
+| Switcher, Move to project, Quick capture, Prompt, Help, Keybindings | `<cr>` `<esc>` `<tab>` `[` `]` `/` | buttons for each | — |
 
 ## Left as keys only
 

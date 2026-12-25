@@ -7,14 +7,14 @@ code is fixed.
 
 Vocabulary: **Space** (a folder of markdown files), **Page** (one `.md` file,
 named by its Space-relative path without `.md`), **Page UID** (frontmatter
-`uid:`), **Card** (a task line with `[status: …]`, or any task line in a
-Space's `todo.md`; also called a line Card), **Page card** (a whole Page on
+`uid:`), **task** (a task line with `[status: …]`, or any task line in a
+Space's `todo.md`: see [Tasks](#tasks)), **card** (a whole Page on
 the agent Board, its column from its frontmatter: see
-[Page cards](#page-cards)), **todo** (a personal Card: see [Todos](#todos-todomd)),
+[Cards](#cards)), **No project** (an Inbox Page no project holds yet), **todo** (a personal task: see [Todos](#todos-todomd)),
 **Done date** (`[done: YYYY-MM-DD]`), **due date** (`[due: YYYY-MM-DD]`).
 
 The format is a superset of the sw format the skills write today (full
-explicit attributes on every Card, attributes on every grill question).
+explicit attributes on every task, attributes on every grill question).
 Pages in that format parse and edit without being rewritten; see
 [Compatibility](#compatibility).
 
@@ -139,15 +139,15 @@ frontmatter: {}
 
 | Key | On | Meaning |
 |---|---|---|
-| `type` | every artifact | what the Page is: `plan`, `grill-round`, `spec`, `ticket`, `review`, `retro`, `handoff`, `adr`, `note`, `testing`, `template`. Drives a Card's inferred `kind`. |
-| `project` | most | the project slug. Used for a Card's project when the path doesn't give one. |
+| `type` | every artifact | what the Page is: `plan`, `grill-round`, `spec`, `ticket`, `review`, `retro`, `handoff`, `adr`, `note`, `testing`, `template`. Drives a task's inferred `kind`. |
+| `project` | most | the project slug. Used for a task's project when the path doesn't give one. |
 | `uid` | any Page | the **Page UID** (see [Page UIDs](#page-uids)). Added by slate. |
 | `id` | spec, ticket | the artifact ID, e.g. `SPEC-001`, `TICK-003`. **Not** a Page UID. |
-| `status` | grill-round, any Page card | its Board column, the same words on every Page type: `awaiting-you\|todo\|doing\|blocked\|done` (a grill round's `answered` reads as `done`). See [Status and stage](#status-and-stage). |
+| `status` | grill-round, any card | its Board column, the same words on every Page type: `awaiting-you\|todo\|doing\|blocked\|done` (a grill round's `answered` reads as `done`). See [Status and stage](#status-and-stage). |
 | `stage` | plan, spec, adr, inbox page | where it is in its lifecycle, shown as a pill and never its column: plan `draft\|grilling\|grilled\|specced\|moved`; spec `draft\|ready`; adr `proposed\|accepted\|superseded`; inbox `inbox\|needs-triage\|needs-info\|ready-for-plan\|ready-for-spec\|wontfix\|moved`. |
 | `state` | older Pages | read for one release through [the old `state:` table](#old-state) and rewritten by `slate migrate-status`; slate never writes it. |
-| `done` | grill-round, any Page card | the Done date, `YYYY-MM-DD`: set by slate with a round's `status: answered`, or when a Page card moves to Done. |
-| `priority` | any Page card | `1`, `2` or `3`: the Page card's priority. |
+| `done` | grill-round, any card | the Done date, `YYYY-MM-DD`: set by slate with a round's `status: answered`, or when a card moves to Done. |
+| `priority` | any card | `1`, `2` or `3`: the card's priority. |
 | `round` | grill-round | the round number. |
 | `plan` | grill-round, spec, ticket | the plan folder's slug. |
 | `spec` | ticket | the parent spec's `id`. |
@@ -290,12 +290,14 @@ uid: 7m2p0zcd
 # Scratch
 ```
 
-## Cards
+## Tasks
 
-A **Card** is a task line that carries a `[status: …]` attribute, or any
+A **task** is a task line that carries a `[status: …]` attribute, or any
 task line in a Space's `todo.md` (see [Todos](#todos-todomd)). It is what
-Today, the Board's Personal view and the `cards` tool show; the Board's
-Agent view shows whole Pages instead (see [Page cards](#page-cards)).
+Today, the Board's Personal view and the `tasks` tool show; the Board's
+Agent view shows whole Pages instead, as cards (see [Cards](#cards)). In
+the file a task keeps its `[status: …]` words (`in-progress`, …); slate
+shows them with the Board's words (Doing).
 
 ### Task lines
 
@@ -307,11 +309,11 @@ text. It may be indented. Task lines inside fenced code blocks are not tasks.
 
 An attribute is `[key: value]` anywhere in the task text: `key` is lowercase
 letters, digits and `_`; `value` is everything up to the next `]`, trimmed.
-`[[wiki links]]` are not attributes. The Card's **title** is the task text
+`[[wiki links]]` are not attributes. The task's **title** is the task text
 with its attributes removed and runs of spaces collapsed.
 
-A task line without `status` is a plain task, not a Card (except in the
-Space's `todo.md`).
+A task line without `status` is a plain checklist line, not a task (except
+in the Space's `todo.md`).
 
 #### Example: card-minimal
 
@@ -340,7 +342,7 @@ card:
 
 #### Example: card-not-a-card
 
-No `status`, so it is a plain task and no Card.
+No `status`, so it is a plain checklist line and no task.
 
 Input:
 
@@ -378,7 +380,7 @@ card:
 
 #### Example: card-indented-and-in-code
 
-Only the indented task outside the code block is a Card.
+Only the indented task outside the code block is a task.
 
 Page: `projects/aeris/notes/today.md` with no frontmatter
 
@@ -409,14 +411,14 @@ cards:
 `status` is one of:
 
 - `awaiting-you`: the user must act.
-- `in-progress`: an agent is working on it (the Board's Doing column; a Page card says `doing`).
+- `in-progress`: an agent is working on it (the Board's Doing column; a card says `doing`).
 - `blocked`: waiting on something outside.
 - `todo`: a personal todo, the user's own task rather than an agent's (see
   [Todos](#todos-todomd)).
 
-A Card is **done** when its box is ticked. Ticking keeps `status` as it was;
-the box, not the status, says whether a Card is done. Any other `status`
-value is kept in the file and the Card is shown with that value as written.
+A task is **done** when its box is ticked. Ticking keeps `status` as it was;
+the box, not the status, says whether a task is done. Any other `status`
+value is kept in the file and the task is shown with that value as written.
 
 #### Example: card-status-values
 
@@ -444,7 +446,7 @@ cards:
 
 ### project (inferred from the path)
 
-When the Card has no `[project: …]`, its project is `<slug>` if the Page's
+When the task has no `[project: …]`, its project is `<slug>` if the Page's
 path starts with `projects/<slug>/` or `Projects/<slug>/`. Otherwise it is
 the Page's frontmatter `project:`, and otherwise there is none.
 
@@ -517,7 +519,7 @@ card: { project: null }
 
 ### kind (inferred from the Page's type)
 
-When the Card has no `[kind: …]`, its kind comes from the Page's frontmatter
+When the task has no `[kind: …]`, its kind comes from the Page's frontmatter
 `type:`: `grill-round` → `grill`; any other type is used as the kind as it is
 (`plan` → `plan`, `spec` → `spec`, `ticket` → `ticket`, `review`, `retro`,
 `handoff`, `note`, …). A Page without `type:` gives no kind.
@@ -541,7 +543,7 @@ card: { kind: review }
 
 #### Example: card-kind-from-grill-round-type
 
-The round Card (see [Grill rounds](#grill-rounds)) and any other Card on a
+The round task (see [Grill rounds](#grill-rounds)) and any other task on a
 grill round Page get `kind: grill`.
 
 Page: `projects/aeris/plans/2026-01-14-auth/grill/round-01.md` with
@@ -555,7 +557,7 @@ kind: grill
 
 ### agent
 
-When the Card has no `[agent: …]`, its agent is `claude`.
+When the task has no `[agent: …]`, its agent is `claude`.
 
 #### Example: card-agent-default
 
@@ -604,8 +606,8 @@ card:
 
 ### priority
 
-`[priority: 1|2|3]` is optional: `1` = top, `2` = normal, `3` = low. A Card
-without one has no priority and sorts after every Card that has one. Any
+`[priority: 1|2|3]` is optional: `1` = top, `2` = normal, `3` = low. A task
+without one has no priority and sorts after every task that has one. Any
 other value is kept in the file and read as no priority.
 
 #### Example: card-priority
@@ -635,20 +637,20 @@ cards:
 ### Todos (`todo.md`)
 
 A Space's **todo list** is the Page `todo.md` at its root. Every task line
-in it (outside code blocks, at any indent) is a Card, with `[status: …]` or
+in it (outside code blocks, at any indent) is a task, with `[status: …]` or
 without:
 
 - With no `status`, it reads as `todo`.
 - Its **group** is the text of the nearest heading above it (any level,
   `#` marks and spaces trimmed), or none before the first heading.
 - Explicit attributes still win: `[status: in-progress]` on a todo is a
-  todo being done; project, kind and agent are inferred as for any Card.
+  todo being done; project, kind and agent are inferred as for any task.
 - A `todo.md` in a folder is an ordinary Page.
 
-A Card is **personal** (a todo) when it is on `todo.md` or has
-`status: todo`, wherever it is; every other Card is an **agent** Card. The
-Board's Personal view shows personal Cards, one per line (To do, Doing,
-Done); its Agent view shows Page cards (see [Page cards](#page-cards)), and
+A task is **personal** (a todo) when it is on `todo.md` or has
+`status: todo`, wherever it is; every other task is an **agent** task. The
+Board's Personal view shows personal tasks, one per line (To do, Doing,
+Done); its Agent view shows cards (see [Cards](#cards)), and
 its All view both.
 
 #### Example: todo-list
@@ -684,7 +686,7 @@ cards:
 
 #### Example: todo-status-elsewhere
 
-`status: todo` makes a Card personal on any Page.
+`status: todo` makes a task personal on any Page.
 
 Page: `projects/aeris/plans/2026-01-14-auth/plan.md` with frontmatter
 `type: plan`
@@ -751,10 +753,10 @@ todos:
 
 ### Done dates
 
-Ticking a Card (in slate, through MCP or by a skill) adds `[done: YYYY-MM-DD]`
+Ticking a task (in slate, through MCP or by a skill) adds `[done: YYYY-MM-DD]`
 with today's date at the end of the line. Unticking removes it. Ticking a
-Card that is already ticked changes nothing (it keeps its Done date, or
-lack of one). A ticked Card
+task that is already ticked changes nothing (it keeps its Done date, or
+lack of one). A ticked task
 without a Done date (ticked before Done dates existed) still counts as done
 but only shows under the Done column's **All** filter; **This week** means
 since Monday of the current week, **Last week** the seven days before that.
@@ -812,9 +814,9 @@ done_filters:
 
 ### Due dates
 
-`[due: YYYY-MM-DD]` is the day a Card is for. Pushing a todo to tomorrow
+`[due: YYYY-MM-DD]` is the day a task is for. Pushing a todo to tomorrow
 (`>` in TODAY) sets `due` to the day after today: the value is replaced in
-place, or the attribute appended, as any Card edit. A `due` that isn't a
+place, or the attribute appended, as any task edit. A `due` that isn't a
 date is kept in the file and read as none.
 
 #### Example: due-push-adds
@@ -849,9 +851,9 @@ After:
 * [ ] Call the bank [due: 2026-01-17] [priority: 2]
 ```
 
-### Editing a Card
+### Editing a task
 
-slate changes a Card by rewriting **only that line**. Setting an attribute
+slate changes a task by rewriting **only that line**. Setting an attribute
 that exists replaces its value in place; setting one that doesn't appends it
 at the end of the line; attribute order and every other byte of the line
 stay as they were. The rest of the Page is byte-identical. An edit fails
@@ -868,7 +870,7 @@ Before:
 * [ ] Another card [status: awaiting-you]
 ```
 
-After (set status of the first Card to `blocked`):
+After (set status of the first task to `blocked`):
 
 ```markdown
 # Ticket
@@ -921,7 +923,7 @@ After (add `Call the bank`):
 Deleting a todo (`d` in TODAY's sidebar) removes **only its line** from its
 Page, with the line's ending; the rest of the Page is byte-identical. It
 fails, changing nothing, if the line changed since it was read. Only todos
-(personal Cards) are deleted this way.
+(personal tasks) are deleted this way.
 
 #### Example: todo-delete
 
@@ -1041,11 +1043,11 @@ set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`.
 - A nested `rephrase: please` bullet asks Claude to reword the question
   (see [Asking for a rephrase](#asking-for-a-rephrase)). It isn't a note.
 
-### The round is one Card
+### The round is one task
 
-A grill round shows as **one Card**, not one per question:
+A grill round shows as **one task**, not one per question:
 
-- status: frontmatter `status:`; `answered` means the Card is done, with
+- status: frontmatter `status:`; `answered` means the task is done, with
   frontmatter `done:` as its Done date (none → All only). A round without
   `status:` reads as `answered` when it has questions and every one is
   ticked, otherwise `awaiting-you` (a round with no questions yet included). The status is taken as written even when it disagrees
@@ -1054,10 +1056,10 @@ A grill round shows as **one Card**, not one per question:
   <total> open`, with `N` from the file name `round-NN.md` (leading zeros
   dropped). A round whose file isn't named `round-<digits>.md` uses its
   first `# ` heading instead of `round <N>`, or without one the Page's name.
-- project, kind, agent: as for any Card (path or frontmatter `project:`,
+- project, kind, agent: as for any task (path or frontmatter `project:`,
   `kind: grill`, `agent: claude`).
 
-Question lines are never Cards themselves, even if they carry `[status: …]`
+Question lines are never tasks themselves, even if they carry `[status: …]`
 (see [Compatibility](#compatibility)).
 
 ### Answer protocol
@@ -1457,16 +1459,16 @@ plans:
     state: null
 ```
 
-### Unfiled Pages and filing a plan
+### Pages with no project and moving a plan
 
-A Page under the Inbox (`inbox/` or `Inbox/`) is **Unfiled**: an Inbox
+A Page under the Inbox (`inbox/` or `Inbox/`) has **No project**: an Inbox
 plan or note no project holds yet (PLAN's sidebar lists them above the
 projects; the Inbox's `cards.md` isn't one). A plan folder in the Inbox (a
 folder holding a `plan.md`) is its `plan.md` alone. Its kind is `plan` for
 a `plan.md` or `type: plan`, else `note`.
 
 A **project** is a folder directly in `projects/` (or `Projects/` when only
-that exists). Filing a plan to project `<p>` (slate's `f`) moves it to
+that exists). Moving a plan to project `<p>` (slate's `f`) moves it to
 `projects/<p>/plans/<name>/`, making the project's folder if it is new:
 
 - a plan folder moves whole (every Page in it, at the same place inside,
@@ -1479,21 +1481,21 @@ that exists). Filing a plan to project `<p>` (slate's `f`) moves it to
 - Pages keep their text, so their `uid:`s, `slate://` links and the plan's
   relative links still work, and pins follow; a target that is there
   already, or a project name that isn't one folder name (not starting with
-  a dot), is refused and nothing moves; a filing that fails part-way is
+  a dot), is refused and nothing moves; a move that fails part-way is
   undone.
 
 `inbox/csv-import.md` (with `created: 2026-12-20`) filed to `budget-app`
 is `projects/budget-app/plans/2026-12-20-csv-import/plan.md`.
 
-### Adding a Card from the Board
+### Adding a task from the Board
 
-Adding a line Card to the Inbox (slate's `add_card`) appends `* [ ]
+Adding a task to the Inbox (slate's `add_task`) appends `* [ ]
 <title> [status: awaiting-you]` (the title one line of text) as the last
 line of the Page `cards.md` in the Space's Inbox (`inbox/`, or `Inbox/`
 when only that exists: see [Templates](#templates)), made if it isn't
 there. Its line endings are kept, and a Page without a final newline gets
-one before the Card. (The Board's `a` adds a Page card in the Agent view,
-see [Adding a Page card from the Board](#adding-a-page-card-from-the-board),
+one before the task. (The Board's `a` adds a card in the Agent view,
+see [Adding a card from the Board](#adding-a-card-from-the-board),
 and a todo in the Personal view, see [Adding a todo](#adding-a-todo).)
 
 #### Example: board-add-card
@@ -1854,21 +1856,21 @@ type: config
 | ~/git/budget | budget |  |  |  |
 ```
 
-## Page cards
+## Cards
 
-The Board's Agent view shows **Page cards**: one card per Page, not one per
-task line. Line Cards are unchanged and still what `cards`, `set_card`,
-Today and the Personal view's todos read; a Page card is another way to
+The Board's Agent view shows **cards**: one card per Page, not one per
+task line. Tasks are unchanged and still what `tasks`, `set_task`,
+Today and the Personal view's todos read; a card is another way to
 look at a whole Page.
 
-A Page is a Page card when it is a plan (`type: plan`, or a `plan.md` with
+A Page is a card when it is a plan (`type: plan`, or a `plan.md` with
 no `type`), a spec (`type: spec`), a ticket (`type: ticket`), a grill round
 (`type: grill-round`), or any other Page with a frontmatter `status:`. The
 Space's `todo.md` never is.
 
 ### Status and stage
 
-A Page card's column is its frontmatter `status:`, one field with one set
+A card's column is its frontmatter `status:`, one field with one set
 of words for every Page type:
 
 | `status:` | Column |
@@ -1881,7 +1883,7 @@ of words for every Page type:
 
 A grill round's `answered` reads as `done` (and a grill round without
 `status:` reads its status from its boxes: see
-[The round is one Card](#the-round-is-one-card)). An older word in
+[The round is one task](#the-round-is-one-task)). An older word in
 `status:` (`in-progress`, `review`, …) reads as the table below says. No
 `status:`, or a word nobody knows: To do.
 
@@ -1896,13 +1898,13 @@ in Awaiting you (see [The Board rule](#the-board-rule)) and the next
 ### Old `state:`
 
 Pages written before `stage:` carry `state:` instead. For one release
-slate still reads it, through one table: a Page card without `status:`
+slate still reads it, through one table: a card without `status:`
 takes its column from it, and one without `stage:` its stage. slate never
 writes `state:`: any change slate makes to such a Page's column (a move,
 Approve, `s`) rewrites the `state:` line as `slate migrate-status` would
 first.
 
-On a Page card (a plan, spec, ticket or grill round, a `plan.md`, or any
+On a card (a plan, spec, ticket or grill round, a `plan.md`, or any
 Page with `status:`):
 
 #### Example: state-table
@@ -1928,8 +1930,8 @@ Page with `status:`):
 - { state: needs-triage, type: note, status: null, stage: needs-triage }
 ```
 
-Any other word on a Page card is To do, the word kept as its stage. A Page
-that isn't a Page card (an ADR, an Inbox note, a handoff) only moves its
+Any other word on a card is To do, the word kept as its stage. A Page
+that isn't a card (an ADR, an Inbox note, a handoff) only moves its
 word to `stage:`: adding `status:` would put it on the Board.
 
 ### Migrating `state:`
@@ -2076,17 +2078,17 @@ status: answered
 ```
 
 The columns, left to right: Awaiting you, To do, Doing, Blocked, Done,
-and Recently modified (open Page cards, the most recently modified Page
+and Recently modified (open cards, the most recently modified Page
 first; hidden until `r`). Each column but Done lists priorities first (1,
 2, 3, then none), then path order; Done lists the newest Done date first.
-Which Page cards the Board shows at all is [the Board rule](#the-board-rule).
+Which cards the Board shows at all is [the Board rule](#the-board-rule).
 
-### What a Page card shows
+### What a card shows
 
 - **title**: the Page's first `# ` heading, else its file name without `.md`.
 - **kind**: its `type:` (`grill-round` reads as `grill`), `plan` for a
   `plan.md` without one.
-- **project** and **agent**: as for a line Card (the path or `project:`;
+- **project** and **agent**: as for a task (the path or `project:`;
   `agent:`, else `claude`).
 - **stage**: its stage (see [Status and stage](#status-and-stage)), a pill.
 - **priority**: frontmatter `priority:` (`1`, `2` or `3`; anything else is none).
@@ -2183,11 +2185,11 @@ page_cards:
 
 The Board shows work that needs the user or is moving, not every Page:
 
-> A Page is a Page card if it has frontmatter `status:`, or its `type` is
+> A Page is a card if it has frontmatter `status:`, or its `type` is
 > `plan`, `spec`, `grill-round` or `ticket`. A ticket is shown as its own
 > card only when its column is Awaiting you, Doing or Blocked;
 > otherwise it is counted on its plan's card and listed when the plan card
-> is expanded. A Page card in Done is shown while its `done:` date is this
+> is expanded. A card in Done is shown while its `done:` date is this
 > week (since Monday, as todos are); a plan's tickets and grill rounds
 > leave Done with the plan. No other Page appears on the Board.
 
@@ -2201,7 +2203,7 @@ The Board shows work that needs the user or is moving, not every Page:
   else its column.
   A plan with no tickets counts its own task lines instead.
 - **Done** is the frontmatter `done:` only (never when a file was
-  modified): a Page card without one isn't shown in Done. A plan's tickets
+  modified): a card without one isn't shown in Done. A plan's tickets
   and grill rounds in Done aren't shown while the plan is in Done: they are
   under the plan's card. (The Board's other Done windows, Last week and
   All, place cards by the same `done:` date and leave the same ones out.)
@@ -2212,9 +2214,9 @@ The Board shows work that needs the user or is moving, not every Page:
   `status: awaiting-you` (a spec in `stage: draft` waiting for approval, a
   ticket to review, a plan in `stage: draft`), or a grill round with open
   questions. Each card there has one **action**, from its type and stage,
-  the same wherever it is shown (the Board, TODAY, MCP `page_cards`):
+  the same wherever it is shown (the Board, TODAY, MCP `cards`):
 
-  | Page card | Action | Label |
+  | Card | Action | Label |
   |---|---|---|
   | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
   | spec (any stage but `ready`) | `approve` | `Approve spec` |
@@ -2466,9 +2468,9 @@ stage: ready
 # SPEC-001 — Auth
 ```
 
-### Moving a Page card
+### Moving a card
 
-Moving a Page card to another column (drag, `m`, `>`, its menu) sets its
+Moving a card to another column (drag, `m`, `>`, its menu) sets its
 `status: <column>` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`),
 the same word for every type, in place, or adds it as the last key. Its
 `stage:` doesn't change. A Page with an old `state:` has that line
@@ -2476,7 +2478,7 @@ rewritten as [Migrating `state:`](#migrating-state) says first; slate
 never writes `state:`.
 
 Moving to Done also sets `done: <today>`; moving out of Done removes
-`done:`. Ticking a Page card moves it to Done and unticking it moves it to
+`done:`. Ticking a card moves it to Done and unticking it moves it to
 To do. Setting its priority sets `priority:`. A grill round isn't moved by
 hand: it is answered when its questions are (see
 [Answer protocol](#answer-protocol)), so moving one is refused.
@@ -2588,9 +2590,9 @@ status: todo
 # Release notes
 ```
 
-### Adding a Page card from the Board
+### Adding a card from the Board
 
-`a` on the Board's Agent view adds a Page card: a new Page in the Space's
+`a` on the Board's Agent view adds a card: a new Page in the Space's
 Inbox named after its title (as the Plan template names one: see
 [Templates](#templates)), with `status: awaiting-you` and the day it was
 made, and the title as its heading. An existing Page of that name is never
@@ -2881,25 +2883,25 @@ aeris: { repo: ~/git/aeris, base: null, flow: stacked }
 INSIGHTS reads its numbers from the Space as it is and from its git
 History; it writes nothing except the weekly review page.
 
-- **Cards** are agent work: every Page card and every line Card that isn't
-  a todo (a grill round's line Card is its Page card). Grill rounds have
-  their own numbers, so they aren't counted as Cards done, in cycle time
+- **Work** is the agent's: every card and every task that isn't
+  a todo (a grill round's task is its card). Grill rounds have
+  their own numbers, so they aren't counted as work done, in cycle time
   or per project.
 - **Done in a range**: in Done with a `done:` (or `[done: …]`) date in it.
 - **Cycle time**: from the first commit that wrote a Doing `status:` (or
   an old `state:` that reads as Doing) to the last that wrote a Done one
-  (Page cards only). The `slate: migrate status` commit is left out: it
+  (cards only). The `slate: migrate status` commit is left out: it
   changes words, not columns.
 - **Claude vs you**: lines added plus removed in `slate (claude): ` and
   `slate: ` commits; outside commits count for nobody.
-- **Stale**: an open Card whose Page hasn't changed (uncommitted changes,
+- **Stale**: an open card or task whose Page hasn't changed (uncommitted changes,
   else its last commit, else its file's time) for 7 days or more.
 
 ### The weekly review page
 
 `SPC t w` (or Weekly review in INSIGHTS) writes
 `reviews/weekly/<YYYY>-W<NN>.md`, the ISO week holding today, with
-`type: review` and `review: weekly`: the week's Cards done, grill rounds
+`type: review` and `review: weekly`: the week's cards and tasks done, grill rounds
 answered, Pages created (commits that added them) and Claude's and your
 changed lines, then `## Notes` for you. It is written once and never
 written over: a second run opens the page as it is.
@@ -3257,12 +3259,12 @@ created: "{{date}}"
 
 ### Built-in templates
 
-The built-ins make Pages in the sw shapes, with Cards in the lean format
+The built-ins make Pages in the sw shapes, with tasks in the lean format
 (only `[status: …]`; project, kind and agent are inferred). Besides
 `{{title}}`, `{{date}}` and `{{project}}` they use these placeholders, which
 the caller fills (unfilled ones stay as written, for the user to fill):
 
-| Template | Makes `type:` | Other placeholders | Card |
+| Template | Makes `type:` | Other placeholders | Task |
 |---|---|---|---|
 | Plan | `plan` (`status: awaiting-you`, `stage: draft`) | | `Grill {{title}}` |
 | Grill round | `grill-round` (`status: awaiting-you`) | `{{plan}}`, `{{round}}` | the round itself, one empty `Q1` |
@@ -3273,7 +3275,7 @@ the caller fills (unfilled ones stay as written, for the user to fill):
 | Handoff | `handoff` | | none |
 | ADR | `adr` (`stage: proposed`) | | none |
 
-Every Card the built-ins add has `[status: awaiting-you]`. Every built-in but
+Every task the built-ins add has `[status: awaiting-you]`. Every built-in but
 Grill round sets `created: {{date}}`.
 
 ### Agent instructions in templates
@@ -3404,15 +3406,15 @@ slate must open the sw Spaces that exist today (such as the agentic-workflow
 folder) as they are. Their pages carry every attribute explicitly and put
 attributes on each grill question. That format is valid here:
 
-- Explicit `[project:]`, `[agent:]`, `[kind:]` and `[id:]` on a Card are read
+- Explicit `[project:]`, `[agent:]`, `[kind:]` and `[id:]` on a task are read
   as written. slate never removes an attribute because it matches the
   inferred value, and never adds one it could infer.
 - `[id: …]` and any other unknown attribute are kept in place and exposed
-  with the Card.
+  with the task.
 - Grill questions with attributes (`[status: awaiting-you] [kind: grill]
   [id: Q1]` …) still parse as questions: their attributes are left out of the
-  question text, are not Cards, and don't affect the answer state (the box
-  does). The round is still one Card from its frontmatter.
+  question text, are not tasks, and don't affect the answer state (the box
+  does). The round is still one task from its frontmatter.
 - Opening, reading or editing a Page never rewrites it: only the line (or
   frontmatter key) being changed is written, and nothing is normalised on
   the way.
@@ -3528,7 +3530,7 @@ mcp = "read-only"
   held only `chalk` → `~/chalk` as the default.
 - `mcp` is what `slate mcp` (Claude) may do in the Space: `"read-write"`
   (the default when left out) or `"read-only"`. In a read-only Space every
-  MCP tool that writes (`write`, `edit`, `set_card`, `answer_grill`,
+  MCP tool that writes (`write`, `edit`, `set_task`, `answer_grill`,
   `create_from_template`, and `resolve` asked to add a UID) refuses with an
   error naming the Space and this setting; tools that only read still work.
   The app itself can always write. Any other value is a config error.
