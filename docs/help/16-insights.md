@@ -1,6 +1,7 @@
 # INSIGHTS
 
-INSIGHTS (`SPC 4`) is dashboards, kept apart from your plans. Every number
+INSIGHTS (`SPC t i`, **Insights** in the palette, or Settings → Insights) is
+dashboards, kept apart from your plans. It has no mode tab. Every number
 comes from your Spaces as they are and from their git history: nothing is
 tracked on the side, and INSIGHTS writes nothing except the weekly review.
 

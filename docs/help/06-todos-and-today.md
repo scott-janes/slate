@@ -5,7 +5,7 @@ is a todo, with or without a status, grouped by the heading above it.
 `[status: todo]` anywhere else makes a todo too. Everything else is an agent
 card.
 
-## TODAY (`SPC 5`)
+## TODAY (`SPC 4`)
 
 The start screen. One line at the top gives the date and the counts (done
 today, awaiting you), with New Page, Add todo and Capture beside it. Below

@@ -8,7 +8,7 @@ repo.
 
 ## Start
 
-1. slate opens in TODAY (`SPC 5`): your todos and what is waiting on you.
+1. slate opens in TODAY (`SPC 4`): your todos and what is waiting on you.
    `SPC 2` shows the Board, with Awaiting you first.
 2. In the terminal, `claude`, then `/sw:pickup`. It shows the latest handoff
    and what is in flight. Pick one, or carry on below.

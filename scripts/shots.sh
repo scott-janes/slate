@@ -56,6 +56,8 @@ SCREENS="
 03g-board-stack|mode=plan&steps=focus:view,key:l,key:l,key:s,wait:400
 03h-board-next-steps|mode=plan
 03e-board-done|mode=plan&steps=focus:view,key:l,key:l,key:l,key:l,key:l,key:l,key:l
+03k-board-filters-set|mode=plan&steps=select:%5Baria-label%3DProject%5D=slate,focus:view,key:d,wait:300
+03l-board-filters-open|mode=plan&steps=click:%5Baria-controls%3Dboard-filters%5D,wait:300
 04-grill|mode=write&page=$V1/grill/round-02.md
 04c-grill-answered|mode=write&page=$V1/grill/round-02.md&steps=focus:%5Bdata-testid%3Dgrill-form%5D,key:2,key:ctrl%2Bs,wait:300,type:Five%20columns,key:ctrl%2Bs,wait:300
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR,wait:300
@@ -78,6 +80,7 @@ SCREENS="
 16c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
 20-insights|mode=insights&steps=focus:view,wait:400
 20b-insights-drill|mode=insights&steps=focus:view,key:5,key:CR,wait:400
+20c-settings-insights|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dinsights%5D,wait:400
 17-run-button|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=focus:editor
 17b-run-menu|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=click:%5Baria-label%3D%22More%20ways%20to%20run%22%5D,wait:300
 17c-sessions|mode=write&page=$V1/plan.md&sessions=1&steps=click:%5Bdata-testid%3Dsession-chip%5D,wait:400,key:l,wait:200

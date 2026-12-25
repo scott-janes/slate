@@ -18,22 +18,27 @@ Everything can be clicked or keyed, and both do the same thing:
   Help; the status bar's mode block (modes, the palette, panels) and branch
   (History, REVIEW); WRITE's header (back, frontmatter pills, editor/split/preview, zen,
   pin, copy, more, close); the sidebar's source icons, filter, + and hide;
-  REVIEW's hunk buttons and Inline / Side by side; the Board's view switch,
-  Recent, Compact and Add; TODAY's New Page, Add todo and Capture.
+  REVIEW's hunk buttons and Inline / Side by side; the Board's Add, Compact
+  and Filters (and its filter chips); TODAY's New Page, Add todo and Capture.
 - **Which-key** entries (after `SPC`) are clickable too.
 
-## The five modes
+## The four modes
 
 | Keys | Mode | What it is |
 |---|---|---|
 | `SPC 1` | WRITE | the editor and its preview |
 | `SPC 2` | PLAN | the Board, with plans, grill rounds and tickets in the sidebar |
 | `SPC 3` | REVIEW | what changed outside slate, a hunk at a time, and the history |
-| `SPC 4` | INSIGHTS | dashboards: work done, cycle time, grill rounds, Claude vs you, stale work, projects |
-| `SPC 5` | TODAY | your todos and what is waiting on you |
+| `SPC 4` | TODAY | your todos and what is waiting on you |
 
-The modes are the tabs in the title bar (`1 Write` … `5 Today`; click one or
-press its keys); the open mode's tab is underlined in its colour. The mode
+The modes are the tabs in the title bar (`1 Write` … `4 Today`; click one or
+press its keys); the open mode's tab is underlined in its colour.
+
+**INSIGHTS** (the dashboards: work done, cycle time, grill rounds, Claude vs
+you, stale work, projects) has no tab: open it with `SPC t i`, **Insights**
+in the palette, or **Open Insights** in Settings → Insights. The weekly
+review is `SPC t w`, TODAY's **Weekly review** button, or Settings →
+Insights. The mode
 also shows in the first block of the status line, in the same colour. A new
 window starts in TODAY unless Settings says otherwise.
 
