@@ -59,12 +59,20 @@ TODAY lists the same cards with the same actions, and `<cr>` there does
 the same. When nothing waits,
 the column says **Nothing waiting on you**.
 
-## The filter bar
+## The header and Filters
 
-The Board opens on the Agent view, all projects, This week, with the cursor
-in Awaiting you. The bar keeps the **project** and the **Done window**
-(This week, Last week, All) in view; **Filters** holds the view, agent,
-kind and **No project** (only Inbox Pages no project holds yet).
+The Board opens on the Agent view, every project and Done this week, with
+the cursor in Awaiting you. The header shows only the title, the count of
+open cards, **Add**, **Compact** and **Filters**.
+
+**Filters** (or `/`) opens a popover holding the **view** (Agent, Personal,
+All), the **project**, the **Done** window (This week, Last week, All), the
+**kind**, the **agent**, the **Recently modified** column and **No project**
+(only Inbox Pages no project holds yet). `<esc>` or a click outside closes it.
+
+Each filter that is set shows as a chip beside the title: `slate ×`,
+`Last week ×`, `Personal ×`. Click a chip to take that filter off (Done
+goes back to This week). With nothing set, no chips show.
 
 All five columns fit a 1440-wide window with the sidebar open: Done shows
 only its count ("3 done this week") until you go into it.
@@ -78,8 +86,8 @@ only its count ("3 done this week") until you go into it.
 - **Personal**: your todos, in To do, Doing and Done.
 - **All**: both.
 
-`d` cycles the Done window. `r` shows Recently modified (the Pages touched
-last) as a sixth column, and hides it again.
+`d` cycles the Done window (This week, Last week, All). `r` shows Recently
+modified (the Pages touched last) as a sixth column, and hides it again.
 
 ## Keys
 
@@ -99,7 +107,7 @@ last) as a sixth column, and hides it again.
 | `s` | the plan's stack of tickets |
 | `.` | the card's menu (a right-click too) |
 | `a` | add a card (a new Page) to the Inbox (a todo in Personal) |
-| `/` | the filter bar (the project dropdown first) |
+| `/` | open Filters, on the project dropdown |
 | `r` | show or hide Recently modified |
 | `z` | compact cards (one line each) or comfortable; the **Compact** button in the header too |
 | `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |

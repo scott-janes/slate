@@ -3,12 +3,13 @@
   // (`v` cycles them): Agent, one Page card per Page (plans, specs,
   // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
   // the format doc) in Awaiting you (priority order), To do, Doing,
-  // Blocked and Done (narrow, titles only; This week / Last week / All,
+  // Blocked and Done (narrow, titles only; This week, Last week or All,
   // newest first); Personal, the todos (`todo.md` and `status: todo`, one
   // line Card each) in To do, Doing and Done; All, both. Recently modified
-  // shows too (`r` hides it). A Page card shows its type, project, agent,
+  // shows when `r` turns it on. A Page card shows its type, project, agent,
   // age and progress (open task lines, a round's open questions). Filters
-  // by project, agent and kind. The keys are the tables in `board.ts`
+  // (the header's popover) by project, agent and kind; each one set is a
+  // chip in the header. The keys are the tables in `board.ts`
   // (`BOARD_KEYS`, `CARD_KEYS`, `MENU_ITEMS`), whose hints show in a hint
   // line that is always there (so nothing shifts): h/l column (an empty
   // column's placeholder takes the selection), j/k card (kept scrolled into
@@ -27,7 +28,8 @@
   // changes the watcher reports. `z` (or the header's toggle) switches the
   // cards between comfortable and compact (one line each), remembered per
   // window in the session. Its parts: `BoardColumn.svelte` (a column),
-  // `BoardCard.svelte` (what a card shows), `BoardFilters.svelte`.
+  // `BoardCard.svelte` (what a card shows), `BoardHeader.svelte` (the
+  // header and its filters).
   import { onMount, tick, untrack } from "svelte";
   import { api, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
@@ -39,7 +41,10 @@
     type BoardAction,
     CARD_KEYS,
     type ColumnId,
+    DEFAULT_FILTER,
     DONE_WINDOWS,
+    type FilterChip,
+    filterChips,
     menuItems,
     type MenuItem as BoardMenuItem,
     VIEWS,
@@ -55,13 +60,10 @@
   import GrillSplit from "./GrillSplit.svelte";
   import PlanViews, { type PlanView } from "./PlanViews.svelte";
   import BoardColumn from "./BoardColumn.svelte";
-  import BoardFilters from "./BoardFilters.svelte";
+  import BoardHeader from "./BoardHeader.svelte";
   import { isTicket, planOf } from "./repo";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
-  import KanbanIcon from "@lucide/svelte/icons/square-kanban";
-  import PlusIcon from "@lucide/svelte/icons/plus";
-  import RowsIcon from "@lucide/svelte/icons/rows-3";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
@@ -71,7 +73,7 @@
   let { ctx }: ModeViewProps = $props();
 
   let board = $state<Board | null>(null);
-  let filter = $state<BoardFilter>({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
+  let filter = $state<BoardFilter>({ ...DEFAULT_FILTER });
   /** Comfortable or compact cards (`z`): this window's, from the session. */
   let density = $state<Density>("comfortable");
   /** Recently modified: hidden until `r` (the Board is work, not files). */
@@ -106,7 +108,7 @@
   let adding = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let split = $state<ReturnType<typeof GrillSplit>>();
-  let filtersView = $state<ReturnType<typeof BoardFilters>>();
+  let headerView = $state<ReturnType<typeof BoardHeader>>();
   /** The Filters popover (view, agent, kind, Unfiled) is open. */
   let moreFilters = $state(false);
   let columnsHost = $state<HTMLElement>();
@@ -492,6 +494,24 @@
     filter.done = DONE_WINDOWS[(i + 1) % DONE_WINDOWS.length].id;
   }
 
+  function toggleRecent() {
+    showRecent = !showRecent;
+    clamp();
+  }
+
+  function toggleUnfiled() {
+    unfiledOnly = !unfiledOnly;
+    clamp();
+  }
+
+  /** × on a header chip: that filter back to what the Board opens on. */
+  function removeFilter(chip: FilterChip) {
+    if (chip.id === "recent") toggleRecent();
+    else if (chip.id === "unfiled") toggleUnfiled();
+    else filter[chip.id] = DEFAULT_FILTER[chip.id] as never;
+    host?.focus();
+  }
+
   /** What each of the Board's keys does (`BOARD_KEYS`, `CARD_KEYS` in `board.ts`). */
   const handlers: KeyHandlers<BoardAction> = {
     column: (e) => {
@@ -525,13 +545,10 @@
       void tick().then(() => addInput?.focus());
     },
     filter: () => {
-      filtersView?.focus();
+      headerView?.focus();
     },
     done: cycleDone,
-    recent: () => {
-      showRecent = !showRecent;
-      clamp();
-    },
+    recent: toggleRecent,
     open: () => {
       if (col === doneColumn && !doneOpen) doneOpen = true;
       else if (selectedTicket) void ctx.openPage(selectedTicket.path, 1);
@@ -565,10 +582,7 @@
       if (selected && isUnfiled(selected)) ctx.fileToProject(selected.path);
       else if (selected) ctx.report("f moves a plan with no project (an Inbox Page) to a project");
     },
-    unfiled: () => {
-      unfiledOnly = !unfiledOnly;
-      clamp();
-    },
+    unfiled: toggleUnfiled,
     pipeline: () => showPlan("pipeline"),
     stack: () => showPlan("stack"),
     density: toggleDensity,
@@ -653,7 +667,7 @@
 
   /** A column's name: Done says its window. */
   const columnName = (column: (typeof columns)[number]) =>
-    column.id === "done" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
+    column.id === "done" && filter.done !== "all" ? `Done ${DONE_WINDOWS.find((w) => w.id === filter.done)?.label.toLowerCase()}` : column.label;
 
   /** The Board's own keys in the footer: the moves, then `?` for the rest. */
   const boardHints = footerHints(keyHints(BOARD_KEYS), 4);
@@ -734,46 +748,22 @@
       />
     {/key}
   {:else}
-  <header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4">
-    <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
-    <span class="pane-title">Board</span>
-    <span class="truncate text-xs text-chrome-muted">{ctx.space ?? ""} · {total} {total === 1 ? "card" : "cards"}</span>
-    <!-- The keys' buttons: each presses its key on the Board, as typed. -->
-    <div class="segmented ml-3 shrink-0" role="group" aria-label="Board view" title="v cycles the views">
-      {#each VIEWS as v (v.id)}
-        <button aria-pressed={filter.view === v.id} data-action="board.view" onclick={() => (filter.view = v.id)}>{v.label}</button>
-      {/each}
-    </div>
-    <button class="btn btn-quiet btn-sm shrink-0" aria-pressed={showRecent} title="Recent: what moved lately (r)" data-action="board.recent" onclick={(e) => press(e.currentTarget, "r")}>
-      Recent
-    </button>
-    <button
-      class="btn btn-quiet btn-sm shrink-0"
-      aria-label="Compact cards"
-      aria-pressed={density === "compact"}
-      title="Compact cards (z)"
-      data-action="board.density"
-      onclick={(e) => press(e.currentTarget, "z")}
-    >
-      <RowsIcon size={14} strokeWidth={1.5} aria-hidden="true" />Compact
-    </button>
-    <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
-      <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
-    </button>
-    <BoardFilters
-      bind:this={filtersView}
-      bind:filter
-      bind:open={moreFilters}
-      facets={board?.facets ?? null}
-      {unfiledOnly}
-      {unfiledCount}
-      ontoggleunfiled={() => {
-        unfiledOnly = !unfiledOnly;
-        clamp();
-      }}
-      onleave={() => host?.focus()}
-    />
-  </header>
+  <BoardHeader
+    bind:this={headerView}
+    bind:filter
+    bind:open={moreFilters}
+    {total}
+    facets={board?.facets ?? null}
+    {density}
+    chips={filterChips(filter, showRecent, unfiledOnly)}
+    {showRecent}
+    {unfiledOnly}
+    {unfiledCount}
+    onremove={removeFilter}
+    ontogglerecent={toggleRecent}
+    ontoggleunfiled={toggleUnfiled}
+    onleave={() => host?.focus()}
+  />
   {#if notice}
     <!-- A toast: it floats, so the columns don't move. -->
     <p role="status" class="toast absolute right-4 bottom-10 z-20 max-w-[min(560px,80%)]">

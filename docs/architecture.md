@@ -373,7 +373,8 @@ is `space-format.md`.
   `claudeComments()` in `lib/decorations.ts`. Harpoon is
   `lib/harpoon.svelte.ts` (`ctx.harpoon`) and `lib/HarpoonMenu.svelte` (`SPC
   h h`: `J`/`K` reorder, `d` removes).
-- **App modes** (WRITE / PLAN / REVIEW / INSIGHTS / TODAY, `SPC 1`–`5`, kept
+- **App modes** (WRITE / PLAN / REVIEW / TODAY on `SPC 1`–`4`, the mode
+  tabs (`MODE_TABS`); INSIGHTS, a mode with no tab, on `SPC t i`; kept
   per window in the session through `set_mode`; a fresh window starts in
   `[startup] mode`, TODAY by default) are a registry in `lib/modes.ts`: a
   mode's `view` is a component taking `ModeViewProps` (`ctx`: Space, Pages,

@@ -114,13 +114,13 @@ describe("the Board", () => {
       within(screen.getByRole("combobox", { name: "Agent" }))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["all agents", "claude", "scott"]);
+    ).toEqual(["All agents", "claude", "scott"]);
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "scott");
     await waitFor(() => expect(titles("Awaiting you")).toEqual([]));
     expect(titles("Blocked")).toEqual(["Keymap"]);
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "all agents");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Agent" }), "All agents");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");
     await waitFor(() => expect(titles("Awaiting you")).toEqual(["Grill: Plan — v1 #2"]));
     expect(titles("Blocked")).toEqual([]);
@@ -135,7 +135,7 @@ describe("the Board", () => {
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("j");
 
-    expect(screen.getByRole("combobox", { name: "Project" })).not.toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Project", hidden: true })).not.toHaveFocus();
     expect(selectedTitle()).toBe("Grill: Plan — v1 #2");
   });
 

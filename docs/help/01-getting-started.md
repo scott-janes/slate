@@ -52,7 +52,7 @@ Done means the box is ticked; ticking adds `[done: YYYY-MM-DD]`.
 
 ## Your first five minutes
 
-1. Press `SPC 5` for **TODAY**, then `a` to add a todo.
+1. Press `SPC 4` for **TODAY**, then `a` to add a todo.
 2. Press `P` on it to make it a plan in the Inbox.
 3. Press `SPC 2` for **PLAN**: the plan sits under **No project** in the
    sidebar and on the Board with a No project badge.

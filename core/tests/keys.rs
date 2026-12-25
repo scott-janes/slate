@@ -48,8 +48,8 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("mode-write", "1"),
             ("mode-plan", "2"),
             ("mode-review", "3"),
-            ("mode-insights", "4"),
-            ("mode-today", "5"),
+            ("mode-insights", "ti"),
+            ("mode-today", "4"),
             ("zen", "z"),
             ("command-palette", ":"),
             ("harpoon-add", "ha"),
@@ -110,6 +110,24 @@ fn copy_link_saved_on_its_old_default_y_reads_as_y_y_so_the_y_group_can_be_typed
         "Copy selection as code block"
     );
     assert!(LEADER_GROUPS.contains(&("y", "Copy")));
+}
+
+#[test]
+fn four_modes_on_spc_1_to_4_and_insights_on_spc_t_i_even_when_saved_on_the_old_defaults() {
+    let env = TempSpace::empty();
+    // As slate saved every binding while INSIGHTS was SPC 4 and TODAY SPC 5.
+    write_config(
+        &env,
+        "[keys.leader_bindings]\nmode-review = \"3\"\nmode-insights = \"4\"\nmode-today = \"5\"\n",
+    );
+
+    let keys = env.config().load_settings().unwrap().keys;
+
+    assert_eq!(binding(&keys, LeaderAction::ModeReview), "3");
+    assert_eq!(binding(&keys, LeaderAction::ModeToday), "4");
+    assert_eq!(binding(&keys, LeaderAction::ModeInsights), "ti");
+    assert_eq!(LeaderAction::ModeInsights.label(), "Insights");
+    assert!(LEADER_GROUPS.contains(&("t", "Insights")));
 }
 
 #[test]

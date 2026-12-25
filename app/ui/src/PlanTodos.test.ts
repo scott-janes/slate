@@ -43,7 +43,7 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(screen.queryByRole("list", { name: "Awaiting you" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Blocked" })).toBeNull();
     await openFilters();
-    expect(screen.getByRole("combobox", { name: "View" })).toHaveValue("personal");
+    expect(within(screen.getByRole("group", { name: "Board view" })).getByRole("button", { name: "Personal" })).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.keyboard("v");
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
@@ -52,7 +52,8 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(titles("Blocked")).toEqual(["Keymap"]);
     expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Buy milk"]);
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "View" }), "Agent");
+    await openFilters();
+    await userEvent.click(within(screen.getByRole("group", { name: "Board view" })).getByRole("button", { name: "Agent" }));
     await waitFor(() => expect(titles("To do")).toEqual(["Ideas"]));
     expect(backend.of("board").map((c) => (c.args.filter as { view: string }).view)).toEqual([
       "agent",

@@ -1,6 +1,8 @@
 // App modes: what a window shows. WRITE is the editor; PLAN, REVIEW,
 // INSIGHTS and TODAY are views that later tickets build. Each mode is
-// switched to with its leader action (`mode-*`, SPC 1-5 by default), is
+// switched to with its leader action (`mode-*`: SPC 1-4 for the four with
+// a tab, `MODE_TABS`; INSIGHTS has none, and opens with SPC t i, the
+// palette or Settings' Insights section), is
 // named in lualine's first block in its theme colour (`--modes-<id>`), and
 // is remembered per window in the session.
 //
@@ -103,11 +105,13 @@ export interface Mode {
   sidebarTicket?: string;
   /** One line on what the mode is for (its empty state). */
   about: string;
+  /** A mode tab in the title bar and the status bar's mode menu (all but INSIGHTS). */
+  tab: boolean;
 }
 
-/** Every mode, in key order (SPC 1 to SPC 5). */
+/** Every mode: the tabs in key order (SPC 1 to SPC 4), INSIGHTS among them with no tab. */
 export const MODES: Mode[] = [
-  { id: "write", label: "WRITE", action: "mode-write", view: "editor", ticket: "TICK-009", about: "Write Pages." },
+  { id: "write", label: "WRITE", action: "mode-write", view: "editor", ticket: "TICK-009", about: "Write Pages.", tab: true },
   {
     id: "plan",
     label: "PLAN",
@@ -115,6 +119,7 @@ export const MODES: Mode[] = [
     view: Board,
     ticket: "TICK-009",
     about: "Plans, grill rounds and tickets beside the Board.",
+    tab: true,
   },
   {
     id: "review",
@@ -123,6 +128,7 @@ export const MODES: Mode[] = [
     view: Review,
     ticket: "TICK-015",
     about: "Review what changed outside slate, hunk by hunk, and each Page's history.",
+    tab: true,
   },
   {
     id: "insights",
@@ -131,6 +137,7 @@ export const MODES: Mode[] = [
     view: Insights,
     ticket: "TICK-020",
     about: "Dashboards over your Spaces: work done, cycle time, grill rounds, Claude vs you, stale work, projects.",
+    tab: false,
   },
   {
     id: "today",
@@ -139,8 +146,12 @@ export const MODES: Mode[] = [
     view: Today,
     ticket: "TICK-009",
     about: "Today's todos, what awaits you, Harpoon and recent Pages.",
+    tab: true,
   },
 ];
+
+/** The modes with a tab, in key order: SPC 1 to SPC 4. */
+export const MODE_TABS: Mode[] = MODES.filter((m) => m.tab);
 
 export function modeOf(id: AppMode): Mode {
   return MODES.find((m) => m.id === id) ?? MODES[0];

@@ -1,4 +1,5 @@
-// App modes: SPC 1-5 switch what the window shows, lualine's first block
+// App modes: SPC 1-4 switch what the window shows (WRITE, PLAN, REVIEW,
+// TODAY; INSIGHTS is a mode with no tab: SPC t i, the palette, Settings), lualine's first block
 // names the mode in its theme colour, modes not built yet name their
 // ticket, the open Page and its editor survive a switch, and each window's
 // mode is kept in the session.
@@ -44,7 +45,7 @@ describe("app modes", () => {
     expect(blocks.slice(0, 2).map((b) => b.getAttribute("data-testid"))).toEqual(["status-app-mode", "status-mode"]);
     // The mode tabs in the title bar: the active one selected.
     const tabs = screen.getByRole("tablist", { name: "Modes" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1Write", "2Plan", "3Review", "4Insights", "5Today"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1Write", "2Plan", "3Review", "4Today"]);
     expect(within(tabs).getByRole("tab", { selected: true })).toHaveTextContent("Write");
   });
 
@@ -53,10 +54,10 @@ describe("app modes", () => {
     render(App);
     await openPage("a");
 
-    await userEvent.click(screen.getByRole("tab", { name: "5Today" }));
+    await userEvent.click(screen.getByRole("tab", { name: "4Today" }));
 
     expect(appMode()).toHaveTextContent("TODAY");
-    expect(screen.getByRole("tab", { name: "5Today", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "4Today", selected: true })).toBeInTheDocument();
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "today" }]);
   });
 
@@ -75,7 +76,7 @@ describe("app modes", () => {
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "plan" }]);
   });
 
-  it("REVIEW is SPC 3, INSIGHTS SPC 4 (its tiles); TODAY is SPC 5", async () => {
+  it("REVIEW is SPC 3, TODAY SPC 4; INSIGHTS (its tiles) is SPC t i", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
@@ -85,11 +86,35 @@ describe("app modes", () => {
     expect(view()).toHaveAccessibleName("REVIEW");
     expect(within(view()).getByRole("region", { name: "Review" })).toBeInTheDocument();
     await userEvent.keyboard(" 4");
-    expect(appMode()).toHaveTextContent("INSIGHTS");
-    expect(await within(view()).findByText("Done per day")).toBeInTheDocument();
-    await userEvent.keyboard(" 5");
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByTestId("today-header")).toBeInTheDocument();
+    await userEvent.keyboard(" ti");
+    expect(appMode()).toHaveTextContent("INSIGHTS");
+    expect(await within(view()).findByText("Done per day")).toBeInTheDocument();
+    // No tab is selected: INSIGHTS has none.
+    expect(within(screen.getByRole("tablist", { name: "Modes" })).queryByRole("tab", { selected: true })).toBeNull();
+  });
+
+  it("INSIGHTS opens from the palette (Insights) and from Settings' Insights section", async () => {
+    fakeBackend({ "a.md": "hello\n" });
+    render(App);
+    await screen.findByRole("button", { name: "a" });
+
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    await userEvent.keyboard("insights");
+    const option = await waitFor(() => within(palette).getAllByRole("option").find((o) => o.textContent?.includes("Insights"))!);
+    expect(option).toHaveTextContent("SPC t i");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(appMode()).toHaveTextContent("INSIGHTS"));
+
+    await userEvent.keyboard(" 1");
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await userEvent.click(within(await screen.findByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Insights" }));
+    expect(screen.getByRole("button", { name: "Write the weekly review" })).toHaveAttribute("data-action", "weekly-review");
+    await userEvent.click(screen.getByRole("button", { name: "Open Insights" }));
+    await waitFor(() => expect(appMode()).toHaveTextContent("INSIGHTS"));
+    expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
   });
 
   it("switching away and back keeps the open Page and its editor: text, unsaved edits and cursor", async () => {
@@ -141,7 +166,7 @@ describe("app modes", () => {
     await userEvent.keyboard(" ");
     const panel = await screen.findByRole("dialog", { name: "Leader keys" }, { timeout: 1000 });
 
-    for (const label of ["WRITE", "PLAN", "REVIEW", "INSIGHTS", "TODAY"]) {
+    for (const label of ["WRITE", "PLAN", "REVIEW", "TODAY"]) {
       const item = Array.from(panel.querySelectorAll("li")).find((li) => li.textContent?.includes(label))!;
       expect(item, label).toBeDefined();
       expect(item).not.toHaveTextContent("not yet");

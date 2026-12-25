@@ -81,9 +81,9 @@ describe("the sidebar", () => {
 
     await userEvent.keyboard(" 3");
     expect(screen.getByRole("tab", { name: "Changed", selected: true })).toBeInTheDocument();
-    await userEvent.keyboard(" 4");
+    await userEvent.keyboard(" ti");
     expect(screen.getByRole("tab", { name: "Dashboards", selected: true })).toBeInTheDocument();
-    await userEvent.keyboard(" 5");
+    await userEvent.keyboard(" 4");
     expect(screen.getByRole("tab", { name: "Lists", selected: true })).toBeInTheDocument();
 
     await userEvent.keyboard(" 1");

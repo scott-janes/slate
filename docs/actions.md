@@ -48,7 +48,8 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC y y` | `copy-link` | Copy link | palette | → WRITE header copy menu, editor menu, tree menu, card menu |
 | `SPC y f` | `copy-file-ref` | Copy file:line reference | palette | → editor menu, copy menu |
 | `SPC y c` | `copy-code` | Copy selection as code block | palette | → editor menu, copy menu |
-| `SPC 1`–`5` | `mode-write` … `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu; `mode-plan` also the status bar's `N awaiting · M doing`, TICK-033) |
+| `SPC 1`–`4` | `mode-write` `mode-plan` `mode-review` `mode-today` | WRITE … TODAY | mode tabs, palette | — (also the status bar mode menu; `mode-plan` also the status bar's `N awaiting · M doing`, TICK-033) |
+| `SPC t i` | `mode-insights` | Insights | mode tab `4 Insights` (until TICK-035) | no tab (TICK-035) → palette "Insights", Settings → Insights "Open Insights" |
 | `SPC z` | `zen` | Zen | palette | → WRITE header zen button |
 | `SPC :` / ⌘⇧P | `command-palette` | Command palette | — | → title bar palette button, status bar mode menu |
 | `SPC h a` | `harpoon-add` | Pin this Page | palette | → WRITE header pin button, editor menu, tree menu |
@@ -62,7 +63,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC a s` | `agent-pick` | Run with an agent… | Run menu | — |
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
 | `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
-| `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — |
+| `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
 | ⌘⇧O | `switch-space` | Switch Space | title bar Space | — |
 | `<C-o>` | `jump-back` | Back to the mode a view opened the Page from | — | → WRITE header "‹ PLAN" back button |
@@ -77,12 +78,12 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 |---|---|---|---|---|
 | `h` `l` | `board.column` | column | card click selects | footer not clickable → footer |
 | `j` `k` | `board.card` | card | card click | → footer |
-| `v` | `board.view` | view | Filters popover select | hidden in a popover → header segmented Agent / Personal / All |
+| `v` | `board.view` | view | Filters popover select | hidden in a popover → header segmented Agent / Personal / All; TICK-035: Filters' segmented switch, and the view chip |
 | `a` | `board.add` | add | — | → header "+ Add" button |
-| `/` | `board.filter` | filter | Project select | — (the select) |
-| `d` | `board.done` | Done window | Done select | — |
-| `r` | `board.recent` | recent | — | → header "Recent" toggle |
-| `u` | `board.unfiled` | no project | Filters checkbox | — |
+| `/` | `board.filter` | filter | Project select | — (TICK-035: the Filters button; `/` opens it on the project) |
+| `d` | `board.done` | Done window | Done select | — (TICK-035: in Filters, and the Done chip) |
+| `r` | `board.recent` | recent | — | → header "Recent" toggle; TICK-035: Filters' Recently modified toggle, and its chip |
+| `u` | `board.unfiled` | no project | Filters checkbox | — (and its chip, TICK-035) |
 | `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
