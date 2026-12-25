@@ -134,18 +134,13 @@ li:has(> .card-run) > .board-card {
   box-shadow: inset 0 0 0 2px var(--ring);
   color: var(--chrome-fg);
 }
-/* A card's one action ("Answer 3 questions"): the thing Enter does. */
-.card-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  color: var(--chrome-fg);
-  font-size: 12px;
-  font-weight: 500;
-}
-.card-action > kbd {
-  color: var(--chrome-muted);
+/* P1, the one priority a card shows (TICK-033): a small mark in its head. */
+.priority-mark {
+  color: var(--chips-priority-1);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .pill-key {
   height: 14px;

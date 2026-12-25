@@ -14,13 +14,14 @@ every file:
   Monday), the same week todos use. A plan's tickets and grill rounds leave
   Done with the plan.
 
-A card shows its kind (Plan, Spec, Ticket, Round), a count that says what
-it counts ("3 questions open", "2/5 criteria", "8/25 tickets open") with a
-bar, the title, project, agent and age, and at most one pill: **No
-project · `f` to move** for an Inbox Page, else its priority, else a
-blocked state; a plan or spec also shows its stage (`grilled`, `draft`,
-…) as a pill. A grill round is titled after its plan: "Grill: CSV import
-#2".
+A card shows only what its column doesn't: its kind (Plan, Spec, Ticket,
+Round), a red **P1** mark when it is priority 1 (P2 and P3 don't show on
+the card; `p` and the card's menu set them), a count that says what it counts ("3
+questions open", "2/5 criteria", "8/25 tickets open") with a bar, the
+title, project, agent and age, then small badges: **No project · `f` to
+move** for an Inbox Page (else a blocked state), a plan's or spec's stage
+(`grilled`, `draft`, …) and, in Awaiting you, its action ("Approve spec").
+A grill round is titled after its plan: "Grill: CSV import #2".
 
 A card whose next step is the agent's shows it as a button at its foot,
 whether or not it is selected: **▶ Write spec** on a grilled plan, **▶

@@ -54,19 +54,25 @@ describe("the Board", () => {
     for (const p of screen.getAllByTestId("progress")) expect(p.textContent).not.toMatch(/\d+\/\d+\s*(open)?\s*$/);
   });
 
-  it("shows at most one pill on a card, priority by shape, and a plan's or spec's stage beside it; the kind in the card's head", async () => {
+  it("says only what the column doesn't: P1 as a small mark in the card's head (no P2 or P3), the stage and the action as quiet badges", async () => {
     await board();
 
     titles("Done");
     expect(card("Release notes").querySelectorAll(".pill")).toHaveLength(0);
     const spec = card("SPEC-001 — Board");
-    // Its old `state: draft` reads as `stage: draft`: a pill, never its column.
-    expect(spec.querySelectorAll(".pill")).toHaveLength(2);
+    // Its old `state: draft` reads as `stage: draft`: a badge, never its column.
     expect(within(spec).getByTestId("stage")).toHaveTextContent("draft");
-    expect(spec.querySelector("[data-key=priority]")).toHaveClass("chip-filled");
-    expect(spec.querySelector("[data-key=priority]")).toHaveTextContent("P1");
+    const mark = spec.querySelector("[data-key=priority]")!;
+    expect(mark).toHaveClass("priority-mark");
+    expect(mark).toHaveTextContent("P1");
+    expect(mark.closest("[data-testid=kind]")).not.toBeNull();
     expect(within(spec).getByTestId("kind")).toHaveTextContent("Spec");
-    expect(card("Ideas").querySelector("[data-key=priority]")).toHaveClass("chip-outlined");
+    // The action is a badge beside the stage, not a row of its own.
+    expect(within(spec).getByTestId("action")).toHaveTextContent("Approve spec");
+    expect(within(spec).getByTestId("action").parentElement).toBe(within(spec).getByTestId("stage").parentElement);
+    expect(spec.querySelector(".card-action")).toBeNull();
+    // Ideas is P2: nothing says so on the card.
+    expect(card("Ideas").querySelector("[data-key=priority]")).toBeNull();
     expect(within(card("Ideas")).queryByTestId("stage")).toBeNull();
   });
 
@@ -235,15 +241,15 @@ describe("the Board", () => {
     await waitFor(() => expect(titles("Doing")).toContain("Ideas"));
     await userEvent.keyboard("ml");
     await waitFor(() => expect(titles("Blocked")).toContain("Ideas"));
-    await userEvent.keyboard("p3");
+    await userEvent.keyboard("p1");
 
-    await waitFor(() => expect(backend.pages[IDEAS]).toContain("---\nstatus: blocked\npriority: 3\n---\n"));
+    await waitFor(() => expect(backend.pages[IDEAS]).toContain("---\nstatus: blocked\npriority: 1\n---\n"));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([
       { column: "doing" },
       { column: "blocked" },
-      { priority: 3 },
+      { priority: 1 },
     ]);
-    await waitFor(() => expect(card("Ideas").querySelector("[data-key=priority]")).toHaveClass("chip-plain"));
+    await waitFor(() => expect(card("Ideas").querySelector("[data-key=priority]")).toHaveTextContent("P1"));
   });
 
   it("a ticket moves by its status:, an old state: line rewritten", async () => {
