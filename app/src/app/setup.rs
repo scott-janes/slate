@@ -1,0 +1,323 @@
+//! Starting the app: the windows to open (`startup_windows`), the
+//! plugins, the background threads (idle agents, auto-commit), deep links
+//! and the command list (`run`).
+
+use super::*;
+
+/// The windows to open on start: the last session's or the startup Space
+/// (see `slate_core::session::startup_windows`). With a broken config, one
+/// window on whatever Space the config falls back to, which shows the error.
+pub(super) fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
+    let Ok(spaces) = config.load() else {
+        return vec![SessionWindow {
+            space: String::new(),
+            page: None,
+            mode: None,
+        }];
+    };
+    let startup = config.load_settings().unwrap_or_default().startup;
+    let last = config.load_session().unwrap_or_else(|e| {
+        eprintln!("slate: starting a new session: {e}");
+        Session::default()
+    });
+    slate_core::session::startup_windows(&spaces, &startup, &last)
+}
+
+/// Opens the windows, then `links` (`slate://` links `slate` was started
+/// with), and runs until the last one closes. A second `slate` launch hands
+/// its links to this one and exits; links clicked anywhere arrive through
+/// the `slate://` scheme (`tauri.conf.json`).
+pub fn run(
+    config: SpacesConfig,
+    clock: Arc<dyn Clock>,
+    links: Vec<String>,
+) -> Result<(), tauri::Error> {
+    let first = startup_windows(&config);
+    let handle: Arc<OnceLock<tauri::AppHandle>> = Arc::new(OnceLock::new());
+    let agents = crate::agent::AgentRuns::new(
+        Arc::new(crate::agent::RealRunner),
+        {
+            let handle = handle.clone();
+            Arc::new(move |event| {
+                use tauri::Emitter;
+                if let Some(app) = handle.get() {
+                    if let crate::agent::AgentEvent::Run { run } = &event {
+                        notify_run(app, run);
+                    }
+                    let _ = app.emit(AGENT_EVENT, event);
+                }
+            })
+        },
+        Arc::new(slate_core::presence::now_seconds),
+    )
+    .with_log(slate_core::runs::RunLog::new(config.runs_dir()));
+    let agent_env = AgentEnv::from_config(&config);
+    let repo_runner = Arc::new(slate_core::runner::SystemRunner::new(
+        agent_env.extra.clone(),
+    ));
+    // What is waiting already when slate starts doesn't notify.
+    let notifier = Notifier::new(&today(&config, clock.today()).unwrap_or_default());
+    let app = tauri::Builder::default()
+        // First, so a second launch goes no further. Its links reach
+        // `on_open_url` through the deep-link feature only on Windows and
+        // Linux (a lone link); `handoff` opens the rest.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, argv, _cwd| match handoff(&argv, DEEP_LINK_FORWARDS_ARGV) {
+                Handoff::Focus => focus_first(app),
+                Handoff::Open(links) => open_links(app, &links),
+                Handoff::Forwarded => {}
+            },
+        ))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(State {
+            config,
+            clock,
+            fonts: OnceLock::new(),
+            windows: Mutex::new(Windows::default()),
+            watchers: Mutex::new(SpaceWatchers::default()),
+            links: SpaceLinks::default(),
+            search: SpaceSearch::default(),
+            semantic: crate::semantic::SpaceSemantic::new(slate_core::minilm::fake_from_env()),
+            quitting: AtomicBool::new(false),
+            agents,
+            agent_env,
+            notifier: Mutex::new(notifier),
+            notified: Mutex::new(HashMap::new()),
+            capture_shortcut: Mutex::new(None),
+            history: Mutex::new(AutoCommit::default()),
+            repo_status: crate::repo::RepoStatusCache::new(
+                repo_runner,
+                crate::repo::REPO_STATUS_TTL,
+            ),
+        })
+        .setup(move |app| {
+            use tauri::Manager;
+            let _ = handle.set(app.handle().clone());
+            let handle = app.handle().clone();
+            {
+                // Idle agent sessions end after `[agents] idle_minutes`.
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(60));
+                        let state = handle.state::<State>();
+                        let idle = state
+                            .config
+                            .load_settings()
+                            .map(|s| s.agents.idle_minutes)
+                            .unwrap_or(30);
+                        state
+                            .agents
+                            .reap_idle(slate_core::presence::now_seconds(), idle);
+                    }
+                });
+            }
+            {
+                // Auto-commit: Pages go in once their quiet period passes.
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        commit_due(&handle, false);
+                    }
+                });
+            }
+            let mut windows = first.into_iter();
+            if let Some(main) = windows.next() {
+                let state = app.state::<State>();
+                {
+                    let mut windows = state.windows.lock().unwrap();
+                    windows.open(MAIN_WINDOW, &main.space, main.page);
+                    windows.set_mode(MAIN_WINDOW, main.mode.unwrap_or_default());
+                }
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    let _ = window.set_title(&title(&main.space));
+                }
+            }
+            for window in windows {
+                if let Err(e) = open_window(&handle, &window.space, window.page, window.mode) {
+                    eprintln!("slate: couldn't reopen `{}`: {e}", window.space);
+                }
+            }
+            app.state::<State>().save_session();
+            sync_watchers(&handle);
+            {
+                // A notification's click opens its Page.
+                use tauri_plugin_notification::NotificationExt;
+                let clicked = handle.clone();
+                let _ = app.notification().on_action(move |performed| {
+                    let Some(id) = performed.notification().map(|n| n.id()) else {
+                        return;
+                    };
+                    let state = clicked.state::<State>();
+                    let link = state.notified.lock().unwrap().get(&id).cloned();
+                    if let Some(link) = link {
+                        open_links(&clicked, &[link]);
+                    }
+                });
+                let settings = app
+                    .state::<State>()
+                    .config
+                    .load_settings()
+                    .unwrap_or_default();
+                register_capture_shortcut(&handle, &settings);
+            }
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let opened = handle.clone();
+                app.deep_link().on_open_url(move |event| {
+                    let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
+                    open_links(&opened, &urls);
+                });
+                let mut links = links.clone();
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    links.extend(urls.iter().map(|u| u.to_string()));
+                }
+                open_links(&handle, &links);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::Destroyed = event {
+                let state = window.state::<State>();
+                if !state.quitting.load(Ordering::Relaxed) {
+                    state.windows.lock().unwrap().close(window.label());
+                    state.save_session();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::spaces::space,
+            commands::spaces::spaces,
+            commands::spaces::open_space,
+            commands::spaces::switch_space,
+            commands::spaces::create_space,
+            commands::spaces::add_space,
+            commands::spaces::set_mcp_access,
+            commands::spaces::pick_folder,
+            commands::spaces::set_open_page,
+            commands::spaces::set_mode,
+            commands::pages::read_page,
+            commands::search::search,
+            commands::search::semantic_search,
+            commands::search::similar_pages,
+            commands::search::semantic_status,
+            commands::search::enable_semantic,
+            commands::search::disable_semantic,
+            commands::pages::save_page,
+            commands::pages::toggle_task,
+            commands::pages::keep_conflict,
+            commands::pages::create_page,
+            commands::pages::move_page,
+            commands::pages::delete_page,
+            commands::board::board,
+            commands::board::plans,
+            commands::board::unfiled,
+            commands::board::projects,
+            commands::board::file_plan,
+            commands::board::recent_pages,
+            commands::board::set_card,
+            commands::board::set_page,
+            commands::board::approve_spec,
+            commands::board::add_page_card,
+            commands::board::grill_questions,
+            commands::board::answer_grill,
+            commands::pages::grill_round,
+            commands::board::reopen_grill,
+            commands::board::rephrase_grill,
+            commands::board::add_card,
+            commands::board::today,
+            commands::board::todos,
+            commands::board::add_todo,
+            commands::board::push_todo,
+            commands::board::make_plan,
+            commands::board::add_ticket,
+            commands::board::delete_todo,
+            commands::board::add_grill_round,
+            commands::board::cycle_state,
+            commands::board::today_date,
+            commands::pages::create_folder,
+            commands::history::git_state,
+            commands::history::history_info,
+            commands::history::git_init,
+            commands::history::push,
+            commands::history::page_history,
+            commands::history::space_history,
+            commands::history::commit_diff,
+            commands::history::page_head,
+            commands::history::page_blame,
+            commands::history::restore_page,
+            commands::history::review_list,
+            commands::history::review_diff,
+            commands::history::review_accept,
+            commands::history::review_revert,
+            commands::pages::page_counts,
+            commands::pages::clipboard_text,
+            commands::pages::set_clipboard_text,
+            commands::settings::settings,
+            commands::settings::save_settings,
+            commands::pages::templates,
+            commands::pages::create_from_template,
+            commands::pages::create_template,
+            commands::search::backlinks,
+            commands::pages::pins,
+            commands::pages::pin_page,
+            commands::pages::set_pins,
+            commands::pages::copy_link,
+            commands::pages::save_image,
+            commands::pages::page_image,
+            commands::pages::for_claude,
+            commands::pages::open_link,
+            commands::pages::open_external,
+            commands::agents::agents,
+            commands::agents::agent_version,
+            commands::agents::agent_connect,
+            commands::agents::agent_connect_fix,
+            commands::agents::agent_run,
+            commands::agents::agent_send_answers,
+            commands::agents::agent_stop,
+            commands::agents::agent_new_session,
+            commands::agents::agent_open_terminal,
+            commands::agents::agent_history,
+            commands::agents::next_step,
+            commands::agents::plan_sessions,
+            commands::agents::session_make_current,
+            commands::agents::session_forget,
+            commands::agents::session_transcript,
+            commands::agents::live_sessions,
+            commands::agents::presence,
+            commands::settings::capture_target,
+            commands::settings::capture,
+            commands::board::plan_pipeline,
+            commands::board::plan_stack,
+            commands::board::repo_status,
+            commands::board::insights,
+            commands::board::weekly_review,
+        ])
+        .build(tauri::generate_context!())?;
+    app.run(|app, event| {
+        use tauri::Manager;
+        match event {
+            tauri::RunEvent::ExitRequested { .. } => {
+                app.state::<State>().quitting.store(true, Ordering::Relaxed);
+            }
+            // Quitting ends every agent process; the next run resumes by id.
+            tauri::RunEvent::Exit => {
+                app.state::<State>().agents.stop_all();
+                // What waits for its quiet period goes in now.
+                commit_due(app, true);
+            }
+            _ => {}
+        }
+    });
+    Ok(())
+}

@@ -117,11 +117,11 @@ impl Windows {
         }
     }
 
-    fn get(&self, label: &str) -> Option<&SessionWindow> {
+    pub(super) fn get(&self, label: &str) -> Option<&SessionWindow> {
         self.open.iter().find(|(l, _)| l == label).map(|(_, w)| w)
     }
 
-    fn get_mut(&mut self, label: &str) -> Option<&mut SessionWindow> {
+    pub(super) fn get_mut(&mut self, label: &str) -> Option<&mut SessionWindow> {
         self.open
             .iter_mut()
             .find(|(l, _)| l == label)

@@ -1,0 +1,513 @@
+//! The agent runner's side of the window commands (see `crate::agent`):
+//! where the agents are (`AgentEnv`), Settings → Agents, preparing a run,
+//! and a plan's sessions.
+
+use super::*;
+
+/// Where agent CLIs are looked for: the app's `PATH` and the usual folders
+/// GUI apps don't have on it.
+#[derive(Debug, Clone)]
+pub struct AgentEnv {
+    pub home: PathBuf,
+    /// The app's `PATH`.
+    pub path: String,
+    pub extra: Vec<PathBuf>,
+}
+
+impl AgentEnv {
+    pub fn from_config(config: &SpacesConfig) -> Self {
+        let home = config.home().to_path_buf();
+        Self {
+            extra: slate_core::agents::extra_bin_dirs(&home),
+            path: std::env::var("PATH").unwrap_or_default(),
+            home,
+        }
+    }
+
+    /// `agent`'s CLI (its template's program), if found.
+    pub fn find(&self, settings: &AgentsSettings, agent: AgentKind) -> Option<PathBuf> {
+        let program = settings
+            .commands(agent)
+            .headless
+            .split_whitespace()
+            .next()
+            .unwrap_or(agent.name())
+            .to_string();
+        slate_core::agents::find_program(&program, &self.path, &self.extra)
+    }
+
+    /// WezTerm's CLI, if installed.
+    pub fn wezterm(&self) -> Option<PathBuf> {
+        slate_core::agents::find_program("wezterm", &self.path, &self.extra)
+    }
+
+    /// Where terminal runs open: the one chosen, else WezTerm when it is
+    /// installed, else Terminal.
+    pub fn terminal(&self, settings: &AgentsSettings) -> slate_core::agents::Terminal {
+        settings.terminal_for(self.wezterm().is_some())
+    }
+
+    /// `PATH` for a child.
+    pub fn child_path(&self) -> String {
+        slate_core::agents::child_path(&self.path, &self.extra)
+    }
+}
+
+/// One agent as Settings → Agents shows it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentInfo {
+    pub name: &'static str,
+    pub label: &'static str,
+    /// Its CLI, if found.
+    pub path: Option<String>,
+    /// The exact headless command a plan's first run uses (the prompt goes
+    /// to stdin for Claude), with placeholders for the plan and session.
+    pub headless: String,
+    /// The exact terminal command.
+    pub interactive: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentsView {
+    pub agents: Vec<AgentInfo>,
+    pub settings: AgentsSettings,
+}
+
+pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<AgentsView> {
+    let settings = config.load_settings().map_err(message)?.agents;
+    let sample = slate_core::claude::ForClaude {
+        command: slate_core::claude::SwCommand::Grill,
+        file: PathBuf::from("<plan.md>"),
+    };
+    let agents = AgentKind::ALL
+        .iter()
+        .map(|&agent| {
+            let prompt = slate_core::agents::prompt_for(agent, &sample, &settings, &env.home)
+                .unwrap_or_else(|_| "<prompt>".to_string());
+            let session = SessionUse::New("<session id>".to_string());
+            let cwd = PathBuf::from("<project repo>");
+            let shown = |line: Result<slate_core::agents::CommandLine, _>| {
+                line.map(|l: slate_core::agents::CommandLine| {
+                    let mut text = format!(
+                        "cd {} && {l}",
+                        slate_core::agents::shell_quote(&l.cwd.display().to_string())
+                    );
+                    if let Some(stdin) = &l.stdin {
+                        text.push_str(&format!("\n  stdin: {stdin}"));
+                    }
+                    text
+                })
+                .unwrap_or_else(|e: slate_core::agents::AgentError| e.to_string())
+            };
+            AgentInfo {
+                name: agent.name(),
+                label: agent.label(),
+                path: env.find(&settings, agent).map(|p| p.display().to_string()),
+                headless: shown(slate_core::agents::headless_command(
+                    &settings, agent, &prompt, &session, &cwd,
+                )),
+                interactive: shown(slate_core::agents::interactive_command(
+                    &settings,
+                    agent,
+                    Some(&prompt),
+                    &session,
+                    &cwd,
+                )),
+            }
+        })
+        .collect();
+    Ok(AgentsView { agents, settings })
+}
+
+/// What a run is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunFor {
+    /// The Page's next sw step (Copy for Claude's command).
+    NextStep,
+    /// "Send answers" on a grill round: the grill skill again on its plan.
+    SendAnswers,
+}
+
+impl WindowSpace<'_> {
+    /// Everything a run of `agent` (else the default) on the Page at
+    /// `path` needs: its prompt, mode (`mode`, else the step's default),
+    /// folder, and the plan's session, started (and stored on the plan)
+    /// when it has none for this agent.
+    pub fn prepare_run(
+        &self,
+        path: &str,
+        agent: Option<AgentKind>,
+        mode: Option<RunMode>,
+        purpose: RunFor,
+        env: &AgentEnv,
+    ) -> CommandResult<crate::agent::RunRequest> {
+        let mut settings = self.config.load_settings().map_err(message)?.agents;
+        let agent = agent.unwrap_or(settings.default);
+        let cli = env.find(&settings, agent).ok_or_else(|| {
+            format!(
+                "{} isn't installed (no `{}` on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin): see Settings → Agents",
+                agent.label(),
+                agent.name()
+            )
+        })?;
+        // Run the CLI found, not a name the app's PATH can't find.
+        let commands = settings_mut(&mut settings, agent);
+        for template in [&mut commands.headless, &mut commands.interactive] {
+            let rest: Vec<&str> = template.split_whitespace().skip(1).collect();
+            *template = std::iter::once(cli.display().to_string())
+                .chain(rest.iter().map(|w| w.to_string()))
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+        self.with(|space| {
+            let (next, page) = match purpose {
+                RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
+                RunFor::SendAnswers => {
+                    let plan = space.plan_of(path).ok_or_else(|| {
+                        format!("`{path}` isn't in a plan: Send answers has nothing to continue")
+                    })?;
+                    (
+                        slate_core::claude::ForClaude {
+                            command: slate_core::claude::SwCommand::Grill,
+                            file: space.path().join(&plan),
+                        },
+                        path.to_string(),
+                    )
+                }
+            };
+            let prompt = slate_core::agents::prompt_for(agent, &next, &settings, &env.home)
+                .map_err(message)?;
+            let plan = space.plan_of(path);
+            let plan_uid = match &plan {
+                Some(plan) => {
+                    let ensured = space
+                        .ensure_uid(plan, &mut RandomUids, Author::Slate)
+                        .map_err(message)?;
+                    if let Some(written) = &ensured.written {
+                        self.wrote(written);
+                    }
+                    Some(ensured.uid)
+                }
+                None => None,
+            };
+            let session = match &plan {
+                Some(_) => {
+                    let (session, store) = crate::agent::plan_session(
+                        space.agent_session(path).as_ref(),
+                        agent,
+                        slate_core::agents::new_session_id,
+                    );
+                    if let Some(store) = store {
+                        let written = space
+                            .set_agent_session(path, Some(&store), Author::Slate)
+                            .map_err(message)?;
+                        self.wrote(&written);
+                    }
+                    Some(session)
+                }
+                None => None,
+            };
+            Ok(crate::agent::RunRequest {
+                space: space.name().to_string(),
+                page,
+                plan,
+                plan_uid,
+                agent,
+                mode: mode.unwrap_or(next.command.default_mode(agent)),
+                prompt,
+                cwd: space.agent_cwd(path, &env.home),
+                terminal: env.terminal(&settings),
+                wezterm: env.wezterm(),
+                session,
+                settings: settings.clone(),
+                path: env.child_path(),
+            })
+        })
+    }
+
+    /// The plan's stored session and its folder, for Open in terminal.
+    pub fn plan_session_of(
+        &self,
+        path: &str,
+        env: &AgentEnv,
+    ) -> CommandResult<(String, AgentSession, PathBuf)> {
+        self.with(|space| {
+            let plan = space
+                .plan_of(path)
+                .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no agent session"))?;
+            let session = space.agent_session(path).ok_or_else(|| {
+                format!("`{plan}` has no agent session yet: run an agent on it first (SPC a a)")
+            })?;
+            Ok((plan, session, space.agent_cwd(path, &env.home)))
+        })
+    }
+
+    /// New session: drops `agent_session:` from the Page's plan.
+    pub fn drop_agent_session(&self, path: &str) -> CommandResult<Option<String>> {
+        self.with(|space| {
+            let Some(plan) = space.plan_of(path) else {
+                return Ok(None);
+            };
+            let written = space
+                .set_agent_session(path, None, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(Some(plan))
+        })
+    }
+}
+
+/// A plan's agent sessions, as its Sessions view shows them.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanSessions {
+    /// The plan's `plan.md`.
+    pub plan: String,
+    pub title: String,
+    pub sessions: Vec<SessionView>,
+}
+
+/// One session, and whether "View conversation" has a transcript to open.
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionView {
+    #[serde(flatten)]
+    pub summary: slate_core::runs::SessionSummary,
+    pub transcript: bool,
+}
+
+/// An agent session at work now, for the PLAN sidebar's Agents tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LiveSession {
+    pub id: String,
+    /// "Claude", "OpenCode", or the MCP client's name.
+    pub agent: String,
+    /// The plan it works on, when its Pages are in one.
+    pub plan: Option<String>,
+    pub plan_title: Option<String>,
+    /// The Pages it wrote lately.
+    pub pages: Vec<String>,
+    /// Unix seconds.
+    pub last_seen: i64,
+}
+
+/// How presence names a client: `claude-code` → Claude.
+pub(super) fn client_label(client: &str) -> String {
+    let lower = client.to_lowercase();
+    if lower.contains("claude") {
+        "Claude".to_string()
+    } else if lower.contains("opencode") {
+        "OpenCode".to_string()
+    } else {
+        client.to_string()
+    }
+}
+
+/// The live sessions in `space`: processes slate runs (`live`) and MCP
+/// sessions writing its Pages (`presence`), one row per session id, each
+/// with the plan it works on (`plan_of`) and that plan's title.
+pub fn live_sessions(
+    space: &str,
+    live: &[crate::agent::LiveProcess],
+    presence: &[slate_core::presence::SessionPresence],
+    plan_of: impl Fn(&str) -> Option<(String, String)>,
+) -> Vec<LiveSession> {
+    let mut rows: Vec<LiveSession> = Vec::new();
+    for p in presence {
+        let pages: Vec<String> = p
+            .pages
+            .iter()
+            .filter(|t| t.space == space)
+            .map(|t| t.path.clone())
+            .collect();
+        if pages.is_empty() {
+            continue;
+        }
+        let plan = pages.iter().find_map(|page| plan_of(page));
+        rows.push(LiveSession {
+            id: p.id.clone(),
+            agent: client_label(&p.client),
+            plan_title: plan.as_ref().map(|(_, t)| t.clone()),
+            plan: plan.map(|(p, _)| p),
+            pages,
+            last_seen: p.last_seen,
+        });
+    }
+    for l in live.iter().filter(|l| l.space == space) {
+        if rows.iter().any(|r| r.id == l.session) {
+            continue;
+        }
+        let plan = plan_of(&l.plan);
+        rows.push(LiveSession {
+            id: l.session.clone(),
+            agent: l.agent.short().to_string(),
+            plan_title: plan.as_ref().map(|(_, t)| t.clone()),
+            plan: plan.map(|(p, _)| p),
+            pages: Vec::new(),
+            last_seen: l.last_active,
+        });
+    }
+    rows.sort_by(|a, b| b.last_seen.cmp(&a.last_seen).then(a.id.cmp(&b.id)));
+    rows
+}
+
+impl WindowSpace<'_> {
+    /// The Page's next step with `agent` (else the default): the run
+    /// buttons' label.
+    pub fn next_step(
+        &self,
+        path: &str,
+        agent: Option<AgentKind>,
+    ) -> CommandResult<slate_core::agents::NextStep> {
+        let agent = match agent {
+            Some(a) => a,
+            None => self.config.load_settings().map_err(message)?.agents.default,
+        };
+        self.with(|space| space.next_step(path, agent).map_err(message))
+    }
+
+    /// The plan of the Page at `path`: its `plan.md` and title.
+    pub(super) fn plan_and_title(space: &Space, path: &str) -> Option<(String, String)> {
+        let plan = space.plan_of(path)?;
+        let page = space.read(&plan).ok()?;
+        let title = slate_core::page_cards::PageCard::read(space.name(), &plan, page.text())
+            .map(|c| c.title)
+            .unwrap_or_else(|| plan.clone());
+        Some((plan, title))
+    }
+
+    /// The sessions of the plan holding the Page at `path`, from its run
+    /// log, its `agent_session:` and the sessions `live` now.
+    pub fn plan_sessions(
+        &self,
+        path: &str,
+        live: &[String],
+        env: &AgentEnv,
+    ) -> CommandResult<PlanSessions> {
+        self.with(|space| {
+            let (plan, title) = Self::plan_and_title(space, path)
+                .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no sessions"))?;
+            let runs = space
+                .read(&plan)
+                .map_err(message)?
+                .uid()
+                .map(|uid| slate_core::runs::RunLog::new(self.config.runs_dir()).runs(&uid))
+                .unwrap_or_default();
+            let current = space.agent_session(&plan);
+            let cwd = space.agent_cwd(&plan, &env.home);
+            let sessions = slate_core::runs::sessions(&runs, current.as_ref(), live)
+                .into_iter()
+                .map(|summary| SessionView {
+                    transcript: slate_core::transcript::transcript_of(
+                        &env.home,
+                        &cwd,
+                        summary.agent,
+                        &summary.id,
+                    )
+                    .is_some(),
+                    summary,
+                })
+                .collect();
+            Ok(PlanSessions {
+                plan,
+                title,
+                sessions,
+            })
+        })
+    }
+
+    /// Make current: `agent_session:` on the plan becomes `session`.
+    pub fn make_session_current(
+        &self,
+        path: &str,
+        session: &AgentSession,
+    ) -> CommandResult<String> {
+        self.with(|space| {
+            let plan = space
+                .plan_of(path)
+                .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
+            let written = space
+                .set_agent_session(path, Some(session), Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(plan)
+        })
+    }
+
+    /// Forget: the session's runs leave the plan's log, and the plan's
+    /// `agent_session:` goes when it is this one. Returns the plan.
+    pub fn forget_session(&self, path: &str, id: &str) -> CommandResult<String> {
+        self.with(|space| {
+            let plan = space
+                .plan_of(path)
+                .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
+            if let Some(uid) = space.read(&plan).map_err(message)?.uid() {
+                slate_core::runs::RunLog::new(self.config.runs_dir())
+                    .forget(&uid, id)
+                    .map_err(|e| format!("can't forget the session: {e}"))?;
+            }
+            if space.agent_session(&plan).is_some_and(|s| s.id == id) {
+                let written = space
+                    .set_agent_session(path, None, Author::User)
+                    .map_err(message)?;
+                self.wrote(&written);
+            }
+            Ok(plan)
+        })
+    }
+
+    /// View conversation: the agent's own transcript of `session`.
+    pub fn session_transcript(
+        &self,
+        path: &str,
+        session: &AgentSession,
+        env: &AgentEnv,
+    ) -> CommandResult<Vec<slate_core::transcript::Turn>> {
+        self.with(|space| {
+            let cwd = space.agent_cwd(path, &env.home);
+            let file =
+                slate_core::transcript::transcript_of(&env.home, &cwd, session.agent, &session.id)
+                    .ok_or_else(|| {
+                        format!(
+                            "{} keeps no transcript of session {} that slate can find",
+                            session.agent.label(),
+                            session.id
+                        )
+                    })?;
+            slate_core::transcript::read_transcript(&file)
+                .map_err(|e| format!("can't read {}: {e}", file.display()))
+        })
+    }
+
+    /// The live sessions in this Space (see [`live_sessions`]).
+    pub fn live_sessions(
+        &self,
+        live: &[crate::agent::LiveProcess],
+        presence: &[slate_core::presence::SessionPresence],
+    ) -> CommandResult<Vec<LiveSession>> {
+        self.with(|space| {
+            Ok(live_sessions(space.name(), live, presence, |page| {
+                Self::plan_and_title(space, page)
+            }))
+        })
+    }
+}
+
+pub(super) fn settings_mut(
+    settings: &mut AgentsSettings,
+    agent: AgentKind,
+) -> &mut slate_core::agents::AgentCommands {
+    match agent {
+        AgentKind::Claude => &mut settings.claude,
+        AgentKind::OpenCode => &mut settings.opencode,
+    }
+}
+
+/// The font families installed on this Mac, sorted and without duplicates.
+/// The `slate` to register as an MCP server: `~/.local/bin/slate` (what
+/// `make install` links) when it is there, else this binary.
+pub(super) fn slate_path(home: &std::path::Path) -> PathBuf {
+    let linked = home.join(".local/bin/slate");
+    if linked.exists() {
+        return linked;
+    }
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("slate"))
+}
