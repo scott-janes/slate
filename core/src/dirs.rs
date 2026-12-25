@@ -181,7 +181,19 @@ fn move_file(from: &Path, to: &Path, done: &mut Migrated) -> io::Result<()> {
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    match std::fs::hard_link(from, to) {
+    let linked = match std::fs::hard_link(from, to) {
+        // Another volume: copy instead.
+        Err(e)
+            if !matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists
+            ) =>
+        {
+            copy_new(from, to)
+        }
+        linked => linked,
+    };
+    match linked {
         Ok(()) => {}
         // Gone or taken meanwhile: the other process moved it.
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -189,7 +201,7 @@ fn move_file(from: &Path, to: &Path, done: &mut Migrated) -> io::Result<()> {
             done.left.push(from.to_path_buf());
             return Ok(());
         }
-        Err(_) => copy_new(from, to)?,
+        Err(e) => return Err(e),
     }
     match std::fs::remove_file(from) {
         Ok(()) => {}
@@ -201,16 +213,72 @@ fn move_file(from: &Path, to: &Path, done: &mut Migrated) -> io::Result<()> {
 }
 
 fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
-    let mut src = std::fs::File::open(from)?;
-    let mut dst = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(to)?;
-    io::copy(&mut src, &mut dst)?;
-    dst.sync_all()
+    write_new(&mut std::fs::File::open(from)?, to)
+}
+
+/// Writes `src` to `to`, which must be new, so that `to` only ever appears
+/// whole: into a temp file beside it, synced, then linked to `to` (which
+/// fails rather than overwrite). The temp file is removed either way.
+fn write_new(src: &mut impl io::Read, to: &Path) -> io::Result<()> {
+    let name = to.file_name().unwrap_or_default().to_string_lossy();
+    let temp = to.with_file_name(format!(".{name}.{}.migrating", std::process::id()));
+    let written = (|| {
+        let mut dst = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        io::copy(src, &mut dst)?;
+        dst.sync_all()?;
+        std::fs::hard_link(&temp, to)
+    })();
+    let _ = std::fs::remove_file(&temp);
+    written
 }
 
 fn remove_if_empty(dir: &Path) {
     // Fails, harmlessly, while anything is left in it.
     let _ = std::fs::remove_dir(dir);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives `partial`, then fails: a copy cut off partway.
+    struct FailsPartway(Option<&'static [u8]>);
+
+    impl io::Read for FailsPartway {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match self.0.take() {
+                Some(partial) => {
+                    buf[..partial.len()].copy_from_slice(partial);
+                    Ok(partial.len())
+                }
+                None => Err(io::Error::other("disk gone")),
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_that_fails_partway_leaves_nothing_and_the_next_start_migrates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under_home(tmp.path());
+        let old = dirs.cache_root().join("notes/review.json");
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "{\"all\": true}").unwrap();
+        let new = dirs.data_root().join("notes/review.json");
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+
+        let cut = write_new(&mut FailsPartway(Some(b"{\"al")), &new);
+
+        assert!(cut.is_err());
+        let left: Vec<_> = std::fs::read_dir(new.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "no partial or temp file: {left:?}");
+        let done = dirs.migrate().unwrap();
+        assert_eq!(done.moved, vec![new.clone()]);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "{\"all\": true}");
+    }
 }
