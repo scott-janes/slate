@@ -24,6 +24,7 @@
     vim: { section: "editor", group: "Editing", label: "Vim keybindings", help: "Normal, insert and visual modes, and the SPC leader." },
     wrap: { section: "editor", group: "Editing", label: "Wrap at a column", help: "Wrap lines at a column instead of the window's width." },
     numbers: { section: "editor", group: "Editing", label: "Line numbers", help: "Relative counts from the cursor line, as in Neovim." },
+    frontmatter: { section: "editor", group: "Editing", label: "Show frontmatter", help: "Show a Page's YAML at its top. Off, the header shows type, status, stage, project and priority as pills; zf or the Frontmatter pill shows the YAML." },
     layout: { section: "preview", group: "Preview", label: "Layout", help: "Where the rendered Page sits beside the editor." },
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     semantic: { section: "search", group: "Semantic search", label: "Semantic search", help: "Find Pages by meaning as well as by their words: SPC f g, then <c-s>, and Similar pages beside the open Page. Turning it on downloads a small model once; it runs on this Mac." },
@@ -430,6 +431,17 @@
                       <option value="absolute">Absolute</option>
                       <option value="off">Off</option>
                     </select>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.frontmatter)}
+                  <SettingRow label={R.frontmatter.label} help={R.frontmatter.help} for="setting-frontmatter">
+                    <input
+                      id="setting-frontmatter"
+                      class="toggle"
+                      type="checkbox"
+                      checked={s.editor.show_frontmatter}
+                      onchange={(e) => save((n) => (n.editor.show_frontmatter = e.currentTarget.checked))}
+                    />
                   </SettingRow>
                 {/if}
               </div>

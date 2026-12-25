@@ -700,6 +700,9 @@ pub struct Editor {
     pub vim: bool,
     pub line_width: LineWidth,
     pub line_numbers: LineNumbers,
+    /// Show a Page's raw frontmatter in WRITE; off, the header shows it
+    /// as pills and the YAML is a click (or `zf`) away.
+    pub show_frontmatter: bool,
 }
 
 impl Default for Editor {
@@ -708,6 +711,7 @@ impl Default for Editor {
             vim: true,
             line_width: LineWidth::Full,
             line_numbers: LineNumbers::Relative,
+            show_frontmatter: false,
         }
     }
 }

@@ -22,7 +22,7 @@ export interface Call {
 
 export const defaultSettings = (): Settings => ({
   appearance: { theme: "tokyo-night-moon", font_size: 14 },
-  editor: { vim: true, line_width: "full", line_numbers: "relative" },
+  editor: { vim: true, line_width: "full", line_numbers: "relative", show_frontmatter: false },
   preview: { layout: "side-by-side", scroll_sync: true },
   startup: { restore_session: true },
   keys: {

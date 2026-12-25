@@ -248,6 +248,7 @@
             onstatus={(s) => (w.editorStatus = s)}
             pages={w.space?.pages ?? []}
             onopenlink={(path) => w.openLink(path)}
+            ontogglefrontmatter={() => (w.showFrontmatter = !w.showFrontmatter)}
             onimage={(file) => saveImage(w, file)}
             git={w.info.gitInfo}
           />

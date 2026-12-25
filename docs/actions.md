@@ -203,7 +203,8 @@ editor itself (selection, the cursor, the clipboard):
   (`<C-d>`/`<C-u>` centred, `n`/`N` centred, visual `<` `>` `J` `K`,
   `sa`/`sd`/`sr` surround) and the markdown pairs. The editor menu covers
   the editor's app actions (`gd` open link, copy reference / code block /
-  link, pin).
+  link, pin); `zf` (show or hide the frontmatter) is WRITE's Frontmatter
+  pill.
 - Typing in a field (`<cr>` saves, `<esc>` cancels) where the field has its
   own Save / Cancel buttons.
 
@@ -219,6 +220,8 @@ From the registry (`allActions`, counted after TICK-028):
   INSIGHTS 5, drill-down 7, INSIGHTS sidebar 4, editor 1).
 - **TICK-031 adds 6**: `today.run` and `plan-sidebar.run` (`R`), and Run's
   project and repo picker's 4 (`run-project.*`).
+- **TICK-034 adds 1**: `editor.toggle-frontmatter` (`zf`), clicked as the
+  WRITE header's Frontmatter pill.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

@@ -26,7 +26,7 @@ import { tags as t } from "@lezer/highlight";
 import { vim } from "@replit/codemirror-vim";
 import type { LineNumbers, LineWidth, Settings } from "./api";
 import { cardChips, changedLines, claudeComments, jumpedLines } from "./decorations";
-import { hideFrontmatter } from "./frontmatter";
+import { hideFrontmatter, outsideFrontmatter } from "./frontmatter";
 import { gitSigns } from "./gitsigns";
 import { markdownPairs, surroundKeymap } from "./pairs";
 import { configureVim } from "./vimrc";
@@ -212,7 +212,11 @@ export class EditorConfig {
 
   /** Applies new settings and the frontmatter toggle to an open view. */
   reconfigure(view: EditorView, editor: Settings["editor"], showFrontmatter: boolean): void {
+    const head = view.state.selection.main.head;
+    const out = showFrontmatter ? head : outsideFrontmatter(view.state.doc, head);
     view.dispatch({
+      // Hiding the frontmatter takes the cursor out of it.
+      selection: out === head ? undefined : { anchor: out },
       effects: [
         this.vim.reconfigure(editor.vim ? vim() : []),
         this.numbers.reconfigure(lineNumbersFor(editor.line_numbers)),

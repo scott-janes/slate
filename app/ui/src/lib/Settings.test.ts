@@ -152,6 +152,16 @@ describe("Settings", () => {
     expect(onsave.mock.lastCall![0].editor.line_numbers).toBe("off");
   });
 
+  it("frontmatter is hidden behind pills by default; ticking Show frontmatter saves it shown", async () => {
+    const onsave = setup();
+    await openSection("Editor");
+
+    const show = screen.getByRole("checkbox", { name: /Show frontmatter/ });
+    expect(show).not.toBeChecked();
+    await userEvent.click(show);
+    expect(onsave.mock.lastCall![0].editor.show_frontmatter).toBe(true);
+  });
+
   it("a wrap column saves when wrapping is on", async () => {
     const settings = defaultSettings();
     settings.editor.line_width = 80;
@@ -403,7 +413,7 @@ describe("Settings: sections, search and reset", () => {
 
   it("Reset to defaults puts the open section back as slate ships it, and only that section", async () => {
     const settings = defaultSettings();
-    settings.editor = { vim: false, line_width: 72, line_numbers: "off" };
+    settings.editor = { vim: false, line_width: 72, line_numbers: "off", show_frontmatter: true };
     settings.appearance.font_size = 20;
     const onsave = setup({ settings });
     await openSection("Editor");

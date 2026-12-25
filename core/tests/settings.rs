@@ -32,6 +32,7 @@ fn custom() -> Settings {
             vim: false,
             line_width: LineWidth::Column(80),
             line_numbers: LineNumbers::Absolute,
+            show_frontmatter: true,
         },
         preview: Preview {
             layout: PreviewLayout::PreviewOnly,
@@ -68,6 +69,8 @@ fn without_a_config_file_the_settings_are_the_defaults() {
                 vim: true,
                 line_width: LineWidth::Full,
                 line_numbers: LineNumbers::Relative,
+                // The frontmatter hides behind pills until shown.
+                show_frontmatter: false,
             },
             preview: Preview {
                 layout: PreviewLayout::SideBySide,
@@ -114,6 +117,7 @@ font_size = 16
 vim = false
 line_width = 80
 line_numbers = "absolute"
+show_frontmatter = true
 
 [preview]
 layout = "preview-only"
@@ -214,7 +218,7 @@ fn saved_settings_load_back_and_read_as_toml() {
     assert!(
         config_text(&env).starts_with(
             "[appearance]\ntheme = \"catppuccin-latte\"\nfont_family = \"Menlo\"\nfont_size = 16\n\n\
-             [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\n\n\
+             [editor]\nvim = false\nline_width = 80\nline_numbers = \"absolute\"\nshow_frontmatter = true\n\n\
              [preview]\nlayout = \"preview-only\"\nscroll_sync = false\n\n\
              [startup]\nspace = \"work\"\nrestore_session = false\nmode = \"write\"\n\n[keys]\n"
         ),
@@ -343,7 +347,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
         json,
         serde_json::json!({
             "appearance": { "theme": "catppuccin-latte", "font_family": "Menlo", "font_size": 16 },
-            "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
+            "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute", "show_frontmatter": true },
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
             "history": { "quiet_seconds": 60, "off": [] },
