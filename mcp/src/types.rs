@@ -1,0 +1,608 @@
+//! The tools' arguments and results, as the client sees them (their
+//! JSON schemas come from these types).
+
+use slate_core::cards::{Card, DoneRange};
+use slate_core::grill_wait::{WaitOutcome, WaitResult};
+use slate_core::page_cards::PageCard;
+use slate_core::pages::{Author, Written};
+use slate_core::spaces::McpAccess;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The `spaces` tool's result.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SpacesList {
+    /// Name of the default Space, used when a tool's `space` is left out.
+    pub default: String,
+    pub spaces: Vec<SpaceInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SpaceInfo {
+    pub name: String,
+    /// Absolute path of the Space folder.
+    pub path: String,
+    pub default: bool,
+    /// What `slate mcp` may do in the Space: `read-write`, or `read-only` (every tool that writes refuses).
+    pub mcp: Access,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Access {
+    ReadWrite,
+    ReadOnly,
+}
+
+impl From<McpAccess> for Access {
+    fn from(access: McpAccess) -> Self {
+        match access {
+            McpAccess::ReadWrite => Self::ReadWrite,
+            McpAccess::ReadOnly => Self::ReadOnly,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReadArgs {
+    /// The Page: a Space-relative path (`plans/v1/plan.md`; the `.md` may be left out, as in links), a Page UID (`k3f9x2qa`) or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WriteArgs {
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link. Missing folders are created.
+    pub path: String,
+    /// The whole new text of the Page.
+    pub text: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EditArgs {
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// Text to replace. Must be in the Page exactly once, matching exactly.
+    pub old: String,
+    /// Replacement text.
+    pub new: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CardsArgs {
+    /// Space name (see `spaces`). Leave out to list Cards from every Space.
+    pub space: Option<String>,
+    /// `awaiting-you`, `in-progress`, `blocked` or `todo` (other values written in files match as written).
+    pub status: Option<String>,
+    /// Project slug, e.g. `aeris`.
+    pub project: Option<String>,
+    /// Agent name, e.g. `claude`.
+    pub agent: Option<String>,
+    /// Kind, e.g. `plan`, `spec`, `ticket`, `grill`, `review`.
+    pub kind: Option<String>,
+    /// 1 (top), 2 or 3 (low).
+    pub priority: Option<u8>,
+    /// Open or done Cards: `open`, `this-week` (done since Monday), `last-week`, or `done` (all done). Leave out for both.
+    pub done: Option<DoneArg>,
+    /// true: only the user's personal todos (Cards on the Space's `todo.md`, or with status `todo`); false: only agent Cards. Leave out for both.
+    pub personal: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum DoneArg {
+    Open,
+    ThisWeek,
+    LastWeek,
+    Done,
+}
+
+impl From<DoneArg> for DoneRange {
+    fn from(d: DoneArg) -> Self {
+        match d {
+            DoneArg::Open => DoneRange::Open,
+            DoneArg::ThisWeek => DoneRange::ThisWeek,
+            DoneArg::LastWeek => DoneRange::LastWeek,
+            DoneArg::Done => DoneRange::All,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CardsResult {
+    pub cards: Vec<CardInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct CardInfo {
+    /// Pass to `set_card` (with `space`). Changes when the Card's line changes.
+    pub id: String,
+    pub space: String,
+    pub path: String,
+    /// 1-based line number in the Page.
+    pub line: usize,
+    pub title: String,
+    /// The box is ticked.
+    pub done: bool,
+    pub status: String,
+    pub project: Option<String>,
+    pub kind: Option<String>,
+    pub agent: String,
+    pub priority: Option<u8>,
+    /// `YYYY-MM-DD`, when ticked with a Done date.
+    pub done_date: Option<String>,
+    /// A personal todo (on `todo.md`, or with status `todo`) rather than an agent Card.
+    pub personal: bool,
+    /// `YYYY-MM-DD`: the day a todo is for (`[due: …]`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    /// On `todo.md`: the heading the todo is under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Every `[key: value]` on the line, as written.
+    pub attributes: BTreeMap<String, String>,
+    /// For a grill round's Card: its open and total question counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub round: Option<RoundCountInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RoundCountInfo {
+    pub open: usize,
+    pub total: usize,
+}
+
+impl From<Card> for CardInfo {
+    fn from(c: Card) -> Self {
+        let personal = c.personal();
+        Self {
+            id: c.id(),
+            space: c.space,
+            path: c.path,
+            line: c.line,
+            title: c.title,
+            done: c.done,
+            status: c.status,
+            project: c.project,
+            kind: c.kind,
+            agent: c.agent,
+            priority: c.priority,
+            done_date: c.done_date.map(|d| d.to_string()),
+            personal,
+            due: c.due.map(|d| d.to_string()),
+            group: c.group,
+            attributes: c.attributes.into_iter().collect(),
+            round: c.round.map(|r| RoundCountInfo {
+                open: r.open,
+                total: r.total,
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PageCardsArgs {
+    /// Space name (see `spaces`). Leave out to list Page cards from every Space.
+    pub space: Option<String>,
+    /// The Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub status: Option<String>,
+    /// Project slug, e.g. `aeris`.
+    pub project: Option<String>,
+    /// Kind: `plan`, `spec`, `ticket`, `grill`, or another Page `type:`.
+    pub kind: Option<String>,
+    /// Also list the tickets the Board counts on their plan's card (in To do
+    /// or Done) rather than showing as their own (`rolled_up: true` on each).
+    pub rolled_up: Option<bool>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PageCardsResult {
+    pub cards: Vec<PageCardInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PageCardInfo {
+    pub space: String,
+    /// Space-relative path: pass it to `set_page` (with `space`).
+    pub path: String,
+    /// The Page's first `# ` heading, else its file name.
+    pub title: String,
+    /// The Board column, from the frontmatter: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub column: String,
+    /// The Page's `type:` (`grill-round` as `grill`).
+    pub kind: Option<String>,
+    pub project: Option<String>,
+    pub agent: String,
+    pub priority: Option<u8>,
+    /// Frontmatter `status:` and `state:` as written.
+    pub status: Option<String>,
+    pub state: Option<String>,
+    /// `YYYY-MM-DD`: frontmatter `done:`.
+    pub done_date: Option<String>,
+    /// Open and total task lines (a grill round: its questions).
+    pub progress: RoundCountInfo,
+    /// For a grill round: its open and total questions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub round: Option<RoundCountInfo>,
+    /// In Awaiting you: the one thing the user does, e.g. `{ kind: answer, label: "Answer 3 questions" }`
+    /// (kinds: `answer`, `approve`, `review`, `open`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionInfo>,
+    /// A ticket's, grill round's or spec's plan: its `plan.md` path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    /// A plan's tickets: open (not Done) and total, and each.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tickets: Option<RollupInfo>,
+    /// Counted on its plan's card rather than shown on the Board as its own.
+    pub rolled_up: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ActionInfo {
+    /// `answer`, `approve`, `review` or `open`.
+    pub kind: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RollupInfo {
+    pub open: usize,
+    pub total: usize,
+    pub tickets: Vec<RolledTicketInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RolledTicketInfo {
+    pub path: String,
+    pub id: String,
+    pub title: String,
+    pub state: Option<String>,
+    /// Its Board column.
+    pub column: String,
+}
+
+impl From<PageCard> for PageCardInfo {
+    fn from(c: PageCard) -> Self {
+        Self {
+            column: c.column.as_str().to_string(),
+            space: c.space,
+            path: c.path,
+            title: c.title,
+            kind: c.kind,
+            project: c.project,
+            agent: c.agent,
+            priority: c.priority,
+            status: c.status,
+            state: c.state,
+            done_date: c.done_date.map(|d| d.to_string()),
+            progress: RoundCountInfo {
+                open: c.progress.open,
+                total: c.progress.total,
+            },
+            round: c.round.map(|r| RoundCountInfo {
+                open: r.open,
+                total: r.total,
+            }),
+            action: c.action.map(|a| ActionInfo {
+                kind: serde_json::to_value(a.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                label: a.label,
+            }),
+            plan: c.plan,
+            tickets: c.tickets.map(|r| RollupInfo {
+                open: r.open,
+                total: r.total,
+                tickets: r
+                    .tickets
+                    .into_iter()
+                    .map(|t| RolledTicketInfo {
+                        path: t.path,
+                        id: t.id,
+                        title: t.title,
+                        state: t.state,
+                        column: t.column.as_str().to_string(),
+                    })
+                    .collect(),
+            }),
+            rolled_up: c.rolled_up,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetPageArgs {
+    /// The Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+    /// Move it to this Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    pub status: Option<String>,
+    /// 1 (top), 2 or 3 (low): frontmatter `priority:`.
+    pub priority: Option<u8>,
+    /// true moves it to Done (adding today's `done:`); false moves it out of Done, to To do.
+    pub done: Option<bool>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SetPageResult {
+    #[serde(flatten)]
+    pub written: WriteResult,
+    /// The Page card as it is now.
+    pub card: PageCardInfo,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetCardArgs {
+    /// The Card's `id` from `cards`.
+    pub id: String,
+    /// The Card's Space (its `space` from `cards`). Leave out for the default Space.
+    pub space: Option<String>,
+    /// `awaiting-you`, `in-progress`, `blocked` or `todo` (a personal todo).
+    pub status: Option<String>,
+    /// 1 (top), 2 or 3 (low).
+    pub priority: Option<u8>,
+    /// true ticks the Card and adds today's Done date; false unticks it and removes the date.
+    pub done: Option<bool>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SetCardResult {
+    #[serde(flatten)]
+    pub written: WriteResult,
+    /// The Card as it is now (with its new `id`).
+    pub card: CardInfo,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AnswerGrillArgs {
+    /// The grill round Page: a Space-relative path (`plans/v1/grill/round-01.md`, `.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// The question: `Q3` (or `3`).
+    pub question: String,
+    /// The user's own answer. Leave out to accept the question's suggestion.
+    pub answer: Option<String>,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AnswerGrillResult {
+    #[serde(flatten)]
+    pub written: WriteResult,
+    pub round: RoundInfo,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RoundInfo {
+    /// `awaiting-you`, or `answered` once every question is ticked.
+    pub status: String,
+    pub open: usize,
+    pub total: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SearchArgs {
+    /// Words to find (every one must match, in any case). `"a phrase"` matches the words together, `-word` or `-"a phrase"` leaves Pages with it out, `title:word` and `path:word` look only in the title or path; `TICK-013` matches as a phrase.
+    pub query: String,
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
+    /// `text` (full-text, the default) or `semantic`: Pages closest in meaning to the query (a sentence or a few words), ranked by a local embedding model. Semantic search is off until the user turns it on in slate's Settings; while off, this mode returns an error saying so.
+    pub mode: Option<SearchMode>,
+    /// The most hits to return, best first (default 20, at most 100). `total` counts them all.
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    Text,
+    Semantic,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchInfo {
+    pub space: String,
+    /// How many Pages matched in all.
+    pub total: usize,
+    /// The best matches first.
+    pub hits: Vec<SearchHitInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SearchHitInfo {
+    /// Space-relative path: pass to `read`.
+    pub path: String,
+    /// The Page's first `# ` heading, else its file name.
+    pub title: String,
+    /// The 1-based line of `snippet`.
+    pub line: usize,
+    /// The line that best shows the match (a long one cut, with `…`).
+    pub snippet: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ResolveArgs {
+    /// The Page: a Space-relative path (`.md` optional), a Page UID (`k3f9x2qa`) or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names; a bare UID without `space` is searched in every Space.
+    pub space: Option<String>,
+    /// Like "Copy link" in the app: give the Page a `uid:` if it has none, so `link` is the stable `slate://<space>/page/<uid>`. Writes the Page the first time.
+    #[serde(default)]
+    pub copy_link: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ResolveResult {
+    pub space: String,
+    /// Space-relative path, e.g. `plans/v1/plan.md`.
+    pub path: String,
+    /// The Page's name: its path without `.md` (what `[[wiki links]]` use).
+    pub name: String,
+    /// The Page UID (frontmatter `uid:`), if it has one.
+    pub uid: Option<String>,
+    /// `slate://<space>/page/<uid>` when the Page has a UID (survives renames), otherwise `slate://<space>/open/<path>`.
+    pub link: String,
+    /// False when the path names no Page yet.
+    pub exists: bool,
+    /// True when this call added the `uid:` (`copy_link`).
+    pub uid_added: bool,
+    /// Who the `uid:` write is recorded as, when this call added it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<By>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TemplatesArgs {
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TemplatesResult {
+    pub templates: Vec<TemplateInfo>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct TemplateInfo {
+    /// Pass to `create_from_template` (case doesn't matter).
+    pub name: String,
+    /// `built-in`, or `space` for a Page in the Space's `templates/` folder (which overrides a built-in of the same name).
+    pub source: String,
+    /// The template Page's path, for a Space template.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The `type:` of Pages made from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateFromTemplateArgs {
+    /// Template name from `templates`, e.g. `Ticket` or `Grill round` (case doesn't matter).
+    pub template: String,
+    /// The new Page's title: fills `{{title}}` and names the file `<title>.md`.
+    pub title: String,
+    /// Project slug: fills `{{project}}` (empty when left out).
+    pub project: Option<String>,
+    /// Other placeholders to fill, e.g. `{"id": "TICK-003", "plan": "2026-01-14-auth", "round": "2", "spec": "SPEC-001", "branch": "main"}`. `{{date}}` is always today.
+    #[serde(default)]
+    pub values: BTreeMap<String, String>,
+    /// Where to create it: a Space-relative `.md` path, or a folder to put `<title>.md` in. Leave out for the Space's Inbox (`inbox/`, or `Inbox/` when only that exists).
+    pub path: Option<String>,
+    /// Space name (see `spaces`). Leave out for the default Space.
+    pub space: Option<String>,
+}
+
+/// The `write` and `edit` tools' result.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WriteResult {
+    pub space: String,
+    pub path: String,
+    /// Who the write is recorded as: `"user"`, `"slate"` or `{"agent": name}`.
+    pub by: By,
+    /// True when the write made a new Page.
+    pub created: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    User,
+    Agent(String),
+    Slate,
+}
+
+impl From<Written> for WriteResult {
+    fn from(w: Written) -> Self {
+        Self {
+            space: w.space().to_string(),
+            path: w.path().to_string(),
+            by: match w.by() {
+                Author::User => By::User,
+                Author::Agent(name) => By::Agent(name.clone()),
+                Author::Slate => By::Slate,
+            },
+            created: w.created(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WaitArgs {
+    /// The grill round Page: a Space-relative path (`.md` optional), a Page UID or a `slate://` link.
+    pub path: String,
+    /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
+    pub space: Option<String>,
+    /// Give up after this many seconds (default 240, at most 1800) with outcome `timeout`; call again to keep waiting.
+    pub timeout_seconds: Option<u64>,
+    /// `all` (default): wait until every question is answered; `any`: until any question is. A rephrase request always ends the wait.
+    pub until: Option<UntilArg>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum UntilArg {
+    All,
+    Any,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WaitInfo {
+    /// `answered`, `rephrase`, `changed` (with `until: any`) or `timeout` (call again).
+    pub outcome: String,
+    pub open: usize,
+    pub total: usize,
+    /// Every answered question.
+    pub answers: Vec<WaitAnswerInfo>,
+    /// Questions answered while waiting.
+    pub newly_answered: Vec<String>,
+    /// Questions with a `rephrase:` line: reword them and remove the line.
+    pub rephrase: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WaitAnswerInfo {
+    pub id: String,
+    pub question: String,
+    /// The user's answer, or the suggestion when it was accepted.
+    pub answer: String,
+    pub accepted: bool,
+}
+
+impl From<WaitResult> for WaitInfo {
+    fn from(r: WaitResult) -> Self {
+        Self {
+            outcome: match r.outcome {
+                WaitOutcome::Answered => "answered",
+                WaitOutcome::Rephrase => "rephrase",
+                WaitOutcome::Changed => "changed",
+                WaitOutcome::Timeout => "timeout",
+            }
+            .to_string(),
+            open: r.open,
+            total: r.total,
+            answers: r
+                .answers
+                .into_iter()
+                .map(|a| WaitAnswerInfo {
+                    id: a.id,
+                    question: a.question,
+                    answer: a.answer,
+                    accepted: a.accepted,
+                })
+                .collect(),
+            newly_answered: r.newly_answered,
+            rephrase: r.rephrase,
+        }
+    }
+}
