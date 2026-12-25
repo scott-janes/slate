@@ -23,21 +23,21 @@ Type in **Search** to find a setting by name or by what it does.
 
 ## Notifications
 
-slate sends a macOS notification when a Card lands in Awaiting you in any
+slate sends a macOS notification when a card or task lands in Awaiting you in any
 Space, from Claude, git or another editor (not your own edits). It also sends
 one when an agent run slate started finishes or stops. Clicking a
-notification opens that Card's Page. The first one asks macOS for permission.
+notification opens its Page. The first one asks macOS for permission.
 If none appear, check System Settings → Notifications → slate.
 
 - **Notify me** turns all of it on or off.
 - **When an agent run finishes** covers the runs only.
-- **Priority 1 only** limits Card notifications to `[priority: 1]` and
+- **Priority 1 only** limits notifications to `[priority: 1]` and
   `priority: 1` Pages. The rest still wait in TODAY.
 - **Quiet hours** (22:00 to 08:00 unless you change them, and they may
   cross midnight) send nothing. What arrives meanwhile isn't sent later.
 - **Spaces that notify**: untick a Space to silence it.
 
-Cards already waiting when slate starts don't notify. A Card that leaves
+Cards and tasks already waiting when slate starts don't notify. One that leaves
 Awaiting you and comes back notifies again.
 
 ## Toasts

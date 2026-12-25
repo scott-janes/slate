@@ -87,7 +87,7 @@ export function createFileOps(host: FileOpsHost): SidebarContext["files"] {
       const follow = (p: string) => (p === plan ? to : `${target}${p.slice(folder?.length ?? 0)}`);
       host.moved(plan, to);
       if (open && open !== plan && inside(open)) host.moved(open, follow(open));
-      host.notice(`Filed to ${target}/`);
+      host.notice(`Moved to ${target}/`);
       if (open && inside(open) && host.space() === space) {
         session.clear();
         await host.open(follow(open));

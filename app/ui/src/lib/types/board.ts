@@ -242,7 +242,7 @@ export interface Plan {
 }
 
 /** An Inbox Page no project holds yet (slate-core `filing::Unfiled`). */
-export interface Unfiled {
+export interface NoProjectPage {
   path: string;
   title: string;
   /** `plan` or `note`. */

@@ -150,12 +150,12 @@ describe("the Board rule", () => {
   it("an Unfiled card reads Not in a project · f to file, and the filter explains it", async () => {
     await ruleBoard();
 
-    expect(card("Pricing idea")).toHaveTextContent("Not in a project · f to file");
+    expect(card("Pricing idea")).toHaveTextContent("No project · f to move");
     expect(within(card("Pricing idea")).getByTestId("unfiled")).toHaveAttribute("title", expect.stringContaining("no project holds"));
     await openFilters();
-    expect(screen.getByRole("checkbox", { name: "Only Unfiled" }).closest("label")).toHaveAttribute(
+    expect(screen.getByRole("checkbox", { name: "Only Pages with no project" }).closest("label")).toHaveAttribute(
       "title",
-      expect.stringContaining("f on its card files it"),
+      expect.stringContaining("f on its card moves it"),
     );
   });
 
@@ -170,7 +170,7 @@ describe("the Board rule", () => {
     }
     expect(within(bar).getByRole("combobox", { name: "Done" })).toHaveValue("this-week");
     for (const name of ["View", "Agent", "Kind"]) expect(popover.contains(within(bar).getByRole("combobox", { name, hidden: true }))).toBe(true);
-    expect(popover.contains(within(bar).getByRole("checkbox", { name: "Only Unfiled", hidden: true }))).toBe(true);
+    expect(popover.contains(within(bar).getByRole("checkbox", { name: "Only Pages with no project", hidden: true }))).toBe(true);
   });
 });
 

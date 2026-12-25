@@ -194,7 +194,7 @@ describe("the Board's header", () => {
     await userEvent.click(screen.getByRole("button", { name: "Recent" }));
     expect(await screen.findByRole("list", { name: "Recently modified" })).toBeInTheDocument();
     await userEvent.click(screen.getByTitle("Add a card (a)"));
-    expect(screen.getByRole("textbox", { name: "New Page card" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "New card" })).toHaveFocus();
   });
 });
 

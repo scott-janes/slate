@@ -106,8 +106,8 @@
       </span>
     {/if}
     {#if counts && counts.cards > 0}
-      <span data-testid="status-cards" class="inline-flex items-center gap-1.5" title="open Cards on this Page"
-        ><span class="dot" style:--dot="var(--chips-in-progress)"></span>{plural(counts.cards, "open Card", "open Cards")}</span
+      <span data-testid="status-cards" class="inline-flex items-center gap-1.5" title="open tasks on this Page"
+        ><span class="dot" style:--dot="var(--chips-in-progress)"></span>{plural(counts.cards, "open task", "open tasks")}</span
       >
     {/if}
     {#if counts && counts.questions > 0}

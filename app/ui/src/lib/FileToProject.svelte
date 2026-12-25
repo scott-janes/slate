@@ -1,7 +1,7 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
   import KindIcon from "./KindIcon.svelte";
-  // "File to project": the projects (the folders in `projects/`) to file a
+  // "Move to project": the projects (the folders in `projects/`) to file a
   // plan into, filtered as you type, and "New project…" (`<C-n>`), which
   // asks for its name. j/k or <C-j>/<C-k> (and the arrows) move, <cr>
   // files, <esc> cancels. The move itself is the caller's (`onfile`):
@@ -77,13 +77,13 @@
   <div
     role="dialog"
     aria-modal="true"
-    aria-label="File to project"
+    aria-label="Move to project"
     tabindex="-1"
     class="dialog w-[480px] overflow-hidden"
     onclick={(e) => e.stopPropagation()}
   >
     <header class="px-4 pt-4 pb-3">
-      <h2 class="pane-title">File to project</h2>
+      <h2 class="pane-title">Move to project</h2>
       <p class="mt-0.5 text-xs text-chrome-muted">
         Moves <span class="font-mono text-[11px] break-all text-chrome-fg">{name}</span> to
         <span class="font-mono text-[11px]">projects/&lt;project&gt;/plans/</span>, with <code class="font-mono text-[11px]">project:</code> set.

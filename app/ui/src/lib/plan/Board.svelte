@@ -412,7 +412,7 @@
     ];
     if (card.personal && !card.round)
       items.push(onBoard("card.plan", "P", { label: "Make plan", keys: "P", separator: true }), onBoard("card.grill", "G", { label: "Grill with Claude", keys: "G" }));
-    if (isUnfiled(card)) items.push(onBoard("card.file", "f", { label: "File to project…", keys: "f", separator: true }));
+    if (isUnfiled(card)) items.push(onBoard("card.file", "f", { label: "Move to project…", keys: "f", separator: true }));
     if (planOf(card))
       items.push(
         onBoard("card.pipeline", "i", { label: "Pipeline", keys: "i", separator: true }),
@@ -532,7 +532,7 @@
     },
     file: () => {
       if (selected && isUnfiled(selected)) ctx.fileToProject(selected.path);
-      else if (selected) ctx.report("f files an Unfiled plan (an Inbox Page) to a project");
+      else if (selected) ctx.report("f moves a plan with no project (an Inbox Page) to a project");
     },
     unfiled: () => {
       unfiledOnly = !unfiledOnly;
@@ -740,10 +740,10 @@
   {/if}
   {#if adding !== null}
     <label class="flex items-center gap-2 border-b border-chrome-border px-4 py-1 text-sm">
-      <span class="text-chrome-muted">{personalView ? "New todo (todo.md)" : "New Page card (Inbox)"}</span>
+      <span class="text-chrome-muted">{personalView ? "New todo (todo.md)" : "New card (Inbox)"}</span>
       <input
         class="field min-w-0 flex-1"
-        aria-label={personalView ? "New todo" : "New Page card"}
+        aria-label={personalView ? "New todo" : "New card"}
         bind:this={addInput}
         bind:value={adding}
         onkeydown={addKey}

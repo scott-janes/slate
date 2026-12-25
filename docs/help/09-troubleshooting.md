@@ -31,16 +31,16 @@ period after the last change, 60 seconds by default.
 
 ## A card is missing from the Board
 
-- A line card needs `[status: …]` on the line itself, unless it is on the
-  root `todo.md`. Lines in code blocks are never cards.
-- Check the view (`v`) and the filters (`/`), Unfiled included.
+- A task needs `[status: …]` on the line itself, unless it is on the
+  root `todo.md`. Lines in code blocks are never tasks.
+- Check the view (`v`) and the filters (`/`), No project included.
 - A ticked card with no Done date only shows under Done's **All** (`d`).
 
-## Filing a plan was refused
+## Moving a plan to a project was refused
 
-A plan is filed into `projects/<p>/plans/<name>/`. slate refuses when a plan
+A plan is moved into `projects/<p>/plans/<name>/`. slate refuses when a plan
 of that name is already there, or when the project name is not one folder
-name; nothing moves. Rename the plan (`r` in PLAN's sidebar) and file it
+name; nothing moves. Rename the plan (`r` in PLAN's sidebar) and move it
 again.
 
 ## Claude cannot see slate

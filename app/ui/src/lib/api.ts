@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, RunMode, RunPlace, TranscriptTurn } from "./types/agents";
-import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, Unfiled } from "./types/board";
+import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
@@ -135,7 +135,7 @@ export const api = {
   /** The plans tree: every folder holding a plan.md. */
   plans: (space: string) => invoke<Plan[]>("plans", { space }),
   /** No project: the Inbox's plans and notes no project holds yet. */
-  noProject: (space: string) => invoke<Unfiled[]>("no_project", { space }),
+  noProject: (space: string) => invoke<NoProjectPage[]>("no_project", { space }),
   /** The folders in `projects/`, with their plan counts. */
   projects: (space: string) => invoke<Project[]>("projects", { space }),
   /** Files the plan at `plan` to `project` (its folder moves into the project); its plan.md's new path. */

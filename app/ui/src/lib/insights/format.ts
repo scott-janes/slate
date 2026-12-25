@@ -39,7 +39,7 @@ export const days = (n: number) => `${n.toFixed(1)}d`;
 
 /** Cards done per day, as words. */
 export const throughputText = (counts: DayCount[]) =>
-  `Cards done per day: ${counts.map((d) => `${dayLabel(d.date)} ${d.count}`).join(", ")}`;
+  `Done per day: ${counts.map((d) => `${dayLabel(d.date)} ${d.count}`).join(", ")}`;
 
 /** The cycle-time weeks, as words. */
 export const weeksText = (weeks: WeekCycle[]) =>

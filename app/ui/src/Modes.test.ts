@@ -86,7 +86,7 @@ describe("app modes", () => {
     expect(within(view()).getByRole("region", { name: "Review" })).toBeInTheDocument();
     await userEvent.keyboard(" 4");
     expect(appMode()).toHaveTextContent("INSIGHTS");
-    expect(await within(view()).findByText("Cards done per day")).toBeInTheDocument();
+    expect(await within(view()).findByText("Done per day")).toBeInTheDocument();
     await userEvent.keyboard(" 5");
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByRole("img", { name: "slate" })).toBeInTheDocument();

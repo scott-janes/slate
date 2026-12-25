@@ -67,7 +67,7 @@ async function insights(options: FakeOptions = {}) {
     { mode: "insights", insights: sample, spaces: [spaceInfo("notes", { default: true }), spaceInfo("work")], ...options },
   );
   render(App);
-  await screen.findByText("Cards done per day");
+  await screen.findByText("Done per day");
   return backend;
 }
 
@@ -81,11 +81,11 @@ describe("INSIGHTS", () => {
     const backend = await insights();
     expect(backend.of("insights").at(-1)?.args).toEqual({ days: 14, space: null });
 
-    for (const [n, title] of ["Cards done per day", "Cycle time", "Grill rounds answered", "Claude vs you edits", "Stale Cards", "Per project"].entries()) {
+    for (const [n, title] of ["Done per day", "Cycle time", "Grill rounds answered", "Claude vs you edits", "Stale work", "Per project"].entries()) {
       expect(within(tile(n + 1)).getByText(title)).toBeInTheDocument();
     }
     expect(screen.getByText("Dec 11 – Dec 24 · all 2 Spaces")).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Cards done per day: Dec 11 1, Dec 12 0, .* Dec 24 2$/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Done per day: Dec 11 1, Dec 12 0, .* Dec 24 2$/ })).toBeInTheDocument();
     expect(screen.getByTestId("cycle-median")).toHaveTextContent("2.4d");
     expect(tile(2)).toHaveTextContent("down 37% from 3.8d six weeks ago");
     expect(screen.getByRole("img", { name: /^Median cycle time by week: w47 none/ })).toBeInTheDocument();
@@ -100,12 +100,12 @@ describe("INSIGHTS", () => {
   it("says what each empty tile means", async () => {
     fakeBackend({}, { mode: "insights" });
     render(App);
-    expect(await screen.findByText("No Cards done in these 14 days.")).toBeInTheDocument();
-    expect(screen.getByText("No Card went from in progress to Done in these 14 days.")).toBeInTheDocument();
+    expect(await screen.findByText("No cards or tasks done in these 14 days.")).toBeInTheDocument();
+    expect(screen.getByText("No card went from Doing to Done in these 14 days.")).toBeInTheDocument();
     expect(screen.getByText("No grill rounds open or answered in these 14 days.")).toBeInTheDocument();
     expect(screen.getByText("No changes by you or Claude in History in these 14 days.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing stale: every open Card changed in the last 7 days.")).toBeInTheDocument();
-    expect(screen.getByText("No Cards open or done in these 14 days.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing stale: every open card and task changed in the last 7 days.")).toBeInTheDocument();
+    expect(screen.getByText("No cards or tasks open or done in these 14 days.")).toBeInTheDocument();
   });
 
   it("1-6 pick a tile and <cr> drills in: the Cards behind it, j/k and <cr> open one in WRITE at its line, <esc> back", async () => {
@@ -116,7 +116,7 @@ describe("INSIGHTS", () => {
     press("1");
     press("Enter");
 
-    const behind = await screen.findByRole("region", { name: "Behind Cards done per day" });
+    const behind = await screen.findByRole("region", { name: "Behind Done per day" });
     expect(within(behind).getByText("3 items behind it")).toBeInTheDocument();
     expect(document.querySelector("[data-item='0']")).toHaveClass("selected");
     press("j");
@@ -128,10 +128,10 @@ describe("INSIGHTS", () => {
     // <C-o> comes back to the drilled tile.
     await userEvent.keyboard("{Control>}o{/Control}");
     await waitFor(() => expect(appMode()).toHaveTextContent("INSIGHTS"));
-    expect(await screen.findByRole("region", { name: "Behind Cards done per day" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Behind Done per day" })).toBeInTheDocument();
     view().focus();
     press("Escape");
-    expect(screen.queryByRole("region", { name: "Behind Cards done per day" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Behind Done per day" })).toBeNull();
     expect(tile(2)).toBeInTheDocument();
   });
 
@@ -162,13 +162,13 @@ describe("INSIGHTS", () => {
     await insights();
     view().focus();
     press("Enter");
-    await screen.findByRole("region", { name: "Behind Cards done per day" });
+    await screen.findByRole("region", { name: "Behind Done per day" });
     press("g");
     press("p");
     await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
 
     await userEvent.keyboard(" 4");
-    await screen.findByRole("region", { name: "Behind Cards done per day" });
+    await screen.findByRole("region", { name: "Behind Done per day" });
     await userEvent.click(screen.getByRole("button", { name: /^to PLAN/ }));
     await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
   });
@@ -204,14 +204,14 @@ describe("INSIGHTS", () => {
       "Cycle time",
       "Grill rounds",
       "Claude vs you",
-      "Stale Cards",
+      "Stale work",
       "Projects",
       "Weekly review SPC t w",
     ]);
-    await userEvent.click(within(dashboards).getByRole("button", { name: "Stale Cards" }));
-    expect(await screen.findByRole("region", { name: "Behind Stale Cards" })).toBeInTheDocument();
+    await userEvent.click(within(dashboards).getByRole("button", { name: "Stale work" }));
+    expect(await screen.findByRole("region", { name: "Behind Stale work" })).toBeInTheDocument();
     await userEvent.click(within(dashboards).getByRole("button", { name: "Overview" }));
-    expect(screen.queryByRole("region", { name: "Behind Stale Cards" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Behind Stale work" })).toBeNull();
 
     await userEvent.click(within(screen.getByRole("group", { name: "Sidebar range" })).getByRole("button", { name: "30d" }));
     await waitFor(() => expect(backend.of("insights").at(-1)?.args).toEqual({ days: 30, space: null }));
@@ -233,7 +233,7 @@ describe("INSIGHTS", () => {
     // Edited afterwards; SPC t w again opens it as it is.
     backend.pages["reviews/weekly/2026-W52.md"] = "# Mine\n";
     await userEvent.keyboard(" 4");
-    await screen.findByText("Cards done per day");
+    await screen.findByText("Done per day");
     view().focus();
     await userEvent.keyboard(" tw");
     expect(await screen.findByText("This week's review is already there: opened it as it is")).toBeInTheDocument();

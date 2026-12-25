@@ -59,8 +59,8 @@
     <SessionChip agents={w.agents} space={space.name} {path} />
   {/if}
   {#if /^[iI]nbox\//.test(path)}
-    <button class="badge hover:bg-chrome-hover" data-unfiled title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(w, w.session.page?.path ?? null)}>
-      <span class="badge-dot" aria-hidden="true"></span>Unfiled
+    <button class="badge hover:bg-chrome-hover" data-unfiled title="Move to project (f in the Files list, or the palette)" onclick={() => fileToProject(w, w.session.page?.path ?? null)}>
+      <span class="badge-dot" aria-hidden="true"></span>No project
     </button>
   {/if}
   <span class="text-xs text-chrome-muted" aria-live="polite">{w.session.saveState === "saved" ? "Saved" : w.session.saveState === "saving" ? "Saving…" : "Edited"}</span>

@@ -14,7 +14,7 @@
 
 `SPC y y` (**Copy link**) copies the open Page's `slate://` link. It names the
 Page by a `uid:` that slate adds to its frontmatter once, so the link still
-works after the Page is renamed or moved, or filed to a project. Clicking one
+works after the Page is renamed or moved, or moved to a project. Clicking one
 anywhere opens it in the window that shows its Space.
 
 ## Copy for Claude

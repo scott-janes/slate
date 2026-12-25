@@ -46,42 +46,42 @@ async function selectCard(title: string) {
   for (let i = 0; i < cards.indexOf(target); i++) await userEvent.keyboard("j");
 }
 
-describe("Unfiled", () => {
+describe("No project", () => {
   it("PLAN's sidebar lists the Inbox's plans and notes, with a count, above the plans", async () => {
     await plan();
 
-    const unfiled = await within(sidebar()).findByRole("region", { name: "Unfiled" });
+    const unfiled = await within(sidebar()).findByRole("region", { name: "No project" });
     expect(within(unfiled).getAllByRole("button").map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "CSV import draft",
       "reading-list note",
     ]);
-    expect(unfiled).toHaveTextContent("Unfiled 2");
+    expect(unfiled).toHaveTextContent("No project 2");
   });
 
   it("an Inbox Page's card reads Not in a project · f to file; u shows only Unfiled cards", async () => {
     await plan();
 
-    expect(within(cardOf("CSV import")!).getByTestId("unfiled")).toHaveTextContent("Not in a project · f to file");
+    expect(within(cardOf("CSV import")!).getByTestId("unfiled")).toHaveTextContent("No project · f to move");
     expect(within(cardOf("v1")!).queryByTestId("unfiled")).toBeNull();
 
     document.querySelector<HTMLElement>("[data-pane=view]")!.focus();
     await userEvent.keyboard("u");
     expect(cardOf("v1")).toBeUndefined();
     expect(cardOf("CSV import")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Only Unfiled", hidden: true })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Only Pages with no project", hidden: true })).toBeChecked();
     await userEvent.keyboard("u");
     expect(cardOf("v1")).toBeTruthy();
   });
 });
 
-describe("File to project", () => {
+describe("Move to project", () => {
   it("f on an Unfiled card asks which project; <cr> files it through the core and says where", async () => {
     const backend = await plan();
     await selectCard("CSV import");
-    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("f file to project");
+    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("f move to project");
 
     await userEvent.keyboard("f");
-    const dialog = await screen.findByRole("dialog", { name: "File to project" });
+    const dialog = await screen.findByRole("dialog", { name: "Move to project" });
     await waitFor(() =>
       expect(within(dialog).getAllByRole("option").map((o) => o.textContent?.replace(/\s+/g, " ").trim())).toEqual([
         "budget-app 1 plan",
@@ -95,7 +95,7 @@ describe("File to project", () => {
       expect(backend.of("file_plan").map((c) => c.args)).toEqual([{ space: "notes", plan: CSV, project: "slate" }]),
     );
     expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent(
-      "Filed to projects/slate/plans/2026-12-24-csv-import/",
+      "Moved to projects/slate/plans/2026-12-24-csv-import/",
     );
     await waitFor(() => expect(within(cardOf("CSV import")!).queryByTestId("unfiled")).toBeNull());
     await waitFor(() => expect(within(sidebar()).queryByRole("button", { name: /CSV import draft/ })).toBeNull());
@@ -106,7 +106,7 @@ describe("File to project", () => {
     await selectCard("CSV import");
 
     await userEvent.keyboard("f");
-    await screen.findByRole("dialog", { name: "File to project" });
+    await screen.findByRole("dialog", { name: "Move to project" });
     await userEvent.keyboard("{Control>}n{/Control}");
     await userEvent.type(screen.getByRole("textbox", { name: "New project name" }), "budget-v2{Enter}");
 
@@ -119,10 +119,10 @@ describe("File to project", () => {
     row.focus();
 
     await userEvent.keyboard("f");
-    await screen.findByRole("dialog", { name: "File to project" });
+    await screen.findByRole("dialog", { name: "Move to project" });
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.queryByRole("dialog", { name: "File to project" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Move to project" })).toBeNull();
     expect(backend.of("file_plan")).toEqual([]);
   });
 
@@ -131,7 +131,7 @@ describe("File to project", () => {
     (await within(sidebar()).findByRole("button", { name: /reading-list/ })).focus();
 
     await userEvent.keyboard("f");
-    await screen.findByRole("dialog", { name: "File to project" });
+    await screen.findByRole("dialog", { name: "Move to project" });
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() =>
@@ -147,8 +147,8 @@ describe("File to project", () => {
 
     await userEvent.keyboard("f");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("f files an Unfiled plan");
-    expect(screen.queryByRole("dialog", { name: "File to project" })).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent("f moves a plan with no project");
+    expect(screen.queryByRole("dialog", { name: "Move to project" })).toBeNull();
   });
 
   it("the palette's File to project… files the Page open in WRITE, which follows it", async () => {
@@ -159,10 +159,10 @@ describe("File to project", () => {
 
     await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
     const palette = await screen.findByRole("dialog", { name: "Commands" });
-    await userEvent.keyboard("File to project");
-    await waitFor(() => expect(within(palette).getAllByRole("option")[0]).toHaveTextContent("File to project…"));
+    await userEvent.keyboard("Move to project");
+    await waitFor(() => expect(within(palette).getAllByRole("option")[0]).toHaveTextContent("Move to project…"));
     await userEvent.keyboard("{Enter}");
-    await screen.findByRole("dialog", { name: "File to project" });
+    await screen.findByRole("dialog", { name: "Move to project" });
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() => expect(backend.of("file_plan").map((c) => c.args.project)).toEqual(["budget-app"]));

@@ -16,11 +16,11 @@ export const TILES = ["throughput", "cycle", "grill", "edits", "stale", "project
 export type TileId = (typeof TILES)[number];
 
 export const TILE_TITLES: Record<TileId, string> = {
-  throughput: "Cards done per day",
+  throughput: "Done per day",
   cycle: "Cycle time",
   grill: "Grill rounds answered",
   edits: "Claude vs you edits",
-  stale: "Stale Cards",
+  stale: "Stale work",
   projects: "Per project",
 };
 
@@ -32,7 +32,7 @@ export const DASHBOARDS: { id: DashboardId; label: string }[] = [
   { id: "cycle", label: "Cycle time" },
   { id: "grill", label: "Grill rounds" },
   { id: "edits", label: "Claude vs you" },
-  { id: "stale", label: "Stale Cards" },
+  { id: "stale", label: "Stale work" },
   { id: "projects", label: "Projects" },
   { id: "weekly", label: "Weekly review" },
 ];

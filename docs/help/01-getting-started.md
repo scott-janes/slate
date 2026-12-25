@@ -35,9 +35,12 @@ project: slate
 `type:` says what the Page is (`plan`, `grill-round`, `spec`, `ticket`,
 `review`, `note`, …) and its title is the first `# ` heading.
 
-## Cards
+## Cards and tasks
 
-A **Card** is a task line with a status. You only type the status, and a
+A **card** is a Page on the Board: a plan, spec, ticket, grill round, or
+any Page with a `status:` (see [The Board and cards](04-board-and-cards.md)).
+
+A **task** is a task line with a status. You only type the status, and a
 priority if you want one; slate works out the rest from the path and the
 Page's `type:`.
 
@@ -51,9 +54,9 @@ Done means the box is ticked; ticking adds `[done: YYYY-MM-DD]`.
 
 1. Press `SPC 5` for **TODAY**, then `a` to add a todo.
 2. Press `P` on it to make it a plan in the Inbox.
-3. Press `SPC 2` for **PLAN**: the plan sits under **Unfiled** in the
-   sidebar and on the Board with an Unfiled badge.
-4. Press `f` on it to file it to a project, or `G` to copy a
+3. Press `SPC 2` for **PLAN**: the plan sits under **No project** in the
+   sidebar and on the Board with a No project badge.
+4. Press `f` on it to move it to a project, or `G` to copy a
    `/sw:grill` command for Claude.
 
 Next: [Modes and keys](02-modes-and-keys.md).

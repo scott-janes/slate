@@ -29,7 +29,7 @@ Everything can be clicked or keyed, and both do the same thing:
 | `SPC 1` | WRITE | the editor and its preview |
 | `SPC 2` | PLAN | the Board, with plans, grill rounds and tickets in the sidebar |
 | `SPC 3` | REVIEW | what changed outside slate, a hunk at a time, and the history |
-| `SPC 4` | INSIGHTS | dashboards: Cards done, cycle time, grill rounds, Claude vs you, stale Cards, projects |
+| `SPC 4` | INSIGHTS | dashboards: work done, cycle time, grill rounds, Claude vs you, stale work, projects |
 | `SPC 5` | TODAY | your todos and what is waiting on you |
 
 The modes are the tabs in the title bar (`1 Write` … `5 Today`; click one or

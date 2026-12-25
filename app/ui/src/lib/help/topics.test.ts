@@ -7,7 +7,7 @@ describe("Help topics", () => {
       "getting-started",
       "modes-and-keys",
       "from-idea-to-done",
-      "board-and-page-cards",
+      "board-and-cards",
       "grill-rounds",
       "todos-and-today",
       "links-and-copy-for-claude",

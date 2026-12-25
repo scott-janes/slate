@@ -259,7 +259,7 @@ describe("the status bar", () => {
     await waitFor(() => expect(within(bar).getByTestId("status-space")).toHaveTextContent("notes branch main 2 uncommitted"));
     expect(within(bar).getByTestId("status-mode")).toHaveTextContent("NORMAL");
     expect(within(bar).getByTestId("status-path")).toHaveTextContent("plans/t.md");
-    await waitFor(() => expect(within(bar).getByTestId("status-cards")).toHaveTextContent("2 open Cards"));
+    await waitFor(() => expect(within(bar).getByTestId("status-cards")).toHaveTextContent("2 open tasks"));
     expect(within(bar).getByTestId("status-position")).toHaveTextContent("1:1");
 
     await userEvent.keyboard("4Gw");

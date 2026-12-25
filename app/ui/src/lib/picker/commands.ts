@@ -220,7 +220,7 @@ export function windowCommands(host: WindowCommandsHost): Command[] {
   };
   return [
     command("keybindings", "Keybindings", host.openKeybindings),
-    command("file-to-project", "File to project…", host.fileToProject, ["f"]),
+    command("file-to-project", "Move to project…", host.fileToProject, ["f"]),
     command("switch-space", "Switch Space", host.openSwitcher, ["⌘⇧O"]),
     command("toggle-frontmatter", "Toggle frontmatter", host.toggleFrontmatter),
     command("new-page", "New Page", host.newPage),

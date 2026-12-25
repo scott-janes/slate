@@ -21,7 +21,7 @@ repo.
    from the Plan template, ticks the todo and links it to the plan.
 5. Open the plan (`SPC f f`, type `word`) and write two lines under
    `## Problem`: what you want and why. On the Board it is in To do, marked
-   **Not in a project · `f` to file**.
+   **No project · `f` to move**.
 
 ## Grill it
 

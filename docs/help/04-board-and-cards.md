@@ -1,4 +1,4 @@
-# The Board and Page cards
+# The Board and cards
 
 PLAN (`SPC 2`) is the Board. It shows work that needs you or is moving, not
 every file:
@@ -16,8 +16,8 @@ every file:
 
 A card shows its kind (Plan, Spec, Ticket, Round), a count that says what
 it counts ("3 questions open", "2/5 criteria", "8/25 tickets open") with a
-bar, the title, project, agent and age, and at most one pill: **Not in a
-project · `f` to file** for an Inbox Page, else its priority, else a
+bar, the title, project, agent and age, and at most one pill: **No
+project · `f` to move** for an Inbox Page, else its priority, else a
 blocked state; a plan or spec also shows its stage (`grilled`, `draft`,
 …) as a pill. A grill round is titled after its plan: "Grill: CSV import
 #2".
@@ -56,7 +56,7 @@ the column says **Nothing waiting on you**.
 The Board opens on the Agent view, all projects, This week, with the cursor
 in Awaiting you. The bar keeps the **project** and the **Done window**
 (This week, Last week, All) in view; **Filters** holds the view, agent,
-kind and **Unfiled** (only Inbox Pages no project holds yet).
+kind and **No project** (only Inbox Pages no project holds yet).
 
 All five columns fit a 1440-wide window with the sidebar open: Done shows
 only its count ("3 done this week") until you go into it.
@@ -65,7 +65,7 @@ only its count ("3 done this week") until you go into it.
 
 `v` cycles the views:
 
-- **Agent**: the Page cards, in Awaiting you, To do, Doing, Blocked
+- **Agent**: the cards (one per Page), in Awaiting you, To do, Doing, Blocked
   and Done.
 - **Personal**: your todos, in To do, Doing and Done.
 - **All**: both.
@@ -85,12 +85,12 @@ last) as a sixth column, and hides it again.
 | `m` then `h` `l` | move the card a column (or drag it) |
 | `p` then `1` `2` `3` | priority |
 | `x` | tick or untick |
-| `f` | file an Unfiled plan to a project |
-| `u` | show only Unfiled Pages (again: all) |
+| `f` | move a plan with no project to a project |
+| `u` | show only Pages with no project (again: all) |
 | `i` | the plan's pipeline (on a plan, or any card of one) |
 | `s` | the plan's stack of tickets |
 | `.` | the card's menu (a right-click too) |
-| `a` | add a Page card to the Inbox (a todo in Personal) |
+| `a` | add a card (a new Page) to the Inbox (a todo in Personal) |
 | `/` | the filter bar (the project dropdown first) |
 | `r` | show or hide Recently modified |
 | `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |
@@ -100,7 +100,7 @@ The card's menu lists each item with its key. A key drawn as a key (`>`,
 menu. A muted, underlined letter works only while the menu is open: `1`
 picks Priority 1, `i` Doing, `y` Copy link, and so on.
 
-Moving a Page card writes its frontmatter `status:` (the column's word, the
+Moving a card writes its frontmatter `status:` (the column's word, the
 same for every type; an old `state:` line is rewritten to `status:` and
 `stage:` first, never written); moving a todo rewrites its one line.
 
@@ -148,11 +148,12 @@ A plan with a `ticket:` in its frontmatter shows a Jira badge: the key and
 `ticket_type:`. A click opens the issue, from the link in the plan's
 `## Ticket` section. slate never calls Jira: the `jira` skill writes these.
 
-## Unfiled
+## No project
 
-**Unfiled** Pages are the plans and notes in the Inbox that no project holds
-yet. PLAN's sidebar lists them above the plans, with a count; on the Board
-they read **Not in a project · `f` to file**, and Filters → Unfiled shows
-only them.
+Pages with **No project** are the plans and notes in the Inbox that no
+project holds yet. PLAN's sidebar lists them above the plans, with a count;
+on the Board they read **No project · `f` to move**, and Filters → Only
+Pages with no project shows only them. `f` (**Move to project…**) moves one
+into a project.
 
 Next: [Grill rounds](05-grill-rounds.md).

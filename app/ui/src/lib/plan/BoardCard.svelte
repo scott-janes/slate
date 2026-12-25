@@ -85,7 +85,7 @@
   <span class="mt-2 flex gap-1.5">
     {#if pill?.unfiled}
       <span class="pill" data-testid="unfiled" title={UNFILED_TIP}
-        ><span class="dot" aria-hidden="true"></span>Not in a project · <kbd class="pill-key">f</kbd> to file</span
+        ><span class="dot" aria-hidden="true"></span>No project · <kbd class="pill-key">f</kbd> to move</span
       >
     {:else if pill?.chip}
       <span

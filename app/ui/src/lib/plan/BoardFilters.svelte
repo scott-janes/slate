@@ -85,17 +85,17 @@
       </select>
     </label>
     <label class="grid grid-cols-[64px_1fr] items-center gap-2" title={UNFILED_TIP}>
-      {@render row("Unfiled")}
+      {@render row("Project")}
       <span class="flex items-center gap-2 text-xs">
         <input
           type="checkbox"
           class="toggle"
-          aria-label="Only Unfiled"
+          aria-label="Only Pages with no project"
           data-action="board.unfiled"
           checked={unfiledOnly}
           onchange={ontoggleunfiled}
         />
-        Only not in a project <span class="text-chrome-muted">{unfiledCount}</span>
+        Only Pages with no project <span class="text-chrome-muted">{unfiledCount}</span>
       </span>
     </label>
     <p class="text-[11px] leading-4 text-chrome-muted">{UNFILED_TIP} <kbd>u</kbd> toggles it.</p>

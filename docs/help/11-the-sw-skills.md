@@ -43,8 +43,8 @@ Plain words work too: "triage the Inbox", "what's waiting on me?".
 ## /sw:grill
 
 The interview before anything is built: `/sw:grill ENG-123`,
-`/sw:grill inbox/my idea`, `/sw:grill caching for the feed`. An unfiled plan
-is filed to a project first (Claude asks which). Claude reads the plan
+`/sw:grill inbox/my idea`, `/sw:grill caching for the feed`. A plan with no project
+is moved to a project first (Claude asks which). Claude reads the plan
 again on every `next`, never its chat memory. It picks one of three modes and
 says which; add `rounds`, `lite` or `chat` to choose yourself:
 

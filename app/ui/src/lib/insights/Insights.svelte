@@ -95,7 +95,7 @@
 {#snippet throughput(big: boolean)}
   {const t = $derived(data!.throughput)}
   {#if t.total === 0}
-    <p class="empty-state">No Cards done in these {data!.days} days.</p>
+    <p class="empty-state">No cards or tasks done in these {data!.days} days.</p>
   {:else}
     <Bars
       height={big ? 220 : 150}
@@ -114,11 +114,11 @@
 {#snippet cycle()}
   {const c = $derived(data!.cycle)}
   {#if c.median === null}
-    <p class="empty-state">No Card went from in progress to Done in these {data!.days} days.</p>
+    <p class="empty-state">No card went from Doing to Done in these {data!.days} days.</p>
   {:else}
     <p class="flex items-baseline gap-3">
       <span class="text-[32px] leading-none font-semibold" data-testid="cycle-median">{days(c.median)}</span>
-      <span class="text-[12px] text-chrome-muted">median · p90 {c.p90 === null ? "–" : days(c.p90)} · {c.count} Cards</span>
+      <span class="text-[12px] text-chrome-muted">median · p90 {c.p90 === null ? "–" : days(c.p90)} · {c.count} cards</span>
     </p>
     {#if c.change_pct !== null && c.earlier !== null}
       <p class="mt-2 text-[12px]" style:color={c.change_pct <= 0 ? "var(--chips-done)" : "var(--chips-awaiting-you)"}>
@@ -192,9 +192,9 @@
 {#snippet stale(limit: number)}
   {const s = $derived(data!.stale)}
   {#if s.items.length === 0}
-    <p class="empty-state">Nothing stale: every open Card changed in the last {s.days} days.</p>
+    <p class="empty-state">Nothing stale: every open card and task changed in the last {s.days} days.</p>
   {:else}
-    <ul aria-label="Stale Cards">
+    <ul aria-label="Stale work">
       {#each s.items.slice(0, limit) as item (item.space + item.path + item.line)}
         <li>
           <button class="row -mx-2 w-[calc(100%+16px)]" onclick={(e) => openFromClick(e, item)} title={item.path}>
@@ -211,7 +211,7 @@
 {#snippet projects()}
   {const p = $derived(data!.projects)}
   {#if p.rows.length === 0}
-    <p class="empty-state">No Cards open or done in these {data!.days} days.</p>
+    <p class="empty-state">No cards or tasks open or done in these {data!.days} days.</p>
   {:else}
     <table class="w-full font-mono text-[12px]">
       <thead class="text-chrome-muted">

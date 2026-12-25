@@ -13,7 +13,7 @@ review, a grill round with open questions, a Page with `status:
 awaiting-you`), each with the Board's action ("Answer 3 questions",
 "Approve spec", "Review TICK-011"; a grill round titled after its plan),
 and the agent cards that are Awaiting you, Doing or Blocked, then
-recent Pages. `<cr>` (or a click) on a Page card does its action, as on
+recent Pages. `<cr>` (or a click) on a card does its action, as on
 the Board: a grill round opens full screen, a spec opens to approve (`a`),
 a ticket in review opens in REVIEW, a plan or other Page opens in WRITE.
 `<esc>` comes back to TODAY from a round or a spec.

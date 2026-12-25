@@ -133,7 +133,7 @@ export function doneCount(n: number, window: DoneWindow): string {
 }
 
 /** What Unfiled means, for the card and the filter's tooltip. */
-export const UNFILED_TIP = "Not in a project yet: an Inbox Page no project holds. f on its card files it to a project.";
+export const UNFILED_TIP = "No project yet: an Inbox Page no project holds. f on its card moves it to a project.";
 
 /**
  * A card's chips: its priority (shaped P1 filled, P2 outlined, P3 plain),
@@ -190,7 +190,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["/"], action: "filter", label: "filter" },
   { keys: ["d"], action: "done", label: "done" },
   { keys: ["r"], action: "recent", label: "recent" },
-  { keys: ["u"], action: "unfiled", label: "unfiled" },
+  { keys: ["u"], action: "unfiled", label: "no project" },
   { keys: ["Escape"], action: "close", label: "close", hidden: true },
 ];
 
@@ -204,7 +204,7 @@ export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["x"], action: "tick", label: "tick" },
   { keys: ["P"], action: "plan", label: "make plan" },
   { keys: ["G"], action: "grill", label: "grill with Claude" },
-  { keys: ["f"], action: "file", label: "file to project" },
+  { keys: ["f"], action: "file", label: "move to project" },
   { keys: ["i"], action: "pipeline", label: "pipeline" },
   { keys: ["s"], action: "stack", label: "stack" },
 ];

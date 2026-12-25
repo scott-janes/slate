@@ -44,10 +44,10 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 | `read` | a whole Page, and the absolute paths of its images | "read the CSV import plan" |
 | `write` | writes a whole Page, new or replacing one | "write a note inbox/ideas.md with …" |
 | `edit` | replaces one exact piece of text that appears once | "in todo.md change 'Book dentist' to 'Book dentist Friday'" |
-| `page_cards` | the Board: its cards, with column, kind, project, priority and progress | "what's on my Board awaiting me?" |
+| `cards` | the Board: its cards, with column, kind, project, priority and progress | "what's on my Board awaiting me?" |
 | `set_page` | moves a Board card to a column, sets its priority, or ticks it Done | "move the auth ticket to Doing" |
-| `cards` | your todos and other task lines | "my todos" · "what did I finish this week?" |
-| `set_card` | ticks one, or sets its priority | "tick 'Book dentist'" |
+| `tasks` | your todos and other tasks (task lines with a status) | "my todos" · "what did I finish this week?" |
+| `set_task` | ticks one, or sets its priority | "tick 'Book dentist'" |
 | `answer_grill` | accepts a suggestion, or writes your answer and ticks it | "accept Q1 in round 2" · "answer Q2 with: server-side" |
 | `wait_for_answers` | waits until the user answers a grill round in slate (or the timeout passes; call it again) | used by `/sw:grill`, so you don't type `next` |
 | `search` | full-text search of a Space (`mode: text`): the best Pages, each with its title and matching line | "search slate for tantivy" · "find my notes that mention the auth flow" |
@@ -61,8 +61,12 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
   it.
 - A grill round cannot be moved: answer it (`answer_grill`) and it moves to
   Done by itself.
-- `set_card` fails with "has changed since it was read" when the line
+- `set_task` fails with "has changed since it was read" when the line
   moved on; Claude lists them again and retries.
+- `page_cards` and `set_card`, the names before `cards` and `set_task`,
+  still work until the next release, marked deprecated. So does `cards`
+  called the old way, with a task filter (`agent`, `priority`, `done`,
+  `personal` or status `in-progress`): it lists tasks, as `tasks` does.
 - Edits change only their own lines. What you typed elsewhere in the Page
   is safe, and rewriting a Page keeps its `uid:`.
 
@@ -91,7 +95,7 @@ Reading still works, and the app can always write.
 - `/sw:grill` writes a round; you say "accept Q1 and Q3, answer Q2 with …"
   and Claude uses `answer_grill`; then `next`.
 - "What's waiting on me across everything?" reads the Board's Awaiting you
-  with `page_cards`.
+  with `cards`.
 - The skills move cards as they work (a ticket to Doing, then Done),
   and you watch the Board follow.
 - In slate, `SPC c` copies the next `/sw:` command for the open Page and

@@ -321,7 +321,7 @@ describe("the Board", () => {
     const backend = await board();
 
     await userEvent.keyboard("a");
-    await userEvent.type(screen.getByRole("textbox", { name: "New Page card" }), "Call the bank{Enter}");
+    await userEvent.type(screen.getByRole("textbox", { name: "New card" }), "Call the bank{Enter}");
 
     await waitFor(() => expect(titles("Awaiting you")).toContain("Call the bank"));
     expect(backend.of("add_card").map((c) => c.args)).toEqual([{ space: "notes", title: "Call the bank" }]);

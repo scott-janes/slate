@@ -17,7 +17,7 @@
   // whenever the watcher reports a change, and after each of its own.
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { api, type Plan, type Unfiled } from "../api";
+  import { api, type Plan, type NoProjectPage } from "../api";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { latest } from "../latest";
@@ -31,7 +31,7 @@
   let plans = $state<Plan[]>([]);
   /** The Agents tab (source `agents`): live sessions across plans. */
   let agentsList = $state<ReturnType<typeof AgentsList>>();
-  let unfiled = $state<Unfiled[]>([]);
+  let unfiled = $state<NoProjectPage[]>([]);
   let host = $state<HTMLElement>();
   let filter = $state("");
   let filtering = $state(false);
@@ -354,9 +354,9 @@
     </label>
   {/if}
   {#if unfiledShown.length}
-    <section aria-label="Unfiled" class="mb-2 px-1">
+    <section aria-label="No project" class="mb-2 px-1">
       <h3 class="section-label flex items-center gap-2 px-2 pt-1 pb-1">
-        Unfiled <span class="count">{unfiled.length}</span>
+        No project <span class="count">{unfiled.length}</span>
         <span class="ml-auto flex items-center gap-1 normal-case tracking-normal"><kbd>f</kbd> file</span>
       </h3>
       <ul class="text-sm">
