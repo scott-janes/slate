@@ -1,9 +1,10 @@
-// TODAY, the start screen (as ModeToday): the ASCII header with the core's
-// date, this Space's todos (x toggles, a adds, > pushes to tomorrow, P makes
+// TODAY, the start screen (as ModeToday): a one-line header with the
+// core's date and the counts, this Space's todos (x toggles, a adds, > pushes to tomorrow, P makes
 // a plan, G makes the plan if needed and copies "Grill with Claude"), and
 // beside them Awaiting you (Awaiting you, Doing and Blocked across
 // every Space, grouped by Space) with Harpoon under it, then recent Pages;
-// a single-key action per item, todos first; the sidebar's todo lists (a
+// one navigation scheme (j/k and <cr>, or a click; a right-click opens the
+// row's menu), todos first; the sidebar's todo lists (a
 // adds, d deletes, > pushes); and live updates from any Space.
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
@@ -44,10 +45,9 @@ async function start() {
   return backend;
 }
 
-/** The item showing `text`, and the key it has. */
+/** The item showing `text`. */
 function item(text: string) {
-  const button = screen.getByText(text).closest("button")!;
-  return { button, key: button.querySelector("kbd")!.textContent };
+  return { button: screen.getByText(text).closest("button")! };
 }
 
 /** The todo row showing `title` in the Todos panel. */
@@ -66,13 +66,17 @@ function editorView(): EditorView {
 }
 
 describe("TODAY", () => {
-  it("is the start screen: the slate header with the core's date, then Awaiting you across every Space, grouped by Space", async () => {
+  it("is the start screen: a one-line header with the core's date and the counts, then Awaiting you across every Space, grouped by Space", async () => {
     await start();
 
     expect(appMode()).toHaveTextContent("TODAY");
-    expect(screen.getByRole("img", { name: "slate" })).toHaveTextContent("|___/_|");
+    // No banner: one line says the date and the counts, its buttons beside them.
+    expect(screen.queryByRole("img", { name: "slate" })).toBeNull();
     // The fake's core clock says 2026-12-24, whatever the machine's says.
     await waitFor(() => expect(screen.getByTestId("today-date")).toHaveTextContent("Thursday 24 December"));
+    const header = screen.getByTestId("today-header");
+    expect(header).toHaveTextContent(/Thursday 24 December · notes · 1 of 3 done · \d+ awaiting you/);
+    expect(within(header).getByRole("button", { name: "New Page" })).toBeInTheDocument();
     const today = screen.getByRole("region", { name: "Awaiting you" });
     const groups = within(today)
       .getAllByRole("region")
@@ -210,35 +214,20 @@ describe("TODAY", () => {
     expect(recent).toEqual(["todo.md", "scratch.md", "inbox/later.md", "plans/v1/work.md"]);
   });
 
-  it("gives every todo, Card and Page its own key, in order, none of them TODAY's own (a, t, x, n, j, k)", async () => {
-    await start();
+  it("has one navigation scheme: no letter on any row, and a letter that was a row's opens nothing", async () => {
+    const backend = await start();
 
-    expect(
-      ["Book dentist", "Draft slate modes", "Buy milk", "Review the spec", "Build it", "Renew the cert", "Answer Dana", "todo.md", "scratch.md"].map(
-        (t) => item(t).key,
-      ),
-    ).toEqual(["s", "d", "f", "g", "w", "e", "r", "y", "u"]);
-  });
-
-  it("with many items, still keys them all and none takes t (add todo)", async () => {
-    const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}.md`, `* [ ] Card ${i} [status: awaiting-you]\n`]));
-    const backend = fakeBackend({ ...notes(), ...many }, { mode: "today" });
-    render(App);
-    await screen.findByText("Card 9");
-
-    const keys = screen.getAllByRole("button").flatMap((b) => (b.querySelector("kbd.today-key")?.textContent ? [b.querySelector("kbd.today-key")!.textContent] : []));
-    expect(keys.length).toBeGreaterThanOrEqual(16);
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).not.toContain("t");
-    await userEvent.keyboard("t");
-    expect(screen.getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
+    expect(document.querySelector("kbd.today-key")).toBeNull();
+    await userEvent.keyboard("sdfgw");
+    expect(appMode()).toHaveTextContent("TODAY");
     expect(backend.of("read_page")).toEqual([]);
+    expect(backend.of("open_space")).toEqual([]);
   });
 
-  it("an item's key opens its Card's Page at its line in WRITE; <C-o> comes back to TODAY", async () => {
+  it("a click on a Card opens its Page at its line in WRITE; <C-o> comes back to TODAY", async () => {
     await start();
 
-    await userEvent.keyboard(item("Build it").key!);
+    await userEvent.click(item("Build it").button);
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(notes()["plans/v1/work.md"]));
@@ -251,17 +240,17 @@ describe("TODAY", () => {
   it("a Card in another Space brings that Space's window forward", async () => {
     const backend = await start();
 
-    await userEvent.keyboard(item("Answer Dana").key!);
+    await userEvent.click(item("Answer Dana").button);
 
     await waitFor(() => expect(backend.of("open_space").map((c) => c.args)).toEqual([{ name: "work" }]));
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByText(/Answer Dana is in work/)).toBeInTheDocument();
   });
 
-  it("a recent Page's key opens it in WRITE", async () => {
+  it("a click on a recent Page opens it in WRITE", async () => {
     await start();
 
-    await userEvent.keyboard(item("scratch.md").key!);
+    await userEvent.click(item("scratch.md").button);
 
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     await waitFor(() => expect(editorView().state.doc.toString()).toBe("# Scratch\n"));
@@ -319,7 +308,6 @@ describe("TODAY's todos", () => {
       ["[x]", "Buy milk"],
     ]);
     expect(todo("Draft slate modes").querySelector("[data-key=priority]")).toHaveTextContent("P1");
-    expect(todo("Book dentist").querySelector("kbd")).toHaveTextContent("s");
     expect(screen.getByRole("region", { name: "Todos" })).toHaveTextContent("1 upcoming");
     expect(screen.getByText(/1 of 3 done/)).toBeInTheDocument();
   });
@@ -408,6 +396,37 @@ describe("TODAY's todos", () => {
     expect(backend.of("set_task")).toEqual([]);
     expect(backend.of("push_todo")).toEqual([]);
     expect(backend.of("make_plan")).toEqual([]);
+  });
+
+  it("a right-click on a todo opens its menu: the todo keys, each with its key; an item runs what its key runs", async () => {
+    const backend = await start();
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: todo("Draft slate modes") });
+    const menu = await screen.findByRole("menu", { name: "Today menu: Draft slate modes" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Open <cr>",
+      "Toggle x",
+      "Tomorrow >",
+      "Plan P",
+      "Grill G",
+    ]);
+    expect(todo("Draft slate modes")).toHaveAttribute("aria-current", "true");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /Toggle/ }));
+
+    await waitFor(() => expect(backend.pagesOf("notes")["todo.md"]).toContain("* [x] Draft slate modes [priority: 1] [done: 2026-12-24]\n"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("a right-click on a Card or a recent Page offers Open (<cr>)", async () => {
+    await start();
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: item("scratch.md").button });
+    const menu = await screen.findByRole("menu", { name: "Today menu: scratch.md" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Open <cr>"]);
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe("# Scratch\n"));
   });
 
   it("<cr> on a todo opens todo.md at its line in WRITE", async () => {

@@ -295,19 +295,9 @@ li:has(> .card-run) > .board-card {
   color: var(--git-renamed);
 }
 
-/* TODAY (TICK-025): a 22px list rhythm; the jump letters as quiet keycaps. */
+/* TODAY (TICK-025): a 22px list rhythm; j/k and <cr> move and open (no jump letters, TICK-033). */
 .today-row {
   height: 22px;
-}
-.today-key {
-  min-width: 18px;
-  height: 16px;
-  font-size: 10px;
-  color: var(--chrome-muted);
-  flex-shrink: 0;
-}
-.today-row[aria-current="true"] .today-key {
-  color: var(--chrome-fg);
 }
 
 /* Status bar breadcrumbs: the path's / read as › (the text stays the path). */

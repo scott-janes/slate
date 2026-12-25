@@ -7,7 +7,9 @@ card.
 
 ## TODAY (`SPC 5`)
 
-The start screen: this Space's todos first, then, for every Space, the Page
+The start screen. One line at the top gives the date and the counts (done
+today, awaiting you), with New Page, Add todo and Capture beside it. Below
+it: this Space's todos first, then, for every Space, the
 cards in the Board's Awaiting you column (a spec in draft, a ticket in
 review, a grill round with open questions, a Page with `status:
 awaiting-you`), each with the Board's action ("Answer 3 questions",
@@ -17,6 +19,10 @@ recent Pages. `<cr>` (or a click) on a card does its action, as on
 the Board: a grill round opens full screen, a spec opens to approve (`a`),
 a ticket in review opens in REVIEW, a plan or other Page opens in WRITE.
 `<esc>` comes back to TODAY from a round or a spec.
+
+There is one way to move: `j` `k` and `<cr>`, or a click. A right-click on a
+row opens its menu: Open, and on a todo Toggle, Tomorrow, Plan and Grill,
+each with its key. The keys are also in the hint footer at the bottom.
 
 | Key | Does |
 |---|---|

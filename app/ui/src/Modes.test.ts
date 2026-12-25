@@ -89,7 +89,7 @@ describe("app modes", () => {
     expect(await within(view()).findByText("Done per day")).toBeInTheDocument();
     await userEvent.keyboard(" 5");
     expect(appMode()).toHaveTextContent("TODAY");
-    expect(screen.getByRole("img", { name: "slate" })).toBeInTheDocument();
+    expect(screen.getByTestId("today-header")).toBeInTheDocument();
   });
 
   it("switching away and back keeps the open Page and its editor: text, unsaved edits and cursor", async () => {
