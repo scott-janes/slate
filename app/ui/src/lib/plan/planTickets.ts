@@ -1,5 +1,5 @@
 // An expanded plan card's ticket list (`PlanTickets.svelte`): its rows,
-// open work first in the groups slate-core sorted them into (In progress,
+// open work first in the groups slate-core sorted them into (Doing,
 // Awaiting you, Next, Blocked), at most `PLAN_CAP` of them then "+N more"
 // (the Pipeline, `i`, lists them all), then "N done ▸", which shows the
 // done ones under it when open. The first Next is marked `next`. The keys
@@ -27,7 +27,7 @@ export type PlanRow =
 
 /** A group's heading. */
 export const GROUP_LABELS: Record<TicketGroup, string> = {
-  doing: "In progress",
+  doing: "Doing",
   "awaiting-you": "Awaiting you",
   next: "Next",
   blocked: "Blocked",

@@ -138,6 +138,8 @@ pub struct Plan {
     pub title: String,
     /// `plan.md`'s stage, else its `status:` (`status::label`).
     pub state: Option<String>,
+    /// `plan.md`'s Board column, from its `status:` (or an old `state:`).
+    pub column: Column,
     /// Pages with `type: spec`, or in a `spec/` folder.
     pub specs: Vec<PlanPage>,
     /// Grill rounds (`type: grill-round`).
@@ -170,6 +172,8 @@ pub struct PlanTicket {
     pub title: String,
     /// Its stage, else its `status:` (`status::label`).
     pub state: Option<String>,
+    /// Its Board column, from its `status:` (or an old `state:`).
+    pub column: Column,
 }
 
 /// One Space's part of Today: its open Cards waiting on someone.
@@ -496,6 +500,9 @@ impl Space {
                     folder: folder.clone(),
                     title: doc.as_ref().and_then(heading).unwrap_or(name),
                     state: doc.as_ref().and_then(|d| crate::status::label(&path, d)),
+                    column: doc
+                        .as_ref()
+                        .map_or(Column::Todo, |d| crate::status::read(&path, d).column),
                     path,
                     specs: Vec::new(),
                     rounds: Vec::new(),
@@ -543,6 +550,7 @@ impl Space {
                     id,
                     title,
                     state: crate::status::label(path, &doc),
+                    column: crate::status::read(path, &doc).column,
                 });
             } else if kind == Some("spec") || (kind.is_none() && in_folder("spec")) {
                 plan.specs.push(PlanPage {

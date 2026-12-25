@@ -202,7 +202,7 @@ is `space-format.md`.
   `listing.rs` holds what the tools share with their deprecated aliases
   (TICK-036, removed next release): `page_cards` (= `cards`), `set_card`
   (= `set_task`, its task under `card`) and `cards` called with a task
-  filter (`agent`, `priority`, `done`, `personal`, status `in-progress`),
+  filter (`agent`, `priority`, `done` or `personal`; `status` alone never),
   which lists tasks under `cards`. User-facing words are card (Page card),
   task (line Card), No project (Unfiled) and Move to project; the code
   keeps the old names inside.

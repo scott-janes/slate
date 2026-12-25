@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 use jiff::civil::Date;
 use slate_core::board::{BoardFilter, BoardView, DoneWindow};
 use slate_core::cards::Card;
+use slate_core::page_cards::Column;
 use slate_core::pages::Author;
 use support::{TempSpace, block};
 
@@ -375,6 +376,11 @@ fn plans_are_folders_holding_a_plan_md_anywhere_newest_first() {
     // No heading: the folder's name stands in.
     assert_eq!(plans[1].title, "2026-12-10-sw-plugin");
     assert_eq!(plans[1].state.as_deref(), Some("done"));
+    // The column the tree shows and colours by, whatever the stage says.
+    assert_eq!(
+        (plans[0].column, plans[1].column),
+        (Column::Todo, Column::Done)
+    );
 }
 
 #[test]
@@ -414,6 +420,8 @@ fn a_plan_has_its_spec_grill_rounds_with_open_counts_and_tickets_with_their_stat
             ("TICK-002", "TICK-002: Pages", Some("todo")),
         ]
     );
+    let columns: Vec<Column> = v1.tickets.iter().map(|t| t.column).collect();
+    assert_eq!(columns, [Column::Done, Column::Todo]);
     assert!(plans[1].rounds.is_empty() && plans[1].tickets.is_empty());
 }
 

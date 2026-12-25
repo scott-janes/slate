@@ -6,6 +6,7 @@ mod support;
 
 use jiff::civil::Date;
 use slate_core::filing::{Project, Unfiled};
+use slate_core::page_cards::Column;
 use slate_core::pages::Author;
 use support::TempSpace;
 
@@ -13,12 +14,14 @@ fn day(s: &str) -> Date {
     s.parse().unwrap()
 }
 
+/// An Unfiled Page; a plan's column is To do unless the test says.
 fn unfiled(path: &str, title: &str, kind: &str, state: Option<&str>) -> Unfiled {
     Unfiled {
         path: path.to_string(),
         title: title.to_string(),
         kind: kind.to_string(),
         state: state.map(str::to_string),
+        column: (kind == "plan").then_some(Column::Todo),
     }
 }
 
@@ -46,7 +49,10 @@ fn unfiled_lists_the_inbox_plans_and_notes_but_not_its_cards_page() {
         notes.unfiled().unwrap(),
         vec![
             unfiled("inbox/budget/plan.md", "Budgets", "plan", Some("grilled")),
-            unfiled("inbox/csv-import.md", "CSV import", "plan", Some("draft")),
+            Unfiled {
+                column: Some(Column::AwaitingYou),
+                ..unfiled("inbox/csv-import.md", "CSV import", "plan", Some("draft"))
+            },
             unfiled(
                 "inbox/reading-list-sync.md",
                 "reading-list-sync",

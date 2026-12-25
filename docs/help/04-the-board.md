@@ -40,8 +40,8 @@ says so; Copy for Claude still works.
 
 ## A plan's tickets
 
-`<cr>` on a plan card lists its tickets under it, open work first: **In
-progress**, **Awaiting you**, **Next** and **Blocked**.
+`<cr>` on a plan card lists its tickets under it, open work first:
+**Doing**, **Awaiting you**, **Next** and **Blocked**.
 
 - The first in Next is marked **next**: what to build now.
 - A blocked ticket says what it **waits on**; a click goes there.

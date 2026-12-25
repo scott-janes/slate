@@ -19,7 +19,7 @@ describe("the Board", () => {
     const backend = await board();
 
     const names = Array.from(document.querySelectorAll("section[data-column]")).map((s) => s.getAttribute("data-column"));
-    expect(names).toEqual(["awaiting-you", "todo", "in-progress", "blocked", "done"]);
+    expect(names).toEqual(["awaiting-you", "todo", "doing", "blocked", "done"]);
     expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
     expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board", "Grill: Plan — v1 #2"]);

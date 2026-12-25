@@ -148,7 +148,7 @@ export const api = {
   recentPages: (space: string, limit: number) => invoke<RecentPage[]>("recent_pages", { space, limit }),
   /** Moves a card, sets its priority or ticks it, in its frontmatter; returns it as it is now. */
   setPage: (space: string, path: string, edit: PageEdit) => invoke<Card>("set_page", { space, path, edit }),
-  /** Approves a spec: `state: ready` (slate-core `approve_spec`). */
+  /** Approves a spec: `status: todo`, `stage: ready` (slate-core `approve_spec`). */
   approveSpec: (space: string, path: string) => invoke<Card>("approve_spec", { space, path }),
   /** The Board's `a` in the Agent view: a new card (a Page) in the Inbox; returns its path. */
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),

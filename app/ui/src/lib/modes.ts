@@ -75,7 +75,7 @@ export interface ModeContext {
   /** INSIGHTS' state (shared with its sidebar). */
   readonly insights: InsightsStore;
   /** A Board column to select (the status bar's counts were clicked); the Board clears it once taken. */
-  readonly boardColumn?: "awaiting-you" | "in-progress" | null;
+  readonly boardColumn?: "awaiting-you" | "doing" | null;
   clearBoardColumn?(): void;
 }
 

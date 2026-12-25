@@ -18,6 +18,7 @@
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { api, type Plan, type NoProjectPage } from "../api";
+  import { columnToken, columnWord } from "../plan/board";
   import { type KeyHandlers, dispatchKey } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { latest } from "../latest";
@@ -47,7 +48,7 @@
     id: string;
     depth: number;
     label: string;
-    /** Shown on the right: a state or a round's count. */
+    /** Shown on the right: its column in words, or a round's count. */
     right?: string;
     /** The chip token colouring `right`. */
     tone?: string;
@@ -58,18 +59,6 @@
 
   const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
   const roundCount = (r: Plan["rounds"][number]) => (r.open ? `${r.open} open` : `${r.total}/${r.total}`);
-  const TONES: Record<string, string> = {
-    done: "done",
-    answered: "done",
-    doing: "in-progress",
-    "in-progress": "in-progress",
-    active: "in-progress",
-    grilling: "in-progress",
-    draft: "awaiting-you",
-    blocked: "blocked",
-    review: "awaiting-you",
-    "awaiting-you": "awaiting-you",
-  };
 
   const rows = $derived.by(() => {
     const out: Row[] = [];
@@ -86,7 +75,7 @@
       if (source === "tickets") {
         for (const t of plan.tickets) {
           if (match(`${t.id} ${t.title}`))
-            out.push({ id: t.path, depth: 0, label: t.id, right: t.state ?? "", tone: TONES[t.state ?? ""], path: t.path, kind: "page" });
+            out.push({ id: t.path, depth: 0, label: t.id, right: columnWord(t.column), tone: columnToken(t.column), path: t.path, kind: "page" });
         }
         continue;
       }
@@ -100,11 +89,11 @@
       if (plan.tickets.length) {
         inside.push({ id: `${plan.folder}#tickets`, depth: 1, label: "tickets", kind: "group" });
         for (const t of plan.tickets)
-          inside.push({ id: t.path, depth: 2, label: t.id, right: t.state ?? "", tone: TONES[t.state ?? ""], path: t.path, kind: "page" });
+          inside.push({ id: t.path, depth: 2, label: t.id, right: columnWord(t.column), tone: columnToken(t.column), path: t.path, kind: "page" });
       }
       const shown = filter ? inside.filter((r) => r.kind === "group" || match(r.path ?? "")) : inside;
       if (filter && !match(plan.folder) && !shown.some((r) => r.kind === "page")) continue;
-      out.push({ id: plan.folder, depth: 0, label: planName, right: plan.state ?? "", tone: TONES[plan.state ?? ""], path: plan.folder, kind: "folder" });
+      out.push({ id: plan.folder, depth: 0, label: planName, right: columnWord(plan.column), tone: columnToken(plan.column), path: plan.folder, kind: "folder" });
       if (!folded.has(plan.folder) || filter) out.push(...shown);
     }
     return out;
@@ -374,7 +363,7 @@
               <KindIcon kind={kindOf(u.path, u.kind)} />
               <span class="truncate">{u.title}</span>
               <span class="row-meta flex items-center gap-1.5">
-                {#if u.state && TONES[u.state]}<span class="dot" style:--dot="var(--chips-{TONES[u.state]})"></span>{/if}{u.state ?? u.kind}
+                {#if columnToken(u.column)}<span class="dot" style:--dot="var(--chips-{columnToken(u.column)})"></span>{/if}{u.state ?? u.kind}
               </span>
             </button>
           </li>

@@ -33,7 +33,7 @@
     /** The Space's Board counts: cards awaiting you and doing (null: not read). */
     work?: { awaiting: number; doing: number } | null;
     /** A count clicked: the Board, on that column. */
-    onwork?: (column: "awaiting-you" | "in-progress") => void;
+    onwork?: (column: "awaiting-you" | "doing") => void;
   }
 
   let { mode, pending = null, space, git, path, counts, editor, review = null, onmodemenu, onbranchmenu, work = null, onwork }: Props = $props();
@@ -140,7 +140,7 @@
           class="status-link inline-flex items-center gap-1.5"
           data-action="mode-plan"
           title="The Board's Doing column (SPC 2)"
-          onclick={() => onwork?.("in-progress")}><span class="dot" style:--dot="var(--chips-in-progress)"></span>{work.doing} doing</button
+          onclick={() => onwork?.("doing")}><span class="dot" style:--dot="var(--chips-in-progress)"></span>{work.doing} doing</button
         >
       </span>
     {:else if pending === null && !(counts && (counts.cards || counts.questions)) && !editor && !review}

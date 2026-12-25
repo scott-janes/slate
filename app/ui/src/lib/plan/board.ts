@@ -17,8 +17,8 @@ import {
 import { type Chip, chip } from "../chips";
 import type { KeyBinding } from "../keymap";
 
-/** A status column (its Cards have that status), Done or Recently modified. */
-export type ColumnId = CardStatus | "done" | "recent";
+/** A status column (its Cards have that status; a task's `in-progress` is Doing), Done or Recently modified. */
+export type ColumnId = "awaiting-you" | "todo" | "doing" | "blocked" | "done" | "recent";
 
 export interface Column {
   id: ColumnId;
@@ -33,7 +33,7 @@ export interface Column {
 export const COLUMNS: Column[] = [
   { id: "awaiting-you", label: "Awaiting you", field: "awaiting", token: "awaiting-you" },
   { id: "todo", label: "To do", field: "todo", token: "fg" },
-  { id: "in-progress", label: "Doing", field: "in_progress", token: "in-progress" },
+  { id: "doing", label: "Doing", field: "in_progress", token: "in-progress" },
   { id: "blocked", label: "Blocked", field: "blocked", token: "blocked" },
   { id: "done", label: "Done", field: "done", token: "done" },
   { id: "recent", label: "Recently modified", field: "recent", token: "fg" },
@@ -94,7 +94,7 @@ export function filterChips(filter: BoardFilter, recent: boolean, unfiled: boole
 export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardEdit | null {
   if (to === from || to === "recent") return null;
   if (to === "done") return card.done ? null : { done: true };
-  const change: CardEdit = { status: to };
+  const change: CardEdit = { status: to === "doing" ? "in-progress" : to };
   if (card.done) change.done = false;
   return change;
 }
@@ -244,6 +244,13 @@ export const CARD_KEYS: KeyBinding<BoardAction>[] = [
 /** The card keys that would act on a plan while one of its ticket rows is selected: they wait for the fold (h). */
 export const PLAN_ONLY_KEYS: readonly BoardAction[] = ["run", "menu", "next", "move", "priority", "tick", "plan", "grill", "file"];
 
+/** A Page card's column in words, as the Board heads it ("Doing", "Awaiting you"). */
+export const columnWord = (column: string | null | undefined): string =>
+  COLUMNS.find((c) => c.id === column)?.label ?? column ?? "";
+
+/** The chip token a Page card's column is coloured with (`--chips-<token>`). */
+export const columnToken = (column: string | null | undefined): string | undefined => COLUMNS.find((c) => c.id === column)?.token;
+
 /** One item of a Card's menu (`.` or a right-click): its key and what it does. */
 export interface MenuItem {
   id: string;
@@ -259,7 +266,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "p2", key: "2", label: "Priority 2", priority: 2 },
   { id: "p3", key: "3", label: "Priority 3", priority: 3 },
   { id: "awaiting-you", key: "a", label: "Awaiting you", status: "awaiting-you" },
-  { id: "in-progress", key: "i", label: "Doing", status: "in-progress" },
+  { id: "doing", key: "i", label: "Doing", status: "in-progress" },
   { id: "blocked", key: "b", label: "Blocked", status: "blocked" },
   { id: "todo", key: "t", label: "To do", status: "todo" },
   { id: "tick", key: "x", label: "Tick" },

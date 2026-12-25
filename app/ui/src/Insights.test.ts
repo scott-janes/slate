@@ -95,6 +95,7 @@ describe("INSIGHTS", () => {
     expect(tile(4)).toHaveTextContent("Claude 1,284 lines");
     expect(tile(5)).toHaveTextContent(/TICK-002: Login\s*19d/);
     expect(within(tile(6)).getByRole("table")).toHaveTextContent("slate93118");
+    expect(Array.from(within(tile(6)).getAllByRole("columnheader")).map((h) => h.textContent)).toEqual(["project", "open", "doing", "blocked", "done 14d"]);
   });
 
   it("says what each empty tile means", async () => {

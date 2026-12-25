@@ -252,9 +252,11 @@ export interface Plan {
   path: string;
   title: string;
   state: string | null;
+  /** Its plan.md's Board column. */
+  column: PageColumn;
   specs: { path: string; title: string }[];
   rounds: { path: string; title: string; status: string; open: number; total: number }[];
-  tickets: { path: string; id: string; title: string; state: string | null }[];
+  tickets: { path: string; id: string; title: string; state: string | null; column: PageColumn }[];
 }
 
 /** An Inbox Page no project holds yet (slate-core `filing::Unfiled`). */
@@ -264,6 +266,8 @@ export interface NoProjectPage {
   /** `plan` or `note`. */
   kind: string;
   state: string | null;
+  /** Its Board column (a plan, or a Page with a `status:`), else null: its dot's colour. */
+  column: PageColumn | null;
 }
 
 /** A folder in `projects/` (slate-core `filing::Project`). */

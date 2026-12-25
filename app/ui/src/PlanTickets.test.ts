@@ -1,5 +1,5 @@
 // PLAN: an expanded plan card's ticket list (TICK-038): open work first in
-// groups (In progress, Awaiting you, Next, Blocked), the first Next marked
+// groups (Doing, Awaiting you, Next, Blocked), the first Next marked
 // next, a blocked row's `waits on`, titles without their id, row actions
 // (r builds, <cr> opens), the 8-row cap pointing at the Pipeline and the
 // done ones folded to "N done ▸".
@@ -50,7 +50,7 @@ describe("an expanded plan card", () => {
 
     expect(within(card("CSV import")).getByTestId("progress")).toHaveTextContent("1/6 done");
     expect(list.querySelector("[data-testid=open-count]")).toHaveTextContent("5 open");
-    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent?.trim())).toEqual(["In progress", "Awaiting you", "Next", "Blocked"]);
+    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent?.trim())).toEqual(["Doing", "Awaiting you", "Next", "Blocked"]);
     expect(rowsOf(list)).toEqual(["TICK-010", "TICK-011", "TICK-012", "TICK-015", "TICK-014", "1 done"]);
     const next = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
     expect(within(next).getByTestId("next")).toHaveTextContent("next");

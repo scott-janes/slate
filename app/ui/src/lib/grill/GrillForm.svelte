@@ -20,6 +20,7 @@
   import ContextMenu from "../ContextMenu.svelte";
   import { grillMenu } from "./menu";
   import { GrillRound, type WriteResult } from "./round.svelte";
+  import { columnWord } from "../plan/board";
 
   interface Props {
     space: string;
@@ -192,7 +193,7 @@
     <FlameIcon size={14} strokeWidth={1.5} class="text-[var(--chips-priority-2)]" aria-hidden="true" />
     <h2 class="pane-title">{name}</h2>
     <span class="pill" data-testid="grill-status">
-      <span class="dot" style:--dot={view.status === "answered" ? "var(--chips-done)" : "var(--chips-awaiting-you)"}></span>{view.status}
+      <span class="dot" style:--dot={view.status === "answered" ? "var(--chips-done)" : "var(--chips-awaiting-you)"}></span>{view.status === "answered" ? "Answered" : columnWord(view.status)}
     </span>
     <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
     <span class="text-xs text-chrome-muted" data-testid="grill-counts">

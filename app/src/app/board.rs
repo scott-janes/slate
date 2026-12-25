@@ -23,7 +23,7 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// Approves the spec at `path` (`state: ready`); returns it as it is now.
+    /// Approves the spec at `path` (`status: todo`, `stage: ready`); returns it as it is now.
     pub fn approve_spec(&self, path: &str) -> CommandResult<PageCard> {
         self.with(|space| {
             let edited = space.approve_spec(path, Author::User).map_err(message)?;

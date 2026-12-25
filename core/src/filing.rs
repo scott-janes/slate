@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::board::heading;
+use crate::page_cards::Column;
 use crate::pages::{Author, Written};
 use crate::plans::slug;
 use crate::spaces::{Space, SpacesConfig, SpacesError};
@@ -23,6 +24,9 @@ pub struct Unfiled {
     pub kind: String,
     /// Its stage, else its `status:` (`status::label`).
     pub state: Option<String>,
+    /// Its Board column, for a plan or a Page with a `status:` (or an old
+    /// `state:`); the sidebar colours its dot by it.
+    pub column: Option<Column>,
 }
 
 /// A folder in the Space's `projects/` (or `Projects/`).
@@ -124,6 +128,10 @@ impl Space {
                 title: heading(doc).unwrap_or_else(|| name.to_string()),
                 kind: if plan { "plan" } else { "note" }.to_string(),
                 state: crate::status::label(path, doc),
+                column: {
+                    let read = crate::status::read(path, doc);
+                    (plan || read.named).then_some(read.column)
+                },
             });
         }
         Ok(out)

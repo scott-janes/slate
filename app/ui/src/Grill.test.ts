@@ -49,7 +49,7 @@ describe("a grill round in WRITE", () => {
     await openRound();
 
     expect(screen.queryByRole("article", { name: "Preview" })).toBeNull();
-    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you");
+    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Awaiting you");
     expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("1 answered · 2 open");
     const q2 = question("Q2");
     expect(q2).toHaveTextContent("Done dates?");
@@ -155,7 +155,7 @@ describe("a grill round in WRITE", () => {
     await waitFor(() => expect(active()).toBe("Q3"));
     await userEvent.click(within(question("Q3")).getByRole("button", { name: "Accept suggestion" }));
 
-    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("answered"));
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Answered"));
     expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("3 answered · 0 open");
     expect(await within(form()).findByTestId("grill-notice")).toHaveTextContent("Every question is answered");
     expect(backend.pages[ROUND]).toContain("status: answered\ndone: 2026-12-24");
@@ -164,14 +164,14 @@ describe("a grill round in WRITE", () => {
 
   it("Reopen unticks through the core, brings the round back to awaiting-you and the answer back as the draft", async () => {
     const backend = await openRound(LOOSE);
-    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("answered");
+    expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Answered");
 
     await userEvent.click(within(question("Q1")).getByRole("button", { name: "Reopen" }));
 
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveValue("no"));
     expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus();
     expect(backend.of("reopen_grill").map((c) => [c.args.path, c.args.question])).toEqual([[LOOSE, "Q1"]]);
-    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Awaiting you"));
     expect(editorText()).toContain("* [ ] **Q1 — Only?**\n  * suggestion: yes\n  * answer:\n");
     expect(editorText()).not.toContain("done:");
   });
@@ -264,7 +264,7 @@ describe("a grill round in WRITE", () => {
     expect(active()).toBe("Q1");
     await userEvent.keyboard("o");
     await waitFor(() => expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]));
-    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("awaiting-you"));
+    await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Awaiting you"));
   });
 
   it("fills WRITE full width with the form, the editor hidden until the Raw toggle; the form has the focus", async () => {

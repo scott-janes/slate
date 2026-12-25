@@ -215,7 +215,7 @@
   {:else}
     <table class="w-full font-mono text-[12px]">
       <thead class="text-chrome-muted">
-        <tr><th class="w-2/5 font-normal">project</th><th>open</th><th>in progress</th><th>blocked</th><th>done {data!.days}d</th></tr>
+        <tr><th class="w-2/5 font-normal">project</th><th>open</th><th>doing</th><th>blocked</th><th>done {data!.days}d</th></tr>
       </thead>
       <tbody>
         {#each [...p.rows, p.total] as r (r.project)}

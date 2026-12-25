@@ -25,7 +25,7 @@ export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
   { keys: ["j", "k"], action: "move", label: "move", hidden: true },
   { keys: ["a"], action: "ticket", label: "ticket" },
   { keys: ["g"], action: "round", label: "round" },
-  { keys: ["s"], action: "state", label: "state" },
+  { keys: ["s"], action: "state", label: "status" },
   { keys: ["Enter"], action: "open", label: "open" },
   { keys: ["h", "l"], action: "fold", label: "fold", show: "h l" },
   { keys: ["/"], action: "filter", label: "filter" },

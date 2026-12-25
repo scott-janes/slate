@@ -76,7 +76,7 @@ describe("the Board rule", () => {
       ["TICK-012", "Export"],
       ["1 done", undefined],
     ]);
-    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent)).toEqual(["In progress", "Awaiting you", "Next"]);
+    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent)).toEqual(["Doing", "Awaiting you", "Next"]);
     await userEvent.keyboard("h");
     expect(screen.queryByRole("list", { name: "Tickets of CSV import" })).toBeNull();
     expect(selectedTitle()).toBe("CSV import");

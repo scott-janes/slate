@@ -95,7 +95,7 @@ export class AppWindow {
   /** This window's app mode (kept in the session). */
   mode = $state<AppMode>("write");
   /** A Board column the Board selects when it next shows (the status bar's counts), then clears. */
-  boardColumn = $state<"awaiting-you" | "in-progress" | null>(null);
+  boardColumn = $state<"awaiting-you" | "doing" | null>(null);
   /** The sidebar expanded (else its rail). */
   sidebarOpen = $state(true);
   /** Zen: the sidebar down to its rail and the buffer centred, alone. */

@@ -103,6 +103,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             path,
             title: heading(here[path]) ?? folder.slice(folder.lastIndexOf("/") + 1),
             state: fakeLabel(path, here[path]),
+            column: fakeStatus(path, here[path]).column,
             specs: inside
               .filter((p) => front(here[p], "type") === "spec")
               .map((p) => ({ path: p, title: heading(here[p]) ?? name(p) })),
@@ -126,6 +127,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
                 id: front(here[p], "id") ?? name(p),
                 title: heading(here[p]) ?? name(p),
                 state: fakeLabel(p, here[p]),
+                column: fakeStatus(p, here[p]).column,
               })),
           };
         });
@@ -148,6 +150,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             title: here[path].split("\n").find((l) => l.startsWith("# "))?.slice(2).trim() ?? name.slice(name.lastIndexOf("/") + 1),
             kind: plan ? "plan" : "note",
             state: fakeLabel(path, here[path]),
+            column: plan || fakeStatus(path, here[path]).named ? fakeStatus(path, here[path]).column : null,
           };
         });
     }

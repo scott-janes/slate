@@ -19,7 +19,7 @@ describe("the plans sidebar", () => {
     const rows = within(plans)
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["v1 doing", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 doing"]);
+    expect(rows).toEqual(["v1 Doing", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 Doing"]);
     expect(within(plans).getByRole("button", { name: /v1/ })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -58,7 +58,7 @@ describe("the plans sidebar", () => {
 
     const path = "Projects/slate/plans/v1/tickets/TICK-002-wire-the-menu.md";
     expect(backend.of("add_ticket").map((c) => c.args)).toEqual([{ space: "notes", plan: "Projects/slate/plans/v1", title: "Wire the menu" }]);
-    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-002 todo"));
+    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-002 To do"));
     expect(document.activeElement).toHaveAttribute("data-path", path);
   });
 
@@ -77,10 +77,10 @@ describe("the plans sidebar", () => {
     const sidebar = await onRow(/^v1/);
 
     await userEvent.keyboard("s");
-    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("v1 blocked"));
+    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("v1 Blocked"));
     (await within(sidebar).findByRole("button", { name: /TICK-001/ })).focus();
     await userEvent.keyboard("s");
-    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 awaiting-you"));
+    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 Awaiting you"));
     (await within(sidebar).findByRole("button", { name: /round-02/ })).focus();
     await userEvent.keyboard("s");
 
@@ -118,7 +118,7 @@ describe("the plans sidebar", () => {
     await board();
 
     const footer = screen.getByRole("note", { name: "Sidebar keys" });
-    for (const k of ["a ticket", "g round", "s state", "? more"]) expect(footer).toHaveTextContent(k);
+    for (const k of ["a ticket", "g round", "s status", "? more"]) expect(footer).toHaveTextContent(k);
   });
 
   it("follows the watcher: a new grill round shows up", async () => {
