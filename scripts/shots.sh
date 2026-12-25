@@ -44,6 +44,8 @@ V1=projects/slate/plans/2026-12-24-v1
 SCREENS="
 01-today|mode=today
 02-write|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j
+02b-write-pills|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=focus:editor
+02c-write-pill-menu|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=click:%5Bdata-pill%3Dstatus%5D,wait:300
 03-board|mode=plan&steps=focus:view,key:SPACE,key:e,key:l,key:j
 03b-board-sidebar|mode=plan&steps=focus:view,key:j
 03c-board-expanded|mode=plan&steps=click:%5Bdata-card%3D%22$V1/plan.md%22%5D,focus:view,key:j,key:j

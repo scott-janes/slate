@@ -10,7 +10,7 @@ section you are on back as slate ships it.
 | Section | Holds |
 |---|---|
 | Appearance | the theme and the editor font, and its size (a stepper: `−` and `+`, or type it) |
-| Editor | Vim keys, wrapping and line numbers |
+| Editor | Vim keys, wrapping, line numbers and showing the frontmatter |
 | Preview | where the preview sits and whether it follows the editor |
 | Keybindings | the leader, every leader binding and the global shortcuts |
 | Spaces | what Claude may do in each Space through `slate mcp`; History: the auto-commit quiet period, and auto-commit off per Space |

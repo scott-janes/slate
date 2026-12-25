@@ -43,8 +43,10 @@
 
 </script>
 
-<span class="flex min-w-0 shrink items-center gap-1 overflow-hidden" role="group" aria-label="Frontmatter" data-testid="frontmatter-pills">
+<!-- The pills keep their room (the breadcrumb gives way); past that they clip before the Frontmatter toggle. -->
+<span class="flex min-w-0 shrink-[0.01] items-center gap-1" role="group" aria-label="Frontmatter" data-testid="frontmatter-pills">
   {#if !w.showFrontmatter}
+    <span class="flex min-w-0 shrink items-center gap-1 overflow-hidden">
     {#each pills as p (p.key)}
       <button
         class={["pill shrink-0 hover:bg-chrome-hover", (p.value === "blocked" || (p.key === "priority" && p.value === "1")) && "pill-tinted", p.unset && "opacity-70"]}
@@ -59,6 +61,7 @@
         {p.label}
       </button>
     {/each}
+    </span>
   {/if}
   <button
     class="pill shrink-0 hover:bg-chrome-hover"
