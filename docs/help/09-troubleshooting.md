@@ -21,8 +21,7 @@ first. With `[editor] vim = false` there is no leader; use `⌘P`, `⌘⇧P` and
 ## A key says "not yet"
 
 which-key marks a binding **not yet** when its feature is not built; the
-command palette leaves those out. INSIGHTS (`SPC 4`) shows an empty state
-for now.
+command palette leaves those out.
 
 ## slate isn't committing
 

@@ -1,9 +1,9 @@
 // The screenshot harness's Space (`make shots`): a chalk-like Space with
 // plans, specs, tickets, grill rounds, todos and notes, so every screen has
 // realistic content to show. Not used by the tests.
-import type { AgentRun, Presence, PrStatus, RepoStatus } from "../lib/api";
+import type { AgentRun, InsightItem, Insights, Presence, PrStatus, RepoStatus } from "../lib/api";
 import type { FakeOptions } from "../test-fakes";
-import { spaceInfo } from "../test-fakes";
+import { emptyInsights, spaceInfo } from "../test-fakes";
 
 const V1 = "projects/slate/plans/2026-12-24-v1";
 const REPORTS = "projects/budget-app/plans/2026-12-15-reports";
@@ -177,6 +177,75 @@ OPTIONS.history = {
     "README.md": { base: "", by: "outside", who: "Scott Janes", time: NOW - minutes(60 * 27), reviewed: done(1, 5, "reverted") },
     [`${V1}/tickets/TICK-011-themes.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 28), reviewed: done(7, 2) },
   },
+};
+
+/** INSIGHTS' sample numbers (the ModeInsights artboard's), scaled a little by the range. */
+OPTIONS.insights = (days: number, space: string | null): Insights => {
+  const out = emptyInsights(days, space ? [space] : ["chalk", "work"]);
+  const pattern = [4, 0, 1, 5, 3, 6, 2, 4, 0, 0, 7, 3, 5, 2];
+  out.throughput.days.forEach((d, i) => (d.count = pattern[(i + 14 - (days % 14)) % 14]));
+  const total = out.throughput.days.reduce((n, d) => n + d.count, 0);
+  const best = out.throughput.days.reduce((b, d) => (d.count > b.count ? d : b));
+  const item = (path: string, title: string, detail: string, line: number | null = null): InsightItem => ({ space: "chalk", path, line, title, detail });
+  const t = (name: string) => `${V1}/tickets/${name}.md`;
+  out.throughput = {
+    ...out.throughput,
+    total,
+    per_day: Math.round((total / days) * 10) / 10,
+    best,
+    items: [
+      item(t("TICK-007-picker"), "TICK-007 Picker", "Dec 22"),
+      item(`${V1}/plan.md`, "Harpoon pins", "Dec 22", 11),
+      item("projects/budget-app/plans/2026-12-02-budgets/plan.md", "Budgets", "Dec 22"),
+    ],
+  };
+  out.cycle = {
+    ...out.cycle,
+    count: 14,
+    median: 2.4,
+    p90: 6.1,
+    weeks: out.cycle.weeks.map((w, i) => ({ ...w, median: [3.8, 3.4, 3.6, 3.0, 2.7, 2.4][i], count: 3 })),
+    earlier: 3.8,
+    change_pct: -37,
+    items: [item(t("TICK-007-picker"), "TICK-007 Picker", "6.1d"), item(t("TICK-009-board-filters"), "TICK-009 Board filters", "2.4d")],
+  };
+  out.grill = {
+    rounds: 11,
+    closed: 9,
+    open_rounds: 2,
+    questions: 47,
+    answered: 41,
+    accepted: 29,
+    avg_hours: 3.2,
+    items: [item(`${V1}/grill/round-02.md`, "Grill: slate v1 plan #2", "3 open"), item(`${V1}/grill/round-01.md`, "Grill: slate v1 plan #1", "answered 2026-12-23")],
+  };
+  out.edits = {
+    claude: 1284,
+    you: 786,
+    groups: [
+      { label: "all Pages", claude: 1284, you: 786 },
+      { label: "plans", claude: 412, you: 168 },
+      { label: "tickets", claude: 690, you: 500 },
+      { label: "notes", claude: 182, you: 118 },
+    ],
+    items: [item(`${V1}/plan.md`, "plan.md", "Claude 212 · you 88")],
+  };
+  out.stale = {
+    days: 7,
+    items: [
+      item(`${REPORTS}/tickets/TICK-005-export-pdf.md`, "TICK-005 Export PDF", "19d"),
+      item(`${BACKUPS}/plan.md`, "Restic backups", "12d"),
+      item("inbox/cards.md", "Reply to Sam about the API", "9d", 1),
+      item(t("TICK-013-lualine-counts"), "TICK-013 Lualine counts", "8d"),
+    ],
+  };
+  const row = (project: string, open: number, in_progress: number, blocked: number, done: number) => ({ project, open, in_progress, blocked, done });
+  out.projects = {
+    rows: [row("budget-app", 5, 2, 0, 11), row("homelab", 4, 1, 0, 7), row("slate", 9, 3, 1, 18), row("no project", 0, 0, 0, 6)],
+    total: row("total", 18, 6, 1, 42),
+    items: [],
+  };
+  return out;
 };
 
 const T0 = Date.UTC(2026, 11, 24, 9, 12) / 1000;

@@ -9,7 +9,8 @@
 // shows an empty state naming `ticket`. Its sidebar is registered
 // separately (`sidebar/registry.ts`). PLAN is the Board (`plan/Board.svelte`),
 // REVIEW the diff of what changed outside slate (`review/Review.svelte`),
-// TODAY the start screen (`today/Today.svelte`).
+// INSIGHTS the dashboards (`insights/Insights.svelte`), TODAY the start
+// screen (`today/Today.svelte`).
 import type { Component } from "svelte";
 import type { AppMode, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
@@ -19,6 +20,8 @@ import type { AgentStore } from "./agent/agents.svelte";
 import Today from "./today/Today.svelte";
 import Review from "./review/Review.svelte";
 import type { ReviewStore } from "./review/reviewStore.svelte";
+import Insights from "./insights/Insights.svelte";
+import type { InsightsStore } from "./insights/insightsStore.svelte";
 
 /** What a mode's view gets from the window. */
 export interface ModeContext {
@@ -60,6 +63,8 @@ export interface ModeContext {
   readonly review: ReviewStore;
   /** Opens REVIEW on the Page at `path` (a ticket in review on the Board). */
   reviewPage(path: string): void;
+  /** INSIGHTS' state (shared with its sidebar). */
+  readonly insights: InsightsStore;
 }
 
 export interface ModeViewProps {
@@ -113,9 +118,9 @@ export const MODES: Mode[] = [
     id: "insights",
     label: "INSIGHTS",
     action: "mode-insights",
-    view: null,
+    view: Insights,
     ticket: "TICK-020",
-    about: "Dashboards over the Space.",
+    about: "Dashboards over your Spaces: Cards done, cycle time, grill rounds, Claude vs you, stale Cards, projects.",
   },
   {
     id: "today",

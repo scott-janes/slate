@@ -15,6 +15,7 @@ import {
   QUICK_CAPTURE_EVENT,
   defaultNotifications,
   type Capture,
+  type Insights,
   type AgentEvent,
   type AgentKind,
   type AgentRun,
@@ -101,6 +102,7 @@ export const defaultSettings = (): Settings => ({
       "agent-pick": "as",
       "agent-panel": "ap",
       "diff-inline": "gd",
+      "weekly-review": "tw",
     },
     shortcuts: {
       "quick-switcher": "cmd+p",
@@ -160,6 +162,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-pick": "Run with an agent…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
+  "weekly-review": "Weekly review",
 };
 
 /** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
@@ -189,6 +192,7 @@ export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_gro
     { prefix: "b", label: "Board" },
     { prefix: "h", label: "Harpoon" },
     { prefix: "n", label: "New" },
+    { prefix: "t", label: "Insights" },
     { prefix: "y", label: "Copy" },
   ],
   reserved_shortcuts: Object.entries(FAKE_RESERVED).map(([shortcut, what]) => ({ shortcut, what })),
@@ -260,6 +264,50 @@ export interface FakeOptions {
   repo?: Record<string, RepoStatus | null>;
   /** Semantic search is on (default off, the model not downloaded). */
   semantic?: boolean;
+  /** INSIGHTS' numbers for a range and Space (absent: an empty Space's, from `emptyInsights`). */
+  insights?: (days: number, space: string | null) => Insights;
+}
+
+/** The fake's range ends on its today; every day of it, oldest first. */
+function rangeDays(days: number): string[] {
+  const end = Date.UTC(2026, 11, 24);
+  return Array.from({ length: days }, (_, i) => new Date(end - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10));
+}
+
+/** INSIGHTS over Spaces with nothing in them yet (the numbers' rules are slate-core's, tested in Rust). */
+export function emptyInsights(days: number, spaces: string[]): Insights {
+  const all = rangeDays(days);
+  const zero = (project: string) => ({ project, open: 0, in_progress: 0, blocked: 0, done: 0 });
+  return {
+    from: all[0],
+    to: all[all.length - 1],
+    days,
+    spaces,
+    throughput: { days: all.map((date) => ({ date, count: 0 })), total: 0, per_day: 0, best: null, items: [] },
+    cycle: {
+      count: 0,
+      median: null,
+      p90: null,
+      weeks: ["w47", "w48", "w49", "w50", "w51", "w52"].map((label, i) => ({
+        label,
+        start: new Date(Date.UTC(2026, 10, 16) + i * 7 * 86_400_000).toISOString().slice(0, 10),
+        median: null,
+        count: 0,
+      })),
+      earlier: null,
+      change_pct: null,
+      items: [],
+    },
+    grill: { rounds: 0, closed: 0, open_rounds: 0, questions: 0, answered: 0, accepted: 0, avg_hours: null, items: [] },
+    edits: {
+      claude: 0,
+      you: 0,
+      groups: ["all Pages", "plans", "tickets", "notes"].map((label) => ({ label, claude: 0, you: 0 })),
+      items: [],
+    },
+    stale: { days: 7, items: [] },
+    projects: { rows: [], total: zero("total"), items: [] },
+  };
 }
 
 /** What the fake says while semantic search is off (the app's `Unavailable::Off`). */
@@ -1161,6 +1209,21 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
           },
         };
         return board;
+      }
+      case "insights": {
+        const days = args.days as number;
+        const space = (args.space as string | null) ?? null;
+        if (![7, 14, 30, 90].includes(days)) throw `the range is 7, 14, 30 or 90 days, not ${days}`;
+        if (options.insights) return options.insights(days, space);
+        return emptyInsights(days, space ? [space] : spaces.filter((s) => s.exists).map((s) => s.name));
+      }
+      case "weekly_review": {
+        // The core names the ISO week and writes the page (tested in Rust); the fake's today is in 2026-W52.
+        const here = pagesOf(shown(args.space));
+        const path = "reviews/weekly/2026-W52.md";
+        if (path in here) return { path, created: false };
+        here[path] = "---\ntype: review\nreview: weekly\nweek: 2026-W52\n---\n# Weekly review: 2026-W52\n";
+        return { path, created: true };
       }
       case "plan_pipeline":
         return fakePipeline(pagesOf(shown(args.space)), args.path as string);

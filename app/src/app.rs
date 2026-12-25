@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
 use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse};
 use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
@@ -23,6 +24,7 @@ use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;
 use slate_core::history::{AutoCommit, By, Commit, CommitDiff, LineBlame, LogEntry};
+use slate_core::insights::{DEFAULT_STALE_DAYS, Insights, InsightsQuery, WeeklyReview};
 use slate_core::links::{Link, RandomUids};
 use slate_core::notify::{FinishedRun, Notification, Notifier};
 use slate_core::page_cards::{PageCard, PageEdit};
@@ -1007,6 +1009,19 @@ impl WindowSpace<'_> {
         self.with(|space| space.stack(path).map_err(message))
     }
 
+    /// `SPC t w`: writes this week's review page unless it is there already.
+    pub fn weekly_review(&self, today: Date) -> CommandResult<WeeklyReview> {
+        self.with(|space| {
+            let review = space
+                .write_weekly_review(today, &TimeZone::system())
+                .map_err(message)?;
+            if let Some(written) = &review.written {
+                self.wrote(written);
+            }
+            Ok(review)
+        })
+    }
+
     /// The Inbox's plans and notes, not filed to a project yet.
     pub fn unfiled(&self) -> CommandResult<Vec<Unfiled>> {
         self.with(|space| space.unfiled().map_err(message))
@@ -1364,6 +1379,23 @@ impl WindowSpace<'_> {
 /// Every Space's todos: today's, upcoming and done today.
 pub fn todos(config: &SpacesConfig, today: Date) -> CommandResult<Vec<TodoList>> {
     load(config)?.todos(today).map_err(message)
+}
+
+/// INSIGHTS over every Space, or the one named, for the last `days` days.
+pub fn insights(
+    config: &SpacesConfig,
+    days: u32,
+    space: Option<String>,
+    today: Date,
+) -> CommandResult<Insights> {
+    let query = InsightsQuery {
+        days,
+        space,
+        stale_days: DEFAULT_STALE_DAYS,
+    };
+    load(config)?
+        .insights(&query, today, &TimeZone::system())
+        .map_err(message)
 }
 
 /// Today: every Space's open Cards waiting on someone, by Space.
@@ -2772,6 +2804,29 @@ mod commands {
         super::todos(&state.config, state.clock.today())
     }
 
+    /// INSIGHTS' numbers over every Space (or `space`) for the last `days`
+    /// days; git runs off the main thread.
+    #[tauri::command]
+    pub async fn insights(
+        state: tauri::State<'_, State>,
+        days: u32,
+        space: Option<String>,
+    ) -> CommandResult<Insights> {
+        super::insights(&state.config, days, space, state.clock.today())
+    }
+
+    /// `SPC t w`: this week's review page in the window's Space, written
+    /// once (never over one that is there).
+    #[tauri::command]
+    pub fn weekly_review(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+    ) -> CommandResult<WeeklyReview> {
+        let today = state.clock.today();
+        on_space(&window, &state, &space, |s| s.weekly_review(today))
+    }
+
     /// Today across every Space (not only this window's).
     #[tauri::command]
     pub fn today(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceToday>> {
@@ -3847,6 +3902,8 @@ pub fn run(
             commands::plan_pipeline,
             commands::plan_stack,
             commands::repo_status,
+            commands::insights,
+            commands::weekly_review,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {
@@ -4478,6 +4535,49 @@ mod tests {
         assert!(
             root.path().join("cache/notes").is_dir(),
             "the Space's cache folder"
+        );
+    }
+
+    #[test]
+    fn the_weekly_review_is_the_apps_own_write_and_a_second_run_leaves_it() {
+        use slate_core::watcher::ChangeKind;
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let (watcher, timing, rx) = watched(&config);
+        let today: Date = "2026-12-24".parse().unwrap();
+
+        let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+        let review = notes.weekly_review(today).unwrap();
+        assert_eq!(
+            (review.path.as_str(), review.created),
+            ("reviews/weekly/2026-W52.md", true)
+        );
+        let batch = next_batch(&watcher, &timing, &rx, &["reviews/weekly/2026-W52.md"]);
+        assert_eq!(
+            batch.changes,
+            vec![change(
+                "reviews/weekly/2026-W52.md",
+                ChangeKind::Added,
+                Origin::Own
+            )]
+        );
+        assert!(!notes.weekly_review(today).unwrap().created);
+    }
+
+    #[test]
+    fn insights_take_a_range_and_refuse_another() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let today: Date = "2026-12-24".parse().unwrap();
+        let week = insights(&config, 7, None, today).unwrap();
+        assert_eq!(
+            (week.from.as_str(), week.spaces.clone()),
+            ("2026-12-18", vec!["notes".to_string()])
+        );
+        assert!(
+            insights(&config, 5, None, today)
+                .unwrap_err()
+                .contains("7, 14, 30 or 90")
         );
     }
 

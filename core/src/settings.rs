@@ -128,10 +128,12 @@ pub enum LeaderAction {
     AgentPanel,
     /// REVIEW's diff side by side or inline (`SPC g d`).
     DiffInline,
+    /// Write (or open) this week's review page (`SPC t w`).
+    WeeklyReview,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -167,6 +169,7 @@ impl LeaderAction {
         Self::AgentPick,
         Self::AgentPanel,
         Self::DiffInline,
+        Self::WeeklyReview,
     ];
 
     /// The name in config.toml and over IPC.
@@ -207,6 +210,7 @@ impl LeaderAction {
             Self::AgentPick => "agent-pick",
             Self::AgentPanel => "agent-panel",
             Self::DiffInline => "diff-inline",
+            Self::WeeklyReview => "weekly-review",
         }
     }
 
@@ -248,6 +252,7 @@ impl LeaderAction {
             Self::AgentPick => "as",
             Self::AgentPanel => "ap",
             Self::DiffInline => "gd",
+            Self::WeeklyReview => "tw",
         }
     }
 }
@@ -292,19 +297,21 @@ impl LeaderAction {
             Self::AgentPick => "Run with an agent…",
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
+            Self::WeeklyReview => "Weekly review",
         }
     }
 }
 
 /// Names for the first keys of multi-key leader bindings (which-key
 /// groups), by the default bindings.
-pub const LEADER_GROUPS: [(&str, &str); 7] = [
+pub const LEADER_GROUPS: [(&str, &str); 8] = [
     ("a", "Agents"),
     ("f", "Find"),
     ("g", "History"),
     ("b", "Board"),
     ("h", "Harpoon"),
     ("n", "New"),
+    ("t", "Insights"),
     ("y", "Copy"),
 ];
 

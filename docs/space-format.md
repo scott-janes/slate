@@ -2587,6 +2587,71 @@ slate: { repo: ~/git/slate, base: main, flow: trunk }
 aeris: { repo: ~/git/aeris, base: null, flow: stacked }
 ```
 
+## Insights and the weekly review
+
+INSIGHTS reads its numbers from the Space as it is and from its git
+History; it writes nothing except the weekly review page.
+
+- **Cards** are agent work: every Page card and every line Card that isn't
+  a todo (a grill round's line Card is its Page card). Grill rounds have
+  their own numbers, so they aren't counted as Cards done, in cycle time
+  or per project.
+- **Done in a range**: in Done with a `done:` (or `[done: …]`) date in it.
+- **Cycle time**: from the first commit that wrote an in-progress
+  `status:`/`state:` to the last that wrote a Done one (Page cards only).
+- **Claude vs you**: lines added plus removed in `slate (claude): ` and
+  `slate: ` commits; outside commits count for nobody.
+- **Stale**: an open Card whose Page hasn't changed (uncommitted changes,
+  else its last commit, else its file's time) for 7 days or more.
+
+### The weekly review page
+
+`SPC t w` (or Weekly review in INSIGHTS) writes
+`reviews/weekly/<YYYY>-W<NN>.md`, the ISO week holding today, with
+`type: review` and `review: weekly`: the week's Cards done, grill rounds
+answered, Pages created (commits that added them) and Claude's and your
+changed lines, then `## Notes` for you. It is written once and never
+written over: a second run opens the page as it is.
+
+#### Example: weekly-review-empty
+
+Page: `reviews/weekly/2026-W53.md` (an empty Space, today 2027-01-01)
+
+Output:
+
+```markdown
+---
+type: review
+review: weekly
+week: 2026-W53
+created: 2027-01-01
+---
+# Weekly review: 2026-W53
+
+Mon Dec 28 – Sun Jan 3, 2027 in `notes`. slate wrote this from Done dates, grill rounds and History; edit it as you like. `/sw:retro` reads it.
+
+## Done (0)
+
+- None.
+
+## Grill rounds answered (0)
+
+- None.
+
+## Pages created (0)
+
+- None.
+
+## Claude vs you
+
+- Claude: 0 lines in 0 commits
+- You: 0 lines in 0 commits
+
+## Notes
+
+- 
+```
+
 ## Wiki links
 
 `[[<page name>]]` links to a Page by its Space-relative name without `.md`.

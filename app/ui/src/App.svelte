@@ -81,6 +81,7 @@
   import { Toasts } from "./lib/toasts.svelte";
   import { fuzzySource } from "./lib/picker/source";
   import { ReviewStore } from "./lib/review/reviewStore.svelte";
+  import { InsightsStore } from "./lib/insights/insightsStore.svelte";
   import type { GitInfo } from "./lib/gitsigns";
 
   /** How long after the last edit the status bar recounts the Page's open Cards. */
@@ -175,6 +176,37 @@
     report: (e) => toasts.error(e),
     notice: (text) => toasts.info(text),
   });
+
+  /** INSIGHTS' range, Space and tile, shared by its view and sidebar. */
+  const insights = new InsightsStore({
+    report: (e) => toasts.error(e),
+    openItem: (item) => {
+      if (item.space === space?.name) void openFromView(item.path, item.line ?? undefined);
+      else {
+        const link = `slate://${item.space}/open/${item.path.split("/").map(encodeURIComponent).join("/")}`;
+        api.openLink(link).catch((e) => toasts.error(message(e)));
+      }
+    },
+    toPlan: () => void setMode("plan"),
+    weeklyReview: () => void weeklyReview(),
+  });
+
+  /**
+   * SPC t w (and INSIGHTS' Weekly review): writes this week's review page
+   * through the core, never over one that is there, and opens it in WRITE.
+   */
+  async function weeklyReview() {
+    const name = space?.name;
+    if (!name) return;
+    try {
+      const review = await api.weeklyReview(name);
+      if (review.created) await reloadSpace();
+      await openFromView(review.path);
+      toasts.info(review.created ? `Wrote this week's review: ${review.path}` : `This week's review is already there: opened it as it is`);
+    } catch (e) {
+      toasts.error(message(e));
+    }
+  }
 
   /** The open Page's last commit and blame, for the editor's gitsigns. */
   let gitInfo = $state<GitInfo | null>(null);
@@ -868,6 +900,7 @@
     "agent-pick": pickAgent,
     "agent-panel": toggleAgentPanel,
     "diff-inline": toggleInline,
+    "weekly-review": () => void weeklyReview(),
     history: () => void showHistory(),
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void setMode(m.id)])),
   };
@@ -942,6 +975,7 @@
       return filed;
     },
     review,
+    insights,
   };
 
   const modeCtx: ModeContext = {
@@ -971,6 +1005,7 @@
     },
     review,
     reviewPage: (path) => void reviewPage(path),
+    insights,
   };
 
   const current = $derived(modeOf(mode));

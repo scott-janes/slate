@@ -68,7 +68,7 @@ describe("the sidebar", () => {
     expect(screen.getByRole("tab", { name: "Buffers", selected: true })).toBeInTheDocument();
   });
 
-  it("shows what the mode registers: WRITE's sources, or the ticket that builds another mode's", async () => {
+  it("shows what the mode registers: WRITE's sources, and every other mode's", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
@@ -82,7 +82,7 @@ describe("the sidebar", () => {
     await userEvent.keyboard(" 3");
     expect(screen.getByRole("tab", { name: "Changed", selected: true })).toBeInTheDocument();
     await userEvent.keyboard(" 4");
-    expect(sidebar()).toHaveTextContent("TICK-020");
+    expect(screen.getByRole("tab", { name: "Dashboards", selected: true })).toBeInTheDocument();
     await userEvent.keyboard(" 5");
     expect(screen.getByRole("tab", { name: "Lists", selected: true })).toBeInTheDocument();
 

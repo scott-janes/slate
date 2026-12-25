@@ -66,6 +66,7 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("agent-pick", "as"),
             ("agent-panel", "ap"),
             ("diff-inline", "gd"),
+            ("weekly-review", "tw"),
         ]
     );
 }
@@ -75,15 +76,15 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     let env = TempSpace::empty();
     write_config(
         &env,
-        "[keys]\nleader = \",\"\n\n[keys.leader_bindings]\ntoggle-tree = \"t\"\n",
+        "[keys]\nleader = \",\"\n\n[keys.leader_bindings]\ntoggle-tree = \"x\"\n",
     );
 
     let keys = env.config().load_settings().unwrap().keys;
 
     assert_eq!(keys.leader, ",");
-    assert_eq!(binding(&keys, LeaderAction::ToggleTree), "t");
+    assert_eq!(binding(&keys, LeaderAction::ToggleTree), "x");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 35);
+    assert_eq!(keys.leader_bindings.len(), 36);
 }
 
 #[test]
