@@ -102,4 +102,13 @@ describe("Run's project and repo picker", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("never the Space's folder");
     expect(backend.of("agent_run")).toEqual([]);
   });
+
+  it("its key hints don't repeat the buttons' keys, and wrap rather than clip Choose", async () => {
+    const { dialog } = await runFromBoard(noProject);
+
+    const hints = within(dialog).getByLabelText("Keys");
+    expect(hints).toHaveClass("min-w-0", "flex-wrap");
+    expect(Array.from(hints.querySelectorAll("kbd")).map((k) => k.textContent)).toEqual(["<c-j>/<c-k>"]);
+    expect(within(dialog).getByRole("button", { name: /^Choose/ })).toHaveClass("shrink-0");
+  });
 });

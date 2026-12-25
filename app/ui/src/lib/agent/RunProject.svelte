@@ -104,7 +104,8 @@
     }
   }
 
-  const hints = keyHints(RUN_PROJECT_KEYS);
+  // Only the keys no button or row shows already: <cr>, <esc> and <c-n> are on theirs.
+  const hints = keyHints(RUN_PROJECT_KEYS.filter((b) => b.action === "move"));
 </script>
 
 <div class="scrim z-40 flex items-start justify-center pt-[18vh]" role="presentation" onclick={onclose}>
@@ -184,13 +185,13 @@
       </label>
     {/if}
     <footer class="flex items-center gap-2 border-t border-chrome-border px-4 py-3">
-      <span class="mr-auto flex gap-3 text-[11px] text-chrome-muted" aria-label="Keys">
+      <span class="mr-auto flex min-w-0 flex-wrap gap-3 text-[11px] text-chrome-muted" aria-label="Keys">
         {#each hints as [k, label] (k)}<span><kbd>{k}</kbd> {label}</span>{/each}
       </span>
-      <button class="btn btn-quiet" data-action="run-project.cancel" onclick={cancel}>
+      <button class="btn btn-quiet shrink-0" data-action="run-project.cancel" onclick={cancel}>
         {project !== null && place.need === "project" ? "Back" : "Cancel"} <kbd aria-hidden="true">esc</kbd>
       </button>
-      <button class="btn btn-primary" data-action="run-project.choose" disabled={saving} onclick={choose}>
+      <button class="btn btn-primary shrink-0" data-action="run-project.choose" disabled={saving} onclick={choose}>
         {project === null ? "Choose" : "Save and run"} <kbd aria-hidden="true">enter</kbd>
       </button>
     </footer>
