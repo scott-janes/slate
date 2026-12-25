@@ -3,7 +3,8 @@
 //! Space), a line per change to a run (started, touched Pages, ended), the
 //! latest line for a run winning. The Agent panel's history and the plan's
 //! Sessions view read it; [`sessions`] groups a plan's runs by agent
-//! session.
+//! session. Beside it, `<plan uid>.session` holds the plan's current agent
+//! session ([`RunLog::current`]; see `crate::agent_session`).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -135,6 +136,40 @@ impl RunLog {
     /// The highest run id in any log (new runs count on from it).
     pub fn last_id(&self) -> u64 {
         self.all().iter().map(|r| r.id).max().unwrap_or(0)
+    }
+
+    fn session_file(&self, plan_uid: &str) -> PathBuf {
+        self.dir.join(format!("{}.session", file_name(plan_uid)))
+    }
+
+    /// The plan's current agent session (`<plan uid>.session`), if it has
+    /// one that reads.
+    pub fn current(&self, plan_uid: &str) -> Option<AgentSession> {
+        let text = std::fs::read_to_string(self.session_file(plan_uid)).ok()?;
+        AgentSession::parse(&text)
+    }
+
+    /// Sets (or with `None` drops) the plan's current agent session.
+    pub fn set_current(
+        &self,
+        plan_uid: &str,
+        session: Option<&AgentSession>,
+    ) -> std::io::Result<()> {
+        let file = self.session_file(plan_uid);
+        match session {
+            Some(s) => {
+                std::fs::create_dir_all(&self.dir)?;
+                let tmp = self
+                    .dir
+                    .join(format!(".{}.session.partial", file_name(plan_uid)));
+                std::fs::write(&tmp, format!("{s}\n"))?;
+                std::fs::rename(tmp, file)
+            }
+            None => match std::fs::remove_file(file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            },
+        }
     }
 
     /// Drops session `session`'s runs from the plan's log (the rest kept,

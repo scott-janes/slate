@@ -5,6 +5,9 @@
 //!   with no window.
 //! - `slate migrate-status <space> [--dry-run]` rewrites a Space's old
 //!   `state:` lines to `status:`/`stage:` (see `slate_core::status`).
+//! - `slate migrate-sessions <space> [--dry-run]` moves plans'
+//!   `agent_session:` lines to the run store in the data dir (see
+//!   `slate_core::agent_session`).
 
 mod agent;
 mod app;
@@ -15,7 +18,7 @@ use std::process::ExitCode;
 
 use slate_core::spaces::{SpacesConfig, SpacesError};
 
-const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`";
+const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,6 +26,7 @@ fn main() -> ExitCode {
         None => run_app(Vec::new()),
         Some("mcp") => run_mcp(),
         Some("migrate-status") => run_migrate_status(&args[1..]),
+        Some("migrate-sessions") => run_migrate_sessions(&args[1..]),
         Some(link) if link.starts_with("slate://") => run_app(args),
         Some(other) => {
             eprintln!("slate: unknown command: {other}\n{USAGE}");
@@ -111,6 +115,45 @@ fn run_migrate_status(args: &[String]) -> ExitCode {
         }
         Err(e) => {
             eprintln!("slate migrate-status: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `slate migrate-sessions <space> [--dry-run]`: lists each plan whose
+/// `agent_session:` line it moves to the run store (or would), then the
+/// commit.
+fn run_migrate_sessions(args: &[String]) -> ExitCode {
+    let dry_run = args.iter().any(|a| a == "--dry-run");
+    let names: Vec<&String> = args.iter().filter(|a| *a != "--dry-run").collect();
+    let [name] = names.as_slice() else {
+        eprintln!("slate migrate-sessions: give one Space name\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    let result = config()
+        .and_then(|config| Ok((config.load()?, config.runs_dir())))
+        .map_err(Into::<Box<dyn std::error::Error>>::into)
+        .and_then(|(spaces, runs)| {
+            Ok(spaces.get(Some(name.as_str()))?.migrate_agent_sessions(
+                &slate_core::runs::RunLog::new(runs),
+                &mut slate_core::links::RandomUids,
+                dry_run,
+            )?)
+        });
+    match result {
+        Ok(migrated) => {
+            let verb = if dry_run { "would move" } else { "moved" };
+            for page in &migrated.pages {
+                println!("{page}");
+            }
+            println!("{verb} {} plan(s) in {name}", migrated.pages.len());
+            if let Some(commit) = migrated.commit {
+                println!("committed {} {}", commit.short, commit.subject);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("slate migrate-sessions: {e}");
             ExitCode::FAILURE
         }
     }

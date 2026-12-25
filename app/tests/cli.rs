@@ -101,3 +101,61 @@ fn migrate_status_dry_runs_then_rewrites_and_commits_once() {
     let missing = migrate(root.path(), &["nope"]);
     assert!(!missing.status.success());
 }
+
+#[test]
+fn migrate_sessions_moves_plans_agent_session_lines_to_the_data_dir() {
+    let root = tempfile::tempdir().unwrap();
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::create_dir_all(root.path().join("home")).unwrap();
+    std::fs::write(
+        root.path().join("config/config.toml"),
+        format!(
+            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            space.display()
+        ),
+    )
+    .unwrap();
+    let old = "---\ntype: plan\nuid: plan0001\nagent_session: claude:s-1\n---\n# V1\n";
+    std::fs::write(space.join("plans/v1/plan.md"), old).unwrap();
+    let data = root.path().join("data");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_slate"))
+            .arg("migrate-sessions")
+            .args(args)
+            .env("SLATE_CONFIG_DIR", root.path().join("config"))
+            .env("HOME", root.path().join("home"))
+            .env("SLATE_DATA_DIR", &data)
+            .env_remove("SLATE_CACHE_DIR")
+            .output()
+            .expect("run slate migrate-sessions")
+    };
+
+    let dry = run(&["notes", "--dry-run"]);
+    assert!(dry.status.success(), "{dry:?}");
+    assert_eq!(
+        String::from_utf8(dry.stdout).unwrap(),
+        "plans/v1/plan.md\nwould move 1 plan(s) in notes\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+        old
+    );
+
+    let done = run(&["notes"]);
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(
+        String::from_utf8(done.stdout).unwrap(),
+        "plans/v1/plan.md\nmoved 1 plan(s) in notes\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+        "---\ntype: plan\nuid: plan0001\n---\n# V1\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(data.join("runs/plan0001.session")).unwrap(),
+        "claude:s-1\n"
+    );
+    assert_eq!(run(&[]).status.code(), Some(2));
+}

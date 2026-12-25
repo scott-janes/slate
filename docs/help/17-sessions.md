@@ -15,8 +15,8 @@ view. You can also open it from:
 - the PLAN sidebar's **Agents** tab;
 - the command palette: **Sessions of this plan**.
 
-The view lists every session tied to the plan, newest first: the one in
-`plan.md`'s `agent_session:` (marked **current**) and the earlier ones.
+The view lists every session tied to the plan, newest first: the plan's
+current one (marked **current**) and the earlier ones.
 Each shows the agent, the session id, when it started and was last active,
 whether it is **live** or **ended**, how many runs it had and the Pages
 they touched. Expand one (the ▸, or `l`) to see its runs: the step, the
@@ -27,8 +27,8 @@ to open it).
 |---|---|---|
 | Resume here | `r` | makes the session current and runs the plan's next step in it, in slate |
 | Open in terminal | `t` | continues the session in your terminal: `claude --resume <id>` (or OpenCode's `--session <id>`) |
-| Make current | `c` | makes it the plan's `agent_session:`, so the next run continues it |
-| Forget | `d`, then `y` | drops its runs from the plan's history (and its `agent_session:`, if current) |
+| Make current | `c` | makes it the plan's current session, so the next run continues it |
+| Forget | `d`, then `y` | drops its runs from the plan's history (and stops it being current) |
 | View conversation | `v` | the agent's own transcript, read-only |
 | | `j` `k` | the next or previous session |
 | | `l` `h` | show or hide its runs |
@@ -49,7 +49,13 @@ Each plan's runs are kept in one small file in slate's data folder,
 Space (and not in Caches, which macOS may empty). The
 plan gets a `uid:` in its frontmatter on its first run, so the history
 follows the plan if you move or file it. Delete the file to forget a
-plan's history.
+plan's history. The plan's current session sits beside it, in
+`<plan uid>.session`, so the plan's note holds no bookkeeping.
+
+An older plan with an `agent_session:` line in its frontmatter still
+works: slate moves the line into the data folder the next time it runs an
+agent on the plan. To move every plan in a Space at once, run
+`slate migrate-sessions <space>` (`--dry-run` lists them first).
 
 ## Agents at work
 

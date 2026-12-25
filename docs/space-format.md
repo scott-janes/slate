@@ -1737,14 +1737,24 @@ priority: 2
 
 When slate runs an agent on a plan (or on a Page inside one: a grill
 round, spec or ticket), every run for that plan continues **one agent
-session**, kept on the plan's `plan.md` as frontmatter `agent_session:
-<agent>:<id>`: `claude:<uuid>` for Claude Code, `opencode:<id>` for
-OpenCode. slate adds it (as the last key) on the plan's first run and
-removes it on "New session"; only that line changes. A Page belongs to
-the deepest plan folder above it. A value whose agent isn't `claude` or
+session**, `<agent>:<id>`: `claude:<uuid>` for Claude Code,
+`opencode:<id>` for OpenCode. It is bookkeeping, so it is kept out of the
+Space: in the plan's run store in slate's data folder,
+`<data root>/runs/<plan uid>.session` beside the plan's run log, keyed by
+the plan's `uid:` (slate gives the plan a `uid:` on its first run when it
+has none; links need it too, so it stays in the note). slate sets it on
+the plan's first run and drops it on "New session". A Page belongs to the
+deepest plan folder above it. A value whose agent isn't `claude` or
 `opencode`, or with no id, reads as no session. Pages outside a plan get
 no session. Which agent session is writing which Page right now
 (presence) is never stored in a Space: see the Help's Agents topic.
+
+Older plans keep it in their frontmatter as `agent_session:
+<agent>:<id>`. slate still reads that line while the store has none for
+the plan, and moves it: the next time slate sets or reads the plan's
+session for a run, or every plan at once with `slate migrate-sessions
+<space> [--dry-run]`. The move writes the value to the store (unless the
+store has one already) and removes only that line.
 
 #### Example: plan-agent-session
 
@@ -1756,27 +1766,27 @@ Before:
 ---
 type: plan
 stage: draft
----
-# Auth
-```
-
-After (the plan's first Claude run):
-
-```markdown
----
-type: plan
-stage: draft
+uid: k3f9x2qa
 agent_session: claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
 ---
 # Auth
 ```
 
-Reads as:
+After (moved to the store):
 
-```yaml
-agent_session:
-  agent: claude
-  id: 0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
+```markdown
+---
+type: plan
+stage: draft
+uid: k3f9x2qa
+---
+# Auth
+```
+
+Reads as (`<data root>/runs/k3f9x2qa.session`):
+
+```text
+claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
 ```
 
 ### Where an agent run starts

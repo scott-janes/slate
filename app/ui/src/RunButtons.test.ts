@@ -26,7 +26,7 @@ const REVIEW = "plans/v1/tickets/TICK-022-review.md";
 const ROUND = "plans/v1/grill/round-01.md";
 
 const pages = (): Record<string, string> => ({
-  [PLAN]: "---\ntype: plan\nstate: draft\nagent_session: claude:s2\n---\n# Plan v1\n",
+  [PLAN]: "---\ntype: plan\nstate: draft\n---\n# Plan v1\n",
   [SPEC]: "---\ntype: spec\nstate: ready\n---\n# Spec\n",
   // Doing, so its own card (a To do ticket is counted on its plan's card).
   [TICKET]: "---\ntype: ticket\nid: TICK-021\nstate: doing\n---\n# Board\n",
@@ -94,7 +94,7 @@ async function focusEditor() {
 }
 
 async function write(page: string, options: Parameters<typeof fakeBackend>[1] = {}) {
-  const backend = fakeBackend(pages(), { page, sessions: sessions(), ...options });
+  const backend = fakeBackend(pages(), { page, sessions: sessions(), currentSessions: { [PLAN]: "claude:s2" }, ...options });
   render(App);
   await focusEditor();
   return backend;
@@ -255,7 +255,7 @@ const cardOf = (title: string) =>
 const runIconOf = (title: string) => cardOf(title)?.parentElement?.querySelector<HTMLButtonElement>("[data-testid=card-run]") ?? null;
 
 async function board(options: Parameters<typeof fakeBackend>[1] = {}) {
-  const backend = fakeBackend(pages(), { mode: "plan", sessions: sessions(), ...options });
+  const backend = fakeBackend(pages(), { mode: "plan", sessions: sessions(), currentSessions: { [PLAN]: "claude:s2" }, ...options });
   render(App);
   await waitFor(() => expect(cardOf("Board")).toBeTruthy());
   return backend;

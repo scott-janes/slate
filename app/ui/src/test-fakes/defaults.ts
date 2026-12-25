@@ -223,6 +223,8 @@ export interface FakeOptions {
   presence?: Presence[];
   /** Each plan's sessions (`plan_sessions`), by its `plan.md`. */
   sessions?: Record<string, Omit<AgentSessionInfo, "current">[]>;
+  /** Each plan's current agent session (`<agent>:<id>`, kept in the run store), by its `plan.md`. */
+  currentSessions?: Record<string, string>;
   /** Agent transcripts (`session_transcript`), by session id. */
   transcripts?: Record<string, TranscriptTurn[]>;
   /** The sessions at work (`live_sessions`). */

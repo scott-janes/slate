@@ -22,13 +22,16 @@ settings.appearance.font_size = 13;
 settings.appearance.font_family = "Monaspace Neon NF";
 const pages = structuredClone(PAGES);
 const withSessions = !!q.get("sessions");
-if (withSessions) {
-  const plan = "projects/slate/plans/2026-12-24-v1/plan.md";
-  pages[plan] = pages[plan].replace("state: active\n", `state: active\nagent_session: claude:${SESSION_ID}\n`);
-}
 const backend = fakeBackend(pages, {
   ...OPTIONS,
-  ...(withSessions ? { sessions: SESSIONS, transcripts: TRANSCRIPTS, live: LIVE } : {}),
+  ...(withSessions
+    ? {
+        sessions: SESSIONS,
+        transcripts: TRANSCRIPTS,
+        live: LIVE,
+        currentSessions: { "projects/slate/plans/2026-12-24-v1/plan.md": `claude:${SESSION_ID}` },
+      }
+    : {}),
   agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode" },
   presence: q.get("presence") ? PRESENCE : [],
   settings,

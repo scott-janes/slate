@@ -250,7 +250,7 @@ export const api = {
   agentSendAnswers: (space: string, path: string) => invoke<AgentRun>("agent_send_answers", { space, path }),
   /** Stop: ends the plan's process; its session is kept for the next run. */
   agentStop: (space: string, path: string) => invoke<boolean>("agent_stop", { space, path }),
-  /** New session: stops the plan's process and drops its `agent_session:`. */
+  /** New session: stops the plan's process and drops its current session. */
   agentNewSession: (space: string, path: string) => invoke<void>("agent_new_session", { space, path }),
   /** Open in terminal: the plan's session, interactively. */
   agentOpenTerminal: (space: string, path: string, session?: string | null) =>
@@ -265,7 +265,7 @@ export const api = {
     invoke<RunPlace>("set_run_project", { space, path, project, repo }),
   /** The Sessions view: the sessions of the plan holding `path`. */
   planSessions: (space: string, path: string) => invoke<PlanSessions>("plan_sessions", { space, path }),
-  /** Make current: the plan's `agent_session:` becomes `session` (`<agent>:<id>`). */
+  /** Make current: the plan's current session becomes `session` (`<agent>:<id>`). */
   sessionMakeCurrent: (space: string, path: string, session: string) =>
     invoke<void>("session_make_current", { space, path, session }),
   /** Forget: the session's runs leave the plan's log. */

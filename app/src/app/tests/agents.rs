@@ -52,11 +52,15 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
         .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
         .unwrap();
     let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
-    let id = text
+    assert!(
+        !text.contains("agent_session"),
+        "kept out of the note: {text}"
+    );
+    let uid = text
         .lines()
-        .find_map(|l| l.strip_prefix("agent_session: claude:"))
-        .expect("the session is on the plan")
-        .to_string();
+        .find_map(|l| l.strip_prefix("uid: "))
+        .expect("the plan gets a uid");
+    let id = current_session(&config, uid).expect("the session is in the store");
     let second = notes(&config)
         .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
         .unwrap();
@@ -75,6 +79,42 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
         first.settings.claude.headless,
         format!("{} -p <prompt>", root.path().join("bin/claude").display()),
         "the CLI found is what runs"
+    );
+}
+
+/// The plan's current session id in the run store.
+fn current_session(config: &SpacesConfig, uid: &str) -> Option<String> {
+    slate_core::runs::RunLog::new(config.runs_dir())
+        .current(uid)
+        .map(|s| s.id)
+}
+
+#[test]
+fn a_run_on_an_older_plan_moves_its_agent_session_line_and_resumes_it() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("plans/v1")).unwrap();
+    std::fs::write(
+        space.join("plans/v1/plan.md"),
+        "---\ntype: plan\nstage: draft\nproject: p\nuid: plan0001\nagent_session: claude:old-1\n---\n# V1\n",
+    )
+    .unwrap();
+    give_repo(root.path());
+
+    let run = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+
+    assert_eq!(run.session, Some(SessionUse::Resume("old-1".into())));
+    assert_eq!(
+        std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
+        "---\ntype: plan\nstage: draft\nproject: p\nuid: plan0001\n---\n# V1\n"
+    );
+    assert_eq!(
+        current_session(&config, "plan0001").as_deref(),
+        Some("old-1")
     );
 }
 
@@ -299,15 +339,16 @@ fn a_plans_sessions_come_from_its_log_and_can_be_made_current_or_forgotten() {
         )
         .unwrap();
     let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
-    assert!(text.contains("agent_session: claude:s1\n"), "{text}");
+    assert!(!text.contains("agent_session"), "the old line goes: {text}");
+    assert_eq!(current_session(&config, "plan0001").as_deref(), Some("s1"));
 
     notes(&config)
         .forget_session("plans/v1/plan.md", "s1")
         .unwrap();
-    let text = std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap();
-    assert!(
-        !text.contains("agent_session"),
-        "the current one goes: {text}"
+    assert_eq!(
+        current_session(&config, "plan0001"),
+        None,
+        "the current one goes"
     );
     let view = notes(&config)
         .plan_sessions("plans/v1/plan.md", &[], &env)
