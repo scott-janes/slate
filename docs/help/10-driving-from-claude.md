@@ -67,7 +67,8 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 
 `search` takes words, `"a phrase"`, `-word` to leave Pages out, and
 `title:` / `path:`, as `SPC f g` does (see [Search](14-search.md)).
-`mode: semantic` isn't built yet.
+`mode: semantic` finds Pages by meaning once you have turned semantic
+search on in Settings → Search; while it is off, Claude is told so.
 
 ## Read-only Spaces
 
