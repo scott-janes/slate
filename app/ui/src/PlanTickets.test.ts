@@ -148,3 +148,24 @@ describe("an expanded plan card", () => {
     expect(await screen.findByRole("region", { name: /Pipeline/ })).toBeInTheDocument();
   });
 });
+
+describe("a comfortable card's rows on a narrow column", () => {
+  it("wrap to a second line instead of clipping: the kind and count, project · agent · age, the pills", async () => {
+    fakeBackend(
+      { ...planPages(), "inbox/triage.md": "---\ntype: plan\nstatus: todo\nstage: needs-triage\n---\n# A plan to triage\n" },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(card("A plan to triage")).toBeTruthy());
+
+    const c = card("A plan to triage");
+    expect(within(c).getByTestId("kind")).toHaveClass("flex-wrap");
+    expect(within(c).getByTestId("kind")).not.toHaveClass("h-4");
+    expect(within(c).getByTestId("meta")).toHaveClass("flex-wrap");
+    expect(within(c).getByTestId("meta")).not.toHaveClass("truncate");
+    const pills = within(c).getByTestId("pills");
+    expect(pills).toHaveClass("flex-wrap");
+    for (const pill of [within(c).getByTestId("unfiled"), within(c).getByTestId("stage")]) expect(pill).toHaveClass("pill-wrap");
+    expect(within(c).getByTestId("stage")).toHaveTextContent("needs-triage");
+  });
+});

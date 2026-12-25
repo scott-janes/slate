@@ -77,7 +77,7 @@
 </span>
 {:else}
 
-<span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
+<span class="flex min-h-4 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-chrome-muted" data-testid="kind">
   <KindIcon {kind} />
   {card.page ? KIND_LABELS[kind] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
   {#if urgent}<span class="priority-mark" data-key="priority" title="Priority 1">P1</span>{/if}
@@ -90,10 +90,10 @@
   {/if}
 </span>
 <span class="mt-1.5 block text-[13px] leading-[18px] font-semibold" data-card-title>{card.title}</span>
-<span class="mt-1 block truncate font-mono text-[11px] text-chrome-muted">
-  {[card.project, agentName(card.agent), modified !== undefined ? ago(modified) : ""]
-    .filter(Boolean)
-    .join(" · ")}
+<span class="mt-1 flex flex-wrap gap-x-1.5 font-mono text-[11px] text-chrome-muted" data-testid="meta">
+  {#each [card.project, agentName(card.agent), modified !== undefined ? ago(modified) : ""].filter(Boolean) as bit, i (i)}
+    <span class="break-all">{i ? " · " : ""}{bit}</span>
+  {/each}
 </span>
 {#if isTicket(card) && repo}
   <span class="card-repo" data-testid="repo-status">
@@ -104,20 +104,20 @@
   </span>
 {/if}
 {#if pill || stage || card.page?.action}
-  <span class="mt-2 flex flex-wrap gap-1.5">
+  <span class="mt-2 flex flex-wrap gap-1.5" data-testid="pills">
     {#if pill?.unfiled}
-      <span class="pill" data-testid="unfiled" title={UNFILED_TIP}
+      <span class="pill pill-wrap" data-testid="unfiled" title={UNFILED_TIP}
         ><span class="dot" aria-hidden="true"></span>No project · <kbd class="pill-key">f</kbd> to move</span
       >
     {:else if pill?.chip}
       <span
-        class={["pill", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
+        class={["pill pill-wrap", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
         data-key={pill.chip.key}
         style:--pill={pill.chip.color}>{pill.chip.label}</span
       >
     {/if}
     {#if stage}
-      <span class="pill chip-kind" data-testid="stage" title="stage: {stage}" style:--pill="var(--chips-fg)">{stage}</span>
+      <span class="pill pill-wrap chip-kind" data-testid="stage" title="stage: {stage}" style:--pill="var(--chips-fg)">{stage}</span>
     {/if}
     {#if card.page?.action}
       <!-- What <cr> does here: a badge, since the column already says it waits. -->

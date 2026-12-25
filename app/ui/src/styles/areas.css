@@ -271,6 +271,15 @@ li:has(> .card-run) > .board-card {
 .board-columns[data-overflowing="true"] {
   mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
 }
+/* A card's pill is never wider than its card: a long one wraps its own
+   words rather than being clipped. */
+.pill.pill-wrap {
+  max-width: 100%;
+  height: auto;
+  min-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* A pill keeps its priority shape (P1 filled, P2 outlined, P3 plain), muted unless tinted. */
 .pill.chip-plain {
   border-color: transparent;
