@@ -804,6 +804,9 @@ html[data-vibrancy] body {
 html[data-vibrancy] .sidebar {
   background: color-mix(in srgb, var(--chrome-sidebar) 72%, transparent);
 }
+.source-tabs {
+  scrollbar-width: none;
+}
 .source-tab {
   position: relative;
   padding: 0 5px;

@@ -5,6 +5,7 @@
 //
 //   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,select:<selector>=<value>
 //   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
+//   &semantic=1 (semantic search on)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
@@ -25,6 +26,7 @@ const backend = fakeBackend(structuredClone(PAGES), {
   settings,
   mode: (q.get("mode") ?? "today") as AppMode,
   page: q.get("page") ?? undefined,
+  semantic: q.get("semantic") === "1",
 });
 if (q.get("agents")) backend.agentRuns.push(...structuredClone(AGENT_HISTORY));
 document.documentElement.dataset.shots = "true";

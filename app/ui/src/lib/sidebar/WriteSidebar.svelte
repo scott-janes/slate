@@ -388,7 +388,7 @@
                 data-kind="page"
                 onclick={() => void ctx.open(hit.path, hit.line)}
               >
-                <span class="truncate">{hit.path}<span class="text-chrome-muted">:{hit.line}</span></span>
+                <span class="w-full truncate">{hit.path}<span class="text-chrome-muted">:{hit.line}</span></span>
                 <span class="w-full truncate text-xs text-chrome-muted">{hit.snippet}</span>
               </button>
             </li>

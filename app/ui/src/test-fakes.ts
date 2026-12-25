@@ -731,19 +731,20 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
    * with `words` (stop words aside); the hit shows that paragraph's first line.
    */
   const STOP = new Set(["a", "an", "the", "of", "and", "or", "to", "in", "on", "for", "is", "it", "by"]);
-  const wordsOf = (text: string) => new Set([...text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)].map((m) => m[0]).filter((w) => !STOP.has(w)));
-  function closest(space: string, words: Set<string>, skip: string | null, limit: number) {
+  const wordsOf = (text: string) => new Set([...text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)].map((m) => m[0]).filter((w) => !STOP.has(w) && !/^\d+$/.test(w)));
+  function closest(space: string, words: Set<string>, skip: string | null, limit: number, least = 1) {
     const hits = Object.entries(pagesOf(space))
       .filter(([path]) => path !== skip)
       .flatMap(([path, text]) => {
         const lines = text.split("\n");
+        const body = /^---\n[\s\S]*?\n---\n/.exec(text)?.[0].split("\n").length ?? 1;
         let best = { score: 0, line: 0 };
         lines.forEach((line, i) => {
-          if (/^\s*#/.test(line) || !line.trim()) return;
+          if (i < body - 1 || /^\s*#/.test(line) || !line.trim()) return;
           const shared = [...wordsOf(line)].filter((w) => words.has(w)).length;
           if (shared > best.score) best = { score: shared, line: i };
         });
-        if (!best.score) return [];
+        if (best.score < least) return [];
         const heading = lines.find((l) => l.startsWith("# "));
         const title = heading ? heading.slice(2).trim() : (path.split("/").pop() ?? path).replace(/\.md$/, "");
         return [{ path, title, line: best.line + 1, snippet: lines[best.line].trim(), ranges: [], score: best.score / Math.max(1, words.size) }];
@@ -1672,8 +1673,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const here = pagesOf(shown(args.space));
         const text = here[args.path as string];
         if (text === undefined) return { hits: [], total: 0 };
-        const body = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-        return closest(shown(args.space), wordsOf(body), args.path as string, (args.limit as number | undefined) ?? 20);
+        const body = text.replace(/^---\n[\s\S]*?\n---\n/, "").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+        return closest(shown(args.space), wordsOf(body), args.path as string, (args.limit as number | undefined) ?? 20, 2);
       }
       case "backlinks": {
         const here = pagesOf(shown(args.space));

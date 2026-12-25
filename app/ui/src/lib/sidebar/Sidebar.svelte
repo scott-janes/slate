@@ -30,6 +30,12 @@
   const source = $derived(chosen.get(mode) ?? spec?.sources[0]?.id ?? "");
   let inner = $state<SidebarExports>();
   let host = $state<HTMLElement>();
+  let tabs = $state<HTMLElement>();
+
+  $effect(() => {
+    void source;
+    tabs?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  });
 
   /** Handles a key pressed while the sidebar has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
@@ -78,9 +84,10 @@
   {#if expanded}
     {#if spec}
       <div class="flex h-9 shrink-0 items-stretch gap-1 border-b border-chrome-border pr-2 pl-3">
-        <div role="tablist" aria-label="Sources" class="flex min-w-0 items-stretch overflow-hidden">
+        <!-- More sources than fit scroll sideways; the selected one is kept in view. -->
+        <div role="tablist" aria-label="Sources" class="source-tabs flex min-w-0 items-stretch overflow-x-auto" bind:this={tabs}>
           {#each spec.sources as s (s.id)}
-            <button role="tab" aria-selected={s.id === source} tabindex="-1" class="source-tab" onclick={() => show(s.id)}>
+            <button role="tab" aria-selected={s.id === source} tabindex="-1" class="source-tab" data-source={s.id} onclick={() => show(s.id)}>
               {s.label}
             </button>
           {/each}

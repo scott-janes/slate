@@ -54,6 +54,7 @@ SCREENS="
 04-grill|mode=write&page=$V1/grill/round-02.md
 04b-grill-plan|mode=plan&steps=focus:view,key:j,key:j,key:j,key:CR,wait:300
 05b-search|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:g,wait:300,type:grill,wait:400
+05c-search-semantic|mode=write&page=$V1/plan.md&semantic=1&steps=focus:editor,key:SPACE,key:f,key:g,wait:300,type:how%20do%20agents%20ask%20me%20questions,key:ctrl%2Bs,wait:400
 05-picker|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:f,key:f,wait:300,type:plan
 06-whichkey|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,wait:900
 07-settings|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300
@@ -64,6 +65,8 @@ SCREENS="
 12-agent-panel|mode=write&page=$V1/plan.md&agents=1&presence=1&steps=focus:editor,key:SPACE,key:a,key:a,wait:300,agent:demo
 14-capture|mode=today&steps=focus:view,key:meta%2Bshift%2BSPACE,wait:300,type:Plan%20a%20CSV%20import%20for%20the%20budget%20app,wait:400
 15-settings-notifications|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dnotifications%5D,wait:400
+15b-settings-search|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dsearch%5D,wait:400
+11b-similar|mode=write&page=$V1/plan.md&semantic=1&steps=click:%5Bdata-source%3Dsimilar%5D,wait:400
 16-review|mode=review&steps=focus:view,key:],key:c,wait:300
 16b-review-inline|mode=review&steps=focus:view,key:SPACE,key:g,key:d,wait:300
 16c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
