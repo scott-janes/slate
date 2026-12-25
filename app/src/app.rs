@@ -917,7 +917,7 @@ impl WindowSpace<'_> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> CommandResult<ReviewDiff> {
-        self.review(|r| Ok(r.diff(path, now, uncommitted)))
+        self.review(|r| r.diff(path, now, uncommitted).map_err(message))
     }
 
     /// `ga` (a hunk) or `gA` (the file, `hunk` null).
@@ -937,18 +937,20 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// `gr` (a hunk) or the whole file (`hunk` null): written as your change.
+    /// `gr` (a hunk) or the whole file (`hunk` null): written as your
+    /// change, only if the Page still reads `reviewed` (what REVIEW showed).
     pub fn review_revert(
         &self,
         path: &str,
+        reviewed: &str,
         hunk: Option<usize>,
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> CommandResult<ReviewDiff> {
         self.review(|r| {
             let (written, left) = match hunk {
-                Some(i) => r.revert_hunk(path, i, now, uncommitted),
-                None => r.revert_file(path, now, uncommitted),
+                Some(i) => r.revert_hunk(path, reviewed, i, now, uncommitted),
+                None => r.revert_file(path, reviewed, now, uncommitted),
             }
             .map_err(message)?;
             self.wrote(&written);
@@ -3266,7 +3268,8 @@ mod commands {
         })
     }
 
-    /// `gr` on hunk `hunk` (0-based), or the whole file (`hunk` null).
+    /// `gr` on hunk `hunk` (0-based), or the whole file (`hunk` null), of
+    /// the change shown when the Page read `reviewed`.
     #[tauri::command]
     pub fn review_revert(
         window: WebviewWindow,
@@ -3274,11 +3277,12 @@ mod commands {
         space: String,
         path: String,
         hunk: Option<usize>,
+        reviewed: String,
     ) -> CommandResult<ReviewDiff> {
         let held = uncommitted(&state, &space);
         let now = slate_core::presence::now_seconds();
         on_space(&window, &state, &space, |s| {
-            s.review_revert(&path, hunk, now, &held)
+            s.review_revert(&path, &reviewed, hunk, now, &held)
         })
     }
 

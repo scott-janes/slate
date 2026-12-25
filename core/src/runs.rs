@@ -81,13 +81,27 @@ impl RunLog {
         self.dir.join(format!("{}.jsonl", file_name(plan_uid)))
     }
 
+    /// Takes the plan's log lock (`.<uid>.lock` beside it), held until the
+    /// file returned is dropped, so an append never lands in a log that
+    /// [`RunLog::forget`] is replacing (in this process or another).
+    fn lock(&self, plan_uid: &str) -> std::io::Result<std::fs::File> {
+        std::fs::create_dir_all(&self.dir)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join(format!(".{}.lock", file_name(plan_uid))))?;
+        file.lock()?;
+        Ok(file)
+    }
+
     /// Adds `run` as it is now to its plan's log; false (nothing written)
     /// for a run outside a plan.
     pub fn append(&self, run: &RunRecord) -> std::io::Result<bool> {
         let Some(uid) = &run.plan_uid else {
             return Ok(false);
         };
-        std::fs::create_dir_all(&self.dir)?;
+        let _lock = self.lock(uid)?;
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -126,6 +140,7 @@ impl RunLog {
     /// Drops session `session`'s runs from the plan's log (the rest kept,
     /// one line each); returns how many went.
     pub fn forget(&self, plan_uid: &str, session: &str) -> std::io::Result<usize> {
+        let _lock = self.lock(plan_uid)?;
         let runs = self.runs(plan_uid);
         let (gone, kept): (Vec<_>, Vec<_>) = runs
             .into_iter()

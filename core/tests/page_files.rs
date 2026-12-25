@@ -158,3 +158,50 @@ fn paths_outside_the_space_are_refused_and_nothing_is_touched() {
     assert_eq!(env.contents("a.md"), "# A\n");
     assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn two_creates_of_one_page_at_once_make_it_once_and_never_write_over() {
+    let env = env();
+    let space = notes(&env);
+    for i in 0..100 {
+        let path = format!("race/p{i}.md");
+        let (a, b) = std::thread::scope(|s| {
+            let one = s.spawn(|| space.create_page(&path, "one\n", Author::User));
+            let two = s.spawn(|| space.create_page(&path, "two\n", Author::User));
+            (one.join().unwrap(), two.join().unwrap())
+        });
+        let made: Vec<&str> = [&a, &b]
+            .iter()
+            .filter_map(|r| r.as_ref().ok().map(|w| w.text()))
+            .collect();
+        assert_eq!(made.len(), 1, "{path}: {a:?} {b:?}");
+        assert_eq!(env.contents(&path), made[0]);
+    }
+}
+
+#[test]
+fn two_moves_onto_one_path_at_once_move_one_and_lose_nothing() {
+    let env = env();
+    let space = notes(&env);
+    for i in 0..100 {
+        let (from_a, from_b, to) = (
+            format!("a{i}.md"),
+            format!("b{i}.md"),
+            format!("to/t{i}.md"),
+        );
+        env.put(&from_a, "a\n");
+        env.put(&from_b, "b\n");
+        let (a, b) = std::thread::scope(|s| {
+            let one = s.spawn(|| space.move_page(&from_a, &to, Author::User));
+            let two = s.spawn(|| space.move_page(&from_b, &to, Author::User));
+            (one.join().unwrap(), two.join().unwrap())
+        });
+        assert_eq!(
+            [a.is_ok(), b.is_ok()].iter().filter(|ok| **ok).count(),
+            1,
+            "{to}: {a:?} {b:?}"
+        );
+        let left = if a.is_ok() { &from_b } else { &from_a };
+        assert!(env.dir().join(left).exists(), "{left} was lost");
+    }
+}

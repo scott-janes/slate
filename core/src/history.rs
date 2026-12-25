@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::diff::{self, Hunk};
-use crate::pages::{Author, PageError, Written};
+use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
 
 /// The quiet period after a Page's last change before it is committed.
@@ -110,6 +110,8 @@ pub enum HistoryError {
     Git { args: String, problem: String },
     #[error("no commit `{0}` changes this Page")]
     NoSuchCommit(String),
+    #[error("`{0}` isn't a commit hash")]
+    BadHash(String),
     #[error("there is no hunk {0} to review: the Page changed, look again")]
     NoHunk(usize),
     #[error("can't keep what you reviewed in {}: {problem}", file.display())]
@@ -119,7 +121,8 @@ pub enum HistoryError {
 }
 
 /// Runs git in `dir`, never taking the index lock from under the user's
-/// own git and never running a repository's fsmonitor.
+/// own git and never running a repository's fsmonitor. Paths after `--`
+/// are literal (a Page named `*.md` is that Page, not a glob).
 fn git(dir: &Path, args: &[&str]) -> Result<Output, HistoryError> {
     Command::new("git")
         .args(["-c", "core.fsmonitor=false"])
@@ -127,12 +130,16 @@ fn git(dir: &Path, args: &[&str]) -> Result<Output, HistoryError> {
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .output()
         .map_err(|e| HistoryError::Git {
             args: args.join(" "),
             problem: e.to_string(),
         })
 }
+
+/// How long a write waits, in all, for another git's `index.lock` to go.
+const INDEX_LOCK_WAIT: Duration = Duration::from_secs(3);
 
 /// Git's output, or its error.
 fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
@@ -144,6 +151,34 @@ fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
         });
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// [`git_ok`] for a command that takes the index lock: while another git
+/// holds `index.lock`, it tries again for up to [`INDEX_LOCK_WAIT`].
+fn git_locking(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
+    let start = std::time::Instant::now();
+    let mut pause = Duration::from_millis(50);
+    loop {
+        match git_ok(dir, args) {
+            Err(HistoryError::Git { problem, .. })
+                if problem.contains("index.lock") && start.elapsed() < INDEX_LOCK_WAIT =>
+            {
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_millis(400));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// `hash` when it is a commit hash (4 to 64 hex digits), so it can't be
+/// read as an option or a revision expression.
+fn checked_hash(hash: &str) -> Result<&str, HistoryError> {
+    if (4..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(hash)
+    } else {
+        Err(HistoryError::BadHash(hash.to_string()))
+    }
 }
 
 /// `N page(s)`.
@@ -219,7 +254,7 @@ impl Space {
         changed.sort();
         let mut add = vec!["add", "-A", "--"];
         add.extend(changed.iter().map(String::as_str));
-        git_ok(dir, &add)?;
+        git_locking(dir, &add)?;
         let subject =
             subject.unwrap_or_else(|| format!("{}: {}", by.prefix(), pages(changed.len())));
         let body = changed.join("\n");
@@ -238,7 +273,7 @@ impl Space {
             "--",
         ]);
         commit.extend(changed.iter().map(String::as_str));
-        git_ok(dir, &commit)?;
+        git_locking(dir, &commit)?;
         Ok(self.log(&["-1"], None)?.into_iter().next())
     }
 
@@ -322,9 +357,10 @@ impl Space {
     /// The Page's text at commit `rev` (`HEAD`, a hash, `<hash>^`); `None`
     /// when it wasn't there.
     pub fn page_at(&self, path: &str, rev: &str) -> Result<Option<String>, HistoryError> {
+        let path = PagePath::parse(path)?;
         let dir = self.repo()?;
-        let spec = format!("{rev}:./{path}");
-        let out = git(dir, &["show", &spec])?;
+        let spec = format!("{rev}:./{}", path.as_str());
+        let out = git(dir, &["show", "--end-of-options", &spec])?;
         Ok(out
             .status
             .success()
@@ -333,8 +369,9 @@ impl Space {
 
     /// What commit `hash` changed in the Page at `path`.
     pub fn commit_diff(&self, path: &str, hash: &str) -> Result<CommitDiff, HistoryError> {
+        let hash = checked_hash(hash)?;
         let commit = self
-            .log(&["-1", hash], None)?
+            .log(&["-1", "--end-of-options", hash], None)?
             .into_iter()
             .next()
             .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
@@ -355,8 +392,9 @@ impl Space {
     /// commits that at once (`slate: restore <path> to <short>`). The old
     /// text comes back as a new commit; nothing is rewritten.
     pub fn restore_page(&self, path: &str, hash: &str) -> Result<(Written, Commit), HistoryError> {
+        let hash = checked_hash(hash)?;
         let commit = self
-            .log(&["-1", hash], None)?
+            .log(&["-1", "--end-of-options", hash], None)?
             .into_iter()
             .next()
             .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;

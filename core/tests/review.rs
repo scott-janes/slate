@@ -101,7 +101,7 @@ fn the_list_has_pages_changed_outside_slate_with_counts_who_and_state() {
 fn a_changes_diff_is_against_the_text_before_the_outside_commit_hunk_by_hunk() {
     let e = claude_changed_the_plan();
 
-    let d = e.review().diff("plan.md", now(), &[]);
+    let d = e.review().diff("plan.md", now(), &[]).unwrap();
 
     assert_eq!(d.base, PLAN);
     assert_eq!(d.current, CLAUDES);
@@ -160,7 +160,9 @@ fn reverting_a_hunk_writes_the_page_back_as_your_change() {
     let e = claude_changed_the_plan();
     let review = e.review();
 
-    let (written, left) = review.revert_hunk("plan.md", 2, now(), &[]).unwrap();
+    let (written, left) = review
+        .revert_hunk("plan.md", CLAUDES, 2, now(), &[])
+        .unwrap();
 
     assert_eq!(
         e.env.contents("plan.md"),
@@ -169,8 +171,12 @@ fn reverting_a_hunk_writes_the_page_back_as_your_change() {
     assert_eq!(written.path(), "plan.md");
     assert_eq!(left.hunks.len(), 2);
 
-    let (_, _) = review.revert_hunk("plan.md", 0, now(), &[]).unwrap();
-    let (_, done) = review.revert_hunk("plan.md", 0, now(), &[]).unwrap();
+    let (_, _) = review
+        .revert_hunk("plan.md", &e.env.contents("plan.md"), 0, now(), &[])
+        .unwrap();
+    let (_, done) = review
+        .revert_hunk("plan.md", &e.env.contents("plan.md"), 0, now(), &[])
+        .unwrap();
     assert!(done.hunks.is_empty());
     assert_eq!(e.env.contents("plan.md"), PLAN);
     assert_eq!(review.list(now(), &[])[0].state, ReviewState::Reverted);
@@ -180,7 +186,9 @@ fn reverting_a_hunk_writes_the_page_back_as_your_change() {
 fn some_accepted_and_some_reverted_is_accepted() {
     let e = claude_changed_the_plan();
     let review = e.review();
-    review.revert_hunk("plan.md", 0, now(), &[]).unwrap();
+    review
+        .revert_hunk("plan.md", &e.env.contents("plan.md"), 0, now(), &[])
+        .unwrap();
     review.accept_file("plan.md", now(), &[]).unwrap();
 
     assert_eq!(review.list(now(), &[])[0].state, ReviewState::Accepted);
@@ -191,7 +199,7 @@ fn reverting_the_file_puts_it_back_as_you_reviewed_it() {
     let e = claude_changed_the_plan();
     let review = e.review();
 
-    review.revert_file("plan.md", now(), &[]).unwrap();
+    review.revert_file("plan.md", CLAUDES, now(), &[]).unwrap();
 
     assert_eq!(e.env.contents("plan.md"), PLAN);
     assert_eq!(review.list(now(), &[])[0].state, ReviewState::Reverted);
@@ -215,7 +223,9 @@ fn a_new_outside_change_after_a_review_is_pending_against_what_you_reviewed() {
 
     assert_eq!(list[0].state, ReviewState::Pending);
     assert_eq!((list[0].added, list[0].removed), (1, 0));
-    let d = review.diff("plan.md", reviewed_at + 61, &uncommitted);
+    let d = review
+        .diff("plan.md", reviewed_at + 61, &uncommitted)
+        .unwrap();
     assert_eq!(d.base, CLAUDES);
 }
 
@@ -237,7 +247,7 @@ fn an_uncommitted_outside_change_is_diffed_against_the_last_commit() {
             .collect::<Vec<_>>(),
         vec![("notes.md", "outside slate"), ("plan.md", "Claude")]
     );
-    let d = e.review().diff("notes.md", now(), &uncommitted);
+    let d = e.review().diff("notes.md", now(), &uncommitted).unwrap();
     assert!(d.base_label.starts_with("HEAD "));
     assert_eq!(d.base, "mine, edited\n");
 }
@@ -247,7 +257,7 @@ fn a_page_with_no_outside_change_diffs_against_its_last_commit() {
     let e = claude_changed_the_plan();
     e.env.put("notes.md", "typing\n");
 
-    let d = e.review().diff("notes.md", now(), &[]);
+    let d = e.review().diff("notes.md", now(), &[]).unwrap();
 
     assert_eq!(d.base, "mine, edited\n");
     assert_eq!(d.hunks.len(), 1);
@@ -266,4 +276,49 @@ fn what_you_reviewed_is_kept_in_the_cache_folder_not_the_space() {
 
     assert!(e.cache.path().join("review.json").is_file());
     assert!(!e.env.dir().join("review.json").exists());
+}
+
+#[test]
+fn a_revert_after_a_newer_edit_is_refused_and_writes_nothing() {
+    let e = claude_changed_the_plan();
+    let review = e.review();
+    let newer = format!("{CLAUDES}one more line\n");
+    // Edited again after REVIEW showed CLAUDES.
+    e.env.put("plan.md", &newer);
+
+    let hunk = review.revert_hunk("plan.md", CLAUDES, 0, now(), &[]);
+    let file = review.revert_file("plan.md", CLAUDES, now(), &[]);
+
+    assert!(
+        matches!(
+            hunk,
+            Err(slate_core::history::HistoryError::Page(
+                slate_core::pages::PageError::ChangedOnDisk { .. }
+            ))
+        ),
+        "{hunk:?}"
+    );
+    assert!(
+        matches!(
+            file,
+            Err(slate_core::history::HistoryError::Page(
+                slate_core::pages::PageError::ChangedOnDisk { .. }
+            ))
+        ),
+        "{file:?}"
+    );
+    assert_eq!(e.env.contents("plan.md"), newer);
+    assert_eq!(review.list(now(), &[])[0].state, ReviewState::Pending);
+}
+
+#[test]
+fn review_refuses_a_path_outside_the_space() {
+    let e = claude_changed_the_plan();
+    let outside = e.env.dir().parent().unwrap().join("secret.md");
+    std::fs::write(&outside, "secret\n").unwrap();
+
+    for path in ["../secret.md", ".git/config"] {
+        assert!(e.review().diff(path, now(), &[]).is_err(), "{path}");
+    }
+    let _ = std::fs::remove_file(outside);
 }

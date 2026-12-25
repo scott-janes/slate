@@ -151,9 +151,10 @@ export class ReviewStore {
   async revert(hunk: number | null): Promise<void> {
     const space = this.deps.space();
     const path = this.selected;
-    if (!space || !path || (hunk !== null && !this.diff?.hunks[hunk])) return;
+    const reviewed = this.diff?.current;
+    if (!space || !path || reviewed === undefined || (hunk !== null && !this.diff?.hunks[hunk])) return;
     try {
-      const left = await this.deps.coreEdit([path], () => api.reviewRevert(space, path, hunk));
+      const left = await this.deps.coreEdit([path], () => api.reviewRevert(space, path, hunk, reviewed));
       if (!left) return;
       this.setDiff(left);
       this.deps.report(null);

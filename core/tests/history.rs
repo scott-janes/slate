@@ -353,3 +353,58 @@ fn push_is_offered_only_with_a_remote_and_pushes_the_branch() {
         "slate: 1 page"
     );
 }
+
+#[test]
+fn a_hash_that_isnt_hex_is_refused_before_git_sees_it() {
+    let (env, space) = repo(&[("plan.md", "one\n")]);
+    let out = env.dir().join("out.txt");
+    let injected = format!("--output={}", out.display());
+
+    for hash in [injected.as_str(), "--all", "HEAD", "main", "abc^", ""] {
+        assert!(space.commit_diff("plan.md", hash).is_err(), "{hash}");
+        assert!(space.restore_page("plan.md", hash).is_err(), "{hash}");
+    }
+    assert!(!out.exists(), "git took the hash as an option");
+    assert_eq!(env.contents("plan.md"), "one\n");
+}
+
+#[test]
+fn reading_a_page_at_a_commit_refuses_a_path_outside_the_space() {
+    let (_env, space) = repo(&[("plan.md", "one\n")]);
+
+    for path in ["../secret.md", "/etc/passwd", ".git/config", "a/../../x.md"] {
+        assert!(space.page_at(path, "HEAD").is_err(), "{path}");
+    }
+}
+
+#[test]
+fn a_page_whose_name_looks_like_a_glob_commits_only_itself() {
+    let (env, space) = repo(&[("a.md", "a\n"), ("*.md", "star\n")]);
+    env.put("a.md", "a2\n");
+    env.put("*.md", "star2\n");
+
+    space.commit_pages(&["*.md".to_string()], By::You).unwrap();
+
+    assert_eq!(log(&env.dir(), 1), vec!["slate: 1 page|*.md"]);
+    let status = git(&env.dir(), &["status", "--porcelain"]);
+    assert_eq!(status.trim(), "M a.md");
+}
+
+#[test]
+fn a_commit_waits_for_another_gits_index_lock_to_go() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    env.put("a.md", "a2\n");
+    let lock = env.dir().join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let held = lock.clone();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::remove_file(held).unwrap();
+    });
+
+    let made = space.commit_pages(&["a.md".to_string()], By::You);
+
+    release.join().unwrap();
+    assert!(made.unwrap().is_some());
+    assert_eq!(log(&env.dir(), 1), vec!["slate: 1 page|a.md"]);
+}

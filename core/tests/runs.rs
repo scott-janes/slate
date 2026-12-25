@@ -184,6 +184,32 @@ fn forget_drops_a_sessions_runs_from_the_plans_log() {
     assert_eq!(left, [2]);
 }
 
+#[test]
+fn a_run_appended_while_a_session_is_forgotten_is_never_lost() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let log = RunLog::new(dir.path().join("runs"));
+    let appender = {
+        let log = log.clone();
+        std::thread::spawn(move || {
+            for id in 1..=300 {
+                log.append(&run(id, "kept", id as i64)).unwrap();
+            }
+        })
+    };
+    for id in 1000..1300 {
+        log.append(&run(id, "gone", id as i64)).unwrap();
+        log.forget("abc123", "gone").unwrap();
+    }
+    appender.join().unwrap();
+
+    let kept = log
+        .runs("abc123")
+        .iter()
+        .filter(|r| r.session.as_deref() == Some("kept"))
+        .count();
+    assert_eq!(kept, 300);
+}
+
 // Transcripts: Claude Code keeps each session as
 // `~/.claude/projects/<cwd, every non-alphanumeric as ->/<session id>.jsonl`.
 

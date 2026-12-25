@@ -135,8 +135,21 @@ describe("REVIEW", () => {
     await userEvent.keyboard("]c]cgr");
 
     await waitFor(() => expect(float()).toHaveTextContent("hunk 2/2"));
-    expect(backend.of("review_revert").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 2 }]);
+    expect(backend.of("review_revert").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 2, reviewed: CLAUDES }]);
     expect(backend.pages[PLAN]).toBe(CLAUDES.replace("Inbox --> Plan --> Board", "Inbox --> Board"));
+  });
+
+  it("gr after a newer edit to the Page is refused and writes nothing", async () => {
+    const backend = setup();
+    await ready();
+    const newer = `${CLAUDES}one more line\n`;
+    backend.pages[PLAN] = newer;
+
+    await userEvent.keyboard("gr");
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("changed on disk since it was read"));
+    expect(backend.of("review_revert").map((c) => c.args.reviewed)).toEqual([CLAUDES]);
+    expect(backend.pages[PLAN]).toBe(newer);
   });
 
   it("reverting every hunk marks the Page reverted and moves on to the next pending one", async () => {
@@ -349,6 +362,6 @@ describe("REVIEW by mouse: each click does what its key does", () => {
     ]);
     await userEvent.click(within(menu).getByRole("menuitem", { name: /Revert hunk/ }));
 
-    await waitFor(() => expect(backend.of("review_revert").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 2 }]));
+    await waitFor(() => expect(backend.of("review_revert").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 2, reviewed: CLAUDES }]));
   });
 });

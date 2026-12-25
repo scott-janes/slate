@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::{self, Hunk};
 use crate::history::{By, HistoryError};
-use crate::pages::{Author, Written};
+use crate::pages::{Author, PagePath, Written};
 use crate::spaces::Space;
 
 /// How far back REVIEW looks for outside changes: a week.
@@ -120,17 +120,30 @@ impl<'a> Review<'a> {
             .unwrap_or_default()
     }
 
+    /// Writes the store whole: a temp file beside it, then a rename.
     fn save(&self, store: &Store) -> Result<(), HistoryError> {
         let text = serde_json::to_string_pretty(store).expect("the store serialises");
-        std::fs::write(&self.file, text).map_err(|e| HistoryError::Store {
+        let problem = |e: std::io::Error| HistoryError::Store {
             file: self.file.clone(),
             problem: e.to_string(),
-        })
+        };
+        let dir = self
+            .file
+            .parent()
+            .expect("review.json is in the cache folder");
+        std::fs::create_dir_all(dir).map_err(problem)?;
+        let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(problem)?;
+        std::io::Write::write_all(&mut temp, text.as_bytes()).map_err(problem)?;
+        temp.persist(&self.file).map_err(|e| problem(e.error))?;
+        Ok(())
     }
 
-    /// The Page's text on disk; a missing Page reads empty.
-    fn current(&self, path: &str) -> String {
-        std::fs::read_to_string(self.space.path().join(path)).unwrap_or_default()
+    /// The Page's text on disk; a missing Page reads empty. A path that
+    /// isn't a Page of the Space is refused.
+    fn current(&self, path: &str) -> Result<String, HistoryError> {
+        let path = PagePath::parse(path)?;
+        let file = self.space.inside(path.as_str())?;
+        Ok(std::fs::read_to_string(file).unwrap_or_default())
     }
 
     /// Outside changes since `since`: committed ones from git, newest
@@ -228,8 +241,8 @@ impl<'a> Review<'a> {
         change: &Change,
         record: Option<&Record>,
     ) -> Option<(ReviewEntry, String, String)> {
+        let current = self.current(path).ok()?;
         let (base, label) = self.base_of(path, change, record);
-        let current = self.current(path);
         let (added, removed) = diff::counts(&base, &current);
         let changed = added + removed > 0;
         let pending = record.is_none_or(|r| change.time > r.reviewed_at) && changed;
@@ -270,7 +283,13 @@ impl<'a> Review<'a> {
 
     /// The Page's change to review. A Page with no outside change in the
     /// window is diffed against its last commit.
-    pub fn diff(&self, path: &str, now: i64, uncommitted: &[Uncommitted]) -> ReviewDiff {
+    pub fn diff(
+        &self,
+        path: &str,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> Result<ReviewDiff, HistoryError> {
+        let current = self.current(path)?;
         let store = self.load();
         let changes = self.changes(now - WINDOW_SECONDS, uncommitted);
         let change = changes.get(path).cloned().unwrap_or(Change {
@@ -280,8 +299,7 @@ impl<'a> Review<'a> {
             before: None,
         });
         let record = store.pages.get(path);
-        let current = self.current(path);
-        match self.entry(path, &change, record) {
+        Ok(match self.entry(path, &change, record) {
             Some((entry, base, base_label)) => ReviewDiff {
                 hunks: if entry.state == ReviewState::Pending {
                     diff::diff(&base, &current)
@@ -311,7 +329,7 @@ impl<'a> Review<'a> {
                     current,
                 }
             }
-        }
+        })
     }
 
     /// The record to change for the Page's current round of review, with
@@ -353,7 +371,7 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<ReviewDiff, HistoryError> {
-        let d = self.diff(path, now, uncommitted);
+        let d = self.diff(path, now, uncommitted)?;
         let hunk = Self::hunk(&d, index)?;
         let mut store = self.load();
         self.round(&mut store, path, &d);
@@ -362,30 +380,56 @@ impl<'a> Review<'a> {
         record.accepted = true;
         Self::finish(record, &d.current, now);
         self.save(&store)?;
-        Ok(self.diff(path, now, uncommitted))
+        self.diff(path, now, uncommitted)
     }
 
-    /// Reverts hunk `index` (0-based): the Page is written with that hunk as
-    /// you last reviewed it, as your change. Returns the write (for the
-    /// watcher) and the change left to review.
+    /// The Page's change as REVIEW showed it: `reviewed` is the Page's text
+    /// the hunks were made from. A Page changed since is refused with
+    /// `ChangedOnDisk`, so a revert never undoes a change nobody saw.
+    fn as_reviewed(
+        &self,
+        path: &str,
+        reviewed: &str,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> Result<ReviewDiff, HistoryError> {
+        let d = self.diff(path, now, uncommitted)?;
+        if d.current != reviewed {
+            return Err(crate::pages::PageError::ChangedOnDisk {
+                space: self.space.name().to_string(),
+                page: path.to_string(),
+                disk: d.current,
+            }
+            .into());
+        }
+        Ok(d)
+    }
+
+    /// Reverts hunk `index` (0-based) of the change REVIEW showed (the Page
+    /// reading `reviewed`): the Page is written with that hunk as you last
+    /// reviewed it, as your change, only if it still reads `reviewed`.
+    /// Returns the write (for the watcher) and the change left to review.
     pub fn revert_hunk(
         &self,
         path: &str,
+        reviewed: &str,
         index: usize,
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<(Written, ReviewDiff), HistoryError> {
-        let d = self.diff(path, now, uncommitted);
+        let d = self.as_reviewed(path, reviewed, now, uncommitted)?;
         let hunk = Self::hunk(&d, index)?;
         let text = diff::revert(&d.current, &hunk);
-        let written = self.space.write(path, &text, Author::User)?;
+        let written = self
+            .space
+            .write_over(path, &d.current, &text, Author::User)?;
         let mut store = self.load();
         self.round(&mut store, path, &d);
         let record = store.pages.get_mut(path).expect("round made it");
         record.reverted = true;
         Self::finish(record, &text, now);
         self.save(&store)?;
-        Ok((written, self.diff(path, now, uncommitted)))
+        Ok((written, self.diff(path, now, uncommitted)?))
     }
 
     /// Accepts the whole change to the Page.
@@ -395,7 +439,7 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<ReviewDiff, HistoryError> {
-        let d = self.diff(path, now, uncommitted);
+        let d = self.diff(path, now, uncommitted)?;
         let mut store = self.load();
         self.round(&mut store, path, &d);
         let record = store.pages.get_mut(path).expect("round made it");
@@ -405,26 +449,30 @@ impl<'a> Review<'a> {
         record.base = d.current.clone();
         Self::finish(record, &d.current, now);
         self.save(&store)?;
-        Ok(self.diff(path, now, uncommitted))
+        self.diff(path, now, uncommitted)
     }
 
-    /// Reverts the whole change: the Page is written back as you last
-    /// reviewed it, as your change.
+    /// Reverts the whole change REVIEW showed (the Page reading
+    /// `reviewed`): the Page is written back as you last reviewed it, as
+    /// your change, only if it still reads `reviewed`.
     pub fn revert_file(
         &self,
         path: &str,
+        reviewed: &str,
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<(Written, ReviewDiff), HistoryError> {
-        let d = self.diff(path, now, uncommitted);
-        let written = self.space.write(path, &d.base, Author::User)?;
+        let d = self.as_reviewed(path, reviewed, now, uncommitted)?;
+        let written = self
+            .space
+            .write_over(path, &d.current, &d.base, Author::User)?;
         let mut store = self.load();
         self.round(&mut store, path, &d);
         let record = store.pages.get_mut(path).expect("round made it");
         record.reverted = true;
         Self::finish(record, &d.base, now);
         self.save(&store)?;
-        Ok((written, self.diff(path, now, uncommitted)))
+        Ok((written, self.diff(path, now, uncommitted)?))
     }
 }
 

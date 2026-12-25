@@ -371,6 +371,21 @@ pub(crate) fn write_atomically(dir: &Path, name: &str, text: &str) -> std::io::R
     Ok(())
 }
 
+/// Makes `dir/name` holding `text` through a hidden temp file and a link,
+/// so a reader never sees half a file and a file already there is never
+/// written over (`AlreadyExists`), even by a write racing this one.
+pub(crate) fn create_atomically(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut temp = tempfile::Builder::new()
+        .prefix(&format!(".{name}."))
+        .suffix(".partial")
+        .tempfile_in(dir)?;
+    temp.write_all(text.as_bytes())?;
+    temp.persist_noclobber(dir.join(name))
+        .map_err(|e| e.error)?;
+    Ok(())
+}
+
 pub(crate) enum TableError {
     Read(std::io::Error),
     Parse(toml::de::Error),

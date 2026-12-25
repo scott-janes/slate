@@ -939,8 +939,9 @@ export const api = {
   reviewAccept: (space: string, path: string, hunk: number | null) =>
     invoke<ReviewDiff>("review_accept", { space, path, hunk }),
   /** `gr` on hunk `hunk` (0-based), or the whole file (null): written back as your change. */
-  reviewRevert: (space: string, path: string, hunk: number | null) =>
-    invoke<ReviewDiff>("review_revert", { space, path, hunk }),
+  /** `reviewed` is the Page's text the shown hunks were made from; a Page changed since is refused. */
+  reviewRevert: (space: string, path: string, hunk: number | null, reviewed: string) =>
+    invoke<ReviewDiff>("review_revert", { space, path, hunk, reviewed }),
   /** The open Cards and grill questions in `text`, the Page at `path`. */
   pageCounts: (path: string, text: string) => invoke<OpenCounts>("page_counts", { path, text }),
   /** The system clipboard's text. */

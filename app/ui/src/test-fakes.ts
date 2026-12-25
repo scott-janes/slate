@@ -1150,6 +1150,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         const path = args.path as string;
         const d = reviewDiff(path);
         const hunk = args.hunk as number | null;
+        if (args.reviewed !== d.current) throw `\`${path}\` in Space \`${space}\` changed on disk since it was read; nothing was written`;
         if (hunk !== null && !d.hunks[hunk]) throw `there is no hunk ${hunk + 1} to review: the Page changed, look again`;
         pagesOf(space)[path] = hunk === null ? d.base : revertHunk(d.current, d.hunks[hunk]);
         reviewing(path, d, { state: "reverted" });

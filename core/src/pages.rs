@@ -386,13 +386,33 @@ impl Space {
     /// A Page already there is never written over: that is `PageExists`.
     pub fn create_page(&self, path: &str, text: &str, by: Author) -> Result<Written, PageError> {
         let path = PagePath::parse(path)?;
-        if self.file(&path)?.exists() {
-            return Err(PageError::PageExists {
-                space: self.name().to_string(),
-                page: path.0,
-            });
+        let file = self.file(&path)?;
+        let exists = || PageError::PageExists {
+            space: self.name().to_string(),
+            page: path.0.clone(),
+        };
+        if file.exists() {
+            return Err(exists());
         }
-        self.put(&path, text)?;
+        let write = || -> std::io::Result<()> {
+            let dir = file
+                .parent()
+                .expect("a Page file is inside the Space folder");
+            std::fs::create_dir_all(dir)?;
+            let file_name = file.file_name().expect("a Page path ends in a file name");
+            crate::spaces::create_atomically(dir, &file_name.to_string_lossy(), text)
+        };
+        match write() {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(exists()),
+            Err(source) => {
+                return Err(PageError::Write {
+                    space: self.name().to_string(),
+                    page: path.0.clone(),
+                    source,
+                });
+            }
+        }
         Ok(Written {
             space: self.name().to_string(),
             path,
@@ -411,21 +431,35 @@ impl Space {
         let source = self.file(&page.path)?;
         let target_path = PagePath::parse(to)?;
         let target = self.file(&target_path)?;
+        let exists = || PageError::PageExists {
+            space: self.name().to_string(),
+            page: target_path.0.clone(),
+        };
         if target.exists() {
-            return Err(PageError::PageExists {
-                space: self.name().to_string(),
-                page: target_path.0,
-            });
+            return Err(exists());
         }
+        // A link, then the old name removed: a Page made at `to` meanwhile
+        // (even by a racing move) is never replaced, unlike a rename.
         let moved = || -> std::io::Result<()> {
             std::fs::create_dir_all(target.parent().expect("a Page file is in a folder"))?;
-            std::fs::rename(&source, &target)
+            std::fs::hard_link(&source, &target)?;
+            if let Err(e) = std::fs::remove_file(&source) {
+                let _ = std::fs::remove_file(&target);
+                return Err(e);
+            }
+            Ok(())
         };
-        moved().map_err(|source| PageError::Files {
-            space: self.name().to_string(),
-            page: page.path.0.clone(),
-            source,
-        })?;
+        match moved() {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(exists()),
+            Err(source) => {
+                return Err(PageError::Files {
+                    space: self.name().to_string(),
+                    page: page.path.0.clone(),
+                    source,
+                });
+            }
+        }
         Ok(Written {
             space: self.name().to_string(),
             path: target_path,
