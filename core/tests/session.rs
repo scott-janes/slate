@@ -3,7 +3,7 @@
 
 mod support;
 
-use slate_core::session::{AppMode, Session, SessionWindow, startup_windows};
+use slate_core::session::{AppMode, Density, Session, SessionWindow, startup_windows};
 use slate_core::settings::Startup;
 use support::TempSpace;
 
@@ -12,6 +12,7 @@ fn window(space: &str, page: Option<&str>) -> SessionWindow {
         space: space.to_string(),
         page: page.map(str::to_string),
         mode: None,
+        density: None,
     }
 }
 
@@ -225,4 +226,29 @@ fn a_fresh_start_opens_in_the_start_mode_and_a_restored_window_keeps_its_own() {
     assert_eq!(fresh_windows[0].mode, Some(AppMode::Write));
     // Restored: its own mode (none written is WRITE), not the start mode.
     assert_eq!(restored, [window("work", None)]);
+}
+
+#[test]
+fn a_windows_board_density_is_saved_with_it_and_restored_on_start() {
+    let env = TempSpace::with(&["notes"]);
+    let compact = SessionWindow {
+        mode: Some(AppMode::Plan),
+        density: Some(Density::Compact),
+        ..window("notes", None)
+    };
+
+    env.config()
+        .save_session(&session(std::slice::from_ref(&compact)))
+        .unwrap();
+
+    let text = std::fs::read_to_string(env.config_dir().join("session.toml")).unwrap();
+    assert_eq!(
+        text,
+        "[[window]]\nspace = \"notes\"\nmode = \"plan\"\ndensity = \"compact\"\n"
+    );
+    let loaded = env.config().load_session().unwrap();
+    assert_eq!(
+        startup_windows(&env.spaces(), &RESTORE, &loaded)[0].density,
+        Some(Density::Compact)
+    );
 }

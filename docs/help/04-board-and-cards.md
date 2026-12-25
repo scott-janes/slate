@@ -23,6 +23,13 @@ move** for an Inbox Page (else a blocked state), a plan's or spec's stage
 (`grilled`, `draft`, …) and, in Awaiting you, its action ("Approve spec").
 A grill round is titled after its plan: "Grill: CSV import #2".
 
+**Compact** (`z`, or the header's **Compact** button) makes every card one
+line: its kind icon, P1 if it is, the title, the project, and one badge,
+the action in Awaiting you or, on a ticket, the most telling bit of its
+repo status (`CI failing`, `2 uncommitted`, `PR #44 open`). A compact card
+has no Run button: `r` in its menu runs the step. `z` again goes back to
+comfortable. Each window remembers its choice, across restarts too.
+
 A card whose next step is the agent's shows it as a button at its foot,
 whether or not it is selected: **▶ Write spec** on a grilled plan, **▶
 Make tickets** on a spec, **▶ Build TICK-009** on a ticket. A grilled plan
@@ -94,6 +101,7 @@ last) as a sixth column, and hides it again.
 | `a` | add a card (a new Page) to the Inbox (a todo in Personal) |
 | `/` | the filter bar (the project dropdown first) |
 | `r` | show or hide Recently modified |
+| `z` | compact cards (one line each) or comfortable; the **Compact** button in the header too |
 | `<esc>` | back from the filters, a grill round, a spec, the pipeline or the stack |
 
 The card's menu lists each item with its key. A key drawn as a key (`>`,

@@ -13,6 +13,7 @@ pub(super) fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
             space: String::new(),
             page: None,
             mode: None,
+            density: None,
         }];
     };
     let startup = config.load_settings().unwrap_or_default().startup;
@@ -137,6 +138,7 @@ pub fn run(
                     let mut windows = state.windows.locked();
                     windows.open(MAIN_WINDOW, &main.space, main.page);
                     windows.set_mode(MAIN_WINDOW, main.mode.unwrap_or_default());
+                    windows.set_density(MAIN_WINDOW, main.density.unwrap_or_default());
                 }
                 if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                     let _ = window.set_title(&title(&main.space));
@@ -145,6 +147,12 @@ pub fn run(
             for window in windows {
                 if let Err(e) = open_window(&handle, &window.space, window.page, window.mode) {
                     eprintln!("slate: couldn't reopen `{}`: {e}", window.space);
+                    continue;
+                }
+                let state = app.state::<State>();
+                let mut open = state.windows.locked();
+                if let Some(label) = open.showing(&window.space).map(str::to_string) {
+                    open.set_density(&label, window.density.unwrap_or_default());
                 }
             }
             app.state::<State>().save_session();
@@ -206,6 +214,8 @@ pub fn run(
             commands::spaces::pick_folder,
             commands::spaces::set_open_page,
             commands::spaces::set_mode,
+            commands::spaces::board_density,
+            commands::spaces::set_board_density,
             commands::pages::read_page,
             commands::search::search,
             commands::search::semantic_search,

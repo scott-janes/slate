@@ -45,6 +45,7 @@ fn a_window_that_fails_to_open_is_taken_back_out_of_the_session() {
         space: "chalk".to_string(),
         page: None,
         mode: None,
+        density: None,
     });
     assert_eq!(windows.lock().unwrap().session().windows, after);
     assert_eq!(
@@ -161,11 +162,13 @@ fn windows_track_their_space_and_page_as_the_session() {
                     space: "notes".to_string(),
                     page: Some("a.md".to_string()),
                     mode: None,
+                    density: None,
                 },
                 SessionWindow {
                     space: "work".to_string(),
                     page: Some("b.md".to_string()),
                     mode: None,
+                    density: None,
                 },
             ],
         }
@@ -196,6 +199,25 @@ fn a_windows_app_mode_is_kept_in_the_session_and_across_a_space_switch() {
 }
 
 #[test]
+fn a_windows_board_density_is_kept_in_the_session_and_across_a_space_switch() {
+    let mut windows = Windows::default();
+    windows.open("main", "notes", None);
+    assert_eq!(windows.density_of("main"), Density::Comfortable);
+
+    windows.set_density("main", Density::Compact);
+    windows.switch("main", "work");
+
+    assert_eq!(windows.density_of("main"), Density::Compact);
+    assert_eq!(windows.session().windows[0].density, Some(Density::Compact));
+    windows.set_density("main", Density::Comfortable);
+    assert_eq!(
+        windows.session().windows[0].density,
+        None,
+        "comfortable, the default, is left out of session.toml"
+    );
+}
+
+#[test]
 fn a_window_reopened_from_the_session_gets_its_mode_back() {
     let windows = Mutex::new(Windows::default());
 
@@ -220,6 +242,7 @@ fn closing_a_window_drops_it_from_the_session_but_the_last_one_stays() {
             space: "work".to_string(),
             page: None,
             mode: None,
+            density: None,
         }]
     );
     assert_ne!(windows.new_label(), second, "labels aren't reused");

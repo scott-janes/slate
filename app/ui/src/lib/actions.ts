@@ -166,6 +166,7 @@ export const SCOPES: Scope[] = [
       done: ["button", "row"],
       recent: ["button"],
       unfiled: ["button"],
+      density: ["button"],
       close: ["button"],
     },
   },

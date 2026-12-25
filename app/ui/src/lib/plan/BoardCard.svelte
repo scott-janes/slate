@@ -4,7 +4,9 @@
   // presence and progress; its title; project, agent and age; a ticket's
   // repo status; then quiet badges: No project (else a line Card's
   // status), its stage and its action; its Jira badge. P2 and P3 show
-  // nowhere on the card (the menu and `p` set them).
+  // nowhere on the card (the menu and `p` set them). Compact, it is one
+  // line: kind icon, P1, title, project, and one badge (the action, else
+  // the repo status's most telling bit).
   import type { Card, RepoStatus } from "../api";
   import type { AgentStore } from "../agent/agents.svelte";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
@@ -12,7 +14,7 @@
   import { agentName, ago } from "../time";
   import { UNFILED_TIP, chipsOf, doneShare, isUnfiled, pageName, progressOf } from "./board";
   import JiraBadge from "./JiraBadge.svelte";
-  import { isTicket, repoBits } from "./repo";
+  import { isTicket, repoBadge, repoBits } from "./repo";
   import BranchIcon from "@lucide/svelte/icons/git-branch";
 
   let {
@@ -21,6 +23,7 @@
     repo,
     agents,
     report,
+    compact = false,
   }: {
     card: Card;
     /** When the card's Page last changed (seconds), for its age. */
@@ -29,6 +32,8 @@
     repo: RepoStatus | null | undefined;
     agents?: AgentStore;
     report: (error: string | null) => void;
+    /** One line: the compact density. */
+    compact?: boolean;
   } = $props();
 
   const TONES = { good: "var(--chips-done)", bad: "var(--chips-blocked)", warn: "var(--chips-awaiting-you)" };
@@ -51,7 +56,26 @@
   const pill = $derived(pillOf(card));
   /** A plan's or spec's stage (`grilled`, `draft`, …): a quiet pill of its own, never its column. */
   const stage = $derived(card.page?.stage ?? null);
+  /** A compact ticket's one repo bit. */
+  const badge = $derived(isTicket(card) && repo ? repoBadge(repo) : null);
 </script>
+
+{#if compact}
+<span class="card-line">
+  <KindIcon {kind} />
+  {#if urgent}<span class="priority-mark" data-key="priority" title="Priority 1">P1</span>{/if}
+  <span class="min-w-0 truncate font-medium" data-card-title>{card.title}</span>
+  {#if card.project}<span class="shrink-0 truncate font-mono text-[11px] text-chrome-muted" data-testid="project">{card.project}</span>{/if}
+  {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
+  {#if card.page?.action}
+    <span class="badge ml-auto shrink-0" data-testid="action" title="<cr>: {card.page.action.label}">{card.page.action.label}</span>
+  {:else if badge}
+    <span class="badge ml-auto shrink-0" data-testid="repo-badge" style:color={badge.tone ? TONES[badge.tone] : undefined}>{badge.text}</span>
+  {:else if pill?.unfiled}
+    <span class="badge ml-auto shrink-0" data-testid="unfiled" title={UNFILED_TIP}>No project</span>
+  {/if}
+</span>
+{:else}
 
 <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
   <KindIcon {kind} />
@@ -103,4 +127,5 @@
 {/if}
 {#if card.page?.jira}
   <span class="mt-2 flex"><JiraBadge jira={card.page.jira} {report} /></span>
+{/if}
 {/if}

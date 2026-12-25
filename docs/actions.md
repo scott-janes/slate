@@ -83,6 +83,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `d` | `board.done` | Done window | Done select | — |
 | `r` | `board.recent` | recent | — | → header "Recent" toggle |
 | `u` | `board.unfiled` | no project | Filters checkbox | — |
+| `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |

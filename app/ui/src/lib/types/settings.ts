@@ -29,6 +29,9 @@ export type GlobalAction = "quick-switcher" | "command-palette" | "quick-capture
 /** What a window shows (slate-core `session::AppMode`); kept per window in the session. */
 export type AppMode = "write" | "plan" | "review" | "insights" | "today";
 
+/** How tall the Board's cards are (slate-core `session::Density`); kept per window in the session. */
+export type Density = "comfortable" | "compact";
+
 /** The `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` sections of config.toml. */
 export interface Settings {
   appearance: {
