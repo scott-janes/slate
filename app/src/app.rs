@@ -2222,7 +2222,7 @@ impl WindowSpace<'_> {
                 plan,
                 plan_uid,
                 agent,
-                mode: mode.unwrap_or(next.command.default_mode()),
+                mode: mode.unwrap_or(next.command.default_mode(agent)),
                 prompt,
                 cwd: space.agent_cwd(path, &env.home),
                 terminal: env.terminal(&settings),
@@ -3663,7 +3663,8 @@ mod commands {
             &space,
             &path,
             agent.map(|a| a.name().to_string()),
-            Some(RunMode::Headless),
+            // The grill step's own: headless with Claude, a terminal with OpenCode.
+            None,
             RunFor::SendAnswers,
         )
     }

@@ -207,7 +207,11 @@
     </ul>
     <div class="panel mt-3">
       <div class="space-y-2 px-4 py-3">
-        <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
+        {#if agent.name === "opencode"}
+          <p class="text-xs text-chrome-muted" data-testid="opencode-limits">OpenCode's headless runs can't be limited to slate's tools (<code>opencode run</code> has no permission flags), so slate opens its runs in a terminal, where it asks you. A headless run would use OpenCode's own permissions:</p>
+        {:else}
+          <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
+        {/if}
         <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} headless command">{agent.headless}</pre>
         <p class="text-xs text-chrome-muted">In a terminal:</p>
         <pre class="agent-output overflow-x-auto rounded-md bg-surface-2 p-2 whitespace-pre-wrap" aria-label="{agent.label} terminal command">{agent.interactive}</pre>

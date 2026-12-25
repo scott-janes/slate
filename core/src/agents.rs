@@ -176,10 +176,12 @@ pub enum RunMode {
 impl SwCommand {
     /// Building code needs a person at the keyboard (and tools beyond the
     /// headless allow-list): build and pickup open a terminal; grill, spec,
-    /// tickets and triage run headless.
-    pub fn default_mode(self) -> RunMode {
-        match self {
-            Self::Build | Self::Pickup => RunMode::Terminal,
+    /// tickets and triage run headless with Claude. OpenCode always opens
+    /// a terminal: `opencode run` has no way to limit its tools to slate's
+    /// (no permission flags), so a headless run would allow everything.
+    pub fn default_mode(self, agent: AgentKind) -> RunMode {
+        match (self, agent) {
+            (_, AgentKind::OpenCode) | (Self::Build | Self::Pickup, _) => RunMode::Terminal,
             _ => RunMode::Headless,
         }
     }
@@ -227,7 +229,7 @@ impl Space {
                 None => format!("{step} with {}", agent.short()),
             },
             copy: next.to_string(),
-            mode: next.command.default_mode(),
+            mode: next.command.default_mode(agent),
         })
     }
 }
@@ -530,15 +532,28 @@ pub fn wezterm_list(wezterm: &Path) -> CommandLine {
     }
 }
 
+/// `command`'s words led by `env K=V …` when it has environment: a
+/// terminal starts it in its own environment, not slate's, so the session
+/// id and `PATH` must be on the command line.
+fn words_with_env(command: &CommandLine) -> Vec<String> {
+    let mut words = Vec::new();
+    if !command.env.is_empty() {
+        words.push("env".to_string());
+        words.extend(command.env.iter().map(|(k, v)| format!("{k}={v}")));
+    }
+    words.push(command.program.clone());
+    words.extend(command.args.iter().cloned());
+    words
+}
+
 fn wezterm_with(wezterm: &Path, first: &[&str], command: &CommandLine) -> CommandLine {
     let mut args: Vec<String> = first.iter().map(|a| a.to_string()).collect();
     args.extend([
         "--cwd".to_string(),
         command.cwd.display().to_string(),
         "--".to_string(),
-        command.program.clone(),
     ]);
-    args.extend(command.args.iter().cloned());
+    args.extend(words_with_env(command));
     CommandLine {
         program: wezterm.display().to_string(),
         args,
@@ -568,7 +583,11 @@ pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLin
     let line = format!(
         "cd {} && {}",
         shell_quote(&command.cwd.display().to_string()),
-        command
+        words_with_env(command)
+            .iter()
+            .map(|w| shell_quote(w))
+            .collect::<Vec<_>>()
+            .join(" ")
     );
     let applescript = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let (program, args) = match terminal {
@@ -580,11 +599,10 @@ pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLin
                 "--args",
                 &format!("--working-directory={}", command.cwd.display()),
                 "-e",
-                &command.program,
             ]
             .map(str::to_string)
             .to_vec();
-            args.extend(command.args.iter().cloned());
+            args.extend(words_with_env(command));
             ("open".to_string(), args)
         }
         Terminal::ITerm => (

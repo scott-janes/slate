@@ -227,6 +227,44 @@ fn wezterm_opens_a_tab_in_the_running_wezterm_or_starts_it() {
     );
 }
 
+/// A terminal starts the command in its own environment, not slate's, so
+/// the session id and `PATH` go on the command line itself.
+#[test]
+fn every_terminal_run_carries_its_environment_on_the_command_line() {
+    let settings = AgentsSettings::default();
+    let mut line = interactive_command(
+        &settings,
+        AgentKind::Claude,
+        None,
+        &SessionUse::Resume("u1".into()),
+        Path::new("/work"),
+    )
+    .unwrap();
+    line.env = vec![
+        ("PATH".into(), "/usr/bin:/opt/homebrew/bin".into()),
+        ("SLATE_AGENT_SESSION".into(), "u1".into()),
+    ];
+    let env = "env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1";
+    let wezterm = Path::new("wezterm");
+
+    assert_eq!(
+        wezterm_spawn(wezterm, &line).to_string(),
+        format!("wezterm cli spawn --cwd /work -- {env}")
+    );
+    assert_eq!(
+        wezterm_start(wezterm, &line).to_string(),
+        format!("wezterm start --cwd /work -- {env}")
+    );
+    assert_eq!(
+        terminal_command(Terminal::Ghostty, &line).to_string(),
+        format!("open -na Ghostty --args --working-directory=/work -e {env}")
+    );
+    for terminal in [Terminal::Terminal, Terminal::ITerm] {
+        let script = terminal_command(terminal, &line).args.join(" ");
+        assert!(script.contains(&format!("cd /work && {env}")), "{script}");
+    }
+}
+
 #[test]
 fn the_terminal_defaults_to_wezterm_when_it_is_installed() {
     let mut settings = AgentsSettings::default();
@@ -248,15 +286,30 @@ fn the_terminal_defaults_to_wezterm_when_it_is_installed() {
 
 #[test]
 fn build_and_pickup_open_a_terminal_and_the_rest_run_headless() {
-    assert_eq!(SwCommand::Build.default_mode(), RunMode::Terminal);
-    assert_eq!(SwCommand::Pickup.default_mode(), RunMode::Terminal);
+    assert_eq!(
+        SwCommand::Build.default_mode(AgentKind::Claude),
+        RunMode::Terminal
+    );
+    assert_eq!(
+        SwCommand::Pickup.default_mode(AgentKind::Claude),
+        RunMode::Terminal
+    );
     for c in [
         SwCommand::Grill,
         SwCommand::Spec,
         SwCommand::Tickets,
         SwCommand::Triage,
     ] {
-        assert_eq!(c.default_mode(), RunMode::Headless, "{c:?}");
+        assert_eq!(
+            c.default_mode(AgentKind::Claude),
+            RunMode::Headless,
+            "{c:?}"
+        );
+        assert_eq!(
+            c.default_mode(AgentKind::OpenCode),
+            RunMode::Terminal,
+            "{c:?}"
+        );
     }
 }
 

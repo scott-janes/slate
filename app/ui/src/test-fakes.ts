@@ -570,7 +570,7 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
     step,
     label: ticket ? `${step} ${ticket}` : `${step} with ${agent === "claude" ? "Claude" : "OpenCode"}`,
     copy: `/sw:${command} "${root}/${path}"`,
-    mode: command === "build" || command === "pickup" ? "terminal" : "headless",
+    mode: agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
   };
 }
 

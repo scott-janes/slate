@@ -271,6 +271,9 @@ describe("Settings → Agents", () => {
     expect(within(fieldset("claude")).getByLabelText("Claude Code headless command")).not.toHaveTextContent("dangerously");
     // OpenCode isn't installed here: nothing to test.
     expect(within(fieldset("opencode")).getByRole("button", { name: "Test" })).toBeDisabled();
+    // Its headless runs can't be limited to slate's tools: Connect says so.
+    expect(within(fieldset("opencode")).getByTestId("opencode-limits")).toHaveTextContent("can't be limited to slate's tools");
+    expect(within(fieldset("claude")).queryByTestId("opencode-limits")).toBeNull();
   });
 
   it("Connect lists each check; a fix shows its exact command and runs only once confirmed; Check again looks again", async () => {

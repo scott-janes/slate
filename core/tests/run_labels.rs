@@ -108,6 +108,24 @@ fn the_next_step_carries_the_copy_for_claude_command_and_the_run_mode() {
     );
 }
 
+/// Headless OpenCode can't be held to slate's tools (its `run` has no
+/// permission flags), so its runs open in a terminal by default.
+#[test]
+fn opencodes_runs_open_in_a_terminal_by_default() {
+    let space = pages();
+    let spaces = space.spaces();
+    let s = spaces.get(None).unwrap();
+
+    let plan = s
+        .next_step("plans/v1/plan.md", AgentKind::OpenCode)
+        .unwrap();
+
+    assert_eq!(
+        (plan.step.as_str(), plan.mode),
+        ("Grill", RunMode::Terminal)
+    );
+}
+
 #[test]
 fn a_page_with_no_next_step_has_no_label() {
     let space = pages();

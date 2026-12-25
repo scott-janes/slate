@@ -35,6 +35,7 @@ Claude".
 |---|---|---|
 | grill, spec, tickets, check | headless | the Agent panel at the bottom |
 | build, pickup | interactively | a terminal: a new WezTerm tab, or a Terminal, Ghostty or iTerm window |
+| every step with OpenCode | interactively | a terminal (see Permissions) |
 
 The agent starts in the project's repo, taken from `_config.md`'s project
 map, or in the Space's folder when the plan has no project.
@@ -93,8 +94,11 @@ slate never skips the agent's permission checks. A headless Claude run may
 use slate's MCP tools and read files (`--allowedTools
 mcp__slate,Read,Grep,Glob`) and is never asked for more
 (`--permission-prompts none`); anything else is refused. Terminal runs ask
-you as usual. Settings → Agents shows the exact commands before your first
-run.
+you as usual. OpenCode's `run` has no way to be held to slate's tools, so
+its runs open in a terminal, where it asks you; a headless OpenCode run
+(Send answers in an OpenCode session goes to a terminal too) would use
+OpenCode's own permissions. Settings → Agents shows the exact commands and
+this difference before your first run.
 
 ## Settings → Agents
 
