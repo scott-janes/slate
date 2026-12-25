@@ -25,7 +25,8 @@ A **Page** is one `.md` file, named by its path without `.md`
 ```markdown
 ---
 type: plan
-state: draft
+status: awaiting-you
+stage: draft
 project: slate
 ---
 # CSV import

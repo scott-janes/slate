@@ -34,7 +34,7 @@ describe("the Board's Agent, Personal and All views", () => {
   it("Agent (the default) is Page cards only; v switches to Personal (todos, one card per line) then All (both)", async () => {
     const backend = await todoBoard();
     expect(titles("To do")).toEqual(["Ideas"]);
-    expect(titles("In progress")).toEqual(["Plan — v1", "TICK-001: Board"]);
+    expect(titles("Doing")).toEqual(["Plan — v1", "TICK-001: Board"]);
 
     await userEvent.keyboard("v");
     await waitFor(() => expect(titles("To do")).toEqual(["Book dentist", "Ask Sam"]));
@@ -48,7 +48,7 @@ describe("the Board's Agent, Personal and All views", () => {
     await userEvent.keyboard("v");
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
     expect(titles("To do")).toEqual(["Ideas", "Book dentist", "Ask Sam"]);
-    expect(titles("In progress")).toEqual(["Plan — v1", "TICK-001: Board", "Paint the shed"]);
+    expect(titles("Doing")).toEqual(["Plan — v1", "TICK-001: Board", "Paint the shed"]);
     expect(titles("Blocked")).toEqual(["Keymap"]);
     expect(titles("Done")).toEqual(["Release notes", "Monday notes", "Buy milk"]);
 

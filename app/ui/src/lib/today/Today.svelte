@@ -6,7 +6,7 @@
   // in file order, then those done today) on the left; Awaiting you (Page
   // cards awaiting you, from the core's page_cards, with their type and
   // progress, then agent Cards waiting on someone across every Space:
-  // Awaiting you, In progress
+  // Awaiting you, Doing
   // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
   // the right; then this Space's recent Pages. Every item has its own key
   // (todos first), which opens it, as a click does; j/k move through them
@@ -89,7 +89,7 @@
 
   const SECTIONS = [
     { field: "awaiting", label: "Awaiting you" },
-    { field: "in_progress", label: "In progress" },
+    { field: "in_progress", label: "Doing" },
     { field: "blocked", label: "Blocked" },
   ] as const;
 
@@ -297,13 +297,13 @@
     run: () => runAt(cursor),
   };
 
-  /** Whether a row's Card shows the next-step button: an In progress Page card of this Space whose next step is an agent's. */
+  /** Whether a row's Card shows the next-step button: an Doing Page card of this Space whose next step is an agent's. */
   const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "doing";
 
   /** R, or a row's button: runs the next step of the Card at `i` (as the Board's button does). */
   function runAt(i: number) {
     const item = items[i];
-    if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs an In progress card's next step: move to one first");
+    if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs an Doing card's next step: move to one first");
     cursor = i;
     if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
     void ctx.agents?.run(item.card.space, item.card.path);

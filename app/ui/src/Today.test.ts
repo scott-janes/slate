@@ -1,7 +1,7 @@
 // TODAY, the start screen (as ModeToday): the ASCII header with the core's
 // date, this Space's todos (x toggles, a adds, > pushes to tomorrow, P makes
 // a plan, G makes the plan if needed and copies "Grill with Claude"), and
-// beside them Awaiting you (Awaiting you, In progress and Blocked across
+// beside them Awaiting you (Awaiting you, Doing and Blocked across
 // every Space, grouped by Space) with Harpoon under it, then recent Pages;
 // a single-key action per item, todos first; the sidebar's todo lists (a
 // adds, d deletes, > pushes); and live updates from any Space.
@@ -81,7 +81,7 @@ describe("TODAY", () => {
 
     const here = within(today).getByRole("region", { name: "notes" });
     expect(within(within(here).getByRole("list", { name: "Awaiting you" })).getByText("Review the spec")).toBeInTheDocument();
-    expect(within(within(here).getByRole("list", { name: "In progress" })).getByText("Build it")).toBeInTheDocument();
+    expect(within(within(here).getByRole("list", { name: "Doing" })).getByText("Build it")).toBeInTheDocument();
     expect(within(within(here).getByRole("list", { name: "Blocked" })).getByText("Renew the cert")).toBeInTheDocument();
     expect(within(today).queryByText("Shipped")).toBeNull();
     const there = within(today).getByRole("region", { name: "work" });
@@ -156,7 +156,7 @@ describe("TODAY", () => {
     await waitFor(() => expect(backend.of("review_diff").map((c) => c.args.path)).toContain("plans/v2/tickets/TICK-011.md"));
   });
 
-  it("In progress and Blocked are the Board's: Page cards first, a line Card on a Page card's Page not again", async () => {
+  it("Doing and Blocked are the Board's: Page cards first, a line Card on a Page card's Page not again", async () => {
     fakeBackend(
       {
         "plans/v2/plan.md": "---\ntype: plan\nstate: active\n---\n# Plan v2\n\n* [ ] Step [status: in-progress]\n",
@@ -173,7 +173,7 @@ describe("TODAY", () => {
       within(here.getByRole("list", { name: list }))
         .getAllByRole("button")
         .map((b) => b.querySelector("[data-title]")?.textContent);
-    expect(titles("In progress")).toEqual(["Plan v2", "Loose"]);
+    expect(titles("Doing")).toEqual(["Plan v2", "Loose"]);
     expect(titles("Blocked")).toEqual(["TICK-009"]);
   });
 
@@ -295,7 +295,7 @@ describe("TODAY", () => {
     await backend.outside({ "inbox/dana.md": "* [ ] Answer Dana [status: in-progress]\n* [ ] Book a room [status: blocked]\n" }, "work");
     const there = within(screen.getByRole("region", { name: "Awaiting you" })).getByRole("region", { name: "work" });
     await waitFor(() => expect(within(there).getByRole("list", { name: "Blocked" })).toHaveTextContent("Book a room"));
-    expect(within(there).getByRole("list", { name: "In progress" })).toHaveTextContent("Answer Dana");
+    expect(within(there).getByRole("list", { name: "Doing" })).toHaveTextContent("Answer Dana");
 
     await backend.outside({ "new.md": "* [ ] From Claude [status: awaiting-you]\n" });
     expect(await screen.findByText("From Claude")).toBeInTheDocument();

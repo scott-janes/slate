@@ -152,7 +152,7 @@ describe("REVIEW", () => {
     expect(backend.pages[PLAN]).toBe(newer);
   });
 
-  it("a ticket in review has a way out: Mark reviewed (gm) moves it back to In progress, Mark done (gd) to Done, through set_page", async () => {
+  it("a ticket in review has a way out: Mark reviewed (gm) moves it back to Doing, Mark done (gd) to Done, through set_page", async () => {
     const IN_REVIEW = "---\ntype: ticket\nstate: review\n---\n# TICK-009\n\nmore\n";
     const backend = setup();
     backend.pages[TICKET] = IN_REVIEW;

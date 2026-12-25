@@ -49,6 +49,8 @@
   }
 
   const pill = $derived(pillOf(card));
+  /** A plan's or spec's stage (`grilled`, `draft`, …): a quiet pill of its own, never its column. */
+  const stage = $derived(card.page?.stage ?? null);
 </script>
 
 <span class="flex h-4 items-center gap-1.5 text-[11px] text-chrome-muted" data-testid="kind">
@@ -79,18 +81,21 @@
 {#if card.page?.action}
   <span class="card-action" data-testid="action"><kbd aria-hidden="true">↵</kbd>{card.page.action.label}</span>
 {/if}
-{#if pill}
-  <span class="mt-2 flex">
-    {#if pill.unfiled}
+{#if pill || stage}
+  <span class="mt-2 flex gap-1.5">
+    {#if pill?.unfiled}
       <span class="pill" data-testid="unfiled" title={UNFILED_TIP}
         ><span class="dot" aria-hidden="true"></span>Not in a project · <kbd class="pill-key">f</kbd> to file</span
       >
-    {:else if pill.chip}
+    {:else if pill?.chip}
       <span
         class={["pill", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
         data-key={pill.chip.key}
         style:--pill={pill.chip.color}>{pill.chip.label}</span
       >
+    {/if}
+    {#if stage}
+      <span class="pill chip-kind" data-testid="stage" title="stage: {stage}" style:--pill="var(--chips-fg)">{stage}</span>
     {/if}
   </span>
 {/if}

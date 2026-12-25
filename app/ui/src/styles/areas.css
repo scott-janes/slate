@@ -453,7 +453,7 @@ li:has(> .card-run) > .board-card {
   font-family: var(--font-mono, ui-monospace, monospace);
   color: var(--chips-in-progress);
 }
-/* TODAY's In progress row with its next-step button: the row gives way. */
+/* TODAY's Doing row with its next-step button: the row gives way. */
 .today-run > .today-row {
   flex: 1 1 0;
   min-width: 0;

@@ -42,7 +42,7 @@ describe("the Board rule", () => {
 
     expect(titles("Awaiting you")).toEqual(["Grill: CSV import #2", "SPEC-002 — CSV", "TICK-011: Themes"]);
     expect(titles("To do")).toEqual(["Pricing idea"]);
-    expect(titles("In progress")).toEqual(["CSV import", "TICK-010: Parse"]);
+    expect(titles("Doing")).toEqual(["CSV import", "TICK-010: Parse"]);
     expect(document.body).not.toHaveTextContent("TICK-012: Export");
     expect(document.body).not.toHaveTextContent("Just a file");
     const plan = card("CSV import");

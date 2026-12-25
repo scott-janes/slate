@@ -43,7 +43,7 @@ impl From<DoneWindow> for DoneRange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BoardView {
-    /// Agent Cards: Awaiting you, In progress, Blocked, Done.
+    /// Agent Cards: Awaiting you, Doing, Blocked, Done.
     #[default]
     Agent,
     /// Personal Cards (todos): To do (every open todo not in progress),
@@ -178,11 +178,11 @@ pub struct SpaceToday {
     pub space: String,
     /// Page cards in the Awaiting you column (`page_cards`), priorities first.
     pub pages: Vec<PageCard>,
-    /// Page cards in the Board's In progress and Blocked columns (the
+    /// Page cards in the Board's Doing and Blocked columns (the
     /// Board rule: `board_cards`), priorities first.
     pub pages_in_progress: Vec<PageCard>,
     pub pages_blocked: Vec<PageCard>,
-    /// Open line Cards; In progress and Blocked leave out those on the Page
+    /// Open line Cards; Doing and Blocked leave out those on the Page
     /// of a Page card shown here (the card stands for them).
     pub awaiting: Vec<Card>,
     pub in_progress: Vec<Card>,
@@ -662,7 +662,7 @@ impl Spaces {
                     c.kind.as_deref() != Some("grill") || !pages.iter().any(|p| p.path == c.path)
                 })
                 .collect();
-            // In progress and Blocked are the Board's: a line Card on a Page
+            // Doing and Blocked are the Board's: a line Card on a Page
             // card TODAY shows counts as that card.
             let pages_in_progress = column(Column::Doing);
             let pages_blocked = column(Column::Blocked);

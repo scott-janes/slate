@@ -42,7 +42,7 @@ repo.
    asks again; answer it in slate, or say "answer Q3 with: hide it in zen".
    Then `next` again.
 10. When nothing is left, `plan.md` gets `## Decisions` and
-    `state: grilled`, and the plan moves to To do. One PR's worth, so the
+    `stage: grilled`, and the plan moves to To do. One PR's worth, so the
     next step is the fast path, and `SPC c` on the plan now copies
     `/sw:build`.
 
@@ -51,7 +51,7 @@ repo.
 11. `/sw:build`. Claude reads `TESTING.md`, writes a failing test, makes it
     pass and commits. slate is a trunk project, so each acceptance criterion
     is its own commit on `main`; a stacked project gets a branch instead.
-12. The plan's card is in In progress while it works.
+12. The plan's card is in Doing while it works.
 
 ## Review
 

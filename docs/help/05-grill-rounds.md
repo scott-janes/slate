@@ -43,7 +43,7 @@ When the last question is answered, say `next` in Claude (or press `gn` and
 paste). If the grill runs through slate's `wait_for_answers`, Claude
 notices on its own; if slate ran it (`SPC a a`), press Send answers. Claude reads the file again and writes the next round, or, when
 nothing is left to ask, writes the plan's `## Decisions` and sets
-`state: grilled`.
+`stage: grilled` (and `status: todo`).
 
 A small plan may skip round files (lite mode: a table in `plan.md`), and
 `chat` answers in the terminal; see [The sw skills](11-the-sw-skills.md).

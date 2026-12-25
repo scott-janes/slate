@@ -40,8 +40,8 @@ file as it is now on the right), with the changed words highlighted.
 | `gr` | revert the hunk: slate writes the old lines back, as your change |
 | `gA` | accept the whole Page |
 | `]g` `[g` | next / previous changed Page |
-| `gm` | on a ticket in review: Mark reviewed (back to In progress, `state: doing`) |
-| `gd` | on a ticket in review: Mark done (`state: done`) |
+| `gm` | on a ticket in review: Mark reviewed (back to Doing, `status: doing`) |
+| `gd` | on a ticket in review: Mark done (`status: done`) |
 | `SPC g d` | inline / side by side |
 
 The small float beside the hunk in hand shows these keys. In the Changed

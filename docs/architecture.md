@@ -15,20 +15,26 @@ is `space-format.md`.
   Agent, Personal, All) and a `todo` column.
 - `page_cards.rs` is Page cards (the agent Board's one card per Page: plans,
   specs, tickets, grill rounds, any Page with a `status:`): `PageCard::read`
-  (column from `status:`, else `state:`, else To do; title, kind, progress),
+  (column from `status:`, else an old `state:` through `status.rs`, else To
+  do; its `stage:`; title, kind, progress),
   `Space::page_cards`, the Board rule (`board_cards(today, rolled_up)` /
   `linked_page_cards`: tickets, grill rounds and specs linked to their plan
   by `plan:` else folder, grill rounds titled `Grill: <plan> #n`, a plan's
   tickets counted in `tickets` (`Rollup`), `rolled_up` tickets left off the
-  Board, Done until 7 days after `done:`; `page_board` and `Spaces::today`
+  Board, Done while `done:` is this week (since Monday); `page_board` and `Spaces::today`
   read it), each Awaiting you card's `action` (`ActionKind`: answer,
-  approve, review, open, with its label), `approve_spec` (`state: ready`),
-  `set_page` (moves one in its frontmatter: `status:` if it has one, else
-  `state:` in its type's word, else a new `status:`; `done:` on Done;
+  approve, review, open, from type and stage, with its label), `approve_spec`
+  (`status: todo`, `stage: ready`), `set_page` (moves one in its
+  frontmatter `status:`, an old `state:` line rewritten first; `done:` on Done;
   `priority:`; a grill round refused) and `add_page_card` (the Board's `a`),
   and `BoardCard` (a Page card or a line Card, as a Board column holds them;
   a Page card serialises with a line Card's fields plus `page`). Line Cards
   are untouched: `cards`, `set_card`, Today and todos still read them.
+- `status.rs` is the one status field: `status:` (the column words) and
+  `stage:` (the lifecycle), the old `state:` table (`from_state`) used to
+  read old Pages (`read`, `label`) and to rewrite them (`migrate`,
+  `Space::migrate_status`, the `slate migrate-status` CLI, which commits
+  `slate: migrate status`).
 - `todos.rs` is personal todos: a Space's root `todo.md` (every task on it
   is a Card, `todo` without a status, grouped by heading) plus `status:
   todo` Cards anywhere (`Card::personal`); `Space::todos`/`Spaces::todos`
@@ -37,7 +43,7 @@ is `space-format.md`.
   and `make_plan` (an Inbox Plan from a todo; the todo ticked, its text a
   link; the plan removed again if the todo can't be written).
 - `plans.rs` is the PLAN sidebar's writes: `add_ticket`, `add_grill_round`
-  (from their templates) and `cycle_state` (plan and ticket states; see
+  (from their templates) and `cycle_state` (a plan's or ticket's next `status:`; see
   "Plans" in the format doc).
 - `cards.rs` has `CardStatus` (the four statuses, kebab-case on the wire;
   `Card.status` stays a String so any status written is kept) and `CardEdit`

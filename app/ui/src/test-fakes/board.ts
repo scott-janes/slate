@@ -397,7 +397,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
           const pages = column("awaiting-you");
           // A grill round is a line Card and a Page card: shown once.
           const once = (cs: Card[]) => cs.filter((c) => c.kind !== "grill" || !pages.some((p) => p.path === c.path));
-          // In progress and Blocked are the Board's: a line Card on a Page card shown here counts as that card.
+          // Doing and Blocked are the Board's: a line Card on a Page card shown here counts as that card.
           const pagesInProgress = column("doing");
           const pagesBlocked = column("blocked");
           const shown = [...pages, ...pagesInProgress, ...pagesBlocked];

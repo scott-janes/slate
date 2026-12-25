@@ -2,7 +2,7 @@
   // PLAN's main view: the Board for this window's Space, in three views
   // (`v` cycles them): Agent, one Page card per Page (plans, specs,
   // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
-  // the format doc) in Awaiting you (priority order), To do, In progress,
+  // the format doc) in Awaiting you (priority order), To do, Doing,
   // Blocked and Done (narrow, titles only; This week / Last week / All,
   // newest first); Personal, the todos (`todo.md` and `status: todo`, one
   // line Card each) in To do, Doing and Done; All, both. Recently modified

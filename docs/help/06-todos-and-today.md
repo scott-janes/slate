@@ -12,7 +12,7 @@ cards in the Board's Awaiting you column (a spec in draft, a ticket in
 review, a grill round with open questions, a Page with `status:
 awaiting-you`), each with the Board's action ("Answer 3 questions",
 "Approve spec", "Review TICK-011"; a grill round titled after its plan),
-and the agent cards that are Awaiting you, In progress or Blocked, then
+and the agent cards that are Awaiting you, Doing or Blocked, then
 recent Pages. `<cr>` (or a click) on a Page card does its action, as on
 the Board: a grill round opens full screen, a spec opens to approve (`a`),
 a ticket in review opens in REVIEW, a plan or other Page opens in WRITE.
@@ -41,7 +41,7 @@ and `<esc>` cancels. Before you save, the float shows where the line will go:
 - **Todo** adds `* [ ] <text>` to the end of `todo.md`.
 - **Note** makes a new Page in the Inbox, named after the text
   (`inbox/plan-a-csv-import.md`), with `type: note` and
-  `state: needs-triage`. A name that is already taken gets `-2`, `-3`, …;
+  `stage: needs-triage`. A name that is already taken gets `-2`, `-3`, …;
   a Page is never written over. File it later with `f` or `/sw:grill`.
 
 Both go to the **default Space**, whichever window you're in; the float names

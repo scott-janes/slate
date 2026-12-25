@@ -1,7 +1,7 @@
 // The next step as a labelled button wherever a Page card or row shows:
 // every Board card whose next step is the agent's ("Write spec", "Build
 // TICK-021"), without hover or selection, doing what the card menu's Run
-// (r) does; TODAY's In progress rows (R); the plan tree's row menu (R).
+// (r) does; TODAY's Doing rows (R); the plan tree's row menu (R).
 // Each is in the action registry. Runs are faked at `invoke`.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -59,11 +59,11 @@ describe("the Board's next-step buttons", () => {
   });
 });
 
-describe("TODAY's In progress rows", () => {
+describe("TODAY's Doing rows", () => {
   it("have the next step's button, and R runs it on the row under the cursor", async () => {
     const backend = fakeBackend(pages(), { mode: "today" });
     render(App);
-    const inProgress = await screen.findByRole("list", { name: "In progress" });
+    const inProgress = await screen.findByRole("list", { name: "Doing" });
     const button = await within(inProgress).findByRole("button", { name: "Run: Build TICK-021" });
     expect(button).toHaveAttribute("data-action", "today.run");
     expect(within(screen.getByRole("list", { name: "Awaiting you" })).queryByRole("button", { name: /^Run:/ })).toBeNull();
@@ -79,7 +79,7 @@ describe("TODAY's In progress rows", () => {
   it("is disabled with the tooltip when no agent is set up", async () => {
     fakeBackend(pages(), { mode: "today", agentPaths: {} });
     render(App);
-    const inProgress = await screen.findByRole("list", { name: "In progress" });
+    const inProgress = await screen.findByRole("list", { name: "Doing" });
     const button = await within(inProgress).findByRole("button", { name: "Run: Build TICK-021" });
 
     await waitFor(() => expect(button).toBeDisabled());

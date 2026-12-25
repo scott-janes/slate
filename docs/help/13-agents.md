@@ -32,7 +32,7 @@ Claude".
   in the card's menu (`.` or a right-click) does; the menu also has
   **Sessions…** (`S`). Awaiting you cards keep their own action, such as
   "Answer 3 questions".
-- **TODAY's In progress rows** have the same button; `R` runs the row
+- **TODAY's Doing rows** have the same button; `R` runs the row
   under the cursor.
 - **The plan tree** (PLAN's sidebar): a row's right-click menu has **Run
   next step** (`R` on the focused row), on the plan or the Page.

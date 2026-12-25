@@ -409,7 +409,7 @@ cards:
 `status` is one of:
 
 - `awaiting-you`: the user must act.
-- `in-progress`: an agent is working on it.
+- `in-progress`: an agent is working on it (the Board's Doing column; a Page card says `doing`).
 - `blocked`: waiting on something outside.
 - `todo`: a personal todo, the user's own task rather than an agent's (see
   [Todos](#todos-todomd)).

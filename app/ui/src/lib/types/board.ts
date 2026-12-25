@@ -263,10 +263,10 @@ export interface SpaceToday {
   space: string;
   /** Page cards in the Awaiting you column (slate-core `page_cards`), priorities first. */
   pages: Card[];
-  /** Page cards in the Board's In progress and Blocked columns (the Board rule), priorities first. */
+  /** Page cards in the Board's Doing and Blocked columns (the Board rule), priorities first. */
   pages_in_progress: Card[];
   pages_blocked: Card[];
-  /** Open line Cards; In progress and Blocked leave out those on the Page of a Page card shown here. */
+  /** Open line Cards; Doing and Blocked leave out those on the Page of a Page card shown here. */
   awaiting: Card[];
   in_progress: Card[];
   blocked: Card[];

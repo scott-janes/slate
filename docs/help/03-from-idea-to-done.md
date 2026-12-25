@@ -8,13 +8,13 @@ drive any step: what slate writes, Claude reads, and the other way round.
 |---|---|---|---|---|
 | 1. Idea | `a` in TODAY, or `⌘⇧Space` from anywhere | none | `todo.md` or `inbox/` | not on the Board |
 | 2. Inbox | `SPC 2`, **Unfiled** | `/sw:triage` | `inbox/*.md` | not on the Board |
-| 3. Plan | `SPC n t` (Plan), or `P` on a todo | none | `inbox/<slug>.md`, `state: draft` | To do, Unfiled |
+| 3. Plan | `SPC n t` (Plan), or `P` on a todo | none | `inbox/<slug>.md`, `status: awaiting-you`, `stage: draft` | Awaiting you, Unfiled |
 | 4. Grill + project | `f` files it, `<cr>` on the round answers | `/sw:grill "<path>"` | `projects/<p>/plans/<slug>/` | Awaiting you, then Done |
 | 5. Spec | `<cr>` opens it to read | `/sw:spec` | `spec/SPEC-*.md` | Awaiting you |
 | 6. Tickets | `SPC 2`, the Board | `/sw:tickets` | `tickets/TICK-*.md` | To do |
-| 7. Build | `SPC c` on the ticket | `/sw:build TICK-NNN` | the code, and notes on the ticket | In progress |
+| 7. Build | `SPC c` on the ticket | `/sw:build TICK-NNN` | the code, and notes on the ticket | Doing |
 | 8. Check | `<cr>` opens the review | `/sw:check` | `reviews/*.md`, one Fix card per problem | Awaiting you |
-| 9. Done | `x` on the card | none | `state: done` | Done |
+| 9. Done | `x` on the card | none | `status: done` | Done |
 
 ## Filing a plan to a project
 
@@ -33,9 +33,22 @@ and `project:` is set in its frontmatter.
 
 ## Where the Board column comes from
 
-Each Page is one card. Its column follows its frontmatter: `draft` and
-`todo` are To do; `review` and open grill rounds are Awaiting you;
-`in-progress`, `blocked` and `done` map straight across. Progress is the
-ticked criteria, or a round's answered questions.
+Each Page is one card. Its column is its frontmatter `status:`, one word
+per column and the same words on every type: `awaiting-you`, `todo`,
+`doing`, `blocked`, `done` (an open grill round is Awaiting you, an
+answered one Done). No `status:` is To do.
+
+A plan's or spec's `stage:` says where it is in its lifecycle: a plan goes
+`draft` → `grilling` → `grilled` → `specced`, a spec `draft` → `ready`.
+The card shows it as a pill and it picks the card's action and next step,
+but it never decides the column.
+
+Pages written before this carry `state:` instead. slate still reads it for
+now, through one table, and never writes it: moving such a card rewrites
+the line. `slate migrate-status <space> --dry-run` lists every Page it
+would change; without `--dry-run` it rewrites them in place (only the
+`state:`/`status:`/`stage:` lines) and commits `slate: migrate status`.
+
+Progress is the ticked criteria, or a round's answered questions.
 
 Next: [The Board and Page cards](04-board-and-page-cards.md).

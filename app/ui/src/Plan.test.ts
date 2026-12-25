@@ -15,7 +15,7 @@ vi.mock("mermaid", () => ({
 }));
 
 describe("the Board", () => {
-  it("shows one Page card per Page in Awaiting you, To do, In progress, Blocked and Done this week, collapsed to its count", async () => {
+  it("shows one Page card per Page in Awaiting you, To do, Doing, Blocked and Done this week, collapsed to its count", async () => {
     const backend = await board();
 
     const names = Array.from(document.querySelectorAll("section[data-column]")).map((s) => s.getAttribute("data-column"));
@@ -24,7 +24,7 @@ describe("the Board", () => {
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
     expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board", "Grill: Plan — v1 #2"]);
     expect(titles("To do")).toEqual(["Ideas"]);
-    expect(titles("In progress")).toEqual(["Plan — v1", "TICK-001: Board"]);
+    expect(titles("Doing")).toEqual(["Plan — v1", "TICK-001: Board"]);
     expect(titles("Blocked")).toEqual(["Keymap"]);
     expect(titles("Done")).toEqual(["Release notes", "Monday notes"]);
     expect(screen.getByRole("region", { name: "Done this week" })).toBeInTheDocument();
@@ -54,17 +54,20 @@ describe("the Board", () => {
     for (const p of screen.getAllByTestId("progress")) expect(p.textContent).not.toMatch(/\d+\/\d+\s*(open)?\s*$/);
   });
 
-  it("shows at most one pill on a card, priority by shape; the kind in the card's head", async () => {
+  it("shows at most one pill on a card, priority by shape, and a plan's or spec's stage beside it; the kind in the card's head", async () => {
     await board();
 
     titles("Done");
     expect(card("Release notes").querySelectorAll(".pill")).toHaveLength(0);
     const spec = card("SPEC-001 — Board");
-    expect(spec.querySelectorAll(".pill")).toHaveLength(1);
+    // Its old `state: draft` reads as `stage: draft`: a pill, never its column.
+    expect(spec.querySelectorAll(".pill")).toHaveLength(2);
+    expect(within(spec).getByTestId("stage")).toHaveTextContent("draft");
     expect(spec.querySelector("[data-key=priority]")).toHaveClass("chip-filled");
     expect(spec.querySelector("[data-key=priority]")).toHaveTextContent("P1");
     expect(within(spec).getByTestId("kind")).toHaveTextContent("Spec");
     expect(card("Ideas").querySelector("[data-key=priority]")).toHaveClass("chip-outlined");
+    expect(within(card("Ideas")).queryByTestId("stage")).toBeNull();
   });
 
   it("the Done filter is This week by default, then Last week or All (undated Pages only there), newest first", async () => {
@@ -216,7 +219,7 @@ describe("the Board", () => {
 
     await userEvent.keyboard(">");
 
-    await waitFor(() => expect(titles("In progress")).toEqual(["SPEC-001 — Board", "Plan — v1", "TICK-001: Board"]));
+    await waitFor(() => expect(titles("Doing")).toEqual(["SPEC-001 — Board", "Plan — v1", "TICK-001: Board"]));
     expect(selectedTitle()).toBe("SPEC-001 — Board");
     expect(backend.of("set_page").map((c) => [c.args.path, c.args.edit])).toEqual([[SPEC, { column: "doing" }]]);
     expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstatus: doing\nstage: draft\npriority: 1\n---\n# SPEC-001 — Board\n");
@@ -229,7 +232,7 @@ describe("the Board", () => {
     expect(selectedTitle()).toBe("Ideas");
 
     await userEvent.keyboard("ml");
-    await waitFor(() => expect(titles("In progress")).toContain("Ideas"));
+    await waitFor(() => expect(titles("Doing")).toContain("Ideas"));
     await userEvent.keyboard("ml");
     await waitFor(() => expect(titles("Blocked")).toContain("Ideas"));
     await userEvent.keyboard("p3");
@@ -363,7 +366,7 @@ describe("the Board", () => {
       "Priority 2 2 p 2",
       "Priority 3 3 p 3",
       "Awaiting you a",
-      "In progress i",
+      "Doing i",
       "Blocked b",
       "To do t",
       "Tick x",
@@ -378,7 +381,7 @@ describe("the Board", () => {
     expect(shown(/Next state/)).toEqual([">", null]);
     expect(shown(/Tick/)).toEqual(["x", null]);
     expect(shown(/Priority 1/)).toEqual(["p 1", "1"]);
-    expect(shown(/In progress/)).toEqual([null, "i"]);
+    expect(shown(/Doing/)).toEqual([null, "i"]);
     expect(shown(/Copy link/)).toEqual([null, "y"]);
     await userEvent.keyboard("jjjj{Enter}");
     await waitFor(() => expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ priority: 1 }]));
@@ -396,9 +399,9 @@ describe("the Board", () => {
 
     await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
     const menu = screen.getByRole("menu", { name: "Card menu: Keymap" });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: /In progress/ }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /Doing/ }));
 
-    await waitFor(() => expect(titles("In progress")).toContain("Keymap"));
+    await waitFor(() => expect(titles("Doing")).toContain("Keymap"));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "doing" }]);
   });
 
@@ -412,7 +415,7 @@ describe("the Board", () => {
     await userEvent.keyboard("{Escape}");
     expect(selectedTitle()).toBe("Keymap");
     await userEvent.keyboard("mh");
-    await waitFor(() => expect(titles("In progress")).toContain("Keymap"));
+    await waitFor(() => expect(titles("Doing")).toContain("Keymap"));
 
     await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
     await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Move right/ }));

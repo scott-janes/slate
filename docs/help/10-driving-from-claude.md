@@ -45,7 +45,7 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 | `write` | writes a whole Page, new or replacing one | "write a note inbox/ideas.md with …" |
 | `edit` | replaces one exact piece of text that appears once | "in todo.md change 'Book dentist' to 'Book dentist Friday'" |
 | `page_cards` | the Board: its cards, with column, kind, project, priority and progress | "what's on my Board awaiting me?" |
-| `set_page` | moves a Board card to a column, sets its priority, or ticks it Done | "move the auth ticket to In progress" |
+| `set_page` | moves a Board card to a column, sets its priority, or ticks it Done | "move the auth ticket to Doing" |
 | `cards` | your todos and other task lines | "my todos" · "what did I finish this week?" |
 | `set_card` | ticks one, or sets its priority | "tick 'Book dentist'" |
 | `answer_grill` | accepts a suggestion, or writes your answer and ticks it | "accept Q1 in round 2" · "answer Q2 with: server-side" |
@@ -55,9 +55,10 @@ given as a Space-relative path (with or without `.md`), a Page UID or a
 | `templates` | the built-in and Space templates | "what templates does chalk have?" |
 | `create_from_template` | makes a Page from a template, in the Inbox by default | "make a Plan called 'Word count'" |
 
-- `set_page` writes the word the Page's type uses: a ticket moved to In
-  progress gets `state: doing`, a plan `state: active`. Done adds today's
-  `done:`; leaving Done removes it.
+- `set_page` writes `status:` with the column's word, the same for every
+  type (`doing` for Doing); an old `state:` line is rewritten to
+  `status:`/`stage:` first. Done adds today's `done:`; leaving Done removes
+  it.
 - A grill round cannot be moved: answer it (`answer_grill`) and it moves to
   Done by itself.
 - `set_card` fails with "has changed since it was read" when the line
@@ -91,7 +92,7 @@ Reading still works, and the app can always write.
   and Claude uses `answer_grill`; then `next`.
 - "What's waiting on me across everything?" reads the Board's Awaiting you
   with `page_cards`.
-- The skills move cards as they work (a ticket to In progress, then Done),
+- The skills move cards as they work (a ticket to Doing, then Done),
   and you watch the Board follow.
 - In slate, `SPC c` copies the next `/sw:` command for the open Page and
   `SPC y y` its `slate://` link; every skill takes either. `SPC y f` and

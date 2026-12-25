@@ -32,7 +32,7 @@ export interface Column {
 export const COLUMNS: Column[] = [
   { id: "awaiting-you", label: "Awaiting you", field: "awaiting", token: "awaiting-you" },
   { id: "todo", label: "To do", field: "todo", token: "fg" },
-  { id: "in-progress", label: "In progress", field: "in_progress", token: "in-progress" },
+  { id: "in-progress", label: "Doing", field: "in_progress", token: "in-progress" },
   { id: "blocked", label: "Blocked", field: "blocked", token: "blocked" },
   { id: "done", label: "Done", field: "done", token: "done" },
   { id: "recent", label: "Recently modified", field: "recent", token: "fg" },
@@ -51,8 +51,7 @@ export const VIEWS: { id: BoardView; label: string }[] = [
  */
 export function columnsFor(view: BoardView, recent: boolean): Column[] {
   return COLUMNS.filter((c) => c.id !== "recent" || recent)
-    .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"))
-    .map((c) => (view === "personal" && c.id === "in-progress" ? { ...c, label: "Doing" } : c));
+    .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"));
 }
 
 export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
@@ -74,8 +73,8 @@ export function moveChange(card: Card, from: ColumnId, to: ColumnId): CardEdit |
 }
 
 /**
- * `>`, the next state: Awaiting you or To do → In progress → done
- * (ticked); Blocked → In progress; any other status → Awaiting you. Null
+ * `>`, the next column: Awaiting you or To do → Doing → done
+ * (ticked); Blocked → Doing; any other status → Awaiting you. Null
  * when done.
  */
 export function nextChange(card: Card): CardEdit | null {
@@ -225,7 +224,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: "p2", key: "2", label: "Priority 2", priority: 2 },
   { id: "p3", key: "3", label: "Priority 3", priority: 3 },
   { id: "awaiting-you", key: "a", label: "Awaiting you", status: "awaiting-you" },
-  { id: "in-progress", key: "i", label: "In progress", status: "in-progress" },
+  { id: "in-progress", key: "i", label: "Doing", status: "in-progress" },
   { id: "blocked", key: "b", label: "Blocked", status: "blocked" },
   { id: "todo", key: "t", label: "To do", status: "todo" },
   { id: "tick", key: "x", label: "Tick" },

@@ -35,7 +35,7 @@ in `projects/<slug>/`, each plan in its own folder, `plans/<plan-slug>/`.
 ## /sw:triage
 
 Sorts the Inbox: each Page gets a category (bug, enhancement, note, plan)
-and a state (needs-triage, needs-info, ready-for-plan, ready-for-spec,
+and a stage (needs-triage, needs-info, ready-for-plan, ready-for-spec,
 wontfix). One that needs something from you waits in Awaiting you. The ones
 worth doing move into a project's `plans/` and leave a pointer behind.
 Plain words work too: "triage the Inbox", "what's waiting on me?".
@@ -71,7 +71,7 @@ always goes on to `/sw:build`. If it grows past one PR, grill says so and
 switches to rounds.
 
 When nothing is left to ask, `plan.md` gets `## Decisions` and
-`state: grilled`, and Claude names the next step: `/sw:build` for one PR,
+`stage: grilled`, and Claude names the next step: `/sw:build` for one PR,
 `/sw:spec` for more.
 
 ## /sw:spec and /sw:tickets
@@ -89,7 +89,7 @@ Story it offers subtasks and creates them only after you say yes.
 `/sw:build` takes the next ready ticket, `/sw:build TICK-003` a given one,
 and `/sw:build <plan slug>` a grilled plan with no spec or tickets (the fast
 path; on a stacked project its branch is `feat/<KEY>-<topic>`). It works
-test-first, moves the card to In progress, and stops to ask rather than
+test-first, moves the card to Doing, and stops to ask rather than
 stash your uncommitted changes. On a trunk project it commits once per
 acceptance criterion. It never pushes or opens a PR unless you ask; a
 stack is submitted with `gh-stack`.

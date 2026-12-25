@@ -1,6 +1,6 @@
 // REVIEW's keys, gitsigns style: `]c` `[c` walk hunks, `ga` accepts the hunk,
 // `gr` reverts it, `gA` accepts the file, `]g` `[g` the next or previous
-// Page; on a ticket in review, `gm` marks it reviewed (back to In progress)
+// Page; on a ticket in review, `gm` marks it reviewed (back to Doing)
 // and `gd` done. Two-key sequences, so `]` `[` `g` wait for the next key. One table
 // runs the keys and renders the hints (the float and the footers).
 

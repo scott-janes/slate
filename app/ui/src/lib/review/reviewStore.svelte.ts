@@ -239,7 +239,7 @@ export class ReviewStore {
     return /^type:\s*ticket\s*$/m.test(front) && (/^(state|status):\s*review\s*$/m.test(front) || /^status:\s*awaiting-you\s*$/m.test(front));
   }
 
-  /** `gm` Mark reviewed (back to In progress) or `gd` Mark done, on the ticket in review (`set_page`). */
+  /** `gm` Mark reviewed (back to Doing) or `gd` Mark done, on the ticket in review (`set_page`). */
   async markTicket(edit: PageEdit, said: string): Promise<boolean> {
     const space = this.deps.space();
     const path = this.selected;

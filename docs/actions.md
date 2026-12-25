@@ -157,7 +157,7 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
 | `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
 | `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item) |
-| `R` | `today.run` | run next step | — | → the "▶ <step>" button on In progress rows (TICK-031) |
+| `R` | `today.run` | run next step | — | → the "▶ <step>" button on Doing rows (TICK-031) |
 | item keys | `today.item` | open the item | rows | — |
 | sidebar `a` `x` `>` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
 

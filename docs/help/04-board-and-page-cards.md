@@ -6,18 +6,20 @@ every file:
 - **Plans, specs, tickets and grill rounds**, and any Page with a `status:`.
   No other Page is on the Board.
 - **A plan rolls up its tickets.** A ticket is its own card only while it
-  is Awaiting you, In progress or Blocked; the rest are counted on the
+  is Awaiting you, Doing or Blocked; the rest are counted on the
   plan's card ("8/25 tickets open") and listed when you expand it. A
   ticket's plan is the one its `plan:` names, else the plan folder it is in.
   A ticket with no plan is always its own card.
-- **Done** keeps a card for 7 days after its `done:` date. A plan's tickets
-  and grill rounds leave Done with the plan.
+- **Done** shows a card while its `done:` date is this week (since
+  Monday), the same week todos use. A plan's tickets and grill rounds leave
+  Done with the plan.
 
 A card shows its kind (Plan, Spec, Ticket, Round), a count that says what
 it counts ("3 questions open", "2/5 criteria", "8/25 tickets open") with a
 bar, the title, project, agent and age, and at most one pill: **Not in a
 project · `f` to file** for an Inbox Page, else its priority, else a
-blocked state. A grill round is titled after its plan: "Grill: CSV import
+blocked state; a plan or spec also shows its stage (`grilled`, `draft`,
+…) as a pill. A grill round is titled after its plan: "Grill: CSV import
 #2".
 
 A card whose next step is the agent's shows it as a button at its foot,
@@ -32,16 +34,17 @@ button: their action is yours.
 
 ## Awaiting you
 
-Awaiting you means Claude is stopped until you act: a spec in `draft`, a
-ticket in `review`, a grill round with open questions, or a Page with
-`status: awaiting-you`. Each card there says its one action, and `<cr>`
-does it:
+Awaiting you means Claude is stopped until you act: a Page with
+`status: awaiting-you` (a spec in `stage: draft` waiting for approval, a
+ticket to review, a draft plan), or a grill round with open questions. Each
+card there says its one action, from its type and stage, and `<cr>` does
+it:
 
 | Card | Action | `<cr>` |
 |---|---|---|
 | grill round | Answer 3 questions | opens the round full screen |
-| spec | Approve spec | opens the spec; `a` approves it (`state: ready`, so it moves to To do), `e` edits it in WRITE |
-| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed; there **Mark reviewed** (`gm`) moves it back to In progress and **Mark done** (`gd`) to Done |
+| spec | Approve spec | opens the spec; `a` approves it (`status: todo`, `stage: ready`, so it moves to To do), `e` edits it in WRITE |
+| ticket | Review TICK-011 | opens the ticket in REVIEW, diffed against what you last reviewed; there **Mark reviewed** (`gm`) moves it back to Doing and **Mark done** (`gd`) to Done |
 | plan, other Page | Review plan, Open page | opens it in WRITE |
 
 TODAY lists the same cards with the same actions, and `<cr>` there does
@@ -62,7 +65,7 @@ only its count ("3 done this week") until you go into it.
 
 `v` cycles the views:
 
-- **Agent**: the Page cards, in Awaiting you, To do, In progress, Blocked
+- **Agent**: the Page cards, in Awaiting you, To do, Doing, Blocked
   and Done.
 - **Personal**: your todos, in To do, Doing and Done.
 - **All**: both.
@@ -78,7 +81,7 @@ last) as a sixth column, and hides it again.
 | `j` `k` | card, and the tickets of an expanded plan (the selection stays in view) |
 | `<cr>` | the card's action in Awaiting you; on a plan, show or fold its tickets; on a listed ticket, open it; else open the Page at its top in WRITE (`<C-o>` comes back) |
 | `l` on a plan | show its tickets (`l` again moves on); `h` folds them |
-| `>` | next state: To do or Awaiting you, then In progress, then Done |
+| `>` | next column: To do or Awaiting you, then Doing, then Done |
 | `m` then `h` `l` | move the card a column (or drag it) |
 | `p` then `1` `2` `3` | priority |
 | `x` | tick or untick |
@@ -95,10 +98,11 @@ last) as a sixth column, and hides it again.
 The card's menu lists each item with its key. A key drawn as a key (`>`,
 `m h`, `p 1`, `x`, `i`, `s`) is the Board's own, so it works without the
 menu. A muted, underlined letter works only while the menu is open: `1`
-picks Priority 1, `i` In progress, `y` Copy link, and so on.
+picks Priority 1, `i` Doing, `y` Copy link, and so on.
 
-Moving a Page card writes its frontmatter (`status:`, or `state:` in its
-type's own word); moving a todo rewrites its one line.
+Moving a Page card writes its frontmatter `status:` (the column's word, the
+same for every type; an old `state:` line is rewritten to `status:` and
+`stage:` first, never written); moving a todo rewrites its one line.
 
 ## Pipeline and stack
 
