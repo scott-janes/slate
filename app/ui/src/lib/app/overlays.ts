@@ -76,3 +76,11 @@ export function openSwitcher(w: AppWindow) {
   w.loadSpaces();
   w.switcherOpen = true;
 }
+
+/** Run's project picker answered (`ok`: written, the run goes on) or cancelled. */
+export function answerRunProject(w: AppWindow, ok: boolean) {
+  const asked = w.runProject;
+  w.runProject = null;
+  asked?.done(ok);
+  if (!ok) void tick().then(() => w.focusMain());
+}

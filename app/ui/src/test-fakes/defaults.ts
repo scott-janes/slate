@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type ChangedBy, type Commit, type GitState, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type Settings, type SettingsView, type SpaceInfo, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type ChangedBy, type Commit, type GitState, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 
 function splice(text: string, start: number, len: number, put: string[]): string {
@@ -215,6 +215,8 @@ export interface FakeOptions {
   images?: Record<string, string>;
   /** How long ago (seconds) Pages were last written, by path: `recent_pages` lists these newest first. */
   ages?: Record<string, number>;
+  /** What a run must ask first (`run_place`), until `set_run_project` answers it; absent: every run is placed. */
+  runPlace?: RunPlace;
   /** The agent CLIs found (default: claude only). */
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Agent sessions writing Pages lately (`presence`). */

@@ -20,6 +20,16 @@ project · `f` to file** for an Inbox Page, else its priority, else a
 blocked state. A grill round is titled after its plan: "Grill: CSV import
 #2".
 
+A card whose next step is the agent's shows it as a button at its foot,
+whether or not it is selected: **▶ Write spec** on a grilled plan, **▶
+Make tickets** on a spec, **▶ Build TICK-009** on a ticket. A grilled plan
+the grill marked `size: small` shows **▶ Build**: it is built straight from
+its Decisions, with no spec or tickets. The button runs the step with your
+default agent, as `r` in the card's menu does; with no agent set up it is
+disabled and says so. A run on a plan with no project (or a project with
+no repo) asks for them first (see Agents). Awaiting you cards have no run
+button: their action is yours.
+
 ## Awaiting you
 
 Awaiting you means Claude is stopped until you act: a spec in `draft`, a

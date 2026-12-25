@@ -28,6 +28,10 @@ export const PAGES: Record<string, string> = {
     "---\ntype: plan\nstate: active\nticket: BUD-88\nticket_type: Story\n---\n# Spending reports\n\n## Ticket\n\n[BUD-88](https://acme.atlassian.net/browse/BUD-88) · Story · In Progress\n\n- [x] Grill it\n- [ ] Build it\n- [ ] Ship it\n",
   [`${REPORTS}/tickets/TICK-004-monthly-report.md`]: ticket("TICK-004 Monthly report", "doing", "priority: 2\n", ["[x] Totals", "[ ] Chart"]),
   [`${REPORTS}/tickets/TICK-005-export-pdf.md`]: ticket("TICK-005 Export PDF", "todo", "", ["[ ] Export"]),
+  "projects/homelab/plans/2026-12-20-dns/plan.md":
+    "---\ntype: plan\nstate: grilled\nsize: small\n---\n# Pi-hole DNS\n\n## Decisions\n\n- One Pi-hole on the NAS (lite)\n",
+  "projects/budget-app/plans/2026-12-21-recurring/plan.md":
+    "---\ntype: plan\nstate: grilled\nsize: large\n---\n# Recurring payments\n\n## Decisions\n\n- Detect, then confirm ([[round-01]])\n",
   [`${BACKUPS}/plan.md`]: "---\ntype: plan\nstate: active\n---\n# Restic backups\n\n- [ ] Nightly job\n- [ ] Restore drill\n",
   [`${BACKUPS}/grill/round-01.md`]:
     "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill round 1\n\n- [ ] **Q1 — Where do backups go?**\n  - suggestion: B2, with a local copy on the NAS.\n  - answer:\n",

@@ -37,6 +37,7 @@
   import Preview from "./lib/Preview.svelte";
   import Settings from "./lib/Settings.svelte";
   import FileToProject from "./lib/FileToProject.svelte";
+  import RunProject from "./lib/agent/RunProject.svelte";
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
@@ -55,7 +56,7 @@
   import { run } from "./lib/app/leaderHandlers";
   import { branchItems, closeMenu, editorMenu, findItems, modeItems, showMenu } from "./lib/app/menus";
   import { mountWindow } from "./lib/app/mount";
-  import { captured, fileTo, openSwitcher } from "./lib/app/overlays";
+  import { answerRunProject, captured, fileTo, openSwitcher } from "./lib/app/overlays";
   import { chooseSpace, setMcpAccess, spaceAdded } from "./lib/app/spaces";
   import MissingSpace from "./lib/app/MissingSpace.svelte";
   import WriteHeader from "./lib/app/WriteHeader.svelte";
@@ -120,6 +121,17 @@
       w.filing = null;
       void tick().then(() => w.focusMain());
     }}
+  />
+{/if}
+
+{#if w.runProject}
+  <RunProject
+    space={w.runProject.space}
+    path={w.runProject.path}
+    place={w.runProject.place}
+    report={(e) => w.toasts.error(e)}
+    onsaved={() => answerRunProject(w, true)}
+    onclose={() => answerRunProject(w, false)}
   />
 {/if}
 

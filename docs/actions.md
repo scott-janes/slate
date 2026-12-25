@@ -93,7 +93,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `f` | `card.file` | file to project | "Not in a project" pill (text) | → card menu, pill is a button |
 | `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
 | `s` | `card.stack` | stack | — | → header Stack button, card menu |
-| menu `r` | `card.run` | Run: step | ▶ on the card | — |
+| menu `r` | `card-menu.run` | Run: step | ▶ on the card | the card's labelled "▶ <step>" button, always shown (TICK-031) |
 | menu `S` | `card.sessions` | Sessions… | menu | — |
 | menu `y` | `card.copy-link` | Copy link | — | new in the card menu |
 | menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |
@@ -157,6 +157,7 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
 | `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
 | `x` `>` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item) |
+| `R` | `today.run` | run next step | — | → the "▶ <step>" button on In progress rows (TICK-031) |
 | item keys | `today.item` | open the item | rows | — |
 | sidebar `a` `x` `>` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |
 
@@ -174,7 +175,8 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `/` `<esc>` | `write-sidebar.filter` / `.clear` | filter | — | → footer |
 
 PLAN sidebar (`PLAN_KEYS`: `a` ticket, `g` round, `s` state, `<cr>` open,
-`h l` fold, `/` filter, `r` rename, `d` delete, `f` file): rows click
+`h l` fold, `/` filter, `r` rename, `d` delete, `f` file, `R` run next
+step): rows click
 open/fold; the rest only keys → footer hints clickable and the tree menu on
 its rows. REVIEW, INSIGHTS and TODAY sidebars: footers clickable. Agents
 tab: rows.
@@ -189,6 +191,7 @@ tab: rows.
 | Sessions | `j k l h <cr> r t c d v q` | buttons for each | — (TICK-027) |
 | Agent panel | `j k ⌃C N T S q` | buttons | footer → clickable |
 | Run menu | `j k <cr> <esc>` | items | — |
+| Run's project and repo picker | `<c-j>/<c-k>` `<cr>` `<c-n>` `<esc>` | rows, New project row, Choose / Save and run, Cancel / Back (TICK-031) | — |
 | Switcher, File to project, Quick capture, Prompt, Help, Keybindings | `<cr>` `<esc>` `<tab>` `[` `]` `/` | buttons for each | — |
 
 ## Left as keys only
@@ -214,6 +217,8 @@ From the registry (`allActions`, counted after TICK-028):
   grill 11, WRITE sidebar 9, PLAN sidebar 11, TODAY sidebar 6, TODAY 8,
   Harpoon 7, agent panel 6, Sessions 9, REVIEW 11, Changed 5, History 3,
   INSIGHTS 5, drill-down 7, INSIGHTS sidebar 4, editor 1).
+- **TICK-031 adds 6**: `today.run` and `plan-sidebar.run` (`R`), and Run's
+  project and repo picker's 4 (`run-project.*`).
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

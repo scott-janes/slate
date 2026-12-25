@@ -3,7 +3,7 @@
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
 // alternative to Copy for Claude, never a replacement: both work.
-import { type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, api } from "../api";
+import { type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, api } from "../api";
 import { message } from "../pageSession.svelte";
 import { type OutputLine, describe } from "./stream";
 
@@ -15,6 +15,8 @@ export interface AgentHost {
   notice(text: string): void;
   /** A run wrote Pages it hadn't before (newest last). */
   wrote?(run: AgentRun, pages: string[]): void;
+  /** Asks for the plan's project and repo (Run's picker); true once they are written. */
+  askProject?(space: string, path: string, place: RunPlace): Promise<boolean>;
 }
 
 /** The agent sessions writing `path` in `space` lately. */
@@ -133,8 +135,28 @@ export class AgentStore {
     }
   }
 
-  /** Runs the Page's next sw step with `agent` (else the default). */
+  /**
+   * Whether a run on the Page can start: a Page in a plan runs in its
+   * project's repo, never the Space's folder, so a missing project or repo
+   * is asked for first (the host's picker); false when it isn't given.
+   */
+  private async placed(space: string, path: string): Promise<boolean> {
+    let place: RunPlace;
+    try {
+      place = await api.runPlace(space, path);
+    } catch (e) {
+      this.host.report(message(e));
+      return false;
+    }
+    if (!place.need) return true;
+    if (this.host.askProject) return this.host.askProject(space, path, place);
+    this.host.report(`${path} needs its project and repo before an agent runs on it`);
+    return false;
+  }
+
+  /** Runs the Page's next sw step with `agent` (else the default), asking for its project and repo first when it has none. */
   async run(space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null): Promise<AgentRun | null> {
+    if (!(await this.placed(space, path))) return null;
     try {
       const run = await api.agentRun(space, path, agent, mode);
       this.started(run);
@@ -152,6 +174,7 @@ export class AgentStore {
 
   /** "Send answers": the round's plan continues in its session. */
   async sendAnswers(space: string, path: string): Promise<AgentRun | null> {
+    if (!(await this.placed(space, path))) return null;
     try {
       const run = await api.agentSendAnswers(space, path);
       this.started(run);

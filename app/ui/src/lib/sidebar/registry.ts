@@ -60,6 +60,7 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       agents: [],
       "*": [
         "plan-sidebar.open",
+        "plan-sidebar.run",
         "plan-sidebar.ticket",
         "plan-sidebar.round",
         "plan-sidebar.state",

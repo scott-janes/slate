@@ -36,7 +36,8 @@ and MCP are thin layers over it.
   `runner.rs` (every program runs through `CommandRunner`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `minilm.rs` (the real embedder).
-- Agents: `agents.rs` (the runner's rules, no processes), `runs.rs` (run
+- Agents: `agents.rs` (the runner's rules, no processes), `run_project.rs`
+  (where a run starts, or asking for the project and repo), `runs.rs` (run
   log), `transcript.rs`, `presence.rs`.
 - Also: `insights/` (INSIGHTS and the weekly review), `notify.rs`,
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).

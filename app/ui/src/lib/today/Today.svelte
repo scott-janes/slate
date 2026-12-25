@@ -34,6 +34,7 @@
   import { NOT_CONNECTED, agentLabel } from "../agent/agents.svelte";
   import GrillSplit from "../plan/GrillSplit.svelte";
   import SpecApprove from "../plan/SpecApprove.svelte";
+  import PlayIcon from "@lucide/svelte/icons/play";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -293,7 +294,20 @@
     }),
     plan: onCursorTodo((card) => void makePlan(card)),
     grill: onCursorTodo((card) => void grillWithClaude(card)),
+    run: () => runAt(cursor),
   };
+
+  /** Whether a row's Card shows the next-step button: an In progress Page card of this Space whose next step is an agent's. */
+  const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "in-progress";
+
+  /** R, or a row's button: runs the next step of the Card at `i` (as the Board's button does). */
+  function runAt(i: number) {
+    const item = items[i];
+    if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs an In progress card's next step: move to one first");
+    cursor = i;
+    if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+    void ctx.agents?.run(item.card.space, item.card.path);
+  }
 
   /** Handles a key while TODAY has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
@@ -472,7 +486,23 @@
                   <ul role="list" aria-label={s.label} class="mt-1">
                     <li class="px-2 pt-1 text-[11px] text-chrome-muted" aria-hidden="true">{s.label}</li>
                     {#each section(group, s.field) as card (card.id)}
-                      <li>{@render cardRow(card, false)}</li>
+                      {#if s.field === "in_progress" && runnable(card) && ctx.agents}
+                        <li class="today-run flex items-center gap-1">
+                          {@render cardRow(card, false)}
+                          <button
+                            class="btn btn-secondary btn-sm shrink-0"
+                            data-action="today.run"
+                            aria-label="Run: {card.page?.run}"
+                            title={ctx.agents.connected === false ? NOT_CONNECTED : `Run: ${card.page?.run} (R)`}
+                            disabled={ctx.agents.connected === false}
+                            onclick={() => runAt(indexOfCard(card))}
+                          >
+                            <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page?.run}
+                          </button>
+                        </li>
+                      {:else}
+                        <li>{@render cardRow(card, false)}</li>
+                      {/if}
                     {/each}
                   </ul>
                 {/if}

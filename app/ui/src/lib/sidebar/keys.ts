@@ -18,7 +18,7 @@ export const WRITE_KEYS: KeyBinding<WriteAction>[] = [
   { keys: ["Escape"], action: "clear", label: "clear filter", hidden: true },
 ];
 
-export type PlanAction = "move" | "open" | "fold" | "filter" | "clear" | "ticket" | "round" | "rename" | "delete" | "state" | "file";
+export type PlanAction = "move" | "open" | "fold" | "filter" | "clear" | "ticket" | "round" | "rename" | "delete" | "state" | "file" | "run";
 
 /** The plans sidebar's keys; the footer shows them too. */
 export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
@@ -33,6 +33,7 @@ export const PLAN_KEYS: KeyBinding<PlanAction>[] = [
   { keys: ["r"], action: "rename", label: "rename" },
   { keys: ["d"], action: "delete", label: "delete" },
   { keys: ["f"], action: "file", label: "file" },
+  { keys: ["R"], action: "run", label: "run next step" },
 ];
 
 export type TodayAction = "move" | "open" | "add" | "delete" | "toggle" | "tomorrow";

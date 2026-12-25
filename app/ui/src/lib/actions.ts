@@ -23,6 +23,7 @@ import { TODAY_KEYS } from "./today/keys";
 import { HARPOON_KEYS } from "./harpoonKeys";
 import { AGENT_PANEL_KEYS } from "./agent/panelKeys";
 import { SESSION_KEYS } from "./agent/sessionKeys";
+import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
@@ -258,6 +259,7 @@ export const SCOPES: Scope[] = [
       rename: ["tree-menu"],
       delete: ["tree-menu"],
       file: ["tree-menu"],
+      run: ["tree-menu"],
     },
   },
   {
@@ -284,6 +286,7 @@ export const SCOPES: Scope[] = [
       tomorrow: ["footer"],
       plan: ["footer"],
       grill: ["footer"],
+      run: ["button"],
     },
   },
   {
@@ -325,6 +328,11 @@ export const SCOPES: Scope[] = [
       view: ["button"],
       close: ["button"],
     },
+  },
+  {
+    id: "run-project",
+    rows: fromBindings(RUN_PROJECT_KEYS),
+    places: { move: ["row"], choose: ["button", "row"], new: ["row"], cancel: ["button"] },
   },
   {
     id: "review",

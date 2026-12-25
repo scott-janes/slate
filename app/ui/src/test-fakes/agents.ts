@@ -65,6 +65,13 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     }
     case "agent_history":
       return F.agentRuns.map((r) => ({ ...r }));
+    case "run_place":
+      F.shown(args.space);
+      return F.runPlace ?? { cwd: "/Users/me/git/repo", project: null, need: null, projects: [] };
+    case "set_run_project":
+      F.shown(args.space);
+      F.runPlace = null;
+      return { cwd: (args.repo as string | null) ?? "/Users/me/git/repo", project: args.project, need: null, projects: [] };
     case "next_step": {
       const space = F.shown(args.space);
       const path = args.path as string;

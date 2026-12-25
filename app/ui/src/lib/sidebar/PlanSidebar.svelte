@@ -12,7 +12,7 @@
   // template) and `g` the next grill round (Grill round template); `s`
   // cycles the state of the plan or ticket; `r` renames the Page and `d`
   // trashes it (after y); `f` files the plan (or an Unfiled Page) to a
-  // project. Above the plans, **Unfiled**: the Inbox's plans and notes no
+  // project; `R` runs the row's next step with the default agent. Above the plans, **Unfiled**: the Inbox's plans and notes no
   // project holds yet, with a count. All through slate-core. Reads the plans again
   // whenever the watcher reports a change, and after each of its own.
   import { onMount, tick } from "svelte";
@@ -23,6 +23,7 @@
   import { latest } from "../latest";
   import { rowNav } from "./rowNav";
   import AgentsList from "./AgentsList.svelte";
+  import { NOT_CONNECTED } from "../agent/agents.svelte";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
@@ -295,6 +296,15 @@
       const plan = plans.find((p) => p.folder === folder);
       if (plan) ctx.fileToProject(plan.path);
       else ctx.report("f files a plan: move to it first");
+    },
+    run: () => {
+      // The focused row's Page (a plan folder: its plan.md), as the Board's button runs a card.
+      const row = nav.focused();
+      const path = row?.dataset.kind === "folder" ? plans.find((p) => p.folder === row.dataset.path)?.path : row?.dataset.kind === "page" ? row.dataset.path : undefined;
+      const space = ctx.space?.name;
+      if (!path || !space) return void ctx.report("R runs a plan or Page's next step: move to one first");
+      if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+      void ctx.agents?.run(space, path);
     },
     state: () => {
       const row = nav.focused();

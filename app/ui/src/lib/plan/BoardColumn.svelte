@@ -117,12 +117,13 @@
               tabindex="-1"
               class="card-run"
               data-testid="card-run"
+              data-action="card-menu.run"
               aria-label="Run: {card.page.run}"
               title={agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (the card's menu: r)`}
               disabled={agents.connected === false}
               onclick={() => onrun(card)}
             >
-              <PlayIcon size={12} strokeWidth={1.75} aria-hidden="true" />
+              <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page.run}
             </button>
           {/if}
           {#if expanded(card)}

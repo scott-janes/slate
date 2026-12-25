@@ -96,6 +96,24 @@ export interface NextStep {
   mode: RunMode;
 }
 
+/** What Run must ask before a run on a plan (slate-core `RunNeed`). */
+export type RunNeed = "project" | "repo";
+
+/** A project Run's picker offers, with its repo as `_config.md` writes it. */
+export interface ProjectRepo {
+  name: string;
+  repo: string | null;
+}
+
+/** Where a run on a Page starts, or what to ask first (slate-core `RunPlace`). */
+export interface RunPlace {
+  /** The folder the run starts in; null while `need` is set. */
+  cwd: string | null;
+  project: string | null;
+  need: RunNeed | null;
+  projects: ProjectRepo[];
+}
+
 /** One agent session of a plan (slate-core `SessionSummary`, with whether a transcript is there). */
 export interface AgentSessionInfo {
   agent: AgentKind;

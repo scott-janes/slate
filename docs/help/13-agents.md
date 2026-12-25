@@ -26,11 +26,16 @@ Claude".
   open questions, where the header reads **Answer 2 questions** instead
   (answer them, then Send answers). While a run on the plan is working it
   reads **Running…** with **Stop**.
-- **Board cards** whose next step is an agent's (Write spec, Make tickets,
-  Build) show a small run icon on hover and on the selected card; a click
-  runs the step. The card's menu (`.` or a right-click) has **Run** (`r`)
-  and **Sessions…** (`S`). Awaiting you cards keep their own action, such
-  as "Answer 3 questions".
+- **Board cards** whose next step is an agent's show it as a button at the
+  card's foot, always, selected or not: **▶ Write spec**, **▶ Make
+  tickets**, **▶ Build TICK-009**. A click runs the step, as **Run** (`r`)
+  in the card's menu (`.` or a right-click) does; the menu also has
+  **Sessions…** (`S`). Awaiting you cards keep their own action, such as
+  "Answer 3 questions".
+- **TODAY's In progress rows** have the same button; `R` runs the row
+  under the cursor.
+- **The plan tree** (PLAN's sidebar): a row's right-click menu has **Run
+  next step** (`R` on the focused row), on the plan or the Page.
 - With no agent set up, the run buttons are disabled and say "Set up in
   Settings → Agents". Copy for Claude still works.
 
@@ -41,7 +46,22 @@ Claude".
 | every step with OpenCode | interactively | a terminal (see Permissions) |
 
 The agent starts in the project's repo, taken from `_config.md`'s project
-map, or in the Space's folder when the plan has no project.
+map. A run on a plan (or a Page in one) never starts in the Space's
+folder: when the plan has no project, or its project has no repo row,
+slate asks first. Pick the project (type to filter; `ctrl-n` makes a new
+one from what you typed; `ctrl-j` `ctrl-k` move, `<cr>` picks, `<esc>`
+cancels) and, if it has no repo yet, give the repo's folder (`~/` is your
+home). slate writes `project:` on the plan and the project's row in
+`_config.md`, then runs. A Page outside any plan (an Inbox Page, a
+handoff) with no project runs in the Space's folder.
+
+## Small plans skip the ceremony
+
+The grill writes `size: small` or `size: large` on a plan it finishes. A
+grilled **small** plan (one PR's worth) has **▶ Build** as its next step,
+straight from its Decisions: no spec, no tickets, no spec approval. A
+**large** one goes to **▶ Write spec**, then tickets. A plan without a
+size works as before.
 
 ## One session per plan
 

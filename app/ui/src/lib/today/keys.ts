@@ -2,7 +2,7 @@
 // and the action registry (`lib/actions.ts`) reads them.
 import type { KeyBinding } from "../keymap";
 
-export type TodayViewAction = "move" | "open" | "new-page" | "add" | "toggle" | "tomorrow" | "plan" | "grill";
+export type TodayViewAction = "move" | "open" | "new-page" | "add" | "toggle" | "tomorrow" | "plan" | "grill" | "run";
 
 /** TODAY's own keys; any other key may be an item's. */
 export const TODAY_KEYS: KeyBinding<TodayViewAction>[] = [
@@ -14,4 +14,5 @@ export const TODAY_KEYS: KeyBinding<TodayViewAction>[] = [
   { keys: [">"], action: "tomorrow", label: "tomorrow" },
   { keys: ["P"], action: "plan", label: "plan" },
   { keys: ["G"], action: "grill", label: "grill" },
+  { keys: ["R"], action: "run", label: "run next step" },
 ];

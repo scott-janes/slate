@@ -87,6 +87,13 @@ is `space-format.md`.
   `projects/<p>/plans/<date>-<slug>/`, pins following, and sets `project:`;
   a new project's folder is made). A reopened grill question's `answer:` is
   cleared (`grill.rs`), so Accept then records the suggestion.
+- `run_project.rs` is where a run starts or what to ask first
+  (`Space::run_place`: the Page's project, else its plan's, and the repo
+  from `_config.md`; a Page in a plan never runs in the Space's folder, so
+  `RunNeed::Project` / `RunNeed::Repo`) and the answer's write
+  (`Space::set_run_project`: the plan's `project:` and the project map
+  row). The UI asks through `lib/agent/RunProject.svelte` before every run
+  (`AgentStore.run`, Send answers).
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
   settings, the prompt for a Page's next step (Claude `/sw:<cmd>`, OpenCode
   told to read the skill's SKILL.md), the exact headless / interactive /
