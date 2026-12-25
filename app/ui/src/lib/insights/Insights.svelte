@@ -8,6 +8,7 @@
   // to open one in WRITE, gp for PLAN, <esc> back. [ ] (or the range
   // buttons) change the range, R (or Refresh) reads again, W (or Weekly
   // review, as SPC t w) writes this week's review page.
+  import KeyHints from "../KeyHints.svelte";
   import { onMount } from "svelte";
   import LayoutGridIcon from "@lucide/svelte/icons/layout-grid";
   import RefreshIcon from "@lucide/svelte/icons/refresh-cw";
@@ -335,9 +336,7 @@
   </div>
 
   <footer class="hint-footer">
-    {#each hints as [k, label] (k)}
-      <span><kbd class="kbd">{k}</kbd>{label}</span>
-    {/each}
+    <KeyHints {hints} />
   </footer>
 </div>
 

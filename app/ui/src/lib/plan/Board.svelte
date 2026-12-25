@@ -67,6 +67,7 @@
   import FilterIcon from "@lucide/svelte/icons/list-filter";
   import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
   import { latest } from "../latest";
+  import KeyHints from "../KeyHints.svelte";
 
   let { ctx }: ModeViewProps = $props();
 
@@ -574,8 +575,8 @@
 
   /** What the hint line shows: the key typed waiting for its second, the selected card's keys, or an empty column. */
   const hints = $derived.by((): [string, string][] => {
-    if (pending === "p") return [["p", "priority: 1 2 3"]];
-    if (pending === "m") return [["m", "move: h l"]];
+    if (pending === "p") return [["1/2/3", "priority"]];
+    if (pending === "m") return [["h/l", "move"]];
     if (col === doneColumn && !doneOpen) return [["<cr>/l", "show Done"]];
     if (selected) return cardHints(selected);
     return [["h/l", unfiledOnly ? "nothing here is outside a project: another column, or u shows all" : "empty column: another column"]];
@@ -947,14 +948,10 @@
   <!-- The hint footer is always there, one line high: the keys change, nothing moves. -->
   <div class="hint-footer gap-6 px-4">
     <p role="note" aria-label="Card keys" class="flex min-w-0 items-center gap-4 overflow-hidden">
-      {#each hints as [k, label] (k)}
-        <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
-      {/each}
+      <KeyHints {hints} />
     </p>
     <p class="ml-auto flex shrink-0 items-center gap-4" aria-label="Board keys">
-      {#each boardHints as [k, label] (k)}
-        <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
-      {/each}
+      <KeyHints hints={boardHints} />
     </p>
   </div>
 

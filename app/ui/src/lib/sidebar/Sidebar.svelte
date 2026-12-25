@@ -11,6 +11,7 @@
   import type { AppMode } from "../api";
   import { modeOf } from "../modes";
   import RailIcon from "./RailIcon.svelte";
+  import KeyHints from "../KeyHints.svelte";
   import { SIDEBARS } from "./registry";
   import type { SidebarContext, SidebarExports } from "./types";
 
@@ -77,6 +78,7 @@
   aria-label="Sidebar"
   data-expanded={expanded}
   data-pane={expanded ? "tree" : undefined}
+  data-key-scope
   tabindex="-1"
   class={["sidebar flex shrink-0 flex-col border-r border-chrome-border focus:outline-none", expanded ? "w-[280px]" : "w-11 items-center"]}
   bind:this={host}
@@ -98,9 +100,7 @@
         <spec.component bind:this={inner} {ctx} {source} />
       </div>
       <footer role="note" aria-label="Sidebar keys" class="hint-footer">
-        {#each spec.hints.flat() as [k, what] (k)}
-          <span><kbd>{k}</kbd> {what}</span>
-        {/each}
+        <KeyHints hints={spec.hints.flat()} />
       </footer>
     {:else}
       <p class="m-3 text-sm text-chrome-muted">

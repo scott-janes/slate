@@ -13,6 +13,7 @@
   import { grillControls } from "./controls";
   import GrillQuestion from "./GrillQuestion.svelte";
   import { GRILL_NAV_HINTS, type GrillAction } from "./keys";
+  import KeyHints from "../KeyHints.svelte";
   import { GrillRound, type WriteResult } from "./round.svelte";
 
   interface Props {
@@ -122,6 +123,10 @@
       else if (onsendanswers) onsendanswers();
       else report("Send answers needs the agent runner");
     },
+    pick: (n) => {
+      const q = round.questions[round.index];
+      return !!q && !!cards[q.id]?.pick(n);
+    },
   });
 
   const keys = {
@@ -227,9 +232,6 @@
     {/each}
   </ol>
   <footer class="mx-auto mt-4 flex max-w-[720px] flex-wrap gap-x-4 gap-y-1 text-[11px] text-chrome-muted" aria-label="Grill keys">
-    {#each GRILL_NAV_HINTS as [k, label] (k)}
-      <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
-    {/each}
-    <span class="inline-flex items-center gap-1.5"><kbd>i</kbd> answer</span>
+    <KeyHints hints={GRILL_NAV_HINTS} />
   </footer>
 </section>

@@ -5,6 +5,8 @@
   // they open the next panel), then the app modes, then the other actions,
   // in plain text. Features not built yet are listed, marked "not yet".
   import type { LeaderOption } from "./leader";
+  import KeyHints from "./KeyHints.svelte";
+  import { press } from "./press";
   import { modeForAction } from "./modes";
 
   interface Props {
@@ -38,21 +40,37 @@
   </h2>
   <ul class="grid grid-flow-col grid-rows-6 gap-x-8" style:grid-auto-columns="minmax(11rem, 1fr)">
     {#each sorted as { option } (option.key)}
-      <li class="flex h-6 items-center gap-2 text-[13px]">
-        <kbd class="min-w-[22px]">{option.key}</kbd>
-        <span class="text-chrome-muted" aria-hidden="true">→</span>
-        {#if option.group}
-          <span class="font-medium text-chrome-accent">+{option.label}</span>
-        {:else}
-          <span class={option.ready ? "text-chrome-fg" : "text-chrome-muted"}>{option.label}</span>
-        {/if}
-        {#if !option.ready}
-          <span class="text-[11px] text-chrome-muted">not yet</span>
-        {/if}
+      <li>
+        <!-- A click types the key: the leader goes on (a group) or runs the action. -->
+        <button
+          type="button"
+          tabindex="-1"
+          class="which-key-entry flex h-6 w-full items-center gap-2 rounded px-1 text-left text-[13px]"
+          data-key={option.key}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={(e) => press(e.currentTarget, option.key === " " ? "<space>" : option.key)}
+        >
+          <kbd class="min-w-[22px]">{option.key}</kbd>
+          <span class="text-chrome-muted" aria-hidden="true">→</span>
+          {#if option.group}
+            <span class="font-medium text-chrome-accent">+{option.label}</span>
+          {:else}
+            <span class={option.ready ? "text-chrome-fg" : "text-chrome-muted"}>{option.label}</span>
+          {/if}
+          {#if !option.ready}
+            <span class="text-[11px] text-chrome-muted">not yet</span>
+          {/if}
+        </button>
       </li>
     {/each}
   </ul>
   <p class="hint-footer -mx-5 mt-2 justify-center border-chrome-border">
-    <span><kbd>&lt;esc&gt;</kbd> close</span><span><kbd>&lt;bs&gt;</kbd> back</span>
+    <KeyHints hints={[["<esc>", "close"], ["<bs>", "back"]]} />
   </p>
 </div>
+
+<style>
+  .which-key-entry:hover {
+    background: var(--hover);
+  }
+</style>

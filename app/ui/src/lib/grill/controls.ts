@@ -31,6 +31,8 @@ export interface GrillView {
   report(error: string | null): void;
   /** "Send answers": the plan's agent session continues the grill; left out, <c-enter> isn't taken. */
   sendAnswers?(): void;
+  /** 1–9 off the answer box: picks that option of the question in hand; false if it has none. */
+  pick?(n: number): boolean;
 }
 
 export function grillControls(round: GrillRound, view: GrillView) {
@@ -80,7 +82,7 @@ export function grillControls(round: GrillRound, view: GrillView) {
 
   return {
     /** The grill keys over these actions. */
-    keys: grillKeys(() => actions),
+    keys: grillKeys(() => actions, (n) => view.pick?.(n) ?? false),
     /** Runs `action` (from a button or the palette); false if the view has none. */
     run(action: GrillAction): boolean {
       const run = actions[action];

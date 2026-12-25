@@ -11,6 +11,7 @@
   // <esc> comes back. A Space that isn't a git repository is offered
   // `git init`. The state is the window's `ReviewStore` (`ctx.review`),
   // read again whenever slate commits or a Page changes outside slate.
+  import KeyHints from "../KeyHints.svelte";
   import FileDiffIcon from "@lucide/svelte/icons/file-diff";
   import HistoryIcon from "@lucide/svelte/icons/history";
   import { onMount, tick } from "svelte";
@@ -222,7 +223,7 @@
           style:top={`${(floatRow + 1) * LINE + (review.inline ? 8 : 36)}px`}
         >
           <b>hunk {review.hunk + 1}/{hunks}</b>
-          {#each hintsOf(HUNK_KEYS) as [k, label] (k)}{" "}<span><kbd>{k}</kbd> {label}</span>{/each}
+          <KeyHints hints={hintsOf(HUNK_KEYS)} />
         </div>
       {/if}
     </div>
@@ -333,7 +334,7 @@
     border-radius: 4px;
     padding: 0 6px;
   }
-  .hunk-float kbd,
+  .hunk-float :global(kbd),
   section kbd {
     color: var(--chrome-fg);
     background: none;

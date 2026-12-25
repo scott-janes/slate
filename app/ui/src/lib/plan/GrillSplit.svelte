@@ -12,6 +12,8 @@
   import { grillControls } from "../grill/controls";
   import GrillQuestion from "../grill/GrillQuestion.svelte";
   import { GRILL_NAV_HINTS } from "../grill/keys";
+  import KeyHints from "../KeyHints.svelte";
+  import { pressFrom } from "../press";
   import { GrillRound } from "../grill/round.svelte";
   import { message } from "../pageSession.svelte";
   import { pageName } from "./board";
@@ -110,6 +112,7 @@
       onsendanswers();
       onclose("Answers sent: the agent picks up the round");
     },
+    pick: (n) => view?.pick(n) ?? false,
   });
 
   const keys = {
@@ -153,7 +156,7 @@
         <span class="sr-only">{round.questions.length - round.open} answered · {round.open} open</span>
         <span aria-hidden="true">{round.questions.length - round.open}/{round.questions.length}</span>
       </span>
-      <span class="ml-3 flex items-center gap-1.5 text-xs text-chrome-muted">Back to the Board <kbd>esc</kbd></span>
+      <button type="button" class="btn btn-quiet btn-sm ml-3" onclick={(e) => pressFrom(e.currentTarget, "<esc>")}>Back to the Board <kbd>esc</kbd></button>
     </span>
   </header>
   <div class="flex min-h-0 flex-1">
@@ -207,8 +210,6 @@
     {/if}
   </div>
   <footer class="hint-footer" aria-label="Grill keys">
-    {#each footerHints([...GRILL_NAV_HINTS, ["<esc>", "back to the Board"]], 7) as [k, label] (k)}
-      <span><kbd>{k}</kbd> {label}</span>
-    {/each}
+    <KeyHints hints={footerHints([...GRILL_NAV_HINTS, ["<esc>", "back to the Board"]], 7)} />
   </footer>
 </section>

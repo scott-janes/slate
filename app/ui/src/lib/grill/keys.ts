@@ -39,8 +39,8 @@ export const GRILL_NAV_HINTS: [string, string][] = [
 const CTRL: Record<string, GrillAction> = { s: "save", y: "accept", c: "rephrase" };
 const SEQUENCES: Record<string, GrillAction> = { "]q": "next", "[q": "prev", gn: "copy-next" };
 
-/** The grill keys over `handlers`, with their own pending `]` `[` `g`. */
-export function grillKeys(handlers: () => GrillHandlers) {
+/** The grill keys over `handlers`, with their own pending `]` `[` `g`; `pick` takes 1–9 (an option of the question in hand). */
+export function grillKeys(handlers: () => GrillHandlers, pick: (n: number) => boolean = () => false) {
   let pending: string | null = null;
 
   const run = (action: GrillAction | undefined) => {
@@ -63,6 +63,7 @@ export function grillKeys(handlers: () => GrillHandlers) {
         run(SEQUENCES[sequence]);
         return true;
       }
+      if (/^[1-9]$/.test(e.key)) return pick(Number(e.key));
       switch (e.key) {
         case "]":
         case "[":

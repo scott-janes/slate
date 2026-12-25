@@ -19,6 +19,7 @@
   // The Harpoon pin menu (SPC h h): the Space's pins in order. j/k move, J/K
   // move the pin down or up, d removes it (saved at once), <cr> or 1-4 open
   // one, <esc> closes.
+  import KeyHints from "./KeyHints.svelte";
   import type { Harpoon } from "./harpoon.svelte";
   import { type KeyHandlers, dispatchKey, keyHints } from "./keymap";
   import KindIcon, { kindOf } from "./KindIcon.svelte";
@@ -84,6 +85,7 @@
   aria-label="Harpoon"
   tabindex="-1"
   class="scrim z-30 flex items-start justify-center pt-[18vh] outline-none"
+  data-key-scope
   onkeydown={keydown}
   {@attach autofocus}
 >
@@ -111,9 +113,7 @@
       {/each}
     </ol>
     <p class="hint-footer justify-center" aria-label="Harpoon keys">
-      {#each keyHints(HARPOON_KEYS) as [keys, what] (keys)}
-        <span><kbd>{keys}</kbd> {what}</span>
-      {/each}
+      <KeyHints hints={keyHints(HARPOON_KEYS)} />
     </p>
   </div>
 </div>

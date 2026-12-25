@@ -13,6 +13,8 @@ export interface KeyBinding<A extends string> {
   show?: string;
   /** Left out of the hints (still runs). */
   hidden?: boolean;
+  /** Runs with Ctrl held (`<c-…>`); other bindings run with no modifier. */
+  ctrl?: boolean;
 }
 
 /** What each action does; false means "not taken" (the key goes on). */
@@ -22,19 +24,19 @@ const SHOWN: Record<string, string> = { Enter: "<cr>", Escape: "<esc>", " ": "<s
 
 /** How a binding's keys show in a hint. */
 export const shownKeys = <A extends string>(b: KeyBinding<A>) =>
-  b.show ?? b.keys.map((k) => SHOWN[k] ?? k).join("/");
+  b.show ?? b.keys.map((k) => (b.ctrl ? `<c-${k}>` : (SHOWN[k] ?? k))).join("/");
 
 /**
- * Runs the binding for `e` (no Ctrl, ⌘ or Alt) with its handler; true if
- * one took the key.
+ * Runs the binding for `e` with its handler (no ⌘ or Alt; Ctrl only for a
+ * `ctrl` binding); true if one took the key.
  */
 export function dispatchKey<A extends string>(
   table: readonly KeyBinding<A>[],
   handlers: KeyHandlers<A>,
   e: KeyboardEvent,
 ): boolean {
-  if (e.ctrlKey || e.metaKey || e.altKey) return false;
-  const binding = table.find((b) => b.keys.includes(e.key));
+  if (e.metaKey || e.altKey) return false;
+  const binding = table.find((b) => !!b.ctrl === e.ctrlKey && b.keys.includes(e.key));
   if (!binding) return false;
   return handlers[binding.action](e) !== false;
 }

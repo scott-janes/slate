@@ -169,7 +169,7 @@ describe("INSIGHTS", () => {
 
     await userEvent.keyboard(" 4");
     await screen.findByRole("region", { name: "Behind Cards done per day" });
-    await userEvent.click(screen.getByRole("button", { name: /to PLAN/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^to PLAN/ }));
     await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
   });
 

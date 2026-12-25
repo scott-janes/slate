@@ -17,6 +17,7 @@
   // its line in WRITE (<C-o> comes back); one in another Space brings that
   // Space's window forward. Live: it reads again whenever any Space
   // changes. The todos come from the window's todo store (`ctx.todos`).
+  import KeyHints from "../KeyHints.svelte";
   import { onMount, tick } from "svelte";
   import { api, type Card, type RecentPage, type SpaceToday } from "../api";
   import { type KeyBinding, type KeyHandlers, dispatchKey, keyHints } from "../keymap";
@@ -358,11 +359,7 @@
         </span>
       </p>
       <p class="mt-3 flex justify-center gap-5 text-xs text-chrome-muted" aria-label="Start keys">
-        {#each START_HINTS as [k, label] (k)}
-          <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
-        {/each}
-        <span class="inline-flex items-center gap-1.5"><kbd>SPC 2</kbd> board</span>
-        <span class="inline-flex items-center gap-1.5"><kbd>SPC 1</kbd> write</span>
+        <KeyHints hints={[...START_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]]} />
       </p>
       {#if creating !== null}
         <label class="mx-auto mt-2 flex max-w-sm items-center gap-2 text-sm">
@@ -377,10 +374,8 @@
       <section aria-label="Todos" class={panel}>
         <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
           Today
-          <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted" aria-label="Todo keys">
-            {#each TODO_HINTS as [k, label], i (k)}
-              {#if i}<span aria-hidden="true">·</span>{/if} <kbd>{k}</kbd> {label}
-            {/each}
+          <span class="ml-auto flex items-center gap-3 text-[11px] font-normal text-chrome-muted" aria-label="Todo keys">
+            <KeyHints hints={TODO_HINTS} />
           </span>
         </h2>
         {#if adding !== null}

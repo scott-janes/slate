@@ -255,12 +255,12 @@ describe("the Board", () => {
     expect(card("SPEC-001 — Board").querySelector("[aria-label='Card keys']")).toBeNull();
 
     await userEvent.keyboard("p");
-    expect(hints()).toHaveTextContent("priority: 1 2 3");
+    expect(hints()).toHaveTextContent("1/2/3 priority");
     expect(screen.getByLabelText("Board keys")).toBe(boardKeys);
     await userEvent.keyboard("2");
     await waitFor(() => expect(hints()).toHaveTextContent("<cr> approve spec"));
     await userEvent.keyboard("m");
-    expect(hints()).toHaveTextContent("move: h l");
+    expect(hints()).toHaveTextContent("h/l move");
     await userEvent.keyboard("{Escape}");
     await openFilters();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "grill");

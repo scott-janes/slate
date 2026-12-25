@@ -9,6 +9,7 @@
   // files, PR and CI, or a trunk ticket's commits) asked of the core in the
   // background; o opens a ticket's PR, r reads git and gh again. i and s
   // switch between the two; <esc> goes back to the Board.
+  import KeyHints from "../KeyHints.svelte";
   import { onMount, tick } from "svelte";
   import { api, type Pipeline, type RepoStatus, type StackTicket, type StageState } from "../api";
   import { type KeyBinding, type KeyHandlers, dispatchKey, keyHints } from "../keymap";
@@ -275,9 +276,7 @@
 
   <div class="hint-footer gap-6 px-4">
     <p role="note" aria-label="Plan view keys" class="flex min-w-0 items-center gap-4 overflow-hidden">
-      {#each keyHints(view === "stack" ? STACK_KEYS : PIPELINE_KEYS) as [k, label] (k)}
-        <span class="inline-flex items-center gap-1.5"><kbd>{k}</kbd> {label}</span>
-      {/each}
+      <KeyHints hints={keyHints(view === "stack" ? STACK_KEYS : PIPELINE_KEYS)} />
     </p>
   </div>
 </section>

@@ -227,10 +227,23 @@ html[data-vibrancy] body {
     white-space: nowrap;
     overflow: hidden;
   }
-  .hint-footer > span {
+  .hint-footer > span,
+  .hint-footer > button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+  /* A key hint that can be clicked (KeyHints.svelte): it presses its key. */
+  .hint-key {
+    cursor: pointer;
+    border-radius: 4px;
+    color: inherit;
+  }
+  .hint-key:hover {
+    color: var(--chrome-fg);
+  }
+  .hint-key:hover kbd {
+    border-color: var(--chrome-accent);
   }
 
   /* A list row (trees, sidebars, results): 24px, an icon, one selection style. */

@@ -58,6 +58,7 @@ const todo = (title: string) =>
 const todoTitles = () =>
   within(screen.getByRole("region", { name: "Todos" }))
     .queryAllByRole("button")
+    .filter((b) => b.querySelector("[data-title]"))
     .map((b) => [b.querySelector("[data-box]")?.textContent, b.querySelector("[data-title]")?.textContent?.trim()]);
 
 function editorView(): EditorView {

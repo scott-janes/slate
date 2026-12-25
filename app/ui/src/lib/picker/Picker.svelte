@@ -16,6 +16,7 @@
   // marked, and its preview is scrolled to the hit's line, marked too. A
   // source with `modes` (search: Text / Semantic) shows them as a toggle in
   // the prompt; <c-s> moves to the next, a click picks one.
+  import KeyHints from "../KeyHints.svelte";
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { highlightParts } from "../fuzzy";
@@ -318,6 +319,7 @@
   aria-label={source.title}
   tabindex="-1"
   class="scrim z-30 focus:outline-none"
+  data-key-scope
   onkeydown={keydown}
   bind:this={dialog}
   onclick={(e) => {
@@ -421,9 +423,7 @@
       {/if}
     </div>
     <p class="hint-footer justify-center" aria-label="Picker keys">
-      {#each HINTS as [keys, what] (keys)}
-        <span><kbd>{keys}</kbd> {what}</span>
-      {/each}
+      <KeyHints hints={HINTS} />
     </p>
   </div>
 </div>

@@ -1,3 +1,19 @@
+<script lang="ts" module>
+  import type { KeyBinding } from "../keymap";
+
+  export type AgentPanelAction = "runs" | "stop" | "new-session" | "terminal" | "sessions" | "close";
+
+  /** The panel's keys; its footer shows them, and the buttons run the same handlers. */
+  export const AGENT_PANEL_KEYS: KeyBinding<AgentPanelAction>[] = [
+    { keys: ["j", "k"], action: "runs", label: "runs" },
+    { keys: ["c"], ctrl: true, action: "stop", label: "stop", show: "⌃C" },
+    { keys: ["N"], action: "new-session", label: "new session" },
+    { keys: ["T"], action: "terminal", label: "open in terminal" },
+    { keys: ["S"], action: "sessions", label: "sessions" },
+    { keys: ["q", "Escape"], action: "close", label: "close", show: "q" },
+  ];
+</script>
+
 <script lang="ts">
   // The Agent panel (bottom, SPC a p): the shown run's streamed output on
   // the left, this session's run history on the right (agent, command,
@@ -7,6 +23,8 @@
   // (T: take the session over interactively), Sessions (S: the plan's
   // Sessions view). j/k pick a run, q or <esc> closes. The history is the
   // plans' run logs, so it survives a restart.
+  import KeyHints from "../KeyHints.svelte";
+  import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
@@ -39,27 +57,18 @@
     root?.focus();
   }
 
-  /** The panel's keys; true when one was used. */
+  const handlers: KeyHandlers<AgentPanelAction> = {
+    runs: (e) => agents.step(e.key === "j" ? -1 : 1),
+    stop: () => void agents.stop(),
+    "new-session": () => void agents.newSession(),
+    terminal: () => void agents.openInTerminal(),
+    sessions: () => openSessions(),
+    close: () => onclose(),
+  };
+
+  /** The panel's keys (`AGENT_PANEL_KEYS`); true when one was used. */
   export function key(e: KeyboardEvent): boolean {
-    if (e.ctrlKey && e.key === "c") {
-      void agents.stop();
-    } else if (e.metaKey || e.ctrlKey || e.altKey) {
-      return false;
-    } else if (e.key === "N") {
-      void agents.newSession();
-    } else if (e.key === "T") {
-      void agents.openInTerminal();
-    } else if (e.key === "S") {
-      openSessions();
-    } else if (e.key === "j") {
-      agents.step(-1);
-    } else if (e.key === "k") {
-      agents.step(1);
-    } else if (e.key === "q" || e.key === "Escape") {
-      onclose();
-    } else {
-      return false;
-    }
+    if (!dispatchKey(AGENT_PANEL_KEYS, handlers, e)) return false;
     e.preventDefault();
     return true;
   }
@@ -168,12 +177,7 @@
     </aside>
   </div>
   <footer class="flex h-6 shrink-0 items-center gap-3 border-t border-chrome-border px-4 text-[11px] text-chrome-muted">
-    <span><kbd>j</kbd> <kbd>k</kbd> runs</span>
-    <span><kbd>⌃C</kbd> stop</span>
-    <span><kbd>N</kbd> new session</span>
-    <span><kbd>T</kbd> open in terminal</span>
-    <span><kbd>S</kbd> sessions</span>
-    <span><kbd>q</kbd> close</span>
+    <KeyHints hints={keyHints(AGENT_PANEL_KEYS)} />
     <span class="ml-auto">Copy for Claude (<kbd>SPC c</kbd>) still works too</span>
   </footer>
 </section>
