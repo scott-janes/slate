@@ -48,7 +48,7 @@ pub enum MakePlanError {
     Card(#[from] CardError),
     #[error(transparent)]
     Template(#[from] TemplateError),
-    #[error("Card `{id}` isn't a todo; Make plan works on todos (on `todo.md`, or `status: todo`)")]
+    #[error("Task `{id}` isn't a todo; Make plan works on todos (on `todo.md`, or `status: todo`)")]
     NotATodo { id: String },
 }
 

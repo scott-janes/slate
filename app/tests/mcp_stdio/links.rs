@@ -390,7 +390,7 @@ fn a_read_only_space_refuses_every_mcp_write_and_still_reads() {
     };
     let original = before(&dirs);
     let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
-    let card_id = mcp.call_tool("cards", json!({ "space": "work" }))["structuredContent"]["cards"]
+    let card_id = mcp.call_tool("tasks", json!({ "space": "work" }))["structuredContent"]["tasks"]
         [0]["id"]
         .as_str()
         .unwrap()
@@ -410,7 +410,7 @@ fn a_read_only_space_refuses_every_mcp_write_and_still_reads() {
             json!({ "space": "work", "path": "todo.md", "old": "Work", "new": "Play" }),
         ),
         mcp.call_tool(
-            "set_card",
+            "set_task",
             json!({ "space": "work", "id": card_id, "done": true }),
         ),
         mcp.call_tool(

@@ -1,11 +1,11 @@
-//! Page cards: the agent Board's one card per Page.
+//! Cards: the agent Board's one card per Page (`cards`, `set_page`).
 
 use serde_json::{Value, json};
 
 use crate::support::*;
 
 #[test]
-fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
+fn cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
     let dirs = dirs();
     card_spaces(&dirs);
     put(
@@ -16,7 +16,7 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
     );
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
 
-    let all = mcp.call_tool("page_cards", json!({ "space": "notes" }));
+    let all = mcp.call_tool("cards", json!({ "space": "notes" }));
     let tools = mcp.request("tools/list", json!({}));
 
     let cards = all["structuredContent"]["cards"]
@@ -48,7 +48,7 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert!(
-        names.contains(&"page_cards") && names.contains(&"set_page"),
+        names.contains(&"cards") && names.contains(&"set_page"),
         "{names:?}"
     );
 
@@ -80,7 +80,7 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
         contents(&dirs, "notes/projects/aeris/plan.md")
             .starts_with("---\ntype: plan\nstatus: done\ndone: 2026-01-16\n---\n")
     );
-    let only_blocked = mcp.call_tool("page_cards", json!({ "status": "blocked" }));
+    let only_blocked = mcp.call_tool("cards", json!({ "status": "blocked" }));
     assert_eq!(
         only_blocked["structuredContent"]["cards"][0]["path"],
         "projects/aeris/tickets/TICK-001-schema.md"
@@ -109,7 +109,7 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
 }
 
 #[test]
-fn page_cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
+fn cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
     let dirs = dirs();
     card_spaces(&dirs);
     put(
@@ -129,8 +129,8 @@ fn page_cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
     );
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
 
-    let shown = mcp.call_tool("page_cards", json!({ "space": "notes" }));
-    let with = mcp.call_tool("page_cards", json!({ "space": "notes", "rolled_up": true }));
+    let shown = mcp.call_tool("cards", json!({ "space": "notes" }));
+    let with = mcp.call_tool("cards", json!({ "space": "notes", "rolled_up": true }));
 
     let paths = |r: &Value| -> Vec<String> {
         r["structuredContent"]["cards"]

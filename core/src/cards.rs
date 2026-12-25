@@ -485,14 +485,14 @@ pub enum CardError {
     #[error(transparent)]
     Page(#[from] PageError),
     #[error(
-        "`{id}` isn't a Card id; use the `id` of a Card from `cards` \
+        "`{id}` isn't a task id; use the `id` of a task from `tasks` \
          (`<path>:<line>:<hash>`)"
     )]
     BadId { id: String },
-    #[error("line {line} of `{page}` has changed since it was read; read the Cards again")]
+    #[error("line {line} of `{page}` has changed since it was read; read the tasks again")]
     Changed { page: String, line: usize },
     #[error(
-        "Card `{id}` isn't in Space `{space}`; it is in {}",
+        "Task `{id}` isn't in Space `{space}`; it is in {}",
         spaces_to_give(found)
     )]
     OtherSpace {
@@ -500,13 +500,13 @@ pub enum CardError {
         space: String,
         found: Vec<String>,
     },
-    #[error("`{value}` isn't a Card status; use awaiting-you, in-progress, blocked or todo")]
+    #[error("`{value}` isn't a task status; use awaiting-you, in-progress, blocked or todo")]
     BadStatus { value: String },
     #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
     BadPriority { value: u8 },
-    #[error("a Card's title is one line of text, not `{title}`")]
+    #[error("a task's title is one line of text, not `{title}`")]
     BadTitle { title: String },
-    #[error("Card `{id}` isn't a todo (on `todo.md`, or `status: todo`)")]
+    #[error("Task `{id}` isn't a todo (on `todo.md`, or `status: todo`)")]
     NotATodo { id: String },
     #[error("nothing to change: give a status, a priority or done")]
     NothingToChange,

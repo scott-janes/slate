@@ -231,7 +231,7 @@ fn bad_values_are_errors_naming_the_valid_options() {
 
     assert_eq!(
         bad_status,
-        "`doing` isn't a Card status; use awaiting-you, in-progress, blocked or todo"
+        "`doing` isn't a task status; use awaiting-you, in-progress, blocked or todo"
     );
     assert_eq!(
         bad_priority,
@@ -258,7 +258,7 @@ fn a_bad_card_id_says_what_an_id_looks_like() {
         .set_card("nope", &done(true), Author::User, day(TODAY))
         .unwrap_err();
 
-    assert!(err.to_string().contains("isn't a Card id"), "{err}");
+    assert!(err.to_string().contains("isn't a task id"), "{err}");
 }
 
 #[test]
@@ -316,14 +316,14 @@ fn a_card_from_another_space_is_an_error_naming_where_it_is() {
     assert_eq!(
         same_path.to_string(),
         format!(
-            "Card `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
+            "Task `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
             todo.id()
         )
     );
     assert_eq!(
         other_path.to_string(),
         format!(
-            "Card `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
+            "Task `{}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`",
             only_work.id()
         )
     );

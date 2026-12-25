@@ -76,8 +76,8 @@ pub struct EditArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-pub struct CardsArgs {
-    /// Space name (see `spaces`). Leave out to list Cards from every Space.
+pub struct TasksArgs {
+    /// Space name (see `spaces`). Leave out to list tasks from every Space.
     pub space: Option<String>,
     /// `awaiting-you`, `in-progress`, `blocked` or `todo` (other values written in files match as written).
     pub status: Option<String>,
@@ -89,9 +89,9 @@ pub struct CardsArgs {
     pub kind: Option<String>,
     /// 1 (top), 2 or 3 (low).
     pub priority: Option<u8>,
-    /// Open or done Cards: `open`, `this-week` (done since Monday), `last-week`, or `done` (all done). Leave out for both.
+    /// Open or done tasks: `open`, `this-week` (done since Monday), `last-week`, or `done` (all done). Leave out for both.
     pub done: Option<DoneArg>,
-    /// true: only the user's personal todos (Cards on the Space's `todo.md`, or with status `todo`); false: only agent Cards. Leave out for both.
+    /// true: only the user's personal todos (tasks on the Space's `todo.md`, or with status `todo`); false: only agent tasks. Leave out for both.
     pub personal: Option<bool>,
 }
 
@@ -116,13 +116,13 @@ impl From<DoneArg> for DoneRange {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct CardsResult {
-    pub cards: Vec<CardInfo>,
+pub struct TasksResult {
+    pub tasks: Vec<TaskInfo>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct CardInfo {
-    /// Pass to `set_card` (with `space`). Changes when the Card's line changes.
+pub struct TaskInfo {
+    /// Pass to `set_task` (with `space`). Changes when the task's line changes.
     pub id: String,
     pub space: String,
     pub path: String,
@@ -138,7 +138,7 @@ pub struct CardInfo {
     pub priority: Option<u8>,
     /// `YYYY-MM-DD`, when ticked with a Done date.
     pub done_date: Option<String>,
-    /// A personal todo (on `todo.md`, or with status `todo`) rather than an agent Card.
+    /// A personal todo (on `todo.md`, or with status `todo`) rather than an agent task.
     pub personal: bool,
     /// `YYYY-MM-DD`: the day a todo is for (`[due: …]`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,7 +148,7 @@ pub struct CardInfo {
     pub group: Option<String>,
     /// Every `[key: value]` on the line, as written.
     pub attributes: BTreeMap<String, String>,
-    /// For a grill round's Card: its open and total question counts.
+    /// For a grill round's task: its open and total question counts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<RoundCountInfo>,
 }
@@ -159,7 +159,7 @@ pub struct RoundCountInfo {
     pub total: usize,
 }
 
-impl From<Card> for CardInfo {
+impl From<Card> for TaskInfo {
     fn from(c: Card) -> Self {
         let personal = c.personal();
         Self {
@@ -188,8 +188,8 @@ impl From<Card> for CardInfo {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-pub struct PageCardsArgs {
-    /// Space name (see `spaces`). Leave out to list Page cards from every Space.
+pub struct CardsArgs {
+    /// Space name (see `spaces`). Leave out to list cards from every Space.
     pub space: Option<String>,
     /// The Board column: `awaiting-you`, `todo`, `doing`, `blocked` or `done`.
     pub status: Option<String>,
@@ -200,15 +200,33 @@ pub struct PageCardsArgs {
     /// Also list the tickets the Board counts on their plan's card (in To do
     /// or Done) rather than showing as their own (`rolled_up: true` on each).
     pub rolled_up: Option<bool>,
+    /// Deprecated: a task filter from before `tasks` (see `tasks`). Given
+    /// (or `priority`, `done`, `personal`, or status `in-progress`), `cards`
+    /// lists tasks, as `tasks` does, under `cards`.
+    pub agent: Option<String>,
+    /// Deprecated: a task filter (see `agent`).
+    pub priority: Option<u8>,
+    /// Deprecated: a task filter (see `agent`).
+    pub done: Option<DoneArg>,
+    /// Deprecated: a task filter (see `agent`).
+    pub personal: Option<bool>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct PageCardsResult {
-    pub cards: Vec<PageCardInfo>,
+pub struct CardsResult {
+    pub cards: Vec<CardOrTask>,
+}
+
+/// A card; or, for `cards` called the old way (deprecated), a task.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum CardOrTask {
+    Card(CardInfo),
+    Task(TaskInfo),
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-pub struct PageCardInfo {
+pub struct CardInfo {
     pub space: String,
     /// Space-relative path: pass it to `set_page` (with `space`).
     pub path: String,
@@ -270,7 +288,7 @@ pub struct RolledTicketInfo {
     pub column: String,
 }
 
-impl From<PageCard> for PageCardInfo {
+impl From<PageCard> for CardInfo {
     fn from(c: PageCard) -> Self {
         Self {
             column: c.column.as_str().to_string(),
@@ -338,30 +356,39 @@ pub struct SetPageArgs {
 pub struct SetPageResult {
     #[serde(flatten)]
     pub written: WriteResult,
-    /// The Page card as it is now.
-    pub card: PageCardInfo,
+    /// The card as it is now.
+    pub card: CardInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-pub struct SetCardArgs {
-    /// The Card's `id` from `cards`.
+pub struct SetTaskArgs {
+    /// The task's `id` from `tasks`.
     pub id: String,
-    /// The Card's Space (its `space` from `cards`). Leave out for the default Space.
+    /// The task's Space (its `space` from `tasks`). Leave out for the default Space.
     pub space: Option<String>,
     /// `awaiting-you`, `in-progress`, `blocked` or `todo` (a personal todo).
     pub status: Option<String>,
     /// 1 (top), 2 or 3 (low).
     pub priority: Option<u8>,
-    /// true ticks the Card and adds today's Done date; false unticks it and removes the date.
+    /// true ticks the task and adds today's Done date; false unticks it and removes the date.
     pub done: Option<bool>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+pub struct SetTaskResult {
+    #[serde(flatten)]
+    pub written: WriteResult,
+    /// The task as it is now (with its new `id`).
+    pub task: TaskInfo,
+}
+
+/// `set_card`'s result (deprecated): `set_task`'s, the task under `card`.
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct SetCardResult {
     #[serde(flatten)]
     pub written: WriteResult,
-    /// The Card as it is now (with its new `id`).
-    pub card: CardInfo,
+    /// The task as it is now (with its new `id`).
+    pub card: TaskInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

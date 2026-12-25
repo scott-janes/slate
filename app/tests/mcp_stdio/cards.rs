@@ -1,11 +1,11 @@
-//! Cards and grill rounds. The server's clock is fixed with `SLATE_TODAY`.
+//! Tasks (task lines with a status) and grill rounds. The server's clock is fixed with `SLATE_TODAY`.
 
 use serde_json::{Value, json};
 
 use crate::support::*;
 
 #[test]
-fn lists_the_card_tools_with_an_optional_space() {
+fn lists_the_task_tools_with_an_optional_space() {
     let dirs = dirs();
     let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
 
@@ -13,8 +13,8 @@ fn lists_the_card_tools_with_an_optional_space() {
 
     let tools = response["result"]["tools"].as_array().unwrap();
     for (name, required) in [
-        ("cards", vec![]),
-        ("set_card", vec!["id"]),
+        ("tasks", vec![]),
+        ("set_task", vec!["id"]),
         ("answer_grill", vec!["path", "question"]),
     ] {
         let tool = tools
@@ -35,20 +35,20 @@ fn lists_the_card_tools_with_an_optional_space() {
 }
 
 #[test]
-fn cards_lists_every_space_or_one_and_filters() {
+fn tasks_lists_every_space_or_one_and_filters() {
     let dirs = dirs();
     card_spaces(&dirs);
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
 
-    let all = mcp.call_tool("cards", json!({}));
-    let work = mcp.call_tool("cards", json!({ "space": "work" }));
-    let this_week = mcp.call_tool("cards", json!({ "done": "this-week" }));
-    let grill = mcp.call_tool("cards", json!({ "kind": "grill", "space": "notes" }));
-    let scott = mcp.call_tool("cards", json!({ "agent": "scott", "status": "blocked" }));
-    let top = mcp.call_tool("cards", json!({ "priority": 1, "project": "aeris" }));
+    let all = mcp.call_tool("tasks", json!({}));
+    let work = mcp.call_tool("tasks", json!({ "space": "work" }));
+    let this_week = mcp.call_tool("tasks", json!({ "done": "this-week" }));
+    let grill = mcp.call_tool("tasks", json!({ "kind": "grill", "space": "notes" }));
+    let scott = mcp.call_tool("tasks", json!({ "agent": "scott", "status": "blocked" }));
+    let top = mcp.call_tool("tasks", json!({ "priority": 1, "project": "aeris" }));
 
     let titles = |result: &Value| -> Vec<String> {
-        result["structuredContent"]["cards"]
+        result["structuredContent"]["tasks"]
             .as_array()
             .unwrap_or_else(|| panic!("{result}"))
             .iter()
@@ -71,7 +71,7 @@ fn cards_lists_every_space_or_one_and_filters() {
     assert_eq!(titles(&scott), ["Work thing"]);
     assert_eq!(titles(&top), ["Fix the login loop"]);
 
-    let mut first = all["structuredContent"]["cards"][0].clone();
+    let mut first = all["structuredContent"]["tasks"][0].clone();
     let id = first["id"].take();
     assert!(
         id.as_str()
@@ -98,25 +98,25 @@ fn cards_lists_every_space_or_one_and_filters() {
             "attributes": { "status": "awaiting-you", "priority": "1" }
         })
     );
-    let round = &all["structuredContent"]["cards"][1];
+    let round = &all["structuredContent"]["tasks"][1];
     assert_eq!(round["round"], json!({ "open": 1, "total": 2 }), "{round}");
     assert_eq!(round["kind"], "grill");
 }
 
 #[test]
-fn set_card_ticks_with_todays_date_and_refuses_a_changed_line() {
+fn set_task_ticks_with_todays_date_and_refuses_a_changed_line() {
     let dirs = dirs();
     card_spaces(&dirs);
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
-    let cards = mcp.call_tool("cards", json!({ "space": "work" }));
-    let id = cards["structuredContent"]["cards"][0]["id"].clone();
+    let cards = mcp.call_tool("tasks", json!({ "space": "work" }));
+    let id = cards["structuredContent"]["tasks"][0]["id"].clone();
 
     let ticked = mcp.call_tool(
-        "set_card",
+        "set_task",
         json!({ "space": "work", "id": id, "done": true, "priority": 2 }),
     );
     let stale = mcp.call_tool(
-        "set_card",
+        "set_task",
         json!({ "space": "work", "id": id, "done": false }),
     );
 
@@ -128,28 +128,28 @@ fn set_card_ticks_with_todays_date_and_refuses_a_changed_line() {
     assert_eq!(result["space"], "work", "{ticked}");
     assert_eq!(result["path"], "todo.md");
     assert_eq!(result["by"], json!({ "agent": "slate-tests" }));
-    assert_eq!(result["card"]["done"], true);
-    assert_eq!(result["card"]["done_date"], "2026-01-16");
+    assert_eq!(result["task"]["done"], true);
+    assert_eq!(result["task"]["done_date"], "2026-01-16");
     assert_eq!(
         error_text(&stale),
-        "line 1 of `todo.md` has changed since it was read; read the Cards again"
+        "line 1 of `todo.md` has changed since it was read; read the tasks again"
     );
 }
 
 #[test]
-fn set_card_status_and_its_errors() {
+fn set_task_status_and_its_errors() {
     let dirs = dirs();
     card_spaces(&dirs);
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
-    let cards = mcp.call_tool("cards", json!({ "space": "notes", "priority": 1 }));
-    let id = cards["structuredContent"]["cards"][0]["id"].clone();
+    let cards = mcp.call_tool("tasks", json!({ "space": "notes", "priority": 1 }));
+    let id = cards["structuredContent"]["tasks"][0]["id"].clone();
 
-    let blocked = mcp.call_tool("set_card", json!({ "id": id, "status": "blocked" }));
-    let id = blocked["structuredContent"]["card"]["id"].clone();
-    let bad_status = mcp.call_tool("set_card", json!({ "id": id, "status": "doing" }));
-    let nothing = mcp.call_tool("set_card", json!({ "id": id }));
-    let bad_id = mcp.call_tool("set_card", json!({ "id": "plan.md", "done": true }));
-    let bad_done = mcp.call_tool("cards", json!({ "done": "yesterday" }));
+    let blocked = mcp.call_tool("set_task", json!({ "id": id, "status": "blocked" }));
+    let id = blocked["structuredContent"]["task"]["id"].clone();
+    let bad_status = mcp.call_tool("set_task", json!({ "id": id, "status": "doing" }));
+    let nothing = mcp.call_tool("set_task", json!({ "id": id }));
+    let bad_id = mcp.call_tool("set_task", json!({ "id": "plan.md", "done": true }));
+    let bad_done = mcp.call_tool("tasks", json!({ "done": "yesterday" }));
 
     assert!(
         std::fs::read_to_string(dirs.home.join("notes/projects/aeris/plan.md"))
@@ -159,13 +159,13 @@ fn set_card_status_and_its_errors() {
     );
     assert_eq!(
         error_text(&bad_status),
-        "`doing` isn't a Card status; use awaiting-you, in-progress, blocked or todo"
+        "`doing` isn't a task status; use awaiting-you, in-progress, blocked or todo"
     );
     assert_eq!(
         error_text(&nothing),
         "nothing to change: give a status, a priority or done"
     );
-    assert!(error_text(&bad_id).contains("isn't a Card id"), "{bad_id}");
+    assert!(error_text(&bad_id).contains("isn't a task id"), "{bad_id}");
     let text = bad_done.to_string();
     assert!(
         text.contains("this-week") && text.contains("last-week") && text.contains("open"),
@@ -174,7 +174,7 @@ fn set_card_status_and_its_errors() {
 }
 
 #[test]
-fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
+fn tasks_splits_personal_todos_from_agent_tasks_and_set_task_takes_todo() {
     let dirs = dirs();
     card_spaces(&dirs);
     put(
@@ -184,18 +184,18 @@ fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
     );
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
 
-    let personal = mcp.call_tool("cards", json!({ "space": "notes", "personal": true }));
+    let personal = mcp.call_tool("tasks", json!({ "space": "notes", "personal": true }));
     let agent = mcp.call_tool(
-        "cards",
+        "tasks",
         json!({ "space": "notes", "personal": false, "done": "open" }),
     );
-    let id = agent["structuredContent"]["cards"][0]["id"].clone();
+    let id = agent["structuredContent"]["tasks"][0]["id"].clone();
     let to_todo = mcp.call_tool(
-        "set_card",
+        "set_task",
         json!({ "space": "notes", "id": id, "status": "todo" }),
     );
 
-    let cards = |r: &Value| r["structuredContent"]["cards"].as_array().unwrap().clone();
+    let cards = |r: &Value| r["structuredContent"]["tasks"].as_array().unwrap().clone();
     let todos = cards(&personal);
     let todo = &todos[0];
     assert_eq!(todos.len(), 1, "{personal}");
@@ -211,7 +211,7 @@ fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
         .collect();
     assert_eq!(titles, ["Fix the login loop", "round 1: 1 of 2 open"]);
     assert_eq!(
-        to_todo["structuredContent"]["card"]["personal"], true,
+        to_todo["structuredContent"]["task"]["personal"], true,
         "{to_todo}"
     );
     assert!(
@@ -221,7 +221,7 @@ fn cards_splits_personal_todos_from_agent_cards_and_set_card_takes_todo() {
 }
 
 #[test]
-fn set_card_without_space_on_another_spaces_card_names_its_space() {
+fn set_task_without_space_on_another_spaces_card_names_its_space() {
     let dirs = dirs();
     card_spaces(&dirs);
     put(
@@ -230,18 +230,18 @@ fn set_card_without_space_on_another_spaces_card_names_its_space() {
         "* [ ] Notes thing [status: blocked]\n",
     );
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
-    let cards = mcp.call_tool("cards", json!({ "space": "work" }));
-    let id = cards["structuredContent"]["cards"][0]["id"]
+    let cards = mcp.call_tool("tasks", json!({ "space": "work" }));
+    let id = cards["structuredContent"]["tasks"][0]["id"]
         .as_str()
         .unwrap()
         .to_string();
 
-    let result = mcp.call_tool("set_card", json!({ "id": id, "status": "in-progress" }));
+    let result = mcp.call_tool("set_task", json!({ "id": id, "status": "in-progress" }));
 
     assert_eq!(
         error_text(&result),
         format!(
-            "Card `{id}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`"
+            "Task `{id}` isn't in Space `notes`; it is in Space `work`: give `space: \"work\"`"
         )
     );
 }

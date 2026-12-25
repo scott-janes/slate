@@ -280,7 +280,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
     case "add_page_card": {
       const here = F.pagesOf(F.shown(args.space));
       const title = (args.title as string).trim();
-      if (!title) throw "a Page card's title is one line of text, not ``";
+      if (!title) throw "a card's title is one line of text, not ``";
       const path = `inbox/${title}.md`;
       if (path in here) throw `\`${path}\` already exists in Space \`notes\``;
       here[path] = `---\nstatus: awaiting-you\ncreated: ${FAKE_TODAY}\n---\n# ${title}\n`;
@@ -293,7 +293,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const edit = args.edit as CardEdit;
       const [path, lineNo] = id.split(":");
       const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
-      if (!card) throw `line ${lineNo} of \`${path}\` has changed since it was read; read the Cards again`;
+      if (!card) throw `line ${lineNo} of \`${path}\` has changed since it was read; read the tasks again`;
       if (card.round) throw `\`${path}\` is a grill round: its Card changes as its questions are answered; use answer_grill`;
       const lines = here[path].split("\n");
       let line = lines[card.line - 1];
@@ -374,7 +374,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
     case "add_card": {
       const here = F.pagesOf(F.shown(args.space));
       const title = (args.title as string).trim();
-      if (!title) throw "a Card's title is one line of text, not ``";
+      if (!title) throw "a task's title is one line of text, not ``";
       const path = "inbox/cards.md";
       const line = `* [ ] ${title} [status: awaiting-you]\n`;
       const before = here[path] ?? "";
@@ -433,7 +433,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
     case "add_todo": {
       const here = F.pagesOf(F.shown(args.space));
       const title = (args.title as string).trim();
-      if (!title) throw "a Card's title is one line of text, not ``";
+      if (!title) throw "a task's title is one line of text, not ``";
       const before = here["todo.md"] ?? "";
       delete here["todo.md"];
       here["todo.md"] = `${before}* [ ] ${title}\n`;
@@ -445,7 +445,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const id = args.id as string;
       const path = id.split(":")[0];
       const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
-      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
+      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the tasks again`;
       const lines = here[path].split("\n");
       lines[card.line - 1] = setAttr(lines[card.line - 1], "due", FAKE_TOMORROW);
       here[path] = lines.join("\n");
@@ -457,8 +457,8 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const id = args.id as string;
       const path = id.split(":")[0];
       const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
-      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
-      if (!card.personal) throw `Card \`${id}\` isn't a todo (on \`todo.md\`, or \`status: todo\`)`;
+      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the tasks again`;
+      if (!card.personal) throw `Task \`${id}\` isn't a todo (on \`todo.md\`, or \`status: todo\`)`;
       const lines = here[path].split("\n");
       lines.splice(card.line - 1, 1);
       here[path] = lines.join("\n");
@@ -470,7 +470,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const id = args.id as string;
       const path = id.split(":")[0];
       const card = fakeCards(space, path, here[path] ?? "").find((c) => c.id === id);
-      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
+      if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the tasks again`;
       const plan = `inbox/${card.title}.md`;
       if (plan in here) throw `\`${plan}\` already exists in Space \`${space}\`; give another title or \`path\``;
       here[plan] = `---\ntype: plan\nstatus: awaiting-you\nstage: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n`;

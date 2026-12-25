@@ -533,7 +533,7 @@ pub enum PageCardError {
     NothingToChange,
     #[error("`{page}` isn't a spec (`type: spec`): only a spec is approved")]
     NotASpec { page: String },
-    #[error("a Page card's title is one line of text, not `{title}`")]
+    #[error("a card's title is one line of text, not `{title}`")]
     BadTitle { title: String },
 }
 

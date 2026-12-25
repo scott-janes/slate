@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 use slate_core::sync::Locked;
 use std::time::Duration;
 
-use slate_core::cards::{CardEdit, CardFilter, CardStatus};
 use slate_core::clock::Clock;
 use slate_core::grill_wait::WaitUntil;
 use slate_core::history::{AutoCommit, By as Who};
@@ -25,6 +24,7 @@ use slate_core::semantic::SemanticIndex;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::templates::{NewPage, TemplateSource};
 
+mod listing;
 mod types;
 
 pub use types::*;
@@ -190,110 +190,85 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "List Cards (task lines with a status) in one Space, or every Space when `space` is left out. Filter by status, project, agent, kind, priority, done (`open`, `this-week`, `last-week`, `done`) and personal (true: the user's own todos, i.e. every task on the Space's `todo.md` plus Cards with status `todo`; false: agent Cards). A grill round is one Card (kind `grill`) with open/total question counts; answer it with `answer_grill`. Cards with a priority come first."
+        description = "List tasks (task lines with a status: `* [ ] … [status: in-progress]`) in one Space, or every Space when `space` is left out. Filter by status, project, agent, kind, priority, done (`open`, `this-week`, `last-week`, `done`) and personal (true: the user's own todos, i.e. every task on the Space's `todo.md` plus tasks with status `todo`; false: agent tasks). A grill round is one task (kind `grill`) with open/total question counts; answer it with `answer_grill`. Tasks with a priority come first. The Board's cards (one per Page) are `cards`."
+    )]
+    async fn tasks(
+        &self,
+        Parameters(args): Parameters<TasksArgs>,
+    ) -> Result<Json<TasksResult>, String> {
+        Ok(Json(TasksResult {
+            tasks: self.list_tasks(args)?,
+        }))
+    }
+
+    #[tool(
+        description = "Change one task by its `id` from `tasks`: set `status` (awaiting-you, in-progress, blocked, todo), `priority` (1-3), or `done` (true ticks it with today's Done date, false unticks it). Only the task's line changes. Fails if the line changed since `tasks` read it: list the tasks again. A grill round's task changes through `answer_grill`."
+    )]
+    async fn set_task(
+        &self,
+        Parameters(args): Parameters<SetTaskArgs>,
+        peer: Peer<RoleServer>,
+    ) -> Result<Json<SetTaskResult>, String> {
+        let (written, task) = self.edit_task(args, &peer)?;
+        Ok(Json(SetTaskResult { written, task }))
+    }
+
+    #[tool(
+        description = "Deprecated (removed next release): use `set_task`. The same, with the task under `card` in the result."
+    )]
+    async fn set_card(
+        &self,
+        Parameters(args): Parameters<SetTaskArgs>,
+        peer: Peer<RoleServer>,
+    ) -> Result<Json<SetCardResult>, String> {
+        let (written, card) = self.edit_task(args, &peer)?;
+        Ok(Json(SetCardResult { written, card }))
+    }
+
+    #[tool(
+        description = "List cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Tasks (task lines with a status) are `tasks`. Deprecated, until the next release: called the old way, with a task filter (`agent`, `priority`, `done`, `personal`, or status `in-progress`), it lists tasks as `tasks` does."
     )]
     async fn cards(
         &self,
         Parameters(args): Parameters<CardsArgs>,
     ) -> Result<Json<CardsResult>, String> {
-        let spaces = self.load_spaces()?;
-        let filter = CardFilter {
-            status: args.status,
-            project: args.project,
-            agent: args.agent,
-            kind: args.kind,
-            priority: args.priority,
-            done: args.done.map(Into::into),
-            personal: args.personal,
+        let old_way = args.agent.is_some()
+            || args.priority.is_some()
+            || args.done.is_some()
+            || args.personal.is_some()
+            || args.status.as_deref() == Some("in-progress");
+        let cards = if old_way {
+            let tasks = self.list_tasks(TasksArgs {
+                space: args.space,
+                status: args.status,
+                project: args.project,
+                agent: args.agent,
+                kind: args.kind,
+                priority: args.priority,
+                done: args.done,
+                personal: args.personal,
+            })?;
+            tasks.into_iter().map(CardOrTask::Task).collect()
+        } else {
+            self.list_cards(args)?
         };
-        let today = self.clock.today();
-        let cards = match args.space.as_deref() {
-            Some(name) => space(&spaces, Some(name))?.cards(&filter, today),
-            None => spaces.cards(&filter, today),
-        }
-        .map_err(|e| e.to_string())?;
-        Ok(Json(CardsResult {
-            cards: cards.into_iter().map(Into::into).collect(),
-        }))
+        Ok(Json(CardsResult { cards }))
     }
 
     #[tool(
-        description = "Change one Card by its `id` from `cards`: set `status` (awaiting-you, in-progress, blocked, todo), `priority` (1-3), or `done` (true ticks it with today's Done date, false unticks it). Only the Card's line changes. Fails if the line changed since `cards` read it: list the Cards again. Grill round Cards change through `answer_grill`."
-    )]
-    async fn set_card(
-        &self,
-        Parameters(args): Parameters<SetCardArgs>,
-        peer: Peer<RoleServer>,
-    ) -> Result<Json<SetCardResult>, String> {
-        let spaces = self.load_spaces()?;
-        let space = space(&spaces, args.space.as_deref())?;
-        self.writable(space)?;
-        let status = args
-            .status
-            .as_deref()
-            .map(str::parse::<CardStatus>)
-            .transpose()
-            .map_err(|e| e.to_string())?;
-        let edit = CardEdit {
-            status,
-            priority: args.priority,
-            done: args.done,
-            due: None,
-        };
-        let today = self.clock.today();
-        let edited = spaces
-            .set_card(Some(space.name()), &args.id, &edit, agent(&peer), today)
-            .map_err(|e| e.to_string())?;
-        self.seen(&peer, &edited.written);
-        Ok(Json(SetCardResult {
-            written: edited.written.into(),
-            card: edited.card.into(),
-        }))
-    }
-
-    #[tool(
-        description = "List Page cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Line Cards (task lines with a status) are `cards`."
+        description = "Deprecated (removed next release): use `cards`, which lists the same Board cards."
     )]
     async fn page_cards(
         &self,
-        Parameters(args): Parameters<PageCardsArgs>,
-    ) -> Result<Json<PageCardsResult>, String> {
-        let spaces = self.load_spaces()?;
-        let column = args
-            .status
-            .as_deref()
-            .map(str::parse::<Column>)
-            .transpose()
-            .map_err(|e| e.to_string())?;
-        let list: Vec<&Space> = match args.space.as_deref() {
-            Some(name) => vec![space(&spaces, Some(name))?],
-            None => spaces.list().iter().filter(|s| s.path().is_dir()).collect(),
-        };
-        let mut cards = Vec::new();
-        for s in list {
-            cards.extend(
-                s.board_cards(self.clock.today(), args.rolled_up.unwrap_or(false))
-                    .map_err(|e| e.to_string())?,
-            );
-        }
-        let eq = |want: &Option<String>, got: Option<&str>| {
-            want.as_deref().is_none_or(|w| Some(w) == got)
-        };
-        Ok(Json(PageCardsResult {
-            cards: cards
-                .into_iter()
-                .filter(|c| {
-                    column.is_none_or(|col| c.column == col)
-                        && eq(&args.project, c.project.as_deref())
-                        && eq(&args.kind, c.kind.as_deref())
-                })
-                .map(Into::into)
-                .collect(),
+        Parameters(args): Parameters<CardsArgs>,
+    ) -> Result<Json<CardsResult>, String> {
+        Ok(Json(CardsResult {
+            cards: self.list_cards(args)?,
         }))
     }
 
     #[tool(
-        description = "Move a Page card (see `page_cards`) to a Board column, set its priority, or tick it Done, in its frontmatter `status:` (the column word, the same for every type: awaiting-you, todo, doing, blocked, done). An older Page's `state:` line is rewritten to `status:`/`stage:` first; `state:` is never written. Done adds today's `done:`; leaving Done removes it. Only those frontmatter lines change. A grill round is refused: it moves to Done when its questions are answered (`answer_grill`)."
+        description = "Move a card (see `cards`) to a Board column, set its priority, or tick it Done, in its frontmatter `status:` (the column word, the same for every type: awaiting-you, todo, doing, blocked, done). An older Page's `state:` line is rewritten to `status:`/`stage:` first; `state:` is never written. Done adds today's `done:`; leaving Done removes it. Only those frontmatter lines change. A grill round is refused: it moves to Done when its questions are answered (`answer_grill`)."
     )]
     async fn set_page(
         &self,
@@ -615,7 +590,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. `cards` lists Cards (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_card` changes one Card's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `page_cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. `tasks` lists tasks (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_task` changes one task's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write. `page_cards` and `set_card` are deprecated names for `cards` and `set_task`.",
             )
     }
 }

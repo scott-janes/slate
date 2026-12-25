@@ -326,7 +326,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
       // the default Space's todo.md, or its Inbox's slug-named note.
       const capture = args.capture as Capture;
       const text = capture.text.trim();
-      if (!text || text.includes("\n")) throw `a Card's title is one line of text, not \`${text}\``;
+      if (!text || text.includes("\n")) throw `a task's title is one line of text, not \`${text}\``;
       const space = (F.spaces.find((s) => s.default) ?? F.spaces[0]).name;
       const here = F.pagesOf(space);
       let path = "todo.md";

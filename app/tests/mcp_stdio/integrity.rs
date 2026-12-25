@@ -1,7 +1,7 @@
 //! Integrity: reading a Space never changes it. A copy of the fixture
 //! Space (`app/tests/fixtures/space`: CRLF lines, odd frontmatter, no
 //! trailing newline, a binary, a hidden file) is opened, its Board built,
-//! searched, and read through `slate mcp`'s `cards`, `page_cards`, `read`
+//! searched, and read through `slate mcp`'s `tasks`, `cards`, `read`
 //! and `search`; afterwards every file is byte for byte as it was, and no
 //! file was added or removed.
 
@@ -82,7 +82,8 @@ fn opening_the_board_search_and_mcp_reads_change_no_byte_of_the_space() {
     // `slate mcp`, as Claude reads it.
     let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-12-24"));
     for (tool, args) in [
-        ("cards", json!({})),
+        ("tasks", json!({})),
+        ("tasks", json!({ "space": "notes" })),
         ("cards", json!({ "space": "notes" })),
         ("page_cards", json!({ "space": "notes" })),
         ("search", json!({ "query": "heron" })),
