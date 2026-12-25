@@ -226,7 +226,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "List cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Tasks (task lines with a status) are `tasks`. Deprecated, until the next release: called the old way, with a task filter (`agent`, `priority`, `done`, `personal`, or status `in-progress`), it lists tasks as `tasks` does."
+        description = "List cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Tasks (task lines with a status) are `tasks`. Deprecated, until the next release: called with any of the task filters `agent`, `priority`, `done` or `personal`, it lists tasks as `tasks` does; `status` alone never does (`in-progress` is the Doing column)."
     )]
     async fn cards(
         &self,
@@ -235,8 +235,7 @@ impl SlateServer {
         let old_way = args.agent.is_some()
             || args.priority.is_some()
             || args.done.is_some()
-            || args.personal.is_some()
-            || args.status.as_deref() == Some("in-progress");
+            || args.personal.is_some();
         let cards = if old_way {
             let tasks = self.list_tasks(TasksArgs {
                 space: args.space,

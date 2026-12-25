@@ -72,17 +72,32 @@ fn cards_called_the_old_way_lists_tasks_under_cards() {
     let this_week = mcp.call_tool("cards", json!({ "done": "this-week" }));
     let top = mcp.call_tool("cards", json!({ "priority": 1 }));
     let personal = mcp.call_tool("cards", json!({ "personal": true }));
-    let in_progress = mcp.call_tool("cards", json!({ "status": "in-progress" }));
     let tasks = mcp.call_tool("tasks", json!({ "priority": 1 }));
 
     assert_eq!(titles(&scott), ["Work thing"]);
     assert_eq!(titles(&this_week), ["Shipped"]);
     assert_eq!(titles(&top), ["Fix the login loop"]);
     assert_eq!(titles(&personal), ["Work thing"]);
-    assert_eq!(titles(&in_progress), ["Old card", "Shipped"]);
     assert_eq!(
         top["structuredContent"]["cards"], tasks["structuredContent"]["tasks"],
         "the old shape is a task's"
+    );
+}
+
+/// Only the task filters (`agent`, `priority`, `done`, `personal`) route
+/// `cards` the old way: `status: in-progress` is the Doing column's old word.
+#[test]
+fn cards_with_status_in_progress_lists_the_doing_column() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let in_progress = mcp.call_tool("cards", json!({ "status": "in-progress" }));
+    let doing = mcp.call_tool("cards", json!({ "status": "doing" }));
+
+    assert_eq!(
+        in_progress["structuredContent"], doing["structuredContent"],
+        "{in_progress}"
     );
 }
 

@@ -201,7 +201,7 @@ pub struct CardsArgs {
     /// or Done) rather than showing as their own (`rolled_up: true` on each).
     pub rolled_up: Option<bool>,
     /// Deprecated: a task filter from before `tasks` (see `tasks`). Given
-    /// (or `priority`, `done`, `personal`, or status `in-progress`), `cards`
+    /// (or `priority`, `done` or `personal`; `status` alone never), `cards`
     /// lists tasks, as `tasks` does, under `cards`.
     pub agent: Option<String>,
     /// Deprecated: a task filter (see `agent`).
