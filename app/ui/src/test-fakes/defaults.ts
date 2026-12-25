@@ -221,6 +221,8 @@ export interface FakeOptions {
   runPlace?: RunPlace;
   /** The agent CLIs found (default: claude only). */
   agentPaths?: Partial<Record<AgentKind, string>>;
+  /** Connect's checks that pass, per agent, over the default (a found CLI; Claude's sw skills; no MCP). */
+  connected?: Partial<Record<AgentKind, Partial<Record<"cli" | "mcp" | "skills", boolean>>>>;
   /** Agent sessions writing Pages lately (`presence`). */
   presence?: Presence[];
   /** Each plan's sessions (`plan_sessions`), by its `plan.md`. */

@@ -92,6 +92,16 @@ SCREENS="
 18-card-menu|mode=plan&steps=contextmenu:%5Bdata-card%3D%22$V1/plan.md%22%5D,wait:300
 18b-tree-menu|mode=write&page=$V1/plan.md&steps=contextmenu:%5Baria-label%3DSidebar%5D%20%5Bdata-path%3D%22$V1/plan.md%22%5D,wait:300
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
+30-start-1-create|start=0
+30-start-2-connect|start=1&steps=focus:view,key:meta%2BCOMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:600
+30-start-3-add-todo|start=1&steps=focus:view,key:a,wait:300,type:Word%20count%20in%20the%20status%20bar,wait:200
+30-start-4-todo|start=1&steps=focus:view,key:a,wait:300,type:Word%20count%20in%20the%20status%20bar,key:CR,wait:400
+30-start-5-plan-made|start=1&steps=focus:view,key:a,wait:300,type:Word%20count%20in%20the%20status%20bar,key:CR,wait:400,focus:view,key:P,wait:500
+30-start-6-plan-open|start=2
+30-start-7-run-project|start=2&steps=click:%5Bdata-action%3Dagent-run%5D,wait:500
+30-start-8-round|start=3&steps=focus:%5Bdata-testid%3Dgrill-form%5D,key:ctrl%2By,wait:400
+30-start-9-build|start=4&steps=focus:view
+30-start-10-today|start=5
 "
 
 echo "$SCREENS" | while IFS='|' read -r name query; do

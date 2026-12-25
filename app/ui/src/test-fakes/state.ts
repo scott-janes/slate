@@ -124,8 +124,8 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   };
   /** Connect's state per agent: which checks pass. */
   const connected: Record<AgentKind, Record<string, boolean>> = {
-    claude: { cli: !!agentPaths.claude, mcp: false, skills: true },
-    opencode: { cli: !!agentPaths.opencode, mcp: false, skills: false },
+    claude: { cli: !!agentPaths.claude, mcp: false, skills: true, ...options.connected?.claude },
+    opencode: { cli: !!agentPaths.opencode, mcp: false, skills: false, ...options.connected?.opencode },
   };
   const connectStatus = (agent: AgentKind): ConnectStatus => ({
     agent,
