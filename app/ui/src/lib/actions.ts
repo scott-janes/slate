@@ -131,6 +131,7 @@ export const WINDOW_KEYS: { id: string; keys: string[]; label: string; places: P
   { id: "sidebar.source", keys: ["<", ">"], label: "Previous / next sidebar source", places: ["sidebar-tabs", "footer"] },
   { id: "which-key.close", keys: ["<esc>"], label: "Close the leader panel", places: ["footer"] },
   { id: "which-key.back", keys: ["<bs>"], label: "Back a key", places: ["footer"] },
+  { id: "open-row", keys: ["<cr>"], label: "Open", places: ["row", "tree-menu"] },
 ];
 
 /** A view's keys, from its table, and where each of its actions is clicked. */

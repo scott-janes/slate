@@ -30,6 +30,20 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
     ],
     component: WriteSidebar,
     hints: footer(WRITE_KEYS),
+    filter: "write-sidebar.filter",
+    add: ["write-sidebar.add", "write-sidebar.dir", "new-from-template", "new-template"],
+    rowMenu: {
+      "*": [
+        "write-sidebar.add",
+        "write-sidebar.dir",
+        "write-sidebar.rename",
+        "write-sidebar.relocate",
+        "write-sidebar.delete",
+        "write-sidebar.file",
+        "harpoon-add",
+        "copy-link",
+      ],
+    },
   },
   plan: {
     sources: [
@@ -40,6 +54,21 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
     ],
     component: PlanSidebar,
     hints: footer(PLAN_KEYS),
+    filter: "plan-sidebar.filter",
+    add: ["plan-sidebar.ticket", "plan-sidebar.round", "new-from-template"],
+    rowMenu: {
+      agents: [],
+      "*": [
+        "plan-sidebar.open",
+        "plan-sidebar.ticket",
+        "plan-sidebar.round",
+        "plan-sidebar.state",
+        "plan-sidebar.rename",
+        "plan-sidebar.delete",
+        "plan-sidebar.file",
+        "copy-link",
+      ],
+    },
   },
   review: {
     sources: [
@@ -47,6 +76,10 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       { id: "history", label: "History", icon: "history" },
     ],
     component: ReviewSidebar,
+    rowMenu: {
+      changed: ["review-changed.open", "review-changed.accept-file", "review-changed.revert-file", "review-changed.accept-all"],
+      history: ["review-history.open", "review-history.restore"],
+    },
     hints: [REVIEW_SIDEBAR_HINTS.slice(0, 3), [...REVIEW_SIDEBAR_HINTS.slice(3), ["< >", "source"]]],
   },
   insights: {
@@ -61,5 +94,7 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
     ],
     component: TodaySidebar,
     hints: footer(TODAY_SIDEBAR_KEYS),
+    add: ["today-sidebar.add"],
+    rowMenu: { "*": ["today-sidebar.open", "today-sidebar.toggle", "today-sidebar.tomorrow", "today-sidebar.delete"] },
   },
 };

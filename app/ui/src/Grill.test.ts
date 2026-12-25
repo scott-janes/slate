@@ -4,7 +4,7 @@
 // shared with PLAN's answer split. Every write goes through the slate-core
 // commands (faked here; their effect on files is tested in Rust).
 import { EditorView } from "@codemirror/view";
-import { render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
@@ -279,5 +279,38 @@ describe("a grill round in WRITE", () => {
     await userEvent.click(screen.getByRole("button", { name: "a" }));
     expect(await screen.findByRole("article", { name: "Preview" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Grill round" })).toBeNull();
+  });
+});
+
+describe("a grill question's right-click menu", () => {
+  it("takes the question in hand; Accept does what <c-y> does and Rephrase what <c-c> does", async () => {
+    const backend = await openRound();
+
+    fireEvent.contextMenu(question("Q3"), { clientX: 100, clientY: 100 });
+    expect(active()).toBe("Q3");
+    const menu = screen.getByRole("menu", { name: "Question menu: Q3" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Accept suggestion <c-y>",
+      "Skip ]q",
+      "Ask Claude to rephrase <c-c>",
+      "Reopen o",
+      "Save answer <c-s>",
+    ]);
+    expect(within(menu).getByRole("menuitem", { name: /Reopen/ })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /Accept suggestion/ }));
+    await waitFor(() => expect(backend.of("answer_grill").map((c) => [c.args.question, c.args.answer])).toEqual([["Q3", null]]));
+
+    fireEvent.contextMenu(question("Q2"), { clientX: 100, clientY: 100 });
+    await userEvent.click(screen.getByRole("menuitem", { name: /rephrase/ }));
+    await waitFor(() => expect(backend.of("rephrase_grill").map((c) => c.args.question)).toEqual(["Q2"]));
+  });
+
+  it("on a ticked question offers Reopen, as o does", async () => {
+    const backend = await openRound();
+
+    fireEvent.contextMenu(question("Q1"));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Reopen/ }));
+
+    await waitFor(() => expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]));
   });
 });

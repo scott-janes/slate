@@ -13,6 +13,8 @@
   import GrillQuestion from "../grill/GrillQuestion.svelte";
   import { GRILL_NAV_HINTS } from "../grill/keys";
   import KeyHints from "../KeyHints.svelte";
+  import ContextMenu from "../ContextMenu.svelte";
+  import { grillMenu } from "../grill/menu";
   import { pressFrom } from "../press";
   import { GrillRound } from "../grill/round.svelte";
   import { message } from "../pageSession.svelte";
@@ -83,6 +85,16 @@
 
   /** Whether the answer box had focus before a move: focus follows to the new question's. */
   let lineBeforeMove = false;
+
+  /** A right-click on a question: it is taken in hand, and its menu opens at the pointer. */
+  let menu = $state<{ x: number; y: number } | null>(null);
+  function questionMenu(e: MouseEvent, i: number) {
+    // The answer box keeps the browser's own menu (cut, copy, paste).
+    if ((e.target as HTMLElement | null)?.closest("textarea, input")) return;
+    e.preventDefault();
+    round.index = i;
+    menu = { x: e.clientX, y: e.clientY };
+  }
 
   const controls = grillControls(round, {
     root: () => root,
@@ -171,6 +183,7 @@
                 round.index = i;
                 void focus();
               }}
+              oncontextmenu={(e) => questionMenu(e, i)}
             >
               <span class="font-mono text-[11px] text-chrome-muted">{q.id}</span>
               <span class="min-w-0">
@@ -190,7 +203,7 @@
       </ol>
     </nav>
     {#if question}
-      <div class="min-h-0 flex-1 overflow-y-auto px-16 py-12">
+      <div class="min-h-0 flex-1 overflow-y-auto px-16 py-12" role="presentation" oncontextmenu={(e) => questionMenu(e, round.index)}>
         <div class="max-w-[720px]">
           <GrillQuestion
             bind:this={view}
@@ -209,6 +222,18 @@
       </div>
     {/if}
   </div>
+  {#if menu && round.questions[round.index]}
+    <ContextMenu
+      label="Question menu: {round.questions[round.index].id}"
+      items={grillMenu(round.questions[round.index], (a) => controls.run(a))}
+      x={menu.x}
+      y={menu.y}
+      onclose={() => {
+        menu = null;
+        host?.focus();
+      }}
+    />
+  {/if}
   <footer class="hint-footer" aria-label="Grill keys">
     <KeyHints hints={footerHints([...GRILL_NAV_HINTS, ["<esc>", "back to the Board"]], 7)} />
   </footer>

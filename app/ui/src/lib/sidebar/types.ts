@@ -1,5 +1,6 @@
 // What a mode's sidebar gets from the window, and what it gives back.
 import type { Component } from "svelte";
+import type { MenuItem } from "../actions";
 import type { Backlink, GitState, SpaceView } from "../api";
 import type { Harpoon } from "../harpoon.svelte";
 import type { TodoStore } from "../todoStore.svelte";
@@ -43,6 +44,8 @@ export interface SidebarContext {
   copyLink?(path: string): Promise<void>;
   /** Runs a registry action (`lib/actions.ts`): a leader action, a global one. */
   run?(id: string): void;
+  /** A leader action as a menu item (its label and keys), running it. */
+  leaderItem?(id: string, more?: Partial<MenuItem>): MenuItem;
   /** Bumped after each filing, so the sidebar reads again. */
   readonly filed: number;
   /**
@@ -90,4 +93,10 @@ export interface SidebarSpec {
   component: Component<SidebarProps, SidebarExports>;
   /** Footer lines of [key, what it does]. */
   hints: [string, string][][];
+  /** Its filter key's action (the header's filter button presses it), e.g. `write-sidebar.filter`. */
+  filter?: string;
+  /** The header's + menu: actions (a sidebar's are pressed on the focused row; leader ones run). */
+  add?: string[];
+  /** The right-click menu on a row, per source (else `*`): the sidebar's actions, pressed on that row. */
+  rowMenu?: Record<string, string[]>;
 }

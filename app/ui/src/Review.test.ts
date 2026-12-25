@@ -6,7 +6,7 @@
 // only with a remote. The core's rules are tested in Rust against real git;
 // here `invoke` is faked.
 import { EditorView } from "@codemirror/view";
-import { render, screen, waitFor, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
@@ -304,5 +304,51 @@ describe("gitsigns in WRITE", () => {
     await backend.committed();
 
     await waitFor(() => expect(document.querySelectorAll(".cm-gitsigns [data-sign]").length).toBe(0));
+  });
+});
+
+describe("REVIEW by mouse: each click does what its key does", () => {
+  it("the header's Next hunk and Accept do ]c and ga; Revert does gr", async () => {
+    const backend = setup();
+    await ready();
+
+    await userEvent.click(within(review()).getByRole("button", { name: "Next hunk" }));
+    await waitFor(() => expect(float()).toHaveTextContent("hunk 2/3"));
+    await userEvent.click(within(review()).getByRole("button", { name: /^Accept ga/ }));
+
+    await waitFor(() => expect(float()).toHaveTextContent("hunk 2/2"));
+    expect(backend.of("review_accept").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 1 }]);
+    await userEvent.click(within(review()).getByRole("button", { name: /^Revert gr/ }));
+    await waitFor(() => expect(backend.of("review_revert").map((c) => c.args.hunk)).toEqual([1]));
+  });
+
+  it("Inline / Side by side switch the layout as SPC g d does", async () => {
+    setup();
+    await ready();
+
+    await userEvent.click(within(review()).getByRole("button", { name: "Inline" }));
+    expect(diff()).toHaveAttribute("data-layout", "inline");
+    await userEvent.keyboard(" gd");
+    expect(diff()).toHaveAttribute("data-layout", "side-by-side");
+    expect(within(review()).getByRole("button", { name: "Side by side" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a right-click on a hunk takes it in hand and its menu's Revert reverts it, as gr does", async () => {
+    const backend = setup();
+    await ready();
+
+    const third = diff().querySelector<HTMLElement>('[data-hunk="2"]')!;
+    fireEvent.contextMenu(third, { clientX: 200, clientY: 200 });
+    const menu = screen.getByRole("menu", { name: "Hunk menu: hunk 3" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Accept hunk ga",
+      "Revert hunk gr",
+      "Accept file gA",
+      "Next hunk ]c",
+      "Previous hunk [c",
+    ]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: /Revert hunk/ }));
+
+    await waitFor(() => expect(backend.of("review_revert").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, hunk: 2 }]));
   });
 });

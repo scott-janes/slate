@@ -832,6 +832,13 @@ html[data-vibrancy] .sidebar {
 .source-tab[aria-selected="true"] {
   color: var(--chrome-fg);
 }
+.source-tab-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
 .source-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;

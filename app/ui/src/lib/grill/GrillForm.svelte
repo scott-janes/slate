@@ -14,6 +14,8 @@
   import GrillQuestion from "./GrillQuestion.svelte";
   import { GRILL_NAV_HINTS, type GrillAction } from "./keys";
   import KeyHints from "../KeyHints.svelte";
+  import ContextMenu from "../ContextMenu.svelte";
+  import { grillMenu } from "./menu";
   import { GrillRound, type WriteResult } from "./round.svelte";
 
   interface Props {
@@ -155,6 +157,16 @@
   function take(i: number) {
     round.index = i;
   }
+
+  /** A right-click on a question: it is taken in hand, and its menu opens at the pointer. */
+  let menu = $state<{ x: number; y: number } | null>(null);
+  function questionMenu(e: MouseEvent, i: number) {
+    // The answer box keeps the browser's own menu (cut, copy, paste).
+    if ((e.target as HTMLElement | null)?.closest("textarea, input")) return;
+    e.preventDefault();
+    take(i);
+    menu = { x: e.clientX, y: e.clientY };
+  }
 </script>
 
 <section
@@ -202,6 +214,7 @@
         class={["card grill-card p-5", i === round.index && "grill-card-current", q.state !== "open" && "opacity-80"]}
         onclick={() => take(i)}
         onfocusin={() => take(i)}
+        oncontextmenu={(e) => questionMenu(e, i)}
       >
         <GrillQuestion
           bind:this={cards[q.id]}
@@ -234,4 +247,16 @@
   <footer class="mx-auto mt-4 flex max-w-[720px] flex-wrap gap-x-4 gap-y-1 text-[11px] text-chrome-muted" aria-label="Grill keys">
     <KeyHints hints={GRILL_NAV_HINTS} />
   </footer>
+  {#if menu && round.questions[round.index]}
+    <ContextMenu
+      label="Question menu: {round.questions[round.index].id}"
+      items={grillMenu(round.questions[round.index], (a) => controls.run(a))}
+      x={menu.x}
+      y={menu.y}
+      onclose={() => {
+        menu = null;
+        host?.focus();
+      }}
+    />
+  {/if}
 </section>

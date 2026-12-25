@@ -1107,6 +1107,7 @@
     fileToProject,
     copyLink: (path) => copy.linkOf(path),
     run: (id) => void run(id),
+    leaderItem: (id, more) => leaderItem(id, more),
     openSettings: (section) => void openSettings(section, false),
     get filed() {
       return filed;

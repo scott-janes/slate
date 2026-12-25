@@ -79,11 +79,13 @@ export function hintKeys(shown: string): string[] {
   return parts.length ? parts : [s];
 }
 
-/** Sends the keydowns for `keys` from `target` (bubbling, as the keyboard's would). */
-export function press(target: EventTarget, keys: string): void {
+/** Sends the keydowns for `keys` from `target` (bubbling, as the keyboard's would); true if the last was taken (its default prevented). */
+export function press(target: EventTarget, keys: string): boolean {
+  let taken = false;
   for (const init of keyEvents(keys)) {
-    target.dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
+    taken = !target.dispatchEvent(new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
   }
+  return taken;
 }
 
 /**

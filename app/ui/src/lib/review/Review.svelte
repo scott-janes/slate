@@ -12,6 +12,11 @@
   // `git init`. The state is the window's `ReviewStore` (`ctx.review`),
   // read again whenever slate commits or a Page changes outside slate.
   import KeyHints from "../KeyHints.svelte";
+  import ContextMenu from "../ContextMenu.svelte";
+  import { type MenuItem, scopedItem } from "../actions";
+  import { pressFrom } from "../press";
+  import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileDiffIcon from "@lucide/svelte/icons/file-diff";
   import HistoryIcon from "@lucide/svelte/icons/history";
   import { onMount, tick } from "svelte";
@@ -133,9 +138,33 @@
   }
 
   const marker = { same: " ", del: "-", add: "+" } as const;
+
+  let region = $state<HTMLElement>();
+  /** The hunk menu (a right-click on a changed line): that hunk is taken in hand first. */
+  let menu = $state<{ x: number; y: number } | null>(null);
+
+  function hunkMenu(e: MouseEvent) {
+    const at = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-hunk]");
+    if (!at || review.showing || !hunks) return;
+    e.preventDefault();
+    review.hunk = Number(at.dataset.hunk);
+    menu = { x: e.clientX, y: e.clientY };
+  }
+
+  /** The hunk menu's items: REVIEW's keys, pressed on the view as typed. */
+  const hunkItems = (): MenuItem[] =>
+    ["review.accept-hunk", "review.revert-hunk", "review.accept-file", "review.next-hunk", "review.prev-hunk"].map((id, i) =>
+      scopedItem(id, () => region ?? null, {
+        label: { 0: "Accept hunk", 1: "Revert hunk", 2: "Accept file", 3: "Next hunk", 4: "Previous hunk" }[i],
+        separator: i === 3,
+      }),
+    );
+
+  /** A header button: presses its key on the view, as typed. */
+  const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
-<div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review">
+<div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review" bind:this={region}>
   {#if review.info && !review.info.repo}
     <div role="region" aria-label="Not a git repository" class="m-auto max-w-md space-y-3 text-center">
       <p><strong>{ctx.space}</strong> isn't a git repository yet.</p>
@@ -161,14 +190,40 @@
         <span class="flex-1"></span>
         {#if hunks}
           <span class="review-badge font-mono" data-testid="review-counts">+{counts.added} -{counts.removed}</span>
+          <span class="flex items-center gap-1" role="group" aria-label="Hunk actions">
+            <button class="titlebar-icon" aria-label="Previous hunk" title="Previous hunk ([c)" data-action="review.prev-hunk" onclick={pressing("[c")}>
+              <ChevronUpIcon size={14} strokeWidth={1.5} />
+            </button>
+            <button class="titlebar-icon" aria-label="Next hunk" title="Next hunk (]c)" data-action="review.next-hunk" onclick={pressing("]c")}>
+              <ChevronDownIcon size={14} strokeWidth={1.5} />
+            </button>
+            <button class="btn btn-secondary btn-sm" data-action="review.accept-hunk" onclick={pressing("ga")}>Accept <kbd>ga</kbd></button>
+            <button class="btn btn-quiet btn-sm" data-action="review.revert-hunk" onclick={pressing("gr")}>Revert <kbd>gr</kbd></button>
+            <button class="btn btn-quiet btn-sm" data-action="review.accept-file" onclick={pressing("gA")}>Accept file <kbd>gA</kbd></button>
+            <button class="btn btn-quiet btn-sm" data-action="review-changed.accept-all" title="Accept every pending Page (A in the sidebar)" onclick={() => void review.acceptAll()}>Accept all</button>
+          </span>
         {/if}
-        <span class="font-mono text-[11px] text-chrome-muted"><kbd>SPC gd</kbd> {review.inline ? "side by side" : "inline"}</span>
+        <span class="flex items-center gap-1">
+          <button class="titlebar-icon" aria-label="Previous Page" title="Previous changed Page ([g)" data-action="review.prev-file" onclick={pressing("[g")}>‹</button>
+          <button class="titlebar-icon" aria-label="Next Page" title="Next changed Page (]g)" data-action="review.next-file" onclick={pressing("]g")}>›</button>
+        </span>
+        <div class="segmented" role="group" aria-label="Diff layout" title="SPC g d">
+          <button aria-pressed={!review.inline} data-action="diff-inline" onclick={() => review.inline && ctx.run?.("diff-inline")}>Side by side</button>
+          <button aria-pressed={review.inline} data-action="diff-inline" onclick={() => !review.inline && ctx.run?.("diff-inline")}>Inline</button>
+        </div>
       {:else}
         <span class="text-chrome-muted">{review.loaded ? "Nothing changed outside slate this week." : "Reading the history…"}</span>
       {/if}
     </header>
 
-    <div class="relative min-h-0 flex-1 overflow-auto" bind:this={scroller} data-testid="diff" data-layout={review.inline ? "inline" : "side-by-side"}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="relative min-h-0 flex-1 overflow-auto"
+      bind:this={scroller}
+      data-testid="diff"
+      data-layout={review.inline ? "inline" : "side-by-side"}
+      oncontextmenu={hunkMenu}
+    >
       {#if shown && !review.inline}
         <div class="flex min-w-full font-mono text-[12.5px] leading-[22px]">
           {#each ["left", "right"] as const as side (side)}
@@ -228,6 +283,9 @@
       {/if}
     </div>
 
+    {#if menu}
+      <ContextMenu label="Hunk menu: hunk {review.hunk + 1}" items={hunkItems()} x={menu.x} y={menu.y} onclose={() => (menu = null)} />
+    {/if}
     {#if review.selected || review.showing}
       <section class="shrink-0 border-t border-chrome-border bg-chrome-sidebar px-[18px] py-2.5 font-mono text-xs" aria-label="History">
         <div class="mb-1 flex items-center gap-2.5 text-[11px] text-chrome-muted">
