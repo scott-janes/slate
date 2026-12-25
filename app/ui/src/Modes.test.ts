@@ -173,4 +173,16 @@ describe("app modes", () => {
     }
     await userEvent.keyboard("{Escape}");
   });
+
+  it("Settings' Mode accents shows the four mode tabs, then Insights labelled apart", async () => {
+    fakeBackend({ "a.md": "hello\n" });
+    render(App);
+    await screen.findByRole("button", { name: "a" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    const accents = await screen.findByTestId("mode-accents");
+    expect(Array.from(accents.querySelectorAll("[data-mode]")).map((m) => m.textContent?.trim())).toEqual(["Write", "Plan", "Review", "Today"]);
+    expect(within(accents).getByTestId("accent-insights")).toHaveTextContent("Insights (no tab)");
+  });
 });

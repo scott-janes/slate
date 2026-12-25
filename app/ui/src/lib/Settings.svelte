@@ -320,10 +320,16 @@
                 {/if}
                 {#if shown(R.accents)}
                   <SettingRow label={R.accents.label} help={R.accents.help}>
-                    <span class="flex flex-wrap items-center gap-3 text-xs text-chrome-muted">
-                      {#each MODES as m (m.id)}
-                        <span class="flex items-center gap-1.5">
+                    <span class="flex flex-wrap items-center gap-3 text-xs text-chrome-muted" data-testid="mode-accents">
+                      {#each MODES.filter((m) => m.tab) as m (m.id)}
+                        <span class="flex items-center gap-1.5" data-mode={m.id}>
                           <span class="h-2.5 w-2.5 rounded-[3px]" style:background={`var(--modes-${m.id})`} aria-hidden="true"></span>{m.label[0] + m.label.slice(1).toLowerCase()}
+                        </span>
+                      {/each}
+                      <!-- INSIGHTS has a colour but no tab: set apart, so the four tabs read as the modes. -->
+                      {#each MODES.filter((m) => !m.tab) as m (m.id)}
+                        <span class="flex items-center gap-1.5 border-l border-chrome-border pl-3" data-testid="accent-{m.id}">
+                          <span class="h-2.5 w-2.5 rounded-[3px]" style:background={`var(--modes-${m.id})`} aria-hidden="true"></span>{m.label[0] + m.label.slice(1).toLowerCase()} (no tab)
                         </span>
                       {/each}
                     </span>
