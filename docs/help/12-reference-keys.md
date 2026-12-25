@@ -114,7 +114,7 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 | `<c-c>` | ask Claude to rephrase |
 | `o` | reopen an answered question |
 | `gn` | copy "next" for Claude |
-| `<c-enter>` | Send answers (the fallback when Claude isn't waiting) |
+| `<c-cr>` | Send answers (the fallback when Claude isn't waiting) |
 | `<esc>` | leave |
 
 ## REVIEW

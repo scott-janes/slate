@@ -86,7 +86,7 @@ describe("Move to project", () => {
       expect(within(dialog).getAllByRole("option").map((o) => o.textContent?.replace(/\s+/g, " ").trim())).toEqual([
         "budget-app 1 plan",
         "slate 1 plan",
-        "New project… ctrl-n",
+        "New project… <c-n>",
       ]),
     );
     await userEvent.keyboard("sla{Enter}");

@@ -4,7 +4,7 @@
 // ticked question, `gn` copies "next", <esc> leaves. On it: Enter or <c-s>
 // saves (Shift+Enter is a new line), <c-n>/<c-p> move, <esc> leaves it.
 // Both: <c-s> save, <c-y> accept the suggestion, <c-c> ask Claude to
-// rephrase. <c-enter> on a fully answered round sends the answers to
+// rephrase. <c-cr> on a fully answered round sends the answers to
 // the agent (when slate runs one).
 
 export type GrillAction =
@@ -15,7 +15,7 @@ export type GrillAction =
   | "rephrase"
   | "reopen"
   | "copy-next"
-  /** <c-enter> on a fully answered round: the agent continues (the agent runner). */
+  /** <c-cr> on a fully answered round: the agent continues (the agent runner). */
   | "send-answers"
   | "answer"
   /** <esc> on the answer box: back to normal. */
@@ -48,7 +48,7 @@ export const GRILL_KEYS: GrillKey[] = [
   { keys: "<c-s>", action: "save", label: "save" },
   { keys: "<c-y>", action: "accept", label: "accept suggestion" },
   { keys: "<c-c>", action: "rephrase", label: "rephrase" },
-  { keys: "<c-enter>", action: "send-answers", label: "send answers" },
+  { keys: "<c-cr>", action: "send-answers", label: "send answers" },
   { keys: "<esc>", action: "leave", label: "leave" },
 ];
 

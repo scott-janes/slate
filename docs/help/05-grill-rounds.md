@@ -36,7 +36,7 @@ nothing left to ask, writes the plan's `## Decisions` and sets
 
 Two fallbacks, for when nothing is waiting:
 
-- The run ended, or was stopped: **Send answers** (`<c-enter>`) in the
+- The run ended, or was stopped: **Send answers** (`<c-cr>`) in the
   round's header starts the plan's agent again on your answers.
 - Claude has no slate MCP server (Connect in
   [Reference: settings and files](13-reference-settings-and-files.md)):

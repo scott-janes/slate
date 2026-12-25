@@ -10,6 +10,7 @@
   import { tick } from "svelte";
   import CheckIcon from "@lucide/svelte/icons/check";
   import type { Question } from "../api";
+  import { grillKeysOf } from "./keys";
 
   interface Props {
     question: Question;
@@ -147,10 +148,10 @@
       ></textarea>
     </label>
     <div class="mt-4 flex flex-nowrap items-center gap-1 whitespace-nowrap" data-testid="grill-actions">
-      <button class="btn btn-primary" onclick={onsave}>Save and next <kbd aria-hidden="true">ctrl-s</kbd></button>
-      <button class="btn btn-quiet" disabled={!question.suggestion} onclick={onaccept}>Accept suggestion <kbd aria-hidden="true">ctrl-y</kbd></button>
-      {#if onskip}<button class="btn btn-quiet" onclick={onskip}>Skip <kbd aria-hidden="true">]q</kbd></button>{/if}
-      <button class="btn btn-quiet" onclick={onrephrase} disabled={question.rephrase}>Ask Claude to rephrase <kbd aria-hidden="true">ctrl-c</kbd></button>
+      <button class="btn btn-primary" onclick={onsave}>Save and next <kbd aria-hidden="true">{grillKeysOf("save")}</kbd></button>
+      <button class="btn btn-quiet" disabled={!question.suggestion} onclick={onaccept}>Accept suggestion <kbd aria-hidden="true">{grillKeysOf("accept")}</kbd></button>
+      {#if onskip}<button class="btn btn-quiet" onclick={onskip}>Skip <kbd aria-hidden="true">{grillKeysOf("next")}</kbd></button>{/if}
+      <button class="btn btn-quiet" onclick={onrephrase} disabled={question.rephrase}>Ask Claude to rephrase <kbd aria-hidden="true">{grillKeysOf("rephrase")}</kbd></button>
     </div>
   {:else}
     <p class="mt-4 flex items-center gap-2 text-[14px] text-chrome-muted" role="note">

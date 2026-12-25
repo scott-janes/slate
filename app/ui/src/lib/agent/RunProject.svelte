@@ -12,7 +12,7 @@
   // project's `_config.md` row; the run goes on after it (`onsaved`).
   import { api, type ProjectRepo, type RunPlace } from "../api";
   import { fuzzyMatch } from "../fuzzy";
-  import { dispatchKey, type KeyHandlers, keyHints } from "../keymap";
+  import { dispatchKey, type KeyHandlers, keyHints, keysOf } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { RUN_PROJECT_KEYS, type RunProjectAction } from "./runProjectKeys";
 
@@ -64,7 +64,7 @@
 
   function newProject() {
     const name = query.trim();
-    if (!name) return void report("Type the new project's name in the filter, then New project (ctrl-n)");
+    if (!name) return void report("Type the new project's name in the filter, then New project (<c-n>)");
     project = name;
     repo = "";
   }
@@ -168,7 +168,7 @@
         >
           <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />
           <span class="flex-1">New project{query.trim() ? ` “${query.trim()}”` : "…"}</span>
-          <kbd>ctrl-n</kbd>
+          <kbd>{keysOf(RUN_PROJECT_KEYS, "new")}</kbd>
         </li>
       </ul>
     {:else}
@@ -189,10 +189,10 @@
         {#each hints as [k, label] (k)}<span><kbd>{k}</kbd> {label}</span>{/each}
       </span>
       <button class="btn btn-quiet shrink-0" data-action="run-project.cancel" onclick={cancel}>
-        {project !== null && place.need === "project" ? "Back" : "Cancel"} <kbd aria-hidden="true">esc</kbd>
+        {project !== null && place.need === "project" ? "Back" : "Cancel"} <kbd aria-hidden="true">{keysOf(RUN_PROJECT_KEYS, "cancel")}</kbd>
       </button>
       <button class="btn btn-primary shrink-0" data-action="run-project.choose" disabled={saving} onclick={choose}>
-        {project === null ? "Choose" : "Save and run"} <kbd aria-hidden="true">enter</kbd>
+        {project === null ? "Choose" : "Save and run"} <kbd aria-hidden="true">{keysOf(RUN_PROJECT_KEYS, "choose")}</kbd>
       </button>
     </footer>
   </div>

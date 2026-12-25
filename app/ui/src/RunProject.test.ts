@@ -111,4 +111,12 @@ describe("Run's project and repo picker", () => {
     expect(Array.from(hints.querySelectorAll("kbd")).map((k) => k.textContent)).toEqual(["<c-j>/<c-k>"]);
     expect(within(dialog).getByRole("button", { name: /^Choose/ })).toHaveClass("shrink-0");
   });
+
+  it("writes its keys as the hints do: <c-n>, <esc>, <cr>", async () => {
+    const { dialog } = await runFromBoard(noProject);
+
+    expect(within(dialog).getByRole("option", { name: /New project/ })).toHaveTextContent("<c-n>");
+    expect(within(dialog).getByRole("button", { name: /^Cancel/ })).toHaveTextContent("Cancel <esc>");
+    expect(within(dialog).getByRole("button", { name: /^Choose/ })).toHaveTextContent("Choose <cr>");
+  });
 });

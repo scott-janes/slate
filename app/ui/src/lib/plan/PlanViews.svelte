@@ -164,7 +164,7 @@
         <button type="button" tabindex="-1" aria-pressed={view === "pipeline"} onclick={() => (view = "pipeline")}>Pipeline <kbd>i</kbd></button>
         <button type="button" tabindex="-1" aria-pressed={view === "stack"} onclick={() => (view = "stack")}>Stack <kbd>s</kbd></button>
       </span>
-      <span class="flex items-center gap-1.5 text-xs text-chrome-muted">Board <kbd>esc</kbd></span>
+      <span class="flex items-center gap-1.5 text-xs text-chrome-muted">Board <kbd>&lt;esc&gt;</kbd></span>
     </span>
   </header>
 

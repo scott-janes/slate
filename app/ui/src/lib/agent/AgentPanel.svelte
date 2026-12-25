@@ -9,7 +9,7 @@
   // Sessions view). j/k pick a run, q or <esc> closes. The history is the
   // plans' run logs, so it survives a restart.
   import KeyHints from "../KeyHints.svelte";
-  import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
+  import { type KeyHandlers, dispatchKey, keyHints, keysOf } from "../keymap";
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
@@ -99,7 +99,7 @@
       <span class="text-chrome-muted">No runs yet: <kbd>SPC a a</kbd> runs the open Page's next step</span>
     {/if}
     <div class="ml-auto flex items-center gap-1.5">
-      <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>⌃C</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>{keysOf(AGENT_PANEL_KEYS, "stop")}</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.openInTerminal()}>Open in terminal <kbd>T</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={openSessions}>Sessions <kbd>S</kbd></button>

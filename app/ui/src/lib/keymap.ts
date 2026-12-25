@@ -21,10 +21,18 @@ export interface KeyBinding<A extends string> {
 export type KeyHandlers<A extends string> = Record<A, (e: KeyboardEvent) => boolean | void>;
 
 const SHOWN: Record<string, string> = { Enter: "<cr>", Escape: "<esc>", " ": "<space>" };
+/** A named key inside a chord: `<c-cr>`, never `<c-Enter>`. */
+const CHORD: Record<string, string> = { Enter: "cr", Escape: "esc" };
 
 /** How a binding's keys show in a hint. */
 export const shownKeys = <A extends string>(b: KeyBinding<A>) =>
-  b.show ?? b.keys.map((k) => (b.ctrl ? `<c-${k}>` : (SHOWN[k] ?? k))).join("/");
+  b.show ?? b.keys.map((k) => (b.ctrl ? `<c-${CHORD[k] ?? k}>` : (SHOWN[k] ?? k))).join("/");
+
+/** The keys of `action` in `table`, as hints write them (a button's key, from the table it runs from). */
+export const keysOf = <A extends string>(table: readonly KeyBinding<A>[], action: A) => {
+  const b = table.find((x) => x.action === action && !x.hidden);
+  return b ? shownKeys(b) : "";
+};
 
 /**
  * Runs the binding for `e` with its handler (no ⌘ or Alt; Ctrl only for a

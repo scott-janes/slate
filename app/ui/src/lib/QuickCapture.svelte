@@ -141,10 +141,10 @@
     </div>
 
     <footer class="flex items-center gap-2 border-t border-chrome-border px-4 py-3 text-[12px] text-chrome-muted">
-      <kbd>Tab</kbd><span>todo / note</span>
-      <button class="btn btn-quiet ml-auto" onclick={onclose}>Cancel <kbd>esc</kbd></button>
+      <kbd>&lt;tab&gt;</kbd><span>todo / note</span>
+      <button class="btn btn-quiet ml-auto" onclick={onclose}>Cancel <kbd>&lt;esc&gt;</kbd></button>
       <button class="btn btn-primary" disabled={!text.trim() || saving} onclick={() => void save()}>
-        {kind === "todo" ? "Save todo" : "Save note"} <kbd>enter</kbd>
+        {kind === "todo" ? "Save todo" : "Save note"} <kbd>&lt;cr&gt;</kbd>
       </button>
     </footer>
   </div>

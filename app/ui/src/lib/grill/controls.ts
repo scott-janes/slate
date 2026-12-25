@@ -29,7 +29,7 @@ export interface GrillView {
   leave?(): void;
   notice(text: string | null): void;
   report(error: string | null): void;
-  /** "Send answers": the plan's agent session continues the grill; left out, <c-enter> isn't taken. */
+  /** "Send answers": the plan's agent session continues the grill; left out, <c-cr> isn't taken. */
   sendAnswers?(): void;
   /** 1–9 off the answer box: picks that option of the question in hand; false if it has none. */
   pick?(n: number): boolean;

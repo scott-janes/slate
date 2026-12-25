@@ -287,7 +287,7 @@
     {#if section === "help" && !words.length}
       <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
         <h2 class="pane-title">Help</h2>
-        <span class="ml-auto flex items-center gap-2 text-[11px] text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>esc</kbd> close</span>
+        <span class="ml-auto flex items-center gap-2 text-[11px] text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>&lt;esc&gt;</kbd> close</span>
       </header>
       <Help bind:this={help} {topic} />
     {:else}
@@ -769,7 +769,7 @@
       {#if resettable}
         <button class="btn btn-secondary ml-auto" onclick={() => void reset()}>Reset to defaults</button>
       {/if}
-      <button class={["btn btn-primary", !resettable && "ml-auto"]} onclick={onclose}>Done <kbd aria-hidden="true">esc</kbd></button>
+      <button class={["btn btn-primary", !resettable && "ml-auto"]} onclick={onclose}>Done <kbd aria-hidden="true">&lt;esc&gt;</kbd></button>
     </footer>
     {/if}
   </div>

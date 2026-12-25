@@ -144,6 +144,7 @@ describe("the Agent panel's controls", () => {
     const backend = await start(PLAN);
     await userEvent.keyboard(" aa");
     await screen.findByRole("region", { name: "Agent panel" });
+    expect(within(panel()).getByRole("button", { name: /^Stop/ })).toHaveTextContent("Stop <c-c>");
     panel().focus();
 
     await userEvent.keyboard("{Control>}c{/Control}");
@@ -180,12 +181,12 @@ describe("the grill loop", () => {
     expect(await screen.findByRole("region", { name: "Grill round" })).toBeInTheDocument();
   });
 
-  it("a fully answered round offers Send answers: <c-enter> continues the plan's session", async () => {
+  it("a fully answered round offers Send answers: <c-cr> continues the plan's session", async () => {
     const backend = fakeBackend({ ...pages(), [ROUND]: round(true) }, { page: ROUND });
     render(App);
     const form = await screen.findByRole("region", { name: "Grill round" });
     const send = await within(form).findByRole("button", { name: /Send answers/ });
-    expect(send).toBeInTheDocument();
+    expect(send).toHaveTextContent("Send answers <c-cr>");
 
     form.focus();
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
@@ -195,7 +196,7 @@ describe("the grill loop", () => {
     expect(backend.agentRuns[0].prompt).toBe(`/sw:grill "/Users/me/notes/${PLAN}"`);
   });
 
-  it("an open round has no Send answers; <c-enter> says what's left", async () => {
+  it("an open round has no Send answers; <c-cr> says what's left", async () => {
     const backend = fakeBackend(pages(), { page: ROUND });
     render(App);
     const form = await screen.findByRole("region", { name: "Grill round" });

@@ -73,7 +73,7 @@
     <FileTextIcon size={14} strokeWidth={1.5} class="text-chrome-muted" aria-hidden="true" />
     <span class="truncate text-[13px] font-semibold">{card.title}</span>
     <span class="text-xs text-chrome-muted">{card.page?.stage ?? ""}</span>
-    <button type="button" class="btn btn-quiet btn-sm ml-auto" onclick={() => onclose()}>Back to the Board <kbd>esc</kbd></button>
+    <button type="button" class="btn btn-quiet btn-sm ml-auto" onclick={() => onclose()}>Back to the Board <kbd>&lt;esc&gt;</kbd></button>
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto px-16 py-10">
     <div class="preview max-w-[720px]" data-testid="spec-text">

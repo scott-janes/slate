@@ -11,7 +11,7 @@
   import { api, type Card } from "../api";
   import { grillControls } from "../grill/controls";
   import GrillQuestion from "../grill/GrillQuestion.svelte";
-  import { GRILL_NAV_HINTS } from "../grill/keys";
+  import { GRILL_NAV_HINTS, grillKeysOf } from "../grill/keys";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import { grillMenu } from "../grill/menu";
@@ -41,7 +41,7 @@
     report: (error: string | null) => void;
     /** Runs the answer as a core edit of the round's Page (`ModeContext.coreEdit`). */
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
-    /** "Send answers" (<c-enter>): the plan's agent continues. Given, an answered round stays open to offer it. */
+    /** "Send answers" (<c-cr>): the plan's agent continues. Given, an answered round stays open to offer it. */
     onsendanswers?: () => void;
     /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
     sendDisabled?: string | null;
@@ -107,7 +107,7 @@
     // After an answer: on to the next open question, or closed when none is left.
     answered: (r) => {
       if (r === "done" && onsendanswers) {
-        notice = "Every question is answered: Send answers (⌃↵) lets the agent continue";
+        notice = "Every question is answered: Send answers (<c-cr>) lets the agent continue";
         host?.focus();
       } else if (r === "done") onclose(`${pageName(card.path)} answered`);
       else if (r === "written") void focus();
@@ -160,7 +160,7 @@
     <span class="ml-auto flex items-center gap-3">
       {#if onsendanswers && round.questions.length && round.open === 0}
         <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
-          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">⌃↵</kbd></button>
+          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd></button>
         </span>
       {/if}
       <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
@@ -168,7 +168,7 @@
         <span class="sr-only">{round.questions.length - round.open} answered · {round.open} open</span>
         <span aria-hidden="true">{round.questions.length - round.open}/{round.questions.length}</span>
       </span>
-      <button type="button" class="btn btn-quiet btn-sm ml-3" onclick={(e) => pressFrom(e.currentTarget, "<esc>")}>Back to the Board <kbd>esc</kbd></button>
+      <button type="button" class="btn btn-quiet btn-sm ml-3" onclick={(e) => pressFrom(e.currentTarget, "<esc>")}>Back to the Board <kbd>&lt;esc&gt;</kbd></button>
     </span>
   </header>
   <div class="flex min-h-0 flex-1">

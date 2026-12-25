@@ -132,7 +132,7 @@ and `e`. Gap: `<esc>` → "Back to the Board" button.
 | `<c-s>` | `grill.save` | save | Save and next | — |
 | `<c-y>` | `grill.accept` | accept suggestion | Accept suggestion | → grill menu |
 | `<c-c>` | `grill.rephrase` | rephrase | Ask Claude to rephrase | → grill menu |
-| `<c-enter>` | `grill.send-answers` | send answers | Send answers | — |
+| `<c-cr>` | `grill.send-answers` | send answers | Send answers | — |
 | `<esc>` | `grill.leave` | back to the Board | text only | → button, footer |
 
 Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).

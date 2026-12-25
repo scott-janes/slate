@@ -27,7 +27,7 @@
     onsettings: () => void;
   }
 
-  let { mode, space, screen = null, screenKey = "esc", onaction, onfind, onswitchspace, onsettings }: Props = $props();
+  let { mode, space, screen = null, screenKey = "<esc>", onaction, onfind, onswitchspace, onsettings }: Props = $props();
 
   /** Leader actions a mode tab is the click place of too (`SPC b` is the Board, PLAN's view). */
   const ALSO: Record<string, string> = { "mode-plan": "board", "mode-today": "today" };

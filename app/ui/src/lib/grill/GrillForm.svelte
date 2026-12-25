@@ -15,7 +15,7 @@
   import type { GrillRound as RoundView } from "../api";
   import { grillControls } from "./controls";
   import GrillQuestion from "./GrillQuestion.svelte";
-  import { GRILL_NAV_HINTS, type GrillAction } from "./keys";
+  import { GRILL_NAV_HINTS, type GrillAction, grillKeysOf } from "./keys";
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import { grillMenu } from "./menu";
@@ -34,7 +34,7 @@
     view: RoundView;
     report: (error: string | null) => void;
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
-    /** "Send answers" (<c-enter>): the plan's agent continues; left out, there is no such button. */
+    /** "Send answers" (<c-cr>): the plan's agent continues; left out, there is no such button. */
     onsendanswers?: () => void;
     /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
     sendDisabled?: string | null;
@@ -209,7 +209,7 @@
     {#if onsendanswers && round.questions.length && round.open === 0}
       <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
         <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>
-          Send answers <kbd aria-hidden="true">⌃↵</kbd>
+          Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd>
         </button>
       </span>
     {/if}

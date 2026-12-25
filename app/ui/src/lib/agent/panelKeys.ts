@@ -6,7 +6,7 @@ export type AgentPanelAction = "runs" | "stop" | "new-session" | "terminal" | "s
 /** The panel's keys; its footer shows them, and the buttons run the same handlers. */
 export const AGENT_PANEL_KEYS: KeyBinding<AgentPanelAction>[] = [
   { keys: ["j", "k"], action: "runs", label: "runs" },
-  { keys: ["c"], ctrl: true, action: "stop", label: "stop", show: "⌃C" },
+  { keys: ["c"], ctrl: true, action: "stop", label: "stop" },
   { keys: ["N"], action: "new-session", label: "new session" },
   { keys: ["T"], action: "terminal", label: "open in terminal" },
   { keys: ["S"], action: "sessions", label: "sessions" },

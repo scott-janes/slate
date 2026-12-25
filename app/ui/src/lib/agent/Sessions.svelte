@@ -159,7 +159,7 @@
         <p class="truncate font-mono text-[11px] text-chrome-muted">{plan}</p>
       </div>
       {#if transcript}
-        <button class="btn btn-quiet btn-sm ml-auto" onclick={() => (transcript = null)}>Back <kbd>esc</kbd></button>
+        <button class="btn btn-quiet btn-sm ml-auto" onclick={() => (transcript = null)}>Back <kbd>&lt;esc&gt;</kbd></button>
       {:else}
         <button class="btn btn-quiet btn-sm ml-auto" aria-label="Close Sessions" onclick={onclose}>×</button>
       {/if}

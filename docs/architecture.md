@@ -489,7 +489,7 @@ is `space-format.md`.
   action a button and a key), and `lib/sidebar/AgentsList.svelte` (PLAN
   sidebar's Agents tab, `live_sessions`). Every shortcut added must also be
   a button running the same function. Send answers is the grill action
-  `send-answers` (`<c-enter>`).
+  `send-answers` (`<c-cr>`).
 - **Toasts** (`lib/toasts.svelte.ts`, `lib/ToastStack.svelte`) are every
   error and notice: `ctx.report` is `toasts.error` (role alert; null clears
   errors), `notice` is `toasts.info` (role status "Notice"); stacked bottom

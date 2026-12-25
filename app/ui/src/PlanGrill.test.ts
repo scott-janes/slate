@@ -43,10 +43,10 @@ describe("a grill round opened from the Board", () => {
     const actions = within(split).getByTestId("grill-actions");
     expect(actions).toHaveClass("flex-nowrap");
     expect(within(actions).getAllByRole("button").map((b) => b.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "Save and next ctrl-s",
-      "Accept suggestion ctrl-y",
+      "Save and next <c-s>",
+      "Accept suggestion <c-y>",
       "Skip ]q",
-      "Ask Claude to rephrase ctrl-c",
+      "Ask Claude to rephrase <c-c>",
     ]);
     const footer = within(split).getByLabelText("Grill keys");
     for (const label of ["save", "accept", "rephrase", "Skip"]) expect(footer).not.toHaveTextContent(label);

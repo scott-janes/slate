@@ -129,7 +129,7 @@
         >
           <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />
           <span class="flex-1">New project…</span>
-          <kbd>ctrl-n</kbd>
+          <kbd>&lt;c-n&gt;</kbd>
         </li>
       </ul>
     {:else}
@@ -139,13 +139,13 @@
       </label>
     {/if}
     <footer class="flex items-center justify-end gap-2 border-t border-chrome-border px-4 py-3">
-      <button class="btn btn-quiet" onclick={onclose}>Cancel <kbd aria-hidden="true">esc</kbd></button>
+      <button class="btn btn-quiet" onclick={onclose}>Cancel <kbd aria-hidden="true">&lt;esc&gt;</kbd></button>
       <button
         class="btn btn-primary"
         disabled={naming !== null ? !naming.trim() : false}
         onclick={() => (naming !== null ? naming.trim() && onfile(naming.trim()) : choose(at))}
       >
-        Move <kbd aria-hidden="true">enter</kbd>
+        Move <kbd aria-hidden="true">&lt;cr&gt;</kbd>
       </button>
     </footer>
   </div>
