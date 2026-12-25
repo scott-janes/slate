@@ -56,6 +56,7 @@
     nextChange,
     pageEdit,
     UNFILED_TIP,
+    PLAN_ONLY_KEYS,
   } from "./board";
   import GrillSplit from "./GrillSplit.svelte";
   import PlanViews, { type PlanView } from "./PlanViews.svelte";
@@ -229,7 +230,8 @@
   /** The keys on a selected row of an expanded plan card; false lets the Board's own have it. */
   const rowHandlers: KeyHandlers<"build" | "open" | "done"> = {
     build: () => {
-      if (!buildable(selectedRow)) return false;
+      // A row it can't build takes R too, so R never falls through to the plan.
+      if (!buildable(selectedRow)) return;
       if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
       void ctx.agents?.run(selected!.space, selectedRow.ticket.path);
     },
@@ -598,6 +600,10 @@
       if (col === doneColumn && !doneOpen) doneOpen = true;
       else if (selected) void openCard(selected);
     },
+    run: () => {
+      if (selected?.page?.run) runCard(selected);
+      else if (selected) ctx.report("This card has no next step to run");
+    },
     menu: () => {
       if (selected) void openMenu(selected);
     },
@@ -658,7 +664,29 @@
       return true;
     }
     if (selectedRow && dispatchKey(PLAN_ROW_KEYS, rowHandlers, e)) return true;
+    if (selectedRow && dispatchKey(rowWaits, foldFirst, e)) return true;
     return dispatchKey([...BOARD_KEYS, ...CARD_KEYS], handlers, e);
+  }
+
+  /** A card key that would act on the plan while one of its rows is selected says to fold first. */
+  const rowWaits = CARD_KEYS.filter((b) => PLAN_ONLY_KEYS.includes(b.action));
+  const foldFirst = Object.fromEntries(
+    PLAN_ONLY_KEYS.map((a) => [a, (e: KeyboardEvent) => void ctx.report(`${e.key} is for the plan card: fold first (h)`)]),
+  ) as KeyHandlers<BoardAction>;
+
+  /**
+   * SPC a a and ⌘↵ in PLAN (`ModeViewExports.runSelected`): R on what is
+   * selected, a row's ticket or the card; false when nothing is selected.
+   */
+  export function runSelected(): boolean {
+    if (selectedRow) {
+      if (buildable(selectedRow)) void rowHandlers.build(new KeyboardEvent("keydown", { key: "R" }));
+      else ctx.report("This row can't be built from here: R builds a Doing or Next ticket");
+      return true;
+    }
+    if (!selected) return false;
+    void handlers.run(new KeyboardEvent("keydown", { key: "R" }));
+    return true;
   }
 
   /** A selected row's hints: its own keys, then folding the plan. */
@@ -687,6 +715,7 @@
             (b) =>
               (card.personal || (b.action !== "plan" && b.action !== "grill")) &&
               (b.action !== "file" || isUnfiled(card)) &&
+              (b.action !== "run" || !!card.page?.run) &&
               ((b.action !== "pipeline" && b.action !== "stack") || !!planOf(card)) &&
               (b.action !== "open" || (!card.page?.action && !hasTickets(card))),
           ),

@@ -87,6 +87,8 @@ export interface ModeViewProps {
 export interface ModeViewExports {
   /** Handles a key pressed while the view has focus (after the leader and <C-h/j/k/l>); true if taken. */
   key(e: KeyboardEvent): boolean;
+  /** SPC a a and ⌘↵ in this mode: runs what the view has selected; false when it has nothing (the open Page runs). */
+  runSelected?(): boolean;
 }
 
 export interface Mode {

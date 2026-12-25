@@ -31,7 +31,7 @@ Keybindings.
 | `SPC h a` `SPC h h` | pin the Page; the pins menu |
 | `SPC h 1` `SPC h 2` `SPC h 3` `SPC h 4` | open a pin |
 | `SPC n t` `SPC n T` | new Page from a template; new template |
-| `SPC a a` or `⌘↩` | run the Page's next step with the default agent |
+| `SPC a a` or `⌘↩` | run the Page's next step with the default agent (in PLAN: the selected card's, as `R`) |
 | `SPC a s` | choose the agent, then run |
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
@@ -66,6 +66,7 @@ folder, `r` rename, `m` move, `f` move to project, `d` delete, `/` filter,
 |---|---|
 | `h` `l` `j` `k` | column, card (and an expanded plan's rows) |
 | `<cr>` | the card's action; on a plan, show or fold its tickets |
+| `R` | run the card's next step (its ▶) |
 | `>` | next column |
 | `m` then `h` or `l` | move the card a column |
 | `p` then `1` `2` `3` | priority |
@@ -84,7 +85,9 @@ folder, `r` rename, `m` move, `f` move to project, `d` delete, `/` filter,
 | `<esc>` | back, or close |
 
 On a row of an expanded plan: `R` builds it, `<cr>` opens it (a blocked
-one: what it waits on), `l` `h` show or fold its done tickets.
+one: what it waits on), `l` `h` show or fold its done tickets. The card
+keys that act on the plan (`x` `m` `p` `>` `.` `f`) wait until you fold it
+with `h`.
 
 The card's menu, while it is open: `<cr>` open, `1` `2` `3` priority, `a`
 Awaiting you, `t` To do, `i` Doing, `b` Blocked, `x` tick, `r` run, `S`

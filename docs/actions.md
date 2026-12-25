@@ -86,6 +86,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `u` | `board.unfiled` | no project | Filters checkbox | — (and its chip, TICK-035) |
 | `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
+| `R` | `card.run` | run | ▶ on the card, menu | the card's ▶ (final review: `SPC a a`/`⌘↩` in PLAN run it too) |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |
 | `m h/l` | `card.move` | move | drag | → card menu "Move left / right" |
@@ -236,6 +237,8 @@ From the registry (`allActions`, counted after TICK-028):
 - **TICK-038 adds 3**: an expanded plan card's row keys, `plan-row.build`
   (`R`, was `r` until TICK-037), `plan-row.open` (`<cr>`) and `plan-row.done` (`l`/`h`), clicked as
   the row's ▶ Build and Open buttons and `N done ▸`.
+- **The final review adds 1**: `card.run` (`R`), clicked as the card's ▶
+  and its menu's Run.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

@@ -135,9 +135,9 @@
               tabindex="-1"
               class="card-run"
               data-testid="card-run"
-              data-action="card-menu.run"
+              data-action="card-menu.run card.run"
               aria-label="Run: {card.page.run}"
-              title={agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (the card's menu: r)`}
+              title={agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (R)`}
               disabled={agents.connected === false}
               onclick={() => onrun(card)}
             >

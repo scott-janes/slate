@@ -9,7 +9,8 @@ the same work: the command it runs is the one Copy for Claude copies.
   TICK-021") runs it with your default agent: `SPC a a` or `⌘↩`. Its **▾**
   has Run with Claude Code, Run with OpenCode, Copy for Claude and Open in
   terminal. `SPC a s` asks which agent first.
-- **▶** buttons on Board cards and TODAY's rows run their next step.
+- **▶** buttons on Board cards and TODAY's rows run their next step. On
+  the Board, `SPC a a` and `⌘↩` run the selected card's.
 - A grill round with open questions has no Run: answer it instead.
 
 | Step | Runs |

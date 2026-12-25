@@ -41,7 +41,7 @@ describe("the Board's next-step buttons", () => {
     expect(runOf("Small fix"), "size: small builds from Decisions").toHaveTextContent("Build");
     expect(runOf("Small fix")).not.toHaveTextContent("spec");
     expect(runOf("Review me")).toBeNull();
-    expect(runOf("Board")).toHaveAttribute("data-action", "card-menu.run");
+    expect(runOf("Board")).toHaveAttribute("data-action", "card-menu.run card.run");
     expect(document.querySelector("[aria-current=true] [data-testid=card-run]")).toBeNull();
   });
 

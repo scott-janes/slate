@@ -1,0 +1,84 @@
+// PLAN: running from the keyboard. R on a selected card runs its next step
+// (as its run icon does); SPC a a and ⌘↵ in PLAN run the selected card, not
+// the Page last open in WRITE. While a plan's ticket row is selected, the
+// card keys that aren't row keys leave the plan alone.
+import { render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { card, selectedTitle } from "./Plan.fixture";
+import { fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+const V2 = "Projects/slate/plans/v2";
+const PLAN = `${V2}/plan.md`;
+const T10 = `${V2}/tickets/TICK-010-parse.md`;
+const T12 = `${V2}/tickets/TICK-012-export.md`;
+const PLAIN = "notes/plain.md";
+
+const pages = (): Record<string, string> => ({
+  [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# CSV import\n",
+  [T10]: "---\ntype: ticket\nid: TICK-010\nstatus: doing\n---\n# TICK-010: Parse the rows\n",
+  [T12]: "---\ntype: ticket\nid: TICK-012\nstatus: todo\n---\n# TICK-012: Export\n",
+  [PLAIN]: "---\ntype: ticket\nid: TICK-099\nstatus: todo\n---\n# Plain\n",
+});
+
+/** The Board with the plan card selected (Awaiting you, To do, then Doing). */
+async function planSelected(options: Parameters<typeof fakeBackend>[1] = {}) {
+  const backend = fakeBackend(pages(), { mode: "plan", ...options });
+  render(App);
+  await waitFor(() => expect(card("CSV import")).toBeTruthy());
+  await userEvent.keyboard("ll");
+  expect(selectedTitle()).toBe("CSV import");
+  return backend;
+}
+
+const hints = () => screen.getByRole("note", { name: "Card keys" }).textContent;
+
+describe("running from the Board's keys", () => {
+  it("R on a selected card runs its next step, as its run icon does", async () => {
+    const backend = await planSelected();
+
+    expect(hints()).toContain("R run");
+    await userEvent.keyboard("R");
+
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([PLAN]));
+  });
+
+  it("SPC a a and ⌘↵ run the selected card, not the Page last open in WRITE", async () => {
+    const backend = await planSelected({ page: PLAIN });
+
+    await userEvent.keyboard(" aa");
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(2));
+
+    expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([PLAN, PLAN]);
+  });
+
+  it("with a ticket row selected, R builds the row and SPC a a does too", async () => {
+    const backend = await planSelected({ page: PLAIN });
+    await userEvent.keyboard("lj");
+
+    await userEvent.keyboard(" aa");
+
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T10]));
+  });
+});
+
+describe("a selected ticket row", () => {
+  it.each(["x", ">", "m", "p", "."])("%s never acts on the plan: fold first (h)", async (key) => {
+    const backend = await planSelected();
+    await userEvent.keyboard("lj");
+
+    await userEvent.keyboard(key);
+    await userEvent.keyboard("l1");
+
+    expect(backend.of("set_page")).toEqual([]);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(await screen.findByText(/fold first \(h\)/)).toBeTruthy();
+  });
+});

@@ -176,6 +176,7 @@ export const SCOPES: Scope[] = [
     rows: fromBindings(CARD_KEYS),
     places: {
       open: ["footer", "row", "card-menu"],
+      run: ["footer", "button"],
       menu: ["footer", "row"],
       next: ["footer", "card-menu"],
       move: ["footer", "card-menu", "row"],

@@ -196,6 +196,7 @@ export type BoardAction =
   | "done"
   | "recent"
   | "open"
+  | "run"
   | "menu"
   | "next"
   | "move"
@@ -227,6 +228,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
 /** The keys on the selected card, shown in the Board's hint line. */
 export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["Enter"], action: "open", label: "open" },
+  { keys: ["R"], action: "run", label: "run" },
   { keys: ["."], action: "menu", label: "menu" },
   { keys: [">"], action: "next", label: "next" },
   { keys: ["m"], action: "move", label: "move" },
@@ -238,6 +240,9 @@ export const CARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["i"], action: "pipeline", label: "pipeline" },
   { keys: ["s"], action: "stack", label: "stack" },
 ];
+
+/** The card keys that would act on a plan while one of its ticket rows is selected: they wait for the fold (h). */
+export const PLAN_ONLY_KEYS: readonly BoardAction[] = ["run", "menu", "next", "move", "priority", "tick", "plan", "grill", "file"];
 
 /** One item of a Card's menu (`.` or a right-click): its key and what it does. */
 export interface MenuItem {
