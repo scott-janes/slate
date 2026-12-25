@@ -8,6 +8,7 @@ pub mod cards;
 pub mod claude;
 pub mod clock;
 pub mod diff;
+pub mod dirs;
 pub mod filing;
 pub mod format;
 pub mod git;

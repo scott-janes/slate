@@ -1,5 +1,5 @@
-//! A plan's run history: one small JSON-lines log per plan in the cache
-//! dir (`<cache root>/runs/<plan uid>.jsonl`, never in a Space), the
+//! A plan's run history: one small JSON-lines log per plan in the data
+//! dir (`<data root>/runs/<plan uid>.jsonl`, never in a Space), the
 //! sessions listed from it, and an agent's own session transcript (Claude
 //! Code's project session file), read from a fixture home.
 
@@ -35,7 +35,7 @@ fn run(id: u64, session: &str, started: i64) -> RunRecord {
 }
 
 #[test]
-fn the_run_log_lives_in_the_cache_dir_one_file_per_plan() {
+fn the_run_log_lives_in_the_data_dir_one_file_per_plan() {
     let space = TempSpace::new();
     let config = space.config();
     let log = RunLog::new(config.runs_dir());

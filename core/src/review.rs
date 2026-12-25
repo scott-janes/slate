@@ -4,8 +4,8 @@
 //! reviewed) or revert one (the Page is written back, as your change, so
 //! its commit is yours).
 //!
-//! What you last reviewed of each Page is kept in the Space's cache folder
-//! (`review.json`), never in the Space. A Page never reviewed is diffed
+//! What you last reviewed of each Page is kept in the Space's data folder
+//! (`review.json`, see `crate::dirs`), never in the Space. A Page never reviewed is diffed
 //! against its text before the earliest outside commit in the window (or
 //! the last commit, when its outside change isn't committed yet).
 
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::diff::{self, Hunk};
 use crate::history::{By, HistoryError};
 use crate::pages::{Author, PagePath, Written};
-use crate::spaces::Space;
+use crate::spaces::{Space, SpacesConfig, SpacesError};
 
 /// How far back REVIEW looks for outside changes: a week.
 pub const WINDOW_SECONDS: i64 = 7 * 24 * 60 * 60;
@@ -99,18 +99,24 @@ struct Change {
     before: Option<String>,
 }
 
-/// One Space's REVIEW, its store in `cache` (the Space's cache folder).
+/// One Space's REVIEW, its store `review.json` in the Space's data folder.
 pub struct Review<'a> {
     space: &'a Space,
     file: PathBuf,
 }
 
 impl<'a> Review<'a> {
-    pub fn new(space: &'a Space, cache: &Path) -> Self {
-        Self {
+    /// `space`'s REVIEW, its store in `config`'s data folder for it.
+    pub fn of(config: &SpacesConfig, space: &'a Space) -> Result<Self, SpacesError> {
+        Ok(Self {
             space,
-            file: cache.join("review.json"),
-        }
+            file: config.data_dir(space)?.join("review.json"),
+        })
+    }
+
+    /// Where what you last reviewed is kept.
+    pub fn file(&self) -> &Path {
+        &self.file
     }
 
     fn load(&self) -> Store {
@@ -130,7 +136,7 @@ impl<'a> Review<'a> {
         let dir = self
             .file
             .parent()
-            .expect("review.json is in the cache folder");
+            .expect("review.json is in the data folder");
         std::fs::create_dir_all(dir).map_err(problem)?;
         let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(problem)?;
         std::io::Write::write_all(&mut temp, text.as_bytes()).map_err(problem)?;

@@ -903,10 +903,10 @@ export const api = {
   createPage: (space: string, path: string) => invoke<void>("create_page", { space, path }),
   /** Renames or moves a Page; refused onto a Page that is there. */
   movePage: (space: string, from: string, to: string) => invoke<void>("move_page", { space, from, to }),
-  /** Deletes a Page, keeping a copy in the Space's cache folder (`trash/`); returns where. */
+  /** Deletes a Page, keeping a copy in the Space's data folder (`trash/`); returns where. */
   deletePage: (space: string, path: string) => invoke<string>("delete_page", { space, path }),
   createFolder: (space: string, path: string) => invoke<void>("create_folder", { space, path }),
-  /** Keeps `text`, a conflict's side about to be dropped, in the Space's cache folder; returns the file. */
+  /** Keeps `text`, a conflict's side about to be dropped, in the Space's data folder; returns the file. */
   keepConflict: (space: string, path: string, text: string) =>
     invoke<string>("keep_conflict", { space, path, text }),
   /** The pipeline of the plan holding the Page at `path`. */

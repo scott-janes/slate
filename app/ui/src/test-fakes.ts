@@ -359,7 +359,7 @@ export interface FakeHistory {
   remote?: boolean;
 }
 
-/** A conflict's losing side, kept in the Space's cache folder (`keep_conflict`). */
+/** A conflict's losing side, kept in the Space's data folder (`keep_conflict`). */
 export interface Kept {
   space: string;
   path: string;
@@ -1072,7 +1072,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
         delete here[path];
         const unpinned = pins[shown(args.space)];
         if (unpinned) pins[shown(args.space)] = unpinned.filter((p) => p !== path);
-        return `/cache/${current}/trash/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
+        return `/data/${current}/trash/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
       }
       case "create_folder": {
         const space = shown(args.space);
@@ -1084,7 +1084,7 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       case "keep_conflict": {
         const space = shown(args.space);
         const path = args.path as string;
-        const file = `/cache/${space}/conflicts/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
+        const file = `/data/${space}/conflicts/${path.replace(/\.md$/, "")}.2026-12-24T09-30-00.md`;
         kept.push({ space, path, text: args.text as string, file });
         return file;
       }

@@ -247,7 +247,7 @@ export function windowCommands(host: WindowCommandsHost): Command[] {
         host.ask({
           title: "Delete Page",
           label: `Delete ${path}? y deletes`,
-          hint: "A copy is kept in the Space's cache folder",
+          hint: "A copy is kept in the Space's data folder",
           submit: answered((answer) => {
             if (answer.toLowerCase() === "y") void host.files.deletePage(path);
           }),

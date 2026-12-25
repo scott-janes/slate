@@ -43,12 +43,11 @@ const CLAUDES: &str = "## Tasks\n- [ ] Build [status: in-progress]\n- [ ] Wire\n
 struct Env {
     env: TempSpace,
     space: Space,
-    cache: tempfile::TempDir,
 }
 
 impl Env {
     fn review(&self) -> Review<'_> {
-        Review::new(&self.space, self.cache.path())
+        Review::of(&self.env.config(), &self.space).unwrap()
     }
 }
 
@@ -71,11 +70,7 @@ fn claude_changed_the_plan() -> Env {
     space
         .commit_pages(&["notes.md".to_string()], By::You)
         .unwrap();
-    Env {
-        env,
-        space,
-        cache: tempfile::TempDir::new().unwrap(),
-    }
+    Env { env, space }
 }
 
 fn now() -> i64 {
@@ -270,11 +265,12 @@ fn a_page_with_no_outside_change_diffs_against_its_last_commit() {
 }
 
 #[test]
-fn what_you_reviewed_is_kept_in_the_cache_folder_not_the_space() {
+fn what_you_reviewed_is_kept_in_the_data_folder_not_the_space() {
     let e = claude_changed_the_plan();
     e.review().accept_file("plan.md", now(), &[]).unwrap();
 
-    assert!(e.cache.path().join("review.json").is_file());
+    let data = e.env.home().join("Library/Application Support/slate/notes");
+    assert!(data.join("review.json").is_file());
     assert!(!e.env.dir().join("review.json").exists());
 }
 

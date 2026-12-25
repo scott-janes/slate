@@ -243,7 +243,7 @@ describe("the sidebar's inline keys", () => {
     await waitFor(() => expect(rows()).toEqual(["b.md"]));
     // Deleting keeps a copy first, and says where.
     expect(screen.getByRole("status", { name: "Notice" })).toHaveTextContent(
-      "Deleted a.md; a copy is kept at /cache/notes/trash/a.2026-12-24T09-30-00.md",
+      "Deleted a.md; a copy is kept at /data/notes/trash/a.2026-12-24T09-30-00.md",
     );
   });
 

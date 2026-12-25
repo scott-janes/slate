@@ -1,5 +1,5 @@
 //! A plan's agent runs, kept across restarts: one small JSON-lines log per
-//! plan in the cache dir (`<cache root>/runs/<plan uid>.jsonl`, never in a
+//! plan in the data dir (`<data root>/runs/<plan uid>.jsonl`, never in a
 //! Space), a line per change to a run (started, touched Pages, ended), the
 //! latest line for a run winning. The Agent panel's history and the plan's
 //! Sessions view read it; [`sessions`] groups a plan's runs by agent

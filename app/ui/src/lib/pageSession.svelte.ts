@@ -7,7 +7,7 @@
 // conflict like an outside change arriving while there are unsaved edits:
 // the edits stay in the editor, saving waits, and the notice offers
 // "Reload from disk" or "Keep my edits". Either button first keeps the
-// side it drops in the Space's cache folder, and says where.
+// side it drops in the Space's data folder, and says where.
 import { api, type PageChange } from "./api";
 import { SAVE_DELAY_MS, createAutosave, type Autosave } from "./autosave";
 import type Editor from "./Editor.svelte";
@@ -182,7 +182,7 @@ export class PageSession {
     this.#synced = { space, path, text: disk };
   }
 
-  /** Takes the disk's text over the unsaved edits, keeping the edits in the cache folder first. */
+  /** Takes the disk's text over the unsaved edits, keeping the edits in the data folder first. */
   async reloadFromDisk() {
     const conflict = this.conflict;
     const synced = this.#synced;
@@ -199,7 +199,7 @@ export class PageSession {
     this.#host.notice(`Your edits are kept at ${file}`);
   }
 
-  /** Saves the unsaved edits over the outside change, keeping the disk's text in the cache folder first. */
+  /** Saves the unsaved edits over the outside change, keeping the disk's text in the data folder first. */
   async keepMyEdits() {
     const conflict = this.conflict;
     const synced = this.#synced;
@@ -214,7 +214,7 @@ export class PageSession {
     await this.flush();
   }
 
-  /** Keeps `text` in the Space's cache folder; null (with the error shown) if that failed, so nothing is dropped. */
+  /** Keeps `text` in the Space's data folder; null (with the error shown) if that failed, so nothing is dropped. */
   async #keep(space: string, path: string, text: string, what: string): Promise<string | null> {
     try {
       return await api.keepConflict(space, path, text);

@@ -369,11 +369,11 @@ describe("App", () => {
 
       await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
       expect(notice()).toBeNull();
-      // The edits dropped are kept in the Space's cache folder, and it says where.
+      // The edits dropped are kept in the Space's data folder, and it says where.
       expect(backend.kept.map(({ space, path, text }) => ({ space, path, text }))).toEqual([
         { space: "notes", path: "a.md", text: "one\nmine\n" },
       ]);
-      expect(screen.getByText("Your edits are kept at /cache/notes/conflicts/a.2026-12-24T09-30-00.md")).toBeInTheDocument();
+      expect(screen.getByText("Your edits are kept at /data/notes/conflicts/a.2026-12-24T09-30-00.md")).toBeInTheDocument();
       await settle();
       expect(backend.of("save_page")).toEqual([]);
       expect(screen.getByText("Saved")).toBeInTheDocument();
@@ -392,10 +392,10 @@ describe("App", () => {
       await waitFor(() => expect(backend.of("save_page")).toHaveLength(1));
       expect(backend.pages["a.md"]).toBe("one\nmine\n");
       expect(notice()).toBeNull();
-      // The disk's text written over is kept in the Space's cache folder, and it says where.
+      // The disk's text written over is kept in the Space's data folder, and it says where.
       expect(backend.kept.map(({ path, text }) => ({ path, text }))).toEqual([{ path: "a.md", text: "one\ntheirs\n" }]);
       expect(
-        await screen.findByText("The version from disk is kept at /cache/notes/conflicts/a.2026-12-24T09-30-00.md"),
+        await screen.findByText("The version from disk is kept at /data/notes/conflicts/a.2026-12-24T09-30-00.md"),
       ).toBeInTheDocument();
     });
 

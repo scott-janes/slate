@@ -516,9 +516,9 @@ fn changing_mcp_access_of_an_unknown_space_is_an_error() {
 }
 
 #[test]
-fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
+fn a_conflicts_losing_side_is_kept_in_the_spaces_data_folder() {
     let env = TempSpace::with(&["notes"]);
-    let config = env.config().with_cache_root(env.root().join("cache"));
+    let config = env.config().with_data_root(env.root().join("data"));
     let spaces = config.load().unwrap();
     let space = spaces.get(None).unwrap();
     let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
@@ -533,12 +533,12 @@ fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
     assert_eq!(
         first,
         env.root()
-            .join("cache/notes/conflicts/plans/a.2026-12-24T13-05-09.md")
+            .join("data/notes/conflicts/plans/a.2026-12-24T13-05-09.md")
     );
     assert_eq!(
         second,
         env.root()
-            .join("cache/notes/conflicts/plans/a.2026-12-24T13-05-09-2.md")
+            .join("data/notes/conflicts/plans/a.2026-12-24T13-05-09-2.md")
     );
     assert_eq!(std::fs::read_to_string(&first).unwrap(), "# mine\n");
     assert_eq!(std::fs::read_to_string(&second).unwrap(), "# theirs\n");
@@ -547,7 +547,7 @@ fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
 #[test]
 fn a_conflict_copy_needs_a_page_path() {
     let env = TempSpace::with(&["notes"]);
-    let config = env.config().with_cache_root(env.root().join("cache"));
+    let config = env.config().with_data_root(env.root().join("data"));
     let spaces = config.load().unwrap();
     let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
 
@@ -559,11 +559,11 @@ fn a_conflict_copy_needs_a_page_path() {
 }
 
 #[test]
-fn deleting_a_page_to_the_trash_keeps_a_copy_in_the_cache_folder_first() {
+fn deleting_a_page_to_the_trash_keeps_a_copy_in_the_data_folder_first() {
     let env = TempSpace::with(&["notes"]);
     env.put("plans/a.md", "# A\n");
     env.put("plans/b.md", "# B\n");
-    let config = env.config().with_cache_root(env.root().join("cache"));
+    let config = env.config().with_data_root(env.root().join("data"));
     let spaces = config.load().unwrap();
     let space = spaces.get(None).unwrap();
     let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
@@ -574,7 +574,7 @@ fn deleting_a_page_to_the_trash_keeps_a_copy_in_the_cache_folder_first() {
     assert_eq!(
         trashed.copy,
         env.root()
-            .join("cache/notes/trash/plans/a.2026-12-24T13-05-09.md")
+            .join("data/notes/trash/plans/a.2026-12-24T13-05-09.md")
     );
     assert_eq!(std::fs::read_to_string(&trashed.copy).unwrap(), "# A\n");
     assert_eq!(space.pages().unwrap(), ["plans/b.md"]);
@@ -583,7 +583,7 @@ fn deleting_a_page_to_the_trash_keeps_a_copy_in_the_cache_folder_first() {
 #[test]
 fn trashing_a_page_that_is_not_there_keeps_nothing() {
     let env = TempSpace::with(&["notes"]);
-    let config = env.config().with_cache_root(env.root().join("cache"));
+    let config = env.config().with_data_root(env.root().join("data"));
     let spaces = config.load().unwrap();
     let at: jiff::civil::DateTime = "2026-12-24T13:05:09".parse().unwrap();
 
@@ -592,5 +592,5 @@ fn trashing_a_page_that_is_not_there_keeps_nothing() {
         .unwrap_err();
 
     assert!(err.to_string().contains("plans/gone.md"), "{err}");
-    assert!(!env.root().join("cache/notes/trash").exists());
+    assert!(!env.root().join("data/notes/trash").exists());
 }

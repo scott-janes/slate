@@ -770,7 +770,7 @@ impl<'a> WindowSpace<'a> {
         self.with(|space| self.config.set_pins(space, pins).map_err(message))
     }
 
-    /// Deletes the Page at `path`, keeping a copy in the Space's cache
+    /// Deletes the Page at `path`, keeping a copy in the Space's data
     /// folder (`trash/`) first; returns where the copy is.
     pub fn delete_page(&self, path: &str, at: DateTime) -> CommandResult<PathBuf> {
         self.with(|space| {
@@ -808,7 +808,7 @@ impl<'a> WindowSpace<'a> {
     }
 
     /// Keeps `text`, the side of a conflict on `path` about to be dropped,
-    /// in the Space's cache folder; returns where.
+    /// in the Space's data folder; returns where.
     pub fn keep_conflict(&self, path: &str, text: &str, at: DateTime) -> CommandResult<PathBuf> {
         self.with(|space| {
             self.config
@@ -897,10 +897,7 @@ impl WindowSpace<'_> {
     }
 
     fn review<T>(&self, f: impl FnOnce(&Review) -> CommandResult<T>) -> CommandResult<T> {
-        self.with(|space| {
-            let cache = self.config.cache_dir(space).map_err(message)?;
-            f(&Review::new(space, &cache))
-        })
+        self.with(|space| f(&Review::of(self.config, space).map_err(message)?))
     }
 
     pub fn review_list(
@@ -4335,6 +4332,7 @@ mod tests {
         .unwrap();
         SpacesConfig::new(root.join("config"), root.join("home"))
             .with_cache_root(root.join("cache"))
+            .with_data_root(root.join("data"))
     }
 
     #[test]
@@ -4414,7 +4412,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conflicts_losing_side_is_kept_in_the_spaces_cache_folder() {
+    fn a_conflicts_losing_side_is_kept_in_the_spaces_data_folder() {
         let root = tempfile::tempdir().unwrap();
         let config = config_with_space(root.path());
         let at: DateTime = "2026-12-24T09:30:00".parse().unwrap();
@@ -4426,7 +4424,7 @@ mod tests {
         assert_eq!(
             kept,
             root.path()
-                .join("cache/notes/conflicts/plans/a.2026-12-24T09-30-00.md")
+                .join("data/notes/conflicts/plans/a.2026-12-24T09-30-00.md")
         );
         assert_eq!(std::fs::read_to_string(kept).unwrap(), "# mine\n");
     }
@@ -4705,7 +4703,7 @@ mod tests {
         assert_eq!(
             copy,
             root.path()
-                .join("cache/notes/trash/b.2026-12-24T09-30-00.md")
+                .join("data/notes/trash/b.2026-12-24T09-30-00.md")
         );
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# B\n");
 

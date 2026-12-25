@@ -6,44 +6,55 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::dirs::Dirs;
+
 /// The Space slate uses when no config file exists: `chalk` → `~/chalk`.
 const BUILT_IN_NAME: &str = "chalk";
 const BUILT_IN_PATH: &str = "~/chalk";
 const FILE_NAME: &str = "config.toml";
-/// Where the Spaces' cache folders go, under the home directory.
-const CACHE_ROOT: &str = "Library/Caches/slate";
 
 /// Where the Spaces config lives, the home directory `~/` expands to, and
-/// where each Space's cache folder goes.
+/// where slate keeps things outside the Spaces ([`Dirs`]: cache and data).
 #[derive(Debug, Clone)]
 pub struct SpacesConfig {
     dir: PathBuf,
     home: PathBuf,
-    cache_root: PathBuf,
+    dirs: Dirs,
 }
 
 impl SpacesConfig {
-    /// Caches go under `~/Library/Caches/slate` (see `with_cache_root`).
+    /// Caches under `~/Library/Caches/slate`, data under
+    /// `~/Library/Application Support/slate` (see `with_cache_root`,
+    /// `with_data_root`).
     pub fn new(dir: impl Into<PathBuf>, home: impl Into<PathBuf>) -> Self {
         let home = home.into();
         Self {
             dir: dir.into(),
-            cache_root: home.join(CACHE_ROOT),
+            dirs: Dirs::under_home(&home),
             home,
         }
     }
 
-    /// Puts the Spaces' cache folders under `root` instead.
+    /// Puts the rebuildable caches under `root` instead.
     pub fn with_cache_root(self, root: impl Into<PathBuf>) -> Self {
         Self {
-            cache_root: root.into(),
+            dirs: self.dirs.with_cache_root(root),
+            ..self
+        }
+    }
+
+    /// Puts the durable data (trash, conflicts, REVIEW state, run logs)
+    /// under `root` instead.
+    pub fn with_data_root(self, root: impl Into<PathBuf>) -> Self {
+        Self {
+            dirs: self.dirs.with_data_root(root),
             ..self
         }
     }
 
     /// The config the binary uses: `$SLATE_CONFIG_DIR` if set, otherwise
-    /// `~/.config/slate`, with `~` from `$HOME`; caches under
-    /// `$SLATE_CACHE_DIR` if set, otherwise `~/Library/Caches/slate`.
+    /// `~/.config/slate`, with `~` from `$HOME`; caches and data where
+    /// [`Dirs::from_env`] says (`$SLATE_CACHE_DIR`, `$SLATE_DATA_DIR`).
     pub fn from_env() -> Result<Self, SpacesError> {
         let home = std::env::var_os("HOME").ok_or(SpacesError::NoHome)?;
         let home = PathBuf::from(home);
@@ -51,30 +62,35 @@ impl SpacesConfig {
             Some(dir) => PathBuf::from(dir),
             None => home.join(".config/slate"),
         };
-        let config = Self::new(dir, home);
-        Ok(match std::env::var_os("SLATE_CACHE_DIR") {
-            Some(root) => config.with_cache_root(root),
-            None => config,
+        Ok(Self {
+            dir,
+            dirs: Dirs::from_env(&home),
+            home,
         })
+    }
+
+    /// Where slate keeps things outside the Spaces.
+    pub fn dirs(&self) -> &Dirs {
+        &self.dirs
     }
 
     /// Where agent sessions publish their presence (`crate::presence`):
     /// `<cache root>/.presence`, beside the Spaces' cache folders and in
     /// none of them (a Space can't be named with a leading `.`).
     pub fn presence_dir(&self) -> PathBuf {
-        self.cache_root.join(".presence")
+        self.dirs.presence_dir()
     }
 
     /// Where the semantic search model is kept (`crate::minilm`):
     /// `<cache root>/.models`, in no Space's cache folder.
     pub fn models_dir(&self) -> PathBuf {
-        self.cache_root.join(".models")
+        self.dirs.models_dir()
     }
 
-    /// Where each plan's run log goes (`crate::runs`): `<cache root>/runs`,
+    /// Where each plan's run log goes (`crate::runs`): `<data root>/runs`,
     /// one `<plan uid>.jsonl` per plan, never in a Space.
     pub fn runs_dir(&self) -> PathBuf {
-        self.cache_root.join("runs")
+        self.dirs.runs_dir()
     }
 
     /// The home directory `~/` expands to.
@@ -82,18 +98,20 @@ impl SpacesConfig {
         &self.home
     }
 
-    /// `space`'s cache folder, `<cache root>/<space name>`, created if missing.
+    /// `space`'s cache folder, `<cache root>/<space name>`, created if
+    /// missing: only what can be rebuilt (search index, vectors).
     pub fn cache_dir(&self, space: &Space) -> Result<PathBuf, SpacesError> {
-        let dir = self.cache_root.join(space.name());
-        std::fs::create_dir_all(&dir).map_err(|source| SpacesError::Cache {
-            path: dir.clone(),
-            source,
-        })?;
-        Ok(dir)
+        created(self.dirs.space_cache(space.name()))
+    }
+
+    /// `space`'s data folder, `<data root>/<space name>`, created if
+    /// missing: its trash, conflict copies and REVIEW state.
+    pub fn data_dir(&self, space: &Space) -> Result<PathBuf, SpacesError> {
+        created(self.dirs.space_data(space.name()))
     }
 
     /// Keeps `text`, the side of a conflict on the Page at `path` about to
-    /// be dropped, in `space`'s cache folder as
+    /// be dropped, in `space`'s data folder as
     /// `conflicts/<path without .md>.<at as YYYY-MM-DDTHH-MM-SS>.md` (with
     /// `-2`, `-3`, … if that is taken). Returns the file written.
     pub fn keep_conflict(
@@ -107,7 +125,7 @@ impl SpacesConfig {
     }
 
     /// Deletes the Page at `path` after keeping a copy of it in `space`'s
-    /// cache folder as `trash/<path without .md>.<at as
+    /// data folder as `trash/<path without .md>.<at as
     /// YYYY-MM-DDTHH-MM-SS>.md` (named as [`keep_conflict`](Self::keep_conflict)
     /// names its copies), and unpins it. Nothing is kept or deleted if the Page
     /// can't be read.
@@ -128,7 +146,7 @@ impl SpacesConfig {
         Ok(Trashed { path, copy })
     }
 
-    /// Writes `text` under `space`'s cache folder as
+    /// Writes `text` under `space`'s data folder as
     /// `<folder>/<path without .md>.<stamp>.md`, numbered if that is taken.
     fn keep_copy(
         &self,
@@ -142,8 +160,8 @@ impl SpacesConfig {
             problem: e.to_string(),
         })?;
         let stamp = at.strftime("%Y-%m-%dT%H-%M-%S").to_string();
-        let base = self.cache_dir(space)?.join(folder).join(page.name());
-        let failed = |path: &Path, source| SpacesError::Cache {
+        let base = self.data_dir(space)?.join(folder).join(page.name());
+        let failed = |path: &Path, source| SpacesError::Folder {
             path: path.to_path_buf(),
             source,
         };
@@ -640,11 +658,20 @@ pub enum SpacesError {
         path: PathBuf,
         problem: String,
     },
-    #[error("can't write in the cache folder ({}): {source}", path.display())]
-    Cache {
+    #[error("can't write in slate's folder ({}): {source}", path.display())]
+    Folder {
         path: PathBuf,
         source: std::io::Error,
     },
     #[error("$HOME isn't set, so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)")]
     NoHome,
+}
+
+/// `dir`, created if missing.
+fn created(dir: PathBuf) -> Result<PathBuf, SpacesError> {
+    std::fs::create_dir_all(&dir).map_err(|source| SpacesError::Folder {
+        path: dir.clone(),
+        source,
+    })?;
+    Ok(dir)
 }
