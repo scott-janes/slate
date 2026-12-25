@@ -265,6 +265,24 @@ li:has(> .card-run) > .board-card {
 .grill-card-current {
   box-shadow: inset 0 0 0 2px var(--ring), var(--shadow-card);
 }
+/* A ticked question not in hand (TICK-033): one 36px line, the question and its answer. */
+.grill-card-folded {
+  padding: 0;
+}
+.grill-folded {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  text-align: left;
+}
+.grill-folded:hover {
+  background: var(--hover);
+  border-radius: inherit;
+}
 
 /* The file tree (TICK-025): chevrons, git colours on the name. */
 :root {

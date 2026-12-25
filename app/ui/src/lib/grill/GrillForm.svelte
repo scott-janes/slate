@@ -1,9 +1,12 @@
 <script lang="ts">
   import FlameIcon from "@lucide/svelte/icons/flame";
+  import CheckIcon from "@lucide/svelte/icons/check";
   // WRITE's preview for a grill round Page: the round as a form. Each
   // question is a card (`GrillQuestion`, shared with PLAN's answer split)
-  // with its suggestion, Accept, an answer box and Save; ticked questions
-  // show their answer and can be reopened. "Copy next" (gn) copies what
+  // with its suggestion, Accept, an answer box and Save. A ticked question
+  // folds to one line (the question and its answer) unless it is in hand:
+  // a click on the line takes it in hand (its answer and Reopen show), and
+  // <cr> on a ticked question in hand reopens it, as `o` does. "Copy next" (gn) copies what
   // continues the grill in Claude Code. The keys are the grill keys
   // (`keys.ts`); every write goes through slate-core (`GrillRound`) as a
   // core edit of the open Page, and the form follows the Page's text, so
@@ -148,10 +151,19 @@
     return controls.run(action);
   }
 
-  /** A key while the form (not an answer box) has focus; true if taken. */
+  /** A key while the form (not an answer box) has focus; true if taken. <cr> on a ticked question reopens it. */
   export function key(e: KeyboardEvent): boolean {
+    const q = round.question;
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && q && q.state !== "open") return controls.run("reopen");
     return keys.normal(e);
   }
+
+  /** A ticked question folds to one line unless it is in hand. */
+  const folded = (q: (typeof round.questions)[number], i: number) => q.state !== "open" && i !== round.index;
+  /** `**Q2 — Which database?**` as `Which database?`. */
+  const plain = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
+  /** What a ticked question's line says it was answered with. */
+  const answerOf = (q: (typeof round.questions)[number]) => (q.state === "accepted" ? (q.suggestion ?? "accepted") : (q.answer ?? ""));
 
   /** Makes question `i` the one in hand (a click on its card). */
   function take(i: number) {
@@ -211,11 +223,21 @@
     {#each round.questions as q, i (q.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <li
-        class={["card grill-card p-5", i === round.index && "grill-card-current", q.state !== "open" && "opacity-80"]}
+        class={["card grill-card", folded(q, i) ? "grill-card-folded" : "p-5", i === round.index && "grill-card-current", q.state !== "open" && "opacity-80"]}
         onclick={() => take(i)}
         onfocusin={() => take(i)}
         oncontextmenu={(e) => questionMenu(e, i)}
       >
+        {#if folded(q, i)}
+          <article class="contents" aria-label="Question {q.id}" data-question={q.id} data-state={q.state} data-collapsed="true">
+            <button type="button" class="grill-folded" title="Open it up ({q.id})">
+              <CheckIcon size={14} strokeWidth={2} class="shrink-0 text-[var(--chips-done)]" aria-hidden="true" />
+              <span class="shrink-0 font-mono text-[11px] text-chrome-muted">{q.id}</span>
+              <span class="min-w-0 truncate font-medium text-chrome-fg">{plain(q.text)}</span>
+              <span class="ml-auto min-w-0 shrink truncate text-chrome-muted">{answerOf(q)}</span>
+            </button>
+          </article>
+        {:else}
         <GrillQuestion
           bind:this={cards[q.id]}
           question={q}
@@ -241,6 +263,7 @@
             controls.run("rephrase");
           }}
         />
+        {/if}
       </li>
     {/each}
   </ol>
