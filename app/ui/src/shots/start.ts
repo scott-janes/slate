@@ -39,7 +39,7 @@ export const START_PAGES: Record<string, string>[] = [
   },
   {
     "todo.md": `# Today\n\n- [x] [[${PLAN_DIR}/plan]] [done: 2026-12-25]\n- [ ] Word count: hide it in zen\n`,
-    [`${PLAN_DIR}/plan.md`]: plan("status: doing\nstage: grilled\nsize: small\nproject: my-app\n", `${PROBLEM}\n## Outcome\n\nThe status bar counts words.\n`),
+    [`${PLAN_DIR}/plan.md`]: plan("status: done\ndone: 2026-12-25\nstage: grilled\nsize: small\nproject: my-app\n", `${PROBLEM}\n## Outcome\n\nThe status bar counts words.\n`),
     [`${PLAN_DIR}/reviews/2026-12-25-word-count.md`]:
       "---\ntype: review\nstatus: awaiting-you\n---\n# Review: word count\n\n## Fixes\n\n- [ ] Fix: count words in a selection too\n- [ ] Fix: the count flickers while typing\n",
   },
