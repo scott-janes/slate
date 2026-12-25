@@ -1753,7 +1753,8 @@ An agent run on a Page starts in its project's repo: the Page's project
 (its `projects/<slug>/` folder, else frontmatter `project:`) is looked up
 in the Space's `_config.md` project map, the first markdown table with a
 `Slug` column and a column whose header contains `Repo` (`Repo path`);
-that row's repo (`~/` is the home folder) is the folder, if it exists.
+that row's repo (`~/` is the home folder) is the folder, if it passes the
+repo rules below.
 A Page inside a plan whose own project isn't known takes its plan's
 (`plan.md`'s). A Page outside any plan (an Inbox Page, a handoff) with no
 repo runs in the Space's folder; a Page in a plan never does: when the plan
@@ -1761,8 +1762,10 @@ has no project, or its project has no row or the row's repo isn't a folder,
 slate asks for them first, then writes `project: <slug>` on the plan's
 `plan.md` (unless it is filed in `projects/<slug>/`) and the project's row:
 its `Repo path` cell replaced when it has a row, else a row added at the end
-of the table (the other cells empty), else a project map made. The repo must
-be an existing folder outside the Space's.
+of the table (the other cells empty), else a project map made. The repo
+rules, for a repo given and a hand-written row alike: one line with no `|`,
+an absolute path (or `~/…`) to an existing folder, neither inside the
+Space's folder nor holding it. A row that breaks them is asked for again.
 
 #### Example: agent-run-folder
 

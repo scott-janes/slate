@@ -364,3 +364,66 @@ fn a_table_above_the_project_map_is_skipped_and_never_doubles_the_map() {
     );
     assert_eq!(s.run_place("plans/x/plan.md", &home).cwd, Some(other));
 }
+
+#[test]
+fn a_hand_written_row_at_the_space_inside_it_above_it_or_relative_asks_for_the_repo() {
+    let space = TempSpace::new();
+    space.put("plans/x/plan.md", "---\nproject: slate\n---\n# X\n");
+    std::fs::create_dir_all(space.dir().join("code")).unwrap();
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+
+    for repo in [
+        space.dir().display().to_string(),
+        space.dir().join("code").display().to_string(),
+        space.root().display().to_string(),
+        // A folder relative to wherever slate runs (here, the test's).
+        "src".to_string(),
+    ] {
+        space.put(
+            "_config.md",
+            &format!("| Repo path | Slug |\n|---|---|\n| {repo} | slate |\n"),
+        );
+
+        let place = s.run_place("plans/x/plan.md", &home);
+
+        assert_eq!(place.need, Some(RunNeed::Repo), "{repo}");
+        assert_eq!(place.cwd, None, "{repo}");
+    }
+}
+
+#[test]
+fn a_repo_with_a_bar_or_a_line_break_or_holding_the_space_is_refused() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("plans/x/plan.md", "# X\n");
+    let bar = repo(&space, "git/a|b");
+    let line = repo(&space, "git/a\nb");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+
+    for (repo, why) in [
+        (bar.display().to_string(), "`|`"),
+        (line.display().to_string(), "line break"),
+        (
+            space.root().display().to_string(),
+            "holds the Space's folder",
+        ),
+    ] {
+        let err = s
+            .set_run_project(
+                "plans/x/plan.md",
+                "aeris",
+                Some(&repo),
+                &home,
+                Author::Slate,
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(why), "{repo:?}: {err}");
+    }
+    assert_eq!(space.contents("_config.md"), MAP, "nothing written");
+    assert_eq!(space.contents("plans/x/plan.md"), "# X\n");
+}

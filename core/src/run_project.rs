@@ -64,6 +64,12 @@ pub enum RunProjectError {
         "`{repo}` is in the Space's folder: an agent runs in the project's repo, never the Space's folder"
     )]
     InSpace { repo: String },
+    #[error(
+        "`{repo}` holds the Space's folder: an agent runs in the project's repo, never around the Space"
+    )]
+    HoldsSpace { repo: String },
+    #[error("`{repo}` can't hold a `|` or a line break: it goes in a table row")]
+    BadRepo { repo: String },
 }
 
 /// The project map's file.
@@ -129,7 +135,9 @@ impl Space {
         }
         let repo = repo.map(str::trim).filter(|r| !r.is_empty());
         match repo {
-            Some(repo) => self.check_repo(repo, home)?,
+            Some(repo) => {
+                self.check_repo(repo, home)?;
+            }
             None if self.repo_dir(project, home).is_none() => {
                 return Err(RunProjectError::NoRepo {
                     project: project.to_string(),
@@ -152,27 +160,35 @@ impl Space {
         Ok(written)
     }
 
-    /// `project`'s repo folder from the map, when it exists.
+    /// `project`'s repo folder from the map, when it passes
+    /// `check_repo` (a hand-written row too).
     fn repo_dir(&self, project: &str, home: &Path) -> Option<PathBuf> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).ok()?;
-        let dir = expand(&project_row(&map, project)?.repo, home);
-        dir.is_dir().then_some(dir)
+        let repo = project_row(&map, project)?.repo;
+        self.check_repo(&repo, home).ok()
     }
 
-    fn check_repo(&self, repo: &str, home: &Path) -> Result<(), RunProjectError> {
+    /// The folder `repo` names, when a run may start there: one line with
+    /// no `|`, an absolute path (`~/` as `home`) to an existing folder,
+    /// neither in the Space's folder nor holding it.
+    fn check_repo(&self, repo: &str, home: &Path) -> Result<PathBuf, RunProjectError> {
+        let refused = |make: fn(String) -> RunProjectError| Err(make(repo.to_string()));
+        if repo.contains(['|', '\n', '\r']) {
+            return refused(|repo| RunProjectError::BadRepo { repo });
+        }
         let dir = expand(repo, home);
-        let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
         if !dir.is_absolute() || !dir.is_dir() {
-            return Err(RunProjectError::NotAFolder {
-                repo: repo.to_string(),
-            });
+            return refused(|repo| RunProjectError::NotAFolder { repo });
         }
-        if real(&dir).starts_with(real(self.path())) {
-            return Err(RunProjectError::InSpace {
-                repo: repo.to_string(),
-            });
+        let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let (real_dir, space) = (real(&dir), real(self.path()));
+        if real_dir.starts_with(&space) {
+            return refused(|repo| RunProjectError::InSpace { repo });
         }
-        Ok(())
+        if space.starts_with(&real_dir) {
+            return refused(|repo| RunProjectError::HoldsSpace { repo });
+        }
+        Ok(dir)
     }
 
     /// The `projects/` folders and the map's rows, by name.
