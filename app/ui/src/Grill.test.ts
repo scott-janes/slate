@@ -45,6 +45,15 @@ async function openRound(path = ROUND, options: Parameters<typeof fakeBackend>[1
 }
 
 describe("a grill round in WRITE", () => {
+  it("Copy next (gn) is a quiet button: Save and next is the one that stands out", async () => {
+    await openRound();
+
+    const copy = within(form()).getByRole("button", { name: /^Copy next/ });
+    expect(copy).toHaveClass("btn-quiet");
+    expect(copy).not.toHaveClass("btn-secondary");
+    expect(within(form()).getAllByRole("button", { name: /^Save and next/ })[0]).toHaveClass("btn-primary");
+  });
+
   it("previews as a form: each question a card with its body, suggestion, notes, Accept and an answer box; ticked ones show their answer", async () => {
     await openRound();
 

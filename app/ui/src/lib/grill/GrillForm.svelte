@@ -200,7 +200,7 @@
       {round.questions.length - round.open} answered · {round.open} open
     </span>
     <button
-      class="btn btn-secondary btn-sm ml-auto"
+      class="btn btn-quiet btn-sm ml-auto"
       title="Copies what continues the grill in Claude Code"
       onclick={() => controls.run("copy-next")}
     >
