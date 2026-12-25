@@ -14,6 +14,7 @@ test: $(UI_DEPS)
 
 # Must be green before every commit.
 check: $(UI_DEPS)
+	scripts/file-size.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
