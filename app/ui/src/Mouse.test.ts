@@ -178,3 +178,41 @@ describe("the editor's right-click menu", () => {
     await waitFor(() => expect(docText()).toBe("# B\n"));
   });
 });
+
+describe("the Board's header", () => {
+  it("the view switch picks a view (v cycles them); Recent and Add do r and a", async () => {
+    fakeBackend(pages(), { mode: "plan" });
+    render(App);
+    const views = await screen.findByRole("group", { name: "Board view" });
+
+    expect(within(views).getByRole("button", { name: "Agent" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(views).getByRole("button", { name: "All" }));
+    expect(within(views).getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.keyboard("v");
+    expect(within(views).getByRole("button", { name: "Agent" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Recent" }));
+    expect(await screen.findByRole("list", { name: "Recently modified" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTitle("Add a card (a)"));
+    expect(screen.getByRole("textbox", { name: "New Page card" })).toHaveFocus();
+  });
+});
+
+describe("TODAY", () => {
+  it("New Page, Add todo and Capture do what n, a and the capture shortcut do", async () => {
+    fakeBackend(pages(), { mode: "today" });
+    render(App);
+    const start = await screen.findByRole("paragraph", { name: "Start" }).catch(() => screen.getByLabelText("Start"));
+
+    await userEvent.click(within(start).getByRole("button", { name: "Add todo" }));
+    expect(screen.getByRole("textbox", { name: "New todo" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(within(start).getByRole("button", { name: "New Page" }));
+    expect(screen.getByRole("textbox", { name: "New Page" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(within(start).getByRole("button", { name: "Capture" }));
+    expect(await screen.findByRole("dialog", { name: "Quick capture" })).toBeInTheDocument();
+  });
+});

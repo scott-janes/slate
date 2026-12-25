@@ -180,8 +180,8 @@ export const SCOPES: Scope[] = [
       plan: ["footer", "card-menu"],
       grill: ["footer", "card-menu"],
       file: ["footer", "card-menu", "row"],
-      pipeline: ["footer", "card-menu", "button"],
-      stack: ["footer", "card-menu", "button"],
+      pipeline: ["footer", "card-menu"],
+      stack: ["footer", "card-menu"],
     },
   },
   {

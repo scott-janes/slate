@@ -19,6 +19,7 @@
   // Space's window forward. Live: it reads again whenever any Space
   // changes. The todos come from the window's todo store (`ctx.todos`).
   import KeyHints from "../KeyHints.svelte";
+  import { press } from "../press";
   import { onMount, tick } from "svelte";
   import { api, type Card, type RecentPage, type SpaceToday } from "../api";
   import { type KeyBinding, type KeyHandlers, dispatchKey, keyHints } from "../keymap";
@@ -349,6 +350,11 @@
       <p class="mt-3 flex justify-center gap-5 text-xs text-chrome-muted" aria-label="Start keys">
         <KeyHints hints={[...START_HINTS, ["SPC 2", "board"], ["SPC 1", "write"]]} />
       </p>
+      <p class="mt-3 flex justify-center gap-2" aria-label="Start">
+        <button class="btn btn-secondary btn-sm" data-action="today.new-page" title="New Page (n)" onclick={(e) => press(e.currentTarget, "n")}>New Page</button>
+        <button class="btn btn-secondary btn-sm" data-action="today.add" title="Add a todo (a)" onclick={(e) => press(e.currentTarget, "a")}>Add todo</button>
+        <button class="btn btn-quiet btn-sm" data-action="quick-capture" title="Quick capture (⌘⇧N)" onclick={() => ctx.run?.("quick-capture")}>Capture</button>
+      </p>
       {#if creating !== null}
         <label class="mx-auto mt-2 flex max-w-sm items-center gap-2 text-sm">
           <span class="text-chrome-muted">New Page</span>
@@ -440,7 +446,7 @@
         {/if}
         <section aria-label="Harpoon" class={panel}>
           <h2 class="mb-2 flex items-center text-[13px] font-semibold">
-            Harpoon <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted"><kbd>SPC h h</kbd> menu</span>
+            Harpoon <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted"><KeyHints hints={[["SPC h h", "menu"]]} /></span>
           </h2>
           <ol>
             {#each ctx.harpoon.pins as path, i (path)}

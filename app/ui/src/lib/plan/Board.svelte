@@ -65,6 +65,7 @@
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
+  import PlusIcon from "@lucide/svelte/icons/plus";
   import KindIcon, { KIND_LABELS, kindOf } from "../KindIcon.svelte";
   import { latest } from "../latest";
   import KeyHints from "../KeyHints.svelte";
@@ -741,6 +742,18 @@
     <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
     <span class="pane-title">Board</span>
     <span class="truncate text-xs text-chrome-muted">{ctx.space ?? ""} · {total} {total === 1 ? "card" : "cards"}</span>
+    <!-- The keys' buttons: each presses its key on the Board, as typed. -->
+    <div class="segmented ml-3 shrink-0" role="group" aria-label="Board view" title="v cycles the views">
+      {#each VIEWS as v (v.id)}
+        <button aria-pressed={filter.view === v.id} data-action="board.view" onclick={() => (filter.view = v.id)}>{v.label}</button>
+      {/each}
+    </div>
+    <button class="btn btn-quiet btn-sm shrink-0" aria-pressed={showRecent} title="Recent: what moved lately (r)" data-action="board.recent" onclick={(e) => press(e.currentTarget, "r")}>
+      Recent
+    </button>
+    <button class="btn btn-secondary btn-sm shrink-0" title="Add a card (a)" data-action="board.add" onclick={(e) => press(e.currentTarget, "a")}>
+      <PlusIcon size={14} strokeWidth={1.5} aria-hidden="true" />Add
+    </button>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       role="group"
@@ -760,10 +773,10 @@
         <option value="">All projects</option>
         {#each board?.facets.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
       </select>
-      <select class="field w-32" aria-label="Done" title="Which Done cards show: This week is each until 7 days after its done: date" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
+      <select class="field w-32" aria-label="Done" data-action="board.done" title="Which Done cards show: This week is each until 7 days after its done: date" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
       </select>
-      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" onclick={() => (moreFilters = !moreFilters)}>
+      <button class="btn btn-secondary" aria-expanded={moreFilters} aria-controls="board-filters" title="Filters (/ goes to them)" data-action="board.filter" onclick={() => (moreFilters = !moreFilters)}>
         <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if setFilters}<span class="count">{setFilters}</span>{/if}
       </button>
       <div id="board-filters" role="dialog" aria-label="More filters" class="dialog absolute top-9 right-0 z-20 w-64 space-y-3 p-3" hidden={!moreFilters}>
@@ -795,6 +808,7 @@
               type="checkbox"
               class="toggle"
               aria-label="Only Unfiled"
+              data-action="board.unfiled"
               checked={unfiledOnly}
               onchange={() => {
                 unfiledOnly = !unfiledOnly;
