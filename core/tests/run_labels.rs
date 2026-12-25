@@ -60,7 +60,8 @@ fn the_button_label_is_the_next_step_with_the_agent_or_the_ticket() {
 
     let rows = [
         ("plans/v1/plan.md", "Grill with Claude"),
-        ("plans/v2/plan.md", "Write spec with Claude"),
+        // v2 already has its spec: its tickets are next.
+        ("plans/v2/plan.md", "Make tickets with Claude"),
         ("plans/v3/plan.md", "Build with Claude"),
         ("plans/v2/spec/spec.md", "Make tickets with Claude"),
         ("plans/v3/tickets/TICK-021-board.md", "Build TICK-021"),
@@ -220,7 +221,11 @@ fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
         (None, Some("Review plan".to_string())),
         "a draft plan is Awaiting you: yours to review"
     );
-    assert_eq!(of("plans/v2/plan.md").0.as_deref(), Some("Write spec"));
+    assert_eq!(
+        of("plans/v2/plan.md").0.as_deref(),
+        Some("Make tickets"),
+        "a grilled plan with a spec"
+    );
     assert_eq!(
         of("plans/v2/spec/spec.md").0.as_deref(),
         Some("Make tickets")

@@ -429,6 +429,13 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
       });
     }
   }
+  // The folder outranks the stage (slate-core's for_claude): a plan with tickets builds, their spec has no step.
+  for (const c of cards) {
+    const plan = c.page!.plan ? cards.find((p) => p.path === c.page!.plan) : plans.includes(c) ? c : null;
+    if (!plan?.page!.tickets?.total || !c.page!.run) continue;
+    if (c === plan && c.page!.run !== "Build") c.page!.run = "Build";
+    if (c.kind === "spec") c.page!.run = null;
+  }
   return cards;
 }
 

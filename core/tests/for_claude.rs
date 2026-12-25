@@ -63,23 +63,60 @@ fn a_grilled_plan_with_a_ticket_section_and_no_spec_is_built() {
     );
     assert_eq!(
         command(&space, "plans/v2/plan.md").unwrap(),
-        format!("/sw:spec \"{}\"", absolute(&space, "plans/v2/plan.md"))
+        format!("/sw:tickets \"{}\"", absolute(&space, "plans/v2/plan.md")),
+        "a spec already written: its tickets are next"
     );
 }
 
+/// A grilled plan goes by what its folder already holds: tickets mean
+/// Build (the run picks the next ticket), a spec with no tickets means Make
+/// tickets, whatever `size:` or `## Ticket` say. The stage lagging behind
+/// the folder never sends it back to Write spec.
 #[test]
-fn a_grilled_plan_with_tickets_is_not_the_fast_path() {
+fn a_grilled_plan_with_tickets_is_built() {
     let space = TempSpace::new();
-    let plan = "---\ntype: plan\nstate: grilled\n---\n# V1\n\n## Ticket\n\nENG-142\n";
+    let plan = "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# V1\n\n## Ticket\n\nENG-142\n";
     space.put("plans/v1/plan.md", plan);
     space.put("plans/v1/tickets/TICK-001-a.md", "# A\n");
     space.put("plans/v2/plan.md", plan);
     space.put("plans/v2/work/t.md", "---\ntype: ticket\n---\n# T\n");
+    space.put(
+        "plans/v3/plan.md",
+        "---\ntype: plan\nstage: grilled\nsize: large\n---\n# V3\n",
+    );
+    space.put("plans/v3/spec/SPEC-001-a.md", "---\ntype: spec\n---\n# A\n");
+    space.put(
+        "plans/v3/tickets/TICK-001-a.md",
+        "---\ntype: ticket\n---\n# A\n",
+    );
+
+    for plan in ["plans/v1/plan.md", "plans/v2/plan.md", "plans/v3/plan.md"] {
+        assert_eq!(
+            command(&space, plan).unwrap(),
+            format!("/sw:build \"{}\"", absolute(&space, plan)),
+            "{plan}"
+        );
+    }
+}
+
+#[test]
+fn a_grilled_plan_with_a_spec_and_no_tickets_makes_tickets() {
+    let space = TempSpace::new();
+    for (plan, size) in [("v1", ""), ("v2", "size: large\n")] {
+        space.put(
+            &format!("plans/{plan}/plan.md"),
+            &format!("---\ntype: plan\nstage: grilled\n{size}---\n# P\n\n## Decisions\n"),
+        );
+        space.put(
+            &format!("plans/{plan}/spec/SPEC-001-a.md"),
+            "---\ntype: spec\nstatus: todo\nstage: ready\n---\n# A\n",
+        );
+    }
 
     for plan in ["plans/v1/plan.md", "plans/v2/plan.md"] {
         assert_eq!(
             command(&space, plan).unwrap(),
-            format!("/sw:spec \"{}\"", absolute(&space, plan)),
+            format!("/sw:tickets \"{}\"", absolute(&space, plan)),
             "{plan}"
         );
     }
@@ -189,6 +226,31 @@ fn a_spec_is_ticketed() {
             "/sw:tickets \"{}\"",
             absolute(&space, "plans/v1/spec/SPEC-001-a.md")
         )
+    );
+}
+
+/// A spec whose plan already has tickets has been ticketed: Make tickets
+/// again would duplicate them, so it has no step of its own (its plan's
+/// card offers Build).
+#[test]
+fn a_spec_whose_plan_has_tickets_has_no_step() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v1/plan.md",
+        "---\ntype: plan\nstage: specced\n---\n# V1\n",
+    );
+    space.put(
+        "plans/v1/spec/SPEC-001-a.md",
+        "---\ntype: spec\nstatus: todo\nstage: ready\n---\n# A\n",
+    );
+    space.put(
+        "plans/v1/tickets/TICK-001-a.md",
+        "---\ntype: ticket\nstatus: todo\n---\n# A\n",
+    );
+
+    assert_eq!(
+        command(&space, "plans/v1/spec/SPEC-001-a.md").unwrap_err(),
+        "`plans/v1/spec/SPEC-001-a.md` already has tickets: Build its plan, `plans/v1/plan.md`"
     );
 }
 
