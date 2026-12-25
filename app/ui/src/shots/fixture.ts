@@ -1,7 +1,7 @@
 // The screenshot harness's Space (`make shots`): a chalk-like Space with
 // plans, specs, tickets, grill rounds, todos and notes, so every screen has
 // realistic content to show. Not used by the tests.
-import type { AgentRun, Presence, PrStatus, RepoStatus } from "../lib/api";
+import type { AgentRun, AgentSessionInfo, LiveSession, Presence, PrStatus, RepoStatus, TranscriptTurn } from "../lib/api";
 import type { FakeOptions } from "../test-fakes";
 import { spaceInfo } from "../test-fakes";
 
@@ -234,4 +234,76 @@ export const AGENT_OUTPUT: string[] = [
 /** Agent sessions writing Pages (`presence=1`). */
 export const PRESENCE: Presence[] = [
   { id: "s1", client: "claude-code", last_seen: T0 + 3600, pages: [{ space: "chalk", path: `${V1}/grill/round-02.md`, at: T0 + 3600 }, { space: "chalk", path: `${V1}/plan.md`, at: T0 + 3500 }] },
+];
+
+/** The v1 plan's sessions (`sessions=1`): the Sessions view, its chip and the Agents tab. */
+const S1 = "0f8e2c1a-5b7d-4c1e-9a3f-2d6b8e1c4f70";
+const S0 = "7c41d9e2-08ab-4f3e-b1d5-9e2a6c3f1b88";
+export const SESSION_ID = S1;
+
+export const SESSIONS: Record<string, Omit<AgentSessionInfo, "current">[]> = {
+  [`${V1}/plan.md`]: [
+    {
+      agent: "claude",
+      id: S1,
+      started: T0,
+      last_active: NOW - minutes(12),
+      live: true,
+      run_count: 3,
+      pages: [`${V1}/grill/round-01.md`, `${V1}/plan.md`, `${V1}/grill/round-02.md`],
+      runs: [
+        {
+          ...AGENT_HISTORY[0],
+          id: 3,
+          prompt: `/sw:grill "/Users/me/chalk/${V1}/plan.md"`,
+          command: "(message to the live session)",
+          started: NOW - minutes(14),
+          ended: NOW - minutes(12),
+          pages: [`${V1}/grill/round-02.md`],
+        },
+        AGENT_HISTORY[1],
+        AGENT_HISTORY[0],
+      ],
+      transcript: true,
+    },
+    {
+      agent: "opencode",
+      id: S0,
+      started: T0 - minutes(60 * 26),
+      last_active: T0 - minutes(60 * 25),
+      live: false,
+      run_count: 1,
+      pages: [`${V1}/plan.md`],
+      runs: [
+        {
+          ...AGENT_HISTORY[0],
+          id: 0,
+          agent: "opencode",
+          session: S0,
+          command: `cd ~/git/personal/slate && opencode run --session ${S0} --format json 'Read the skill at …/grill/SKILL.md …'`,
+          started: T0 - minutes(60 * 26),
+          ended: T0 - minutes(60 * 25),
+          exit_code: 1,
+          pages: [`${V1}/plan.md`],
+        },
+      ],
+      transcript: false,
+    },
+  ],
+};
+
+export const TRANSCRIPTS: Record<string, TranscriptTurn[]> = {
+  [S1]: [
+    { role: "user", text: `/sw:grill "/Users/me/chalk/${V1}/plan.md"`, at: null },
+    { role: "assistant", text: "Reading the plan and round 1's answers.", at: null },
+    { role: "tool", text: "mcp__slate__read", at: null },
+    { role: "assistant", text: "Round 1 settled ids and columns. Round 2 asks about done dates, the Board's columns and Unfiled Pages.", at: null },
+    { role: "tool", text: "mcp__slate__write", at: null },
+    { role: "tool", text: "mcp__slate__wait_for_answers", at: null },
+  ],
+};
+
+export const LIVE: LiveSession[] = [
+  { id: S1, agent: "Claude", plan: `${V1}/plan.md`, plan_title: "slate v1 plan", pages: [`${V1}/grill/round-02.md`], last_seen: NOW - minutes(2) },
+  { id: "b7e0", agent: "Claude", plan: `${REPORTS}/plan.md`, plan_title: "Spending reports", pages: [`${REPORTS}/tickets/TICK-004-monthly-report.md`], last_seen: NOW - minutes(9) },
 ];

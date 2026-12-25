@@ -19,6 +19,7 @@ describe("Help topics", () => {
       "agents",
       "search",
       "history-and-review",
+      "sessions",
     ]);
     expect(TOPICS[0].title).toBe("Getting started");
     expect(TOPICS[2].title).toBe("From idea to done");
@@ -29,6 +30,7 @@ describe("Help topics", () => {
       "Agents",
       "Search",
       "History and REVIEW",
+      "Sessions",
     ]);
   });
 

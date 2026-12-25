@@ -67,6 +67,12 @@ SCREENS="
 16-review|mode=review&steps=focus:view,key:],key:c,wait:300
 16b-review-inline|mode=review&steps=focus:view,key:SPACE,key:g,key:d,wait:300
 16c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
+17-run-button|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=focus:editor
+17b-run-menu|mode=write&page=$V1/tickets/TICK-009-board-filters.md&steps=click:%5Baria-label%3D%22More%20ways%20to%20run%22%5D,wait:300
+17c-sessions|mode=write&page=$V1/plan.md&sessions=1&steps=click:%5Bdata-testid%3Dsession-chip%5D,wait:400,key:l,wait:200
+17d-sessions-conversation|mode=write&page=$V1/plan.md&sessions=1&steps=click:%5Bdata-testid%3Dsession-chip%5D,wait:400,key:v,wait:400
+17e-board-run|mode=plan&steps=focus:view,key:l,key:l
+17f-agents-tab|mode=plan&sessions=1&steps=click:%5Baria-label%3DSources%5D%20%5Brole%3Dtab%5D:nth-child(4),wait:400
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 "
 
