@@ -702,3 +702,35 @@ fn board_add_card_new_page() {
         block("board-add-card-new-page", "After")
     );
 }
+
+/// The Board rule in Today: its In progress and Blocked are the Board's
+/// (Page cards from `board_cards`), then line Cards on other Pages.
+#[test]
+fn today_takes_in_progress_and_blocked_page_cards_from_the_board() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nstate: active\n---\n# Plan A\n* [ ] Step [status: in-progress]\n",
+    );
+    env.put(
+        "plans/a/tickets/TICK-001.md",
+        "---\ntype: ticket\nstate: blocked\n---\n# TICK-001\n",
+    );
+    env.put("inbox/cards.md", "* [ ] Loose [status: in-progress]\n");
+
+    let today = env.spaces().today(day(TODAY)).unwrap();
+
+    let paths = |cards: &[slate_core::page_cards::PageCard]| -> Vec<String> {
+        cards.iter().map(|c| c.path.clone()).collect()
+    };
+    assert_eq!(paths(&today[0].pages_in_progress), ["plans/a/plan.md"]);
+    assert_eq!(
+        paths(&today[0].pages_blocked),
+        ["plans/a/tickets/TICK-001.md"]
+    );
+    assert_eq!(
+        titles(&today[0].in_progress),
+        ["Loose"],
+        "Step is on the plan's card"
+    );
+}

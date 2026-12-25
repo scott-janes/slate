@@ -467,10 +467,12 @@ impl Space {
             personal: Some(false),
             ..CardFilter::default()
         };
+        // The Board rule: a line Card on a Page that is a Page card counts
+        // as that Page card, once.
         let mut lines: Vec<_> = self
             .cards(&filter, today)?
             .into_iter()
-            .filter(|c| c.round.is_none())
+            .filter(|c| c.round.is_none() && !cards.iter().any(|p| p.path == c.path))
             .collect();
         lines.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
         work.extend(lines.into_iter().map(|c| Work {

@@ -699,3 +699,31 @@ fn the_weekly_review_names_the_iso_week_across_a_year_end() {
     assert_eq!(path, "reviews/weekly/2026-W53.md");
     assert_eq!(text, support::block("weekly-review-empty", "Output"));
 }
+
+/// The Board rule: a line Card on a Page that is a Page card is counted
+/// as the Page card, once.
+#[test]
+fn a_line_card_on_a_page_card_is_not_counted_again() {
+    let env = TempSpace::new();
+    env.put(
+        "projects/alpha/t/TICK-001.md",
+        &format!(
+            "{}\n* [ ] Wire it [status: in-progress]\n* [x] Test it [status: in-progress] [done: 2026-12-24]\n",
+            ticket("TICK-001", "doing", None)
+        ),
+    );
+    env.put("inbox/cards.md", "* [ ] Loose [status: in-progress]\n");
+
+    let insights = env
+        .spaces()
+        .insights(&query(14), TODAY, &TimeZone::UTC)
+        .unwrap();
+
+    let t = &insights.projects.total;
+    assert_eq!((t.open, t.in_progress, t.done), (0, 2, 0));
+    assert_eq!(insights.throughput.total, 0);
+    assert_eq!(
+        paths(&insights.projects.items),
+        ["projects/alpha/t/TICK-001.md", "inbox/cards.md"]
+    );
+}

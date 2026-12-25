@@ -178,6 +178,12 @@ pub struct SpaceToday {
     pub space: String,
     /// Page cards in the Awaiting you column (`page_cards`), priorities first.
     pub pages: Vec<PageCard>,
+    /// Page cards in the Board's In progress and Blocked columns (the
+    /// Board rule: `board_cards`), priorities first.
+    pub pages_in_progress: Vec<PageCard>,
+    pub pages_blocked: Vec<PageCard>,
+    /// Open line Cards; In progress and Blocked leave out those on the Page
+    /// of a Page card shown here (the card stands for them).
     pub awaiting: Vec<Card>,
     pub in_progress: Vec<Card>,
     pub blocked: Vec<Card>,
@@ -647,12 +653,17 @@ impl Spaces {
             if !space.path().is_dir() {
                 continue;
             }
-            let mut pages: Vec<PageCard> = space
-                .board_cards(today, false)?
-                .into_iter()
-                .filter(|p| p.column == Column::AwaitingYou)
-                .collect();
-            pages.sort_by_key(|p| p.priority.unwrap_or(u8::MAX));
+            let board = space.board_cards(today, false)?;
+            let column = |column: Column| -> Vec<PageCard> {
+                let mut cards: Vec<PageCard> = board
+                    .iter()
+                    .filter(|p| p.column == column)
+                    .cloned()
+                    .collect();
+                cards.sort_by_key(|p| p.priority.unwrap_or(u8::MAX));
+                cards
+            };
+            let pages = column(Column::AwaitingYou);
             // A grill round is a line Card and a Page card: show it once.
             let cards: Vec<Card> = space
                 .cards(&open, today)?
@@ -661,12 +672,33 @@ impl Spaces {
                     c.kind.as_deref() != Some("grill") || !pages.iter().any(|p| p.path == c.path)
                 })
                 .collect();
+            // In progress and Blocked are the Board's: a line Card on a Page
+            // card TODAY shows counts as that card.
+            let pages_in_progress = column(Column::InProgress);
+            let pages_blocked = column(Column::Blocked);
+            let shown = |path: &str| {
+                pages
+                    .iter()
+                    .chain(&pages_in_progress)
+                    .chain(&pages_blocked)
+                    .any(|p| p.path == path)
+            };
+            let lines_with = |status: CardStatus| -> Vec<Card> {
+                open_with(&cards, status)
+                    .into_iter()
+                    .filter(|c| !shown(&c.path))
+                    .collect()
+            };
+            let in_progress = lines_with(CardStatus::InProgress);
+            let blocked = lines_with(CardStatus::Blocked);
             out.push(SpaceToday {
                 space: space.name().to_string(),
+                pages_in_progress,
+                pages_blocked,
                 pages,
                 awaiting: open_with(&cards, CardStatus::AwaitingYou),
-                in_progress: open_with(&cards, CardStatus::InProgress),
-                blocked: open_with(&cards, CardStatus::Blocked),
+                in_progress,
+                blocked,
             });
         }
         Ok(out)
