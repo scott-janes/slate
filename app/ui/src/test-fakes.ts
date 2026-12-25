@@ -100,6 +100,7 @@ export const defaultSettings = (): Settings => ({
       "agent-pick": "as",
       "agent-panel": "ap",
       "diff-inline": "gd",
+      "weekly-review": "tw",
     },
     shortcuts: {
       "quick-switcher": "cmd+p",
@@ -159,6 +160,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-pick": "Run with an agent…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
+  "weekly-review": "Weekly review",
 };
 
 /** Stand-in for slate-core's reserved shortcuts (`RESERVED_SHORTCUTS`), a few of them. */
@@ -188,6 +190,7 @@ export const fakeCatalog = (): Pick<SettingsView, "leader_actions" | "leader_gro
     { prefix: "b", label: "Board" },
     { prefix: "h", label: "Harpoon" },
     { prefix: "n", label: "New" },
+    { prefix: "t", label: "Insights" },
     { prefix: "y", label: "Copy" },
   ],
   reserved_shortcuts: Object.entries(FAKE_RESERVED).map(([shortcut, what]) => ({ shortcut, what })),

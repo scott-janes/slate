@@ -54,6 +54,12 @@ impl Column {
         }
     }
 
+    /// The column a `status:` or `state:` value means (INSIGHTS reads
+    /// them from History).
+    pub(crate) fn of_word(value: &str) -> Option<Column> {
+        Column::of_status(value).or_else(|| Column::of_state(value))
+    }
+
     /// The column a `state:` value means.
     fn of_state(value: &str) -> Option<Column> {
         Some(match value {

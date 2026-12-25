@@ -51,6 +51,7 @@ describe("the leader", () => {
       "g → +History",
       "h → +Harpoon",
       "n → +New",
+      "t → +Insights",
       "y → +Copy",
       "1 → WRITE",
       "2 → PLAN",
