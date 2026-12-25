@@ -1728,14 +1728,94 @@ fn search_sees_pages_written_since_the_last_search_and_takes_a_limit() {
 }
 
 #[test]
-fn search_in_semantic_mode_says_it_is_not_there_yet() {
+fn search_in_semantic_mode_says_how_to_turn_it_on_while_it_is_off() {
     let dirs = dirs();
     two_spaces(&dirs);
+    put(&dirs, "notes/a.md", "heron one\n");
     let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
 
     let result = mcp.call_tool("search", json!({ "query": "x", "mode": "semantic" }));
 
-    assert!(error_text(&result).contains("mode: text"), "{result}");
+    let text = error_text(&result);
+    assert!(text.contains("semantic search is off"), "{result}");
+    assert!(text.contains("Settings → Search"), "{result}");
+    assert!(text.contains("mode: text"), "{result}");
+    // Nothing is downloaded or embedded while it is off.
+    assert!(!dirs.home.join("Library/Caches/slate/.models").exists());
+    assert!(
+        !dirs
+            .home
+            .join("Library/Caches/slate/notes/semantic")
+            .exists()
+    );
+}
+
+#[test]
+fn search_in_semantic_mode_says_the_model_is_missing_rather_than_downloading_it() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let config = dirs.config_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{text}\n[semantic]\nenabled = true\n")).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool("search", json!({ "query": "x", "mode": "semantic" }));
+
+    assert!(error_text(&result).contains("isn't downloaded"), "{result}");
+    assert!(!dirs.home.join("Library/Caches/slate/.models").exists());
+}
+
+#[test]
+fn search_in_semantic_mode_ranks_pages_by_meaning_once_it_is_on() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let config = dirs.config_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, format!("{text}\n[semantic]\nenabled = true\n")).unwrap();
+    put(
+        &dirs,
+        "notes/plans/v1/plan.md",
+        "# Search plan\n\nUse tantivy for full-text search.\n\nThe heron fishes by the pond.\n",
+    );
+    put(
+        &dirs,
+        "notes/Inbox/cat.md",
+        "# Cat\n\nA garden for the cat.\n",
+    );
+    let mut mcp = McpSession::start_with(
+        &dirs.config_dir,
+        &dirs.home,
+        None,
+        &[("SLATE_EMBEDDER", "fake")],
+    );
+
+    let result = mcp.call_tool(
+        "search",
+        json!({ "query": "heron pond", "mode": "semantic" }),
+    );
+
+    let found = &result["structuredContent"];
+    assert_eq!(found["space"], "notes", "{result}");
+    assert_eq!(found["total"], 1, "{result}");
+    let hit = &found["hits"][0];
+    assert_eq!(hit["path"], "plans/v1/plan.md");
+    assert_eq!(hit["title"], "Search plan");
+    assert_eq!(hit["line"], 5);
+    assert_eq!(hit["snippet"], "The heron fishes by the pond.");
+    assert!(
+        dirs.home
+            .join("Library/Caches/slate/notes/semantic")
+            .is_dir()
+    );
+    assert!(!dirs.home.join("notes/semantic").exists());
+
+    // A Page written since is found on the next search.
+    mcp.call_tool(
+        "write",
+        json!({ "path": "b.md", "text": "Another heron.\n" }),
+    );
+    let again = mcp.call_tool("search", json!({ "query": "heron", "mode": "semantic" }));
+    assert_eq!(again["structuredContent"]["total"], 2, "{again}");
 }
 
 /// Runs git in `dir` as the tests' user.
