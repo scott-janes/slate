@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]` and `[history]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]` and `[semantic]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -36,6 +36,8 @@ pub struct Settings {
     pub notifications: crate::notify::NotificationSettings,
     #[serde(default)]
     pub history: History,
+    #[serde(default)]
+    pub semantic: crate::semantic::SemanticSettings,
 }
 
 /// `[history]`: auto-commit. Each Space's Pages are committed once no

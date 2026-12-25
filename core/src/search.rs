@@ -87,7 +87,7 @@ pub enum SearchError {
 
 /// A Page's size and modified time when it was indexed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct Stamp {
+pub(crate) struct Stamp {
     len: u64,
     modified: u64,
 }
@@ -449,7 +449,7 @@ fn read_manifest(dir: &Path) -> Option<Manifest> {
     serde_json::from_str(&text).ok()
 }
 
-fn stamp(file: &Path) -> Option<Stamp> {
+pub(crate) fn stamp(file: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(file).ok()?;
     let modified = meta
         .modified()
@@ -464,7 +464,7 @@ fn stamp(file: &Path) -> Option<Stamp> {
 }
 
 /// A Page's first `# ` heading, else its file name without `.md`.
-fn title(path: &str, text: &str) -> String {
+pub(crate) fn title(path: &str, text: &str) -> String {
     crate::board::heading(&Document::parse(text)).unwrap_or_else(|| {
         let file = path.rsplit('/').next().unwrap_or(path);
         file.trim_end_matches(".md").to_string()
@@ -665,7 +665,7 @@ fn distinct_matches(line: &str, words: &[(String, bool)]) -> usize {
 
 /// `line` trimmed, cut to [`SNIPPET_CHARS`] around its first match if
 /// longer, with the char ranges of `words` in what is left.
-fn cut(line: &str, words: &[(String, bool)]) -> (String, Vec<[usize; 2]>) {
+pub(crate) fn cut(line: &str, words: &[(String, bool)]) -> (String, Vec<[usize; 2]>) {
     let chars: Vec<char> = line.chars().collect();
     let lead = chars.iter().take_while(|c| c.is_whitespace()).count();
     let tail = chars.iter().rev().take_while(|c| c.is_whitespace()).count();

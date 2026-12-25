@@ -3,6 +3,7 @@
 
 mod support;
 
+use slate_core::semantic::SemanticSettings;
 use slate_core::session::AppMode;
 
 use slate_core::settings::{
@@ -45,6 +46,7 @@ fn custom() -> Settings {
         agents: Default::default(),
         notifications: Default::default(),
         history: Default::default(),
+        semantic: SemanticSettings { enabled: true },
     }
 }
 
@@ -80,6 +82,8 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             agents: Default::default(),
             notifications: Default::default(),
             history: Default::default(),
+            // Semantic search is off until it is turned on (the model downloads then).
+            semantic: SemanticSettings { enabled: false },
         }
     );
     assert!(
@@ -119,6 +123,9 @@ scroll_sync = false
 space = "work"
 restore_session = false
 mode = "write"
+
+[semantic]
+enabled = true
 "#,
     );
 
@@ -339,7 +346,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute" },
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
-            "history": { "quiet_seconds": 60, "off": [] }
+            "history": { "quiet_seconds": 60, "off": [] },
+            "semantic": { "enabled": true }
         })
     );
     json["keys"] = keys;

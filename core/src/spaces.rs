@@ -65,6 +65,12 @@ impl SpacesConfig {
         self.cache_root.join(".presence")
     }
 
+    /// Where the semantic search model is kept (`crate::minilm`):
+    /// `<cache root>/.models`, in no Space's cache folder.
+    pub fn models_dir(&self) -> PathBuf {
+        self.cache_root.join(".models")
+    }
+
     /// The home directory `~/` expands to.
     pub fn home(&self) -> &Path {
         &self.home
