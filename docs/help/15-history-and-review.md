@@ -52,7 +52,8 @@ file and hunk you are on.
 When every hunk is accepted or reverted, the Page is done and REVIEW moves
 to the next pending one. If it changes again later, it comes back as a new
 round, diffed against what you accepted. What you have reviewed is kept in
-slate's cache, never in the Space.
+`~/Library/Application Support/slate/<space>/review.json`, never in the
+Space, so clearing Caches doesn't lose it.
 
 On the Board, `<cr>` on a ticket in review opens it in REVIEW.
 

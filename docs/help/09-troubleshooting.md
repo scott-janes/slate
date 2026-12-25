@@ -5,12 +5,12 @@
 Claude, or another app, wrote the Page while you had unsaved edits. Autosave
 waits until you choose: **Reload from disk** takes their version, **Keep my
 edits** saves yours. Either way the side you drop is kept first, in
-`~/Library/Caches/slate/<space>/conflicts/`.
+`~/Library/Application Support/slate/<space>/conflicts/`.
 
 ## Where did a deleted Page go?
 
-To `~/Library/Caches/slate/<space>/trash/`. The Space's own git history has
-the rest: `git log -p -- <file>`.
+To `~/Library/Application Support/slate/<space>/trash/`. The Space's own
+git history has the rest: `git log -p -- <file>`.
 
 ## The leader does nothing
 
@@ -93,15 +93,20 @@ branch and the next command to `projects/<slug>/handoffs/`. In a new session,
 - A `slate://` link does nothing outside slate: run `make install` once, so
   macOS knows slate opens them.
 
-## Where does config live?
+## Where does slate keep things?
 
 | File | Holds |
 |---|---|
 | `~/.config/slate/config.toml` | Spaces and every setting |
 | `~/.config/slate/session.toml` | open windows: each one's Space, Page and mode |
 | `~/.config/slate/pins.toml` | Harpoon pins |
-| `~/Library/Caches/slate/<space>/` | conflicts and trash |
+| `~/Library/Application Support/slate/<space>/` | trash, conflict copies and what you've reviewed |
+| `~/Library/Application Support/slate/runs/` | each plan's agent runs |
+| `~/Library/Caches/slate/` | search index, semantic vectors and model: safe to delete, slate rebuilds them |
 
-`SLATE_CONFIG_DIR` and `SLATE_CACHE_DIR` move them.
+`SLATE_CONFIG_DIR`, `SLATE_DATA_DIR` and `SLATE_CACHE_DIR` move them. An
+older slate kept trash, conflicts, review state and runs in Caches; the
+first start after updating moves them to Application Support, never
+writing over a file already there.
 
 Next: [Driving from Claude](10-driving-from-claude.md).

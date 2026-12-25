@@ -3243,3 +3243,26 @@ mcp = "read-only"
   `create_from_template`, and `resolve` asked to add a UID) refuses with an
   error naming the Space and this setting; tools that only read still work.
   The app itself can always write. Any other value is a config error.
+
+## What slate keeps outside a Space
+
+Nothing slate writes for itself goes in a Space. It keeps two folders, so
+that a Caches clean-up (macOS may empty `~/Library/Caches` when the disk is
+low) only ever costs what slate can build again:
+
+| Folder | Holds | If it's deleted |
+|---|---|---|
+| `~/Library/Caches/slate/<space>/` | the search index (`search/`) and semantic vectors (`semantic/`) | rebuilt on the next search |
+| `~/Library/Caches/slate/.models/` | the semantic search model | downloaded again when you turn semantic search on |
+| `~/Library/Caches/slate/.presence/` | which Pages an MCP session wrote lately | written again by the next session |
+| `~/Library/Application Support/slate/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped) and `review.json` (what REVIEW last saw you review) | lost: keep it |
+| `~/Library/Application Support/slate/runs/` | each plan's agent run log (`<plan uid>.jsonl`) | lost: keep it |
+
+`SLATE_CACHE_DIR` moves the first folder, `SLATE_DATA_DIR` the second. The
+app and `slate mcp` read the same variables, so they share both folders.
+
+On start, the app and `slate mcp` move what an older slate kept in Caches
+(`trash/`, `conflicts/`, `review.json`, `runs/`) to Application Support. A
+file Application Support already has is never written over; the Caches copy
+is then left where it is. Once moved, a later start finds nothing to do.
+
