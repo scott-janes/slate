@@ -172,6 +172,29 @@ describe("the stack view", () => {
     await screen.findByRole("region", { name: "Pipeline" });
   });
 
+  it("a stack row's dot is its column's colour, as the core sends it", async () => {
+    await board({});
+    await select(PLAN);
+    await press("s");
+    const stack = await screen.findByRole("region", { name: "Stack" });
+    const dot = (path: string) => stack.querySelector<HTMLElement>(`[data-ticket="${path}"] .dot`)!.style.getPropertyValue("--dot");
+
+    expect([dot(T1), dot(T3), dot(T2)]).toEqual(["var(--chips-done)", "var(--chips-blocked)", "var(--chips-in-progress)"]);
+  });
+
+  it("a stack row awaiting you is coloured as Awaiting you, not as doing", async () => {
+    fakeBackend({ ...pages(), [T2]: pages()[T2].replace("state: doing", "status: awaiting-you") }, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(cardOf(PLAN)).toBeTruthy());
+    await select(PLAN);
+    await press("s");
+    const stack = await screen.findByRole("region", { name: "Stack" });
+
+    expect(stack.querySelector<HTMLElement>(`[data-ticket="${T2}"] .dot`)!.style.getPropertyValue("--dot")).toBe("var(--chips-awaiting-you)");
+    // Its word is the column's, as the Board and the sidebar say it.
+    expect(stack.querySelector(`[data-ticket="${T2}"]`)).toHaveTextContent(/TICK-002 Login Awaiting you/);
+  });
+
   it("i and s say what they are for on a card outside a plan", async () => {
     await board();
     await select("notes/x.md");

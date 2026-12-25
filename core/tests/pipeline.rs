@@ -3,6 +3,7 @@
 
 mod support;
 
+use slate_core::page_cards::Column;
 use slate_core::pipeline::{StageId, StageState};
 use support::{TempSpace, example};
 
@@ -223,6 +224,11 @@ fn a_loop_of_blockers_still_lists_every_ticket_once() {
     let ids: Vec<&str> = stack.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["TICK-002", "TICK-001"]);
     assert_eq!(stack[0].state.as_deref(), Some("doing"));
+    // The column the stack colours a ticket's dot by.
+    assert_eq!(
+        (stack[0].column, stack[1].column),
+        (Column::Doing, Column::Todo)
+    );
 }
 
 #[test]

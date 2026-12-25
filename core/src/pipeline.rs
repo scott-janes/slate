@@ -113,6 +113,8 @@ pub struct StackTicket {
     pub id: String,
     pub title: String,
     pub state: Option<String>,
+    /// Its Board column, from its `status:` (or an old `state:`): its dot's colour.
+    pub column: Column,
     /// Frontmatter `branch:`.
     pub branch: Option<String>,
     /// The ids in its `blocked_by` that are tickets of the plan.
@@ -442,6 +444,7 @@ impl Space {
                     id: id.clone(),
                     title: p.title.clone(),
                     state: state_of(&p.path, &p.doc),
+                    column: crate::status::read(&p.path, &p.doc).column,
                     branch: p.doc.value("branch").map(str::to_string),
                     blocked_by: p.doc.value("blocked_by").map(id_list).unwrap_or_default(),
                     missing: Vec::new(),

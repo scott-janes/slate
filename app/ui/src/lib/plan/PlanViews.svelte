@@ -16,6 +16,7 @@
   import { type KeyBinding, type KeyHandlers, dispatchKey, keyHints } from "../keymap";
   import { message } from "../pageSession.svelte";
   import { repoBits } from "./repo";
+  import { columnToken, columnWord } from "./board";
   import JiraBadge from "./JiraBadge.svelte";
   import WorkflowIcon from "@lucide/svelte/icons/workflow";
   import LayersIcon from "@lucide/svelte/icons/layers";
@@ -59,15 +60,8 @@
     waiting: "var(--chrome-border)",
   };
   const TONES = { good: "var(--chips-done)", bad: "var(--chips-blocked)", warn: "var(--chips-awaiting-you)" };
-  /** A ticket's dot by its stage or status word. */
-  const stateDot = (state: string | null) =>
-    state === "done"
-      ? "var(--chips-done)"
-      : state === "blocked"
-        ? "var(--chips-blocked)"
-        : state && ["doing", "in-progress", "review", "awaiting-you"].includes(state)
-          ? "var(--chips-in-progress)"
-          : "var(--chips-fg)";
+  /** A ticket's dot: its column's colour, as the core sends it (To do is plain). */
+  const columnDot = (column: StackTicket["column"]) => `var(--chips-${columnToken(column) ?? "fg"})`;
 
   async function loadRepo(tickets: StackTicket[], refresh = false) {
     // Each lands as it comes (the core keeps them a short while).
@@ -232,10 +226,10 @@
           >
             <span class="flex items-center gap-2">
               {#if t.depth}<span class="stack-elbow" aria-hidden="true">└</span>{/if}
-              <span class="dot" style:--dot={stateDot(t.state)} aria-hidden="true"></span>
+              <span class="dot" style:--dot={columnDot(t.column)} aria-hidden="true"></span>
               <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
               <span class="min-w-0 truncate text-[13px] font-semibold">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
-              <span class="ml-auto shrink-0 text-[11px] text-chrome-muted">{t.state ?? "todo"}</span>
+              <span class="ml-auto shrink-0 text-[11px] text-chrome-muted">{columnWord(t.column)}</span>
             </span>
             <span class="stack-repo" data-testid="repo-status">
               <BranchIcon size={12} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />

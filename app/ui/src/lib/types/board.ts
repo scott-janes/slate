@@ -118,6 +118,8 @@ export interface StackTicket {
   id: string;
   title: string;
   state: string | null;
+  /** Its Board column: its dot's colour. */
+  column: PageColumn;
   branch: string | null;
   blocked_by: string[];
   /** Ids in `blocked_by` no ticket of the plan has. */

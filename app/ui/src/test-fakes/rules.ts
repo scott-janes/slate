@@ -373,6 +373,7 @@ export function fakeStack(here: Record<string, string>, path: string): StackTick
       id: t.id,
       title: t.title,
       state: t.state,
+      column: fakeStatus(t.path, here[t.path]).column,
       branch: front(here[t.path], "branch"),
       blocked_by: blockers.filter((b) => byId.has(b)),
       missing: blockers.filter((b) => !byId.has(b)),
