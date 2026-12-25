@@ -19,9 +19,11 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use slate_core::agents::{
-    AgentKind, AgentSession, AgentsSettings, CommandLine, RunMode, SessionUse, headless_command,
-    interactive_command, stream_user_message, terminal_command,
+    AgentKind, AgentSession, AgentsSettings, CommandLine, RunMode, SessionUse, Terminal,
+    headless_command, interactive_command, stream_user_message, terminal_command, wezterm_list,
+    wezterm_spawn, wezterm_start,
 };
+use slate_core::runs::RunLog;
 
 /// What a running process reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,38 +132,14 @@ impl ProcessRunner for RealRunner {
     }
 }
 
-/// One run: a prompt sent to an agent, headless or in a terminal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RunRecord {
-    pub id: u64,
-    pub space: String,
-    /// The Page the run is for.
-    pub page: String,
-    /// Its plan's `plan.md`, when it is in one.
-    pub plan: Option<String>,
-    pub agent: AgentKind,
-    pub mode: RunMode,
-    /// The command line, as a shell would take it.
-    pub command: String,
-    pub prompt: String,
-    /// The plan's session id.
-    pub session: Option<String>,
-    /// Unix seconds.
-    pub started: i64,
-    pub ended: Option<i64>,
-    pub exit_code: Option<i32>,
-    /// Pages changed outside slate while it ran.
-    pub pages: Vec<String>,
-    /// True while its process is working on it.
-    pub running: bool,
-}
+pub use slate_core::runs::RunRecord;
 
 /// What the Agent panel is told.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum AgentEvent {
     /// A run started, or changed (ended, touched Pages).
-    Run { run: RunRecord },
+    Run { run: Box<RunRecord> },
     /// A line of output for run `run`.
     Output { run: u64, line: String },
 }
@@ -172,10 +150,15 @@ pub struct RunRequest {
     pub space: String,
     pub page: String,
     pub plan: Option<String>,
+    /// The plan's `uid:`: its run log.
+    pub plan_uid: Option<String>,
     pub agent: AgentKind,
     pub mode: RunMode,
     pub prompt: String,
     pub cwd: PathBuf,
+    /// Where a terminal run opens, and WezTerm's CLI when it is installed.
+    pub terminal: Terminal,
+    pub wezterm: Option<PathBuf>,
     /// The plan's session: `None` for a Page outside a plan (one-off).
     pub session: Option<SessionUse>,
     pub settings: AgentsSettings,
@@ -200,6 +183,16 @@ pub fn plan_session(
             )
         }
     }
+}
+
+/// A live process, as [`AgentRuns::live`] lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LiveProcess {
+    pub space: String,
+    pub plan: String,
+    pub session: String,
+    pub agent: AgentKind,
+    pub last_active: i64,
 }
 
 /// A plan's live process.
@@ -249,8 +242,93 @@ impl AgentRuns {
         }
     }
 
+    /// Keeps every run in its plan's log in `log` (each change appended),
+    /// and starts from the runs logged before: the history survives a
+    /// restart. A run logged as running ended when slate last quit.
+    pub fn with_log(mut self, log: RunLog) -> Self {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.history = log
+                .all()
+                .into_iter()
+                .map(|mut r| {
+                    r.running = false;
+                    r
+                })
+                .collect();
+            inner.next_id = inner.next_id.max(log.last_id());
+        }
+        let emit = self.emit.clone();
+        self.emit = Arc::new(move |event| {
+            if let AgentEvent::Run { run } = &event {
+                let _ = log.append(run);
+            }
+            emit(event)
+        });
+        self
+    }
+
     pub fn runner(&self) -> &Arc<dyn ProcessRunner> {
         &self.runner
+    }
+
+    /// The session ids with a live process.
+    pub fn live_sessions(&self) -> Vec<String> {
+        self.live().into_iter().map(|l| l.session).collect()
+    }
+
+    /// Every live process: its Space, plan (or lone Page), session and agent.
+    pub fn live(&self) -> Vec<LiveProcess> {
+        let mut live: Vec<LiveProcess> = self
+            .inner
+            .lock()
+            .unwrap()
+            .live
+            .iter()
+            .filter_map(|(k, l)| {
+                let (space, plan) = k.split_once('\u{0}')?;
+                Some(LiveProcess {
+                    space: space.to_string(),
+                    plan: plan.to_string(),
+                    session: l.session.clone(),
+                    agent: l.agent,
+                    last_active: l.last_active,
+                })
+            })
+            .collect();
+        live.sort_by(|a, b| b.last_active.cmp(&a.last_active));
+        live
+    }
+
+    /// Opens `line` (an interactive command) in `terminal`. WezTerm: a new
+    /// tab in the running one (`wezterm cli spawn`) when `wezterm cli list`
+    /// says one runs, else `wezterm start`, which is WezTerm's GUI itself,
+    /// so it is started and not waited for.
+    pub fn open_terminal(
+        &self,
+        terminal: Terminal,
+        wezterm: Option<&Path>,
+        line: &CommandLine,
+    ) -> Result<(), String> {
+        let opener = match terminal {
+            Terminal::WezTerm => {
+                let wezterm = wezterm.unwrap_or(Path::new("wezterm"));
+                let mut list = wezterm_list(wezterm);
+                list.env = line.env.clone();
+                let running = matches!(self.runner.output(&list), Ok((0, _)));
+                if !running {
+                    let start = wezterm_start(wezterm, line);
+                    return self.runner.spawn(&start, Box::new(|_| {})).map(|_| ());
+                }
+                wezterm_spawn(wezterm, line)
+            }
+            other => terminal_command(other, line),
+        };
+        let (code, out) = self.runner.output(&opener)?;
+        if code != 0 {
+            return Err(format!("the terminal didn't open: {}", out.trim()));
+        }
+        Ok(())
     }
 
     /// The runs so far, oldest first.
@@ -284,6 +362,7 @@ impl AgentRuns {
             space: req.space.clone(),
             page: req.page.clone(),
             plan: req.plan.clone(),
+            plan_uid: req.plan_uid.clone(),
             agent: req.agent,
             mode: req.mode,
             command,
@@ -313,16 +392,12 @@ impl AgentRuns {
         line.env = env_for(&req.path, session.id());
         // One process per session: the terminal takes it over.
         self.stop(&req.space, req.plan.as_deref().unwrap_or(&req.page));
-        let opener = terminal_command(req.settings.terminal, &line);
         let mut run = self.record(&req, line.to_string());
-        let (code, out) = self.runner.output(&opener)?;
+        let opened = self.open_terminal(req.terminal, req.wezterm.as_deref(), &line);
         run.ended = Some((self.now)());
-        run.exit_code = Some(code);
+        run.exit_code = Some(if opened.is_ok() { 0 } else { 1 });
         self.push(run.clone());
-        if code != 0 {
-            return Err(format!("the terminal didn't open: {}", out.trim()));
-        }
-        Ok(run)
+        opened.map(|_| run)
     }
 
     fn run_headless(&self, req: RunRequest) -> Result<RunRecord, String> {
@@ -355,7 +430,9 @@ impl AgentRuns {
                     run.running = true;
                     inner.history.push(run.clone());
                     drop(inner);
-                    (self.emit)(AgentEvent::Run { run: run.clone() });
+                    (self.emit)(AgentEvent::Run {
+                        run: Box::new(run.clone()),
+                    });
                     return Ok(run);
                 }
                 // Another agent or session: this one ends first.
@@ -394,7 +471,9 @@ impl AgentRuns {
             );
             inner.history.push(run.clone());
         }
-        (self.emit)(AgentEvent::Run { run: run.clone() });
+        (self.emit)(AgentEvent::Run {
+            run: Box::new(run.clone()),
+        });
         Ok(run)
     }
 
@@ -433,7 +512,9 @@ impl AgentRuns {
                         emit(AgentEvent::Output { run, line });
                     }
                     if let Some(record) = ended {
-                        emit(AgentEvent::Run { run: record });
+                        emit(AgentEvent::Run {
+                            run: Box::new(record),
+                        });
                     }
                 }
                 ProcessEvent::Exit(code) => {
@@ -441,7 +522,9 @@ impl AgentRuns {
                     let ended = run.and_then(|run| finish(&mut guard, run, code, now()));
                     drop(guard);
                     if let Some(record) = ended {
-                        emit(AgentEvent::Run { run: record });
+                        emit(AgentEvent::Run {
+                            run: Box::new(record),
+                        });
                     }
                 }
             }
@@ -450,7 +533,7 @@ impl AgentRuns {
 
     fn push(&self, run: RunRecord) {
         self.inner.lock().unwrap().history.push(run.clone());
-        (self.emit)(AgentEvent::Run { run });
+        (self.emit)(AgentEvent::Run { run: Box::new(run) });
     }
 
     /// Stops the plan's (or lone Page's) process; its session is kept, so
@@ -466,7 +549,7 @@ impl AgentRuns {
             .and_then(|run| finish(&mut inner, run, None, (self.now)()));
         drop(inner);
         if let Some(run) = ended {
-            (self.emit)(AgentEvent::Run { run });
+            (self.emit)(AgentEvent::Run { run: Box::new(run) });
         }
         true
     }
@@ -524,7 +607,7 @@ impl AgentRuns {
             }
         }
         for run in changed {
-            (self.emit)(AgentEvent::Run { run });
+            (self.emit)(AgentEvent::Run { run: Box::new(run) });
         }
     }
 }
@@ -998,6 +1081,9 @@ mod tests {
             mode,
             prompt: prompt.into(),
             cwd: PathBuf::from("/repo"),
+            terminal: Terminal::Terminal,
+            wezterm: None,
+            plan_uid: Some("p1".into()),
             session: Some(session),
             settings: AgentsSettings::default(),
             path: "/usr/bin:/opt/homebrew/bin".into(),
@@ -1245,7 +1331,7 @@ mod tests {
             "/sw:build \"/s/t.md\"",
             SessionUse::Resume("u1".into()),
         );
-        req.settings.terminal = slate_core::agents::Terminal::Ghostty;
+        req.terminal = Terminal::Ghostty;
 
         let run = r.runs.run(req).unwrap();
 
@@ -1257,6 +1343,170 @@ mod tests {
         assert_eq!(run.command, "claude --resume u1 '/sw:build \"/s/t.md\"'");
         assert_eq!(run.exit_code, Some(0));
         assert!(r.fake.spawned().is_empty());
+    }
+
+    fn logged_rig(dir: &Path) -> Rig {
+        let mut r = rig();
+        r.runs = AgentRuns::new(
+            r.fake.clone(),
+            {
+                let events = r.events.clone();
+                Arc::new(move |e| events.lock().unwrap().push(e))
+            },
+            {
+                let clock = r.clock.clone();
+                Arc::new(move || clock.load(Ordering::SeqCst))
+            },
+        )
+        .with_log(RunLog::new(dir));
+        r
+    }
+
+    #[test]
+    fn runs_are_kept_in_the_plans_log_and_read_back_after_a_restart() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let r = logged_rig(dir.path());
+        r.runs
+            .run(request(
+                AgentKind::Claude,
+                RunMode::Headless,
+                "a",
+                SessionUse::New("u1".into()),
+            ))
+            .unwrap();
+        r.runs
+            .touched("chalk", &["plans/v1/grill/round-01.md".into()]);
+        r.fake.play(0, ProcessEvent::Line(RESULT.into()));
+        r.runs
+            .run(request(
+                AgentKind::Claude,
+                RunMode::Headless,
+                "b",
+                SessionUse::Resume("u1".into()),
+            ))
+            .unwrap();
+
+        let log = RunLog::new(dir.path());
+        let logged = log.runs("p1");
+        assert_eq!(logged.len(), 2);
+        assert_eq!(logged[0].exit_code, Some(0));
+        assert_eq!(logged[0].pages, ["plans/v1/grill/round-01.md"]);
+        assert_eq!(logged[0].plan_uid.as_deref(), Some("p1"));
+
+        // slate quits and starts again.
+        let again = logged_rig(dir.path());
+        let history = again.runs.history();
+        assert_eq!(history.len(), 2, "the Agent panel's history reads the log");
+        assert!(
+            history.iter().all(|r| !r.running),
+            "a run that was going when slate quit has ended"
+        );
+        let next = again
+            .runs
+            .run(request(
+                AgentKind::Claude,
+                RunMode::Headless,
+                "c",
+                SessionUse::Resume("u1".into()),
+            ))
+            .unwrap();
+        assert_eq!(next.id, 3, "ids go on from the log");
+    }
+
+    #[test]
+    fn the_live_sessions_are_the_live_processes() {
+        let r = rig();
+        r.runs
+            .run(request(
+                AgentKind::Claude,
+                RunMode::Headless,
+                "a",
+                SessionUse::New("u1".into()),
+            ))
+            .unwrap();
+
+        assert_eq!(r.runs.live_sessions(), ["u1"]);
+        r.runs.stop("chalk", "plans/v1/plan.md");
+        assert!(r.runs.live_sessions().is_empty());
+    }
+
+    fn wezterm_request() -> RunRequest {
+        let mut req = request(
+            AgentKind::Claude,
+            RunMode::Terminal,
+            "/sw:build \"/s/t.md\"",
+            SessionUse::Resume("u1".into()),
+        );
+        req.terminal = Terminal::WezTerm;
+        req.wezterm = Some(PathBuf::from("/opt/homebrew/bin/wezterm"));
+        req
+    }
+
+    #[test]
+    fn wezterm_opens_a_tab_in_the_running_wezterm() {
+        let r = rig();
+        r.fake
+            .answers
+            .lock()
+            .unwrap()
+            .insert("cli list --format json".into(), (0, "[]".into()));
+
+        r.runs.run(wezterm_request()).unwrap();
+
+        let ran: Vec<String> = r
+            .fake
+            .outputs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.to_string())
+            .collect();
+        assert_eq!(
+            ran,
+            [
+                "/opt/homebrew/bin/wezterm cli list --format json",
+                "/opt/homebrew/bin/wezterm cli spawn --cwd /repo -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+            ]
+        );
+        assert!(r.fake.spawned().is_empty());
+    }
+
+    #[test]
+    fn wezterm_is_started_when_it_isnt_running_and_not_waited_for() {
+        let r = rig();
+        r.fake.answers.lock().unwrap().insert(
+            "cli list --format json".into(),
+            (1, "failed to connect to the gui".into()),
+        );
+
+        let run = r.runs.run(wezterm_request()).unwrap();
+
+        assert_eq!(
+            r.fake.spawned(),
+            [
+                "/opt/homebrew/bin/wezterm start --cwd /repo -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+            ]
+        );
+        assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "only the check");
+        assert_eq!(run.exit_code, Some(0));
+        assert!(!r.runs.is_live("chalk", "plans/v1/plan.md"));
+    }
+
+    #[test]
+    fn a_terminal_that_doesnt_open_is_an_error_and_a_failed_run() {
+        let r = rig();
+        r.fake
+            .answers
+            .lock()
+            .unwrap()
+            .insert("end tell'".into(), (1, "no Terminal".into()));
+        let mut req = wezterm_request();
+        req.terminal = Terminal::Terminal;
+
+        let err = r.runs.run(req).unwrap_err();
+
+        assert!(err.contains("no Terminal"), "{err}");
+        assert_eq!(r.runs.history()[0].exit_code, Some(1));
     }
 
     // Connect.
