@@ -892,7 +892,7 @@ describe("a grill round opened from the Board", () => {
     expect(backend.of("answer_grill")).toEqual([]);
   });
 
-  it("<c-s> saves the answer through answer_grill and moves on; <c-y> accepts a suggestion; answering the last goes back to the Board", async () => {
+  it("<c-s> saves the answer through answer_grill and moves on; <c-y> accepts a suggestion; answering the last offers Send answers", async () => {
     const { backend } = await openSplit();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Answer Q2" }), "ISO, always");
@@ -904,8 +904,9 @@ describe("a grill round opened from the Board", () => {
 
     await userEvent.keyboard("{Control>}y{/Control}");
 
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Grill answers" })).toBeNull());
-    expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent("round-02 answered");
+    const split = screen.getByRole("region", { name: "Grill answers" });
+    await waitFor(() => expect(within(split).getByTestId("grill-notice")).toHaveTextContent("Every question is answered"));
+    expect(within(split).getByRole("button", { name: /Send answers/ })).toBeEnabled();
     expect(backend.of("answer_grill").map((c) => [c.args.question, c.args.answer])).toEqual([
       ["Q2", "ISO, always"],
       ["Q3", null],
@@ -913,6 +914,7 @@ describe("a grill round opened from the Board", () => {
     expect(backend.pages[ROUND]).toContain("* [x] **Q2 — Done dates?**");
     expect(backend.pages[ROUND]).toContain("  * answer: ISO, always");
     expect(backend.pages[ROUND]).toContain("status: answered");
+    await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(titles("Awaiting you")).toEqual(["SPEC-001 — Board"]));
   });
 

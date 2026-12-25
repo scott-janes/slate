@@ -29,9 +29,11 @@
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
     /** "Send answers" (<c-enter>): the plan's agent continues; left out, there is no such button. */
     onsendanswers?: () => void;
+    /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
+    sendDisabled?: string | null;
   }
 
-  let { space, root, pages, path, view, report, coreEdit, onsendanswers }: Props = $props();
+  let { space, root, pages, path, view, report, coreEdit, onsendanswers, sendDisabled = null }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -116,7 +118,8 @@
     notice: (text) => (notice = text),
     report: (e) => report(e),
     sendAnswers: () => {
-      if (onsendanswers) onsendanswers();
+      if (sendDisabled) report(`Send answers: ${sendDisabled}`);
+      else if (onsendanswers) onsendanswers();
       else report("Send answers needs the agent runner");
     },
   });
@@ -174,13 +177,11 @@
       Copy next <kbd aria-hidden="true">gn</kbd>
     </button>
     {#if onsendanswers && round.questions.length && round.open === 0}
-      <button
-        class="btn btn-primary btn-sm"
-        title="The plan's agent session continues the grill with your answers"
-        onclick={() => controls.run("send-answers")}
-      >
-        Send answers <kbd aria-hidden="true">⌃↵</kbd>
-      </button>
+      <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
+        <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>
+          Send answers <kbd aria-hidden="true">⌃↵</kbd>
+        </button>
+      </span>
     {/if}
   </header>
   {#if notice}

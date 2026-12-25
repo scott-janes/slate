@@ -99,7 +99,7 @@ export interface CaptureTarget {
 /** An agent CLI slate can run (slate-core `AgentKind`). */
 export type AgentKind = "claude" | "opencode";
 
-export type AgentTerminal = "terminal" | "ghostty" | "iterm";
+export type AgentTerminal = "wezterm" | "terminal" | "ghostty" | "iterm";
 
 /** How a run happens: headless (streamed into the Agent panel) or in a terminal. */
 export type RunMode = "headless" | "terminal";
@@ -108,7 +108,8 @@ export interface AgentsSettings {
   default: AgentKind;
   /** A live session's process ends after this many idle minutes. */
   idle_minutes: number;
-  terminal: AgentTerminal;
+  /** Where terminal runs open; absent or null: WezTerm when installed, else Terminal. */
+  terminal?: AgentTerminal | null;
   /** The sw plugin's `skills/` folder, for OpenCode (which can't run `/sw:` commands). */
   sw_skills: string;
   claude: { headless: string; interactive: string };
@@ -160,6 +161,8 @@ export interface AgentRun {
   space: string;
   page: string;
   plan: string | null;
+  /** Its plan's `uid:`: the run log it is kept in. */
+  plan_uid?: string | null;
   agent: AgentKind;
   mode: RunMode;
   command: string;
@@ -172,6 +175,61 @@ export interface AgentRun {
   /** Pages changed outside slate while it ran. */
   pages: string[];
   running: boolean;
+}
+
+/** A Page's next step as the run buttons say it (slate-core `NextStep`, from Copy for Claude's mapping). */
+export interface NextStep {
+  /** The sw command: `grill`, `spec`, `tickets`, `build`, `pickup`, `triage`. */
+  command: string;
+  /** The step in words: "Write spec" (the Board card's run icon). */
+  step: string;
+  /** The button: "Build TICK-021", else "<step> with <agent>". */
+  label: string;
+  /** What Copy for Claude copies. */
+  copy: string;
+  mode: RunMode;
+}
+
+/** One agent session of a plan (slate-core `SessionSummary`, with whether a transcript is there). */
+export interface AgentSessionInfo {
+  agent: AgentKind;
+  id: string;
+  /** Unix seconds (0 with no runs yet). */
+  started: number;
+  last_active: number;
+  live: boolean;
+  /** The plan's `agent_session:`. */
+  current: boolean;
+  run_count: number;
+  pages: string[];
+  /** Newest first. */
+  runs: AgentRun[];
+  /** "View conversation" has the agent's own transcript to open. */
+  transcript: boolean;
+}
+
+/** A plan's Sessions view. */
+export interface PlanSessions {
+  plan: string;
+  title: string;
+  sessions: AgentSessionInfo[];
+}
+
+/** An agent session at work now (the PLAN sidebar's Agents tab). */
+export interface LiveSession {
+  id: string;
+  agent: string;
+  plan: string | null;
+  plan_title: string | null;
+  pages: string[];
+  last_seen: number;
+}
+
+/** One turn of an agent's own transcript (slate-core `transcript::Turn`). */
+export interface TranscriptTurn {
+  role: "user" | "assistant" | "tool";
+  text: string;
+  at: string | null;
 }
 
 export type AgentEvent = { kind: "run"; run: AgentRun } | { kind: "output"; run: number; line: string };
@@ -410,6 +468,8 @@ export interface PageInfo {
   rolled_up: boolean;
   /** A plan's Jira badge (frontmatter `ticket:`); absent or null without one. */
   jira?: Jira | null;
+  /** Its next step when that is an agent's ("Write spec", "Make tickets", "Build"): the card's run icon. */
+  run?: string | null;
 }
 
 /** A plan's Jira issue (slate-core `pipeline::Jira`): slate never calls Jira. */
@@ -911,7 +971,23 @@ export const api = {
   /** New session: stops the plan's process and drops its `agent_session:`. */
   agentNewSession: (space: string, path: string) => invoke<void>("agent_new_session", { space, path }),
   /** Open in terminal: the plan's session, interactively. */
-  agentOpenTerminal: (space: string, path: string) => invoke<AgentRun>("agent_open_terminal", { space, path }),
+  agentOpenTerminal: (space: string, path: string, session?: string | null) =>
+    invoke<AgentRun>("agent_open_terminal", { space, path, session: session ?? null }),
+  /** The run buttons' label: the Page's next step with `agent` (else the default). Fails when it has none. */
+  nextStep: (space: string, path: string, agent?: AgentKind | null) =>
+    invoke<NextStep>("next_step", { space, path, agent: agent ?? null }),
+  /** The Sessions view: the sessions of the plan holding `path`. */
+  planSessions: (space: string, path: string) => invoke<PlanSessions>("plan_sessions", { space, path }),
+  /** Make current: the plan's `agent_session:` becomes `session` (`<agent>:<id>`). */
+  sessionMakeCurrent: (space: string, path: string, session: string) =>
+    invoke<void>("session_make_current", { space, path, session }),
+  /** Forget: the session's runs leave the plan's log. */
+  sessionForget: (space: string, path: string, session: string) => invoke<void>("session_forget", { space, path, session }),
+  /** View conversation: the agent's own transcript, read-only. */
+  sessionTranscript: (space: string, path: string, session: string) =>
+    invoke<TranscriptTurn[]>("session_transcript", { space, path, session }),
+  /** The PLAN sidebar's Agents tab: the sessions at work in `space`. */
+  liveSessions: (space: string) => invoke<LiveSession[]>("live_sessions", { space }),
   /** This slate's runs, oldest first. */
   agentHistory: () => invoke<AgentRun[]>("agent_history"),
   /** The agent sessions writing Pages lately. */

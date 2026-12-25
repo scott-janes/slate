@@ -27,6 +27,8 @@
   import {
     api,
     type AgentKind,
+    type RunMode,
+    type NextStep,
     type AppMode,
     type Backlink,
     type Capture,
@@ -55,6 +57,7 @@
   import Picker from "./lib/picker/Picker.svelte";
   import Prompt from "./lib/picker/Prompt.svelte";
   import { type Ask, createPickers, windowCommands } from "./lib/picker/commands";
+  import type { Command } from "./lib/picker/sources";
   import type { PickerSource } from "./lib/picker/source";
   import { createCopyActions } from "./lib/copy";
   import { base64Of } from "./lib/images";
@@ -73,8 +76,12 @@
   import Switcher from "./lib/Switcher.svelte";
   import { applyFont, applyTheme } from "./lib/themes";
   import WhichKey from "./lib/WhichKey.svelte";
-  import { AgentStore } from "./lib/agent/agents.svelte";
+  import { AgentStore, NOT_CONNECTED } from "./lib/agent/agents.svelte";
   import AgentPanel from "./lib/agent/AgentPanel.svelte";
+  import RunButton from "./lib/agent/RunButton.svelte";
+  import { frontmatterEnd } from "./lib/frontmatter";
+  import SessionChip from "./lib/agent/SessionChip.svelte";
+  import Sessions from "./lib/agent/Sessions.svelte";
   import PresenceBadge from "./lib/agent/PresenceBadge.svelte";
   import QuickCapture from "./lib/QuickCapture.svelte";
   import ToastStack from "./lib/ToastStack.svelte";
@@ -700,8 +707,8 @@
     "run-agent": () => void runAgent(null),
   };
 
-  /** Runs the open Page's next sw step with `agent` (else the default): SPC a a, ⌘↵, SPC a s. */
-  async function runAgent(agent: AgentKind | null) {
+  /** Runs the open Page's next sw step with `agent` (else the default), in `mode` (else the step's): SPC a a, ⌘↵, SPC a s, the header's Run button. */
+  async function runAgent(agent: AgentKind | null, mode: RunMode | null = null) {
     const name = space?.name;
     const path = session.page?.path;
     if (!name || !path) {
@@ -709,8 +716,11 @@
       return;
     }
     await session.flush();
-    await agents.run(name, path, agent);
+    await agents.run(name, path, agent, mode);
   }
+
+  /** A Page's frontmatter: the run button reads the next step again when it changes. */
+  const frontmatterOf = (text: string) => text.slice(0, frontmatterEnd(text) ?? 0);
 
   /** SPC a s: pick the agent (a Telescope list), then run. */
   function pickAgent() {
@@ -792,8 +802,32 @@
     focusMain();
   }
 
-  const extraCommands = () =>
-    windowCommands({
+  /** The open Page's next step, as its Run button says it (null: none). */
+  let openStep = $state<NextStep | null>(null);
+
+  /** The palette's run commands: the Run button's label (slate-core's) with SPC a a's keys, and the plan's Sessions. */
+  function runCommands(): Command[] {
+    const keys = settings?.settings.keys;
+    const leader = keys?.leader === "space" ? "SPC" : (keys?.leader ?? "SPC");
+    const bound = keys?.leader_bindings["agent-run"];
+    const list: Command[] = [];
+    if (openStep)
+      list.push({
+        id: "run-next-step",
+        label: `Run ▸ ${openStep.label}`,
+        keys: bound ? [`${leader} ${[...bound].join(" ")}`] : [],
+        ready: true,
+        run: () => void runAgent(null),
+      });
+    const page = session.page?.path;
+    if (space && page && /(^|\/)plan\.md$/.test(page))
+      list.push({ id: "plan-sessions", label: "Sessions of this plan", keys: [], ready: true, run: () => agents.openSessions(space!.name, page) });
+    return list;
+  }
+
+  const extraCommands = () => [
+    ...runCommands(),
+    ...windowCommands({
       openKeybindings,
       fileToProject: () => fileToProject(session.page?.path ?? null),
       openSwitcher,
@@ -805,7 +839,8 @@
       ask,
       closePrompt,
       report: (e) => toasts.error(e),
-    });
+    }),
+  ];
 
   const pickers = createPickers({
     current: () => picker,
@@ -1019,6 +1054,7 @@
     try {
       settings = await api.saveSettings(next);
       toasts.error(null);
+      void agents.refreshConnected();
       return null;
     } catch (e) {
       if (!quiet) toasts.error(`Couldn't save settings: ${message(e)}`);
@@ -1040,7 +1076,7 @@
         globalHandlers[action]();
         return true;
       },
-      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing || capturing,
+      overlayOpen: () => switcherOpen || !!picker || !!prompt || harpoonOpen || !!filing || capturing || !!agents.sessionsFor,
       app: (e) => keys.key(e),
       jumpBack,
       sidebar: (e) => (sidebar?.key(e) ?? false) || helpKey(e),
@@ -1221,6 +1257,9 @@
           {/each}
         </span>
         <PresenceBadge presence={agents.presence} space={space?.name ?? null} path={session.page.path} />
+        {#if space && /(^|\/)plan\.md$/.test(session.page.path)}
+          <SessionChip {agents} space={space.name} path={session.page.path} />
+        {/if}
         {#if /^[iI]nbox\//.test(session.page.path)}
           <button class="badge hover:bg-chrome-hover" data-unfiled title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(session.page?.path ?? null)}>
             <span class="badge-dot" aria-hidden="true"></span>Unfiled
@@ -1228,7 +1267,20 @@
         {/if}
         <span class="text-xs text-chrome-muted" aria-live="polite">{session.saveState === "saved" ? "Saved" : session.saveState === "saving" ? "Saving…" : "Edited"}</span>
         {#if zen}<span class="text-xs text-chrome-muted">zen <kbd>SPC z</kbd></span>{/if}
-        <div class="segmented ml-auto" role="group" aria-label="Layout">
+        <div class="ml-auto flex items-center">
+          {#if space}
+            <RunButton
+              {agents}
+              space={space.name}
+              path={session.page.path}
+              revision={frontmatterOf(session.liveText)}
+              onrun={(agent, mode) => void runAgent(agent, mode ?? null)}
+              oncopy={() => void copy.copyForClaude()}
+              onstep={(step) => (openStep = step)}
+            />
+          {/if}
+        </div>
+        <div class="segmented" role="group" aria-label="Layout">
           {#each LAYOUTS as l (l.id)}
             <button aria-pressed={layout === l.id} onclick={() => setLayout(l.id)}>
               {l.label}
@@ -1299,6 +1351,7 @@
                 onsendanswers={() => {
                   if (space && grillRound) void agents.sendAnswers(space.name, grillRound.path);
                 }}
+                sendDisabled={agents.connected === false ? NOT_CONNECTED : null}
               />
             {:else}
               <Preview
@@ -1344,6 +1397,21 @@
     {/if}
   </main>
 </div>
+{#if agents.sessionsFor}
+  <Sessions
+    {agents}
+    space={agents.sessionsFor.space}
+    path={agents.sessionsFor.path}
+    onopen={(path) => {
+      agents.closeSessions();
+      void openFromView(path);
+    }}
+    onclose={() => {
+      agents.closeSessions();
+      void tick().then(focusMain);
+    }}
+  />
+{/if}
 {#if agents.open}
   <AgentPanel
     bind:this={agentPanel}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Small line icons for the sidebar's rail (16px, currentColor).
   interface Props {
-    name: "files" | "buffers" | "git" | "pins" | "links" | "plans" | "grill" | "tickets" | "lists" | "done" | "changed" | "history" | "settings";
+    name: "files" | "buffers" | "git" | "pins" | "links" | "plans" | "grill" | "tickets" | "agents" | "lists" | "done" | "changed" | "history" | "settings";
   }
 
   let { name }: Props = $props();
@@ -30,6 +30,8 @@
     <path d="M4 1.5h5l3 3v10H4z" /><path d="M8 6v4M6 8h4M6 12h4" />
   {:else if name === "history"}
     <circle cx="8" cy="8" r="6.5" /><path d="M8 4.5V8l2.5 1.5" />
+  {:else if name === "agents"}
+    <circle cx="8" cy="5.5" r="2.5" /><path d="M3 14c.5-2.8 2.5-4.5 5-4.5s4.5 1.7 5 4.5" /><path d="M12.5 2.5l1 1M3.5 2.5l-1 1" />
   {:else if name === "tickets"}
     <path d="M3 8.5l3 3 7-7" />
   {:else}

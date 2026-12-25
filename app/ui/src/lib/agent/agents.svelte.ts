@@ -3,7 +3,7 @@
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
 // alternative to Copy for Claude, never a replacement: both work.
-import { type AgentEvent, type AgentKind, type AgentRun, type Presence, type RunMode, api } from "../api";
+import { type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, api } from "../api";
 import { message } from "../pageSession.svelte";
 import { type OutputLine, describe } from "./stream";
 
@@ -34,6 +34,18 @@ export function editingMap(presence: Presence[], space: string | null): Record<s
   return map;
 }
 
+/** What a disabled run button says when no agent is set up. */
+export const NOT_CONNECTED = "Set up in Settings → Agents";
+
+/** `<agent>:<id>`, as the session commands take a session. */
+export const sessionKey = (s: Pick<AgentSessionInfo, "agent" | "id">) => `${s.agent}:${s.id}`;
+
+/** An agent's short name: Claude, OpenCode. */
+export const agentShort = (agent: AgentKind) => (agent === "claude" ? "Claude" : "OpenCode");
+
+/** The folder of a plan's `plan.md` (with its slash), or "" for the Space's root plan. */
+const planFolder = (plan: string) => plan.slice(0, plan.lastIndexOf("/") + 1);
+
 /** How a session is named: `claude-code` → Claude, else its client name. */
 export function agentLabel(client: string): string {
   if (/claude/i.test(client)) return "Claude";
@@ -50,6 +62,10 @@ export class AgentStore {
   open = $state(false);
   /** The run the panel shows (the latest when null). */
   selected = $state<number | null>(null);
+  /** The default agent's CLI is found (null until known): the run buttons are disabled without it. */
+  connected = $state<boolean | null>(null);
+  /** The plan whose Sessions view is open: a Page in it. */
+  sessionsFor = $state<{ space: string; path: string } | null>(null);
 
   constructor(private host: AgentHost) {}
 
@@ -58,18 +74,28 @@ export class AgentStore {
     return this.runs.find((r) => r.id === this.selected) ?? this.runs.at(-1) ?? null;
   }
 
-  /** An agent ran in this window's history on the plan `path` belongs to (its folder holds `path`). */
-  ranFor(space: string, path: string): boolean {
-    return this.runs.some((r) => {
-      if (r.space !== space || !r.plan) return false;
-      const folder = r.plan.slice(0, r.plan.lastIndexOf("/") + 1);
-      return path.startsWith(folder);
-    });
+  /** The run working now on the plan `path` is in (or on `path` itself, outside a plan). */
+  runningFor(space: string, path: string): AgentRun | null {
+    const live = this.runs.filter(
+      (r) => r.running && r.space === space && (r.plan ? path.startsWith(planFolder(r.plan)) : r.page === path),
+    );
+    return live.at(-1) ?? null;
+  }
+
+  /** Reads whether the default agent's CLI is found (Settings → Agents). */
+  async refreshConnected() {
+    try {
+      const view = await api.agents();
+      this.connected = !!view.agents.find((a) => a.name === view.settings.default)?.path;
+    } catch {
+      this.connected = null;
+    }
   }
 
   /** Listens for runs and loads what happened so far; returns the unlisten. */
   async start(): Promise<() => void> {
     const unlisten = await api.onAgentEvent((e) => this.handle(e));
+    void this.refreshConnected();
     try {
       this.runs = await api.agentHistory();
     } catch {
@@ -183,6 +209,65 @@ export class AgentStore {
       this.host.notice(`Opened in a terminal: ${run.command}`);
     } catch (e) {
       this.host.report(message(e));
+    }
+  }
+
+  /** Stop from a run button: ends the run on the plan `path` is in. */
+  async stopFor(space: string, path: string) {
+    try {
+      const stopped = await api.agentStop(space, path);
+      this.host.notice(stopped ? "Stopped: the session is kept, the next run resumes it" : "Nothing is running there");
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
+  /** Opens the Sessions view of the plan `path` is in. */
+  openSessions(space: string, path: string) {
+    this.sessionsFor = { space, path };
+  }
+
+  closeSessions() {
+    this.sessionsFor = null;
+  }
+
+  /** Make current: the plan's next run continues `session`. */
+  async makeCurrent(space: string, plan: string, session: AgentSessionInfo): Promise<boolean> {
+    try {
+      await api.sessionMakeCurrent(space, plan, sessionKey(session));
+      this.host.notice(`${agentShort(session.agent)} session ${session.id.slice(0, 8)} is the plan's session now`);
+      return true;
+    } catch (e) {
+      this.host.report(message(e));
+      return false;
+    }
+  }
+
+  /** Resume here: `session` becomes the plan's, and the plan's next step runs in it. */
+  async resume(space: string, plan: string, session: AgentSessionInfo): Promise<AgentRun | null> {
+    if (!session.current && !(await this.makeCurrent(space, plan, session))) return null;
+    return this.run(space, plan, session.agent);
+  }
+
+  /** Open in terminal: `claude --resume <id>` (or OpenCode's) in the terminal. */
+  async openSessionInTerminal(space: string, plan: string, session: AgentSessionInfo) {
+    try {
+      const run = await api.agentOpenTerminal(space, plan, sessionKey(session));
+      this.host.notice(`Opened in a terminal: ${run.command}`);
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
+  /** Forget: the session leaves the plan's run log (and its agent_session: if current). */
+  async forget(space: string, plan: string, session: AgentSessionInfo): Promise<boolean> {
+    try {
+      await api.sessionForget(space, plan, sessionKey(session));
+      this.host.notice(`Forgot ${agentShort(session.agent)} session ${session.id.slice(0, 8)}`);
+      return true;
+    } catch (e) {
+      this.host.report(message(e));
+      return false;
     }
   }
 

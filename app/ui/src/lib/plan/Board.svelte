@@ -38,7 +38,7 @@
     CARD_KEYS,
     type ColumnId,
     DONE_WINDOWS,
-    MENU_ITEMS,
+    menuItems,
     type MenuItem,
     VIEWS,
     chipsOf,
@@ -59,7 +59,9 @@
   import JiraBadge from "./JiraBadge.svelte";
   import { isTicket, planOf, repoBits } from "./repo";
   import BranchIcon from "@lucide/svelte/icons/git-branch";
+  import PlayIcon from "@lucide/svelte/icons/play";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
+  import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import KanbanIcon from "@lucide/svelte/icons/square-kanban";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
@@ -394,9 +396,20 @@
     host?.focus();
   }
 
+  /** The card's run icon (and its menu's Run): the next step with the default agent. */
+  function runCard(card: Card) {
+    if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+    void ctx.agents?.run(card.space, card.path);
+  }
+
+  /** The plan a card belongs to (its own plan.md for a plan). */
+  const planOfCard = (card: Card) => (card.kind === "plan" ? card.path : (card.page?.plan ?? card.path));
+
   function pick(item: MenuItem, card: Card) {
     closeMenu();
-    if (item.id === "open") void openCard(card);
+    if (item.id === "run") runCard(card);
+    else if (item.id === "sessions") ctx.agents?.openSessions(card.space, planOfCard(card));
+    else if (item.id === "open") void openCard(card);
     else if (item.id === "tick") void change(card, { done: !card.done });
     else if (item.priority) void change(card, { priority: item.priority });
     else if (item.status) void change(card, { status: item.status, ...(card.done ? { done: false } : {}) });
@@ -408,10 +421,10 @@
     const { card } = menu;
     if (e.key === "Escape") closeMenu();
     else if (e.key === "j" || e.key === "k")
-      menu.at = Math.max(0, Math.min(MENU_ITEMS.length - 1, menu.at + (e.key === "j" ? 1 : -1)));
-    else if (e.key === "Enter") pick(MENU_ITEMS[menu.at], card);
+      menu.at = Math.max(0, Math.min(menuItems(card).length - 1, menu.at + (e.key === "j" ? 1 : -1)));
+    else if (e.key === "Enter") pick(menuItems(card)[menu.at], card);
     else {
-      const item = MENU_ITEMS.find((i) => i.key === e.key);
+      const item = menuItems(card).find((i) => i.key === e.key);
       if (item) pick(item, card);
     }
     return true;
@@ -670,11 +683,12 @@
         onanswered={() => void load()}
         report={ctx.report}
         coreEdit={ctx.coreEdit}
-        onsendanswers={ctx.agents && ctx.space && ctx.agents.ranFor(ctx.space, grill.path)
+        onsendanswers={ctx.agents
           ? () => {
               if (ctx.space && grill) void ctx.agents?.sendAnswers(ctx.space, grill.path);
             }
           : undefined}
+        sendDisabled={ctx.agents?.connected === false ? NOT_CONNECTED : null}
       />
     {/key}
   {:else if approving && ctx.space}
@@ -883,6 +897,20 @@
                   <span class="mt-2 flex"><JiraBadge jira={card.page.jira} report={ctx.report} /></span>
                 {/if}
               </button>
+              {#if card.page?.run && ctx.agents}
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="card-run"
+                  data-testid="card-run"
+                  aria-label="Run: {card.page.run}"
+                  title={ctx.agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (the card's menu: r)`}
+                  disabled={ctx.agents.connected === false}
+                  onclick={() => runCard(card)}
+                >
+                  <PlayIcon size={12} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              {/if}
               {#if isExpanded(card)}
                 <ul role="list" aria-label="Tickets of {card.title}" class="plan-tickets">
                   {#each card.page!.tickets!.tickets as t, ti (t.path)}
@@ -939,7 +967,7 @@
       class="dialog absolute right-4 top-20 z-10 w-56 p-1 text-sm focus:outline-none"
       bind:this={menuHost}
     >
-      {#each MENU_ITEMS as item, i (item.id)}
+      {#each menuItems(menu.card) as item, i (item.id)}
         <button
           type="button"
           role="menuitem"

@@ -1,0 +1,161 @@
+<script lang="ts">
+  // The WRITE header's run button, the mouse's SPC a a / SPC a s: a split
+  // button "Run ▸ <next step>" ("Grill with Claude", "Build TICK-021"; the
+  // label is slate-core's, from Copy for Claude's mapping). The main part
+  // runs the step with the default agent; ▾ opens a menu: run with Claude
+  // Code or OpenCode, Copy for Claude, Open in terminal. Hidden when the
+  // Page has no next step; "Running…" with Stop while a run on its plan is
+  // live; disabled with a tooltip when no agent is set up.
+  import { tick } from "svelte";
+  import { type AgentKind, type NextStep, api } from "../api";
+  import { latest } from "../latest";
+  import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
+
+  interface Props {
+    agents: AgentStore;
+    space: string;
+    path: string;
+    /** Changes when the Page's frontmatter does, so the step is read again. */
+    revision: string;
+    /** Runs the step (the open Page saved first): the same as SPC a a / SPC a s. */
+    onrun: (agent: AgentKind | null, mode?: "terminal") => void;
+    /** Copy for Claude, as SPC c does. */
+    oncopy: () => void;
+    /** The step read (null: none), so the palette says the same. */
+    onstep?: (step: NextStep | null) => void;
+  }
+
+  let { agents, space, path, revision, onrun, oncopy, onstep }: Props = $props();
+
+  let step = $state<NextStep | null>(null);
+  let open = $state(false);
+  let at = $state(0);
+  let menuEl = $state<HTMLElement>();
+  let toggle = $state<HTMLButtonElement>();
+  const reads = latest();
+
+  $effect(() => {
+    void revision;
+    const current = reads.start();
+    void api
+      .nextStep(space, path)
+      .catch(() => null)
+      .then((next) => {
+        if (!current()) return;
+        step = next;
+        onstep?.(next);
+      });
+  });
+
+  const running = $derived(agents.runningFor(space, path));
+  const disabled = $derived(agents.connected === false);
+
+  interface Item {
+    id: string;
+    label: string;
+    detail?: string;
+    run: () => void;
+    needsAgent: boolean;
+  }
+
+  const items: Item[] = [
+    { id: "claude", label: "Run with Claude Code", run: () => onrun("claude"), needsAgent: true },
+    { id: "opencode", label: "Run with OpenCode", run: () => onrun("opencode"), needsAgent: true },
+    { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
+    { id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true },
+  ];
+
+  async function show() {
+    open = true;
+    at = 0;
+    await tick();
+    menuEl?.focus();
+  }
+
+  function close() {
+    open = false;
+    toggle?.focus();
+  }
+
+  function pick(item: Item) {
+    if (item.needsAgent && disabled) return;
+    open = false;
+    item.run();
+  }
+
+  function menuKey(e: KeyboardEvent) {
+    if (e.key === "Escape" || e.key === "q") close();
+    else if (e.key === "j" || e.key === "ArrowDown") at = Math.min(items.length - 1, at + 1);
+    else if (e.key === "k" || e.key === "ArrowUp") at = Math.max(0, at - 1);
+    else if (e.key === "Enter") pick(items[at]);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+</script>
+
+{#if step}
+  <div class="run-split relative flex items-center" data-testid="run-button">
+    {#if running}
+      <span class="badge presence" aria-live="polite">Running…</span>
+      <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
+    {:else}
+      <span class="flex" title={disabled ? NOT_CONNECTED : `${step.copy} (SPC a a)`}>
+        <button class="btn btn-primary btn-sm run-main" {disabled} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
+          <span aria-hidden="true">Run ▸</span>
+          {step.label}
+        </button>
+        <button
+          bind:this={toggle}
+          class="btn btn-primary btn-sm run-more"
+          aria-label="More ways to run"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onclick={() => (open ? close() : void show())}>▾</button
+        >
+      </span>
+    {/if}
+    {#if open}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div
+        role="menu"
+        tabindex="0"
+        aria-label="Run {step.label}"
+        class="dialog absolute top-full right-0 z-20 mt-1 w-60 p-1 text-sm focus:outline-none"
+        bind:this={menuEl}
+        onkeydown={menuKey}
+        onfocusout={(e) => {
+          if (!menuEl?.contains(e.relatedTarget as Node | null)) open = false;
+        }}
+      >
+        {#each items as item, i (item.id)}
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            class={["row w-full", i === at && "selected"]}
+            disabled={item.needsAgent && disabled}
+            title={item.needsAgent && disabled ? NOT_CONNECTED : undefined}
+            onclick={() => pick(item)}
+          >
+            {item.label}
+            {#if item.detail}<kbd class="ml-auto">{item.detail}</kbd>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .run-main {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .run-more {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left: 1px solid color-mix(in srgb, var(--chrome-bg) 35%, transparent);
+    padding-inline: 6px;
+  }
+</style>
