@@ -87,7 +87,7 @@ fn page_cards() {
                 "plans/auth/tickets/TICK-001-schema.md",
                 "TICK-001: Schema",
                 Some("ticket"),
-                Column::InProgress
+                Column::Doing
             ),
         ]
     );
@@ -110,12 +110,14 @@ fn the_column_comes_from_status_then_state_then_to_do() {
     let states = [
         ("draft", Column::AwaitingYou),
         ("review", Column::AwaitingYou),
+        ("grilling", Column::Doing),
         ("grilled", Column::Todo),
+        ("specced", Column::Todo),
         ("ready", Column::Todo),
         ("todo", Column::Todo),
-        ("doing", Column::InProgress),
-        ("in-progress", Column::InProgress),
-        ("active", Column::InProgress),
+        ("doing", Column::Doing),
+        ("in-progress", Column::Doing),
+        ("active", Column::Doing),
         ("blocked", Column::Blocked),
         ("paused", Column::Blocked),
         ("done", Column::Done),
@@ -342,7 +344,8 @@ fn a_page_card_serialises_like_a_card_with_its_page_fields() {
     assert_eq!(json["personal"], false);
     assert_eq!(json["priority"], 2);
     assert_eq!(json["page"]["column"], "todo");
-    assert_eq!(json["page"]["state"], "grilled");
+    assert_eq!(json["page"]["status"], "todo");
+    assert_eq!(json["page"]["stage"], "grilled");
     assert_eq!(json["page"]["progress"]["open"], 2);
     assert_eq!(json["page"]["progress"]["total"], 3);
     let done = serde_json::to_value(&board.done[0]).unwrap();
@@ -395,42 +398,37 @@ fn page_card_move_out_of_done() {
 }
 
 #[test]
-fn moving_writes_each_types_own_state() {
-    let cases = [
-        ("plan", Column::AwaitingYou, "draft"),
-        ("plan", Column::Todo, "ready"),
-        ("plan", Column::InProgress, "active"),
-        ("plan", Column::Blocked, "paused"),
-        ("spec", Column::AwaitingYou, "draft"),
-        ("spec", Column::Todo, "ready"),
-        ("spec", Column::InProgress, "in-progress"),
-        ("ticket", Column::AwaitingYou, "review"),
-        ("ticket", Column::Todo, "todo"),
-        ("ticket", Column::InProgress, "doing"),
-        ("ticket", Column::Blocked, "blocked"),
-        ("ticket", Column::Done, "done"),
-    ];
-    for (ty, column, state) in cases {
-        let env = TempSpace::new();
-        env.put("p.md", &format!("---\ntype: {ty}\nstate: other\n---\n"));
-        let notes = env.spaces().get(None).unwrap().clone();
-        notes
-            .set_page(
+fn moving_writes_the_column_word_for_every_type_and_never_state() {
+    for ty in ["plan", "spec", "ticket", "review"] {
+        for column in Column::ALL {
+            let env = TempSpace::new();
+            env.put(
                 "p.md",
-                &PageEdit {
-                    column: Some(column),
-                    ..Default::default()
-                },
-                Author::User,
-                day(TODAY),
-            )
-            .unwrap();
-        let text = env.contents("p.md");
-        assert!(
-            text.starts_with(&format!("---\ntype: {ty}\nstate: {state}\n")),
-            "{ty} to {column:?}: {text}"
-        );
-        assert!(!text.contains("status:"), "{ty} to {column:?}: {text}");
+                &format!("---\ntype: {ty}\nstate: draft\nid: X\n---\n"),
+            );
+            let notes = env.spaces().get(None).unwrap().clone();
+            notes
+                .set_page(
+                    "p.md",
+                    &PageEdit {
+                        column: Some(column),
+                        ..Default::default()
+                    },
+                    Author::User,
+                    day(TODAY),
+                )
+                .unwrap();
+            let text = env.contents("p.md");
+            let word = column.as_str();
+            let head = match ty {
+                // Not a Page card by its type: its old word only moves to
+                // `stage:`, and `status:` is added.
+                "review" => format!("---\ntype: {ty}\nstage: draft\nid: X\nstatus: {word}\n"),
+                _ => format!("---\ntype: {ty}\nstatus: {word}\nstage: draft\nid: X\n"),
+            };
+            assert!(text.starts_with(&head), "{ty} to {column:?}: {text}");
+            assert!(!text.contains("state:"), "{ty} to {column:?}: {text}");
+        }
     }
 }
 
@@ -449,13 +447,13 @@ fn a_page_with_neither_gets_status_and_priority_and_ticking_are_frontmatter_too(
     set(
         "plans/x/plan.md",
         PageEdit {
-            column: Some(Column::InProgress),
+            column: Some(Column::Doing),
             ..Default::default()
         },
     );
     assert_eq!(
         env.contents("plans/x/plan.md"),
-        "---\nstatus: in-progress\n---\n# X\n"
+        "---\nstatus: doing\n---\n# X\n"
     );
 
     set(

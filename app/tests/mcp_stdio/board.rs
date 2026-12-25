@@ -31,13 +31,14 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
         [
             ("projects/aeris/grill/round-01.md", "awaiting-you"),
             ("projects/aeris/plan.md", "todo"),
-            ("projects/aeris/tickets/TICK-001-schema.md", "in-progress"),
+            ("projects/aeris/tickets/TICK-001-schema.md", "doing"),
         ]
     );
     let ticket = &cards[2];
     assert_eq!(ticket["title"], "TICK-001: Schema");
     assert_eq!(ticket["kind"], "ticket");
-    assert_eq!(ticket["state"], "doing");
+    assert_eq!(ticket["status"], Value::Null, "an old state: is no status");
+    assert_eq!(ticket["stage"], Value::Null);
     assert_eq!(ticket["progress"], json!({ "open": 1, "total": 2 }));
     assert_eq!(cards[0]["round"], json!({ "open": 1, "total": 2 }));
     let names: Vec<&str> = tools["result"]["tools"]
@@ -65,7 +66,7 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
     );
     assert!(
         contents(&dirs, "notes/projects/aeris/tickets/TICK-001-schema.md")
-            .starts_with("---\ntype: ticket\nid: TICK-001\nstate: blocked\npriority: 1\n---\n"),
+            .starts_with("---\ntype: ticket\nid: TICK-001\nstatus: blocked\npriority: 1\n---\n"),
     );
     let done = mcp.call_tool(
         "set_page",
@@ -99,11 +100,11 @@ fn page_cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
     assert!(error_text(&round).contains("is a grill round"), "{round}");
     let bad = mcp.call_tool(
         "set_page",
-        json!({ "path": "projects/aeris/plan.md", "status": "doing" }),
+        json!({ "path": "projects/aeris/plan.md", "status": "grilled" }),
     );
     assert_eq!(
         error_text(&bad),
-        "`doing` isn't a Board column; use awaiting-you, todo, in-progress, blocked or done"
+        "`grilled` isn't a Board column; use awaiting-you, todo, doing, blocked or done"
     );
 }
 

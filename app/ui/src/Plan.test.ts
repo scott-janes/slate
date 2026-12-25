@@ -218,8 +218,8 @@ describe("the Board", () => {
 
     await waitFor(() => expect(titles("In progress")).toEqual(["SPEC-001 — Board", "Plan — v1", "TICK-001: Board"]));
     expect(selectedTitle()).toBe("SPEC-001 — Board");
-    expect(backend.of("set_page").map((c) => [c.args.path, c.args.edit])).toEqual([[SPEC, { column: "in-progress" }]]);
-    expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstate: in-progress\npriority: 1\n---\n# SPEC-001 — Board\n");
+    expect(backend.of("set_page").map((c) => [c.args.path, c.args.edit])).toEqual([[SPEC, { column: "doing" }]]);
+    expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstatus: doing\nstage: draft\npriority: 1\n---\n# SPEC-001 — Board\n");
     expect(backend.of("set_card")).toEqual([]);
   });
 
@@ -236,21 +236,21 @@ describe("the Board", () => {
 
     await waitFor(() => expect(backend.pages[IDEAS]).toContain("---\nstatus: blocked\npriority: 3\n---\n"));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([
-      { column: "in-progress" },
+      { column: "doing" },
       { column: "blocked" },
       { priority: 3 },
     ]);
     await waitFor(() => expect(card("Ideas").querySelector("[data-key=priority]")).toHaveClass("chip-plain"));
   });
 
-  it("a ticket moves through its own states", async () => {
+  it("a ticket moves by its status:, an old state: line rewritten", async () => {
     const backend = await board();
     await userEvent.keyboard("llj");
     expect(selectedTitle()).toBe("TICK-001: Board");
 
     await userEvent.keyboard("ml");
     await waitFor(() => expect(titles("Blocked")).toContain("TICK-001: Board"));
-    expect(backend.pages[TICKET]).toContain("---\ntype: ticket\nstate: blocked\n---\n");
+    expect(backend.pages[TICKET]).toContain("---\ntype: ticket\nstatus: blocked\n---\n");
   });
 
   it("x ticks a Page card: it lands in Done with today's Done date", async () => {
@@ -260,7 +260,7 @@ describe("the Board", () => {
 
     await waitFor(() => expect(titles("Done")).toEqual(["SPEC-001 — Board", "Release notes", "Monday notes"]));
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ done: true }]);
-    expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstate: done\npriority: 1\ndone: 2026-12-24\n---\n# SPEC-001 — Board\n");
+    expect(backend.pages[SPEC]).toBe("---\ntype: spec\nstatus: done\nstage: draft\npriority: 1\ndone: 2026-12-24\n---\n# SPEC-001 — Board\n");
   });
 
   it("dragging a Page card to another column moves it; dragging it to Done ticks it", async () => {
@@ -399,7 +399,7 @@ describe("the Board", () => {
     await userEvent.click(within(menu).getByRole("menuitem", { name: /In progress/ }));
 
     await waitFor(() => expect(titles("In progress")).toContain("Keymap"));
-    expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "in-progress" }]);
+    expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "doing" }]);
   });
 
   it("the card menu opens at the pointer; its Move left/right do what m h / m l do", async () => {
@@ -417,7 +417,7 @@ describe("the Board", () => {
     await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
     await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Move right/ }));
     await waitFor(() => expect(titles("Blocked")).toContain("Keymap"));
-    expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "in-progress" }, { column: "blocked" }]);
+    expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "doing" }, { column: "blocked" }]);
   });
 
   it("the card menu copies a card's link and its Copy for Claude command", async () => {

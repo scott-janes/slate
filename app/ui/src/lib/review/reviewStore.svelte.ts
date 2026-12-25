@@ -227,15 +227,16 @@ export class ReviewStore {
   }
 
   /**
-   * The selected Page is a ticket in `state: review` (it waits in Awaiting
-   * you): REVIEW offers Mark reviewed and Mark done for it.
+   * The selected Page is a ticket in Awaiting you (`status: awaiting-you`,
+   * or an old `state:`/`status: review`): REVIEW offers Mark reviewed and
+   * Mark done for it.
    */
   get ticketInReview(): boolean {
     const text = this.diff?.current ?? "";
     const end = frontmatterEnd(text);
     if (end === null) return false;
     const front = text.slice(0, end);
-    return /^type:\s*ticket\s*$/m.test(front) && /^(state|status):\s*review\s*$/m.test(front);
+    return /^type:\s*ticket\s*$/m.test(front) && (/^(state|status):\s*review\s*$/m.test(front) || /^status:\s*awaiting-you\s*$/m.test(front));
   }
 
   /** `gm` Mark reviewed (back to In progress) or `gd` Mark done, on the ticket in review (`set_page`). */

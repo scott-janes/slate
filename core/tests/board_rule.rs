@@ -106,18 +106,18 @@ fn board_rule() {
     let plan = pages(&b.in_progress)[0];
     let rollup = plan.tickets.as_ref().expect("a plan rolls up its tickets");
     assert_eq!((rollup.open, rollup.total), (3, 4));
-    let listed: Vec<(&str, &str, Column)> = rollup
+    let listed: Vec<(&str, Option<&str>, Column)> = rollup
         .tickets
         .iter()
-        .map(|t| (t.id.as_str(), t.state.as_deref().unwrap(), t.column))
+        .map(|t| (t.id.as_str(), t.stage.as_deref(), t.column))
         .collect();
     assert_eq!(
         listed,
         [
-            ("TICK-001", "doing", Column::InProgress),
-            ("TICK-002", "review", Column::AwaitingYou),
-            ("TICK-003", "todo", Column::Todo),
-            ("TICK-004", "done", Column::Done),
+            ("TICK-001", None, Column::Doing),
+            ("TICK-002", None, Column::AwaitingYou),
+            ("TICK-003", None, Column::Todo),
+            ("TICK-004", None, Column::Done),
         ]
     );
     // Recently modified never holds rolled-up tickets or non-cards.
@@ -173,15 +173,15 @@ fn a_done_grill_round_of_an_open_plan_stays_in_done_by_its_own_date() {
 }
 
 #[test]
-fn the_done_window_is_seven_days_after_done_and_never_the_file_time() {
+fn the_done_window_is_since_monday_and_never_the_file_time() {
     let env = TempSpace::new();
     env.put(
         "a.md",
-        "---\nstatus: done\ndone: 2026-01-09\n---\n# Seven\n",
+        "---\nstatus: done\ndone: 2026-01-12\n---\n# Monday\n",
     );
     env.put(
         "b.md",
-        "---\nstatus: done\ndone: 2026-01-08\n---\n# Eight\n",
+        "---\nstatus: done\ndone: 2026-01-11\n---\n# Last Sunday\n",
     );
     env.put(
         "c.md",
@@ -440,7 +440,23 @@ fn approve_spec() {
 }
 
 #[test]
-fn approving_drops_a_status_and_only_takes_a_spec() {
+fn approve_spec_old() {
+    let env = TempSpace::new();
+    let path = page_of("approve-spec-old");
+    env.put(&path, &block("approve-spec-old", "Before"));
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let edited = notes.approve_spec(&path, Author::User).unwrap();
+
+    assert_eq!(env.contents(&path), block("approve-spec-old", "After"));
+    assert_eq!(
+        (edited.card.column, edited.card.stage.as_deref()),
+        (Column::Todo, Some("ready"))
+    );
+}
+
+#[test]
+fn approving_an_old_spec_with_a_status_never_writes_state_and_only_takes_a_spec() {
     let env = TempSpace::new();
     env.put(
         "s.md",
@@ -454,7 +470,7 @@ fn approving_drops_a_status_and_only_takes_a_spec() {
 
     assert_eq!(
         env.contents("s.md"),
-        "---\ntype: spec\nstate: ready\n---\n# S\n"
+        "---\ntype: spec\nstage: ready\nstatus: todo\n---\n# S\n"
     );
     assert!(matches!(err, PageCardError::NotASpec { .. }), "{err}");
     assert_eq!(
@@ -482,4 +498,51 @@ fn a_draft_plan_awaits_you_and_its_action_opens_it() {
         (act.kind, act.label.as_str()),
         (ActionKind::Open, "Review plan")
     );
+}
+
+/// "This week" is one rule: since Monday of today's week, for todos and
+/// Page cards alike (the Board's All view, and MCP `page_cards`).
+#[test]
+fn this_week_is_since_monday_for_todos_and_page_cards_alike() {
+    let env = TempSpace::new();
+    env.put(
+        "todo.md",
+        "# Todo\n\n* [x] Monday todo [done: 2026-01-12]\n* [x] Sunday todo [done: 2026-01-11]\n",
+    );
+    env.put(
+        "notes/monday.md",
+        "---\nstatus: done\ndone: 2026-01-12\n---\n# Monday page\n",
+    );
+    env.put(
+        "notes/sunday.md",
+        "---\nstatus: done\ndone: 2026-01-11\n---\n# Sunday page\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let all = board(
+        &env,
+        &BoardFilter {
+            view: slate_core::board::BoardView::All,
+            ..Default::default()
+        },
+    );
+    let titles: Vec<String> = all
+        .done
+        .iter()
+        .map(|c| match c {
+            BoardCard::Line(c) => c.title.clone(),
+            BoardCard::Page(p) => p.title.clone(),
+        })
+        .collect();
+    let mut titles = titles;
+    titles.sort();
+    assert_eq!(titles, ["Monday page", "Monday todo"]);
+
+    let listed: Vec<String> = notes
+        .board_cards(day(TODAY), false)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.path)
+        .collect();
+    assert_eq!(listed, ["notes/monday.md"]);
 }

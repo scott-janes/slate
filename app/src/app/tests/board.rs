@@ -242,7 +242,7 @@ fn the_board_command_shows_page_cards_and_set_page_and_add_page_card_write_front
         notes
             .read_page("plans/v1/tickets/TICK-001.md")
             .unwrap()
-            .contains("state: doing\n")
+            .contains("status: doing\n")
     );
     let added = notes.add_page_card("Review it", today).unwrap();
     assert_eq!(added, "inbox/Review it.md");
@@ -264,7 +264,8 @@ fn approve_spec_sets_ready_and_refuses_another_page() {
 
     let card = notes.approve_spec("spec/SPEC-001.md").unwrap();
 
-    assert_eq!(card.state.as_deref(), Some("ready"));
+    assert_eq!(card.stage.as_deref(), Some("ready"));
+    assert_eq!(card.status.as_deref(), Some("todo"));
     assert!(notes.approve_spec("inbox/missing.md").is_err());
 }
 
@@ -284,10 +285,10 @@ fn the_plan_sidebars_commands_add_a_ticket_and_a_grill_round_and_cycle_a_state()
 
     assert_eq!(ticket, "plans/v1/tickets/TICK-001-board-keys.md");
     assert_eq!(round, "plans/v1/grill/round-01.md");
-    assert_eq!(state, "in-progress");
-    assert!(refused.contains("no state to cycle"), "{refused}");
+    assert_eq!(state, "doing");
+    assert!(refused.contains("no status to cycle"), "{refused}");
     let plans = notes.plans().unwrap();
-    assert_eq!(plans[0].tickets[0].state.as_deref(), Some("in-progress"));
+    assert_eq!(plans[0].tickets[0].state.as_deref(), Some("doing"));
     assert_eq!(plans[0].rounds.len(), 1);
 }
 

@@ -9,7 +9,6 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::board::heading;
-use crate::format::Document;
 use crate::pages::{Author, Written};
 use crate::plans::slug;
 use crate::spaces::{Space, SpacesConfig, SpacesError};
@@ -22,7 +21,7 @@ pub struct Unfiled {
     pub title: String,
     /// `plan` (a `plan.md`, or `type: plan`), else `note`.
     pub kind: String,
-    /// Its frontmatter `state:` (or `status:`).
+    /// Its stage, else its `status:` (`status::label`).
     pub state: Option<String>,
 }
 
@@ -86,12 +85,6 @@ fn stem(path: &str) -> &str {
         .trim_end_matches(".md")
 }
 
-fn state(doc: &Document) -> Option<String> {
-    doc.value("state")
-        .or_else(|| doc.value("status"))
-        .map(str::to_string)
-}
-
 /// `YYYY-MM-DD-` at the start of `name`.
 fn dated(name: &str) -> bool {
     name.len() > 11 && name[..10].parse::<Date>().is_ok() && name.as_bytes()[10] == b'-'
@@ -130,7 +123,7 @@ impl Space {
                 path: path.clone(),
                 title: heading(doc).unwrap_or_else(|| name.to_string()),
                 kind: if plan { "plan" } else { "note" }.to_string(),
-                state: state(doc),
+                state: crate::status::label(path, doc),
             });
         }
         Ok(out)

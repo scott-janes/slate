@@ -317,7 +317,7 @@ pub(super) fn compute(
             .or_insert_with(|| row(name));
         let (field, word): (fn(&mut ProjectRow) -> &mut usize, &str) = match w.column {
             Column::AwaitingYou | Column::Todo => (|r| &mut r.open, "open"),
-            Column::InProgress => (|r| &mut r.in_progress, "in progress"),
+            Column::Doing => (|r| &mut r.in_progress, "in progress"),
             Column::Blocked => (|r| &mut r.blocked, "blocked"),
             Column::Done => (|r| &mut r.done, "done"),
         };

@@ -230,6 +230,18 @@ fn cycle_time_runs_from_in_progress_to_done_in_history() {
         "slate: 1 page",
         &[(&d, &ticket("TICK-004", "done", Some("2026-11-20")))],
     );
+    // `slate migrate-status` rewrites words, not columns: left out.
+    let migrated =
+        |id: &str, day: &str| ticket(id, "done", Some(day)).replace("state: done", "status: done");
+    commit(
+        &env,
+        "2026-12-23",
+        slate_core::status::MIGRATE_SUBJECT,
+        &[
+            (&a, &migrated("TICK-001", "2026-12-17")),
+            (&b, &migrated("TICK-002", "2026-12-21")),
+        ],
+    );
 
     let insights = env
         .spaces()

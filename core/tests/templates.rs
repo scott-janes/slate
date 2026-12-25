@@ -263,7 +263,7 @@ id: TICK-002
 spec: SPEC-001
 blocked_by: []
 branch: main
-state: todo
+status: todo
 created: 2026-12-24
 ---
 # TICK-002: Pages

@@ -4,7 +4,8 @@ page_type: spec
 project: {{project}}
 plan: {{plan}}
 id: {{id}}
-state: draft
+status: awaiting-you
+stage: draft
 created: {{date}}
 ---
 # {{id}} — {{title}}

@@ -1,7 +1,7 @@
 //! Changing plans from PLAN's sidebar (see "Plans" in
 //! `docs/space-format.md`): a plan's next ticket and grill round from the
-//! built-in (or the Space's) templates, and the next state of a plan or a
-//! ticket. Finding plans is [`Space::plans`](crate::spaces::Space::plans).
+//! built-in (or the Space's) templates, and the next `status:` of a plan or
+//! a ticket. Finding plans is [`Space::plans`](crate::spaces::Space::plans).
 
 use std::collections::BTreeMap;
 
@@ -13,11 +13,11 @@ use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
 use crate::templates::{NewPage, TemplateError};
 
-/// A plan's states, in the order `s` cycles them.
-pub const PLAN_STATES: [&str; 4] = ["draft", "active", "paused", "done"];
+/// A plan's `status:` words, in the order `s` cycles them.
+pub const PLAN_STATES: [&str; 4] = ["awaiting-you", "doing", "blocked", "done"];
 
-/// A ticket's states, in the order `s` cycles them.
-pub const TICKET_STATES: [&str; 4] = ["todo", "in-progress", "review", "done"];
+/// A ticket's `status:` words, in the order `s` cycles them.
+pub const TICKET_STATES: [&str; 4] = ["todo", "doing", "awaiting-you", "done"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
@@ -29,11 +29,11 @@ pub enum PlanError {
     Card(#[from] CardError),
     #[error("`{folder}` isn't a plan: a plan is a folder holding a plan.md")]
     NotAPlan { folder: String },
-    #[error("`{page}` isn't a plan or a ticket, so it has no state to cycle")]
+    #[error("`{page}` isn't a plan or a ticket, so it has no status to cycle")]
     NoState { page: String },
 }
 
-/// A plan or ticket after [`Space::cycle_state`]: its new state and the write.
+/// A plan or ticket after [`Space::cycle_state`]: its new `status:` and the write.
 #[derive(Debug, Clone)]
 pub struct CycledState {
     pub state: String,
@@ -123,8 +123,9 @@ impl Space {
         Ok(self.create_from_template(&new, today, by)?)
     }
 
-    /// Sets the next state of the plan (`plan.md`) or ticket at `path` in
-    /// its frontmatter `state:`, changing only that line (or adding it).
+    /// Sets the next `status:` of the plan (`plan.md`) or ticket at `path`,
+    /// changing only that line (or adding it; an old `state:` line is
+    /// rewritten as `slate migrate-status` would first).
     pub fn cycle_state(&self, path: &str, by: Author) -> Result<CycledState, PlanError> {
         let page = self.read(path)?;
         let doc = page.document();
@@ -145,13 +146,14 @@ impl Space {
                 });
             }
         };
-        let now = doc.value("state");
+        let read = crate::status::read(page.path(), doc);
+        let now = read.named.then(|| read.column.as_str());
         let state = match now.and_then(|s| cycle.iter().position(|c| *c == s)) {
             Some(i) => cycle[(i + 1) % cycle.len()],
             None => cycle[0],
         };
-        let mut new = doc.clone();
-        new.set("state", state);
+        let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
+        new.set("status", state);
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
         Ok(CycledState {
             state: state.to_string(),

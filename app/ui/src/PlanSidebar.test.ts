@@ -19,7 +19,7 @@ describe("the plans sidebar", () => {
     const rows = within(plans)
       .getAllByRole("listitem")
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
-    expect(rows).toEqual(["v1 active", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 doing"]);
+    expect(rows).toEqual(["v1 doing", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 doing"]);
     expect(within(plans).getByRole("button", { name: /v1/ })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -72,15 +72,15 @@ describe("the plans sidebar", () => {
     expect(backend.of("add_grill_round").map((c) => c.args)).toEqual([{ space: "notes", plan: "Projects/slate/plans/v1" }]);
   });
 
-  it("s cycles the state of the plan or ticket under the cursor", async () => {
+  it("s cycles the status of the plan or ticket under the cursor", async () => {
     const backend = await board();
     const sidebar = await onRow(/^v1/);
 
     await userEvent.keyboard("s");
-    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("v1 paused"));
+    await waitFor(() => expect(treeRows(sidebar)[0]).toBe("v1 blocked"));
     (await within(sidebar).findByRole("button", { name: /TICK-001/ })).focus();
     await userEvent.keyboard("s");
-    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 todo"));
+    await waitFor(() => expect(treeRows(sidebar)).toContain("TICK-001 awaiting-you"));
     (await within(sidebar).findByRole("button", { name: /round-02/ })).focus();
     await userEvent.keyboard("s");
 

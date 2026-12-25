@@ -92,10 +92,10 @@ export function nextChange(card: Card): CardEdit | null {
   }
 }
 
-/** A card edit as a Page card's: the status is its column. */
+/** A card edit as a Page card's: the status is its column (the Board's `in-progress` is a Page's `doing`). */
 export function pageEdit(edit: CardEdit): PageEdit {
   const out: PageEdit = {};
-  if (edit.status) out.column = edit.status;
+  if (edit.status) out.column = edit.status === "in-progress" ? "doing" : edit.status;
   else if (edit.done !== undefined) out.done = edit.done;
   if (edit.priority) out.priority = edit.priority;
   return out;

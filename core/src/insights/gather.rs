@@ -179,7 +179,7 @@ pub(super) fn space_log(space: &Space, since: Date) -> Vec<LogCommit> {
 
 /// The commits that changed the Page at `path` (following renames), newest
 /// first: each one's time and the columns its added `status:`/`state:`
-/// lines mean.
+/// lines mean. The `slate: migrate status` commit is left out.
 pub(super) fn transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> {
     let Some(out) = git(
         space.path(),
@@ -190,6 +190,9 @@ pub(super) fn transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> 
             "--unified=0",
             "-p",
             "--format=%x1e%ct",
+            // `slate migrate-status` rewrote words, not columns.
+            "--invert-grep",
+            &format!("--grep=^{}$", crate::status::MIGRATE_SUBJECT),
             "--",
             path,
         ],
@@ -205,7 +208,7 @@ pub(super) fn transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> 
                 .filter_map(|l| {
                     let (key, value) = l[1..].split_once(':')?;
                     matches!(key.trim(), "status" | "state")
-                        .then(|| Column::of_word(value.trim()))
+                        .then(|| crate::status::column_of_status(value.trim()))
                         .flatten()
                 })
                 .collect();
@@ -219,7 +222,7 @@ pub(super) fn cycle_days(space: &Space, path: &str) -> Option<f64> {
     let history = transitions(space, path);
     let start = history
         .iter()
-        .filter(|(_, c)| c.contains(&Column::InProgress))
+        .filter(|(_, c)| c.contains(&Column::Doing))
         .map(|(t, _)| *t)
         .min()?;
     let end = history
@@ -245,7 +248,7 @@ pub(super) fn hours_to_answer(space: &Space, path: &str) -> Option<f64> {
 pub(super) fn line_column(done: bool, status: &str) -> Column {
     match status {
         _ if done => Column::Done,
-        "in-progress" => Column::InProgress,
+        "in-progress" => Column::Doing,
         "blocked" => Column::Blocked,
         "awaiting-you" => Column::AwaitingYou,
         _ => Column::Todo,

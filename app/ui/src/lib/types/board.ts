@@ -43,17 +43,18 @@ export interface Card {
   page?: PageInfo;
 }
 
-/** The columns a Page card can be in (slate-core `page_cards::Column`). */
-export type PageColumn = "awaiting-you" | "todo" | "in-progress" | "blocked" | "done";
+/** The columns a Page card can be in (slate-core `page_cards::Column`): its `status:` words. */
+export type PageColumn = "awaiting-you" | "todo" | "doing" | "blocked" | "done";
 
 /** What a Page card has beyond a Card's fields (slate-core `page_cards::PageCard`). */
 export interface PageInfo {
   column: PageColumn;
   /** Its frontmatter `type:`. */
   type: string | null;
-  /** Frontmatter `status:` and `state:` as written. */
+  /** Frontmatter `status:` as written. */
   status: string | null;
-  state: string | null;
+  /** Its stage (frontmatter `stage:`, else an old `state:`'s): a plan's draft/grilling/grilled/specced, a spec's draft/ready. Never its column. */
+  stage: string | null;
   /** Open and total task lines (a grill round: its questions). */
   progress: { open: number; total: number };
   /** In Awaiting you: its one action, in plain words (slate-core `page_cards::Action`). */
@@ -171,7 +172,7 @@ export interface PageAction {
 export interface Rollup {
   open: number;
   total: number;
-  tickets: { path: string; id: string; title: string; state: string | null; column: PageColumn }[];
+  tickets: { path: string; id: string; title: string; stage: string | null; column: PageColumn }[];
 }
 
 /** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */

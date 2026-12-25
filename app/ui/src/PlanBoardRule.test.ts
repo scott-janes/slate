@@ -25,7 +25,7 @@ describe("the Board rule", () => {
     [`${V2}/spec/SPEC-002.md`]: "---\ntype: spec\nstate: draft\n---\n# SPEC-002 — CSV\n\nParse it.\n",
     "inbox/Pricing idea.md": "---\nstatus: todo\n---\n# Pricing idea\n",
     "notes/a.md": "---\nstatus: done\ndone: 2026-12-23\n---\n# A\n",
-    "notes/b.md": "---\nstatus: done\ndone: 2026-12-18\n---\n# B\n",
+    "notes/b.md": "---\nstatus: done\ndone: 2026-12-21\n---\n# B\n",
     "notes/c.md": "---\nstatus: done\ndone: 2026-12-16\n---\n# Past the week\n",
     "notes/scratch.md": "# Just a file\n",
   });
@@ -72,7 +72,7 @@ describe("the Board rule", () => {
     ]);
     expect(rows).toEqual([
       ["TICK-010", "doing"],
-      ["TICK-011", "review"],
+      ["TICK-011", "awaiting-you"],
       ["TICK-012", "todo"],
       ["TICK-013", "done"],
     ]);
@@ -91,7 +91,7 @@ describe("the Board rule", () => {
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(rulePages()[`${V2}/tickets/TICK-012-export.md`]));
   });
 
-  it("<cr> on a spec opens it with Approve, which sets state: ready and moves it to To do", async () => {
+  it("<cr> on a spec opens it with Approve, which sets status: todo and stage: ready and moves it to To do", async () => {
     const backend = await ruleBoard();
     await userEvent.keyboard("j");
     expect(selectedTitle()).toBe("SPEC-002 — CSV");
@@ -103,7 +103,7 @@ describe("the Board rule", () => {
     await userEvent.keyboard("a");
     await waitFor(() => expect(titles("To do")).toContain("SPEC-002 — CSV"));
     expect(backend.of("approve_spec").map((c) => c.args)).toEqual([{ space: "notes", path: `${V2}/spec/SPEC-002.md` }]);
-    expect(backend.pages[`${V2}/spec/SPEC-002.md`]).toBe("---\ntype: spec\nstate: ready\n---\n# SPEC-002 — CSV\n\nParse it.\n");
+    expect(backend.pages[`${V2}/spec/SPEC-002.md`]).toBe("---\ntype: spec\nstatus: todo\nstage: ready\n---\n# SPEC-002 — CSV\n\nParse it.\n");
     expect(titles("Awaiting you")).not.toContain("SPEC-002 — CSV");
   });
 
@@ -124,7 +124,7 @@ describe("the Board rule", () => {
     expect(backend.of("review_diff").map((c) => c.args.path)).toContain(`${V2}/tickets/TICK-011-themes.md`);
   });
 
-  it("Done shows its count; l into it, or a click on it, shows its cards, 7 days after done: at most", async () => {
+  it("Done shows its count; l into it, or a click on it, shows its cards done this week (since Monday)", async () => {
     await ruleBoard();
     expect(screen.getByTestId("done-count")).toHaveTextContent("2 done this week");
     expect(screen.queryByRole("list", { name: "Done" })).toBeNull();
@@ -187,7 +187,7 @@ describe("Board edits to the Page open in WRITE", () => {
     await userEvent.keyboard("x");
 
     await waitFor(() => expect(titles("Done")).toContain("SPEC-001 — Board"));
-    const ticked = "---\ntype: spec\nstate: done\npriority: 1\ndone: 2026-12-24\n---\n# SPEC-001 — Board\n";
+    const ticked = "---\ntype: spec\nstatus: done\nstage: draft\npriority: 1\ndone: 2026-12-24\n---\n# SPEC-001 — Board\n";
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(`${ticked}\nmy note`));
     expect(backend.pages[SPEC]).toBe(`${ticked}\nmy note`);
     const order = backend.calls.map((c) => c.cmd).filter((c) => c === "save_page" || c === "set_page");

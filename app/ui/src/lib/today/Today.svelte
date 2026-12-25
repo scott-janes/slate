@@ -298,7 +298,7 @@
   };
 
   /** Whether a row's Card shows the next-step button: an In progress Page card of this Space whose next step is an agent's. */
-  const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "in-progress";
+  const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "doing";
 
   /** R, or a row's button: runs the next step of the Card at `i` (as the Board's button does). */
   function runAt(i: number) {

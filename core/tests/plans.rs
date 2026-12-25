@@ -129,8 +129,21 @@ fn plan_state_cycle() {
 
     let cycled = notes.cycle_state(&path, Author::User).unwrap();
 
-    assert_eq!(cycled.state, "review");
+    assert_eq!(cycled.state, "awaiting-you");
     assert_eq!(env.contents(&path), block("plan-state-cycle", "After"));
+}
+
+#[test]
+fn plan_state_old() {
+    let env = TempSpace::new();
+    let path = page_of("plan-state-old");
+    env.put(&path, &block("plan-state-old", "Before"));
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let cycled = notes.cycle_state(&path, Author::User).unwrap();
+
+    assert_eq!(cycled.state, "awaiting-you");
+    assert_eq!(env.contents(&path), block("plan-state-old", "After"));
 }
 
 #[test]
@@ -142,7 +155,7 @@ fn plan_state_added() {
 
     let cycled = notes.cycle_state(&path, Author::User).unwrap();
 
-    assert_eq!(cycled.state, "draft");
+    assert_eq!(cycled.state, "awaiting-you");
     assert_eq!(env.contents(&path), block("plan-state-added", "After"));
 }
 
@@ -158,8 +171,12 @@ fn states_wrap_around_and_unknown_ones_start_the_cycle() {
         .cycle_state("p/tickets/TICK-001.md", Author::User)
         .unwrap();
 
-    assert_eq!(plan.state, "draft");
+    assert_eq!(plan.state, "awaiting-you");
     assert_eq!(ticket.state, "todo");
+    assert_eq!(
+        env.contents("p/plan.md"),
+        "---\nstatus: awaiting-you\n---\n"
+    );
 }
 
 #[test]
@@ -175,7 +192,7 @@ fn a_page_that_is_neither_a_plan_nor_a_ticket_has_no_state_to_cycle() {
 
     assert_eq!(
         err.to_string(),
-        "`p/spec/SPEC-001.md` isn't a plan or a ticket, so it has no state to cycle"
+        "`p/spec/SPEC-001.md` isn't a plan or a ticket, so it has no status to cycle"
     );
     assert_eq!(
         env.contents("p/spec/SPEC-001.md"),

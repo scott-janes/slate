@@ -136,7 +136,7 @@ pub struct Plan {
     pub path: String,
     /// `plan.md`'s first `# ` heading, else the folder's name.
     pub title: String,
-    /// `plan.md`'s frontmatter `state:` (or `status:`).
+    /// `plan.md`'s stage, else its `status:` (`status::label`).
     pub state: Option<String>,
     /// Pages with `type: spec`, or in a `spec/` folder.
     pub specs: Vec<PlanPage>,
@@ -168,7 +168,7 @@ pub struct PlanTicket {
     /// else the file name.
     pub id: String,
     pub title: String,
-    /// Frontmatter `state:` (or `status:`).
+    /// Its stage, else its `status:` (`status::label`).
     pub state: Option<String>,
 }
 
@@ -393,11 +393,7 @@ impl Space {
         let mut done: Vec<&PageCard> = pages
             .iter()
             .map(|(c, _)| c)
-            .filter(|c| match filter.done {
-                // The Board rule: until 7 days after `done:`.
-                DoneWindow::ThisWeek => c.done_this_week(today),
-                _ => window.includes(c.done(), c.done_date, today),
-            })
+            .filter(|c| window.includes(c.done(), c.done_date, today))
             .collect();
         done.sort_by(|a, b| b.done_date.cmp(&a.done_date));
         let mut recent: Vec<&(PageCard, i64)> = pages.iter().filter(|(c, _)| !c.done()).collect();
@@ -408,7 +404,7 @@ impl Space {
         let mut board = PageBoard {
             todo: column(Column::Todo),
             awaiting: column(Column::AwaitingYou),
-            in_progress: column(Column::InProgress),
+            in_progress: column(Column::Doing),
             blocked: column(Column::Blocked),
             done: done.into_iter().cloned().map(BoardCard::Page).collect(),
             recent: Vec::new(),
@@ -499,7 +495,7 @@ impl Space {
                 Plan {
                     folder: folder.clone(),
                     title: doc.as_ref().and_then(heading).unwrap_or(name),
-                    state: doc.as_ref().and_then(state),
+                    state: doc.as_ref().and_then(|d| crate::status::label(&path, d)),
                     path,
                     specs: Vec::new(),
                     rounds: Vec::new(),
@@ -546,7 +542,7 @@ impl Space {
                     path: path.clone(),
                     id,
                     title,
-                    state: state(&doc),
+                    state: crate::status::label(path, &doc),
                 });
             } else if kind == Some("spec") || (kind.is_none() && in_folder("spec")) {
                 plan.specs.push(PlanPage {
@@ -631,12 +627,6 @@ pub(crate) fn heading(doc: &Document) -> Option<String> {
         })
 }
 
-fn state(doc: &Document) -> Option<String> {
-    doc.value("state")
-        .or_else(|| doc.value("status"))
-        .map(str::to_string)
-}
-
 impl Spaces {
     /// Today: each Space's Page cards awaiting you, and its open
     /// `awaiting-you`, `in-progress` and `blocked` agent Cards (a grill
@@ -674,7 +664,7 @@ impl Spaces {
                 .collect();
             // In progress and Blocked are the Board's: a line Card on a Page
             // card TODAY shows counts as that card.
-            let pages_in_progress = column(Column::InProgress);
+            let pages_in_progress = column(Column::Doing);
             let pages_blocked = column(Column::Blocked);
             let shown = |path: &str| {
                 pages

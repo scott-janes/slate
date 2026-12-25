@@ -191,7 +191,7 @@ impl From<Card> for CardInfo {
 pub struct PageCardsArgs {
     /// Space name (see `spaces`). Leave out to list Page cards from every Space.
     pub space: Option<String>,
-    /// The Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    /// The Board column: `awaiting-you`, `todo`, `doing`, `blocked` or `done`.
     pub status: Option<String>,
     /// Project slug, e.g. `aeris`.
     pub project: Option<String>,
@@ -214,16 +214,17 @@ pub struct PageCardInfo {
     pub path: String,
     /// The Page's first `# ` heading, else its file name.
     pub title: String,
-    /// The Board column, from the frontmatter: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    /// The Board column, from the frontmatter `status:`: `awaiting-you`, `todo`, `doing`, `blocked` or `done`.
     pub column: String,
     /// The Page's `type:` (`grill-round` as `grill`).
     pub kind: Option<String>,
     pub project: Option<String>,
     pub agent: String,
     pub priority: Option<u8>,
-    /// Frontmatter `status:` and `state:` as written.
+    /// Frontmatter `status:` as written.
     pub status: Option<String>,
-    pub state: Option<String>,
+    /// Its stage (a plan's `draft`/`grilling`/`grilled`/`specced`, a spec's `draft`/`ready`): frontmatter `stage:`, else an old `state:`'s. Never its column.
+    pub stage: Option<String>,
     /// `YYYY-MM-DD`: frontmatter `done:`.
     pub done_date: Option<String>,
     /// Open and total task lines (a grill round: its questions).
@@ -264,7 +265,7 @@ pub struct RolledTicketInfo {
     pub path: String,
     pub id: String,
     pub title: String,
-    pub state: Option<String>,
+    pub stage: Option<String>,
     /// Its Board column.
     pub column: String,
 }
@@ -281,7 +282,7 @@ impl From<PageCard> for PageCardInfo {
             agent: c.agent,
             priority: c.priority,
             status: c.status,
-            state: c.state,
+            stage: c.stage,
             done_date: c.done_date.map(|d| d.to_string()),
             progress: RoundCountInfo {
                 open: c.progress.open,
@@ -309,7 +310,7 @@ impl From<PageCard> for PageCardInfo {
                         path: t.path,
                         id: t.id,
                         title: t.title,
-                        state: t.state,
+                        stage: t.stage,
                         column: t.column.as_str().to_string(),
                     })
                     .collect(),
@@ -325,7 +326,7 @@ pub struct SetPageArgs {
     pub path: String,
     /// Space name (see `spaces`). Leave out for the default Space, or the Space a link names.
     pub space: Option<String>,
-    /// Move it to this Board column: `awaiting-you`, `todo`, `in-progress`, `blocked` or `done`.
+    /// Move it to this Board column (its `status:`): `awaiting-you`, `todo`, `doing`, `blocked` or `done`.
     pub status: Option<String>,
     /// 1 (top), 2 or 3 (low): frontmatter `priority:`.
     pub priority: Option<u8>,

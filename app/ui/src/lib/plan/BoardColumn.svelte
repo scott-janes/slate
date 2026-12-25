@@ -138,10 +138,10 @@
                     aria-current={focused && ri === row && sub === ti ? "true" : undefined}
                     onclick={() => onopenticket(t.path)}
                   >
-                    <span class="dot" style:--dot={`var(--chips-${t.column === "todo" ? "fg" : t.column})`} aria-hidden="true"></span>
+                    <span class="dot" style:--dot={`var(--chips-${t.column === "todo" ? "fg" : t.column === "doing" ? "in-progress" : t.column})`} aria-hidden="true"></span>
                     <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
                     <span class="min-w-0 flex-1 truncate">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
-                    <span class="text-[11px] text-chrome-muted" data-testid="ticket-state">{t.state ?? t.column}</span>
+                    <span class="text-[11px] text-chrome-muted" data-testid="ticket-state">{t.stage ?? t.column}</span>
                   </button>
                 </li>
               {/each}

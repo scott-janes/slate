@@ -169,7 +169,7 @@ fn edit_replaces_text_found_exactly_once_and_leaves_the_rest_byte_identical() {
     );
     assert!(env.contents_in("work", "TICK-002.md").starts_with(
         "---\ntype: ticket\nproject: slate\nplan: 2026-12-24-v1\nid: TICK-002\nspec: SPEC-001\n\
-         blocked_by: [TICK-001]\nbranch: main\nstate: todo\ncreated: 2026-12-24\n---\n"
+         blocked_by: [TICK-001]\nbranch: main\nstatus: todo\ncreated: 2026-12-24\n---\n"
     ));
     assert_eq!(written.by(), &Author::Agent("claude-code".into()));
     assert!(!written.created());

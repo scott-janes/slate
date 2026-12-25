@@ -113,35 +113,71 @@ export function fakeCards(space: string, path: string, text: string): Card[] {
 
 export const byPriority = (a: Card, b: Card) => (a.priority ?? 9) - (b.priority ?? 9);
 
-const STATE_COLUMNS: Record<string, PageColumn> = {
+/** The core's old `state:` table (status.rs, tested in Rust): the column an old word reads as. */
+const OLD_COLUMNS: Record<string, PageColumn> = {
   draft: "awaiting-you",
   review: "awaiting-you",
+  grilling: "doing",
   grilled: "todo",
+  specced: "todo",
   ready: "todo",
   todo: "todo",
-  doing: "in-progress",
-  "in-progress": "in-progress",
-  active: "in-progress",
+  doing: "doing",
+  "in-progress": "doing",
+  active: "doing",
   blocked: "blocked",
   paused: "blocked",
   done: "done",
   moved: "done",
 };
-const COLUMN_NAMES = ["awaiting-you", "todo", "in-progress", "blocked", "done"];
+const COLUMN_NAMES = ["awaiting-you", "todo", "doing", "blocked", "done"];
+const STAGE_WORDS = ["draft", "grilling", "grilled", "specced", "ready", "moved"];
+
+/** Rough stand-in for the core's `status::read`: a Page's column (from `status:`, else an old `state:`) and stage. */
+export function fakeStatus(path: string, text: string): { column: PageColumn; named: boolean; stage: string | null } {
+  const type = front(text, "type");
+  const kind = type ?? (path === "plan.md" || path.endsWith("/plan.md") ? "plan" : null);
+  const status = front(text, "status");
+  const card = ["plan", "spec", "ticket", "grill-round"].includes(kind ?? "") || status !== null;
+  const oldStatus = status && !COLUMN_NAMES.includes(status) && status !== "answered" && OLD_COLUMNS[status] ? status : null;
+  const old = front(text, "state") ?? oldStatus;
+  const oldColumn = old && card ? (OLD_COLUMNS[old] ?? "todo") : undefined;
+  const oldStage =
+    old === null ? null : !card ? old : kind === "plan" && old === "ready" ? "specced" : STAGE_WORDS.includes(old) || !OLD_COLUMNS[old] ? old : null;
+  const read = (v: string | null) => (v === "answered" ? "done" : v && COLUMN_NAMES.includes(v) ? (v as PageColumn) : v ? OLD_COLUMNS[v] : undefined);
+  const column = read(status) ?? oldColumn;
+  return { column: column ?? "todo", named: !!column, stage: front(text, "stage") ?? oldStage };
+}
+
+/** Rough stand-in for the core's `status::migrate`: an old `state:` line becomes `status:`/`stage:` where it stood. */
+export function fakeMigrate(path: string, text: string): string {
+  if (front(text, "state") === null) return text;
+  const { column, named, stage } = fakeStatus(path, text);
+  const lines = [
+    ...(front(text, "status") === null && named ? [`status: ${column}`] : []),
+    ...(front(text, "stage") === null && stage ? [`stage: ${stage}`] : []),
+  ];
+  return text.replace(/^state:.*\n/m, lines.map((l) => `${l}\n`).join(""));
+}
+
+/** Rough stand-in for the core's `status::label`: a Page's stage, else its status word. */
+export function fakeLabel(path: string, text: string): string | null {
+  const read = fakeStatus(path, text);
+  return read.stage ?? (read.named ? read.column : front(text, "status"));
+}
 
 /** Rough stand-in for the core's Page cards (tested in Rust): the Page card a Page is, if any. */
 export function fakePageCard(space: string, path: string, text: string): Card | null {
   if (path === "todo.md") return null;
   const type = front(text, "type");
   const status = front(text, "status");
-  const state = front(text, "state");
   const planMd = path === "plan.md" || path.endsWith("/plan.md");
   if (!["plan", "spec", "ticket", "grill-round"].includes(type ?? "") && !(planMd && !type) && !status) return null;
   const questions = type === "grill-round" ? fakeQuestions(text) : null;
   const roundStatus = questions ? (status ?? (questions.length && questions.every((q) => q.state !== "open") ? "answered" : "awaiting-you")) : status;
-  const read = (v: string | null) =>
-    v === "answered" ? "done" : v && COLUMN_NAMES.includes(v) ? (v as PageColumn) : v ? STATE_COLUMNS[v] : undefined;
-  const column: PageColumn = read(roundStatus) ?? (state ? STATE_COLUMNS[state] : undefined) ?? "todo";
+  const read = fakeStatus(path, text);
+  const column: PageColumn = questions ? (roundStatus === "answered" ? "done" : ((roundStatus as PageColumn) ?? "todo")) : read.column;
+  const stage = read.stage;
   const lines = text.split("\n");
   const tasks = lines.filter((l) => /^\s*[-*+] \[( |x|X)\]/.test(l));
   const progress = questions
@@ -157,7 +193,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       ? null
       : kind === "grill"
         ? { kind: "answer", label: `Answer ${progress.open} question${progress.open === 1 ? "" : "s"}` }
-        : kind === "spec"
+        : kind === "spec" && stage !== "ready"
           ? { kind: "approve", label: "Approve spec" }
           : kind === "ticket"
             ? { kind: "review", label: `Review ${ticketId ?? title}` }
@@ -171,7 +207,8 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
     line: 1,
     title,
     done: column === "done",
-    status: column,
+    // The Board's line-Card column id: Doing is `in-progress` there.
+    status: column === "doing" ? "in-progress" : column,
     project: /^[Pp]rojects\/([^/]+)\//.exec(path)?.[1] ?? front(text, "project"),
     kind,
     agent: front(text, "agent") ?? "claude",
@@ -185,7 +222,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       column,
       type,
       status,
-      state,
+      stage,
       progress,
       action,
       plan: front(text, "plan"),
@@ -200,11 +237,14 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
 /** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
 export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
   const type = front(text, "type");
-  const state = front(text, "state") ?? front(text, "status");
+  const read = fakeStatus(path, text);
   // The size rule (a grilled plan's size: small builds, anything else is specced) is a copy for the UI tests;
   // the real one is slate-core's next_step, tested in core/tests/for_claude.rs and core/tests/run_labels.rs.
   const grilled = front(text, "size") === "small" ? "build" : "spec";
-  const plan = type === "plan" ? ({ draft: "grill", grilled, ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
+  const plan =
+    type === "plan" && read.column !== "done"
+      ? ({ draft: "grill", grilling: "grill", grilled, specced: "build" } as Record<string, string>)[read.stage ?? ""]
+      : undefined;
   const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
   const command = plan ?? (type === "plan" ? undefined : byType[type ?? ""]) ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
   if (!command) return null;
@@ -267,7 +307,7 @@ function fakePlanParts(here: Record<string, string>, path: string) {
                 : null;
       if (!part) return [];
       const id = front(here[p], "id") ?? /^(TICK-\d+)/.exec(stem(p))?.[1] ?? stem(p);
-      return [{ path: p, part, title: heading(p), stem: stem(p), id, state: front(here[p], "state") ?? front(here[p], "status") }];
+      return [{ path: p, part, title: heading(p), stem: stem(p), id, state: fakeLabel(p, here[p]), column: fakeStatus(p, here[p]).column }];
     });
   return { plan, parts, title: heading(plan) };
 }
@@ -276,7 +316,7 @@ function fakePlanParts(here: Record<string, string>, path: string) {
 export function fakePipeline(here: Record<string, string>, path: string): Pipeline {
   const { plan, parts, title } = fakePlanParts(here, path);
   const items: Record<StageId, Stage["items"]> = { idea: [], grill: [], spec: [], tickets: [], build: [], check: [], done: [] };
-  const planState = front(here[plan], "state") ?? front(here[plan], "status");
+  const planState = fakeLabel(plan, here[plan]);
   items.idea.push({ path: plan, title, label: title, state: planState, open: null });
   for (const p of parts) {
     const open = (t: string) => t.split("\n").filter((l) => /^\s*[-*+] \[ \]/.test(l)).length;
@@ -287,7 +327,7 @@ export function fakePipeline(here: Record<string, string>, path: string): Pipeli
     } else if (p.part === "spec") items.spec.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: null });
     else if (p.part === "review") items.check.push({ path: p.path, title: p.title, label: p.stem, state: p.state, open: open(here[p.path]) });
     else {
-      const stage: StageId = p.state === "done" ? "done" : ["doing", "in-progress", "review"].includes(p.state ?? "") ? "build" : "tickets";
+      const stage: StageId = p.column === "done" ? "done" : ["doing", "awaiting-you"].includes(p.column) ? "build" : "tickets";
       items[stage].push({ path: p.path, title: p.title, label: p.id, state: p.state, open: null });
     }
   }
@@ -343,8 +383,8 @@ export function fakeStack(here: Record<string, string>, path: string): StackTick
   return out;
 }
 
-/** The fake's Board rule: 7 days after `done:` (its today is 2026-12-24). */
-export const DONE_SINCE = "2026-12-17";
+/** The fake's This week: since Monday (its today is Thursday 2026-12-24), todos and Page cards alike. */
+export const DONE_SINCE = "2026-12-21";
 
 /**
  * Rough stand-in for the core's Board rule (tested in Rust): every Page card
@@ -384,7 +424,7 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
         path: c.path,
         id: front(here[c.path], "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? c.title,
         title: c.title,
-        state: c.page!.state ?? c.page!.status,
+        stage: c.page!.stage,
         column: c.page!.column,
       });
     }
@@ -408,12 +448,6 @@ export function removeFront(text: string, key: string): string {
   const body = (m[1] ?? "").replace(new RegExp(`^${key}:.*\n`, "m"), "");
   return `---\n${body}---\n${text.slice(m[0].length)}`;
 }
-
-export const STATE_WORDS: Record<string, Partial<Record<PageColumn, string>>> = {
-  plan: { "awaiting-you": "draft", todo: "ready", "in-progress": "active", blocked: "paused", done: "done" },
-  spec: { "awaiting-you": "draft", todo: "ready", "in-progress": "in-progress", done: "done" },
-  ticket: { "awaiting-you": "review", todo: "todo", "in-progress": "doing", blocked: "blocked", done: "done" },
-};
 
 /** Sets `[key: value]` on a line, in place or at the end (as the core does). */
 export function setAttr(line: string, key: string, value: string): string {

@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::board::heading;
 use crate::format::Document;
 use crate::grill;
-use crate::page_cards::{tasks, ticket_id};
+use crate::page_cards::{Column, tasks, ticket_id};
 use crate::pages::PageError;
 use crate::spaces::Space;
 
@@ -71,7 +71,8 @@ pub struct StageItem {
     pub title: String,
     /// A ticket's id, else the file name without `.md` (the plan: its title).
     pub label: String,
-    /// Its `state:` (or `status:`; a grill round's status), as written.
+    /// Its stage, else its `status:` (a grill round's status), as written
+    /// (`status::label`).
     pub state: Option<String>,
     /// A grill round's open questions, a review's open fixes.
     pub open: Option<usize>,
@@ -223,10 +224,9 @@ struct PlanPage {
     part: Part,
 }
 
-fn state_of(doc: &Document) -> Option<String> {
-    doc.value("state")
-        .or_else(|| doc.value("status"))
-        .map(str::to_string)
+/// The word shown for a Page: its stage, else its status.
+fn state_of(path: &str, doc: &Document) -> Option<String> {
+    crate::status::label(path, doc)
 }
 
 impl Space {
@@ -301,7 +301,8 @@ impl Space {
     /// `plan.md` or any Page in its folder).
     pub fn pipeline(&self, path: &str) -> Result<Pipeline, PipelineError> {
         let (plan, plan_doc, parts) = self.plan_parts(path)?;
-        let plan_state = state_of(&plan_doc);
+        let plan_state = state_of(&plan, &plan_doc);
+        let plan_done = crate::status::read(&plan, &plan_doc).column == Column::Done;
         let folder_name = plan
             .trim_end_matches("plan.md")
             .trim_end_matches('/')
@@ -322,7 +323,8 @@ impl Space {
         let mut tickets = 0;
         let mut specs_ready = true;
         for page in &parts {
-            let state = state_of(&page.doc);
+            let state = state_of(&page.path, &page.doc);
+            let read = crate::status::read(&page.path, &page.doc);
             let (stage, label, state, open) = match &page.part {
                 Part::Round { status, open } => (
                     StageId::Grill,
@@ -331,16 +333,15 @@ impl Space {
                     Some(*open),
                 ),
                 Part::Spec => {
-                    specs_ready &=
-                        matches!(state.as_deref(), Some("ready" | "in-progress" | "done"));
+                    specs_ready &= read.named && read.column != Column::AwaitingYou;
                     (StageId::Spec, page.stem.clone(), state, None)
                 }
                 Part::Review { open } => (StageId::Check, page.stem.clone(), state, Some(*open)),
                 Part::Ticket { id } => {
                     tickets += 1;
-                    let stage = match state.as_deref() {
-                        Some("done") => StageId::Done,
-                        Some("doing" | "in-progress" | "review") => StageId::Build,
+                    let stage = match read.column {
+                        Column::Done => StageId::Done,
+                        Column::Doing | Column::AwaitingYou => StageId::Build,
                         _ => StageId::Tickets,
                     };
                     (stage, id.clone(), state, None)
@@ -375,7 +376,6 @@ impl Space {
                 .get(&id)
                 .is_some_and(|v| v.iter().any(|i| i.open.unwrap_or(0) > 0))
         };
-        let plan_done = plan_state.as_deref() == Some("done");
         let done_tickets = items.get(&StageId::Done).map_or(0, Vec::len);
 
         let states: Vec<(StageId, StageState)> = StageId::ALL
@@ -441,7 +441,7 @@ impl Space {
                     path: p.path.clone(),
                     id: id.clone(),
                     title: p.title.clone(),
-                    state: state_of(&p.doc),
+                    state: state_of(&p.path, &p.doc),
                     branch: p.doc.value("branch").map(str::to_string),
                     blocked_by: p.doc.value("blocked_by").map(id_list).unwrap_or_default(),
                     missing: Vec::new(),

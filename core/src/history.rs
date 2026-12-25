@@ -214,6 +214,17 @@ impl Space {
         self.commit_with(paths, by, None)
     }
 
+    /// Commits the Pages at `paths` that changed, as `commit_pages` does,
+    /// with the subject `subject`.
+    pub(crate) fn commit_as(
+        &self,
+        paths: &[String],
+        by: By,
+        subject: &str,
+    ) -> Result<Option<Commit>, HistoryError> {
+        self.commit_with(paths, by, Some(subject.to_string()))
+    }
+
     /// Commits `paths` with `subject` (else `<prefix>: N pages`).
     fn commit_with(
         &self,

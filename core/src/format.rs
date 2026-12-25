@@ -116,6 +116,25 @@ impl Document {
         }
     }
 
+    /// Replaces frontmatter key `key`'s line with one line per `(key,
+    /// value)` in `lines`, in order, where it stood (none: the line is
+    /// removed). New lines use the file's line ending. Nothing happens
+    /// when there is no such key.
+    pub(crate) fn replace_key(&mut self, key: &str, lines: &[(&str, &str)]) {
+        let eol = self.line_ending();
+        let line = self
+            .key_lines()
+            .into_iter()
+            .find(|l| split_key(&self.text[l.start..l.end]).is_some_and(|(k, _)| k == key));
+        if let Some(line) = line {
+            let new: String = lines
+                .iter()
+                .map(|(k, v)| format!("{k}: {v}{eol}"))
+                .collect();
+            self.text.replace_range(line.start..line.next, &new);
+        }
+    }
+
     /// The text of `line`, without its line ending.
     pub(crate) fn line_text(&self, line: Line) -> &str {
         &self.text[line.start..line.end]

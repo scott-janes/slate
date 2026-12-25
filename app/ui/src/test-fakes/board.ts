@@ -3,7 +3,7 @@
 import { type Board, type BoardFilter, type Card, type CardEdit, type PageEdit, type Plan } from "../lib/api";
 import { attributesOf } from "../lib/chips";
 import { emptyInsights, FAKE_TODAY } from "./defaults";
-import { fakeQuestions, FAKE_TOMORROW, fakeCards, fakePageCard, fakePipeline, fakeStack, fakeLinkedCards, front, byPriority, DONE_SINCE, setFront, removeFront, STATE_WORDS, setAttr } from "./rules";
+import { fakeQuestions, FAKE_TOMORROW, fakeCards, fakePageCard, fakePipeline, fakeStack, fakeLinkedCards, front, byPriority, DONE_SINCE, setFront, removeFront, setAttr, fakeMigrate, fakeStatus, fakeLabel } from "./rules";
 import { type FakeState, UNHANDLED } from "./state";
 
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
@@ -28,7 +28,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
         filter.done === "all"
           ? true
           : filter.done === "this-week"
-            ? !!c.done_date && c.done_date >= (c.page ? DONE_SINCE : "2026-12-21")
+            ? !!c.done_date && c.done_date >= DONE_SINCE
             : !!c.done_date && c.done_date >= "2026-12-14" && c.done_date < "2026-12-21";
       const newest = (a: Card, b: Card) => (b.done_date ?? "").localeCompare(a.done_date ?? "");
       const column = (col: string) => pagesIn.filter((c) => c.page!.column === col).sort(byPriority);
@@ -44,7 +44,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const board: Board = {
         todo: [...column("todo"), ...todos.filter((c) => !c.done && c.status !== "in-progress").sort(byPriority)],
         awaiting: column("awaiting-you"),
-        in_progress: [...column("in-progress"), ...todos.filter((c) => !c.done && c.status === "in-progress").sort(byPriority)],
+        in_progress: [...column("doing"), ...todos.filter((c) => !c.done && c.status === "in-progress").sort(byPriority)],
         blocked: column("blocked"),
         done: [
           ...pagesIn.filter((c) => c.done && inWindow(c)).sort(newest),
@@ -102,7 +102,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             folder,
             path,
             title: heading(here[path]) ?? folder.slice(folder.lastIndexOf("/") + 1),
-            state: front(here[path], "state") ?? front(here[path], "status"),
+            state: fakeLabel(path, here[path]),
             specs: inside
               .filter((p) => front(here[p], "type") === "spec")
               .map((p) => ({ path: p, title: heading(here[p]) ?? name(p) })),
@@ -125,7 +125,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
                 path: p,
                 id: front(here[p], "id") ?? name(p),
                 title: heading(here[p]) ?? name(p),
-                state: front(here[p], "state"),
+                state: fakeLabel(p, here[p]),
               })),
           };
         });
@@ -147,7 +147,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             path,
             title: here[path].split("\n").find((l) => l.startsWith("# "))?.slice(2).trim() ?? name.slice(name.lastIndexOf("/") + 1),
             kind: plan ? "plan" : "note",
-            state: front(here[path], "state") ?? front(here[path], "status"),
+            state: fakeLabel(path, here[path]),
           };
         });
     }
@@ -198,7 +198,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const id = `TICK-${String(taken + 1).padStart(3, "0")}`;
       const slug = (args.title as string).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const path = `${plan}/tickets/${id}-${slug}.md`;
-      here[path] = `---\ntype: ticket\nid: ${id}\nstate: todo\n---\n# ${id}: ${args.title}\n`;
+      here[path] = `---\ntype: ticket\nid: ${id}\nstatus: todo\n---\n# ${id}: ${args.title}\n`;
       return path;
     }
     case "add_grill_round": {
@@ -218,12 +218,12 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const text = here[path] ?? "";
       const type = front(text, "type");
       const states =
-        type === "plan" ? ["draft", "active", "paused", "done"] : type === "ticket" ? ["todo", "in-progress", "review", "done"] : null;
-      if (!states) throw `\`${path}\` isn't a plan or a ticket, so it has no state to cycle`;
-      const was = front(text, "state") ?? "";
-      const next = states[(states.indexOf(was) + 1) % states.length];
+        type === "plan" ? ["awaiting-you", "doing", "blocked", "done"] : type === "ticket" ? ["todo", "doing", "awaiting-you", "done"] : null;
+      if (!states) throw `\`${path}\` isn't a plan or a ticket, so it has no status to cycle`;
+      const read = fakeStatus(path, text);
+      const next = states[(states.indexOf(read.named ? read.column : "") + 1) % states.length];
       delete here[path];
-      here[path] = text.replace(/^state:.*$/m, `state: ${next}`);
+      here[path] = setFront(fakeMigrate(path, text), "status", next);
       return next;
     }
     case "recent_pages": {
@@ -254,9 +254,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       if (front(text, "type") === "grill-round" && (target || edit.done !== undefined))
         throw `\`${path}\` is a grill round: it moves to Done by itself once every question is answered (answer them in the grill form, or with answer_grill), and isn't moved by hand`;
       if (target) {
-        const word = STATE_WORDS[front(text, "type") ?? (path.endsWith("plan.md") ? "plan" : "")]?.[target];
-        if (front(text, "status") === null && front(text, "state") !== null && word) text = setFront(text, "state", word);
-        else text = setFront(text, "status", target);
+        text = setFront(fakeMigrate(path, text), "status", target);
         if (target === "done") {
           if (!front(text, "done")) text = setFront(text, "done", FAKE_TODAY);
         } else text = removeFront(text, "done");
@@ -274,7 +272,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       let text = here[path];
       if (text === undefined) throw `There's no Page \`${path}\` in Space \`${space}\``;
       if (front(text, "type") !== "spec") throw `\`${path}\` isn't a spec (\`type: spec\`): only a spec is approved`;
-      text = removeFront(setFront(text, "state", "ready"), "status");
+      text = setFront(setFront(fakeMigrate(path, text), "status", "todo"), "stage", "ready");
       delete here[path];
       here[path] = text;
       return fakePageCard(space, path, text);
@@ -400,7 +398,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
           // A grill round is a line Card and a Page card: shown once.
           const once = (cs: Card[]) => cs.filter((c) => c.kind !== "grill" || !pages.some((p) => p.path === c.path));
           // In progress and Blocked are the Board's: a line Card on a Page card shown here counts as that card.
-          const pagesInProgress = column("in-progress");
+          const pagesInProgress = column("doing");
           const pagesBlocked = column("blocked");
           const shown = [...pages, ...pagesInProgress, ...pagesBlocked];
           const offBoard = (cs: Card[]) => cs.filter((c) => !shown.some((p) => p.path === c.path));
@@ -475,7 +473,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the Cards again`;
       const plan = `inbox/${card.title}.md`;
       if (plan in here) throw `\`${plan}\` already exists in Space \`${space}\`; give another title or \`path\``;
-      here[plan] = `---\ntype: plan\nstate: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n`;
+      here[plan] = `---\ntype: plan\nstatus: awaiting-you\nstage: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n`;
       const lines = here[path].split("\n");
       const attrs = attributesOf(lines[card.line - 1]).filter((a) => a.key !== "done");
       lines[card.line - 1] =

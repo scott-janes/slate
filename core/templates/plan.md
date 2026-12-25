@@ -2,7 +2,8 @@
 type: template
 page_type: plan
 project: {{project}}
-state: draft
+status: awaiting-you
+stage: draft
 created: {{date}}
 ---
 # {{title}}

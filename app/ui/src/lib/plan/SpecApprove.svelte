@@ -3,7 +3,7 @@
   import { dispatchKey } from "../keymap";
   // A spec in Awaiting you, opened from the Board (Enter on its card): it
   // fills PLAN's main area with the spec as it reads, and its one action,
-  // Approve (`a`), which sets `state: ready` through slate-core
+  // Approve (`a`), which sets `status: todo` and `stage: ready` through slate-core
   // (`approve_spec`) and goes back to the Board. `e` opens it in WRITE to
   // change it instead; <esc> goes back.
   import { onMount, tick } from "svelte";
@@ -72,7 +72,7 @@
   <header class="flex h-12 shrink-0 items-center gap-3 border-b border-chrome-border px-5">
     <FileTextIcon size={14} strokeWidth={1.5} class="text-chrome-muted" aria-hidden="true" />
     <span class="truncate text-[13px] font-semibold">{card.title}</span>
-    <span class="text-xs text-chrome-muted">{card.page?.state ?? ""}</span>
+    <span class="text-xs text-chrome-muted">{card.page?.stage ?? ""}</span>
     <button type="button" class="btn btn-quiet btn-sm ml-auto" onclick={() => onclose()}>Back to the Board <kbd>esc</kbd></button>
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto px-16 py-10">
@@ -86,6 +86,6 @@
       Approve spec <kbd aria-hidden="true">a</kbd>
     </button>
     <button class="btn btn-quiet" onclick={onedit}>Edit in WRITE <kbd aria-hidden="true">e</kbd></button>
-    <span class="ml-auto text-xs text-chrome-muted">Approving sets <code>state: ready</code>: the spec moves to To do</span>
+    <span class="ml-auto text-xs text-chrome-muted">Approving sets <code>status: todo</code> and <code>stage: ready</code>: the spec moves to To do</span>
   </footer>
 </section>

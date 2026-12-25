@@ -342,7 +342,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
           delete here["todo.md"];
           here["todo.md"] = `${before}* [ ] ${text}\n`;
         } else {
-          here[path] = `---\ntype: note\nstate: needs-triage\ncategory: note\ncreated: 2026-12-24\n---\n# ${text}\n`;
+          here[path] = `---\ntype: note\nstage: needs-triage\ncategory: note\ncreated: 2026-12-24\n---\n# ${text}\n`;
         }
       }
       return { space, path };

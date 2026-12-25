@@ -1,7 +1,7 @@
 //! Page cards (`docs/space-format.md`, "Page cards"): the agent Board's one
 //! card per Page (plans, specs, tickets, grill rounds and any Page with a
-//! frontmatter `status:`), its column read from the frontmatter, moving one
-//! (its `status:` or `state:`, `done:` and `priority:`), and adding one to
+//! frontmatter `status:`), its column read from the frontmatter (`status.rs`),
+//! moving one (its `status:`, `done:` and `priority:`), and adding one to
 //! the Inbox. Line Cards (`cards.rs`) are untouched by any of this.
 
 use jiff::civil::Date;
@@ -20,7 +20,9 @@ use crate::spaces::Space;
 pub enum Column {
     AwaitingYou,
     Todo,
-    InProgress,
+    /// `doing` (an older `in-progress` is read as it).
+    #[serde(alias = "in-progress")]
+    Doing,
     Blocked,
     Done,
 }
@@ -30,46 +32,20 @@ impl Column {
     pub const ALL: [Column; 5] = [
         Column::AwaitingYou,
         Column::Todo,
-        Column::InProgress,
+        Column::Doing,
         Column::Blocked,
         Column::Done,
     ];
 
-    /// As a `status:` value: `awaiting-you`, `todo`, `in-progress`, `blocked`, `done`.
+    /// As a `status:` value: `awaiting-you`, `todo`, `doing`, `blocked`, `done`.
     pub const fn as_str(self) -> &'static str {
         match self {
             Column::AwaitingYou => "awaiting-you",
             Column::Todo => "todo",
-            Column::InProgress => "in-progress",
+            Column::Doing => "doing",
             Column::Blocked => "blocked",
             Column::Done => "done",
         }
-    }
-
-    /// The column a `status:` value names (a grill round's `answered` is Done).
-    fn of_status(value: &str) -> Option<Column> {
-        match value {
-            "answered" => Some(Column::Done),
-            _ => Column::ALL.into_iter().find(|c| c.as_str() == value),
-        }
-    }
-
-    /// The column a `status:` or `state:` value means (INSIGHTS reads
-    /// them from History).
-    pub(crate) fn of_word(value: &str) -> Option<Column> {
-        Column::of_status(value).or_else(|| Column::of_state(value))
-    }
-
-    /// The column a `state:` value means.
-    fn of_state(value: &str) -> Option<Column> {
-        Some(match value {
-            "draft" | "review" => Column::AwaitingYou,
-            "grilled" | "ready" | "todo" => Column::Todo,
-            "doing" | "in-progress" | "active" => Column::InProgress,
-            "blocked" | "paused" => Column::Blocked,
-            "done" | "moved" => Column::Done,
-            _ => return None,
-        })
     }
 }
 
@@ -79,29 +55,11 @@ impl std::str::FromStr for Column {
     fn from_str(value: &str) -> Result<Self, PageCardError> {
         Column::ALL
             .into_iter()
-            .find(|c| c.as_str() == value)
+            .find(|c| c.as_str() == value || (value == "in-progress" && *c == Column::Doing))
             .ok_or_else(|| PageCardError::BadColumn {
                 value: value.to_string(),
             })
     }
-}
-
-/// The state a Page type writes for `column`, when it has a word for it.
-fn state_word(page_type: Option<&str>, column: Column) -> Option<&'static str> {
-    use Column::*;
-    Some(match (page_type?, column) {
-        ("plan", AwaitingYou) | ("spec", AwaitingYou) => "draft",
-        ("plan", Todo) | ("spec", Todo) => "ready",
-        ("plan", InProgress) => "active",
-        ("plan", Blocked) => "paused",
-        ("spec", InProgress) => "in-progress",
-        ("ticket", AwaitingYou) => "review",
-        ("ticket", Todo) => "todo",
-        ("ticket", InProgress) => "doing",
-        ("ticket", Blocked) => "blocked",
-        ("plan" | "spec" | "ticket", Done) => "done",
-        _ => return None,
-    })
 }
 
 /// What Enter does on a Page card in Awaiting you (see "The Board rule" in
@@ -111,7 +69,7 @@ fn state_word(page_type: Option<&str>, column: Column) -> Option<&'static str> {
 pub enum ActionKind {
     /// Answer a grill round's open questions.
     Answer,
-    /// Approve a spec (`state: ready`).
+    /// Approve a spec (`status: todo`, `stage: ready`).
     Approve,
     /// Review a ticket in REVIEW.
     Review,
@@ -142,8 +100,8 @@ pub struct RolledTicket {
     pub path: String,
     pub id: String,
     pub title: String,
-    /// Frontmatter `state:` (or `status:`), as written.
-    pub state: Option<String>,
+    /// Its stage (frontmatter `stage:`, else its old `state:`'s).
+    pub stage: Option<String>,
     pub column: Column,
 }
 
@@ -166,9 +124,11 @@ pub struct PageCard {
     pub project: Option<String>,
     pub agent: String,
     pub column: Column,
-    /// Frontmatter `status:` and `state:`, as written.
+    /// Frontmatter `status:`, as written.
     pub status: Option<String>,
-    pub state: Option<String>,
+    /// Its stage: frontmatter `stage:`, else its old `state:`'s (see
+    /// "Status and stage" in the format doc). A pill; never its column.
+    pub stage: Option<String>,
     pub priority: Option<u8>,
     /// Frontmatter `done:`.
     pub done_date: Option<Date>,
@@ -227,15 +187,13 @@ impl PageCard {
         if !is_card {
             return None;
         }
-        let state = doc.value("state").map(str::to_string);
         let round = grill::round_of(&doc);
-        let read = |value: &str| Column::of_status(value).or_else(|| Column::of_state(value));
-        let column = match &round {
-            Some(r) => read(&r.status),
-            None => status.as_deref().and_then(read),
-        }
-        .or_else(|| state.as_deref().and_then(Column::of_state))
-        .unwrap_or(Column::Todo);
+        let read = crate::status::read(path, &doc);
+        let column = round
+            .as_ref()
+            .and_then(|r| crate::status::column_of_status(&r.status))
+            .unwrap_or(read.column);
+        let stage = read.stage;
         let context = PageContext::new(path, &doc);
         let file = path.rsplit('/').next().unwrap_or(path);
         let stem = file.trim_end_matches(".md");
@@ -264,7 +222,10 @@ impl PageCard {
                     let s = if n == 1 { "" } else { "s" };
                     (ActionKind::Answer, format!("Answer {n} question{s}"))
                 }
-                Some("spec") => (ActionKind::Approve, "Approve spec".to_string()),
+                // An approved spec (`stage: ready`) back in Awaiting you is read, not approved again.
+                Some("spec") if stage.as_deref() != Some("ready") => {
+                    (ActionKind::Approve, "Approve spec".to_string())
+                }
                 Some("ticket") => (
                     ActionKind::Review,
                     format!("Review {}", ticket_id.as_deref().unwrap_or(&title)),
@@ -289,7 +250,7 @@ impl PageCard {
                 .map_or_else(|| DEFAULT_AGENT.to_string(), str::to_string),
             column,
             status,
-            state,
+            stage,
             priority: match doc.value("priority") {
                 Some("1") => Some(1),
                 Some("2") => Some(2),
@@ -317,13 +278,11 @@ impl PageCard {
         })
     }
 
-    /// Whether the Board's default Done window shows it: in Done, until 7
-    /// days after its `done:` date (never without one).
+    /// Whether the Board's default Done window shows it: in Done with a
+    /// `done:` date on or after Monday of `today`'s week, as todos are
+    /// (never without one).
     pub fn done_this_week(&self, today: Date) -> bool {
-        self.done()
-            && self
-                .done_date
-                .is_some_and(|d| today <= d.saturating_add(jiff::Span::new().days(7)))
+        crate::cards::DoneRange::ThisWeek.includes(self.done(), self.done_date, today)
     }
 
     pub fn done(&self) -> bool {
@@ -434,7 +393,7 @@ fn link(cards: &mut [PageCard]) {
             path: card.path.clone(),
             id: card.ticket_id.clone().unwrap_or_else(|| card.title.clone()),
             title: card.title.clone(),
-            state: card.state.clone().or_else(|| card.status.clone()),
+            stage: card.stage.clone(),
             column: card.column,
         });
     }
@@ -458,8 +417,10 @@ pub(crate) fn tasks(doc: &Document) -> Progress {
 }
 
 /// A Page card as the app gets it: the fields a line [`Card`] has (its
-/// `id` is its path, its `status` its column, `done` when in Done), so the
-/// Board shows both alike, and `page` with the Page card's own.
+/// `id` is its path, its `status` its column as a line Card's status says
+/// it, Doing being `in-progress`; `done` when in Done), so the Board shows
+/// both alike, and `page` with the Page card's own (`page.column` is the
+/// `status:` word).
 impl Serialize for PageCard {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let run = self.run_label();
@@ -469,7 +430,7 @@ impl Serialize for PageCard {
             #[serde(rename = "type")]
             kind: Option<&'a str>,
             status: Option<&'a str>,
-            state: Option<&'a str>,
+            stage: Option<&'a str>,
             progress: Progress,
             action: Option<&'a Action>,
             plan: Option<&'a str>,
@@ -505,7 +466,10 @@ impl Serialize for PageCard {
             line: 1,
             title: &self.title,
             done: self.done(),
-            status: self.column.as_str(),
+            status: match self.column {
+                Column::Doing => "in-progress",
+                column => column.as_str(),
+            },
             project: self.project.as_deref(),
             kind: self.kind.as_deref(),
             agent: &self.agent,
@@ -519,7 +483,7 @@ impl Serialize for PageCard {
                 column: self.column,
                 kind: self.kind.as_deref(),
                 status: self.status.as_deref(),
-                state: self.state.as_deref(),
+                stage: self.stage.as_deref(),
                 progress: self.progress,
                 action: self.action.as_ref(),
                 plan: self.plan.as_deref(),
@@ -561,7 +525,7 @@ pub enum PageCardError {
          answer_grill), and isn't moved by hand"
     )]
     GrillRound { page: String },
-    #[error("`{value}` isn't a Board column; use awaiting-you, todo, in-progress, blocked or done")]
+    #[error("`{value}` isn't a Board column; use awaiting-you, todo, doing, blocked or done")]
     BadColumn { value: String },
     #[error("`{value}` isn't a priority; use 1 (top), 2 or 3 (low)")]
     BadPriority { value: u8 },
@@ -590,8 +554,8 @@ impl Space {
     /// in `docs/space-format.md`): tickets, grill rounds and specs to their
     /// plans, grill rounds titled after them, plans counting their tickets.
     /// Rolled-up tickets (and a Done plan's Done children) are left out
-    /// unless `rolled_up`; so is a card in Done past 7 days after its
-    /// `done:` (from `today`). Path order.
+    /// unless `rolled_up`; so is a card in Done before Monday of `today`'s
+    /// week (by its `done:`). Path order.
     pub fn board_cards(&self, today: Date, rolled_up: bool) -> Result<Vec<PageCard>, PageError> {
         Ok(self
             .linked_page_cards()?
@@ -621,8 +585,9 @@ impl Space {
         Ok(cards)
     }
 
-    /// Approves the spec at `path`: `state: ready` (its `status:`, if any,
-    /// removed), so it leaves Awaiting you for To do. Only a spec.
+    /// Approves the spec at `path`: `status: todo` and `stage: ready` (an
+    /// old `state:` rewritten first), so it leaves Awaiting you for To do.
+    /// Only a spec.
     pub fn approve_spec(&self, path: &str, by: Author) -> Result<EditedPage, PageCardError> {
         let page = self.read(path)?;
         let doc = page.document();
@@ -631,9 +596,9 @@ impl Space {
                 page: page.path().to_string(),
             });
         }
-        let mut new = doc.clone();
-        new.set("state", "ready");
-        new.remove("status");
+        let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
+        new.set("status", Column::Todo.as_str());
+        new.set("stage", "ready");
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
         let card =
             PageCard::read(self.name(), page.path(), new.as_str()).expect("a spec is a Page card");
@@ -673,17 +638,11 @@ impl Space {
         }
         let mut new = doc.clone();
         if let Some(column) = target {
-            let page_type = doc.value("type");
-            let page_type = page_type.or_else(|| {
-                (page.path() == "plan.md" || page.path().ends_with("/plan.md")).then_some("plan")
-            });
-            match (doc.get("status"), doc.get("state")) {
-                (None, Some(_)) => match state_word(page_type, column) {
-                    Some(word) => new.set("state", word),
-                    None => new.set("status", column.as_str()),
-                },
-                _ => new.set("status", column.as_str()),
+            // slate never writes `state:`: an old one is rewritten first.
+            if let Some(migrated) = crate::status::migrate(page.path(), doc) {
+                new = migrated;
             }
+            new.set("status", column.as_str());
             if column == Column::Done {
                 if doc.value("done").is_none() {
                     new.set("done", &today.to_string());

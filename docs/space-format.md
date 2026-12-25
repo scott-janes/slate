@@ -81,7 +81,7 @@ type: spec
 project: aeris
 plan: 2026-01-14-auth
 id: SPEC-001
-state: draft
+stage: draft
 created: 2026-01-14
 ---
 # SPEC-001 — Auth flow
@@ -95,7 +95,7 @@ frontmatter:
   project: aeris
   plan: 2026-01-14-auth
   id: SPEC-001
-  state: draft
+  stage: draft
   created: 2026-01-14
 ```
 
@@ -143,8 +143,9 @@ frontmatter: {}
 | `project` | most | the project slug. Used for a Card's project when the path doesn't give one. |
 | `uid` | any Page | the **Page UID** (see [Page UIDs](#page-uids)). Added by slate. |
 | `id` | spec, ticket | the artifact ID, e.g. `SPEC-001`, `TICK-003`. **Not** a Page UID. |
-| `state` | plan, spec, ticket, adr, inbox page | the artifact's lifecycle: plan `draft\|grilled\|ready\|moved\|done`; spec `draft\|ready\|in-progress\|done`; ticket `todo\|doing\|blocked\|done`; adr `proposed\|accepted\|superseded`; inbox `inbox\|needs-triage\|needs-info\|ready-for-plan\|ready-for-spec\|wontfix\|moved`. |
-| `status` | grill-round, any Page card | a grill round's `awaiting-you\|answered`; on any Page, its Board column (see [Page cards](#page-cards)). |
+| `status` | grill-round, any Page card | its Board column, the same words on every Page type: `awaiting-you\|todo\|doing\|blocked\|done` (a grill round's `answered` reads as `done`). See [Status and stage](#status-and-stage). |
+| `stage` | plan, spec, adr, inbox page | where it is in its lifecycle, shown as a pill and never its column: plan `draft\|grilling\|grilled\|specced\|moved`; spec `draft\|ready`; adr `proposed\|accepted\|superseded`; inbox `inbox\|needs-triage\|needs-info\|ready-for-plan\|ready-for-spec\|wontfix\|moved`. |
+| `state` | older Pages | read for one release through [the old `state:` table](#old-state) and rewritten by `slate migrate-status`; slate never writes it. |
 | `done` | grill-round, any Page card | the Done date, `YYYY-MM-DD`: set by slate with a round's `status: answered`, or when a Page card moves to Done. |
 | `priority` | any Page card | `1`, `2` or `3`: the Page card's priority. |
 | `round` | grill-round | the round number. |
@@ -175,7 +176,7 @@ id: TICK-002
 spec: SPEC-001
 blocked_by: [TICK-001]
 branch: main
-state: todo
+status: todo
 created: 2026-12-24
 ---
 # TICK-002: Pages
@@ -192,7 +193,7 @@ frontmatter:
   spec: SPEC-001
   blocked_by: [TICK-001]
   branch: main
-  state: todo
+  status: todo
   created: 2026-12-24
 ```
 
@@ -982,7 +983,7 @@ a **todo** or a **note**:
 
 - A todo is [added](#adding-a-todo) to `todo.md`, as the Board's `a` adds one.
 - A note is a new Page in the Inbox (`inbox/`, or `Inbox/` when only that
-  exists): frontmatter `type: note`, `state: needs-triage`,
+  exists): frontmatter `type: note`, `stage: needs-triage`,
   `category: note` and `created: <today>`, then the text as its `# `
   heading. Its name is the text as a slug (lower case, runs of anything
   but `a`-`z` and `0`-`9` one `-`), cut at a `-` to at most 48
@@ -998,7 +999,7 @@ After (capture `Plan a CSV import for the budget app`):
 ```markdown
 ---
 type: note
-state: needs-triage
+stage: needs-triage
 category: note
 created: 2026-12-24
 ---
@@ -1015,7 +1016,7 @@ After (capture `Book dentist!`):
 ```markdown
 ---
 type: note
-state: needs-triage
+stage: needs-triage
 category: note
 created: 2026-12-24
 ---
@@ -1359,8 +1360,8 @@ Space's root too). PLAN mode's sidebar lists them; the Board adds Page
 cards to the Inbox.
 
 - The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
-  name; its **state** is `plan.md`'s frontmatter `state:` (or `status:`),
-  else none.
+  name; its **state** (the word shown beside it) is `plan.md`'s stage,
+  else its `status:` (see [Status and stage](#status-and-stage)), else none.
 - A Page belongs to the deepest plan folder above it (a plan inside another
   plan's folder takes its own Pages). Inside a plan:
   - a **grill round** is a Page with `type: grill-round` (see
@@ -1368,7 +1369,7 @@ cards to the Inbox.
   - a **ticket** is a Page with `type: ticket`, or with no `type` in a
     `tickets/` folder. Its **id** is its frontmatter `id:`, else the
     `TICK-<digits>` its file name starts with, else its file name; its
-    state is its frontmatter `state:` (or `status:`);
+    state is its stage, else its `status:`;
   - a **spec** is a Page with `type: spec`, or with no `type` in a `spec/`
     folder;
   - other Pages are none of these and aren't listed.
@@ -1383,7 +1384,7 @@ Page `Projects/slate/plans/2026-12-24-v1/plan.md`:
 ```markdown
 ---
 type: plan
-state: active
+status: doing
 ---
 # slate v1
 ```
@@ -1393,7 +1394,7 @@ Page `Projects/slate/plans/2026-12-24-v1/tickets/TICK-002-pages.md`:
 ```markdown
 ---
 type: ticket
-state: todo
+status: todo
 ---
 # TICK-002: Pages
 ```
@@ -1445,7 +1446,7 @@ Reads as:
 plans:
   - folder: Projects/slate/plans/2026-12-24-v1
     title: slate v1
-    state: active
+    state: doing
     specs: [SPEC-001 — slate v1]
     rounds: [{ path: Projects/slate/plans/2026-12-24-v1/grill/round-01.md, open: 1, total: 2 }]
     tickets:
@@ -1558,7 +1559,7 @@ Page `plans/2026-01-14-auth/tickets/TICK-007-schema.md`:
 ```markdown
 ---
 type: ticket
-state: done
+status: done
 ---
 # TICK-007: Schema
 ```
@@ -1574,7 +1575,7 @@ id: TICK-008
 spec: {{spec}}
 blocked_by: []
 branch: {{branch}}
-state: todo
+status: todo
 created: 2026-01-16
 ---
 # TICK-008: Login form & errors
@@ -1642,15 +1643,16 @@ Answer here: tick to accept the suggestion, or type your own on the
 
 ### Plan and ticket states
 
-`s` in PLAN's sidebar sets the next state of a plan (its `plan.md`) or a
-ticket, in its frontmatter `state:` (added as the last key when missing;
-only that line changes):
+`s` in PLAN's sidebar sets the next `status:` of a plan (its `plan.md`) or
+a ticket (added as the last key when missing; only that line changes, and
+an old `state:` line is rewritten as [Migrating `state:`](#migrating-state)
+says first):
 
-- a plan: `draft` → `active` → `paused` → `done` → `draft`;
-- a ticket: `todo` → `in-progress` → `review` → `done` → `todo`.
+- a plan: `awaiting-you` → `doing` → `blocked` → `done` → `awaiting-you`;
+- a ticket: `todo` → `doing` → `awaiting-you` → `done` → `todo`.
 
-A state that isn't in the cycle (or none) goes to the cycle's first. Other
-Pages have no state to cycle.
+A status that isn't in the cycle (or none) goes to the cycle's first. Other
+Pages have no status to cycle.
 
 #### Example: plan-state-cycle
 
@@ -1662,7 +1664,7 @@ Before:
 ---
 type: ticket
 id: TICK-008
-state: in-progress
+status: doing
 ---
 # TICK-008: Login
 ```
@@ -1673,7 +1675,7 @@ After:
 ---
 type: ticket
 id: TICK-008
-state: review
+status: awaiting-you
 ---
 # TICK-008: Login
 ```
@@ -1696,9 +1698,39 @@ After:
 ```markdown
 ---
 type: plan
-state: draft
+status: awaiting-you
 ---
 # Auth
+```
+
+#### Example: plan-state-old
+
+An old `state:` is rewritten in place, then cycled.
+
+Page: `plans/2026-01-14-auth/tickets/TICK-009-logout.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-009
+state: in-progress
+priority: 2
+---
+# TICK-009: Logout
+```
+
+After:
+
+```markdown
+---
+type: ticket
+id: TICK-009
+status: awaiting-you
+priority: 2
+---
+# TICK-009: Logout
 ```
 
 ### A plan's agent session
@@ -1723,7 +1755,7 @@ Before:
 ```markdown
 ---
 type: plan
-state: draft
+stage: draft
 ---
 # Auth
 ```
@@ -1733,7 +1765,7 @@ After (the plan's first Claude run):
 ```markdown
 ---
 type: plan
-state: draft
+stage: draft
 agent_session: claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
 ---
 # Auth
@@ -1834,28 +1866,216 @@ no `type`), a spec (`type: spec`), a ticket (`type: ticket`), a grill round
 (`type: grill-round`), or any other Page with a frontmatter `status:`. The
 Space's `todo.md` never is.
 
-### Column
+### Status and stage
 
-Its column comes from its frontmatter:
+A Page card's column is its frontmatter `status:`, one field with one set
+of words for every Page type:
 
-1. An explicit `status:` wins: `awaiting-you`, `todo`, `in-progress`,
-   `blocked` and `done` name their column, and a grill round's `answered`
-   is Done; any other value is read as a `state:` would be (below). (A
-   grill round without `status:` reads its status from its boxes: see
-   [The round is one Card](#the-round-is-one-card).)
-2. Otherwise `state:`:
+| `status:` | Column |
+|---|---|
+| `awaiting-you` | Awaiting you |
+| `todo` | To do |
+| `doing` | Doing |
+| `blocked` | Blocked |
+| `done` | Done |
 
-   | `state:` | Column |
-   |---|---|
-   | `draft`, `review` | Awaiting you |
-   | `grilled`, `ready`, `todo` | To do |
-   | `doing`, `in-progress`, `active` | In progress |
-   | `blocked`, `paused` | Blocked |
-   | `done`, `moved` | Done |
+A grill round's `answered` reads as `done` (and a grill round without
+`status:` reads its status from its boxes: see
+[The round is one Card](#the-round-is-one-card)). An older word in
+`status:` (`in-progress`, `review`, …) reads as the table below says. No
+`status:`, or a word nobody knows: To do.
 
-3. Otherwise (neither, or a value not listed): To do.
+`stage:` is where a plan or spec is in its lifecycle: a plan's `draft`,
+`grilling`, `grilled`, `specced` (or `moved`, an Inbox pointer), a spec's
+`draft` and `ready`. Other Pages may keep their own word there (an ADR's
+`proposed`, an Inbox page's `needs-triage`). The Board shows it as a pill
+on the card; it never decides the column. It does pick the card's action
+in Awaiting you (see [The Board rule](#the-board-rule)) and the next
+`/sw:` step (Help, "Links and Copy for Claude").
 
-The columns, left to right: Awaiting you, To do, In progress, Blocked, Done,
+### Old `state:`
+
+Pages written before `stage:` carry `state:` instead. For one release
+slate still reads it, through one table: a Page card without `status:`
+takes its column from it, and one without `stage:` its stage. slate never
+writes `state:`: any change slate makes to such a Page's column (a move,
+Approve, `s`) rewrites the `state:` line as `slate migrate-status` would
+first.
+
+On a Page card (a plan, spec, ticket or grill round, a `plan.md`, or any
+Page with `status:`):
+
+#### Example: state-table
+
+```yaml
+- { state: draft, status: awaiting-you, stage: draft }
+- { state: review, status: awaiting-you, stage: null }
+- { state: grilling, status: doing, stage: grilling }
+- { state: grilled, status: todo, stage: grilled }
+- { state: specced, status: todo, stage: specced }
+- { state: ready, type: plan, status: todo, stage: specced }
+- { state: ready, type: spec, status: todo, stage: ready }
+- { state: todo, status: todo, stage: null }
+- { state: doing, status: doing, stage: null }
+- { state: in-progress, status: doing, stage: null }
+- { state: active, status: doing, stage: null }
+- { state: blocked, status: blocked, stage: null }
+- { state: paused, status: blocked, stage: null }
+- { state: done, status: done, stage: null }
+- { state: moved, status: done, stage: moved }
+- { state: inbox, type: plan, status: todo, stage: inbox }
+- { state: proposed, type: adr, status: null, stage: proposed }
+- { state: needs-triage, type: note, status: null, stage: needs-triage }
+```
+
+Any other word on a Page card is To do, the word kept as its stage. A Page
+that isn't a Page card (an ADR, an Inbox note, a handoff) only moves its
+word to `stage:`: adding `status:` would put it on the Board.
+
+### Migrating `state:`
+
+`slate migrate-status <space> [--dry-run]` rewrites every Page in the
+Space by the table above, in place:
+
+- the `state:` line becomes `status:` and `stage:` lines where it stood
+  (`status:` first; either left out when the table gives none, or when the
+  Page already has that key, whose line is kept);
+- an older word in `status:` becomes its column word (`in-progress` →
+  `doing`), with a `stage:` line after it when the table gives one and the
+  Page has none (`status: draft` → `status: awaiting-you`, `stage:
+  draft`); a grill round's `answered` and a word nobody knows are kept;
+- nothing else changes, byte for byte (line endings included).
+
+It prints each Page it changes, then, when the Space is in git, commits
+them as `slate: migrate status`. `--dry-run` prints the same list and
+writes nothing. Running it again changes nothing.
+
+#### Example: status-migrate
+
+Before `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: auth
+state: grilled
+size: small
+---
+# Auth
+```
+
+After `plans/auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: auth
+status: todo
+stage: grilled
+size: small
+---
+# Auth
+```
+
+Before `plans/auth/spec/SPEC-001.md`:
+
+```markdown
+---
+type: spec
+state: draft
+status: blocked
+---
+# SPEC-001 — Auth
+```
+
+After `plans/auth/spec/SPEC-001.md`:
+
+```markdown
+---
+type: spec
+stage: draft
+status: blocked
+---
+# SPEC-001 — Auth
+```
+
+Before `plans/auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+state: review
+---
+# TICK-001: Schema
+
+state: in the body is left alone
+```
+
+After `plans/auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: awaiting-you
+---
+# TICK-001: Schema
+
+state: in the body is left alone
+```
+
+Before `inbox/csv-import.md`:
+
+```markdown
+---
+type: note
+state: needs-triage
+category: note
+---
+# Plan a CSV import
+```
+
+After `inbox/csv-import.md`:
+
+```markdown
+---
+type: note
+stage: needs-triage
+category: note
+---
+# Plan a CSV import
+```
+
+Before `notes/release.md`:
+
+```markdown
+---
+status: in-progress
+---
+# Release notes
+```
+
+After `notes/release.md`:
+
+```markdown
+---
+status: doing
+---
+# Release notes
+```
+
+Unchanged `plans/auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: answered
+---
+# Grill — round 1
+```
+
+The columns, left to right: Awaiting you, To do, Doing, Blocked, Done,
 and Recently modified (open Page cards, the most recently modified Page
 first; hidden until `r`). Each column but Done lists priorities first (1,
 2, 3, then none), then path order; Done lists the newest Done date first.
@@ -1868,6 +2088,7 @@ Which Page cards the Board shows at all is [the Board rule](#the-board-rule).
   `plan.md` without one.
 - **project** and **agent**: as for a line Card (the path or `project:`;
   `agent:`, else `claude`).
+- **stage**: its stage (see [Status and stage](#status-and-stage)), a pill.
 - **priority**: frontmatter `priority:` (`1`, `2` or `3`; anything else is none).
 - **progress**: the open and total task lines outside code blocks; for a
   grill round, its open and total questions instead.
@@ -1880,7 +2101,8 @@ Page `plans/auth/plan.md`:
 ```markdown
 ---
 type: plan
-state: grilled
+status: todo
+stage: grilled
 priority: 2
 ---
 # Auth
@@ -1896,7 +2118,7 @@ Page `plans/auth/tickets/TICK-001-schema.md`:
 ---
 type: ticket
 id: TICK-001
-state: doing
+status: doing
 ---
 # TICK-001: Schema
 
@@ -1909,7 +2131,7 @@ Page `plans/auth/spec/SPEC-001.md`:
 ```markdown
 ---
 type: spec
-state: draft
+stage: draft
 status: blocked
 ---
 # SPEC-001 — Auth
@@ -1952,9 +2174,9 @@ Reads as:
 page_cards:
   - { path: notes/release.md, title: Release notes, kind: null, column: done, done_date: 2026-01-15, progress: 0/0 }
   - { path: plans/auth/grill/round-01.md, title: Grill — round 1, kind: grill, column: awaiting-you, questions: 1/2 }
-  - { path: plans/auth/plan.md, title: Auth, kind: plan, column: todo, priority: 2, progress: 2/3 }
-  - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, kind: spec, column: blocked, progress: 0/0 }
-  - { path: plans/auth/tickets/TICK-001-schema.md, title: "TICK-001: Schema", kind: ticket, column: in-progress, progress: 1/2 }
+  - { path: plans/auth/plan.md, title: Auth, kind: plan, column: todo, stage: grilled, priority: 2, progress: 2/3 }
+  - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, kind: spec, column: blocked, stage: draft, progress: 0/0 }
+  - { path: plans/auth/tickets/TICK-001-schema.md, title: "TICK-001: Schema", kind: ticket, column: doing, progress: 1/2 }
 ```
 
 ### The Board rule
@@ -1963,11 +2185,11 @@ The Board shows work that needs the user or is moving, not every Page:
 
 > A Page is a Page card if it has frontmatter `status:`, or its `type` is
 > `plan`, `spec`, `grill-round` or `ticket`. A ticket is shown as its own
-> card only when its column is Awaiting you, In progress or Blocked;
+> card only when its column is Awaiting you, Doing or Blocked;
 > otherwise it is counted on its plan's card and listed when the plan card
-> is expanded. A Page card in Done is shown until 7 days after its `done:`
-> date; a plan's tickets and grill rounds leave Done with the plan. No
-> other Page appears on the Board.
+> is expanded. A Page card in Done is shown while its `done:` date is this
+> week (since Monday, as todos are); a plan's tickets and grill rounds
+> leave Done with the plan. No other Page appears on the Board.
 
 - **A ticket's or grill round's plan** is the plan whose folder is named by
   its frontmatter `plan:` (`plan: 2026-01-14-auth` is the plan in a folder
@@ -1975,7 +2197,8 @@ The Board shows work that needs the user or is moving, not every Page:
   above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
   plan is always its own card, in its own column.
 - **A plan card rolls up its tickets**: it counts them ("8/25 tickets
-  open": open is every ticket not in Done) and lists each with its state.
+  open": open is every ticket not in Done) and lists each with its stage,
+  else its column.
   A plan with no tickets counts its own task lines instead.
 - **Done** is the frontmatter `done:` only (never when a file was
   modified): a Page card without one isn't shown in Done. A plan's tickets
@@ -1985,19 +2208,19 @@ The Board shows work that needs the user or is moving, not every Page:
 - **A grill round with a plan is titled after it**: `Grill: <plan title>
   #<n>`, `<n>` being its frontmatter `round:`, else the number its file
   name ends in (`round-02.md`), else its place among the plan's rounds.
-- **Awaiting you means Claude is stopped until the user acts**: a spec in
-  `draft`, a ticket in `review`, a grill round with open questions, or an
-  explicit `status: awaiting-you` (a plan in `draft` too, by its state).
-  Each card there has one **action**, the same wherever it is shown (the
-  Board, TODAY, MCP `page_cards`):
+- **Awaiting you means Claude is stopped until the user acts**:
+  `status: awaiting-you` (a spec in `stage: draft` waiting for approval, a
+  ticket to review, a plan in `stage: draft`), or a grill round with open
+  questions. Each card there has one **action**, from its type and stage,
+  the same wherever it is shown (the Board, TODAY, MCP `page_cards`):
 
   | Page card | Action | Label |
   |---|---|---|
   | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
-  | spec | `approve` | `Approve spec` |
+  | spec (any stage but `ready`) | `approve` | `Approve spec` |
   | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
   | plan | `open` (opens it in WRITE) | `Review plan` |
-  | any other | `open` | `Open page` |
+  | any other (a spec already `ready` too) | `open` | `Open page` |
 
 #### Example: board-rule
 
@@ -2008,7 +2231,7 @@ Page `plans/auth/plan.md`:
 ```markdown
 ---
 type: plan
-state: active
+status: doing
 ---
 # Auth
 ```
@@ -2019,7 +2242,7 @@ Page `plans/auth/tickets/TICK-001-schema.md`:
 ---
 type: ticket
 id: TICK-001
-state: doing
+status: doing
 ---
 # TICK-001: Schema
 ```
@@ -2029,7 +2252,7 @@ Page `plans/auth/tickets/TICK-002-login.md`:
 ```markdown
 ---
 type: ticket
-state: review
+status: awaiting-you
 ---
 # TICK-002: Login
 ```
@@ -2039,7 +2262,7 @@ Page `plans/auth/tickets/TICK-003-logout.md`:
 ```markdown
 ---
 type: ticket
-state: todo
+status: todo
 ---
 # TICK-003: Logout
 ```
@@ -2049,7 +2272,7 @@ Page `plans/auth/tickets/TICK-004-tokens.md`:
 ```markdown
 ---
 type: ticket
-state: done
+status: done
 done: 2026-01-14
 ---
 # TICK-004: Tokens
@@ -2075,7 +2298,8 @@ Page `plans/auth/spec/SPEC-001.md`:
 ```markdown
 ---
 type: spec
-state: draft
+status: awaiting-you
+stage: draft
 ---
 # SPEC-001 — Auth
 ```
@@ -2096,7 +2320,7 @@ Page `notes/release.md`:
 ```markdown
 ---
 status: done
-done: 2026-01-09
+done: 2026-01-12
 ---
 # Release notes
 ```
@@ -2125,14 +2349,14 @@ awaiting-you:
   - { path: plans/auth/spec/SPEC-001.md, title: SPEC-001 — Auth, action: "Approve spec" }
   - { path: plans/auth/tickets/TICK-002-login.md, title: "TICK-002: Login", action: "Review TICK-002" }
 todo:
-  - { path: inbox/stray-ticket.md }   # its plan isn't in the Space: its own card
-in-progress:
+  - { path: inbox/stray-ticket.md }   # its plan isn't in the Space: its own card (an old state: todo)
+doing:
   - { path: plans/auth/plan.md, tickets: "3/4 tickets open" }
   - { path: plans/auth/tickets/TICK-001-schema.md }
 done:
-  - { path: notes/release.md }        # 7 days after 2026-01-09 is today
+  - { path: notes/release.md }        # done Monday 2026-01-12: this week
 # Not shown: TICK-003 (To do) and TICK-004 (Done) are counted on the plan;
-# notes/old.md left Done on 2026-01-15; notes/scratch.md is no Page card.
+# notes/old.md was done last week; notes/scratch.md is no Page card.
 ```
 
 #### Example: board-rule-plan-done
@@ -2146,7 +2370,7 @@ Page `plans/billing/plan.md`:
 ```markdown
 ---
 type: plan
-state: done
+status: done
 done: 2026-01-15
 ---
 # Billing
@@ -2157,7 +2381,7 @@ Page `plans/billing/tickets/TICK-010-invoices.md`:
 ```markdown
 ---
 type: ticket
-state: done
+status: done
 done: 2026-01-14
 ---
 # TICK-010: Invoices
@@ -2187,11 +2411,37 @@ done:
 ### Approving a spec
 
 Approve (Enter on a spec in Awaiting you, then Approve) sets the spec's
-`state: ready`, which moves it to To do. A `status:` it has is removed, as
-it would otherwise still name its column. Only a `type: spec` Page can be
-approved.
+`status: todo` and `stage: ready`, which moves it to To do (an old `state:`
+line is rewritten as [Migrating `state:`](#migrating-state) says first).
+Only a `type: spec` Page can be approved.
 
 #### Example: approve-spec
+
+Page: `plans/auth/spec/SPEC-001.md`
+
+Before:
+
+```markdown
+---
+type: spec
+status: awaiting-you
+stage: draft
+---
+# SPEC-001 — Auth
+```
+
+After:
+
+```markdown
+---
+type: spec
+status: todo
+stage: ready
+---
+# SPEC-001 — Auth
+```
+
+#### Example: approve-spec-old
 
 Page: `plans/auth/spec/SPEC-001.md`
 
@@ -2210,32 +2460,20 @@ After:
 ```markdown
 ---
 type: spec
-state: ready
+status: todo
+stage: ready
 ---
 # SPEC-001 — Auth
 ```
 
 ### Moving a Page card
 
-Moving a Page card to another column (drag, `m`, `>`, its menu) changes
-one frontmatter line, or adds it as the last key:
-
-- A Page with `status:` gets `status: <column>` (`awaiting-you`, `todo`,
-  `in-progress`, `blocked`, `done`).
-- Otherwise a Page with `state:` gets the state its type uses for that
-  column:
-
-  | Column | plan | spec | ticket |
-  |---|---|---|---|
-  | Awaiting you | `draft` | `draft` | `review` |
-  | To do | `ready` | `ready` | `todo` |
-  | In progress | `active` | `in-progress` | `doing` |
-  | Blocked | `paused` | (none) | `blocked` |
-  | Done | `done` | `done` | `done` |
-
-  Where its type has no word for the column (none in the table, or a type
-  not in it), `status:` is added instead, and from then on wins.
-- A Page with neither gets `status:` added.
+Moving a Page card to another column (drag, `m`, `>`, its menu) sets its
+`status: <column>` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`),
+the same word for every type, in place, or adds it as the last key. Its
+`stage:` doesn't change. A Page with an old `state:` has that line
+rewritten as [Migrating `state:`](#migrating-state) says first; slate
+never writes `state:`.
 
 Moving to Done also sets `done: <today>`; moving out of Done removes
 `done:`. Ticking a Page card moves it to Done and unticking it moves it to
@@ -2244,6 +2482,8 @@ hand: it is answered when its questions are (see
 [Answer protocol](#answer-protocol)), so moving one is refused.
 
 #### Example: page-card-move-state
+
+An old `state:` is rewritten where it stood, then moved.
 
 Page: `plans/auth/tickets/TICK-001-schema.md`
 
@@ -2264,7 +2504,7 @@ After (move to Blocked):
 ---
 type: ticket
 id: TICK-001
-state: blocked
+status: blocked
 ---
 # TICK-001: Schema
 ```
@@ -2280,7 +2520,8 @@ Before:
 ```markdown
 ---
 type: plan
-state: ready
+status: todo
+stage: specced
 ---
 # Auth
 ```
@@ -2290,7 +2531,8 @@ After (move to Done):
 ```markdown
 ---
 type: plan
-state: done
+status: done
+stage: specced
 done: 2026-01-16
 ---
 # Auth
@@ -2298,7 +2540,7 @@ done: 2026-01-16
 
 #### Example: page-card-move-no-state-word
 
-A spec has no state for Blocked, so `status:` is added.
+A Page with neither gets `status:` added.
 
 Page: `plans/auth/spec/SPEC-001.md`
 
@@ -2307,7 +2549,7 @@ Before:
 ```markdown
 ---
 type: spec
-state: draft
+stage: draft
 ---
 # SPEC-001 — Auth
 ```
@@ -2317,7 +2559,7 @@ After (move to Blocked):
 ```markdown
 ---
 type: spec
-state: draft
+stage: draft
 status: blocked
 ---
 # SPEC-001 — Auth
@@ -2383,26 +2625,27 @@ A plan's Pages fall into seven stages, in this order:
 
 | Stage | Holds |
 |---|---|
-| `idea` | the plan itself (`plan.md`), with its `state:` |
+| `idea` | the plan itself (`plan.md`), with its stage (else its status) |
 | `grill` | its grill rounds, each with its open questions |
-| `spec` | its specs, with their `state:` |
-| `tickets` | tickets not started: `state:` `todo`, `blocked`, anything else or none |
-| `build` | tickets being built: `doing`, `in-progress` or `review` |
+| `spec` | its specs, with their stage (else status) |
+| `tickets` | tickets not started: in To do or Blocked (or with no `status:`) |
+| `build` | tickets being built or reviewed: in Doing or Awaiting you |
 | `check` | its reviews (`type: review`, or no `type` in a `reviews/` folder), each with its open task lines (the fixes still to do) |
 | `done` | tickets in `done` |
 
 A stage's **state** is one of:
 
 - `active`: work is in it now. Idea, while no later stage holds anything;
-  grill, while a round has an open question; spec, while a spec isn't
-  `ready`, `in-progress` or `done`; tickets and build, while they hold a
+  grill, while a round has an open question; spec, while a spec is in
+  Awaiting you or has no `status:`; tickets and build, while they hold a
   ticket; check, while a review has an open fix; done, while it holds
   some but not all of the plan's tickets.
 - `done`: it is finished. Idea, once any later stage holds something;
-  grill, every round answered; spec, every spec `ready` or later; tickets
+  grill, every round answered; spec, every spec approved (out of Awaiting
+  you); tickets
   and build, empty while the plan has tickets and a later stage holds some;
   check, every review's fixes ticked; done, every ticket done or the plan
-  `state: done`.
+  in Done.
 - `skipped`: it holds nothing, but a later stage does (a plan built on the
   fast path has no spec).
 - `waiting`: it holds nothing and nothing after it does yet.
@@ -2414,7 +2657,8 @@ Page `plans/auth/plan.md`:
 ```markdown
 ---
 type: plan
-state: grilled
+status: todo
+stage: grilled
 ---
 # Auth
 ```
@@ -2438,7 +2682,7 @@ Page `plans/auth/tickets/TICK-001-schema.md`:
 ---
 type: ticket
 id: TICK-001
-state: done
+status: done
 ---
 # TICK-001: Schema
 ```
@@ -2449,7 +2693,7 @@ Page `plans/auth/tickets/TICK-002-login.md`:
 ---
 type: ticket
 id: TICK-002
-state: doing
+status: doing
 ---
 # TICK-002: Login
 ```
@@ -2478,7 +2722,7 @@ type: review
 ```
 
 Reads as (each item: its label (a ticket's id, else the file name; the
-plan's title), its state, and open count):
+plan's title), its stage, else its status, and open count):
 
 ```yaml
 pipeline:
@@ -2642,8 +2886,10 @@ History; it writes nothing except the weekly review page.
   their own numbers, so they aren't counted as Cards done, in cycle time
   or per project.
 - **Done in a range**: in Done with a `done:` (or `[done: …]`) date in it.
-- **Cycle time**: from the first commit that wrote an in-progress
-  `status:`/`state:` to the last that wrote a Done one (Page cards only).
+- **Cycle time**: from the first commit that wrote a Doing `status:` (or
+  an old `state:` that reads as Doing) to the last that wrote a Done one
+  (Page cards only). The `slate: migrate status` commit is left out: it
+  changes words, not columns.
 - **Claude vs you**: lines added plus removed in `slate (claude): ` and
   `slate: ` commits; outside commits count for nobody.
 - **Stale**: an open Card whose Page hasn't changed (uncommitted changes,
@@ -3018,14 +3264,14 @@ the caller fills (unfilled ones stay as written, for the user to fill):
 
 | Template | Makes `type:` | Other placeholders | Card |
 |---|---|---|---|
-| Plan | `plan` (`state: draft`) | | `Grill {{title}}` |
+| Plan | `plan` (`status: awaiting-you`, `stage: draft`) | | `Grill {{title}}` |
 | Grill round | `grill-round` (`status: awaiting-you`) | `{{plan}}`, `{{round}}` | the round itself, one empty `Q1` |
-| Spec | `spec` (`state: draft`) | `{{plan}}`, `{{id}}` | `Review {{id}}` |
-| Ticket | `ticket` (`state: todo`, `blocked_by: []`) | `{{plan}}`, `{{id}}`, `{{spec}}`, `{{branch}}` | `Build {{id}}` |
+| Spec | `spec` (`status: awaiting-you`, `stage: draft`) | `{{plan}}`, `{{id}}` | `Review {{id}}` |
+| Ticket | `ticket` (`status: todo`, `blocked_by: []`) | `{{plan}}`, `{{id}}`, `{{spec}}`, `{{branch}}` | `Build {{id}}` |
 | Review | `review` | `{{plan}}` | `Read the review of {{title}}` |
 | Retro | `retro` | | none |
 | Handoff | `handoff` | | none |
-| ADR | `adr` (`state: proposed`) | | none |
+| ADR | `adr` (`stage: proposed`) | | none |
 
 Every Card the built-ins add has `[status: awaiting-you]`. Every built-in but
 Grill round sets `created: {{date}}`.

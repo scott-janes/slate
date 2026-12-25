@@ -76,7 +76,7 @@ impl Space {
             Capture::Note(text) => {
                 let title = one_line_title(text)?;
                 let text = format!(
-                    "---\ntype: note\nstate: needs-triage\ncategory: note\ncreated: {today}\n---\n# {title}\n"
+                    "---\ntype: note\nstage: needs-triage\ncategory: note\ncreated: {today}\n---\n# {title}\n"
                 );
                 // A Page made meanwhile under the name is taken next time round.
                 loop {

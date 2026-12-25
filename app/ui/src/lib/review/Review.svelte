@@ -130,7 +130,7 @@
           return review.back();
         case "mark-reviewed":
           if (review.showing || !review.ticketInReview) return false;
-          void review.markTicket({ column: "in-progress" }, "reviewed, back to In progress");
+          void review.markTicket({ column: "doing" }, "reviewed, back to In progress");
           return;
         case "mark-done":
           if (review.showing || !review.ticketInReview) return false;

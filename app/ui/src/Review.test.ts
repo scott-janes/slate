@@ -162,14 +162,14 @@ describe("REVIEW", () => {
     await userEvent.keyboard("]g");
     await waitFor(() => expect(within(review()).getByTitle(TICKET)).toBeInTheDocument());
     await userEvent.click(within(review()).getByRole("button", { name: /Mark reviewed/ }));
-    await waitFor(() => expect(backend.of("set_page").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, edit: { column: "in-progress" } }]));
-    expect(backend.pages[TICKET]).toContain("state: doing");
+    await waitFor(() => expect(backend.of("set_page").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, edit: { column: "doing" } }]));
+    expect(backend.pages[TICKET]).toContain("status: doing");
 
     backend.outside({ [TICKET]: IN_REVIEW });
     await waitFor(() => expect(within(review()).getByRole("button", { name: /Mark done/ })).toBeInTheDocument());
     await userEvent.keyboard("gd");
     await waitFor(() => expect(backend.of("set_page").at(-1)?.args.edit).toEqual({ done: true }));
-    expect(backend.pages[TICKET]).toContain("state: done");
+    expect(backend.pages[TICKET]).toContain("status: done");
   });
 
   it("reverting every hunk marks the Page reverted and moves on to the next pending one", async () => {

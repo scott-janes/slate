@@ -7,7 +7,7 @@ id: {{id}}
 spec: {{spec}}
 blocked_by: []
 branch: {{branch}}
-state: todo
+status: todo
 created: {{date}}
 ---
 # {{id}}: {{title}}

@@ -2,7 +2,7 @@
 type: template
 page_type: adr
 project: {{project}}
-state: proposed
+stage: proposed
 created: {{date}}
 ---
 # {{title}}

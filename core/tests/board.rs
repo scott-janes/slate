@@ -635,7 +635,7 @@ fn plans_discovery() {
             (
                 "Projects/slate/plans/2026-12-24-v1",
                 "slate v1",
-                Some("active")
+                Some("doing")
             ),
             (
                 "Projects/slate/plans/2026-12-10-sw-plugin",

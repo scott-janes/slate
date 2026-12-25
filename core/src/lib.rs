@@ -36,6 +36,7 @@ pub mod semantic;
 pub mod session;
 pub mod settings;
 pub mod spaces;
+pub mod status;
 pub mod sync;
 pub mod templates;
 pub mod todos;

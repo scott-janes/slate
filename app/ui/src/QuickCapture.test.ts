@@ -66,7 +66,7 @@ describe("quick capture", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Quick capture" })).toBeNull());
     expect(backend.of("capture")[0].args).toEqual({ capture: { kind: "note", text: "Plan a CSV import" } });
-    expect(backend.pages["Inbox/plan-a-csv-import.md"]).toContain("state: needs-triage");
+    expect(backend.pages["Inbox/plan-a-csv-import.md"]).toContain("stage: needs-triage");
     expect(await screen.findByRole("status", { name: "Notice" })).toHaveTextContent("Saved Inbox/plan-a-csv-import.md");
     await userEvent.keyboard("{Meta>}{Shift>} {/Shift}{/Meta}");
     expect(kindPressed(await float())).toBe("Note");

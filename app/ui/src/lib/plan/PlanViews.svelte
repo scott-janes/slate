@@ -59,13 +59,13 @@
     waiting: "var(--chrome-border)",
   };
   const TONES = { good: "var(--chips-done)", bad: "var(--chips-blocked)", warn: "var(--chips-awaiting-you)" };
-  /** A ticket's dot by its state. */
+  /** A ticket's dot by its stage or status word. */
   const stateDot = (state: string | null) =>
     state === "done"
       ? "var(--chips-done)"
       : state === "blocked"
         ? "var(--chips-blocked)"
-        : state && ["doing", "in-progress", "review"].includes(state)
+        : state && ["doing", "in-progress", "review", "awaiting-you"].includes(state)
           ? "var(--chips-in-progress)"
           : "var(--chips-fg)";
 

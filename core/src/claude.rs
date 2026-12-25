@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::format::Document;
+use crate::page_cards::Column;
 use crate::pages::PageError;
 use crate::spaces::Space;
 
@@ -77,16 +78,18 @@ pub enum ForClaudeError {
 }
 
 impl Space {
-    /// The `/sw:` command for the Page at `address`:
+    /// The `/sw:` command for the Page at `address`.
+    /// A plan goes by its `status:` and `stage:` (an old `state:` read
+    /// through the table in `status.rs`):
     ///
     /// | Page | command |
     /// |---|---|
-    /// | `type: plan`, `state: draft` | `grill` |
-    /// | `type: plan`, `state: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
-    /// | `type: plan`, `state: grilled`, `size: large` | `spec` |
-    /// | `type: plan`, `state: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
-    /// | `type: plan`, `state: ready` | `build` |
-    /// | `type: plan`, `state: moved` or `done` | none: an error saying nothing is left to do |
+    /// | `type: plan`, `status: done` or `stage: moved` | none: an error saying nothing is left to do |
+    /// | `type: plan`, `stage: draft` or `grilling` | `grill` |
+    /// | `type: plan`, `stage: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
+    /// | `type: plan`, `stage: grilled`, `size: large` | `spec` |
+    /// | `type: plan`, `stage: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
+    /// | `type: plan`, `stage: specced` | `build` |
     /// | `type: grill-round` | `grill` |
     /// | `type: spec` | `tickets` |
     /// | `type: ticket` | `build` |
@@ -97,9 +100,21 @@ impl Space {
         let path = page.path().to_string();
         let doc = page.document();
         let kind = doc.value("type");
-        let state = doc.value("state").or_else(|| doc.value("status"));
-        let command = match (kind, state) {
-            (Some("plan"), Some("draft")) => Some(SwCommand::Grill),
+        let read = crate::status::read(&path, doc);
+        let finished = match (kind, read.column, read.stage.as_deref()) {
+            (Some("plan"), _, Some("moved")) => Some("moved"),
+            (Some("plan"), Column::Done, _) => Some("done"),
+            _ => None,
+        };
+        if let Some(state) = finished {
+            return Err(ForClaudeError::Finished {
+                page: path,
+                state: state.to_string(),
+            });
+        }
+        let stage = read.stage.as_deref();
+        let command = match (kind, stage) {
+            (Some("plan"), Some("draft" | "grilling")) => Some(SwCommand::Grill),
             (Some("plan"), Some("grilled")) => Some(match doc.value("size") {
                 Some("small") => SwCommand::Build,
                 Some("large") => SwCommand::Spec,
@@ -111,13 +126,7 @@ impl Space {
                 }
                 _ => SwCommand::Spec,
             }),
-            (Some("plan"), Some("ready")) => Some(SwCommand::Build),
-            (Some("plan"), Some(state @ ("moved" | "done"))) => {
-                return Err(ForClaudeError::Finished {
-                    page: path,
-                    state: state.to_string(),
-                });
-            }
+            (Some("plan"), Some("specced")) => Some(SwCommand::Build),
             (Some("grill-round"), _) => Some(SwCommand::Grill),
             (Some("spec"), _) => Some(SwCommand::Tickets),
             (Some("ticket"), _) => Some(SwCommand::Build),
@@ -126,10 +135,10 @@ impl Space {
             _ => None,
         };
         let command = command.ok_or_else(|| ForClaudeError::NoCommand {
-            what: match (kind, state) {
+            what: match (kind, stage) {
                 (None, _) => "no `type:`".to_string(),
-                (Some("plan"), Some(state)) => format!("a plan with state `{state}`"),
-                (Some("plan"), None) => "a plan with no state".to_string(),
+                (Some("plan"), Some(stage)) => format!("a plan with stage `{stage}`"),
+                (Some("plan"), None) => "a plan with no stage".to_string(),
                 (Some(kind), _) => format!("`type: {kind}`"),
             },
             page: path.clone(),

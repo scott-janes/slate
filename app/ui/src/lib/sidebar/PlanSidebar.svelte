@@ -64,6 +64,8 @@
     doing: "in-progress",
     "in-progress": "in-progress",
     active: "in-progress",
+    grilling: "in-progress",
+    draft: "awaiting-you",
     blocked: "blocked",
     review: "awaiting-you",
     "awaiting-you": "awaiting-you",
