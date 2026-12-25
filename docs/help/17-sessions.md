@@ -44,8 +44,9 @@ file slate can read, so its sessions have no View conversation.
 
 ## Where the history lives
 
-Each plan's runs are kept in one small file in slate's cache folder,
-`~/Library/Caches/slate/runs/<plan uid>.jsonl`, never in your Space. The
+Each plan's runs are kept in one small file in slate's data folder,
+`~/Library/Application Support/slate/runs/<plan uid>.jsonl`, never in your
+Space (and not in Caches, which macOS may empty). The
 plan gets a `uid:` in its frontmatter on its first run, so the history
 follows the plan if you move or file it. Delete the file to forget a
 plan's history.

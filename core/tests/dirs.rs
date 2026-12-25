@@ -265,3 +265,18 @@ fn run() -> RunRecord {
         running: true,
     }
 }
+
+/// Help 17 tells you where a plan's run history is: the data root's
+/// `runs`, never the cache (which macOS may empty).
+#[test]
+fn help_names_the_folder_the_run_logs_are_in() {
+    let help = include_str!("../../docs/help/17-sessions.md");
+    let home = Path::new("~");
+    let runs = Dirs::under_home(home).runs_dir();
+
+    assert!(
+        help.contains(&format!("`{}/<plan uid>.jsonl`", runs.display())),
+        "{help}"
+    );
+    assert!(!help.contains("Caches/slate/runs"), "{help}");
+}
