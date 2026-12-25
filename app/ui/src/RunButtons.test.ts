@@ -265,7 +265,7 @@ describe("the Board card's run icon", () => {
   it("shows on cards whose next step is an agent's; Awaiting you cards keep their own action", async () => {
     await board();
 
-    expect(runIconOf("Board")).toHaveAccessibleName("Run: Build");
+    expect(runIconOf("Board")).toHaveAccessibleName("Run: Build TICK-021");
     expect(runIconOf("Spec")).toHaveAccessibleName("Run: Make tickets");
     expect(runIconOf("Review me")).toBeNull();
     expect(within(cardOf("Review me")!).getByTestId("action")).toHaveTextContent("Review TICK-022");

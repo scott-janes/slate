@@ -202,6 +202,16 @@ pub struct PageCard {
 }
 
 impl PageCard {
+    /// Its run button's label: the step, with the ticket's id on a
+    /// ticket's Build ("Build TICK-021"); None when [`PageCard::run`] is.
+    pub fn run_label(&self) -> Option<String> {
+        let step = self.run?.label();
+        Some(match (&self.ticket_id, self.run) {
+            (Some(id), Some(crate::claude::SwCommand::Build)) => format!("{step} {id}"),
+            _ => step.to_string(),
+        })
+    }
+
     /// The Page card the Page at `path` with text `text` is, if it is one.
     pub fn read(space: &str, path: &str, text: &str) -> Option<PageCard> {
         if path == TODO_PAGE {
@@ -452,6 +462,7 @@ pub(crate) fn tasks(doc: &Document) -> Progress {
 /// Board shows both alike, and `page` with the Page card's own.
 impl Serialize for PageCard {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let run = self.run_label();
         #[derive(Serialize)]
         struct Page<'a> {
             column: Column,
@@ -515,7 +526,7 @@ impl Serialize for PageCard {
                 tickets: self.tickets.as_ref(),
                 rolled_up: self.rolled_up,
                 jira: self.jira.as_ref(),
-                run: self.run.map(|c| c.label()),
+                run: run.as_deref(),
             },
         }
         .serialize(serializer)

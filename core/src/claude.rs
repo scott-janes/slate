@@ -82,7 +82,9 @@ impl Space {
     /// | Page | command |
     /// |---|---|
     /// | `type: plan`, `state: draft` | `grill` |
-    /// | `type: plan`, `state: grilled` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
+    /// | `type: plan`, `state: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
+    /// | `type: plan`, `state: grilled`, `size: large` | `spec` |
+    /// | `type: plan`, `state: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
     /// | `type: plan`, `state: ready` | `build` |
     /// | `type: plan`, `state: moved` or `done` | none: an error saying nothing is left to do |
     /// | `type: grill-round` | `grill` |
@@ -98,16 +100,17 @@ impl Space {
         let state = doc.value("state").or_else(|| doc.value("status"));
         let command = match (kind, state) {
             (Some("plan"), Some("draft")) => Some(SwCommand::Grill),
-            (Some("plan"), Some("grilled")) => Some(
-                if has_ticket_section(doc)
+            (Some("plan"), Some("grilled")) => Some(match doc.value("size") {
+                Some("small") => SwCommand::Build,
+                Some("large") => SwCommand::Spec,
+                _ if has_ticket_section(doc)
                     && !self.plan_has(&path, "spec")
-                    && !self.plan_has(&path, "ticket")
+                    && !self.plan_has(&path, "ticket") =>
                 {
                     SwCommand::Build
-                } else {
-                    SwCommand::Spec
-                },
-            ),
+                }
+                _ => SwCommand::Spec,
+            }),
             (Some("plan"), Some("ready")) => Some(SwCommand::Build),
             (Some("plan"), Some(state @ ("moved" | "done"))) => {
                 return Err(ForClaudeError::Finished {

@@ -25,7 +25,7 @@ path:
 | The Page | Copies |
 |---|---|
 | a draft plan, or a grill round | `/sw:grill "<path>"` |
-| a grilled plan | `/sw:build "<path>"` when it has no spec or tickets, else `/sw:spec "<path>"` |
+| a grilled plan | `/sw:build "<path>"` with `size: small` (the grill sets it), `/sw:spec "<path>"` with `size: large`; without a size, build when it has a `## Ticket` section and no spec or tickets, else spec |
 | a ready plan, or a ticket | `/sw:build "<path>"` |
 | a spec | `/sw:tickets "<path>"` |
 | a handoff | `/sw:pickup "<path>"` |

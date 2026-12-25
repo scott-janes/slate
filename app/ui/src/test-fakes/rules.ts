@@ -192,7 +192,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       tickets: null,
       rolled_up: false,
       jira: kind === "plan" ? fakeJira(text) : null,
-      run: action || column === "done" || kind === "grill" ? null : (fakeNextStep("", path, text)?.step ?? null),
+      run: action || column === "done" || kind === "grill" ? null : fakeRunLabel(fakeNextStep("", path, text)),
     },
   };
 }
@@ -201,7 +201,8 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
 export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
   const type = front(text, "type");
   const state = front(text, "state") ?? front(text, "status");
-  const plan = type === "plan" ? ({ draft: "grill", grilled: "spec", ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
+  const grilled = front(text, "size") === "small" ? "build" : "spec";
+  const plan = type === "plan" ? ({ draft: "grill", grilled, ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
   const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
   const command = plan ?? (type === "plan" ? undefined : byType[type ?? ""]) ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
   if (!command) return null;
@@ -216,6 +217,9 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
     mode: agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
   };
 }
+
+/** A Page card's run label, as the core's `PageCard::run_label`: the step, with a ticket's id on its Build. */
+const fakeRunLabel = (next: NextStep | null) => (next ? (next.label.startsWith(`${next.step} TICK-`) ? next.label : next.step) : null);
 
 /** Rough stand-in for the core's Jira badge (tested in Rust): `ticket:`, `ticket_type:` and the first link in `## Ticket`. */
 export function fakeJira(text: string) {

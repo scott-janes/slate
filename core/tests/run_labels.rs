@@ -127,6 +127,49 @@ fn opencodes_runs_open_in_a_terminal_by_default() {
 }
 
 #[test]
+fn a_small_grilled_plans_card_says_build() {
+    let space = pages();
+    space.put(
+        "plans/v5/plan.md",
+        "---\ntype: plan\nstate: grilled\nsize: small\n---\n# V5\n",
+    );
+
+    assert_eq!(
+        label(&space, "plans/v5/plan.md", AgentKind::Claude).unwrap(),
+        "Build with Claude"
+    );
+    let spaces = space.spaces();
+    let card = spaces
+        .get(None)
+        .unwrap()
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/v5/plan.md")
+        .unwrap();
+    assert_eq!(serde_json::to_value(&card).unwrap()["page"]["run"], "Build");
+}
+
+/// The Board's labelled button names the ticket: "Build TICK-021".
+#[test]
+fn a_ticket_cards_run_label_names_the_ticket() {
+    let space = pages();
+    let spaces = space.spaces();
+    let card = spaces
+        .get(None)
+        .unwrap()
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/v3/tickets/TICK-021-board.md")
+        .unwrap();
+
+    let json = serde_json::to_value(&card).unwrap();
+
+    assert_eq!(json["page"]["run"], "Build TICK-021");
+}
+
+#[test]
 fn a_page_with_no_next_step_has_no_label() {
     let space = pages();
     space.put(

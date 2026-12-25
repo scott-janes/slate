@@ -155,6 +155,7 @@ frontmatter: {}
 | `jira` | ticket | a Jira subtask key. |
 | `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
 | `source` | plan | absolute path of an external plan file. |
+| `size` | plan | `small\|large`, set by the grill: a grilled `small` plan (one PR) goes straight to Build from its `## Decisions`, a `large` one to Write spec. Without it, a grilled plan is specced unless it has a `## Ticket` section and no spec or tickets. |
 | `category` | inbox page | `bug\|enhancement\|note\|plan`. |
 | `created`, `updated` | any | dates, `YYYY-MM-DD`. |
 | `page_type` | template | the `type` of Pages made from this template. |

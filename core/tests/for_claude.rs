@@ -85,6 +85,31 @@ fn a_grilled_plan_with_tickets_is_not_the_fast_path() {
     }
 }
 
+/// `size:` is set by the grill: a small plan (one PR) builds straight from
+/// its Decisions, a large one is specced, whatever else the plan holds.
+#[test]
+fn a_grilled_plans_size_picks_build_or_spec() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/small/plan.md",
+        "---\ntype: plan\nstate: grilled\nsize: small\n---\n# S\n\n## Decisions\n",
+    );
+    space.put(
+        "plans/large/plan.md",
+        "---\ntype: plan\nstate: grilled\nsize: large\n---\n# L\n\n## Ticket\n\nENG-142\n",
+    );
+
+    assert_eq!(
+        command(&space, "plans/small/plan.md").unwrap(),
+        format!("/sw:build \"{}\"", absolute(&space, "plans/small/plan.md"))
+    );
+    assert_eq!(
+        command(&space, "plans/large/plan.md").unwrap(),
+        format!("/sw:spec \"{}\"", absolute(&space, "plans/large/plan.md")),
+        "large is specced even with a ## Ticket section"
+    );
+}
+
 #[test]
 fn a_ready_plan_is_built() {
     let space = TempSpace::new();
