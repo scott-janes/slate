@@ -140,13 +140,52 @@ impl SearchIndex {
     /// `space`'s index in its cache folder, built if missing (or unusable)
     /// and caught up with the Pages on disk.
     pub fn open(config: &SpacesConfig, space: &Space) -> Result<Self, SearchError> {
-        let dir = config.cache_dir(space)?.join(FOLDER);
+        let cache = config.cache_dir(space)?;
+        let dir = cache.join(FOLDER);
         let mut index = match Self::open_existing(&dir) {
             Some(index) => index,
-            None => Self::create(&dir)?,
+            None => Self::rebuild(&cache, &dir)?,
         };
         index.sync(space)?;
         Ok(index)
+    }
+
+    /// Builds the index at `dir` afresh, holding the cache folder's search
+    /// lock (`.search.lock`) so the app and `slate mcp` never wipe each
+    /// other's: whoever comes second finds it built. The new index is made
+    /// in a temp folder beside it and renamed into place, so `dir` is never
+    /// half made.
+    fn rebuild(cache: &Path, dir: &Path) -> Result<Self, SearchError> {
+        let failed = |problem: String| SearchError::Index {
+            path: dir.to_path_buf(),
+            problem,
+        };
+        let io = |e: std::io::Error| failed(e.to_string());
+        std::fs::create_dir_all(cache).map_err(io)?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(cache.join(".search.lock"))
+            .map_err(io)?;
+        lock.lock().map_err(io)?;
+        if let Some(index) = Self::open_existing(dir) {
+            return Ok(index);
+        }
+        let fresh = tempfile::Builder::new()
+            .prefix(".search-new-")
+            .tempdir_in(cache)
+            .map_err(io)?;
+        drop(Self::create(fresh.path())?);
+        if dir.exists() {
+            let old = tempfile::Builder::new()
+                .prefix(".search-old-")
+                .tempdir_in(cache)
+                .map_err(io)?;
+            std::fs::rename(dir, old.path().join(FOLDER)).map_err(io)?;
+        }
+        std::fs::rename(fresh.keep(), dir).map_err(io)?;
+        Self::open_existing(dir).ok_or_else(|| failed("the new index can't be opened".into()))
     }
 
     /// The index in `dir`, if it is there, readable and of this version.
@@ -171,16 +210,12 @@ impl SearchIndex {
         })
     }
 
-    /// A new, empty index in `dir`, over whatever was there.
+    /// A new, empty index in the empty folder `dir`.
     fn create(dir: &Path) -> Result<Self, SearchError> {
         let failed = |problem: String| SearchError::Index {
             path: dir.to_path_buf(),
             problem,
         };
-        if dir.exists() {
-            std::fs::remove_dir_all(dir).map_err(|e| failed(e.to_string()))?;
-        }
-        std::fs::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
         let (schema, fields) = schema();
         let index = Index::create_in_dir(dir, schema).map_err(|e| failed(e.to_string()))?;
         let reader = reader(&index).map_err(|e| failed(e.to_string()))?;

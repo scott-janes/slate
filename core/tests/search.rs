@@ -131,6 +131,27 @@ fn an_unreadable_index_is_rebuilt() {
     assert_eq!(paths(&index, "cat"), ["Inbox/ideas.md"]);
 }
 
+/// The app and `slate mcp` opening a missing index at once: each builds
+/// it, and neither wipes the other's.
+#[test]
+fn opening_a_missing_index_from_several_places_at_once_builds_it_once() {
+    for _ in 0..10 {
+        let env = notes();
+        let (config, space) = (config(&env), space(&env));
+        let opened: Vec<_> = std::thread::scope(|s| {
+            let openers: Vec<_> = (0..6)
+                .map(|_| s.spawn(|| SearchIndex::open(&config, &space)))
+                .collect();
+            openers.into_iter().map(|o| o.join().unwrap()).collect()
+        });
+
+        for index in opened {
+            let index = index.unwrap();
+            assert_eq!(paths(&index, "cat"), ["Inbox/ideas.md"]);
+        }
+    }
+}
+
 #[test]
 fn opening_catches_up_with_changes_made_while_closed() {
     let env = notes();
