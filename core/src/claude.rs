@@ -75,6 +75,8 @@ pub enum ForClaudeError {
     NoCommand { page: String, what: String },
     #[error("`{page}` is a {state} plan: nothing is left for Claude to do with it")]
     Finished { page: String, state: String },
+    #[error("`{page}` already has tickets: Build its plan, `{plan}`")]
+    Ticketed { page: String, plan: String },
 }
 
 impl Space {
@@ -86,11 +88,14 @@ impl Space {
     /// |---|---|
     /// | `type: plan`, `status: done` or `stage: moved` | none: an error saying nothing is left to do |
     /// | `type: plan`, `stage: draft` or `grilling` | `grill` |
+    /// | `type: plan`, `stage: grilled`, the plan folder has tickets | `build` (the run picks the next ticket), whatever `size:` says |
+    /// | `type: plan`, `stage: grilled`, a spec and no tickets | `tickets` |
     /// | `type: plan`, `stage: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
     /// | `type: plan`, `stage: grilled`, `size: large` | `spec` |
-    /// | `type: plan`, `stage: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section and the plan folder has no spec and no tickets (the build skill's fast path) |
+    /// | `type: plan`, `stage: grilled`, no `size:` | `spec`; `build` when `plan.md` has a `## Ticket` section (the build skill's fast path) |
     /// | `type: plan`, `stage: specced` | `build` |
     /// | `type: grill-round` | `grill` |
+    /// | `type: spec`, its plan folder has tickets | none: an error saying to Build its plan |
     /// | `type: spec` | `tickets` |
     /// | `type: ticket` | `build` |
     /// | `type: handoff` | `pickup` |
@@ -115,20 +120,28 @@ impl Space {
         let stage = read.stage.as_deref();
         let command = match (kind, stage) {
             (Some("plan"), Some("draft" | "grilling")) => Some(SwCommand::Grill),
+            // The folder outranks the stage: a stage left at `grilled` after
+            // the spec and tickets were written never sends it back to Write spec.
+            (Some("plan"), Some("grilled")) if self.plan_has(&path, "ticket") => {
+                Some(SwCommand::Build)
+            }
+            (Some("plan"), Some("grilled")) if self.plan_has(&path, "spec") => {
+                Some(SwCommand::Tickets)
+            }
             (Some("plan"), Some("grilled")) => Some(match doc.value("size") {
                 Some("small") => SwCommand::Build,
                 Some("large") => SwCommand::Spec,
-                _ if has_ticket_section(doc)
-                    && !self.plan_has(&path, "spec")
-                    && !self.plan_has(&path, "ticket") =>
-                {
-                    SwCommand::Build
-                }
+                _ if has_ticket_section(doc) => SwCommand::Build,
                 _ => SwCommand::Spec,
             }),
             (Some("plan"), Some("specced")) => Some(SwCommand::Build),
             (Some("grill-round"), _) => Some(SwCommand::Grill),
-            (Some("spec"), _) => Some(SwCommand::Tickets),
+            (Some("spec"), _) => match self.plan_md_of(&path) {
+                Some(plan) if self.plan_has(&plan, "ticket") => {
+                    return Err(ForClaudeError::Ticketed { page: path, plan });
+                }
+                _ => Some(SwCommand::Tickets),
+            },
             (Some("ticket"), _) => Some(SwCommand::Build),
             (Some("handoff"), _) => Some(SwCommand::Pickup),
             _ if in_inbox(&path) => Some(SwCommand::Triage),
@@ -147,6 +160,23 @@ impl Space {
             command,
             file: self.path().join(&path),
         })
+    }
+
+    /// The `plan.md` of the plan folder holding the Page at `path`: the
+    /// nearest folder above it with one.
+    fn plan_md_of(&self, path: &str) -> Option<String> {
+        let mut folder = path;
+        while let Some((up, _)) = folder.rsplit_once('/') {
+            folder = up;
+            let plan = format!("{folder}/plan.md");
+            if self.path().join(&plan).is_file() {
+                return Some(plan);
+            }
+        }
+        self.path()
+            .join("plan.md")
+            .is_file()
+            .then(|| "plan.md".to_string())
     }
 
     /// Whether the plan folder holding `plan` (its `plan.md`) has a Page of

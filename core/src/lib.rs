@@ -29,6 +29,7 @@ pub mod presence;
 pub mod project_map;
 pub mod repo_status;
 pub mod review;
+pub mod rollup;
 pub mod run_project;
 pub mod runner;
 pub mod runs;

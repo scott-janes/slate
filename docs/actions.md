@@ -102,6 +102,15 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |
 | `<esc>` | `board.close` | close split | "Back to the Board" text | → it is a button |
 
+An expanded plan card's selected row (`PLAN_ROW_KEYS` in `lib/plan/planTickets.ts`, TICK-038):
+
+| Key | Action | Label | Click before | Gap → closed by |
+|---|---|---|---|---|
+| `r` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's **▶ Build** button (selected or hovered row) |
+| `<cr>` | `plan-row.open` | open (a blocked row: go to what it waits on) | row click | → the row's **Open** button; a blocked row's `waits on TICK-NNN` |
+| `l` `h` | `plan-row.done` | show or fold done | — | → a click on `N done ▸` |
+| `<cr>` on `+N more` | `card.pipeline` | pipeline | — | → `+N more · Pipeline i` is a button |
+
 Pipeline / stack (`PIPELINE_KEYS`, `STACK_KEYS`): `h l` stage, `j k` page or
 ticket, `<cr>` open, `i` `s` switch (segmented buttons), `o` open PR, `r`
 refresh, `<esc>` Board. Before: rows, the segmented switch. Gap: footer, `o`,
@@ -225,6 +234,9 @@ From the registry (`allActions`, counted after TICK-028):
   project and repo picker's 4 (`run-project.*`).
 - **TICK-034 adds 1**: `editor.toggle-frontmatter` (`zf`), clicked as the
   WRITE header's Frontmatter pill.
+- **TICK-038 adds 3**: an expanded plan card's row keys, `plan-row.build`
+  (`r`), `plan-row.open` (`<cr>`) and `plan-row.done` (`l`/`h`), clicked as
+  the row's ▶ Build and Open buttons and `N done ▸`.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

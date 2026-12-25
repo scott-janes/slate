@@ -7,7 +7,7 @@ mod support;
 
 use jiff::civil::Date;
 use slate_core::board::{BoardCard, BoardFilter, DoneWindow, PageBoard};
-use slate_core::page_cards::{ActionKind, Column, PageCard, PageCardError};
+use slate_core::page_cards::{ActionKind, Column, PageCard, PageCardError, TicketGroup};
 use slate_core::pages::Author;
 use support::{TempSpace, block, example, page_of};
 
@@ -106,18 +106,23 @@ fn board_rule() {
     let plan = pages(&b.in_progress)[0];
     let rollup = plan.tickets.as_ref().expect("a plan rolls up its tickets");
     assert_eq!((rollup.open, rollup.total), (3, 4));
-    let listed: Vec<(&str, Option<&str>, Column)> = rollup
+    let listed: Vec<(&str, Option<&str>, Column, TicketGroup)> = rollup
         .tickets
         .iter()
-        .map(|t| (t.id.as_str(), t.stage.as_deref(), t.column))
+        .map(|t| (t.id.as_str(), t.stage.as_deref(), t.column, t.group))
         .collect();
     assert_eq!(
         listed,
         [
-            ("TICK-001", None, Column::Doing),
-            ("TICK-002", None, Column::AwaitingYou),
-            ("TICK-003", None, Column::Todo),
-            ("TICK-004", None, Column::Done),
+            ("TICK-001", None, Column::Doing, TicketGroup::Doing),
+            (
+                "TICK-002",
+                None,
+                Column::AwaitingYou,
+                TicketGroup::AwaitingYou
+            ),
+            ("TICK-003", None, Column::Todo, TicketGroup::Next),
+            ("TICK-004", None, Column::Done, TicketGroup::Done),
         ]
     );
     // Recently modified never holds rolled-up tickets or non-cards.
@@ -125,6 +130,74 @@ fn board_rule() {
         b.recent
             .iter()
             .all(|c| !c.path().contains("TICK-003") && c.path() != "notes/scratch.md")
+    );
+}
+
+/// A plan card lists open work first: Doing, Awaiting you, Next (To do
+/// with nothing open before it), Blocked (in Blocked, or To do waiting on
+/// a ticket not yet Done), then Done; by priority, then id, in each. A
+/// ticket's `blocked_by` keeps only the plan's tickets not yet in Done.
+#[test]
+fn a_plans_tickets_are_grouped_open_work_first() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/p/plan.md",
+        "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# P\n",
+    );
+    let tickets = [
+        ("TICK-001", "status: done\ndone: 2026-01-15\n"),
+        ("TICK-002", "status: doing\n"),
+        ("TICK-003", "status: todo\nblocked_by: [TICK-001]\n"),
+        ("TICK-004", "status: todo\npriority: 1\nblocked_by: []\n"),
+        (
+            "TICK-005",
+            "status: todo\npriority: 2\nblocked_by: [TICK-006, TICK-001]\n",
+        ),
+        ("TICK-006", "status: blocked\n"),
+        ("TICK-007", "status: awaiting-you\n"),
+        ("TICK-008", "status: todo\nblocked_by: [OTHER-1]\n"),
+        ("TICK-010", "status: todo\n"),
+    ];
+    for (id, front) in tickets {
+        env.put(
+            &format!("plans/p/tickets/{id}-x.md"),
+            &format!("---\ntype: ticket\nid: {id}\n{front}---\n# {id}: X\n"),
+        );
+    }
+
+    let b = board(&env, &BoardFilter::default());
+
+    let plan = pages(&b.in_progress)
+        .into_iter()
+        .find(|c| c.path == "plans/p/plan.md")
+        .unwrap();
+    let rollup = plan.tickets.as_ref().unwrap();
+    assert_eq!((rollup.open, rollup.total), (8, 9));
+    let listed: Vec<(&str, TicketGroup, Option<u8>, Vec<&str>)> = rollup
+        .tickets
+        .iter()
+        .map(|t| {
+            (
+                t.id.as_str(),
+                t.group,
+                t.priority,
+                t.blocked_by.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("TICK-002", TicketGroup::Doing, None, vec![]),
+            ("TICK-007", TicketGroup::AwaitingYou, None, vec![]),
+            ("TICK-004", TicketGroup::Next, Some(1), vec![]),
+            ("TICK-003", TicketGroup::Next, None, vec![]),
+            ("TICK-008", TicketGroup::Next, None, vec![]),
+            ("TICK-010", TicketGroup::Next, None, vec![]),
+            ("TICK-005", TicketGroup::Blocked, Some(2), vec!["TICK-006"]),
+            ("TICK-006", TicketGroup::Blocked, None, vec![]),
+            ("TICK-001", TicketGroup::Done, None, vec![]),
+        ]
     );
 }
 

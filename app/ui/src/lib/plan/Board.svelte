@@ -62,6 +62,7 @@
   import BoardColumn from "./BoardColumn.svelte";
   import BoardHeader from "./BoardHeader.svelte";
   import { isTicket, planOf } from "./repo";
+  import { PLAN_ROW_KEYS, type PlanRow, buildable, planRows } from "./planTickets";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import { latest } from "../latest";
@@ -82,8 +83,10 @@
   let doneOpen = $state(false);
   /** The plan cards expanded to list their tickets, by path. */
   let expanded = $state<string[]>([]);
-  /** On an expanded plan card: the listed ticket selected, or null for the card. */
+  /** On an expanded plan card: the row of its list selected (`planRows`), or null for the card. */
   let sub = $state<number | null>(null);
+  /** The plan cards whose done tickets show, by path. */
+  let doneShown = $state<string[]>([]);
   /** The spec open for approval. */
   let approving = $state<Card | null>(null);
   let approveView = $state<ReturnType<typeof SpecApprove>>();
@@ -131,8 +134,11 @@
   );
   const selected = $derived(cardsIn(col)[row] ?? null);
   const isExpanded = (card: Card | null) => !!card && hasTickets(card) && expanded.includes(card.path);
-  /** The listed ticket selected on an expanded plan card. */
-  const selectedTicket = $derived(sub !== null && isExpanded(selected) ? (selected!.page!.tickets!.tickets[sub] ?? null) : null);
+  /** An expanded plan card's rows; none on any other card. */
+  const rowsOf = (card: Card | null): PlanRow[] =>
+    card && isExpanded(card) ? planRows(card.page!.tickets!, doneShown.includes(card.path)) : [];
+  /** The row selected on an expanded plan card. */
+  const selectedRow = $derived(sub !== null ? (rowsOf(selected)[sub] ?? null) : null);
   const isCollapsed = (id: ColumnId) => id === "done" && !doneOpen;
   const doneColumn = $derived(columns.findIndex((c) => c.id === "done"));
   const total = $derived(
@@ -203,8 +209,47 @@
     col = Math.max(0, Math.min(col, columns.length - 1));
     row = Math.max(0, Math.min(row, cardsIn(col).length - 1));
     if (!isExpanded(selected)) sub = null;
-    else if (sub !== null) sub = Math.min(sub, selected!.page!.tickets!.tickets.length - 1);
+    else if (sub !== null) sub = Math.min(sub, rowsOf(selected).length - 1);
   }
+
+  /** Shows or folds a plan card's done tickets, keeping its "N done" row selected. */
+  function toggleDone(card: Card, open = !doneShown.includes(card.path)) {
+    doneShown = open ? [...doneShown.filter((p) => p !== card.path), card.path] : doneShown.filter((p) => p !== card.path);
+    const at = rowsOf(card).findIndex((r) => r.kind === "done");
+    if (at >= 0) sub = at;
+  }
+
+  /** Selects the listed ticket `id` on the selected plan card (what a blocked row waits on). */
+  function goToTicket(id: string) {
+    const at = rowsOf(selected).findIndex((r) => r.kind === "ticket" && r.ticket.id === id);
+    if (at >= 0) sub = at;
+    else ctx.report(`${id} isn't in the first rows: the Pipeline (i) lists every ticket`);
+  }
+
+  /** The keys on a selected row of an expanded plan card; false lets the Board's own have it. */
+  const rowHandlers: KeyHandlers<"build" | "open" | "done"> = {
+    build: () => {
+      if (!buildable(selectedRow)) return false;
+      if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+      void ctx.agents?.run(selected!.space, selectedRow.ticket.path);
+    },
+    open: () => {
+      const row = selectedRow;
+      if (row?.kind === "more") showPlan("pipeline");
+      else if (row?.kind === "done") toggleDone(selected!);
+      else if (row && row.ticket.group !== "done" && row.ticket.blocked_by.length) goToTicket(row.ticket.blocked_by[0]);
+      else if (row) void ctx.openPage(row.ticket.path, 1);
+    },
+    done: (e) => {
+      const card = selected!;
+      const row = selectedRow;
+      const shown = doneShown.includes(card.path);
+      if (row?.kind === "done" && e.key === "l" && !shown) return toggleDone(card, true);
+      if (row?.kind === "ticket" && row.ticket.group === "done" && e.key === "h") return toggleDone(card, false);
+      if (row?.kind === "done" && e.key === "h" && shown) return toggleDone(card, false);
+      return false;
+    },
+  };
 
   function expand(card: Card, open: boolean) {
     expanded = open ? [...expanded.filter((p) => p !== card.path), card.path] : expanded.filter((p) => p !== card.path);
@@ -523,7 +568,7 @@
     },
     card: (e) => {
       const down = e.key === "j";
-      const tickets = isExpanded(selected) ? selected!.page!.tickets!.tickets : [];
+      const tickets = rowsOf(selected);
       if (down && tickets.length && (sub === null || sub < tickets.length - 1)) {
         sub = sub === null ? 0 : sub + 1;
         return;
@@ -537,7 +582,7 @@
       row = next;
       // Up onto an expanded plan lands on its last ticket.
       const above = cardsIn(col)[row];
-      sub = !down && isExpanded(above) ? above.page!.tickets!.tickets.length - 1 : null;
+      sub = !down && isExpanded(above) ? rowsOf(above).length - 1 : null;
     },
     view: cycleView,
     add: () => {
@@ -551,7 +596,6 @@
     recent: toggleRecent,
     open: () => {
       if (col === doneColumn && !doneOpen) doneOpen = true;
-      else if (selectedTicket) void ctx.openPage(selectedTicket.path, 1);
       else if (selected) void openCard(selected);
     },
     menu: () => {
@@ -613,13 +657,23 @@
       }
       return true;
     }
+    if (selectedRow && dispatchKey(PLAN_ROW_KEYS, rowHandlers, e)) return true;
     return dispatchKey([...BOARD_KEYS, ...CARD_KEYS], handlers, e);
   }
 
+  /** A selected row's hints: its own keys, then folding the plan. */
+  const rowHints = (row: PlanRow): [string, string][] => {
+    if (row.kind === "more") return [["<cr>", "pipeline"], ["h", "fold"]];
+    if (row.kind === "done") return [[row.open ? "h" : "l", row.open ? "fold done" : "show done"], ["<cr>", row.open ? "fold done" : "show done"]];
+    const t = row.ticket;
+    if (t.group !== "done" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
+    return [...(buildable(row) ? [["r", `build ${t.id}`] as [string, string]] : []), ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
+  };
+
   /** The selected card's hints: its action first; a grill round only answers; P and G are for todos. */
   const cardHints = (card: Card): [string, string][] =>
-    selectedTicket
-      ? [["<cr>", `open ${selectedTicket.id}`], ["h", "fold"]]
+    selectedRow
+      ? rowHints(selectedRow)
       : card.round
       ? [["<cr>", card.page?.action?.label.toLowerCase() ?? "answer"]]
       : [
@@ -660,7 +714,7 @@
     void board;
     void tick().then(() =>
       host
-        ?.querySelector("[data-column] [data-ticket][aria-current=true], [data-column] [aria-current=true]")
+        ?.querySelector("[data-column] [data-row][aria-current=true], [data-column] [aria-current=true]")
         ?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
     );
   });
@@ -800,6 +854,7 @@
         {row}
         {sub}
         expanded={isExpanded}
+        rows={rowsOf}
         modified={board?.modified ?? {}}
         {repoStatus}
         agents={ctx.agents}
@@ -820,6 +875,13 @@
         ondrop={() => drop(column.id)}
         onrun={runCard}
         onopenticket={(path) => void ctx.openPage(path, 1)}
+        onselectrow={(ri, at) => {
+          col = ci;
+          row = ri;
+          sub = at;
+        }}
+        ongoto={goToTicket}
+        ontoggledone={(card) => toggleDone(card)}
         compact={density === "compact"}
       />
     {/each}

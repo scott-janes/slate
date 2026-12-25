@@ -156,7 +156,7 @@ frontmatter: {}
 | `jira` | ticket | a Jira subtask key. |
 | `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
 | `source` | plan | absolute path of an external plan file. |
-| `size` | plan | `small\|large`, set by the grill: a grilled `small` plan (one PR) goes straight to Build from its `## Decisions`, a `large` one to Write spec. Without it, a grilled plan is specced unless it has a `## Ticket` section and no spec or tickets. |
+| `size` | plan | `small\|large`, set by the grill: a grilled `small` plan (one PR) goes straight to Build from its `## Decisions`, a `large` one to Write spec. Without it, a grilled plan is specced unless it has a `## Ticket` section. Either way the plan folder comes first: with tickets a grilled plan's next step is Build, with a spec and no tickets Make tickets; a spec whose plan has tickets has none. |
 | `category` | inbox page | `bug\|enhancement\|note\|plan`. |
 | `created`, `updated` | any | dates, `YYYY-MM-DD`. |
 | `page_type` | template | the `type` of Pages made from this template. |
@@ -2208,9 +2208,13 @@ The Board shows work that needs the user or is moving, not every Page:
   `2026-01-14-auth`), else the plan folder it is in (the deepest folder
   above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
   plan is always its own card, in its own column.
-- **A plan card rolls up its tickets**: it counts them ("8/25 tickets
-  open": open is every ticket not in Done) and lists each with its stage,
-  else its column.
+- **A plan card rolls up its tickets**: it counts them (open is every
+  ticket not in Done, of all of them) and lists them open work first, in
+  groups: `doing` (in Doing), `awaiting-you`, `next` (in To do and waiting
+  on nothing open), `blocked` (in Blocked, or in To do with a `blocked_by`
+  ticket not yet in Done), then `done`; by `priority:` (none last), then
+  id, inside each. Each listed ticket carries its stage, column, group,
+  priority and `blocked_by`, kept to the plan's tickets not yet in Done.
   A plan with no tickets counts its own task lines instead.
 - **Done** is the frontmatter `done:` only (never when a file was
   modified): a card without one isn't shown in Done. A plan's tickets
@@ -2363,7 +2367,7 @@ awaiting-you:
 todo:
   - { path: inbox/stray-ticket.md }   # its plan isn't in the Space: its own card (an old state: todo)
 doing:
-  - { path: plans/auth/plan.md, tickets: "3/4 tickets open" }
+  - { path: plans/auth/plan.md, tickets: "1/4 done" }
   - { path: plans/auth/tickets/TICK-001-schema.md }
 done:
   - { path: notes/release.md }        # done Monday 2026-01-12: this week
@@ -2417,7 +2421,7 @@ Board:
 
 ```yaml
 done:
-  - { path: plans/billing/plan.md, tickets: "0/1 tickets open" }
+  - { path: plans/billing/plan.md, tickets: "1/1 done" }
 ```
 
 ### Approving a spec

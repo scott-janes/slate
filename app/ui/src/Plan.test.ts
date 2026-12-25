@@ -46,7 +46,7 @@ describe("the Board", () => {
     expect(within(plan).getByTestId("kind")).toHaveTextContent("Plan");
     expect(plan).toHaveTextContent("slate · Claude · 11m");
     // A plan counts its tickets; a grill round its open questions; any other Page its criteria.
-    expect(within(plan).getByTestId("progress")).toHaveTextContent("1/1 tickets open");
+    expect(within(plan).getByTestId("progress")).toHaveTextContent("0/1 done");
     expect(within(card("Ideas")).getByTestId("progress")).toHaveTextContent("1/3 criteria");
     expect(within(card("Grill: Plan — v1 #2")).getByTestId("progress")).toHaveTextContent("2 questions open");
     expect(card("Keymap")).toHaveTextContent("Scott");

@@ -1,0 +1,171 @@
+// PLAN: an expanded plan card's ticket list (TICK-038): open work first in
+// groups (In progress, Awaiting you, Next, Blocked), the first Next marked
+// next, a blocked row's `waits on`, titles without their id, row actions
+// (r builds, <cr> opens), the 8-row cap pointing at the Pipeline and the
+// done ones folded to "N done ▸".
+import { render, screen, waitFor, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { appMode, card, selectedTitle } from "./Plan.fixture";
+import { fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+const V2 = "Projects/slate/plans/v2";
+const T = (n: number, slug: string) => `${V2}/tickets/TICK-0${n}-${slug}.md`;
+const ticket = (n: number, title: string, front: string) => `---\ntype: ticket\nid: TICK-0${n}\n${front}---\n# TICK-0${n}: ${title}\n`;
+
+const planPages = (): Record<string, string> => ({
+  [`${V2}/plan.md`]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# CSV import\n",
+  [T(10, "parse")]: ticket(10, "Parse the rows", "status: doing\n"),
+  [T(11, "themes")]: ticket(11, "Themes", "status: awaiting-you\n"),
+  [T(12, "export")]: ticket(12, "Export with a very long title that goes on past two lines of a narrow column", "status: todo\n"),
+  [T(13, "old")]: ticket(13, "Old", "status: done\ndone: 2026-12-22\n"),
+  [T(14, "import")]: ticket(14, "Import", "status: todo\nblocked_by: [TICK-012, TICK-013]\n"),
+  [T(15, "docs")]: ticket(15, "Docs", "status: todo\n"),
+});
+
+async function expanded(extra: Record<string, string> = {}) {
+  const backend = fakeBackend({ ...planPages(), ...extra }, { mode: "plan" });
+  render(App);
+  await waitFor(() => expect(card("CSV import")).toBeTruthy());
+  // Awaiting you, To do, then Doing: the plan; l expands it.
+  await userEvent.keyboard("ll");
+  expect(selectedTitle()).toBe("CSV import");
+  await userEvent.keyboard("l");
+  return { backend, list: screen.getByRole("list", { name: "Tickets of CSV import" }) };
+}
+
+const rowsOf = (list: HTMLElement) =>
+  Array.from(list.querySelectorAll<HTMLElement>("[data-row]")).map((r) => r.getAttribute("data-row-label"));
+const selectedRow = () => document.querySelector("[data-row][aria-current=true]")?.getAttribute("data-row-label");
+const hints = () => screen.getByRole("note", { name: "Card keys" }).textContent;
+
+describe("an expanded plan card", () => {
+  it("reads its bar, then lists open work first in groups, the first Next marked next, Done folded", async () => {
+    const { list } = await expanded();
+
+    expect(within(card("CSV import")).getByTestId("progress")).toHaveTextContent("1/6 done");
+    expect(list.querySelector("[data-testid=open-count]")).toHaveTextContent("5 open");
+    expect(Array.from(list.querySelectorAll("[data-group]")).map((g) => g.textContent?.trim())).toEqual(["In progress", "Awaiting you", "Next", "Blocked"]);
+    expect(rowsOf(list)).toEqual(["TICK-010", "TICK-011", "TICK-012", "TICK-015", "TICK-014", "1 done"]);
+    const next = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
+    expect(within(next).getByTestId("next")).toHaveTextContent("next");
+    expect(list.querySelectorAll("[data-testid=next]")).toHaveLength(1);
+    expect(list).not.toHaveTextContent("TICK-013");
+  });
+
+  it("shows a title without its id, clamped to two lines with the whole of it as a tooltip, and no state word", async () => {
+    const { list } = await expanded();
+
+    const title = list.querySelector(`[data-ticket="${T(12, "export")}"] [data-testid=ticket-title]`)!;
+    expect(title).toHaveTextContent(/^Export with a very long title/);
+    expect(title).toHaveClass("line-clamp-2");
+    expect(title).toHaveAttribute("title", "Export with a very long title that goes on past two lines of a narrow column");
+    expect(list.querySelector("[data-testid=ticket-state]")).toBeNull();
+  });
+
+  it("a blocked row says what it waits on; <cr> or a click on it selects that ticket", async () => {
+    const { list } = await expanded();
+
+    const blocked = list.querySelector<HTMLElement>(`[data-ticket="${T(14, "import")}"]`)!;
+    expect(within(blocked).getByTestId("waits-on")).toHaveTextContent("waits on TICK-012");
+    await userEvent.keyboard("jjjjj");
+    expect(selectedRow()).toBe("TICK-014");
+    expect(hints()).toContain("<cr> go to TICK-012");
+    await userEvent.keyboard("{Enter}");
+    expect(selectedRow()).toBe("TICK-012");
+    expect(appMode()).toHaveTextContent("PLAN");
+
+    await userEvent.keyboard("jj");
+    await userEvent.click(within(blocked).getByTestId("waits-on"));
+    expect(selectedRow()).toBe("TICK-012");
+  });
+
+  it("r builds the selected row's ticket, <cr> opens it; both are buttons on the row", async () => {
+    const { backend, list } = await expanded();
+
+    await userEvent.keyboard("jjj");
+    expect(selectedRow()).toBe("TICK-012");
+    expect(hints()).toContain("r build TICK-012");
+    expect(hints()).toContain("<cr> open");
+    const row = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
+    expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveAttribute("data-action", "plan-row.build");
+    expect(within(row).getByRole("button", { name: "Open TICK-012" })).toHaveAttribute("data-action", "plan-row.open");
+    await userEvent.keyboard("r");
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T(12, "export")]));
+
+    // A click on another row's Build builds that one.
+    const doing = list.querySelector<HTMLElement>(`[data-ticket="${T(10, "parse")}"]`)!;
+    await userEvent.click(within(doing).getByRole("button", { name: "Build TICK-010" }));
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T(12, "export"), T(10, "parse")]));
+    // Awaiting you and blocked rows aren't built from here.
+    expect(within(list.querySelector<HTMLElement>(`[data-ticket="${T(11, "themes")}"]`)!).queryByRole("button", { name: /^Build/ })).toBeNull();
+    expect(within(list.querySelector<HTMLElement>(`[data-ticket="${T(14, "import")}"]`)!).queryByRole("button", { name: /^Build/ })).toBeNull();
+
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+  });
+
+  it("N done ▸ shows the done ones with l or a click, and h folds them", async () => {
+    const { list } = await expanded();
+
+    await userEvent.keyboard("jjjjjj");
+    expect(selectedRow()).toBe("1 done");
+    expect(hints()).toContain("l show done");
+    await userEvent.keyboard("l");
+    expect(rowsOf(list).slice(-2)).toEqual(["1 done", "TICK-013"]);
+    expect(selectedRow()).toBe("1 done");
+    await userEvent.keyboard("j");
+    expect(selectedRow()).toBe("TICK-013");
+    await userEvent.keyboard("h");
+    expect(rowsOf(list).at(-1)).toBe("1 done");
+    expect(selectedRow()).toBe("1 done");
+    expect(screen.getByRole("list", { name: "Tickets of CSV import" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^1 done/ }));
+    expect(rowsOf(list).at(-1)).toBe("TICK-013");
+    await userEvent.click(screen.getByRole("button", { name: /^1 done/ }));
+    expect(rowsOf(list).at(-1)).toBe("1 done");
+  });
+
+  it("caps its open rows at 8, then +N more · Pipeline i, which opens the Pipeline", async () => {
+    const more = Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => [T(20 + i, `more-${i}`), ticket(20 + i, `More ${i}`, "status: todo\n")]),
+    );
+    const { list } = await expanded(more);
+
+    expect(rowsOf(list)).toHaveLength(8 + 2);
+    const link = within(list).getByRole("button", { name: /\+2 more/ });
+    expect(link).toHaveTextContent("+2 more · Pipeline i");
+    expect(link).toHaveAttribute("data-action", "card.pipeline");
+    await userEvent.keyboard("jjjjjjjjj");
+    expect(selectedRow()).toBe("+2 more");
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: /Pipeline/ })).toBeInTheDocument();
+  });
+});
+
+describe("a comfortable card's rows on a narrow column", () => {
+  it("wrap to a second line instead of clipping: the kind and count, project · agent · age, the pills", async () => {
+    fakeBackend(
+      { ...planPages(), "inbox/triage.md": "---\ntype: plan\nstatus: todo\nstage: needs-triage\n---\n# A plan to triage\n" },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(card("A plan to triage")).toBeTruthy());
+
+    const c = card("A plan to triage");
+    expect(within(c).getByTestId("kind")).toHaveClass("flex-wrap");
+    expect(within(c).getByTestId("kind")).not.toHaveClass("h-4");
+    expect(within(c).getByTestId("meta")).toHaveClass("flex-wrap");
+    expect(within(c).getByTestId("meta")).not.toHaveClass("truncate");
+    const pills = within(c).getByTestId("pills");
+    expect(pills).toHaveClass("flex-wrap");
+    for (const pill of [within(c).getByTestId("unfiled"), within(c).getByTestId("stage")]) expect(pill).toHaveClass("pill-wrap");
+    expect(within(c).getByTestId("stage")).toHaveTextContent("needs-triage");
+  });
+});

@@ -266,7 +266,7 @@ describe("the Board card's run icon", () => {
     await board();
 
     expect(runIconOf("Board")).toHaveAccessibleName("Run: Build TICK-021");
-    expect(runIconOf("Spec")).toHaveAccessibleName("Run: Make tickets");
+    expect(runIconOf("Spec"), "its plan already has tickets: no Make tickets").toBeNull();
     expect(runIconOf("Review me")).toBeNull();
     expect(within(cardOf("Review me")!).getByTestId("action")).toHaveTextContent("Review TICK-022");
     expect(runIconOf("Plan v1"), "a draft plan is yours to review").toBeNull();

@@ -39,6 +39,7 @@ until curl -sf "http://localhost:$port/shots.html" >/dev/null; do
 done
 
 V1=projects/slate/plans/2026-12-24-v1
+BIG=projects/slate/plans/2026-12-26-v1
 
 # <name> <query>: one screen. Steps are comma separated (see harness.ts).
 SCREENS="
@@ -50,7 +51,8 @@ SCREENS="
 03i-board-compact|mode=plan&density=compact&many=1&steps=focus:view,key:l,key:l
 03j-board-comfortable-many|mode=plan&many=1&steps=focus:view,key:l,key:l
 03b-board-sidebar|mode=plan&steps=focus:view,key:j
-03c-board-expanded|mode=plan&steps=click:%5Bdata-card%3D%22$V1/plan.md%22%5D,focus:view,key:j,key:j
+03c-board-expanded|mode=plan&big=1&steps=click:%5Bdata-card%3D%22$BIG/plan.md%22%5D,focus:view,key:j,key:j
+03k-board-expanded-done|mode=plan&big=1&steps=click:%5Bdata-card%3D%22$BIG/plan.md%22%5D,focus:view,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:l,wait:200
 03d-board-empty-awaiting|mode=plan&steps=select:%5Baria-label%3DProject%5D=budget-app,focus:view
 03f-board-pipeline|mode=plan&steps=focus:view,key:l,key:l,key:i,wait:400
 03g-board-stack|mode=plan&steps=focus:view,key:l,key:l,key:s,wait:400

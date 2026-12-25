@@ -72,6 +72,27 @@ export const MANY_PAGES: Record<string, string> = Object.fromEntries(
   ]),
 );
 
+/** `big=1`: slate v1 as the plan-card review saw it (TICK-038): 37 tickets, 31 done, one in progress, two next, three blocked in a chain. */
+const BIG = "projects/slate/plans/2026-12-26-v1";
+const DONE_TITLES = [
+  "Space format", "Pages", "Wiki links", "Search", "Picker", "Sidebar", "Board", "Today", "Grill form", "Review", "Themes",
+  "History", "Pins", "Templates", "Capture", "Filing", "Insights", "Semantic search", "MCP server", "Copy for Claude", "Pipeline",
+  "Stack", "Repo status", "Agents", "Sessions", "Run buttons", "Notifications", "Settings", "Action registry", "Bench", "Install",
+];
+const bigTicket = (n: number, title: string, front: string) =>
+  `---\ntype: ticket\nid: TICK-0${String(n).padStart(2, "0")}\n${front}---\n# TICK-0${String(n).padStart(2, "0")}: ${title}\n`;
+export const BIG_PAGES: Record<string, string> = {
+  [`${BIG}/plan.md`]: "---\ntype: plan\nstatus: doing\nstage: grilled\n---\n# Plan — slate v1\n\nThe app, the MCP server and the skills.\n",
+  [`${BIG}/spec/SPEC-001.md`]: "---\ntype: spec\nstatus: done\nstage: ready\ndone: 2026-12-24\n---\n# SPEC-001 — slate v1\n",
+  ...Object.fromEntries(DONE_TITLES.map((t, i) => [`${BIG}/tickets/TICK-0${String(i + 1).padStart(2, "0")}.md`, bigTicket(i + 1, t, "status: done\ndone: 2026-12-24\n")])),
+  [`${BIG}/tickets/TICK-032.md`]: bigTicket(32, "One status: status: is the column, stage: the lifecycle", "status: doing\n"),
+  [`${BIG}/tickets/TICK-033.md`]: bigTicket(33, "Layout pass (Priya)", "status: todo\nblocked_by: [TICK-036]\n"),
+  [`${BIG}/tickets/TICK-034.md`]: bigTicket(34, "Frontmatter pills", "status: todo\nblocked_by: [TICK-033]\n"),
+  [`${BIG}/tickets/TICK-035.md`]: bigTicket(35, "Quieter Board header", "status: todo\nblocked_by: [TICK-034]\n"),
+  [`${BIG}/tickets/TICK-036.md`]: bigTicket(36, "Fewer nouns: card, task, Space", "status: todo\npriority: 1\n"),
+  [`${BIG}/tickets/TICK-037.md`]: bigTicket(37, "Guide rewrite", "status: todo\n"),
+};
+
 const minutes = (n: number) => n * 60;
 const NOW_S = Math.floor(Date.now() / 1000);
 const repoStatus = (branch: string, more: Partial<RepoStatus>): RepoStatus => ({

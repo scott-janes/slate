@@ -426,11 +426,42 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
         title: c.title,
         stage: c.page!.stage,
         column: c.page!.column,
+        group: "next",
+        priority: c.priority ?? null,
+        blocked_by: ids(front(here[c.path], "blocked_by")),
       });
     }
   }
+  // Rough stand-in for slate-core's rollup.rs (tested in Rust): open blockers, groups, then priority and id.
+  for (const plan of plans) {
+    const r = plan.page!.tickets;
+    if (!r) continue;
+    const open = new Set(r.tickets.filter((t) => t.column !== "done").map((t) => t.id));
+    for (const t of r.tickets) {
+      t.blocked_by = t.blocked_by.filter((b) => open.has(b));
+      t.group =
+        t.column === "doing" ? "doing"
+        : t.column === "awaiting-you" ? "awaiting-you"
+        : t.column === "done" ? "done"
+        : t.column === "todo" && !t.blocked_by.length ? "next"
+        : "blocked";
+    }
+    const order = ["doing", "awaiting-you", "next", "blocked", "done"];
+    const num = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
+    r.tickets.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || (a.priority ?? 9) - (b.priority ?? 9) || num(a.id) - num(b.id) || a.id.localeCompare(b.id));
+  }
+  // The folder outranks the stage (slate-core's for_claude): a plan with tickets builds, their spec has no step.
+  for (const c of cards) {
+    const plan = c.page!.plan ? cards.find((p) => p.path === c.page!.plan) : plans.includes(c) ? c : null;
+    if (!plan?.page!.tickets?.total || !c.page!.run) continue;
+    if (c === plan && c.page!.run !== "Build") c.page!.run = "Build";
+    if (c.kind === "spec") c.page!.run = null;
+  }
   return cards;
 }
+
+/** A frontmatter list (`[TICK-001, TICK-002]`) as its items. */
+const ids = (value: string | null): string[] => (value ?? "").replace(/[[\]]/g, "").split(",").map((x) => x.trim()).filter(Boolean);
 
 /** Sets frontmatter `key: value` in a Page's text, or adds it last (as the core does). */
 export function setFront(text: string, key: string, value: string): string {

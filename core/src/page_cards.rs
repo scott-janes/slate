@@ -14,6 +14,8 @@ use crate::grill;
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
 
+pub use crate::rollup::{RolledTicket, Rollup, TicketGroup};
+
 /// A Page card's Board column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -85,26 +87,6 @@ pub struct Action {
     pub label: String,
 }
 
-/// A plan card's tickets: how many are open (not in Done) of all of them,
-/// and each, in path order.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-pub struct Rollup {
-    pub open: usize,
-    pub total: usize,
-    pub tickets: Vec<RolledTicket>,
-}
-
-/// One ticket listed on its plan's card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RolledTicket {
-    pub path: String,
-    pub id: String,
-    pub title: String,
-    /// Its stage (frontmatter `stage:`, else its old `state:`'s).
-    pub stage: Option<String>,
-    pub column: Column,
-}
-
 /// Open and total task lines (outside code) on a Page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Progress {
@@ -138,6 +120,9 @@ pub struct PageCard {
     pub round: Option<RoundCount>,
     /// A ticket's `id:`, else the `TICK-NNN` its file name starts with.
     pub ticket_id: Option<String>,
+    /// A ticket's frontmatter `blocked_by:` ids, as written (boxed: a
+    /// Board column holds many cards).
+    pub blocked_by: Box<[String]>,
     /// Frontmatter `plan:` as written (a plan folder's name).
     pub plan_key: Option<String>,
     /// A grill round's frontmatter `round:`.
@@ -236,6 +221,14 @@ impl PageCard {
             };
             Action { kind, label }
         });
+        let blocked_by = match kind.as_deref() {
+            Some("ticket") => doc
+                .value("blocked_by")
+                .map(crate::pipeline::id_list)
+                .unwrap_or_default()
+                .into_boxed_slice(),
+            _ => Box::default(),
+        };
         let jira = (kind.as_deref() == Some("plan"))
             .then(|| crate::pipeline::jira_of(&doc))
             .flatten();
@@ -266,6 +259,7 @@ impl PageCard {
                 open: r.open(),
                 total: r.questions.len(),
             }),
+            blocked_by,
             ticket_id,
             plan_key: doc.value("plan").map(str::to_string),
             round_number: doc.value("round").and_then(|n| n.parse().ok()),
@@ -381,22 +375,7 @@ fn link(cards: &mut [PageCard]) {
             _ => false,
         };
     }
-    let mut rollups: std::collections::HashMap<String, Rollup> = Default::default();
-    for card in cards.iter().filter(|c| c.kind.as_deref() == Some("ticket")) {
-        let Some(plan) = &card.plan else { continue };
-        let r = rollups.entry(plan.clone()).or_default();
-        r.total += 1;
-        if !card.done() {
-            r.open += 1;
-        }
-        r.tickets.push(RolledTicket {
-            path: card.path.clone(),
-            id: card.ticket_id.clone().unwrap_or_else(|| card.title.clone()),
-            title: card.title.clone(),
-            stage: card.stage.clone(),
-            column: card.column,
-        });
-    }
+    let mut rollups = crate::rollup::roll_up(cards);
     for card in cards.iter_mut() {
         card.tickets = rollups.remove(&card.path);
     }

@@ -156,6 +156,32 @@ fn cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
     assert_eq!(cards[2]["action"]["label"], "Review TICK-002");
     assert_eq!(cards[1]["tickets"]["open"], 2);
     assert_eq!(cards[1]["tickets"]["total"], 2);
+    // Grouped as the plan card lists them: Awaiting you before Next.
+    assert_eq!(
+        cards[1]["tickets"]["tickets"],
+        json!([
+            {
+                "path": "projects/aeris/tickets/TICK-002-login.md",
+                "id": "TICK-002",
+                "title": "TICK-002: Login",
+                "stage": null,
+                "column": "awaiting-you",
+                "group": "awaiting-you",
+                "priority": null,
+                "blocked_by": [],
+            },
+            {
+                "path": "projects/aeris/tickets/TICK-003-logout.md",
+                "id": "TICK-003",
+                "title": "TICK-003: Logout",
+                "stage": null,
+                "column": "todo",
+                "group": "next",
+                "priority": null,
+                "blocked_by": [],
+            },
+        ])
+    );
     assert_eq!(
         paths(&with),
         [

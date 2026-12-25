@@ -20,6 +20,7 @@ const TICKET = "plans/v1/tickets/TICK-021-board.md";
 const pages = (): Record<string, string> => ({
   [PLAN]: "---\ntype: plan\nstate: grilled\n---\n# Plan v1\n",
   [SMALL]: "---\ntype: plan\nstate: grilled\nsize: small\n---\n# Small fix\n",
+  "plans/v2/plan.md": "---\ntype: plan\nstate: grilled\n---\n# Plan v2\n",
   [TICKET]: "---\ntype: ticket\nid: TICK-021\nstate: doing\n---\n# Board\n",
   "plans/v1/tickets/TICK-022-review.md": "---\ntype: ticket\nid: TICK-022\nstatus: awaiting-you\n---\n# Review me\n",
 });
@@ -35,7 +36,8 @@ describe("the Board's next-step buttons", () => {
     await waitFor(() => expect(runOf("Board")).toBeTruthy());
 
     expect(runOf("Board")).toHaveTextContent("Build TICK-021");
-    expect(runOf("Plan v1")).toHaveTextContent("Write spec");
+    expect(runOf("Plan v2")).toHaveTextContent("Write spec");
+    expect(runOf("Plan v1"), "grilled, but it has tickets: the folder outranks the stage").toHaveTextContent(/^Build$/);
     expect(runOf("Small fix"), "size: small builds from Decisions").toHaveTextContent("Build");
     expect(runOf("Small fix")).not.toHaveTextContent("spec");
     expect(runOf("Review me")).toBeNull();

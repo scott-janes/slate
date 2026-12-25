@@ -286,6 +286,12 @@ pub struct RolledTicketInfo {
     pub stage: Option<String>,
     /// Its Board column.
     pub column: String,
+    /// Where its plan's card lists it: `doing`, `awaiting-you`, `next`,
+    /// `blocked` or `done` (the list is in that order, then priority, then id).
+    pub group: String,
+    pub priority: Option<u8>,
+    /// The plan's tickets it waits on that are not yet in Done.
+    pub blocked_by: Vec<String>,
 }
 
 impl From<PageCard> for CardInfo {
@@ -330,6 +336,12 @@ impl From<PageCard> for CardInfo {
                         title: t.title,
                         stage: t.stage,
                         column: t.column.as_str().to_string(),
+                        group: serde_json::to_value(t.group)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_string))
+                            .unwrap_or_default(),
+                        priority: t.priority,
+                        blocked_by: t.blocked_by,
                     })
                     .collect(),
             }),

@@ -8,20 +8,21 @@
 //   &semantic=1 (semantic search on)
 //   &sessions=1 (the v1 plan's agent sessions, a transcript, and live sessions for the Agents tab)
 //   &density=compact (the Board's compact cards) &many=1 (a dozen more tickets in To do and Doing)
+//   &big=1 (a 37-ticket plan, slate v1 as the plan-card review saw it)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
 import App from "../App.svelte";
 import type { AppMode, Density, ThemeId } from "../lib/api";
 import { defaultSettings, fakeBackend } from "../test-fakes";
-import { AGENT_HISTORY, AGENT_OUTPUT, LIVE, MANY_PAGES, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
+import { AGENT_HISTORY, AGENT_OUTPUT, BIG_PAGES, LIVE, MANY_PAGES, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
 
 const q = new URLSearchParams(location.search);
 const settings = defaultSettings();
 settings.appearance.theme = (q.get("theme") ?? "tokyo-night-moon") as ThemeId;
 settings.appearance.font_size = 13;
 settings.appearance.font_family = "Monaspace Neon NF";
-const pages = { ...structuredClone(PAGES), ...(q.get("many") ? MANY_PAGES : {}) };
+const pages = { ...structuredClone(PAGES), ...(q.get("many") ? MANY_PAGES : {}), ...(q.get("big") ? BIG_PAGES : {}) };
 const withSessions = !!q.get("sessions");
 const backend = fakeBackend(pages, {
   ...OPTIONS,
