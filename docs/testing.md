@@ -1,0 +1,71 @@
+# Testing
+
+The commands and seams are in AGENTS.md; this is the detail.
+
+## Rust
+
+- Test first, through public interfaces; expected values are literals or
+  format-doc examples. Every format rule in `space-format.md` has a parser
+  test on that document's example (its `#### Example:` blocks are
+  fixtures).
+- Core tests build Spaces in temp dirs with `TempSpace`
+  (`core/tests/support`): one or several Spaces, their config and home.
+- Mock only the clock, UID randomness (`UidSource`), the embedder
+  (`FakeEmbedder`; `SLATE_EMBEDDER=fake` in a build with slate-core's
+  `fake-embedder` feature, which the app's dev-dependency turns on), watcher
+  timing (`ManualTiming`), `gh`, and Tauri `invoke`. Never the core's own
+  modules or the filesystem (use temp dirs). Tests run git for real in temp
+  repos. No test loads or downloads the real embedding model.
+- Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp
+  dirs (`SpacesConfig::with_cache_root`/`with_data_root`, or
+  `SLATE_CACHE_DIR`/`SLATE_DATA_DIR`; the stdio harness unsets both unless
+  a test sets them). Creating a Space runs the real `git init`, on temp
+  dirs. `SLATE_TODAY=YYYY-MM-DD` fixes `slate mcp`'s clock; the core takes
+  `today` as an argument.
+- MCP stdio tests (`app/tests/mcp_stdio/`) spawn the real `slate mcp` and
+  speak JSON-RPC; every MCP tool has at least one. `integrity.rs` opens,
+  builds the Board, searches and reads through MCP a copy of
+  `app/tests/fixtures/space/` and asserts no byte changed.
+- Card edits (status, done, priority) are tested for touching only their
+  own line.
+- `make bench` is in `bench.md`; it is not part of `make check`.
+
+## UI
+
+- Component tests sit beside components as `*.test.ts` and fake `invoke`
+  with `mockIPC` through `fakeBackend` (`app/ui/src/test-fakes.ts`, the
+  rest in `test-fakes/`).
+- The fake keeps Pages per Space (`spacePages`, `pagesOf`) and refuses Page
+  commands for a Space the window no longer shows; `backend.outside({...},
+  space?)` writes Pages as Claude would and sends the `page-changes` and
+  `space-changes` events. Writing `backend.pages` directly is a change the
+  watcher hasn't reported yet.
+- Rough stand-ins over the fake's Pages (`fakeCards`, `fakeQuestions`; its
+  today is 2026-12-24), whose real rules are tested in Rust: the Board
+  (`fakePageCard` for Page cards, `set_page`, `add_page_card`), plans,
+  Today, todos (`todos`, `add_todo`, `push_todo`, `delete_todo`,
+  `make_plan`), plan (`add_ticket`, `add_grill_round`, `cycle_state`), Card
+  and grill commands (`grill_round`, `answer_grill`, `reopen_grill`,
+  `rephrase_grill`), templates (`templates`, `create_from_template`,
+  `create_template`), `backlinks`, `search` (every word in the Page, the
+  last as a prefix; the first line with the most words), pins (`pins`,
+  `pin_page`, `set_pins`; `options.pins`, `backend.pins`; a moved or deleted
+  Page's pin follows), `copy_link` (uids `fake0001`, …), `for_claude`,
+  `open_link`/`open_external` (calls only), `save_settings`'s key checks
+  (`fakeKeysProblem`) and the settings view's leader actions and reserved
+  shortcuts (`fakeCatalog`).
+- `backend.hold(cmd)` keeps a command in flight and `backend.fail(cmd,
+  error)` makes it fail (null stops). Quick capture: `backend.quickCapture()`.
+  Semantic: `options.semantic`, `backend.semantic`, `SEMANTIC_OFF`. Repo
+  status: `options.repo`. Insights: `options.insights` (else
+  `emptyInsights`); the fake writes `weekly_review`'s page itself.
+- Drive the editor as a user would (keyboard, or `view.dispatch` for typed
+  text); don't test CodeMirror internals or pixels. Mermaid needs real
+  layout, so tests `vi.mock("mermaid")`; Shiki runs for real. jsdom has no
+  layout, so Vim's visual `j`/`k` misbehave there (select lines with `ip`
+  or a count + `G`), and Vim's `/` prompt reads Enter by `keyCode` (send it
+  with `fireEvent.keyDown`).
+- `actions.test.ts` fails if a keyed action has no click place or a
+  `data-action` names no action; `lib/contrast.test.ts` checks every theme.
+- No full-GUI end-to-end tests (Tauri's WebDriver doesn't support macOS):
+  agents can't see the window, so verify through tests and `make app`.

@@ -116,6 +116,7 @@ pub fn save_settings(
     settings(config, fonts)
 }
 
+/// The font families installed on this Mac, sorted and without duplicates.
 pub(super) fn installed_fonts() -> Vec<String> {
     let mut families = font_kit::source::SystemSource::new()
         .all_families()

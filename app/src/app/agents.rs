@@ -501,7 +501,6 @@ pub(super) fn settings_mut(
     }
 }
 
-/// The font families installed on this Mac, sorted and without duplicates.
 /// The `slate` to register as an MCP server: `~/.local/bin/slate` (what
 /// `make install` links) when it is there, else this binary.
 pub(super) fn slate_path(home: &std::path::Path) -> PathBuf {

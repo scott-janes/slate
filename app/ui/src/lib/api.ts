@@ -1,4 +1,4 @@
-// The app's Tauri commands (app/src/app.rs), typed. Everything the UI asks
+// The app's Tauri commands (app/src/app/commands/), typed. Everything the UI asks
 // of slate-core goes through here; component tests fake it with mockIPC.
 // The types the commands send are in `types/`, by area, re-exported here.
 import { invoke } from "@tauri-apps/api/core";
@@ -21,21 +21,21 @@ export * from "./types/insights";
 /** The Tauri event the app sends each debounced batch of outside changes on. */
 export const PAGE_CHANGES_EVENT = "page-changes";
 
-/** The event a window gets when a `slate://` link for its Space was followed: the Page's path (`OPEN_LINK` in `app.rs`). */
+/** The event a window gets when a `slate://` link for its Space was followed: the Page's path (`OPEN_LINK` in `app/src/app/mod.rs`). */
 export const OPEN_LINK_EVENT = "open-link";
 
 /** The Tauri event every window gets each batch of changes in any Space on (for Today). */
 export const SPACE_CHANGES_EVENT = "space-changes";
 
-/** The event every window gets when slate committed in a Space: the Space's name (`HISTORY_EVENT` in app.rs). */
+/** The event every window gets when slate committed in a Space: the Space's name (`HISTORY_EVENT` in app/src/app/mod.rs). */
 export const HISTORY_EVENT = "history-changed";
-/** Sent to every window while the semantic model downloads: `[bytes so far, of]` (`SEMANTIC_PROGRESS_EVENT` in app.rs). */
+/** Sent to every window while the semantic model downloads: `[bytes so far, of]` (`SEMANTIC_PROGRESS_EVENT` in app/src/app/mod.rs). */
 export const SEMANTIC_PROGRESS_EVENT = "semantic-progress";
 
-/** The event agent runs are reported on (`AGENT_EVENT` in app.rs). */
+/** The event agent runs are reported on (`AGENT_EVENT` in app/src/app/mod.rs). */
 export const AGENT_EVENT = "agent-event";
 
-/** The event a window opens quick capture on, when the system-wide shortcut is pressed (`QUICK_CAPTURE` in app.rs). */
+/** The event a window opens quick capture on, when the system-wide shortcut is pressed (`QUICK_CAPTURE` in app/src/app/mod.rs). */
 export const QUICK_CAPTURE_EVENT = "quick-capture";
 
 export const api = {
