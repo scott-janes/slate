@@ -143,7 +143,7 @@ describe("INSIGHTS", () => {
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
     expect(backend.of("read_page").at(-1)?.args).toMatchObject({ path: T2 });
 
-    await userEvent.keyboard(" 4");
+    await userEvent.keyboard(" ti");
     await screen.findByRole("region", { name: "Behind Cycle time" });
     await userEvent.click(within(view()).getByRole("button", { name: /Overview/ }));
     await userEvent.click(within(tile(5)).getByRole("button", { name: /TICK-002: Login/ }));
@@ -167,7 +167,7 @@ describe("INSIGHTS", () => {
     press("p");
     await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
 
-    await userEvent.keyboard(" 4");
+    await userEvent.keyboard(" ti");
     await screen.findByRole("region", { name: "Behind Done per day" });
     await userEvent.click(screen.getByRole("button", { name: /^to PLAN/ }));
     await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
@@ -232,7 +232,7 @@ describe("INSIGHTS", () => {
 
     // Edited afterwards; SPC t w again opens it as it is.
     backend.pages["reviews/weekly/2026-W52.md"] = "# Mine\n";
-    await userEvent.keyboard(" 4");
+    await userEvent.keyboard(" ti");
     await screen.findByText("Done per day");
     view().focus();
     await userEvent.keyboard(" tw");
@@ -240,7 +240,7 @@ describe("INSIGHTS", () => {
     expect(backend.pages["reviews/weekly/2026-W52.md"]).toBe("# Mine\n");
     expect(backend.of("weekly_review")).toHaveLength(2);
 
-    await userEvent.keyboard(" 4");
+    await userEvent.keyboard(" ti");
     await userEvent.click(within(await screen.findByRole("list", { name: "Dashboards" })).getByRole("button", { name: /Weekly review/ }));
     await waitFor(() => expect(backend.of("weekly_review")).toHaveLength(3));
   });

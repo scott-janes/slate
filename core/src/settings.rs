@@ -98,6 +98,7 @@ pub enum LeaderAction {
     ModeWrite,
     ModePlan,
     ModeReview,
+    /// INSIGHTS: a mode, but not a mode tab (`SPC t i`, the palette, Settings).
     ModeInsights,
     ModeToday,
     /// Zen: the sidebar down to its rail, the buffer centred.
@@ -234,8 +235,8 @@ impl LeaderAction {
             Self::ModeWrite => "1",
             Self::ModePlan => "2",
             Self::ModeReview => "3",
-            Self::ModeInsights => "4",
-            Self::ModeToday => "5",
+            Self::ModeInsights => "ti",
+            Self::ModeToday => "4",
             Self::Zen => "z",
             Self::CommandPalette => ":",
             Self::HarpoonAdd => "ha",
@@ -279,7 +280,7 @@ impl LeaderAction {
             Self::ModeWrite => "WRITE",
             Self::ModePlan => "PLAN",
             Self::ModeReview => "REVIEW",
-            Self::ModeInsights => "INSIGHTS",
+            Self::ModeInsights => "Insights",
             Self::ModeToday => "TODAY",
             Self::Zen => "Zen",
             Self::CommandPalette => "Command palette",
@@ -317,8 +318,13 @@ pub const LEADER_GROUPS: [(&str, &str); 8] = [
 
 /// Bindings slate once had by default that now clash with a newer one:
 /// a saved binding still on one of these reads as the action's default.
-/// (`SPC y` was Copy link until it became the Copy group.)
-const RETIRED_DEFAULTS: [(LeaderAction, &str); 1] = [(LeaderAction::CopyLink, "y")];
+/// (`SPC y` was Copy link until it became the Copy group; INSIGHTS was
+/// `SPC 4` and TODAY `SPC 5` until INSIGHTS left the mode tabs.)
+const RETIRED_DEFAULTS: [(LeaderAction, &str); 3] = [
+    (LeaderAction::CopyLink, "y"),
+    (LeaderAction::ModeInsights, "4"),
+    (LeaderAction::ModeToday, "5"),
+];
 
 /// A shortcut that works anywhere in the window (with ⌘, Ctrl or Alt), not
 /// after the leader.

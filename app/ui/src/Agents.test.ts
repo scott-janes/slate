@@ -221,7 +221,7 @@ describe("presence", () => {
     });
     expect(row.querySelector("[data-presence]")).toHaveTextContent("Claude");
 
-    await userEvent.keyboard(" 5");
+    await userEvent.keyboard(" 4");
     const today = await screen.findByRole("region", { name: "Agent sessions" });
     expect(today).toHaveTextContent("Claude");
     expect(today).toHaveTextContent("plan");

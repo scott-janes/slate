@@ -61,7 +61,7 @@
     style:background={colour}
     style:color="var(--modes-fg)"
     aria-haspopup="menu"
-    title="Modes and panels (SPC 1-5)"
+    title="Modes and panels (SPC 1-4)"
     onclick={(e) => onmodemenu?.(e.currentTarget)}
   >
     {mode.label}

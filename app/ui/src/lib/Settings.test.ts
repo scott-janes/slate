@@ -367,6 +367,7 @@ describe("Settings: sections, search and reset", () => {
       "Spaces",
       "Agents",
       "Notifications",
+      "Insights",
       "Startup",
       "Help",
     ]);

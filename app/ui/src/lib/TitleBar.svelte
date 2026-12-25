@@ -1,7 +1,7 @@
 <script lang="ts">
   // The window's title bar (38px, macOS overlay style): the traffic lights
   // sit in its first 78px (drawn by macOS), then the mode tabs ("1 Write" …
-  // "5 Today", the active one underlined in its mode colour), and on the
+  // "4 Today"; INSIGHTS has no tab), the active one underlined in its mode colour), and on the
   // right Find (the pickers' menu), the Space (⌘⇧O switches), Help and
   // Settings; each tab and button runs its action. Settings and Help replace
   // the whole window, so they get their own centred title here instead of
@@ -10,7 +10,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import HelpIcon from "@lucide/svelte/icons/circle-help";
   import type { AppMode } from "./api";
-  import { MODES } from "./modes";
+  import { MODE_TABS } from "./modes";
 
   interface Props {
     mode: AppMode;
@@ -41,7 +41,7 @@
     <span class="ml-auto"><kbd>{screenKey}</kbd></span>
   {:else}
     <div role="tablist" aria-label="Modes" class="flex h-full items-stretch">
-      {#each MODES as m, i (m.id)}
+      {#each MODE_TABS as m, i (m.id)}
         <button
           role="tab"
           aria-selected={m.id === mode}
@@ -61,7 +61,7 @@
         <SearchIcon size={14} strokeWidth={1.5} />
       </button>
       <button class="titlebar-space" data-action="switch-space" aria-label="Switch Space (⌘⇧O): {space ?? ''}" title="Switch Space (⌘⇧O)" onclick={onswitchspace}>{space ?? ""}</button>
-      <kbd>SPC 1-5</kbd>
+      <kbd>SPC 1-4</kbd>
       <button class="titlebar-icon" data-action="help help-f1 help-key" aria-label="Help" title="Help (SPC ?, F1)" onclick={() => onaction("help")}>
         <HelpIcon size={14} strokeWidth={1.5} />
       </button>

@@ -37,7 +37,7 @@ async function openPage(name: string) {
 }
 
 describe("the title bar", () => {
-  it("a mode tab switches modes as SPC 1-5 do", async () => {
+  it("a mode tab switches modes as SPC 1-4 do", async () => {
     fakeBackend(pages());
     render(App);
     await openPage("a");

@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** Settings' sections, in the order the list shows them. */
-  export type SettingsSection = "appearance" | "editor" | "preview" | "search" | "keybindings" | "spaces" | "agents" | "notifications" | "startup" | "help";
+  export type SettingsSection = "appearance" | "editor" | "preview" | "search" | "keybindings" | "spaces" | "agents" | "notifications" | "insights" | "startup" | "help";
 
   export const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "appearance", label: "Appearance" },
@@ -11,6 +11,7 @@
     { id: "spaces", label: "Spaces" },
     { id: "agents", label: "Agents" },
     { id: "notifications", label: "Notifications" },
+    { id: "insights", label: "Insights" },
     { id: "startup", label: "Startup" },
     { id: "help", label: "Help" },
   ];
@@ -35,6 +36,8 @@
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only cards and tasks with priority 1 notify; the rest wait in TODAY." },
     quiet: { section: "notifications", group: "Quiet hours", label: "Quiet hours", help: "No notifications from the first time up to the second (it may cross midnight). What arrives meanwhile isn't kept for later." },
+    insights: { section: "insights", group: "Insights", label: "Insights", help: "Dashboards over your Spaces: work done, cycle time, grill rounds, Claude vs you, stale work, projects. Also SPC t i, or Insights in the palette." },
+    weekly: { section: "insights", group: "Insights", label: "Weekly review", help: "Write (or open) this week's review Page from the numbers. Also SPC t w, or TODAY's Weekly review." },
     first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
     start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },
     restore: { section: "startup", group: "When slate starts", label: "Reopen last session's windows and Pages", help: "Each window comes back with its Space, Page and mode." },
@@ -81,6 +84,7 @@
   import NotificationsIcon from "@lucide/svelte/icons/bell";
   import HelpIcon from "@lucide/svelte/icons/circle-help";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import InsightsIcon from "@lucide/svelte/icons/chart-column";
 
   const ICONS = {
     appearance: AppearanceIcon,
@@ -91,6 +95,7 @@
     spaces: SpacesIcon,
     agents: AgentsIcon,
     notifications: NotificationsIcon,
+    insights: InsightsIcon,
     startup: StartupIcon,
     help: HelpIcon,
   } as const;
@@ -111,9 +116,11 @@
     topic?: string;
     /** Told the section shown, as it changes (for the window's title). */
     onsection?: (section: SettingsSection) => void;
+    /** Runs a registry action (Insights' Open and Weekly review), closing Settings. */
+    onrun?: (id: string) => void;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection, onrun }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -677,6 +684,24 @@
                 {:else}
                   <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
                 {/each}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(R.insights.group)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{R.insights.group}</legend>
+              <div class="panel">
+                {#if shown(R.insights)}
+                  <SettingRow label={R.insights.label} help={R.insights.help}>
+                    <button class="btn btn-secondary" data-action="mode-insights" onclick={() => onrun?.("mode-insights")}>Open Insights</button>
+                  </SettingRow>
+                {/if}
+                {#if shown(R.weekly)}
+                  <SettingRow label={R.weekly.label} help={R.weekly.help}>
+                    <button class="btn btn-secondary" data-action="weekly-review" onclick={() => onrun?.("weekly-review")}>Write the weekly review</button>
+                  </SettingRow>
+                {/if}
               </div>
             </fieldset>
           {/if}

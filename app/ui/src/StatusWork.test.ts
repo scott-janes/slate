@@ -24,7 +24,7 @@ describe("the status bar's work counts", () => {
 
     await waitFor(() => expect(work()).toHaveTextContent("2 awaiting · 2 doing"));
     expect(within(bar()).queryByTestId("status-hint")).toBeNull();
-    for (const [keys, mode] of [[" 2", "PLAN"], [" 3", "REVIEW"], [" 4", "INSIGHTS"], [" 1", "WRITE"]]) {
+    for (const [keys, mode] of [[" 2", "PLAN"], [" 3", "REVIEW"], [" ti", "INSIGHTS"], [" 1", "WRITE"]]) {
       await userEvent.keyboard(keys);
       await waitFor(() => expect(appMode()).toHaveTextContent(mode));
       expect(work()).toHaveTextContent("2 awaiting · 2 doing");

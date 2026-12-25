@@ -2,7 +2,7 @@
 // and branch, WRITE's Copy and ⋯, the editor's right-click. Each item is a
 // leader action (slate-core's label, its keys, its handler).
 import { type MenuItem, scopedItem } from "../actions";
-import { MODES } from "../modes";
+import { MODE_TABS } from "../modes";
 import { run } from "./leaderHandlers";
 import type { AppWindow } from "./window.svelte";
 
@@ -43,9 +43,9 @@ export function closeMenu(w: AppWindow) {
 /** The title bar's Find menu: the pickers. */
 export const findItems = (w: AppWindow) =>
   ["quick-switcher", "search", "recent-pages", "resume-search", "command-palette"].map((id) => leaderItem(w, id));
-/** The status bar's mode block: the modes, then the window's panels. */
+/** The status bar's mode block: the four modes, then the window's panels. */
 export const modeItems = (w: AppWindow): MenuItem[] => [
-  ...MODES.map((m) => leaderItem(w, m.action, { disabled: false })),
+  ...MODE_TABS.map((m) => leaderItem(w, m.action, { disabled: false })),
   leaderItem(w, "command-palette", { separator: true }),
   leaderItem(w, "toggle-tree"),
   leaderItem(w, "agent-panel"),

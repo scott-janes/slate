@@ -85,7 +85,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   "mode-write": ["palette", "which-key", "title-bar", "status-bar"],
   "mode-plan": ["palette", "which-key", "title-bar", "status-bar"],
   "mode-review": ["palette", "which-key", "title-bar", "status-bar"],
-  "mode-insights": ["palette", "which-key", "title-bar", "status-bar"],
+  "mode-insights": ["palette", "which-key", "button"],
   "mode-today": ["palette", "which-key", "title-bar", "status-bar"],
   zen: ["palette", "which-key", "write-header"],
   "command-palette": ["which-key", "title-bar", "status-bar"],
