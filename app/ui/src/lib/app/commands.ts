@@ -8,6 +8,7 @@ import { message } from "../pageSession.svelte";
 import { windowCommands } from "../picker/commands";
 import { fuzzySource } from "../picker/source";
 import type { Command } from "../picker/sources";
+import { leaderKeysOf } from "./menus";
 import { fileToProject, openSwitcher } from "./overlays";
 import type { AppWindow } from "./window.svelte";
 
@@ -104,15 +105,13 @@ export function toggleAgentPanel(w: AppWindow) {
 
 /** The palette's run commands: the Run button's label (slate-core's) with SPC a a's keys, and the plan's Sessions. */
 function runCommands(w: AppWindow): Command[] {
-  const keys = w.settings?.settings.keys;
-  const leader = keys?.leader === "space" ? "SPC" : (keys?.leader ?? "SPC");
-  const bound = keys?.leader_bindings["agent-run"];
+  const keys = leaderKeysOf(w, "agent-run");
   const list: Command[] = [];
   if (w.openStep)
     list.push({
       id: "run-next-step",
       label: `Run ▸ ${w.openStep.label}`,
-      keys: bound ? [`${leader} ${[...bound].join(" ")}`] : [],
+      keys: keys ? [keys] : [],
       ready: true,
       run: () => void runAgent(w, null),
     });
