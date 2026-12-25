@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use slate_core::agents::{
     AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse, Terminal, find_program,
     headless_command, interactive_command, project_repo, prompt_for, send_answers_prompt,
-    stream_user_message, terminal_command,
+    stream_user_message, terminal_command, wezterm_list, wezterm_spawn, wezterm_start,
 };
 use slate_core::claude::{ForClaude, SwCommand};
 use slate_core::pages::Author;
@@ -187,6 +187,62 @@ fn terminal_runs_open_the_configured_terminal() {
         ),
         "{:?}",
         iterm.args
+    );
+}
+
+#[test]
+fn wezterm_opens_a_tab_in_the_running_wezterm_or_starts_it() {
+    let settings = AgentsSettings::default();
+    let line = interactive_command(
+        &settings,
+        AgentKind::Claude,
+        Some("/sw:build \"/s/t.md\""),
+        &SessionUse::Resume("u1".into()),
+        Path::new("/work/my repo"),
+    )
+    .unwrap();
+    let wezterm = Path::new("/opt/homebrew/bin/wezterm");
+
+    let list = wezterm_list(wezterm);
+    let spawn = wezterm_spawn(wezterm, &line);
+    let start = wezterm_start(wezterm, &line);
+
+    assert_eq!(
+        list.to_string(),
+        "/opt/homebrew/bin/wezterm cli list --format json",
+        "read-only: it errors when no WezTerm GUI is running"
+    );
+    assert_eq!(
+        spawn.to_string(),
+        "/opt/homebrew/bin/wezterm cli spawn --cwd '/work/my repo' -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+    );
+    assert_eq!(
+        start.to_string(),
+        "/opt/homebrew/bin/wezterm start --cwd '/work/my repo' -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+    );
+    assert_eq!(spawn.cwd, PathBuf::from("/work/my repo"));
+    assert_eq!(
+        terminal_command(Terminal::WezTerm, &line).to_string(),
+        "wezterm cli spawn --cwd '/work/my repo' -- claude --resume u1 '/sw:build \"/s/t.md\"'"
+    );
+}
+
+#[test]
+fn the_terminal_defaults_to_wezterm_when_it_is_installed() {
+    let mut settings = AgentsSettings::default();
+    assert_eq!(settings.terminal, None);
+    assert_eq!(settings.terminal_for(true), Terminal::WezTerm);
+    assert_eq!(settings.terminal_for(false), Terminal::Terminal);
+
+    settings.terminal = Some(Terminal::ITerm);
+    assert_eq!(
+        settings.terminal_for(true),
+        Terminal::ITerm,
+        "a choice is kept"
+    );
+    assert_eq!(
+        Terminal::ALL.map(|t| t.label()),
+        ["WezTerm", "Terminal", "Ghostty", "iTerm"]
     );
 }
 
@@ -432,7 +488,7 @@ fn agents_settings_default_to_claude_and_read_from_config() {
 
     assert_eq!(agents.default, AgentKind::OpenCode);
     assert_eq!(agents.idle_minutes, 10);
-    assert_eq!(agents.terminal, Terminal::Ghostty);
+    assert_eq!(agents.terminal, Some(Terminal::Ghostty));
     assert_eq!(agents.opencode.headless, "oc run <prompt>");
     assert_eq!(agents.claude, defaults.claude);
 

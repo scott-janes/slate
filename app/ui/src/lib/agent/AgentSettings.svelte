@@ -107,13 +107,19 @@
         <option value="opencode">OpenCode</option>
       </select>
     </SettingRow>
-    <SettingRow label="Terminal" help="Where terminal runs (build, Open in terminal) open." for="setting-terminal">
+    <SettingRow
+      label="Terminal"
+      help="Where terminal runs (build, Open in terminal) open. WezTerm opens a new tab in the running WezTerm (wezterm cli spawn), or starts it (wezterm start)."
+      for="setting-terminal"
+    >
       <select
         id="setting-terminal"
         class={select}
-        value={agentsSettings.terminal}
-        onchange={(e) => save((a) => (a.terminal = e.currentTarget.value as AgentTerminal))}
+        value={agentsSettings.terminal ?? ""}
+        onchange={(e) => save((a) => (a.terminal = (e.currentTarget.value || null) as AgentTerminal | null))}
       >
+        <option value="">Automatic (WezTerm when installed, else Terminal)</option>
+        <option value="wezterm">WezTerm</option>
         <option value="terminal">Terminal</option>
         <option value="ghostty">Ghostty</option>
         <option value="iterm">iTerm</option>

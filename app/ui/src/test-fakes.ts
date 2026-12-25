@@ -23,6 +23,10 @@ import {
   type AppMode,
   type Board,
   type ConnectStatus,
+  type AgentSessionInfo,
+  type LiveSession,
+  type NextStep,
+  type TranscriptTurn,
   type RunMode,
   type Presence,
   type BoardFilter,
@@ -119,7 +123,7 @@ export const defaultSettings = (): Settings => ({
 export const defaultAgents = (): AgentsSettings => ({
   default: "claude",
   idle_minutes: 30,
-  terminal: "terminal",
+  terminal: null,
   sw_skills: "",
   claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },
   opencode: { headless: "opencode run <prompt>", interactive: "opencode --prompt <prompt>" },
@@ -258,6 +262,12 @@ export interface FakeOptions {
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Agent sessions writing Pages lately (`presence`). */
   presence?: Presence[];
+  /** Each plan's sessions (`plan_sessions`), by its `plan.md`. */
+  sessions?: Record<string, Omit<AgentSessionInfo, "current">[]>;
+  /** Agent transcripts (`session_transcript`), by session id. */
+  transcripts?: Record<string, TranscriptTurn[]>;
+  /** The sessions at work (`live_sessions`). */
+  live?: LiveSession[];
   /** The first Space's history (absent: no commits; `git` decides whether it is a repo). */
   history?: FakeHistory;
   /** Tickets' repo status by path (`repo_status`; absent: no repo). */
@@ -528,7 +538,39 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
     group: null,
     personal: false,
     round: questions ? progress : null,
-    page: { column, type, status, state, progress, action, plan: front(text, "plan"), tickets: null, rolled_up: false, jira: kind === "plan" ? fakeJira(text) : null },
+    page: {
+      column,
+      type,
+      status,
+      state,
+      progress,
+      action,
+      plan: front(text, "plan"),
+      tickets: null,
+      rolled_up: false,
+      jira: kind === "plan" ? fakeJira(text) : null,
+      run: action || column === "done" || kind === "grill" ? null : (fakeNextStep("", path, text)?.step ?? null),
+    },
+  };
+}
+
+/** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
+export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
+  const type = front(text, "type");
+  const state = front(text, "state") ?? front(text, "status");
+  const plan = type === "plan" ? ({ draft: "grill", grilled: "spec", ready: "build" } as Record<string, string>)[state ?? ""] : undefined;
+  const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
+  const command = plan ?? (type === "plan" ? undefined : byType[type ?? ""]) ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
+  if (!command) return null;
+  const step = ({ grill: "Grill", spec: "Write spec", build: "Build", tickets: "Make tickets", pickup: "Pick up", triage: "Triage" } as Record<string, string>)[command];
+  const stem = path.slice(path.lastIndexOf("/") + 1, -3);
+  const ticket = type === "ticket" ? (front(text, "id") ?? /^(TICK-\d+)/.exec(stem)?.[1] ?? null) : null;
+  return {
+    command,
+    step,
+    label: ticket ? `${step} ${ticket}` : `${step} with ${agent === "claude" ? "Claude" : "OpenCode"}`,
+    copy: `/sw:${command} "${root}/${path}"`,
+    mode: command === "build" || command === "pickup" ? "terminal" : "headless",
   };
 }
 
@@ -762,6 +804,9 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
   const agentPaths: Partial<Record<AgentKind, string>> = options.agentPaths ?? { claude: "/opt/homebrew/bin/claude" };
   const agentRuns: AgentRun[] = [];
   let presence: Presence[] = options.presence ?? [];
+  const sessions: Record<string, Omit<AgentSessionInfo, "current">[]> = structuredClone(options.sessions ?? {});
+  const transcripts = options.transcripts ?? {};
+  const live: LiveSession[] = options.live ?? [];
   const history: FakeHistory = structuredClone(options.history ?? {});
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
   const semantic = { enabled: options.semantic ?? false, downloaded: options.semantic ?? false };
@@ -1846,6 +1891,47 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       }
       case "agent_history":
         return agentRuns.map((r) => ({ ...r }));
+      case "next_step": {
+        const space = shown(args.space);
+        const path = args.path as string;
+        const agent = (args.agent as AgentKind | null) ?? settings.agents?.default ?? "claude";
+        const root = spaces.find((s) => s.name === space)!.path;
+        const step = fakeNextStep(root, path, pagesOf(space)[path] ?? "", agent);
+        if (!step) throw `Copy for Claude has no \`/sw:\` command for \`${path}\``;
+        return step;
+      }
+      case "plan_sessions": {
+        const space = shown(args.space);
+        const plan = planOf(space, args.path as string);
+        if (!plan) throw `\`${args.path}\` isn't in a plan, so it has no sessions`;
+        const text = pagesOf(space)[plan] ?? "";
+        const current = front(text, "agent_session")?.split(":")[1] ?? null;
+        const title = text.split("\n").find((l) => l.startsWith("# "))?.slice(2) ?? plan;
+        return { plan, title, sessions: (sessions[plan] ?? []).map((x) => ({ ...x, current: x.id === current })) };
+      }
+      case "session_make_current":
+      case "session_forget": {
+        const space = shown(args.space);
+        const plan = planOf(space, args.path as string);
+        if (!plan) throw `\`${args.path}\` isn't in a plan`;
+        const [agent, id] = (args.session as string).split(":");
+        const here = pagesOf(space);
+        const text = here[plan].replace(/agent_session: .*\n/, "");
+        if (cmd === "session_make_current") here[plan] = text.replace(/\n---\n/, `\nagent_session: ${agent}:${id}\n---\n`);
+        else {
+          if (front(here[plan], "agent_session") === args.session) here[plan] = text;
+          sessions[plan] = (sessions[plan] ?? []).filter((x) => x.id !== id);
+        }
+        return null;
+      }
+      case "session_transcript": {
+        const id = (args.session as string).split(":")[1];
+        if (!transcripts[id]) throw `Claude Code keeps no transcript of session ${id} that slate can find`;
+        return transcripts[id];
+      }
+      case "live_sessions":
+        shown(args.space);
+        return live;
       case "capture_target":
       case "capture": {
         // Rough stand-in for slate-core's quick capture (tested in Rust):

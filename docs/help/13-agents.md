@@ -10,12 +10,31 @@ yourself all work as before. Use whichever suits the moment.
 Open a Page and press `SPC a a` (or `⌘↵`). slate works out the Page's next
 `/sw:` step, the same command Copy for Claude would copy, and runs it with
 your default agent. `SPC a s` asks which agent first. Both are in the
-command palette too.
+command palette too, where the entry says the step: "Run ▸ Grill with
+Claude".
+
+### With the mouse
+
+- **The Page header** has a split button, **Run ▸ \<next step\>**: "Grill
+  with Claude", "Write spec with Claude", "Build TICK-021". The label is
+  the same one the palette and Copy for Claude use. The main part runs the
+  step with your default agent (`SPC a a`). The **▾** part opens a menu:
+  Run with Claude Code, Run with OpenCode (`SPC a s`), Copy for Claude
+  (`SPC c`) and Open in terminal. In the menu, `j` `k` and `<cr>` work too.
+  The button hides on a Page with no next step, and while a run on the
+  plan is working it reads **Running…** with **Stop**.
+- **Board cards** whose next step is an agent's (Write spec, Make tickets,
+  Build) show a small run icon on hover and on the selected card; a click
+  runs the step. The card's menu (`.` or a right-click) has **Run** (`r`)
+  and **Sessions…** (`S`). Awaiting you cards keep their own action, such
+  as "Answer 3 questions".
+- With no agent set up, the run buttons are disabled and say "Set up in
+  Settings → Agents". Copy for Claude still works.
 
 | Step | Runs | Where |
 |---|---|---|
 | grill, spec, tickets, check | headless | the Agent panel at the bottom |
-| build, pickup | interactively | a new terminal window (Terminal, Ghostty or iTerm) |
+| build, pickup | interactively | a terminal: a new WezTerm tab, or a Terminal, Ghostty or iTerm window |
 
 The agent starts in the project's repo, taken from `_config.md`'s project
 map, or in the Space's folder when the plan has no project.
@@ -34,15 +53,18 @@ minutes by default) or when slate quits; the next run resumes it.
 ## The Agent panel
 
 `SPC a p` shows it. It streams what the agent is doing: its text, the
-tools it calls, and the result. On the right is this session's run
-history: the agent, the command, start and end, exit code and the Pages
-each run touched (click one to open it).
+tools it calls, and the result. On the right is the run history: the
+agent, the command, start and end, exit code and the Pages each run
+touched (click one to open it). The history is kept per plan and survives
+a restart (see Help → Sessions). Every key below is also a
+button in the panel's header.
 
 | Key | Does |
 |---|---|
 | `<c-c>` | Stop: ends the agent's process. The plan's session is kept. |
 | `N` | New session: drops the plan's `agent_session:`, so the next run starts fresh |
 | `T` | Open in terminal: continues the plan's session interactively |
+| `S` | Sessions: the shown run's plan's Sessions view |
 | `j` `k` | the previous or next run |
 | `q` `<esc>` | close the panel |
 
@@ -52,8 +74,9 @@ each run touched (click one to open it).
 2. slate opens the round as soon as it is written.
 3. Answer the questions. While you answer, the agent waits on slate's
    `wait_for_answers` tool, so nobody has to type `next`.
-4. When every question is answered, **Send answers** (`<c-enter>`) tells
-   the plan's agent to carry on. It reads your answers and writes the next
+4. When every question is answered, **Send answers** (`<c-enter>`, or the
+   button in the round's header, always there once every question is
+   answered) tells the plan's agent to carry on. It reads your answers and writes the next
    round, or moves on when it has what it needs.
 
 ## Who is editing
@@ -76,7 +99,12 @@ run.
 ## Settings → Agents
 
 - **Default agent**: what `SPC a a` and `⌘↵` run.
-- **Terminal**: where terminal runs open.
+- **Terminal**: where terminal runs open: WezTerm, Terminal, Ghostty or
+  iTerm. Left on Automatic, it is WezTerm when WezTerm is installed, else
+  Terminal. WezTerm opens a new tab in the running WezTerm (`wezterm cli
+  spawn --cwd <dir> -- <command>`); when WezTerm isn't running (`wezterm
+  cli list` fails), slate starts it (`wezterm start --cwd <dir> --
+  <command>`).
 - **End idle sessions after**: minutes.
 - **sw skills folder**: the sw plugin's `skills/` folder. OpenCode does not
   load Claude Code plugins, so slate tells it to read the step's

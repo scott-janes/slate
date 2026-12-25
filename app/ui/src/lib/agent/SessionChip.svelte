@@ -1,0 +1,57 @@
+<script lang="ts">
+  // A plan's sessions in one chip, "Claude · 3 runs · 12m ago", on the
+  // plan's header: a click opens its Sessions view. Hidden until the plan
+  // has a session.
+  import { type PlanSessions, api } from "../api";
+  import { latest } from "../latest";
+  import { ago } from "../time";
+  import { type AgentStore, agentShort } from "./agents.svelte";
+
+  interface Props {
+    agents: AgentStore;
+    space: string;
+    /** The plan's `plan.md` (or a Page in the plan). */
+    path: string;
+  }
+
+  let { agents, space, path }: Props = $props();
+
+  let view = $state<PlanSessions | null>(null);
+  const reads = latest();
+
+  $effect(() => {
+    // Read again as runs start and end.
+    void agents.runs.map((r) => `${r.id}${r.running}`).join();
+    void agents.sessionsFor;
+    const current = reads.start();
+    void api
+      .planSessions(space, path)
+      .catch(() => null)
+      .then((v) => {
+        if (current()) view = v;
+      });
+  });
+
+  const latestSession = $derived(view?.sessions[0] ?? null);
+  const runs = $derived(view?.sessions.reduce((n, s) => n + s.run_count, 0) ?? 0);
+  const text = $derived(
+    latestSession
+      ? [
+          agentShort(latestSession.agent),
+          `${runs} ${runs === 1 ? "run" : "runs"}`,
+          latestSession.live ? "live" : latestSession.last_active ? `${ago(latestSession.last_active)} ago` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "",
+  );
+</script>
+
+{#if latestSession}
+  <button
+    class={["badge hover:bg-chrome-hover", latestSession.live && "presence"]}
+    data-testid="session-chip"
+    title="The plan's agent sessions"
+    onclick={() => agents.openSessions(space, path)}>{text}</button
+  >
+{/if}

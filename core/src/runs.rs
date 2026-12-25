@@ -1,0 +1,236 @@
+//! A plan's agent runs, kept across restarts: one small JSON-lines log per
+//! plan in the cache dir (`<cache root>/runs/<plan uid>.jsonl`, never in a
+//! Space), a line per change to a run (started, touched Pages, ended), the
+//! latest line for a run winning. The Agent panel's history and the plan's
+//! Sessions view read it; [`sessions`] groups a plan's runs by agent
+//! session.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::agents::{AgentKind, AgentSession, RunMode};
+
+/// One run: a prompt sent to an agent, headless or in a terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunRecord {
+    pub id: u64,
+    pub space: String,
+    /// The Page the run is for.
+    pub page: String,
+    /// Its plan's `plan.md`, when it is in one.
+    pub plan: Option<String>,
+    /// Its plan's `uid:`: the log the run is kept in.
+    #[serde(default)]
+    pub plan_uid: Option<String>,
+    pub agent: AgentKind,
+    pub mode: RunMode,
+    /// The command line, as a shell would take it.
+    pub command: String,
+    pub prompt: String,
+    /// The plan's session id.
+    pub session: Option<String>,
+    /// Unix seconds.
+    pub started: i64,
+    pub ended: Option<i64>,
+    pub exit_code: Option<i32>,
+    /// Pages changed outside slate while it ran.
+    pub pages: Vec<String>,
+    /// True while its process is working on it.
+    pub running: bool,
+}
+
+/// The run logs in one folder.
+#[derive(Debug, Clone)]
+pub struct RunLog {
+    dir: PathBuf,
+}
+
+/// A plan uid safe as a file name.
+fn file_name(uid: &str) -> String {
+    uid.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn read_file(file: &Path) -> Vec<RunRecord> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut latest: BTreeMap<u64, RunRecord> = BTreeMap::new();
+    for line in text.lines() {
+        if let Ok(run) = serde_json::from_str::<RunRecord>(line) {
+            latest.insert(run.id, run);
+        }
+    }
+    latest.into_values().collect()
+}
+
+impl RunLog {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    fn file(&self, plan_uid: &str) -> PathBuf {
+        self.dir.join(format!("{}.jsonl", file_name(plan_uid)))
+    }
+
+    /// Adds `run` as it is now to its plan's log; false (nothing written)
+    /// for a run outside a plan.
+    pub fn append(&self, run: &RunRecord) -> std::io::Result<bool> {
+        let Some(uid) = &run.plan_uid else {
+            return Ok(false);
+        };
+        std::fs::create_dir_all(&self.dir)?;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.file(uid))?;
+        let line = serde_json::to_string(run).expect("a run serialises");
+        writeln!(file, "{line}")?;
+        Ok(true)
+    }
+
+    /// The plan's runs, each as last written, oldest first. Unreadable
+    /// lines are skipped.
+    pub fn runs(&self, plan_uid: &str) -> Vec<RunRecord> {
+        read_file(&self.file(plan_uid))
+    }
+
+    /// Every plan's runs, oldest first.
+    pub fn all(&self) -> Vec<RunRecord> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let mut runs: Vec<RunRecord> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
+            .flat_map(|p| read_file(&p))
+            .collect();
+        runs.sort_by_key(|r| (r.started, r.id));
+        runs
+    }
+
+    /// The highest run id in any log (new runs count on from it).
+    pub fn last_id(&self) -> u64 {
+        self.all().iter().map(|r| r.id).max().unwrap_or(0)
+    }
+
+    /// Drops session `session`'s runs from the plan's log (the rest kept,
+    /// one line each); returns how many went.
+    pub fn forget(&self, plan_uid: &str, session: &str) -> std::io::Result<usize> {
+        let runs = self.runs(plan_uid);
+        let (gone, kept): (Vec<_>, Vec<_>) = runs
+            .into_iter()
+            .partition(|r| r.session.as_deref() == Some(session));
+        if gone.is_empty() {
+            return Ok(0);
+        }
+        let file = self.file(plan_uid);
+        let tmp = self
+            .dir
+            .join(format!(".{}.jsonl.partial", file_name(plan_uid)));
+        let text: String = kept
+            .iter()
+            .map(|r| serde_json::to_string(r).expect("a run serialises") + "\n")
+            .collect();
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(tmp, file)?;
+        Ok(gone.len())
+    }
+}
+
+/// One agent session of a plan, as the Sessions view lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionSummary {
+    pub agent: AgentKind,
+    pub id: String,
+    /// Unix seconds: its first run's start, and its latest activity (a
+    /// run's end, or start while running); 0 with no runs.
+    pub started: i64,
+    pub last_active: i64,
+    /// A process (or an agent writing through slate's MCP) is on it now.
+    pub live: bool,
+    /// It is the plan's `agent_session:`.
+    pub current: bool,
+    pub run_count: usize,
+    /// Every Page its runs touched, once, in the order first touched.
+    pub pages: Vec<String>,
+    /// Its runs, newest first.
+    pub runs: Vec<RunRecord>,
+}
+
+/// A plan's sessions from its `runs`: the `current` one (its
+/// `agent_session:`) listed even before a logged run, `live` the session
+/// ids at work now. Newest activity first.
+pub fn sessions(
+    runs: &[RunRecord],
+    current: Option<&AgentSession>,
+    live: &[String],
+) -> Vec<SessionSummary> {
+    let mut by_id: Vec<SessionSummary> = Vec::new();
+    for run in runs {
+        let Some(id) = &run.session else { continue };
+        let at = match by_id.iter().position(|s| &s.id == id) {
+            Some(at) => at,
+            None => {
+                by_id.push(SessionSummary {
+                    agent: run.agent,
+                    id: id.clone(),
+                    started: run.started,
+                    last_active: run.started,
+                    live: false,
+                    current: false,
+                    run_count: 0,
+                    pages: Vec::new(),
+                    runs: Vec::new(),
+                });
+                by_id.len() - 1
+            }
+        };
+        let s = &mut by_id[at];
+        s.started = s.started.min(run.started);
+        s.last_active = s.last_active.max(run.ended.unwrap_or(run.started));
+        s.run_count += 1;
+        for p in &run.pages {
+            if !s.pages.contains(p) {
+                s.pages.push(p.clone());
+            }
+        }
+        s.runs.push(run.clone());
+    }
+    if let Some(c) = current
+        && !by_id.iter().any(|s| s.id == c.id)
+    {
+        by_id.push(SessionSummary {
+            agent: c.agent,
+            id: c.id.clone(),
+            started: 0,
+            last_active: 0,
+            live: false,
+            current: false,
+            run_count: 0,
+            pages: Vec::new(),
+            runs: Vec::new(),
+        });
+    }
+    for s in &mut by_id {
+        s.current = current.is_some_and(|c| c.id == s.id);
+        s.live = live.contains(&s.id) || s.runs.iter().any(|r| r.running);
+        s.runs
+            .sort_by(|a, b| (b.started, b.id).cmp(&(a.started, a.id)));
+    }
+    by_id.sort_by(|a, b| {
+        b.last_active
+            .cmp(&a.last_active)
+            .then(b.current.cmp(&a.current))
+    });
+    by_id
+}

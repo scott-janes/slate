@@ -42,11 +42,14 @@
   import { message } from "../pageSession.svelte";
   import { latest } from "../latest";
   import { rowNav } from "./rowNav";
+  import AgentsList from "./AgentsList.svelte";
   import type { SidebarProps } from "./types";
 
   let { ctx, source }: SidebarProps = $props();
 
   let plans = $state<Plan[]>([]);
+  /** The Agents tab (source `agents`): live sessions across plans. */
+  let agentsList = $state<ReturnType<typeof AgentsList>>();
   let unfiled = $state<Unfiled[]>([]);
   let host = $state<HTMLElement>();
   let filter = $state("");
@@ -164,6 +167,7 @@
   const nav = rowNav(() => host);
 
   export function focus() {
+    if (source === "agents") return agentsList?.focus();
     if (!nav.focusWhere((b) => b.dataset.path === ctx.current)) (nav.rows()[0] ?? host)?.focus();
   }
 
@@ -321,6 +325,7 @@
 
   /** Handles a key while the sidebar has focus; true if taken. */
   export function key(e: KeyboardEvent): boolean {
+    if (source === "agents") return agentsList?.key(e) ?? false;
     if (e.metaKey || e.ctrlKey || e.altKey || prompt) return false;
     if (confirming) {
       if (e.key === "y" || e.key === "n" || e.key === "Escape") void remove(e.key === "y");
@@ -346,6 +351,9 @@
   {#if depth}<span class="guides" aria-hidden="true">{#each { length: depth }, i (i)}<i></i>{/each}</span>{/if}
 {/snippet}
 
+{#if source === "agents"}
+  <AgentsList bind:this={agentsList} {ctx} />
+{:else}
 <div class="flex min-h-0 flex-1 flex-col" bind:this={host}>
   {#if filtering || filter}
     <label class="mx-2 mb-1 flex items-center gap-1 text-sm">
@@ -442,3 +450,4 @@
     </div>
   {/if}
 </div>
+{/if}

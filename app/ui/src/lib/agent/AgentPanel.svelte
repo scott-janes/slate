@@ -4,8 +4,9 @@
   // start and end, exit code, Pages touched), and the session's controls:
   // Stop (<c-c>: the process ends, the plan's session is kept for the next
   // run), New session (N: the plan's agent_session: goes), Open in terminal
-  // (T: take the session over interactively). j/k pick a run, q or <esc>
-  // closes.
+  // (T: take the session over interactively), Sessions (S: the plan's
+  // Sessions view). j/k pick a run, q or <esc> closes. The history is the
+  // plans' run logs, so it survives a restart.
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
@@ -48,6 +49,8 @@
       void agents.newSession();
     } else if (e.key === "T") {
       void agents.openInTerminal();
+    } else if (e.key === "S") {
+      openSessions();
     } else if (e.key === "j") {
       agents.step(-1);
     } else if (e.key === "k") {
@@ -69,6 +72,11 @@
     if (r.mode === "terminal") return "in terminal";
     if (r.exit_code === null) return "stopped";
     return r.exit_code === 0 ? "done" : `exit ${r.exit_code}`;
+  }
+
+  /** The shown run's plan's Sessions view. */
+  function openSessions() {
+    if (run?.plan) agents.openSessions(run.space, run.plan);
   }
 
   const agentName = (r: AgentRun) => (r.agent === "claude" ? "Claude" : "OpenCode");
@@ -100,6 +108,7 @@
       <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>⌃C</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.openInTerminal()}>Open in terminal <kbd>T</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={openSessions}>Sessions <kbd>S</kbd></button>
       <button class="btn btn-quiet btn-sm" aria-label="Close the Agent panel" onclick={onclose}>×</button>
     </div>
   </header>
@@ -153,7 +162,7 @@
             {/if}
           </li>
         {:else}
-          <li class="px-3 py-2 text-xs text-chrome-muted">Runs from this session of slate show here.</li>
+          <li class="px-3 py-2 text-xs text-chrome-muted">Runs show here, kept per plan across restarts.</li>
         {/each}
       </ul>
     </aside>
@@ -163,6 +172,7 @@
     <span><kbd>⌃C</kbd> stop</span>
     <span><kbd>N</kbd> new session</span>
     <span><kbd>T</kbd> open in terminal</span>
+    <span><kbd>S</kbd> sessions</span>
     <span><kbd>q</kbd> close</span>
     <span class="ml-auto">Copy for Claude (<kbd>SPC c</kbd>) still works too</span>
   </footer>

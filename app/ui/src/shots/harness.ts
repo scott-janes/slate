@@ -6,21 +6,29 @@
 //   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,select:<selector>=<value>
 //   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
 //   &semantic=1 (semantic search on)
+//   &sessions=1 (the v1 plan's agent sessions, a transcript, and live sessions for the Agents tab)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
 import "../app.css";
 import App from "../App.svelte";
 import type { AppMode, ThemeId } from "../lib/api";
 import { defaultSettings, fakeBackend } from "../test-fakes";
-import { AGENT_HISTORY, AGENT_OUTPUT, OPTIONS, PAGES, PRESENCE } from "./fixture";
+import { AGENT_HISTORY, AGENT_OUTPUT, LIVE, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
 
 const q = new URLSearchParams(location.search);
 const settings = defaultSettings();
 settings.appearance.theme = (q.get("theme") ?? "tokyo-night-moon") as ThemeId;
 settings.appearance.font_size = 13;
 settings.appearance.font_family = "Monaspace Neon NF";
-const backend = fakeBackend(structuredClone(PAGES), {
+const pages = structuredClone(PAGES);
+const withSessions = !!q.get("sessions");
+if (withSessions) {
+  const plan = "projects/slate/plans/2026-12-24-v1/plan.md";
+  pages[plan] = pages[plan].replace("state: active\n", `state: active\nagent_session: claude:${SESSION_ID}\n`);
+}
+const backend = fakeBackend(pages, {
   ...OPTIONS,
+  ...(withSessions ? { sessions: SESSIONS, transcripts: TRANSCRIPTS, live: LIVE } : {}),
   agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode" },
   presence: q.get("presence") ? PRESENCE : [],
   settings,

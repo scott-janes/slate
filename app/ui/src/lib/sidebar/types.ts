@@ -77,7 +77,7 @@ export interface SidebarSource {
   id: string;
   label: string;
   /** A `RailIcon` name. */
-  icon: "files" | "buffers" | "git" | "pins" | "links" | "similar" | "plans" | "grill" | "tickets" | "lists" | "done" | "changed" | "history" | "dashboards";
+  icon: "files" | "buffers" | "git" | "pins" | "links" | "similar" | "plans" | "grill" | "tickets" | "agents" | "lists" | "done" | "changed" | "history" | "dashboards";
 }
 
 /** A mode's sidebar: its sources (switched with < >), component and footer hints. */

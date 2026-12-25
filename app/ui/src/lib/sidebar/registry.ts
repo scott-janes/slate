@@ -35,6 +35,7 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       { id: "plans", label: "Plans", icon: "plans" },
       { id: "grill", label: "Grill", icon: "grill" },
       { id: "tickets", label: "Tickets", icon: "tickets" },
+      { id: "agents", label: "Agents", icon: "agents" },
     ],
     component: PlanSidebar,
     hints: footer(PLAN_KEYS),

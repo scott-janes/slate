@@ -39,9 +39,11 @@
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
     /** "Send answers" (<c-enter>): the plan's agent continues. Given, an answered round stays open to offer it. */
     onsendanswers?: () => void;
+    /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
+    sendDisabled?: string | null;
   }
 
-  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers }: Props = $props();
+  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers, sendDisabled = null }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -103,6 +105,7 @@
     notice: (text) => (notice = text),
     report: (e) => report(e),
     sendAnswers: () => {
+      if (sendDisabled) return report(`Send answers: ${sendDisabled}`);
       if (!onsendanswers) return report("Send answers needs the agent runner");
       onsendanswers();
       onclose("Answers sent: the agent picks up the round");
@@ -141,7 +144,9 @@
     {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
     <span class="ml-auto flex items-center gap-3">
       {#if onsendanswers && round.questions.length && round.open === 0}
-        <button class="btn btn-primary btn-sm" onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">⌃↵</kbd></button>
+        <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
+          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">⌃↵</kbd></button>
+        </span>
       {/if}
       <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
       <span class="font-mono text-[11px] text-chrome-muted" data-testid="grill-counts">

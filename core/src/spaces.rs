@@ -71,6 +71,12 @@ impl SpacesConfig {
         self.cache_root.join(".models")
     }
 
+    /// Where each plan's run log goes (`crate::runs`): `<cache root>/runs`,
+    /// one `<plan uid>.jsonl` per plan, never in a Space.
+    pub fn runs_dir(&self) -> PathBuf {
+        self.cache_root.join("runs")
+    }
+
     /// The home directory `~/` expands to.
     pub fn home(&self) -> &Path {
         &self.home
