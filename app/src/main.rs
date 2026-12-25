@@ -7,6 +7,7 @@
 mod agent;
 mod app;
 mod repo;
+mod semantic;
 
 use std::process::ExitCode;
 

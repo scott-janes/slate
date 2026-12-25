@@ -61,6 +61,8 @@ const QUICK_CAPTURE: &str = "quick-capture";
 /// The event every window gets when slate committed in a Space: the
 /// Space's name (`HISTORY_EVENT` in `ui/src/lib/api.ts`).
 const HISTORY_EVENT: &str = "history-changed";
+/// Sent to every window while the semantic model downloads: `[bytes so far, of]`.
+const SEMANTIC_PROGRESS_EVENT: &str = "semantic-progress";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
@@ -78,6 +80,8 @@ struct State {
     links: SpaceLinks,
     /// Each Space's full-text index (see `SpaceSearch`).
     search: SpaceSearch,
+    /// Semantic search: the embedder and each Space's vectors.
+    semantic: crate::semantic::SpaceSemantic,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
     /// The agent runs (see `crate::agent`), shared by every window.
@@ -539,7 +543,6 @@ impl SpaceWatchers {
     }
 
     /// The watched Spaces' names, sorted.
-    #[cfg(test)]
     pub fn watched(&self) -> Vec<&str> {
         let mut names: Vec<&str> = self.0.keys().map(String::as_str).collect();
         names.sort();
@@ -1425,11 +1428,14 @@ pub fn settings(config: &SpacesConfig, fonts: &[String]) -> CommandResult<Settin
     })
 }
 
+/// Saves the settings the UI sends, except `[semantic]`: that is turned
+/// on and off only by `SpaceSemantic` (turning it on downloads the model).
 pub fn save_settings(
     config: &SpacesConfig,
     fonts: &[String],
-    new: Settings,
+    mut new: Settings,
 ) -> CommandResult<SettingsView> {
+    new.semantic = config.load_settings().map_err(message)?.semantic;
     config.save_settings(&new).map_err(message)?;
     settings(config, fonts)
 }
@@ -1546,12 +1552,16 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             // Changes made while unwatched were never followed: the index
             // is opened again (catching up with the disk), off this thread.
             state.search.forget(name);
+            state.semantic.forget(name);
             let warm = (app.clone(), name.to_string());
             std::thread::spawn(move || {
                 let (handle, name) = warm;
                 let state = handle.state::<State>();
                 if let Err(e) = state.search.warm(&state.config, &name) {
                     eprintln!("slate: search index of `{name}` not built: {e}");
+                }
+                if let Err(e) = state.semantic.warm(&state.config, &name) {
+                    eprintln!("slate: semantic index of `{name}` not built: {e}");
                 }
             });
             let handle = app.clone();
@@ -1562,6 +1572,9 @@ fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                     let state = handle.state::<State>();
                     state.links.follow(&state.config, &batch);
                     state.search.follow(&state.config, &batch);
+                    state
+                        .semantic
+                        .follow(&state.config, &batch.space, &batch.changes);
                     note_changes(&state, &batch);
                     let outside: Vec<String> = batch
                         .changes
@@ -3042,6 +3055,90 @@ mod commands {
             .search(&state.config, &space, &query, limit.unwrap_or(50).min(200))
     }
 
+    /// Semantic search of the Space's Pages (see slate-core `semantic`);
+    /// an error while it is off.
+    #[tauri::command]
+    pub async fn semantic_search(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        query: String,
+        limit: Option<usize>,
+    ) -> CommandResult<SearchResults> {
+        let space = {
+            let windows = state.windows.lock().unwrap();
+            windows.space_checked(window.label(), &space)?.to_string()
+        };
+        state
+            .semantic
+            .search(&state.config, &space, &query, limit.unwrap_or(50).min(200))
+    }
+
+    /// The Pages most like the Page at `path` ("Similar pages").
+    #[tauri::command]
+    pub async fn similar_pages(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        limit: Option<usize>,
+    ) -> CommandResult<SearchResults> {
+        let space = {
+            let windows = state.windows.lock().unwrap();
+            windows.space_checked(window.label(), &space)?.to_string()
+        };
+        state
+            .semantic
+            .similar(&state.config, &space, &path, limit.unwrap_or(20).min(100))
+    }
+
+    /// Whether semantic search is on, and the model's size and download.
+    #[tauri::command]
+    pub fn semantic_status(state: tauri::State<'_, State>) -> crate::semantic::SemanticStatus {
+        state.semantic.status(&state.config)
+    }
+
+    /// Turns semantic search on, downloading the model first if needed
+    /// (`semantic-progress` events to every window: `[bytes, of]`), then
+    /// builds the watched Spaces' vectors in the background.
+    #[tauri::command]
+    pub async fn enable_semantic(
+        app: tauri::AppHandle,
+    ) -> CommandResult<crate::semantic::SemanticStatus> {
+        // The download and the first embedding take a while: off the async runtime.
+        tauri::async_runtime::spawn_blocking(move || {
+            use tauri::{Emitter, Manager};
+            let state = app.state::<State>();
+            let status = state.semantic.enable(&state.config, &|got, of| {
+                let _ = app.emit(SEMANTIC_PROGRESS_EVENT, (got, of));
+            })?;
+            let watched: Vec<String> = state
+                .watchers
+                .lock()
+                .unwrap()
+                .watched()
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            for name in watched {
+                if let Err(e) = state.semantic.warm(&state.config, &name) {
+                    eprintln!("slate: semantic index of `{name}` not built: {e}");
+                }
+            }
+            Ok(status)
+        })
+        .await
+        .map_err(message)?
+    }
+
+    /// Turns semantic search off (the model stays in the cache).
+    #[tauri::command]
+    pub fn disable_semantic(
+        state: tauri::State<'_, State>,
+    ) -> CommandResult<crate::semantic::SemanticStatus> {
+        state.semantic.disable(&state.config)
+    }
+
     /// The Space's Harpoon pins, in order.
     #[tauri::command]
     pub fn pins(
@@ -3541,6 +3638,7 @@ pub fn run(
             watchers: Mutex::new(SpaceWatchers::default()),
             links: SpaceLinks::default(),
             search: SpaceSearch::default(),
+            semantic: crate::semantic::SpaceSemantic::new(slate_core::minilm::fake_from_env()),
             quitting: AtomicBool::new(false),
             agents,
             agent_env,
@@ -3663,6 +3761,11 @@ pub fn run(
             commands::set_mode,
             commands::read_page,
             commands::search,
+            commands::semantic_search,
+            commands::similar_pages,
+            commands::semantic_status,
+            commands::enable_semantic,
+            commands::disable_semantic,
             commands::save_page,
             commands::toggle_task,
             commands::keep_conflict,
@@ -4252,6 +4355,24 @@ mod tests {
         let view = save_settings(&config, &fonts, chosen).unwrap();
         assert_eq!(view.font, "Menlo");
         assert_eq!(spaces(&config).unwrap()[0].name, "notes");
+    }
+
+    #[test]
+    fn saving_settings_keeps_semantic_search_as_it_was_turned_on_or_off() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config_with_space(root.path());
+        let mut on = config.load_settings().unwrap();
+        on.semantic.enabled = true;
+        config.save_settings(&on).unwrap();
+
+        // Settings as the UI had them before semantic search was turned on.
+        let mut stale = on.clone();
+        stale.semantic.enabled = false;
+        stale.editor.vim = false;
+        let view = save_settings(&config, &[], stale).unwrap();
+
+        assert!(view.settings.semantic.enabled);
+        assert!(!view.settings.editor.vim);
     }
 
     #[test]
