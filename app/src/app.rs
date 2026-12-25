@@ -27,6 +27,8 @@ use slate_core::links::{Link, RandomUids};
 use slate_core::notify::{FinishedRun, Notification, Notifier};
 use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};
+use slate_core::pipeline::{Pipeline, StackTicket};
+use slate_core::repo_status::RepoStatus;
 use slate_core::review::{Review, ReviewDiff, ReviewEntry, Uncommitted};
 use slate_core::search::{SearchIndex, SearchResults};
 use slate_core::session::{AppMode, Session, SessionWindow};
@@ -90,6 +92,8 @@ struct State {
     /// Pages waiting for their quiet period before slate commits them
     /// (see `slate_core::history::AutoCommit`), fed by the watchers.
     history: Mutex<AutoCommit>,
+    /// Tickets' repo status, kept a short while (see `crate::repo`).
+    repo_status: crate::repo::RepoStatusCache,
 }
 
 impl State {
@@ -988,6 +992,16 @@ impl WindowSpace<'_> {
     /// The plans tree: every folder holding a `plan.md`.
     pub fn plans(&self) -> CommandResult<Vec<Plan>> {
         self.with(|space| space.plans().map_err(message))
+    }
+
+    /// The pipeline of the plan holding the Page at `path`.
+    pub fn pipeline(&self, path: &str) -> CommandResult<Pipeline> {
+        self.with(|space| space.pipeline(path).map_err(message))
+    }
+
+    /// The tickets of the plan holding the Page at `path`, in stack order.
+    pub fn stack(&self, path: &str) -> CommandResult<Vec<StackTicket>> {
+        self.with(|space| space.stack(path).map_err(message))
     }
 
     /// The Inbox's plans and notes, not filed to a project yet.
@@ -2484,6 +2498,54 @@ mod commands {
         on_space(&window, &state, &space, |s| s.add_page_card(&title, today))
     }
 
+    /// A plan's pipeline: its stages, idea to done.
+    #[tauri::command]
+    pub fn plan_pipeline(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Pipeline> {
+        on_space(&window, &state, &space, |s| s.pipeline(&path))
+    }
+
+    /// A plan's tickets in stack (`blocked_by`) order.
+    #[tauri::command]
+    pub fn plan_stack(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+    ) -> CommandResult<Vec<StackTicket>> {
+        on_space(&window, &state, &space, |s| s.stack(&path))
+    }
+
+    /// A ticket's repo status (git, and gh for its PR), off the main
+    /// thread and kept a short while; `refresh` reads every ticket again.
+    #[tauri::command]
+    pub async fn repo_status(
+        window: WebviewWindow,
+        state: tauri::State<'_, State>,
+        space: String,
+        path: String,
+        refresh: Option<bool>,
+    ) -> CommandResult<Option<RepoStatus>> {
+        state
+            .windows
+            .lock()
+            .unwrap()
+            .space_checked(window.label(), &space)?;
+        if refresh == Some(true) {
+            state.repo_status.clear();
+        }
+        let home = state.config.home().to_path_buf();
+        with_space(&state.config, &space, |s| {
+            state
+                .repo_status
+                .get(s, &path, &home, std::time::Instant::now())
+        })
+    }
+
     #[tauri::command]
     pub fn plans(
         window: WebviewWindow,
@@ -3446,6 +3508,9 @@ pub fn run(
         Arc::new(slate_core::presence::now_seconds),
     );
     let agent_env = AgentEnv::from_config(&config);
+    let repo_runner = Arc::new(slate_core::runner::SystemRunner::new(
+        agent_env.extra.clone(),
+    ));
     // What is waiting already when slate starts doesn't notify.
     let notifier = Notifier::new(&today(&config, clock.today()).unwrap_or_default());
     let app = tauri::Builder::default()
@@ -3483,6 +3548,10 @@ pub fn run(
             notified: Mutex::new(HashMap::new()),
             capture_shortcut: Mutex::new(None),
             history: Mutex::new(AutoCommit::default()),
+            repo_status: crate::repo::RepoStatusCache::new(
+                repo_runner,
+                crate::repo::REPO_STATUS_TTL,
+            ),
         })
         .setup(move |app| {
             use tauri::Manager;
@@ -3672,6 +3741,9 @@ pub fn run(
             commands::presence,
             commands::capture_target,
             commands::capture,
+            commands::plan_pipeline,
+            commands::plan_stack,
+            commands::repo_status,
         ])
         .build(tauri::generate_context!())?;
     app.run(|app, event| {

@@ -6,6 +6,7 @@
 
 mod agent;
 mod app;
+mod repo;
 
 use std::process::ExitCode;
 
