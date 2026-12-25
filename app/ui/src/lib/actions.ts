@@ -7,7 +7,7 @@
 //
 // Running an action is one path whichever way it starts:
 // - a leader or global action runs its handler (`LeaderHandlers` in
-//   App.svelte: what the leader keys, the palette, the title and status
+//   `lib/app/leaderHandlers.ts`: what the leader keys, the palette, the title and status
 //   bars, the WRITE header and the menus call);
 // - a view's, sidebar's or overlay's action presses its key (`press.ts`)
 //   from the clicked thing (or the row a menu was opened on), so the view's
@@ -432,7 +432,7 @@ export function isAction(id: string, labels: LeaderLabels): boolean {
   return !!scope && scope.rows.some((r) => r.action === id.slice(dot + 1));
 }
 
-/** What running an action needs: the leader's handlers (App.svelte's) and the global ones. */
+/** What running an action needs: the leader's handlers (`lib/app/leaderHandlers.ts`) and the global ones. */
 export interface ActionContext {
   leader: LeaderHandlers;
   global?: Partial<Record<GlobalAction, () => void>>;

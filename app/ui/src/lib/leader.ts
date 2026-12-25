@@ -3,9 +3,9 @@
 // their labels and default keys, and the group names come from slate-core
 // (`SettingsView.leader_actions`/`leader_groups`); the keys themselves from
 // the `[keys]` settings, so they can be remapped. An action is built once
-// the app gives it a handler (`LeaderHandlers`, in App.svelte); without one
-// the popup marks it "not yet" and its keys do nothing. A new action is the
-// Rust enum's variant plus its handler here.
+// the app gives it a handler (`LeaderHandlers`, in `lib/app/leaderHandlers.ts`);
+// without one the popup marks it "not yet" and its keys do nothing. A new
+// action is the Rust enum's variant plus its handler there.
 import type { LeaderAction, Settings, SettingsView } from "./api";
 
 /** How long after the leader the popup of next keys appears (nvim `timeoutlen`). */

@@ -1,0 +1,144 @@
+// The window's commands that aren't moves of its own: running an agent on
+// the open Page, the palette's run and window commands, the weekly review,
+// REVIEW's entry points and saving a pasted image.
+import { tick } from "svelte";
+import { api, type AgentKind, type RunMode } from "../api";
+import { base64Of } from "../images";
+import { message } from "../pageSession.svelte";
+import { windowCommands } from "../picker/commands";
+import { fuzzySource } from "../picker/source";
+import type { Command } from "../picker/sources";
+import { fileToProject, openSwitcher } from "./overlays";
+import type { AppWindow } from "./window.svelte";
+
+/**
+ * SPC t w (and INSIGHTS' Weekly review): writes this week's review page
+ * through the core, never over one that is there, and opens it in WRITE.
+ */
+export async function weeklyReview(w: AppWindow) {
+  const name = w.space?.name;
+  if (!name) return;
+  try {
+    const review = await api.weeklyReview(name);
+    if (review.created) await w.reloadSpace();
+    await w.openFromView(review.path);
+    w.toasts.info(review.created ? `Wrote this week's review: ${review.path}` : `This week's review is already there: opened it as it is`);
+  } catch (e) {
+    w.toasts.error(message(e));
+  }
+}
+
+/** SPC g d: REVIEW's diff side by side or inline (in REVIEW). */
+export function toggleInline(w: AppWindow) {
+  if (w.mode !== "review") {
+    void w.setMode("review");
+    return;
+  }
+  w.review.inline = !w.review.inline;
+}
+
+/** SPC g g: the Space's full log, in REVIEW's sidebar. */
+export async function showHistory(w: AppWindow) {
+  await w.setMode("review");
+  w.sidebarOpen = true;
+  await tick();
+  w.sidebar?.showSource("history");
+  void tick().then(() => w.sidebar?.focus());
+}
+
+/** The Board's review action: REVIEW on that Page. */
+export async function reviewPage(w: AppWindow, path: string) {
+  await w.setMode("review");
+  await w.review.select(path);
+}
+
+/** A pasted or dropped image: saved beside the open Page through the core; its link, or null (and why). */
+export async function saveImage(w: AppWindow, file: File): Promise<string | null> {
+  const name = w.space?.name;
+  const path = w.session.page?.path;
+  if (!name || !path) return null;
+  const subtype = file.type.replace(/^image\//, "").toLowerCase();
+  const ext = subtype === "jpeg" ? "jpg" : subtype;
+  try {
+    const link = await api.saveImage(name, path, ext, await base64Of(file));
+    w.toasts.error(null);
+    return link;
+  } catch (e) {
+    w.toasts.error(message(e));
+    return null;
+  }
+}
+
+/** Runs the open Page's next sw step with `agent` (else the default), in `mode` (else the step's): SPC a a, ⌘↵, SPC a s, the header's Run button. */
+export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunMode | null = null) {
+  const name = w.space?.name;
+  const path = w.session.page?.path;
+  if (!name || !path) {
+    w.toasts.error("Open a Page to run an agent on it");
+    return;
+  }
+  await w.session.flush();
+  await w.agents.run(name, path, agent, mode);
+}
+
+/** SPC a s: pick the agent (a Telescope list), then run. */
+export function pickAgent(w: AppWindow) {
+  w.showPicker(
+    fuzzySource({
+      title: "Run with",
+      noun: "agents",
+      placeholder: "Agent",
+      items: () => [
+        { id: "claude", text: "Claude Code", detail: "claude" },
+        { id: "opencode", text: "OpenCode", detail: "opencode" },
+      ],
+      open: (item) => void runAgent(w, item.id as AgentKind),
+    }),
+  );
+}
+
+export function toggleAgentPanel(w: AppWindow) {
+  w.agents.open = !w.agents.open;
+  void tick().then(() => (w.agents.open ? w.agentPanel?.focus() : w.focusMain()));
+}
+
+/** The palette's run commands: the Run button's label (slate-core's) with SPC a a's keys, and the plan's Sessions. */
+function runCommands(w: AppWindow): Command[] {
+  const keys = w.settings?.settings.keys;
+  const leader = keys?.leader === "space" ? "SPC" : (keys?.leader ?? "SPC");
+  const bound = keys?.leader_bindings["agent-run"];
+  const list: Command[] = [];
+  if (w.openStep)
+    list.push({
+      id: "run-next-step",
+      label: `Run ▸ ${w.openStep.label}`,
+      keys: bound ? [`${leader} ${[...bound].join(" ")}`] : [],
+      ready: true,
+      run: () => void runAgent(w, null),
+    });
+  const page = w.session.page?.path;
+  const space = w.space;
+  if (space && page && /(^|\/)plan\.md$/.test(page))
+    list.push({ id: "plan-sessions", label: "Sessions of this plan", keys: [], ready: true, run: () => w.agents.openSessions(space.name, page) });
+  return list;
+}
+
+/** The palette's commands beyond the leader and global actions. */
+export function extraCommands(w: AppWindow): Command[] {
+  return [
+    ...runCommands(w),
+    ...windowCommands({
+      openKeybindings: () => void w.openSettings("keybindings", false),
+      fileToProject: () => fileToProject(w, w.session.page?.path ?? null),
+      openSwitcher: () => openSwitcher(w),
+      toggleFrontmatter: () => (w.showFrontmatter = !w.showFrontmatter),
+      newPage: () => w.pickers.newPage(),
+      page: () => w.session.page?.path ?? null,
+      files: w.files,
+      runGrill: (action) => w.mode === "write" && !!w.info.grillRound && !!w.grillForm?.run(action),
+      ask: (next) => w.ask(next),
+      closePrompt: () => w.closePrompt(),
+      report: (e) => w.toasts.error(e),
+    }),
+  ];
+}

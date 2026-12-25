@@ -1,0 +1,123 @@
+<script lang="ts">
+  // WRITE's header over the open Page: back to the mode it came from, the
+  // breadcrumb, presence, the plan's session, Unfiled, the save state, the
+  // Run button (or the open grill questions), the layout, the grill round's
+  // Raw toggle, frontmatter, and the Page actions (zen, pin, Copy, ⋯, close).
+  import type { PreviewLayout } from "../api";
+  import PresenceBadge from "../agent/PresenceBadge.svelte";
+  import RunButton from "../agent/RunButton.svelte";
+  import SessionChip from "../agent/SessionChip.svelte";
+  import { frontmatterEnd } from "../frontmatter";
+  import { modeOf } from "../modes";
+  import { runAgent } from "./commands";
+  import { run } from "./leaderHandlers";
+  import { copyItems, leaderKeysOf, moreItems, showMenu } from "./menus";
+  import { fileToProject } from "./overlays";
+  import type { AppWindow } from "./window.svelte";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import CopyIcon from "@lucide/svelte/icons/copy";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
+  import FocusIcon from "@lucide/svelte/icons/focus";
+  import PinIcon from "@lucide/svelte/icons/pin";
+  import XIcon from "@lucide/svelte/icons/x";
+
+  let { w, path }: { w: AppWindow; path: string } = $props();
+
+  const LAYOUTS: { id: PreviewLayout; label: string }[] = [
+    { id: "hidden", label: "Editor" },
+    { id: "side-by-side", label: "Split" },
+    { id: "preview-only", label: "Preview" },
+  ];
+
+  /** A Page's frontmatter: the run button reads the next step again when it changes. */
+  const frontmatterOf = (text: string) => text.slice(0, frontmatterEnd(text) ?? 0);
+
+  const space = $derived(w.space);
+  const roundOpen = $derived(w.roundOpen);
+</script>
+
+<header class="flex h-10 shrink-0 items-center gap-3 border-b border-chrome-border px-4 text-sm">
+  {#if w.jumps.length}
+    <button
+      class="btn btn-quiet btn-sm"
+      data-action="jump-back"
+      title="Back to {modeOf(w.jumps[w.jumps.length - 1]).label} (<C-o>)"
+      onclick={() => w.goBack()}
+    >
+      <ArrowLeftIcon size={14} strokeWidth={1.5} aria-hidden="true" />{modeOf(w.jumps[w.jumps.length - 1]).label}
+    </button>
+  {/if}
+  <!-- The folders give way first; the file name always shows whole. -->
+  <span class="flex min-w-0 items-center gap-1 overflow-hidden font-mono text-xs" title={path} data-testid="breadcrumb">
+    {#each path.split("/") as part, i (i)}
+      {#if i > 0}<span class="shrink-0 text-chrome-muted" aria-hidden="true">›</span>{/if}
+      <span class={i === path.split("/").length - 1 ? "shrink-0 whitespace-nowrap text-chrome-fg" : "min-w-0 truncate text-chrome-muted"}>{part}</span>
+    {/each}
+  </span>
+  <PresenceBadge presence={w.agents.presence} space={space?.name ?? null} {path} />
+  {#if space && /(^|\/)plan\.md$/.test(path)}
+    <SessionChip agents={w.agents} space={space.name} {path} />
+  {/if}
+  {#if /^[iI]nbox\//.test(path)}
+    <button class="badge hover:bg-chrome-hover" data-unfiled title="File to project (f in the Files list, or the palette)" onclick={() => fileToProject(w, w.session.page?.path ?? null)}>
+      <span class="badge-dot" aria-hidden="true"></span>Unfiled
+    </button>
+  {/if}
+  <span class="text-xs text-chrome-muted" aria-live="polite">{w.session.saveState === "saved" ? "Saved" : w.session.saveState === "saving" ? "Saving…" : "Edited"}</span>
+  {#if w.zen}<span class="text-xs text-chrome-muted">zen <kbd>SPC z</kbd></span>{/if}
+  <div class="ml-auto flex items-center">
+    {#if space && roundOpen}
+      <span class="text-xs whitespace-nowrap text-chrome-muted" data-testid="run-waiting" title="Answer the round's questions, then Send answers"
+        >Answer {roundOpen} {roundOpen === 1 ? "question" : "questions"}</span
+      >
+    {:else if space}
+      <RunButton
+        agents={w.agents}
+        space={space.name}
+        {path}
+        revision={frontmatterOf(w.session.liveText)}
+        onrun={(agent, mode) => void runAgent(w, agent, mode ?? null)}
+        oncopy={() => void w.copy.copyForClaude()}
+        onstep={(step) => (w.openStep = step)}
+      />
+    {/if}
+  </div>
+  <div class="segmented" role="group" aria-label="Layout">
+    {#each LAYOUTS as l (l.id)}
+      <button aria-pressed={w.layout === l.id} data-action={l.id === "side-by-side" ? "toggle-preview" : undefined} onclick={() => w.setLayout(l.id)}>
+        {l.label}
+      </button>
+    {/each}
+  </div>
+  {#if w.onGrillRound}
+    <div class="segmented">
+      <button aria-pressed={w.grillRaw} onclick={() => (w.grillRaw = !w.grillRaw)}>Raw markdown</button>
+    </div>
+  {/if}
+  <button class="btn btn-quiet btn-sm" aria-pressed={w.showFrontmatter} onclick={() => (w.showFrontmatter = !w.showFrontmatter)}>
+    {w.showFrontmatter ? "Hide frontmatter" : "Show frontmatter"}
+  </button>
+  <span class="flex items-center gap-0.5" role="group" aria-label="Page actions">
+    <button class="titlebar-icon" data-action="zen" aria-label="Zen" aria-pressed={w.zen} title="Zen ({leaderKeysOf(w, 'zen')})" onclick={() => run(w, "zen")}>
+      <FocusIcon size={14} strokeWidth={1.5} />
+    </button>
+    <button class="titlebar-icon" data-action="harpoon-add" aria-label="Pin this Page" title="Pin this Page ({leaderKeysOf(w, 'harpoon-add')})" onclick={() => run(w, "harpoon-add")}>
+      <PinIcon size={14} strokeWidth={1.5} />
+    </button>
+    <button
+      class="titlebar-icon"
+      aria-label="Copy"
+      aria-haspopup="menu"
+      title="Copy link, reference, code block, for Claude ({leaderKeysOf(w, 'copy-link')} …)"
+      onclick={(e) => showMenu(w, "Copy", copyItems(w), e.currentTarget)}
+    >
+      <CopyIcon size={14} strokeWidth={1.5} />
+    </button>
+    <button class="titlebar-icon" aria-label="More Page actions" aria-haspopup="menu" title="Pin, agents, templates, close" onclick={(e) => showMenu(w, "Page", moreItems(w), e.currentTarget)}>
+      <EllipsisIcon size={14} strokeWidth={1.5} />
+    </button>
+    <button class="titlebar-icon" data-action="close-page" aria-label="Close Page" title="Close Page ({leaderKeysOf(w, 'close-page')})" onclick={() => run(w, "close-page")}>
+      <XIcon size={14} strokeWidth={1.5} />
+    </button>
+  </span>
+</header>
