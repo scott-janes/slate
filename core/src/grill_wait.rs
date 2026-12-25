@@ -137,6 +137,22 @@ impl Space {
         debounce: Duration,
         timing: Arc<dyn Timing>,
     ) -> Result<WaitResult, GrillError> {
+        self.wait_for_answers_ready(path, until, timeout, debounce, timing, || {})
+    }
+
+    /// [`Space::wait_for_answers`], calling `ready` once the watcher is
+    /// watching and the round has been looked at once: any change after
+    /// that is seen. (Tests move their clock only after it.)
+    pub fn wait_for_answers_ready(
+        &self,
+        path: &str,
+        until: WaitUntil,
+        timeout: Duration,
+        debounce: Duration,
+        timing: Arc<dyn Timing>,
+        ready: impl FnOnce(),
+    ) -> Result<WaitResult, GrillError> {
+        let deadline = timing.now() + timeout;
         let read = || -> Result<(String, Round), GrillError> {
             let page = self.read(path)?;
             let round = parse_round(page.text()).ok_or_else(|| GrillError::NotARound {
@@ -161,19 +177,27 @@ impl Space {
             }
         })
         .map_err(|e| GrillError::Watch(e.to_string()))?;
+        // From here on, a round that can't be read or isn't a round yet (a
+        // write caught half-way, a file replaced) is "not yet": look again.
+        let look = || read().ok().map(|(_, now)| now);
         // A change made while the watcher started is in no batch: look once.
-        let (_, now) = read()?;
-        if let Some(done) = check_round(&before, &now, until) {
-            return Ok(done);
+        let mut last = before.clone();
+        if let Some(now) = look() {
+            if let Some(done) = check_round(&before, &now, until) {
+                return Ok(done);
+            }
+            last = now;
         }
-        let deadline = timing.now() + timeout;
+        ready();
         loop {
             // Real time only paces the looks; the deadline is on `timing`.
             match rx.recv_timeout(Duration::from_millis(20)) {
                 Ok(()) => {
-                    let (_, now) = read()?;
-                    if let Some(done) = check_round(&before, &now, until) {
-                        return Ok(done);
+                    if let Some(now) = look() {
+                        if let Some(done) = check_round(&before, &now, until) {
+                            return Ok(done);
+                        }
+                        last = now;
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -183,7 +207,7 @@ impl Space {
                 break;
             }
         }
-        let (_, now) = read()?;
+        let now = look().unwrap_or(last);
         Ok(check_round(&before, &now, until)
             .unwrap_or_else(|| result(WaitOutcome::Timeout, &before, &now)))
     }

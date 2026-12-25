@@ -4,7 +4,7 @@
 
 mod support;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -26,6 +26,16 @@ fn round(q1: &str, q2: &str) -> String {
 
 const OPEN: (&str, &str) = (" ] **Q1 — Which database?**", " ] **Q2 — Password rules?**");
 
+/// The tests that wait on real file events run one at a time, so their
+/// watchers don't compete for the file system's events.
+static FILE_EVENTS: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    FILE_EVENTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Starts a wait, returning once it is ready: its watcher is watching and
+/// it has looked at the round once, so any change from here on is seen.
 fn start(
     space: &TempSpace,
     until: WaitUntil,
@@ -33,12 +43,16 @@ fn start(
     timing: Arc<ManualTiming>,
 ) -> JoinHandle<WaitResult> {
     let s = space.spaces().default_space().clone();
+    let (ready, is_ready) = std::sync::mpsc::channel();
     let handle = std::thread::spawn(move || {
-        s.wait_for_answers(ROUND, until, timeout, DEBOUNCE, timing)
-            .unwrap()
+        s.wait_for_answers_ready(ROUND, until, timeout, DEBOUNCE, timing, move || {
+            let _ = ready.send(());
+        })
+        .unwrap()
     });
-    // Let the watcher start before anything changes.
-    std::thread::sleep(Duration::from_millis(300));
+    is_ready
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the wait never got ready");
     handle
 }
 
@@ -67,6 +81,7 @@ fn until_done(timing: &ManualTiming, wait: &JoinHandle<WaitResult>, step: Durati
 
 #[test]
 fn the_wait_ends_when_the_last_question_is_answered_with_the_answers() {
+    let _serial = serial();
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
@@ -106,6 +121,7 @@ fn the_wait_ends_when_the_last_question_is_answered_with_the_answers() {
 
 #[test]
 fn a_rephrase_request_ends_the_wait() {
+    let _serial = serial();
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
@@ -132,6 +148,7 @@ fn a_rephrase_request_ends_the_wait() {
 
 #[test]
 fn until_any_ends_at_the_first_answer() {
+    let _serial = serial();
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
@@ -152,7 +169,34 @@ fn until_any_ends_at_the_first_answer() {
 }
 
 #[test]
+fn a_half_written_round_keeps_the_wait_waiting() {
+    let _serial = serial();
+    let space = TempSpace::new();
+    space.put(ROUND, &round(OPEN.0, OPEN.1));
+    let timing = Arc::new(ManualTiming::new());
+    let wait = start(
+        &space,
+        WaitUntil::All,
+        Duration::from_secs(600),
+        timing.clone(),
+    );
+
+    // Another editor truncates the file before writing it again.
+    space.put(ROUND, "---\ntype: gri");
+    pass_debounce(&timing);
+    assert!(!wait.is_finished(), "a half-written round isn't an error");
+    space.put(
+        ROUND,
+        &round("x] **Q1 — Which database?**", "x] **Q2 — Password rules?**"),
+    );
+    until_done(&timing, &wait, DEBOUNCE);
+
+    assert_eq!(wait.join().unwrap().outcome, WaitOutcome::Answered);
+}
+
+#[test]
 fn the_wait_times_out_on_the_fake_clock_so_it_can_be_called_again() {
+    let _serial = serial();
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
