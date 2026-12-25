@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyHunk, countLines, diffLines, revertHunk, signs, wordDiff } from "./diff";
+import { applyHunk, revertHunk } from "../test-fakes";
+import { countLines, diffLines, signs, wordDiff } from "./diff";
 
 const OLD = "## Tasks\n- [ ] Build [status: todo]\n- [ ] Wire\n- [x] Pins\n\nInbox --> Board\n";
 const NEW = "## Tasks\n- [ ] Build [status: in-progress]\n- [ ] Wire\n- [ ] Filters\n- [x] Pins\n\n";
@@ -15,7 +16,7 @@ describe("line diffs", () => {
     expect(diffLines("a\n", "a\n")).toEqual([]);
   });
 
-  it("apply and revert one hunk at a time", () => {
+  it("the fakes apply and revert one hunk at a time, as slate-core does", () => {
     const hunks = diffLines(OLD, NEW);
     expect(revertHunk(NEW, hunks[2])).toBe(`${NEW}Inbox --> Board\n`);
     expect(applyHunk(OLD, hunks[0])).toBe(OLD.replace("todo", "in-progress"));

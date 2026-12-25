@@ -2,7 +2,8 @@
 // Page against its last commit, as you type) and REVIEW's word highlights.
 // The hunks REVIEW walks, accepts and reverts come from slate-core
 // (`core/src/diff.rs`), which this mirrors: Myers over lines, deletions
-// before insertions within a run, no context.
+// before insertions within a run, no context. Accepting and reverting a
+// hunk is slate-core's alone (the test fakes stand in for it).
 
 import type { Hunk } from "./api";
 
@@ -84,18 +85,6 @@ export function diffLines(old: string, next: string): Hunk[] {
 /** Lines added and removed. */
 export const countLines = (hunks: Hunk[]) =>
   hunks.reduce((c, h) => ({ added: c.added + h.new.length, removed: c.removed + h.old.length }), { added: 0, removed: 0 });
-
-function splice(text: string, start: number, len: number, put: string[]): string {
-  const lines = linesOf(text);
-  lines.splice(start, len, ...put);
-  return lines.length ? `${lines.join("\n")}\n` : "";
-}
-
-/** `next` with `hunk` put back as it was. */
-export const revertHunk = (next: string, hunk: Hunk) => splice(next, hunk.new_start, hunk.new.length, hunk.old);
-
-/** `old` with `hunk` taken as it is now. */
-export const applyHunk = (old: string, hunk: Hunk) => splice(old, hunk.old_start, hunk.old.length, hunk.new);
 
 /** A gitsigns mark on a line of the new text (1-based). */
 export interface Sign {

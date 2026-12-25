@@ -77,6 +77,24 @@ pub fn diff(old: &str, new: &str) -> Vec<Hunk> {
     hunks
 }
 
+/// The whole of `new` against `old`, a line each: `- ` for a line only in
+/// `old`, `+ ` for one only in `new`, `  ` for the rest (what a fix shows
+/// before it is run).
+pub fn marked(old: &str, new: &str) -> String {
+    let a = lines(old);
+    let b = lines(new);
+    let line = |mark: &str, l: &str| format!("{mark}{}", l.trim_end_matches(['\n', '\r']));
+    script(&a, &b)
+        .into_iter()
+        .map(|op| match op {
+            Op::Same(i, _) => line("  ", a[i]),
+            Op::Del(i, _) => line("- ", a[i]),
+            Op::Ins(_, j) => line("+ ", b[j]),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Lines added and removed from `old` to `new`.
 pub fn counts(old: &str, new: &str) -> (usize, usize) {
     diff(old, new)
@@ -264,6 +282,15 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn marked_shows_every_line_with_what_happened_to_it() {
+        assert_eq!(
+            marked("a\nb\nc\n", "a\nB\nc\nd\n"),
+            "  a\n- b\n+ B\n  c\n+ d"
+        );
+        assert_eq!(marked("", "x\n"), "+ x");
     }
 
     #[test]

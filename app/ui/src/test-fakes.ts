@@ -56,7 +56,19 @@ import {
   type ReviewEntry,
   type ReviewState,
 } from "./lib/api";
-import { applyHunk, countLines, diffLines, revertHunk } from "./lib/diff";
+import { type Hunk, countLines, diffLines, linesOf } from "./lib/diff";
+
+function splice(text: string, start: number, len: number, put: string[]): string {
+  const lines = linesOf(text);
+  lines.splice(start, len, ...put);
+  return lines.length ? `${lines.join("\n")}\n` : "";
+}
+
+/** Stand-in for slate-core's `diff::revert`: `next` with `hunk` put back as it was. */
+export const revertHunk = (next: string, hunk: Hunk) => splice(next, hunk.new_start, hunk.new.length, hunk.old);
+
+/** Stand-in for slate-core's `diff::apply`: `old` with `hunk` taken as it is now. */
+export const applyHunk = (old: string, hunk: Hunk) => splice(old, hunk.old_start, hunk.old.length, hunk.new);
 
 export interface Call {
   cmd: string;

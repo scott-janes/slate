@@ -920,7 +920,7 @@ pub fn opencode_mcp_edit(text: &str, slate: &Path) -> Result<(String, String), S
     if !check["mcp"]["slate"].is_object() {
         return Err("the edit didn't add slate".to_string());
     }
-    Ok((new.clone(), line_diff(source, &new)))
+    Ok((new.clone(), slate_core::diff::marked(source, &new)))
 }
 
 /// Writes `new` as `file`, first copying the old file to
@@ -939,39 +939,6 @@ pub fn write_with_backup(file: &Path, new: &str, now: i64) -> Result<Option<Path
     };
     std::fs::write(file, new).map_err(|e| format!("can't write {}: {e}", file.display()))?;
     Ok(backup)
-}
-
-/// A minimal diff: lines only in `old` as `- `, only in `new` as `+ `,
-/// the rest as `  ` (longest common subsequence of lines).
-pub fn line_diff(old: &str, new: &str) -> String {
-    let a: Vec<&str> = old.lines().collect();
-    let b: Vec<&str> = new.lines().collect();
-    let mut lcs = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() {
-        for j in (0..b.len()).rev() {
-            lcs[i][j] = if a[i] == b[j] {
-                lcs[i + 1][j + 1] + 1
-            } else {
-                lcs[i + 1][j].max(lcs[i][j + 1])
-            };
-        }
-    }
-    let (mut i, mut j) = (0, 0);
-    let mut out = Vec::new();
-    while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i] == b[j] {
-            out.push(format!("  {}", a[i]));
-            i += 1;
-            j += 1;
-        } else if j < b.len() && (i == a.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
-            out.push(format!("+ {}", b[j]));
-            j += 1;
-        } else {
-            out.push(format!("- {}", a[i]));
-            i += 1;
-        }
-    }
-    out.join("\n")
 }
 
 #[cfg(test)]
