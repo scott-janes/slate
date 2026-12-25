@@ -105,6 +105,8 @@
   const indexOfCard = (card: Card) =>
     items.findIndex((i) => i.kind !== "page" && i.card.id === card.id && i.card.space === card.space);
   const indexOfPage = (path: string) => items.findIndex((i) => i.kind === "page" && i.path === path);
+  /** This Space's Board Awaiting you count: the header's, as the status bar has it. */
+  const boardAwaiting = $derived(groups.find((g) => g.space === ctx.space)?.pages.length ?? 0);
   const waiting = $derived(groups.reduce((n, g) => n + g.pages.length + g.awaiting.length, 0));
 
   const todayReads = latest();
@@ -287,13 +289,16 @@
     run: () => runAt(cursor),
   };
 
-  /** Whether a row's Card shows the next-step button: an Doing Page card of this Space whose next step is an agent's. */
+  /** A run label without its ticket's id ("Build TICK-009" → "Build"): the row's title has it. */
+  const stepOnly = (run: string | null | undefined) => (run ?? "").replace(/ [A-Z][A-Z0-9]*-\d+$/, "");
+
+  /** Whether a row's Card shows the next-step button: a Doing Page card of this Space whose next step is an agent's. */
   const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "doing";
 
   /** R, or a row's button: runs the next step of the Card at `i` (as the Board's button does). */
   function runAt(i: number) {
     const item = items[i];
-    if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs an Doing card's next step: move to one first");
+    if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs a Doing card's next step: move to one first");
     cursor = i;
     if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
     void ctx.agents?.run(item.card.space, item.card.path);
@@ -430,7 +435,7 @@
       <p class="min-w-0 truncate text-[13px]">
         <span class="font-semibold" data-testid="today-date">{date ? longDate(date) : ""}</span> ·
         <span class="text-chrome-muted">
-          {ctx.space ?? ""} · {mine?.done_today.length ?? 0} of {todos.length} done · {waiting} awaiting you
+          {ctx.space ?? ""} · {mine?.done_today.length ?? 0} of {todos.length} done · {boardAwaiting} awaiting you
         </span>
       </p>
       <span class="ml-auto flex shrink-0 gap-2" role="group" aria-label="Start">
@@ -499,7 +504,7 @@
                             disabled={ctx.agents.connected === false}
                             onclick={() => runAt(indexOfCard(card))}
                           >
-                            <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page?.run}
+                            <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{stepOnly(card.page?.run)}
                           </button>
                         </li>
                       {:else}

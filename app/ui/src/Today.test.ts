@@ -541,10 +541,11 @@ describe("the TODAY sidebar", () => {
     expect(backend.pagesOf("notes")["todo.md"]).toContain("* [ ] Plan the trip [due: 2026-12-25]\n");
   });
 
-  it("names its keys in the footer", async () => {
+  it("has no footer of its own: TODAY's names its keys", async () => {
     await start();
 
-    const footer = within(sidebar()).getByRole("note", { name: "Sidebar keys" });
+    expect(within(sidebar()).queryByRole("note", { name: "Sidebar keys" })).toBeNull();
+    const footer = screen.getByRole("note", { name: "Start keys" });
     for (const k of ["a add", "x toggle", "T tomorrow", "? more"]) expect(footer).toHaveTextContent(k);
   });
 

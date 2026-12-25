@@ -9,7 +9,7 @@ import PlanSidebar from "./PlanSidebar.svelte";
 import TodaySidebar from "./TodaySidebar.svelte";
 import ReviewSidebar, { REVIEW_SIDEBAR_HINTS } from "./ReviewSidebar.svelte";
 import WriteSidebar from "./WriteSidebar.svelte";
-import { PLAN_KEYS, TODAY_SIDEBAR_KEYS, WRITE_KEYS } from "./keys";
+import { PLAN_KEYS, WRITE_KEYS } from "./keys";
 import InsightsSidebar from "./InsightsSidebar.svelte";
 import { SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "../insights/keys";
 
@@ -94,7 +94,8 @@ export const SIDEBARS: Partial<Record<AppMode, SidebarSpec>> = {
       { id: "done", label: "Done", icon: "done" },
     ],
     component: TodaySidebar,
-    hints: footer(TODAY_SIDEBAR_KEYS),
+    // TODAY's own footer is the one hint place: it names the same a, x and T.
+    hints: [],
     add: ["today-sidebar.add"],
     rowMenu: { "*": ["today-sidebar.open", "today-sidebar.toggle", "today-sidebar.tomorrow", "today-sidebar.delete"] },
   },

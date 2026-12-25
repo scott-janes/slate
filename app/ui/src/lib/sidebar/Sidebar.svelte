@@ -203,9 +203,11 @@
       {#if menu}
         <ContextMenu label={menu.label} items={menu.items} x={menu.x} y={menu.y} onclose={closeMenu} />
       {/if}
-      <footer role="note" aria-label="Sidebar keys" class="hint-footer">
-        <KeyHints hints={spec.hints.flat()} />
-      </footer>
+      {#if spec.hints.flat().length}
+        <footer role="note" aria-label="Sidebar keys" class="hint-footer">
+          <KeyHints hints={spec.hints.flat()} />
+        </footer>
+      {/if}
     {:else}
       <p class="m-3 text-sm text-chrome-muted">
         The {modeOf(mode).label} sidebar comes with {modeOf(mode).sidebarTicket ?? modeOf(mode).ticket}.

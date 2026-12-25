@@ -5,8 +5,9 @@ Space.
 
 ## TODAY
 
-The top line gives the date and the counts, with **New Page**, **Add
-todo** and **Capture**. Below it:
+The top line gives the date and the counts (its awaiting count is this
+Space's Board, as the status bar's), with **New Page**, **Add todo** and
+**Capture**. Below it:
 
 1. **Todos**: this Space's `todo.md`, due today or earlier, grouped by the
    heading above them.
