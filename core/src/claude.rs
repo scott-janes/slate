@@ -87,7 +87,8 @@ impl Space {
     /// | Page | command |
     /// |---|---|
     /// | `type: plan`, `status: done` or `stage: moved` | none: an error saying nothing is left to do |
-    /// | `type: plan`, `stage: draft` or `grilling` | `grill` |
+    /// | `type: plan`, `stage: draft`, `grilling` or `proposed` | `grill` |
+    /// | `type: plan`, `stage: inbox` or `needs-triage`, in any folder | `triage` |
     /// | `type: plan`, `stage: grilled`, the plan folder has tickets | `build` (the run picks the next ticket), whatever `size:` says |
     /// | `type: plan`, `stage: grilled`, a spec and no tickets | `tickets` |
     /// | `type: plan`, `stage: grilled`, `size: small` | `build`, straight from `## Decisions` (the grill sets `size:`) |
@@ -120,7 +121,9 @@ impl Space {
         }
         let stage = read.stage.as_deref();
         let command = match (kind, stage) {
-            (Some("plan"), Some("draft" | "grilling")) => Some(SwCommand::Grill),
+            (Some("plan"), Some("draft" | "grilling" | "proposed")) => Some(SwCommand::Grill),
+            // Still waiting on triage, wherever the plan was moved to.
+            (Some("plan"), Some("inbox" | "needs-triage")) => Some(SwCommand::Triage),
             // The folder outranks the stage: a stage left at `grilled` after
             // the spec and tickets were written never sends it back to Write spec.
             (Some("plan"), Some("grilled")) if self.plan_has(&path, "ticket") => {

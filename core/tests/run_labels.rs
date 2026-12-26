@@ -193,6 +193,10 @@ fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
         "plans/v3/tickets/TICK-023-review.md",
         "---\ntype: ticket\nid: TICK-023\nstatus: awaiting-you\n---\n# Review\n",
     );
+    space.put(
+        "projects/slate/plans/insights/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: needs-triage\n---\n# Insights\n",
+    );
     let spaces = space.spaces();
     let s = spaces.get(None).unwrap();
 
@@ -239,6 +243,11 @@ fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
         of("plans/v3/tickets/TICK-023-review.md"),
         (None, Some("Review TICK-023".to_string())),
         "an Awaiting you card keeps its human action"
+    );
+    assert_eq!(
+        of("projects/slate/plans/insights/plan.md").0.as_deref(),
+        Some("Triage"),
+        "a plan waiting on triage outside the inbox"
     );
     assert_eq!(
         of("plans/v1/grill/round-01.md").0,

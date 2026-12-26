@@ -335,6 +335,45 @@ fn an_inbox_page_is_triaged() {
 }
 
 #[test]
+fn a_plan_still_waiting_on_triage_is_triaged_wherever_it_lives() {
+    let space = TempSpace::new();
+    space.put(
+        "projects/slate/plans/insights/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: needs-triage\n---\n# Insights\n",
+    );
+    space.put(
+        "projects/slate/plans/older/plan.md",
+        "---\ntype: plan\nstate: inbox\n---\n# Older\n",
+    );
+
+    for path in [
+        "projects/slate/plans/insights/plan.md",
+        "projects/slate/plans/older/plan.md",
+    ] {
+        assert_eq!(
+            command(&space, path).unwrap(),
+            format!("/sw:triage \"{}\"", absolute(&space, path)),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_proposed_plan_is_grilled() {
+    let space = TempSpace::new();
+    space.put(
+        "projects/slate/plans/p/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: proposed\n---\n# P\n",
+    );
+
+    assert!(
+        command(&space, "projects/slate/plans/p/plan.md")
+            .unwrap()
+            .starts_with("/sw:grill ")
+    );
+}
+
+#[test]
 fn a_draft_plan_in_the_inbox_is_grilled_as_todays_g_does() {
     let space = TempSpace::new();
     space.put(

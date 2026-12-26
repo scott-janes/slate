@@ -13,7 +13,8 @@ The run buttons run the same command.
 
 | The Page | Copies |
 |---|---|
-| a plan in `draft` or `grilling`, or a grill round | `/sw:grill` |
+| a plan in `draft`, `grilling` or `proposed`, or a grill round | `/sw:grill` |
+| a plan still in `inbox` or `needs-triage`, in any folder | `/sw:triage` |
 | a grilled plan whose folder has tickets | `/sw:build` (the next ticket) |
 | a grilled plan with a spec and no tickets | `/sw:tickets` |
 | a grilled plan, `size: small` | `/sw:build`, straight from its Decisions |
