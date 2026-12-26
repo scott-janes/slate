@@ -45,6 +45,8 @@ pub struct ConnectEnv<'a> {
     pub cli: Option<PathBuf>,
     pub settings: &'a AgentsSettings,
     pub path: &'a str,
+    /// The skills slate ships (its copy's `skills/`), when the copy exists.
+    pub bundled_skills: Option<PathBuf>,
 }
 
 /// The sw plugin's marketplace folder (its clone of agentic-workflow): the
@@ -97,7 +99,7 @@ pub fn opencode_config(home: &Path) -> PathBuf {
 /// Detects whether `agent` is set up: its CLI (path and `--version`),
 /// slate's MCP server (Claude: `claude mcp get slate`; OpenCode: its
 /// config file), and the sw skills (Claude: `claude plugin list --json`;
-/// OpenCode: the sw skills folder). Read-only.
+/// OpenCode: the sw skills folder, else the skills slate ships). Read-only.
 pub fn connect_status(
     agent: AgentKind,
     runner: &dyn ProcessRunner,
@@ -218,19 +220,29 @@ pub fn connect_status(
                 },
                 fix,
             });
-            let skills = env.settings.sw_skills.trim();
-            let dir = slate_core::spaces::expand(skills, env.home);
-            let ok = !skills.is_empty() && dir.join("grill/SKILL.md").is_file();
+            let set = !env.settings.sw_skills.trim().is_empty();
+            let dir = slate_core::agents::skills_folder(
+                env.settings,
+                env.home,
+                env.bundled_skills.as_deref(),
+            );
+            let ok = dir
+                .as_ref()
+                .is_some_and(|dir| dir.join("grill/SKILL.md").is_file());
             checks.push(Check {
                 id: "skills",
                 label: "sw skills available",
                 ok,
-                detail: if ok {
-                    format!("OpenCode follows the SKILL.md files in {}", dir.display())
-                } else if skills.is_empty() {
-                    "OpenCode can't run /sw: commands: set the sw skills folder below".to_string()
-                } else {
-                    format!("no grill/SKILL.md in {}", dir.display())
+                detail: match (&dir, ok, set) {
+                    (Some(dir), true, true) => {
+                        format!("OpenCode follows the SKILL.md files in {}", dir.display())
+                    }
+                    (Some(dir), true, false) => format!(
+                        "OpenCode follows the SKILL.md files slate ships, in {}",
+                        dir.display()
+                    ),
+                    (Some(dir), false, _) => format!("no grill/SKILL.md in {}", dir.display()),
+                    (None, _, _) => "slate's copy of its sw skills is missing: restart slate to make it, or set the sw skills folder below".to_string(),
                 },
                 fix: (!ok).then(|| Fix {
                     command: match marketplace(env.settings) {
@@ -320,6 +332,7 @@ mod tests {
             cli: Some(PathBuf::from("/opt/homebrew/bin/claude")),
             settings,
             path: "/usr/bin",
+            bundled_skills: None,
         }
     }
 
@@ -484,6 +497,41 @@ mod tests {
             "{\n  \"theme\": \"x\",\n  \"mcp\": {\n    \"other\": { \"type\": \"remote\" }\n  }\n}\n",
             "detection writes nothing"
         );
+    }
+
+    #[test]
+    fn opencode_uses_the_skills_slate_ships_when_the_folder_is_empty() {
+        let fake = FakeRunner::default();
+        let home = tempfile::TempDir::new().unwrap();
+        let shipped = home.path().join("data/.plugin/skills");
+        let settings = AgentsSettings::default();
+        let skills_row = |bundled: Option<PathBuf>| {
+            let mut env = connect_env(home.path(), &settings);
+            env.bundled_skills = bundled;
+            let status = connect_status(AgentKind::OpenCode, &fake, &env);
+            status
+                .checks
+                .into_iter()
+                .find(|c| c.id == "skills")
+                .unwrap()
+        };
+
+        let neither = skills_row(None);
+        std::fs::create_dir_all(shipped.join("grill")).unwrap();
+        std::fs::write(shipped.join("grill/SKILL.md"), "x").unwrap();
+        let ok = skills_row(Some(shipped.clone()));
+
+        assert!(!neither.ok);
+        assert!(neither.detail.contains("restart slate"), "{neither:?}");
+        assert!(ok.ok, "{ok:?}");
+        assert_eq!(
+            ok.detail,
+            format!(
+                "OpenCode follows the SKILL.md files slate ships, in {}",
+                shipped.display()
+            )
+        );
+        assert_eq!(ok.fix, None);
     }
 
     #[test]

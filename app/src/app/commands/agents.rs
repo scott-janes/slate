@@ -389,6 +389,7 @@ fn connect_env_status(
             cli: env.find(&settings, agent),
             settings: &settings,
             path: &env.child_path(),
+            bundled_skills: env.sw_plugin.skills(),
         },
     );
     Ok(status)
