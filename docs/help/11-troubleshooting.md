@@ -21,9 +21,13 @@ checks it: **Fix…**, then **Run it**, fixes it.
   as enabled.
 - `/sw:` commands show up twice: the old sw plugin, from before slate
   shipped it, is still installed. Connect's Install removes it.
-- Old behaviour after updating slate: Claude Code loads the skills from
-  slate's copy, which slate replaces when its version changes. Restart
+- Old behaviour after updating slate: slate's toast on start says "sw
+  plugin X installed, slate carries Y". Settings → Agents → **Connect** →
+  **sw skills available** → **Fix…** (Update) → **Run it**, then restart
   Claude sessions.
+- "slate couldn't copy its sw plugin" on start: slate's data folder
+  (`~/Library/Application Support/slate`) isn't writable. Fix that and
+  restart slate; meanwhile OpenCode can use a sw skills folder you set.
 - A permission prompt on every write: connect slate's MCP server, or add
   your Space's folder to `permissions.additionalDirectories` in
   `~/.claude/settings.json`.
