@@ -11,14 +11,25 @@ export function mountWindow(w: AppWindow): () => void {
   const { toasts, session, agents, harpoon } = w;
   const refreshGit = () => w.info.refreshGit();
   api.settings().then((v) => (w.settings = v), (e) => toasts.error(message(e)));
+  // The sw plugin, once per app: a failed copy, or Claude Code's at another
+  // version. After the first Page opens, which clears the errors shown.
+  const swNotices = () =>
+    api.swPluginNotices().then(
+      (notices) => notices.forEach((n) => (n.kind === "error" ? toasts.error(n.text) : toasts.info(n.text))),
+      (e) => toasts.error(message(e)),
+    );
   api.space().then(
     (v) => {
       w.space = v;
       w.mode = v.mode;
       refreshGit();
-      if (v.page && v.pages.includes(v.page)) void w.open(v.page);
+      const opened = v.page && v.pages.includes(v.page) ? w.open(v.page) : Promise.resolve();
+      void Promise.resolve(opened).finally(swNotices);
     },
-    (e) => toasts.error(message(e)),
+    (e) => {
+      toasts.error(message(e));
+      void swNotices();
+    },
   );
   w.loadSpaces();
   const beforeUnload = () => void session.flush();

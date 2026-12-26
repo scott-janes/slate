@@ -43,6 +43,11 @@ impl SwPlugin {
         Self { bundle, copy }
     }
 
+    /// The version slate carries: the bundle's, None without one.
+    pub fn version(&self) -> Option<String> {
+        self.bundle.as_deref().and_then(plugin_version)
+    }
+
     /// The copy's folder (it may not exist yet).
     pub fn copy_dir(&self) -> &Path {
         &self.copy

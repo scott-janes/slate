@@ -56,6 +56,12 @@ export interface ConnectCheck {
   } | null;
 }
 
+/** A toast slate shows once on start (`sw_plugin_notices`). */
+export interface StartNotice {
+  kind: "error" | "info";
+  text: string;
+}
+
 export interface ConnectStatus {
   agent: AgentKind;
   checks: ConnectCheck[];

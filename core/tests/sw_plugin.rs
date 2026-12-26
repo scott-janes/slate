@@ -149,3 +149,19 @@ fn a_bundle_with_no_version_is_an_error_and_leaves_the_copy() {
     assert!(err.to_string().contains("has no version"), "{err}");
     assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill v1");
 }
+
+#[test]
+fn the_version_slate_carries_is_the_bundles() {
+    let root = tempfile::TempDir::new().unwrap();
+    let bundle = root.path().join("bundle");
+    plugin(&bundle, "0.2.0", "grill");
+
+    assert_eq!(
+        SwPlugin::new(Some(bundle), root.path().join("copy")).version(),
+        Some("0.2.0".to_string())
+    );
+    assert_eq!(
+        SwPlugin::new(None, root.path().join("copy")).version(),
+        None
+    );
+}

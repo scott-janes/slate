@@ -223,6 +223,8 @@ export interface FakeOptions {
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Connect's checks that pass, per agent, over the default (a found CLI; Claude's sw skills; no MCP). */
   connected?: Partial<Record<AgentKind, Partial<Record<"cli" | "mcp" | "skills", boolean>>>>;
+  /** What `sw_plugin_notices` answers the first time (later: nothing). */
+  swNotices?: { kind: "error" | "info"; text: string }[];
   /** Connect fixes that fail, by `<agent>:<check>`: the error `agent_connect_fix` throws. */
   fixFails?: Record<string, string>;
   /** Agent sessions writing Pages lately (`presence`). */

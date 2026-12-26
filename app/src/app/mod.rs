@@ -112,6 +112,9 @@ struct State {
     semantic: crate::semantic::SpaceSemantic,
     /// Set once the app is quitting: closing windows then leaves the session alone.
     quitting: AtomicBool,
+    /// Set once a window has taken the start-up notices about the sw
+    /// plugin, so they are shown once, not per window.
+    sw_notices_taken: AtomicBool,
     /// The agent runs (see `crate::agent`), shared by every window.
     agents: crate::agent::AgentRuns,
     agent_env: AgentEnv,

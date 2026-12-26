@@ -248,6 +248,27 @@ describe("presence", () => {
   });
 });
 
+describe("the sw plugin on start", () => {
+  it("another version in Claude Code is one toast pointing at Update; a failed copy is an error toast", async () => {
+    const backend = await start(PLAN, {
+      swNotices: [
+        { kind: "error", text: "slate couldn't copy its sw plugin to /data/.plugin on start: Permission denied" },
+        { kind: "info", text: "sw plugin 0.0.9 installed, slate carries 0.1.0: Settings → Agents → Update" },
+      ],
+    });
+
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("sw plugin 0.0.9 installed, slate carries 0.1.0: Settings → Agents → Update"));
+    expect(document.querySelector("[data-toast=error]")).toHaveTextContent("couldn't copy its sw plugin");
+    expect(backend.of("sw_plugin_notices")).toHaveLength(1);
+  });
+
+  it("nothing to say is no toast", async () => {
+    const backend = await start(PLAN);
+    await waitFor(() => expect(backend.of("sw_plugin_notices")).toHaveLength(1));
+    expect(document.querySelector("[data-toast]")).toBeNull();
+  });
+});
+
 describe("Settings → Agents", () => {
   async function openAgents(options: Parameters<typeof fakeBackend>[1] = {}) {
     const backend = await start(PLAN, options);

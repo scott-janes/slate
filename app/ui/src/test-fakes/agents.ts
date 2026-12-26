@@ -27,6 +27,11 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       if (!F.agentPaths[agent]) throw `${agent} isn't installed`;
       return `${F.agentPaths[agent]} --version → 2.1.0`;
     }
+    case "sw_plugin_notices": {
+      const notices = F.options.swNotices ?? [];
+      F.options.swNotices = [];
+      return notices;
+    }
     case "agent_connect":
       return F.connectStatus(args.agent as AgentKind);
     case "agent_connect_fix": {

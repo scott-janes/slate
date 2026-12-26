@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, RunMode, RunPlace, TranscriptTurn } from "./types/agents";
+import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, StartNotice, NextStep, PlanSessions, Presence, RunMode, RunPlace, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
@@ -247,6 +247,8 @@ export const api = {
   agentConnect: (agent: AgentKind) => invoke<ConnectStatus>("agent_connect", { agent }),
   /** Runs the fix for one Connect check (after the user confirmed its command). */
   agentConnectFix: (agent: AgentKind, check: string) => invoke<ConnectStatus>("agent_connect_fix", { agent, check }),
+  /** What slate says once on start about its sw plugin; later windows get none. */
+  swPluginNotices: () => invoke<StartNotice[]>("sw_plugin_notices"),
   /** Runs the Page's next sw step with `agent` (else the default), headless or in a terminal (else the step's default). */
   agentRun: (space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null) =>
     invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null }),

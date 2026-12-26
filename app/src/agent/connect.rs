@@ -37,6 +37,7 @@ pub struct ConnectStatus {
 }
 
 /// What detection needs to know about this machine.
+#[derive(Clone)]
 pub struct ConnectEnv<'a> {
     pub home: &'a Path,
     /// The `slate` to register as the MCP server.
