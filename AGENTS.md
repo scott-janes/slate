@@ -112,7 +112,9 @@ Vim)**:
   fixtures only, each with a reason.
 - No `unwrap()` on locks or IO outside tests: return the error, or
   `locked()` (`slate_core::sync`) for a `Mutex`.
-- Shiki and Mermaid stay dynamic imports, out of the main chunk.
+- Shiki and Mermaid stay dynamic imports, out of the main chunk. Start-up
+  vendors get chunks of their own (`app/ui/src/lib/chunks.ts`), so the
+  build has no 500 kB warning; list only packages loaded at start-up.
 - Every keyed action is also a button running the same function
   (`actions.test.ts` checks it). A new leader action is a `LeaderAction`
   variant in `core/src/settings.rs` plus its handler in
