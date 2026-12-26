@@ -34,6 +34,10 @@ The commands and seams are in AGENTS.md; this is the detail.
   backend writes nothing). Only the Tauri runtime between them is untested.
 - Card edits (status, done, priority) are tested for touching only their
   own line.
+- The sw plugin (`plugin/`): `app/tests/plugin_bundle.rs` checks that the
+  app bundle carries it and that its version is slate's; `make check` runs
+  `scripts/plugin-check.sh` over it (manifest, skill names, adapter
+  boundaries, cross-links).
 - `make bench` is in `bench.md`; it is not part of `make check`.
 
 ## UI
