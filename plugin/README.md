@@ -24,16 +24,15 @@ skills/jira/       ← only place that knows Atlassian tools
 
 ## Install
 
-slate installs it: the marketplace is `slate`, the plugin `sw@slate`. By
-hand, in Claude Code:
+slate installs it: Settings → Agents → **Connect** → **sw skills
+available** → **Fix…** → **Run it**. It registers slate's own copy of
+this folder (in slate's data folder, `.plugin`, kept at slate's version)
+as the `slate` marketplace, installs `sw@slate` from it, and removes an
+old `sw@agentic-workflow` so the commands don't show up twice. Restart
+open Claude sessions; the skills show up as `/sw:<name>`.
 
-```bash
-/plugin marketplace add ~/git/personal/slate/plugin
-/plugin install sw@slate
-```
-
-Restart the session; the skills show up as `/sw:<name>`. Remove an old
-`sw@agentic-workflow` first so the commands don't show up twice.
+Don't register this repo folder by hand: Connect would repoint the
+`slate` marketplace to its copy anyway.
 
 Then, once:
 

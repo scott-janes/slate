@@ -15,10 +15,15 @@ checks it: **Fix…**, then **Run it**, fixes it.
 
 ## The /sw: skills are missing or act old
 
-- `/sw:… not found`: in Claude Code, `/plugin`, check `sw@agentic-workflow`
-  is installed and enabled, then restart.
-- Old behaviour after changing the skills: Claude Code runs a copy. Run
-  `/plugin marketplace update agentic-workflow` and restart.
+- `/sw:… not found`: Settings → Agents → **Connect**. If **sw skills
+  available** fails, click **Fix…** → **Run it** to install them, then
+  restart Claude sessions. In Claude Code, `/plugin` should list `sw@slate`
+  as enabled.
+- `/sw:` commands show up twice: the old sw plugin, from before slate
+  shipped it, is still installed. Connect's Install removes it.
+- Old behaviour after updating slate: Claude Code loads the skills from
+  slate's copy, which slate replaces when its version changes. Restart
+  Claude sessions.
 - A permission prompt on every write: connect slate's MCP server, or add
   your Space's folder to `permissions.additionalDirectories` in
   `~/.claude/settings.json`.

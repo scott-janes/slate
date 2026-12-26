@@ -13,10 +13,9 @@ markdown files in one folder, a **Space**: `~/chalk` to begin with.
 
 1. Settings (`⌘,`) → **Agents** → **Connect**. On **slate MCP
    connected**, click **Fix…**, then **Run it**.
-2. Clone the agentic-workflow repo (the sw skills) anywhere. In Claude
-   Code, run `/plugin marketplace add <your clone>`, then
-   `/plugin install sw@agentic-workflow` (**How to fix** shows both), and
-   restart Claude Code.
+2. On **sw skills available**, click **Fix…**, then **Run it**: slate
+   installs the sw skills it ships into Claude Code (the commands show
+   first). Restart any open Claude sessions to get the `/sw:` commands.
 3. Nothing else: your first run asks which repo the code is in.
 
 ## Your first build

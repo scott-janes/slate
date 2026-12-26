@@ -56,7 +56,8 @@ and MCP are thin layers over it.
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `setup.rs` (`run`), `tests/`.
-- `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`);
+- `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`,
+  `sw_install.rs`);
   `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
 - `tests/mcp_stdio/` the MCP stdio tests (they spawn the binary) and the
   integrity test; `tests/fixtures/space/` its fixture Space.

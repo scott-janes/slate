@@ -42,7 +42,7 @@ it**) or **How to fix** (commands to copy):
 |---|---|---|
 | CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`) |
 | slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json` | `claude mcp add --scope user slate -- slate mcp`; OpenCode: slate adds it, backing the file up first |
-| sw skills available | `claude plugin list`; OpenCode: the sw skills folder, else the skills slate ships | in Claude Code: `/plugin marketplace add <your agentic-workflow clone>`, `/plugin install sw@agentic-workflow` |
+| sw skills available | `claude plugin list --json` (`sw@slate`, loading from slate's copy); OpenCode: the sw skills folder, else the skills slate ships | **Install**: slate refreshes its copy, removes the old sw plugin from before slate shipped it, then runs `claude plugin marketplace add <slate's copy>` and `claude plugin install sw@slate`; restart Claude sessions. OpenCode: none needed |
 
 ## Permissions
 

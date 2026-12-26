@@ -318,7 +318,11 @@ is `space-format.md`.
   `with_log`, `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
   cli list` succeeds, else a detached `wezterm start`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
-  UI confirms; OpenCode's config is backed up first).
+  UI confirms; OpenCode's config is backed up first); `sw_install.rs`
+  Claude Code's sw row and its Install (`claude plugin list --json` read
+  for `sw@slate` loading from slate's copy; Install refreshes the copy,
+  uninstalls the old `sw@agentic-workflow`, then `plugin marketplace add
+  <copy>` and `plugin install sw@slate`, stopping at the first failure).
 
 ## app/ui/ (Svelte 5)
 
