@@ -27,6 +27,7 @@ use slate_core::templates::{NewPage, TemplateSource};
 
 mod agent_name;
 mod listing;
+mod schema;
 mod types;
 
 pub use types::*;
@@ -103,7 +104,7 @@ impl SlateServer {
             started_agent: std::env::var("SLATE_AGENT").ok(),
             presence: Arc::new(Mutex::new(None)),
             history: Arc::new(Mutex::new(AutoCommit::default())),
-            tool_router: Self::tool_router(),
+            tool_router: schema::standard_formats(Self::tool_router()),
         }
     }
 

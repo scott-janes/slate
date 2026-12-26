@@ -14,6 +14,7 @@ mod integrity;
 mod links;
 mod pages;
 mod presence;
+mod schemas;
 mod search;
 mod spaces;
 mod wait;
