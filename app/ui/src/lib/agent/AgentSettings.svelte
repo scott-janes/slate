@@ -137,11 +137,11 @@
       />
       <span class="text-xs text-chrome-muted">minutes</span>
     </SettingRow>
-    <SettingRow label="sw skills folder" help="The sw plugin's skills/ folder. OpenCode can't run /sw: commands, so its prompt names the skill's SKILL.md here." for="setting-skills">
+    <SettingRow label="sw skills folder" help="OpenCode can't run /sw: commands, so its prompt names a skill's SKILL.md in this skills/ folder. It's optional: empty uses the skills slate ships; set it to try a working copy." for="setting-skills">
       <input
         id="setting-skills"
         class="field w-72 font-mono"
-        placeholder="~/…/agentic-workflow/skills"
+        placeholder="the skills slate ships"
         value={agentsSettings.sw_skills}
         onchange={(e) => save((a) => (a.sw_skills = e.currentTarget.value.trim()))}
       />

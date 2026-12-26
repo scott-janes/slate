@@ -71,10 +71,8 @@ impl SwPlugin {
             )
         })?;
         let from = self.copy.exists().then(|| plugin_version(&self.copy));
-        if let Some(Some(from)) = &from {
-            if *from == to {
-                return Ok(Refreshed::Kept { version: to });
-            }
+        if from.as_ref().and_then(Option::as_deref) == Some(to.as_str()) {
+            return Ok(Refreshed::Kept { version: to });
         }
         let new = sibling(&self.copy, "new");
         let old = sibling(&self.copy, "old");

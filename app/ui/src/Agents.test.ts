@@ -275,6 +275,8 @@ describe("Settings → Agents", () => {
     // Its headless runs can't be limited to slate's tools: Connect says so.
     expect(within(fieldset("opencode")).getByTestId("opencode-limits")).toHaveTextContent("can't be limited to slate's tools");
     expect(within(fieldset("claude")).queryByTestId("opencode-limits")).toBeNull();
+    // The sw skills folder is an override: empty uses the skills slate ships.
+    expect(document.querySelector('[data-setting="sw skills folder"]')).toHaveTextContent("optional: empty uses the skills slate ships");
   });
 
   it("Connect lists each check; a fix shows its exact command and runs only once confirmed; Check again looks again", async () => {

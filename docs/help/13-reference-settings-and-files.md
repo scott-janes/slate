@@ -27,8 +27,10 @@ to find a setting by what it does.
 - **Terminal**: WezTerm, Terminal, Ghostty or iTerm. Automatic is WezTerm
   when it is installed (a new tab in the running WezTerm), else Terminal.
 - **End idle sessions after**: minutes (30).
-- **sw skills folder**: the plugin's `skills/` folder, for OpenCode, which
-  can't load Claude Code plugins.
+- **sw skills folder**: optional. OpenCode can't load Claude Code plugins,
+  so its prompt names a skill's `SKILL.md`: empty uses the skills slate
+  ships (its copy in slate's data folder, `.plugin/skills`); set it to a
+  working copy's `skills/` to try changes.
 - Each agent's commands are in `config.toml` under `[agents.claude]` and
   `[agents.opencode]`, with `<prompt>` where the prompt goes.
 
@@ -40,7 +42,7 @@ it**) or **How to fix** (commands to copy):
 |---|---|---|
 | CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`) |
 | slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json` | `claude mcp add --scope user slate -- slate mcp`; OpenCode: slate adds it, backing the file up first |
-| sw skills available | `claude plugin list`; OpenCode: the sw skills folder | in Claude Code: `/plugin marketplace add <your agentic-workflow clone>`, `/plugin install sw@agentic-workflow` |
+| sw skills available | `claude plugin list`; OpenCode: the sw skills folder, else the skills slate ships | in Claude Code: `/plugin marketplace add <your agentic-workflow clone>`, `/plugin install sw@agentic-workflow` |
 
 ## Permissions
 
