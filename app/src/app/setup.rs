@@ -52,14 +52,16 @@ pub fn run(
         Arc::new(slate_core::presence::now_seconds),
     )
     .with_log(slate_core::runs::RunLog::new(config.runs_dir()));
-    let agent_env = AgentEnv::from_config(&config);
+    let mut agent_env = AgentEnv::from_config(&config);
     // Agents are given slate's copy of the sw plugin, at this slate's
-    // version. A failed copy is said and doesn't stop slate.
+    // version. A failed copy doesn't stop slate: Connect's skills row says
+    // why.
     if let Err(e) = agent_env.sw_plugin.refresh() {
         eprintln!(
             "slate: couldn't copy the sw plugin to {}: {e}",
             agent_env.sw_plugin.copy_dir().display()
         );
+        agent_env.sw_plugin_error = Some(e.to_string());
     }
     let repo_runner = Arc::new(slate_core::runner::SystemRunner::new(
         agent_env.extra.clone(),

@@ -390,6 +390,7 @@ fn connect_env_status(
             settings: &settings,
             path: &env.child_path(),
             bundled_skills: env.sw_plugin.skills(),
+            copy_error: env.sw_plugin_error.clone(),
         },
     );
     Ok(status)

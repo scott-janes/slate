@@ -24,8 +24,9 @@ pub enum Refreshed {
     Made { version: String },
     /// The copy was already at the bundle's version.
     Kept { version: String },
-    /// The copy was at another version and was replaced whole.
-    Replaced { from: String, to: String },
+    /// The copy was at another version (`from`, None when it had none) and
+    /// was replaced whole.
+    Replaced { from: Option<String>, to: String },
     /// slate has no bundle to copy from.
     NoBundle,
 }
@@ -56,7 +57,8 @@ impl SwPlugin {
     /// Makes the copy when it's missing and replaces it when its version
     /// differs from the bundle's; leaves it alone at the same version. A
     /// replacement is built beside the copy and swapped in, so a failed
-    /// copy never leaves half a plugin where the copy was.
+    /// copy never leaves half a plugin where the copy was (a failed swap
+    /// can leave none: the next refresh makes it again).
     pub fn refresh(&self) -> io::Result<Refreshed> {
         let Some(bundle) = &self.bundle else {
             return Ok(Refreshed::NoBundle);
@@ -86,10 +88,7 @@ impl SwPlugin {
         remove_dir_if_there(&old)?;
         Ok(match from {
             None => Refreshed::Made { version: to },
-            Some(from) => Refreshed::Replaced {
-                from: from.unwrap_or_else(|| "no version".to_string()),
-                to,
-            },
+            Some(from) => Refreshed::Replaced { from, to },
         })
     }
 }

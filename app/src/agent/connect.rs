@@ -47,6 +47,8 @@ pub struct ConnectEnv<'a> {
     pub path: &'a str,
     /// The skills slate ships (its copy's `skills/`), when the copy exists.
     pub bundled_skills: Option<PathBuf>,
+    /// Why slate couldn't make that copy on start, if it couldn't.
+    pub copy_error: Option<String>,
 }
 
 /// The sw plugin's marketplace folder (its clone of agentic-workflow): the
@@ -242,9 +244,13 @@ pub fn connect_status(
                         dir.display()
                     ),
                     (Some(dir), false, _) => format!("no grill/SKILL.md in {}", dir.display()),
-                    (None, _, _) => "slate's copy of its sw skills is missing: restart slate to make it, or set the sw skills folder below".to_string(),
+                    (None, _, _) => match &env.copy_error {
+                        Some(e) => format!("slate couldn't copy its sw skills on start ({e}): set the sw skills folder below"),
+                        None => "slate's copy of its sw skills is missing: restart slate to make it, or set the sw skills folder below".to_string(),
+                    },
                 },
-                fix: (!ok).then(|| Fix {
+                // Empty setting: slate ships the skills, no clone to name.
+                fix: (!ok && set).then(|| Fix {
                     command: match marketplace(env.settings) {
                         Some(clone) => format!("{clone}/skills"),
                         None => format!("{NO_CLONE}/skills"),
@@ -333,6 +339,7 @@ mod tests {
             settings,
             path: "/usr/bin",
             bundled_skills: None,
+            copy_error: None,
         }
     }
 
@@ -523,6 +530,10 @@ mod tests {
 
         assert!(!neither.ok);
         assert!(neither.detail.contains("restart slate"), "{neither:?}");
+        assert_eq!(
+            neither.fix, None,
+            "no clone to point at: slate ships the skills"
+        );
         assert!(ok.ok, "{ok:?}");
         assert_eq!(
             ok.detail,
@@ -532,6 +543,28 @@ mod tests {
             )
         );
         assert_eq!(ok.fix, None);
+    }
+
+    #[test]
+    fn a_copy_that_failed_on_start_says_why() {
+        let fake = FakeRunner::default();
+        let home = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let mut env = connect_env(home.path(), &settings);
+        env.copy_error = Some("Permission denied (os error 13)".to_string());
+
+        let status = connect_status(AgentKind::OpenCode, &fake, &env);
+        let row = status
+            .checks
+            .into_iter()
+            .find(|c| c.id == "skills")
+            .unwrap();
+
+        assert!(!row.ok);
+        assert_eq!(
+            row.detail,
+            "slate couldn't copy its sw skills on start (Permission denied (os error 13)): set the sw skills folder below"
+        );
     }
 
     #[test]

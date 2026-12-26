@@ -88,7 +88,7 @@ fn a_new_version_replaces_the_copy_whole() {
     assert_eq!(
         refreshed,
         Refreshed::Replaced {
-            from: "0.1.0".into(),
+            from: Some("0.1.0".into()),
             to: "0.2.0".into()
         }
     );
@@ -114,4 +114,38 @@ fn no_bundle_makes_no_copy() {
     assert_eq!(sw.refresh().unwrap(), Refreshed::NoBundle);
     assert!(!copy.exists());
     assert_eq!(sw.skills(), None);
+}
+
+#[test]
+fn a_copy_with_no_version_is_replaced() {
+    let root = tempfile::TempDir::new().unwrap();
+    let bundle = root.path().join("bundle");
+    let copy = root.path().join("copy");
+    plugin(&bundle, "0.1.0", "grill v1");
+    std::fs::create_dir_all(copy.join("skills")).unwrap();
+    let sw = SwPlugin::new(Some(bundle), copy.clone());
+
+    assert_eq!(
+        sw.refresh().unwrap(),
+        Refreshed::Replaced {
+            from: None,
+            to: "0.1.0".into()
+        }
+    );
+    assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill v1");
+}
+
+#[test]
+fn a_bundle_with_no_version_is_an_error_and_leaves_the_copy() {
+    let root = tempfile::TempDir::new().unwrap();
+    let bundle = root.path().join("bundle");
+    let copy = root.path().join("copy");
+    std::fs::create_dir_all(&bundle).unwrap();
+    plugin(&copy, "0.1.0", "grill v1");
+    let sw = SwPlugin::new(Some(bundle), copy.clone());
+
+    let err = sw.refresh().unwrap_err();
+
+    assert!(err.to_string().contains("has no version"), "{err}");
+    assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill v1");
 }

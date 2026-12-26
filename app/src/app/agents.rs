@@ -16,22 +16,29 @@ pub struct AgentEnv {
     /// The sw plugin slate ships and slate's copy of it, the folder agents
     /// are given (`slate_core::sw_plugin`).
     pub sw_plugin: slate_core::sw_plugin::SwPlugin,
+    /// Why refreshing the copy failed on start, if it did (Connect says).
+    pub sw_plugin_error: Option<String>,
 }
 
-/// The repo's `plugin/`: the bundle of a dev build (and of the tests).
-const REPO_PLUGIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugin");
+/// The repo's `plugin/`: the bundle of a dev build (and of the tests). A
+/// release build never falls back to the checkout it was built from.
+#[cfg(debug_assertions)]
+const REPO_PLUGIN: Option<&str> = Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugin"));
+#[cfg(not(debug_assertions))]
+const REPO_PLUGIN: Option<&str> = None;
 
 /// The sw plugin built into this slate: `Contents/Resources/plugin` beside
-/// the running binary when it is slate.app's, else the repo's `plugin/`;
-/// None when neither has a `.claude-plugin/plugin.json`.
-pub fn bundled_plugin(exe: Option<&Path>, repo: &Path) -> Option<PathBuf> {
+/// the running binary when it is slate.app's, else `repo` (the repo's
+/// `plugin/`, dev builds only); None when neither has a
+/// `.claude-plugin/plugin.json`.
+pub fn bundled_plugin(exe: Option<&Path>, repo: Option<&Path>) -> Option<PathBuf> {
     let resources = exe
         .and_then(Path::parent)
         .and_then(Path::parent)
         .map(|contents| contents.join("Resources/plugin"));
     resources
         .into_iter()
-        .chain([repo.to_path_buf()])
+        .chain(repo.map(Path::to_path_buf))
         .find(|dir| dir.join(".claude-plugin/plugin.json").is_file())
 }
 
@@ -44,10 +51,11 @@ impl AgentEnv {
             sw_plugin: slate_core::sw_plugin::SwPlugin::new(
                 bundled_plugin(
                     std::env::current_exe().ok().as_deref(),
-                    Path::new(REPO_PLUGIN),
+                    REPO_PLUGIN.map(Path::new),
                 ),
                 config.dirs().sw_plugin_dir(),
             ),
+            sw_plugin_error: None,
             home,
         }
     }

@@ -119,6 +119,12 @@ is `space-format.md`.
   no human action, not Done, not a grill round), and WezTerm
   (`wezterm_list`/`wezterm_spawn`/`wezterm_start`;
   `AgentsSettings::terminal_for`: unset is WezTerm when installed);
+  `sw_plugin.rs` is the sw plugin slate ships (`SwPlugin`: the bundle,
+  `Contents/Resources/plugin` or the repo's `plugin/` in dev builds, and
+  slate's copy of it, `<data root>/.plugin`; `refresh()` makes the copy when
+  missing and replaces it whole when the bundle's `plugin.json` version
+  differs; OpenCode's prompt and Connect use its `skills/` when the sw skills
+  folder setting is empty, `agents::skills_folder`);
   `runs.rs` is each plan's run log (`RunLog`: `<data root>/runs/<plan
   uid>.jsonl`, a line per change, never in a Space) and `sessions` (a plan's
   sessions from it); `transcript.rs` reads Claude Code's own session
@@ -290,8 +296,10 @@ is `space-format.md`.
     `[semantic]`, so only the semantic commands switch it.
   - `capture.rs` quick capture (the system-wide shortcut) and
     notifications (a click opens the Page).
-  - `agents.rs` the agent runner's side of the commands (`AgentEnv`,
-    Settings → Agents, preparing a run, a plan's sessions).
+  - `agents.rs` the agent runner's side of the commands (`AgentEnv`, with
+    the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run,
+    a plan's sessions). `setup.rs` refreshes the copy on start; a failure is
+    kept for Connect's skills row.
   - `setup.rs` `run`: plugins, `State`, the background threads (idle
     agents, auto-commit), deep links, the command list.
   - `tests/` the module's tests, one file per area, helpers in `mod.rs`.
@@ -585,7 +593,8 @@ is `space-format.md`.
   `semantic/` in `cache_dir`, `.models`, `.presence`); the data root
   `~/Library/Application Support/slate` (`SLATE_DATA_DIR`) holds what you'd
   want back (each Space's `trash/`, `conflicts/` and `review.json` in
-  `data_dir`, and `runs/`). `Dirs::migrate` moves an older slate's durable
+  `data_dir`, `runs/` and `.plugin`, slate's copy of the sw plugin,
+  dot-named so no Space's folder can be it). `Dirs::migrate` moves an older slate's durable
   files out of the cache without overwriting; `main.rs`'s `config()` runs
   it on every start of the app and `slate mcp`. See "What slate keeps
   outside a Space" in the format doc.

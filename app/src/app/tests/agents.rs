@@ -16,6 +16,7 @@ fn agent_env(root: &std::path::Path) -> AgentEnv {
         path: bin.display().to_string(),
         extra: Vec::new(),
         sw_plugin: slate_core::sw_plugin::SwPlugin::new(None, root.join("data/.plugin")),
+        sw_plugin_error: None,
     }
 }
 
@@ -651,14 +652,14 @@ fn the_bundled_plugin_is_slate_apps_resources_else_the_repos() {
     let resources = root.path().join("slate.app/Contents/Resources/plugin");
     let repo = root.path().join("repo/plugin");
 
-    let neither = super::agents::bundled_plugin(Some(&exe), &repo);
+    let neither = super::agents::bundled_plugin(Some(&exe), Some(&repo));
     plugin_at(&repo);
-    let dev = super::agents::bundled_plugin(Some(&exe), &repo);
+    let dev = super::agents::bundled_plugin(Some(&exe), Some(&repo));
     plugin_at(&resources);
-    let app = super::agents::bundled_plugin(Some(&exe), &repo);
+    let app = super::agents::bundled_plugin(Some(&exe), Some(&repo));
 
     assert_eq!(neither, None);
     assert_eq!(dev, Some(repo.clone()));
     assert_eq!(app, Some(resources));
-    assert_eq!(super::agents::bundled_plugin(None, &repo), Some(repo));
+    assert_eq!(super::agents::bundled_plugin(None, Some(&repo)), Some(repo));
 }
