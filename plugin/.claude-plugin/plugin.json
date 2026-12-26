@@ -1,0 +1,22 @@
+{
+  "name": "sw",
+  "version": "0.1.0",
+  "description": "Notebook-backed agent workflow: plans, grill rounds, specs and tickets live as markdown in a slate Space (~/chalk); Jira tickets are pulled in, never pushed without confirmation.",
+  "author": {
+    "name": "Scott Janes"
+  },
+  "skills": [
+    "./skills/notebook",
+    "./skills/jira",
+    "./skills/pickup",
+    "./skills/triage",
+    "./skills/grill",
+    "./skills/spec",
+    "./skills/tickets",
+    "./skills/build",
+    "./skills/tdd",
+    "./skills/check",
+    "./skills/retro",
+    "./skills/handoff"
+  ]
+}

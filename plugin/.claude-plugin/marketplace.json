@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "slate",
+  "owner": {
+    "name": "Scott Janes"
+  },
+  "description": "slate's bundled marketplace for the sw workflow skills.",
+  "plugins": [
+    {
+      "name": "sw",
+      "source": "./",
+      "description": "Notebook-backed agent workflow: grill, spec, tickets, build, check, retro, handoff, pickup, triage, jira."
+    }
+  ]
+}
