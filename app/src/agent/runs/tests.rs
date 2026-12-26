@@ -548,3 +548,59 @@ fn a_terminal_that_doesnt_open_is_an_error_and_a_failed_run() {
     assert!(err.contains("no Terminal"), "{err}");
     assert_eq!(r.runs.history()[0].exit_code, Some(1));
 }
+
+fn outputs(r: &Rig) -> Vec<String> {
+    r.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Output { line, .. } => Some(line.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn started(r: &Rig) {
+    r.runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "go",
+            SessionUse::New("s1".into()),
+        ))
+        .unwrap();
+}
+
+#[test]
+fn the_agents_log_lines_stay_out_of_the_transcript() {
+    let r = rig();
+    started(&r);
+
+    r.fake.play(
+        0,
+        ProcessEvent::Log("unknown format \"uint8\" ignored in schema".into()),
+    );
+    r.fake
+        .play(0, ProcessEvent::Line("{\"type\":\"text\"}".into()));
+    r.fake.play(0, ProcessEvent::Exit(Some(0)));
+
+    assert_eq!(outputs(&r), ["{\"type\":\"text\"}"]);
+}
+
+#[test]
+fn a_failed_exit_shows_the_last_log_lines() {
+    let r = rig();
+    started(&r);
+
+    for n in 0..30 {
+        r.fake.play(0, ProcessEvent::Log(format!("log {n}")));
+    }
+    r.fake.play(0, ProcessEvent::Exit(Some(1)));
+
+    let shown = outputs(&r);
+    assert_eq!(shown.len(), 20, "{shown:?}");
+    assert_eq!(shown.first().map(String::as_str), Some("log 10"));
+    assert_eq!(shown.last().map(String::as_str), Some("log 29"));
+    assert_eq!(r.runs.history()[0].exit_code, Some(1));
+}

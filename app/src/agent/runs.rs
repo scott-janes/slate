@@ -88,7 +88,12 @@ struct Live {
     run: Option<u64>,
     /// Bumped per process, so a dead one's exit doesn't end a newer one.
     generation: u64,
+    /// Its last stderr lines, shown only if it fails.
+    log: std::collections::VecDeque<String>,
 }
+
+/// How many stderr lines a failed run shows.
+const LOG_TAIL: usize = 20;
 
 #[derive(Default)]
 struct Inner {
@@ -356,6 +361,7 @@ impl AgentRuns {
                 last_active: (self.now)(),
                 run: Some(run.id),
                 generation,
+                log: Default::default(),
             },
         );
         inner.history.push(run.clone());
@@ -406,10 +412,22 @@ impl AgentRuns {
                         });
                     }
                 }
+                ProcessEvent::Log(line) => {
+                    if live.log.len() == LOG_TAIL {
+                        live.log.pop_front();
+                    }
+                    live.log.push_back(line);
+                }
                 ProcessEvent::Exit(code) => {
-                    guard.live.remove(&k);
+                    let log = guard.live.remove(&k).map(|l| l.log).unwrap_or_default();
                     let ended = run.and_then(|run| finish(&mut guard, run, code, now()));
                     drop(guard);
+                    // A failure shows why: the agent's last log lines.
+                    if let Some(run) = run.filter(|_| matches!(code, Some(c) if c != 0)) {
+                        for line in log {
+                            emit(AgentEvent::Output { run, line });
+                        }
+                    }
                     if let Some(record) = ended {
                         emit(AgentEvent::Run {
                             run: Box::new(record),

@@ -51,6 +51,8 @@ conversation** (what Claude said, read from Claude Code's own files).
 
 `SPC a p` shows what the agent is doing: its text, the tools it calls and
 the result, and the plan's earlier runs with the Pages each one touched.
+The agent's log (its stderr) stays out of it; when a run fails, its last
+log lines show there, so you can see why.
 **Stop** (`<c-c>`) ends the run but keeps the session; **New session**
 starts the next run fresh.
 

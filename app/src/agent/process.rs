@@ -11,8 +11,10 @@ use slate_core::sync::Locked;
 /// What a running process reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessEvent {
-    /// One line of its stdout (or stderr).
+    /// One line of its stdout.
     Line(String),
+    /// One line of its stderr: the agent's log, not its messages.
+    Log(String),
     /// It ended, with its exit code (`None` when killed by a signal).
     Exit(Option<i32>),
 }
@@ -81,14 +83,14 @@ impl ProcessRunner for RealRunner {
         let stderr = child.stderr.take();
         let child = Arc::new(Mutex::new(child));
         let events = Arc::new(events);
-        if let Some(stderr) = stderr {
+        let log = stderr.map(|stderr| {
             let events = events.clone();
             std::thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    events(ProcessEvent::Line(line));
+                    events(ProcessEvent::Log(line));
                 }
-            });
-        }
+            })
+        });
         {
             let child = child.clone();
             std::thread::spawn(move || {
@@ -96,6 +98,10 @@ impl ProcessRunner for RealRunner {
                     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                         events(ProcessEvent::Line(line));
                     }
+                }
+                // Its last log lines land before its exit.
+                if let Some(log) = log {
+                    let _ = log.join();
                 }
                 let code = child.locked().wait().ok().and_then(|s| s.code());
                 events(ProcessEvent::Exit(code));
