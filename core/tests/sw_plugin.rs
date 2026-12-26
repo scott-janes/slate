@@ -66,7 +66,10 @@ fn the_same_version_leaves_the_copy_alone() {
             version: "0.1.0".into()
         }
     );
-    assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill in the copy");
+    assert_eq!(
+        read(&copy.join("skills/grill/SKILL.md")),
+        "grill in the copy"
+    );
 }
 
 #[test]
@@ -95,7 +98,11 @@ fn a_new_version_replaces_the_copy_whole() {
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(siblings.len(), 2, "no temp folders left beside it: {siblings:?}");
+    assert_eq!(
+        siblings.len(),
+        2,
+        "no temp folders left beside it: {siblings:?}"
+    );
 }
 
 #[test]

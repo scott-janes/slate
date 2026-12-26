@@ -316,7 +316,7 @@ pub enum AgentError {
     #[error("the {agent} command template is empty: set it in Settings → Agents")]
     EmptyTemplate { agent: &'static str },
     #[error(
-        "OpenCode can't run the sw plugin's /sw: commands: set the sw skills folder in Settings → Agents so its prompt can name the skill's SKILL.md"
+        "OpenCode can't find the sw skills: slate's copy of them is missing (restart slate to make it) and no sw skills folder is set in Settings → Agents"
     )]
     NoSkills,
 }
@@ -332,24 +332,38 @@ fn words(template: &str, agent: AgentKind) -> Result<Vec<String>, AgentError> {
     Ok(words)
 }
 
+/// The skills folder OpenCode follows: the sw skills folder setting when
+/// it is filled in (a working copy), else `bundled`, the skills slate ships
+/// (its copy's `skills/`, `crate::sw_plugin`); None when neither is there.
+pub fn skills_folder(
+    settings: &AgentsSettings,
+    home: &Path,
+    bundled: Option<&Path>,
+) -> Option<PathBuf> {
+    let skills = settings.sw_skills.trim();
+    if skills.is_empty() {
+        bundled.map(Path::to_path_buf)
+    } else {
+        Some(crate::spaces::expand(skills, home))
+    }
+}
+
 /// The prompt that carries a Page to its next sw step with `agent`:
 /// Claude Code runs the plugin's `/sw:<command> "<file>"`; OpenCode
 /// doesn't load Claude Code plugins, so it is told to follow the skill's
-/// `SKILL.md` from the sw skills folder.
+/// `SKILL.md` from [`skills_folder`].
 pub fn prompt_for(
     agent: AgentKind,
     next: &ForClaude,
     settings: &AgentsSettings,
     home: &Path,
+    bundled_skills: Option<&Path>,
 ) -> Result<String, AgentError> {
     match agent {
         AgentKind::Claude => Ok(next.to_string()),
         AgentKind::OpenCode => {
-            let skills = settings.sw_skills.trim();
-            if skills.is_empty() {
-                return Err(AgentError::NoSkills);
-            }
-            let skill = crate::spaces::expand(skills, home)
+            let skill = skills_folder(settings, home, bundled_skills)
+                .ok_or(AgentError::NoSkills)?
                 .join(next.command.name())
                 .join("SKILL.md");
             Ok(format!(

@@ -321,10 +321,13 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
     };
     let home = Path::new("/Users/me");
 
-    let claude = prompt_for(AgentKind::Claude, &next, &settings, home).unwrap();
-    let no_skills = prompt_for(AgentKind::OpenCode, &next, &settings, home);
-    settings.sw_skills = "~/git/agentic-workflow/skills".into();
-    let opencode = prompt_for(AgentKind::OpenCode, &next, &settings, home).unwrap();
+    let bundled = Path::new("/data/.plugin/skills");
+
+    let claude = prompt_for(AgentKind::Claude, &next, &settings, home, None).unwrap();
+    let no_skills = prompt_for(AgentKind::OpenCode, &next, &settings, home, None);
+    let shipped = prompt_for(AgentKind::OpenCode, &next, &settings, home, Some(bundled)).unwrap();
+    settings.sw_skills = "~/git/sw-dev/skills".into();
+    let opencode = prompt_for(AgentKind::OpenCode, &next, &settings, home, Some(bundled)).unwrap();
     let panel = panel_prompt(&claude);
 
     assert_eq!(claude, "/sw:grill \"/s/plans/v1/plan.md\"");
@@ -335,9 +338,16 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
             .contains("sw skills folder")
     );
     assert_eq!(
+        shipped,
+        "Read the skill at /data/.plugin/skills/grill/SKILL.md and follow it, \
+         with the argument \"/s/plans/v1/plan.md\".",
+        "an empty sw skills folder means the skills slate ships"
+    );
+    assert_eq!(
         opencode,
-        "Read the skill at /Users/me/git/agentic-workflow/skills/grill/SKILL.md and follow it, \
-         with the argument \"/s/plans/v1/plan.md\"."
+        "Read the skill at /Users/me/git/sw-dev/skills/grill/SKILL.md and follow it, \
+         with the argument \"/s/plans/v1/plan.md\".",
+        "a filled-in sw skills folder wins"
     );
     assert_eq!(
         panel,

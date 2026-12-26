@@ -110,8 +110,14 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
     let agents = AgentKind::ALL
         .iter()
         .map(|&agent| {
-            let prompt = slate_core::agents::prompt_for(agent, &sample, &settings, &env.home)
-                .unwrap_or_else(|_| "<prompt>".to_string());
+            let prompt = slate_core::agents::prompt_for(
+                agent,
+                &sample,
+                &settings,
+                &env.home,
+                env.sw_plugin.skills().as_deref(),
+            )
+            .unwrap_or_else(|_| "<prompt>".to_string());
             let session = SessionUse::New("<session id>".to_string());
             let cwd = PathBuf::from("<project repo>");
             let shown = |line: Result<slate_core::agents::CommandLine, _>| {
@@ -213,7 +219,13 @@ impl WindowSpace<'_> {
                 }
             };
             let mode = mode.unwrap_or(next.command.default_mode(agent));
-            let prompt = slate_core::agents::prompt_for(agent, &next, &settings, &env.home)
+            let prompt = slate_core::agents::prompt_for(
+                agent,
+                &next,
+                &settings,
+                &env.home,
+                env.sw_plugin.skills().as_deref(),
+            )
                 .map_err(message)?;
             // Nobody can answer in the panel's chat: the skills ask through
             // a question round instead (`PANEL_NOTE`).
