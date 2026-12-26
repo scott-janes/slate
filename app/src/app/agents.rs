@@ -3,6 +3,7 @@
 //! and a plan's sessions.
 
 use super::*;
+use std::path::Path;
 
 /// Where agent CLIs are looked for: the app's `PATH` and the usual folders
 /// GUI apps don't have on it.
@@ -12,6 +13,26 @@ pub struct AgentEnv {
     /// The app's `PATH`.
     pub path: String,
     pub extra: Vec<PathBuf>,
+    /// The sw plugin slate ships and slate's copy of it, the folder agents
+    /// are given (`slate_core::sw_plugin`).
+    pub sw_plugin: slate_core::sw_plugin::SwPlugin,
+}
+
+/// The repo's `plugin/`: the bundle of a dev build (and of the tests).
+const REPO_PLUGIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugin");
+
+/// The sw plugin built into this slate: `Contents/Resources/plugin` beside
+/// the running binary when it is slate.app's, else the repo's `plugin/`;
+/// None when neither has a `.claude-plugin/plugin.json`.
+pub fn bundled_plugin(exe: Option<&Path>, repo: &Path) -> Option<PathBuf> {
+    let resources = exe
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .map(|contents| contents.join("Resources/plugin"));
+    resources
+        .into_iter()
+        .chain([repo.to_path_buf()])
+        .find(|dir| dir.join(".claude-plugin/plugin.json").is_file())
 }
 
 impl AgentEnv {
@@ -20,6 +41,13 @@ impl AgentEnv {
         Self {
             extra: slate_core::agents::extra_bin_dirs(&home),
             path: std::env::var("PATH").unwrap_or_default(),
+            sw_plugin: slate_core::sw_plugin::SwPlugin::new(
+                bundled_plugin(
+                    std::env::current_exe().ok().as_deref(),
+                    Path::new(REPO_PLUGIN),
+                ),
+                config.dirs().sw_plugin_dir(),
+            ),
             home,
         }
     }

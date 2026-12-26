@@ -15,6 +15,7 @@ fn agent_env(root: &std::path::Path) -> AgentEnv {
         home: root.join("home"),
         path: bin.display().to_string(),
         extra: Vec::new(),
+        sw_plugin: slate_core::sw_plugin::SwPlugin::new(None, root.join("data/.plugin")),
     }
 }
 
@@ -633,4 +634,31 @@ fn a_plan_with_no_project_is_refused_until_its_project_and_repo_are_given() {
             .unwrap()
             .contains("| aeris |")
     );
+}
+
+// The sw plugin slate ships.
+
+/// A plugin folder (just its manifest) at `dir`.
+fn plugin_at(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir.join(".claude-plugin")).unwrap();
+    std::fs::write(dir.join(".claude-plugin/plugin.json"), "{}").unwrap();
+}
+
+#[test]
+fn the_bundled_plugin_is_slate_apps_resources_else_the_repos() {
+    let root = tempfile::TempDir::new().unwrap();
+    let exe = root.path().join("slate.app/Contents/MacOS/slate");
+    let resources = root.path().join("slate.app/Contents/Resources/plugin");
+    let repo = root.path().join("repo/plugin");
+
+    let neither = super::agents::bundled_plugin(Some(&exe), &repo);
+    plugin_at(&repo);
+    let dev = super::agents::bundled_plugin(Some(&exe), &repo);
+    plugin_at(&resources);
+    let app = super::agents::bundled_plugin(Some(&exe), &repo);
+
+    assert_eq!(neither, None);
+    assert_eq!(dev, Some(repo.clone()));
+    assert_eq!(app, Some(resources));
+    assert_eq!(super::agents::bundled_plugin(None, &repo), Some(repo));
 }
