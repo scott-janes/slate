@@ -16,6 +16,7 @@ test: $(UI_DEPS)
 check: $(UI_DEPS)
 	scripts/file-size-test.sh
 	scripts/file-size.sh
+	scripts/plugin-check.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
