@@ -6,8 +6,9 @@
 //!   semantic model (`.models`) and agent presence (`.presence`).
 //! - The **data root** (`~/Library/Application Support/slate`,
 //!   `$SLATE_DATA_DIR`) holds what you'd want back: each Space's trash,
-//!   conflict copies and REVIEW state (`<data root>/<space>/`) and the plans'
-//!   run logs (`runs`).
+//!   conflict copies and REVIEW state (`<data root>/<space>/`), the plans'
+//!   run logs (`runs`) and slate's copy of the sw plugin it ships
+//!   (`.plugin`, dot-named so no Space's folder can be it).
 //!
 //! [`Dirs::migrate`] moves durable files an older slate left in the cache
 //! root across to the data root.
@@ -98,6 +99,13 @@ impl Dirs {
     /// Durable: the plans' run logs, `<data root>/runs`.
     pub fn runs_dir(&self) -> PathBuf {
         self.data_root.join(RUNS)
+    }
+
+    /// slate's copy of the sw plugin it ships, `<data root>/.plugin`
+    /// (`crate::sw_plugin`). Dot-named: a Space called `plugin` keeps its
+    /// own `<data root>/plugin`.
+    pub fn sw_plugin_dir(&self) -> PathBuf {
+        self.data_root.join(".plugin")
     }
 
     /// Rebuildable: a Space's indexes, `<cache root>/<space>`.
