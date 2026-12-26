@@ -16,9 +16,11 @@
     settings: Settings;
     defaults: AgentsSettings;
     onsave: (settings: Settings) => void;
+    /** Shows an error as a toast (a fix that failed). */
+    report?: (error: string) => void;
   }
 
-  let { settings, defaults, onsave }: Props = $props();
+  let { settings, defaults, onsave, report }: Props = $props();
 
   const agentsSettings = $derived(settings.agents ?? defaults);
   let view = $state<AgentsView | null>(null);
@@ -63,7 +65,8 @@
       status[agent] = await api.agentConnectFix(agent, id);
       error = null;
     } catch (e) {
-      error = message(e);
+      if (report) report(message(e));
+      else error = message(e);
     } finally {
       checking[agent] = false;
     }

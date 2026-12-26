@@ -45,21 +45,12 @@ pub struct ConnectEnv<'a> {
     pub cli: Option<PathBuf>,
     pub settings: &'a AgentsSettings,
     pub path: &'a str,
-    /// The skills slate ships (its copy's `skills/`), when the copy exists.
-    pub bundled_skills: Option<PathBuf>,
+    /// The sw plugin slate ships and its copy (OpenCode's skills, Claude
+    /// Code's Install).
+    pub sw_plugin: slate_core::sw_plugin::SwPlugin,
     /// Why slate couldn't make that copy on start, if it couldn't.
     pub copy_error: Option<String>,
 }
-
-/// The sw plugin's marketplace folder (its clone of agentic-workflow): the
-/// sw skills folder as given, less a trailing `/skills`; None when it isn't set.
-fn marketplace(settings: &AgentsSettings) -> Option<String> {
-    let skills = settings.sw_skills.trim().trim_end_matches('/');
-    (!skills.is_empty()).then(|| skills.strip_suffix("/skills").unwrap_or(skills).to_string())
-}
-
-/// Stands in for the clone's folder in a fix while the sw skills folder is unset.
-const NO_CLONE: &str = "<your agentic-workflow clone>";
 
 /// The command registering slate's MCP server with Claude Code.
 pub fn claude_mcp_add(cli: &Path, slate: &Path) -> CommandLine {
@@ -83,7 +74,7 @@ pub fn claude_mcp_add(cli: &Path, slate: &Path) -> CommandLine {
     }
 }
 
-fn plain(cli: &Path, args: &[&str], env: &ConnectEnv) -> CommandLine {
+pub(super) fn plain(cli: &Path, args: &[&str], env: &ConnectEnv) -> CommandLine {
     CommandLine {
         program: cli.display().to_string(),
         args: args.iter().map(|a| a.to_string()).collect(),
@@ -158,32 +149,7 @@ pub fn connect_status(
                 }),
             });
             let plugins = runner.output(&plain(&cli, &["plugin", "list", "--json"], env));
-            let ok = matches!(&plugins, Ok((0, out)) if out.contains("\"sw@"));
-            let market = marketplace(env.settings);
-            let note = if market.is_some() {
-                "These run inside Claude Code: copy them into a Claude session."
-            } else {
-                "These run inside Claude Code: copy them into a Claude session. To fill in the folder, set the sw skills folder below."
-            };
-            let market = market.unwrap_or_else(|| NO_CLONE.to_string());
-            checks.push(Check {
-                id: "skills",
-                label: "sw skills available",
-                ok,
-                detail: if ok {
-                    "the sw plugin is installed".to_string()
-                } else {
-                    "the sw plugin isn't installed".to_string()
-                },
-                fix: (!ok).then(|| Fix {
-                    command: format!(
-                        "/plugin marketplace add {market}\n/plugin install sw@agentic-workflow"
-                    ),
-                    runnable: false,
-                    diff: None,
-                    note: note.to_string(),
-                }),
-            });
+            checks.push(super::sw_check(&cli, env, plugins));
         }
         AgentKind::OpenCode => {
             let file = opencode_config(env.home);
@@ -226,7 +192,7 @@ pub fn connect_status(
             let dir = slate_core::agents::skills_folder(
                 env.settings,
                 env.home,
-                env.bundled_skills.as_deref(),
+                env.sw_plugin.skills().as_deref(),
             );
             let ok = dir
                 .as_ref()
@@ -243,22 +209,14 @@ pub fn connect_status(
                         "OpenCode follows the SKILL.md files slate ships, in {}",
                         dir.display()
                     ),
-                    (Some(dir), false, _) => format!("no grill/SKILL.md in {}", dir.display()),
+                    (Some(dir), false, _) => format!("no grill/SKILL.md in {}: fix the sw skills folder below, or clear it to use the skills slate ships", dir.display()),
                     (None, _, _) => match &env.copy_error {
                         Some(e) => format!("slate couldn't copy its sw skills on start ({e}): set the sw skills folder below"),
                         None => "slate's copy of its sw skills is missing: restart slate to make it, or set the sw skills folder below".to_string(),
                     },
                 },
-                // Empty setting: slate ships the skills, no clone to name.
-                fix: (!ok && set).then(|| Fix {
-                    command: match marketplace(env.settings) {
-                        Some(clone) => format!("{clone}/skills"),
-                        None => format!("{NO_CLONE}/skills"),
-                    },
-                    runnable: false,
-                    diff: None,
-                    note: "Set this as the sw skills folder below.".to_string(),
-                }),
+                // The setting below is the fix: nothing to run or copy.
+                fix: None,
             });
         }
     }
@@ -338,7 +296,7 @@ mod tests {
             cli: Some(PathBuf::from("/opt/homebrew/bin/claude")),
             settings,
             path: "/usr/bin",
-            bundled_skills: None,
+            sw_plugin: slate_core::sw_plugin::SwPlugin::new(None, home.join("data/.plugin")),
             copy_error: None,
         }
     }
@@ -368,7 +326,7 @@ mod tests {
         );
 
         let rows: Vec<(&str, bool)> = status.checks.iter().map(|c| (c.id, c.ok)).collect();
-        assert_eq!(rows, [("cli", true), ("mcp", false), ("skills", true)]);
+        assert_eq!(rows, [("cli", true), ("mcp", false), ("skills", false)]);
         assert_eq!(
             status.checks[0].detail,
             "/opt/homebrew/bin/claude (2.1.0 (Claude Code))"
@@ -394,62 +352,6 @@ mod tests {
                 "/opt/homebrew/bin/claude plugin list --json"
             ],
             "detection only reads"
-        );
-    }
-
-    #[test]
-    fn the_sw_plugin_fix_is_shown_to_copy_into_claude_code() {
-        let fake = FakeRunner::default();
-        fake.answers
-            .lock()
-            .unwrap()
-            .insert("plugin list --json".into(), (0, "[]".into()));
-        let settings = AgentsSettings::default();
-        let home = tempfile::TempDir::new().unwrap();
-
-        let status = connect_status(
-            AgentKind::Claude,
-            &fake,
-            &connect_env(home.path(), &settings),
-        );
-
-        let fix = status.checks[2].fix.as_ref().unwrap();
-        assert_eq!(
-            fix.command,
-            "/plugin marketplace add <your agentic-workflow clone>\n/plugin install sw@agentic-workflow"
-        );
-        assert!(fix.note.contains("set the sw skills folder"), "{fix:?}");
-        assert!(!fix.runnable);
-    }
-
-    #[test]
-    fn the_sw_plugin_fix_uses_the_sw_skills_folder_as_given() {
-        let fake = FakeRunner::default();
-        fake.answers
-            .lock()
-            .unwrap()
-            .insert("plugin list --json".into(), (0, "[]".into()));
-        let home = tempfile::TempDir::new().unwrap();
-        let fix_for = |skills: &str| {
-            let settings = AgentsSettings {
-                sw_skills: skills.into(),
-                ..AgentsSettings::default()
-            };
-            let status = connect_status(
-                AgentKind::Claude,
-                &fake,
-                &connect_env(home.path(), &settings),
-            );
-            status.checks[2].fix.as_ref().unwrap().command.clone()
-        };
-
-        assert_eq!(
-            fix_for("~/code/aw/skills/"),
-            "/plugin marketplace add ~/code/aw\n/plugin install sw@agentic-workflow"
-        );
-        assert_eq!(
-            fix_for("~/code/aw"),
-            "/plugin marketplace add ~/code/aw\n/plugin install sw@agentic-workflow"
         );
     }
 
@@ -512,9 +414,8 @@ mod tests {
         let home = tempfile::TempDir::new().unwrap();
         let shipped = home.path().join("data/.plugin/skills");
         let settings = AgentsSettings::default();
-        let skills_row = |bundled: Option<PathBuf>| {
-            let mut env = connect_env(home.path(), &settings);
-            env.bundled_skills = bundled;
+        let skills_row = || {
+            let env = connect_env(home.path(), &settings);
             let status = connect_status(AgentKind::OpenCode, &fake, &env);
             status
                 .checks
@@ -523,10 +424,10 @@ mod tests {
                 .unwrap()
         };
 
-        let neither = skills_row(None);
+        let neither = skills_row();
         std::fs::create_dir_all(shipped.join("grill")).unwrap();
         std::fs::write(shipped.join("grill/SKILL.md"), "x").unwrap();
-        let ok = skills_row(Some(shipped.clone()));
+        let ok = skills_row();
 
         assert!(!neither.ok);
         assert!(neither.detail.contains("restart slate"), "{neither:?}");

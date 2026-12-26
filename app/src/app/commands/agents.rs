@@ -63,6 +63,16 @@ pub async fn agent_connect_fix(
                 return Err(format!("`{add}` failed: {}", out.trim()));
             }
         }
+        (AgentKind::Claude, "skills") => {
+            let cli = env
+                .find(&settings, agent)
+                .ok_or("Claude Code isn't installed")?;
+            crate::agent::sw_install(
+                state.agents.runner().as_ref(),
+                &cli,
+                &connect_env(env, &settings, &slate, &env.child_path(), Some(cli.clone())),
+            )?;
+        }
         (AgentKind::OpenCode, "mcp") => {
             let file = crate::agent::opencode_config(&env.home);
             let text = std::fs::read_to_string(&file).unwrap_or_default();
@@ -383,17 +393,34 @@ fn connect_env_status(
     let status = crate::agent::connect_status(
         agent,
         state.agents.runner().as_ref(),
-        &crate::agent::ConnectEnv {
-            home: &env.home,
-            slate: &slate,
-            cli: env.find(&settings, agent),
-            settings: &settings,
-            path: &env.child_path(),
-            bundled_skills: env.sw_plugin.skills(),
-            copy_error: env.sw_plugin_error.clone(),
-        },
+        &connect_env(
+            env,
+            &settings,
+            &slate,
+            &env.child_path(),
+            env.find(&settings, agent),
+        ),
     );
     Ok(status)
+}
+
+/// What Connect's detection and fixes know about this machine.
+fn connect_env<'a>(
+    env: &'a AgentEnv,
+    settings: &'a AgentsSettings,
+    slate: &'a std::path::Path,
+    path: &'a str,
+    cli: Option<PathBuf>,
+) -> crate::agent::ConnectEnv<'a> {
+    crate::agent::ConnectEnv {
+        home: &env.home,
+        slate,
+        cli,
+        settings,
+        path,
+        sw_plugin: env.sw_plugin.clone(),
+        copy_error: env.sw_plugin_error.clone(),
+    }
 }
 
 fn start_run(

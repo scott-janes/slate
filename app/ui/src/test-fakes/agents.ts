@@ -31,6 +31,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       return F.connectStatus(args.agent as AgentKind);
     case "agent_connect_fix": {
       const agent = args.agent as AgentKind;
+      const failure = F.options.fixFails?.[`${agent}:${args.check}`];
+      if (failure) throw failure;
       F.connected[agent][args.check as string] = true;
       return F.connectStatus(agent);
     }

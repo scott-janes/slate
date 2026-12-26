@@ -206,6 +206,7 @@
             return w.saveSettings(next, true);
           }}
           onmcp={(name, access) => setMcpAccess(w, name, access)}
+          report={(e) => toasts.error(e)}
           onclose={() => (w.settingsOpen = false)}
           onrun={(id) => {
             w.settingsOpen = false;

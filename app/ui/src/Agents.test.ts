@@ -300,7 +300,31 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(backend.of("agent_connect").length).toBe(before + 1));
   });
 
-  it("a fix that runs inside the agent (the sw plugin) is shown to copy, never run", async () => {
+  it("Install puts the sw plugin into Claude Code once confirmed; a failed step is a toast", async () => {
+    const backend = await openAgents({
+      connected: { claude: { skills: false } },
+      fixFails: { "claude:skills": "`/opt/homebrew/bin/claude plugin install sw@slate` failed: ✘ Plugin not found" },
+    });
+    const connection = await screen.findByRole("list", { name: "Claude Code connection" });
+    await waitFor(() => expect(connection.querySelector("[data-check=skills]")).toHaveAttribute("data-ok", "false"));
+
+    await userEvent.click(within(connection.querySelector("[data-check=skills]") as HTMLElement).getByRole("button", { name: "Fix…" }));
+    const fix = within(connection).getByRole("group", { name: /Fix/ });
+    expect(within(fix).getByLabelText("Fix command").textContent).toBe(
+      "/opt/homebrew/bin/claude plugin marketplace add '/Users/me/Library/Application Support/slate/.plugin'\n/opt/homebrew/bin/claude plugin install sw@slate",
+    );
+    expect(fix).toHaveTextContent("Restart open Claude sessions");
+    expect(backend.of("agent_connect_fix")).toHaveLength(0);
+
+    await userEvent.click(within(fix).getByRole("button", { name: "Run it" }));
+    await waitFor(() => expect(backend.of("agent_connect_fix")).toHaveLength(1));
+    expect(backend.of("agent_connect_fix")[0].args).toEqual({ agent: "claude", check: "skills" });
+    expect(await screen.findByText(/claude plugin install sw@slate` failed: ✘ Plugin not found/)).toBeInTheDocument();
+    expect(document.querySelector("[data-toast=error]")).toHaveTextContent("Plugin not found");
+    expect(connection.querySelector("[data-check=skills]")).toHaveAttribute("data-ok", "false");
+  });
+
+  it("OpenCode's MCP fix shows its config change before anything runs", async () => {
     const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode" } });
     const connection = await screen.findByRole("list", { name: "OpenCode connection" });
     await waitFor(() => expect(connection.querySelector("[data-check=mcp]")).toHaveAttribute("data-ok", "false"));

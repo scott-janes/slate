@@ -141,11 +141,14 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
               id === "mcp" && agent === "claude"
                 ? "/opt/homebrew/bin/claude mcp add --scope user slate -- /Users/me/.local/bin/slate mcp"
                 : id === "skills" && agent === "claude"
-                  ? "/plugin marketplace add <your agentic-workflow clone>\n/plugin install sw@agentic-workflow"
+                  ? "/opt/homebrew/bin/claude plugin marketplace add '/Users/me/Library/Application Support/slate/.plugin'\n/opt/homebrew/bin/claude plugin install sw@slate"
                   : `fix ${id}`,
-            runnable: id === "mcp",
+            runnable: id === "mcp" || (id === "skills" && agent === "claude"),
             diff: id === "mcp" && agent === "opencode" ? '+     "slate": { "type": "local" }' : null,
-            note: "",
+            note:
+              id === "skills" && agent === "claude"
+                ? "Install: slate copies its sw plugin first, then runs these. Restart open Claude sessions to load the /sw: commands."
+                : "",
           },
     })),
   });

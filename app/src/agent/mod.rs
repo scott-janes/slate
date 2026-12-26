@@ -16,9 +16,11 @@ mod connect;
 mod fake;
 mod process;
 mod runs;
+mod sw_install;
 
 pub use connect::*;
 pub use process::*;
 pub use runs::*;
+pub use sw_install::*;
 
 use slate_core::sync::Locked;
