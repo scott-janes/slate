@@ -47,9 +47,13 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     case "agent_send_answers": {
       const space = F.shown(args.space);
       const path = args.path as string;
-      const plan = F.planOf(space, path);
-      if (!plan) throw `\`${path}\` isn't in a plan: Send answers has nothing to continue`;
-      return F.startRun(space, path, "claude", "headless", `/sw:grill "/Users/me/${space}/${plan}"`);
+      // The round's `skill:` on its `page:`, else the grill on its plan (the core's rule).
+      const text = F.pagesOf(space)[path] ?? "";
+      const page = front(text, "page");
+      const skill = front(text, "skill") ?? "grill";
+      const target = page ?? F.planOf(space, path);
+      if (!target) throw `\`${path}\` isn't in a plan and says no \`page:\`: Send answers has nothing to continue`;
+      return F.startRun(space, page ?? path, "claude", "headless", `/sw:${skill} "/Users/me/${space}/${target}"`);
     }
     case "agent_stop":
     case "agent_new_session":

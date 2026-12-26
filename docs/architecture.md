@@ -106,10 +106,13 @@ is `space-format.md`.
   `repo_status.rs` and `run_project.rs`.
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
   settings, the prompt for a Page's next step (Claude `/sw:<cmd>`, OpenCode
-  told to read the skill's SKILL.md), the exact headless / interactive /
+  told to read the skill's SKILL.md; a headless run's prompt ends with
+  `PANEL_NOTE`, `[slate panel run] …`, so the skills ask through a question
+  round and `wait_for_answers` and use no shell), the exact headless / interactive /
   terminal command lines (never skipping permissions), a plan's
   agent session (`agent_session.rs`: kept in the run store by the plan's
-  `uid:`, an older `agent_session:` line moved there) and the run's cwd (project repo from `_config.md`, else
+  `uid:`, or a lone Page's by its own, `Space::session_page`; Send answers
+  runs a round's `skill:` on its `page:`, `Space::answers_step`; an older `agent_session:` line moved there) and the run's cwd (project repo from `_config.md`, else
   the Space), `Space::next_step` (the run buttons' label from Copy for
   Claude's mapping: "Build TICK-021", else "<step> with <agent>";
   `SwCommand::label`; a Board `PageCard`'s `run` is the step on cards with

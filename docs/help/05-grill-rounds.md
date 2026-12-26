@@ -37,10 +37,19 @@ nothing left to ask, writes the plan's `## Decisions` and sets
 Two fallbacks, for when nothing is waiting:
 
 - The run ended, or was stopped: **Send answers** (`<c-cr>`) in the
-  round's header starts the plan's agent again on your answers.
+  round's header starts the agent again on your answers, in the session
+  that asked.
 - Claude has no slate MCP server (Connect in
   [Reference: settings and files](13-reference-settings-and-files.md)):
   say `next` in Claude Code.
+
+## Questions from other skills
+
+When a skill runs in the Agent panel (triage, spec, tickets), it can't ask
+you in chat, so it asks with a round too, and waits the same way. Triage on
+an Inbox item puts its round next to the item, such as
+`inbox/grill/2026-12-25-idea/round-01.md`. Answer it like any round; the
+skill carries on.
 
 ## Other ways to answer
 

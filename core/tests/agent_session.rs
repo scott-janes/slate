@@ -222,7 +222,7 @@ fn migrating_a_space_moves_every_plans_line() {
 }
 
 #[test]
-fn a_page_outside_a_plan_has_no_session() {
+fn a_page_outside_a_plan_keeps_its_own_session_keyed_by_its_uid() {
     let space = TempSpace::new();
     space.put("inbox/idea.md", "# Idea\n");
     let store = tempfile::TempDir::new().unwrap();
@@ -231,11 +231,101 @@ fn a_page_outside_a_plan_has_no_session() {
     let s = spaces.default_space();
 
     assert_eq!(s.plan_of("inbox/idea.md"), None);
+    assert_eq!(
+        s.session_page("inbox/idea.md").as_deref(),
+        Some("inbox/idea.md")
+    );
+    s.set_agent_session(
+        "inbox/idea.md",
+        Some(&claude("u-9")),
+        &log,
+        &mut Seq(0),
+        Author::Slate,
+    )
+    .unwrap();
+
+    assert_eq!(
+        space.contents("inbox/idea.md"),
+        "---\nuid: uid00001\n---\n# Idea\n"
+    );
+    assert_eq!(s.agent_session("inbox/idea.md", &log), Some(claude("u-9")));
+}
+
+#[test]
+fn a_question_round_about_a_page_shares_that_pages_session() {
+    let space = TempSpace::new();
+    space.put("inbox/idea.md", "---\nuid: idea0001\n---\n# Idea\n");
+    space.put(
+        "inbox/grill/idea/round-01.md",
+        "---\ntype: grill-round\npage: inbox/idea.md\nskill: triage\nstatus: answered\n---\n",
+    );
+    let store = tempfile::TempDir::new().unwrap();
+    let log = RunLog::new(store.path());
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    log.set_current("idea0001", Some(&claude("u-7"))).unwrap();
+
+    assert_eq!(
+        s.session_page("inbox/grill/idea/round-01.md").as_deref(),
+        Some("inbox/idea.md")
+    );
+    assert_eq!(
+        s.agent_session("inbox/grill/idea/round-01.md", &log),
+        Some(claude("u-7"))
+    );
+}
+
+#[test]
+fn send_answers_runs_the_rounds_skill_on_its_page_else_grills_its_plan() {
+    let space = TempSpace::new();
+    space.put("inbox/idea.md", "# Idea\n");
+    space.put(
+        "inbox/grill/idea/round-01.md",
+        "---\ntype: grill-round\npage: inbox/idea.md\nskill: triage\n---\n",
+    );
+    space.put("plans/v1/plan.md", "---\ntype: plan\n---\n# V1\n");
+    space.put(
+        "plans/v1/grill/round-01.md",
+        "---\ntype: grill-round\n---\n",
+    );
+    space.put(
+        "plans/v1/grill/round-02.md",
+        "---\ntype: grill-round\npage: plans/v1/plan.md\nskill: spec\n---\n",
+    );
+    space.put("notes/round.md", "---\ntype: grill-round\n---\n");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let step = |path: &str| {
+        s.answers_step(path)
+            .map(|(next, page)| (next.to_string(), page))
+            .map_err(|e| e.to_string())
+    };
+    let abs = |path: &str| space.dir().join(path).display().to_string();
+
+    assert_eq!(
+        step("inbox/grill/idea/round-01.md").unwrap(),
+        (
+            format!("/sw:triage \"{}\"", abs("inbox/idea.md")),
+            "inbox/idea.md".to_string()
+        )
+    );
+    assert_eq!(
+        step("plans/v1/grill/round-01.md").unwrap(),
+        (
+            format!("/sw:grill \"{}\"", abs("plans/v1/plan.md")),
+            "plans/v1/grill/round-01.md".to_string()
+        ),
+        "an older round: the grill on its plan"
+    );
     assert!(
-        s.set_agent_session("inbox/idea.md", None, &log, &mut Seq(0), Author::Slate)
-            .unwrap_err()
-            .to_string()
-            .contains("isn't in a plan")
+        step("plans/v1/grill/round-02.md")
+            .unwrap()
+            .0
+            .starts_with("/sw:spec ")
+    );
+    assert_eq!(
+        step("notes/round.md").unwrap_err(),
+        "`notes/round.md` isn't in a plan and says no `page:`: Send answers has nothing to continue"
     );
 }
 

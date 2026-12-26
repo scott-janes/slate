@@ -1028,10 +1028,21 @@ created: 2026-12-24
 ## Grill rounds
 
 A grill round is a Page with frontmatter `type: grill-round`, one file per
-set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`.
+set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`. A skill's
+questions about a Page outside any plan (triage on an Inbox item) go next
+to that Page, at `<folder>/grill/<page name>/round-NN.md`: the questions
+about `inbox/2026-12-25-idea.md` are
+`inbox/grill/2026-12-25-idea/round-01.md`. Triage skips `inbox/grill/`.
 
 - Frontmatter: `type: grill-round`, `project`, `plan`, `round`, and `status:
   awaiting-you|answered`. `done:` is added by slate with `status: answered`.
+- A round asked by a skill other than grill, or outside a plan, also says
+  `page: <Space path>` (the Page the skill works on) and `skill: <sw
+  command>` (`triage`, `spec`, `build`, …). **Send answers** runs `/sw:<skill>
+  "<page>"` in that Page's agent session (see [A plan's agent
+  session](#a-plans-agent-session)), from where that Page runs. Without
+  them it runs the grill on the round's plan; a round with neither a plan
+  nor `page:` has nothing to continue.
 - **Questions** are the top-level task lines (no indentation). They carry
   **no attributes**. The question text is the task text, usually
   `**Qn — …?**`.
@@ -1747,8 +1758,10 @@ the plan's `uid:` (slate gives the plan a `uid:` on its first run when it
 has none; links need it too, so it stays in the note). slate sets it on
 the plan's first run and drops it on "New session". A Page belongs to the
 deepest plan folder above it. A value whose agent isn't `claude` or
-`opencode`, or with no id, reads as no session. Pages outside a plan get
-no session. Which agent session is writing which Page right now
+`opencode`, or with no id, reads as no session. A Page outside any plan
+(an Inbox item) keeps its own session the same way, keyed by its own
+`uid:`, so a skill's question round about it (its `page:`) continues that
+session on Send answers. Which agent session is writing which Page right now
 (presence) is never stored in a Space: see the Help's Agents topic.
 
 Older plans keep it in their frontmatter as `agent_session:

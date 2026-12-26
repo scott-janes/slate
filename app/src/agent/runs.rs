@@ -42,7 +42,7 @@ pub struct RunRequest {
     /// Where a terminal run opens, and WezTerm's CLI when it is installed.
     pub terminal: Terminal,
     pub wezterm: Option<PathBuf>,
-    /// The plan's session: `None` for a Page outside a plan (one-off).
+    /// The plan's session, or a lone Page's own; `None`: a fresh one.
     pub session: Option<SessionUse>,
     pub settings: AgentsSettings,
     /// `PATH` for the child.

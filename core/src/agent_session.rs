@@ -1,7 +1,7 @@
 //! A plan's agent session (`docs/space-format.md`, "A plan's agent
-//! session"): bookkeeping, so it is kept out of the Space, in the plan's
-//! run store in the data dir (`runs::RunLog::current`), keyed by the
-//! plan's `uid:`. An older plan's `agent_session:` frontmatter line still
+//! session"), or a lone Page's: bookkeeping, so it is kept out of the
+//! Space, in the run store in the data dir (`runs::RunLog::current`),
+//! keyed by the plan's (or Page's) `uid:`. An older plan's `agent_session:` frontmatter line still
 //! reads until it is moved there ([`Space::migrate_agent_session`],
 //! `slate migrate-sessions`), which removes only that line.
 
@@ -21,8 +21,8 @@ pub const MIGRATE_SUBJECT: &str = "slate: move agent sessions out of plans";
 pub enum SessionError {
     #[error(transparent)]
     Page(#[from] PageError),
-    #[error("`{page}` isn't in a plan (a folder holding a plan.md)")]
-    NoPlan { page: String },
+    #[error("no Page `{page}` to keep an agent session on")]
+    NoPage { page: String },
     #[error("couldn't keep the plan's agent session: {0}")]
     Store(#[from] std::io::Error),
     #[error(transparent)]
@@ -34,11 +34,31 @@ fn is_plan_md(path: &str) -> bool {
 }
 
 impl Space {
-    /// The agent session of the plan holding the Page at `path`: the run
-    /// store's for the plan's `uid:`, else an older `agent_session:` line.
-    /// Writes nothing.
+    /// The Page that keeps the session of a run on the Page at `path`: the
+    /// plan holding it, else (a Page outside any plan: an Inbox item) the
+    /// Page itself. A grill round with `page:` goes by that Page, so Send
+    /// answers continues the session that asked. `None` when there is no
+    /// such Page.
+    pub fn session_page(&self, path: &str) -> Option<String> {
+        let subject = self
+            .read(path)
+            .ok()
+            .and_then(|round| {
+                let doc = round.document();
+                (doc.value("type") == Some("grill-round"))
+                    .then(|| doc.value("page").map(str::to_string))
+                    .flatten()
+            })
+            .unwrap_or_else(|| path.to_string());
+        self.plan_of(&subject)
+            .or_else(|| self.read(&subject).ok().map(|p| p.path().to_string()))
+    }
+
+    /// The agent session of the Page at `path` (its [`Space::session_page`]):
+    /// the run store's for that Page's `uid:`, else an older
+    /// `agent_session:` line. Writes nothing.
     pub fn agent_session(&self, path: &str, log: &RunLog) -> Option<AgentSession> {
-        let plan = self.plan_of(path)?;
+        let plan = self.session_page(path)?;
         let page = self.read(&plan).ok()?;
         page.uid().and_then(|uid| log.current(&uid)).or_else(|| {
             page.document()
@@ -47,10 +67,11 @@ impl Space {
         })
     }
 
-    /// Sets (or with `None` drops) the agent session of the plan holding
-    /// the Page at `path`, in the run store. A plan without a `uid:` gets
-    /// one first; an older `agent_session:` line goes. Returns the plan's
-    /// writes (none when it already had a `uid:` and no old line).
+    /// Sets (or with `None` drops) the agent session of the Page at `path`
+    /// (its [`Space::session_page`]: the plan holding it, else the Page) in
+    /// the run store. One without a `uid:` gets one first; an older
+    /// `agent_session:` line goes. Returns its writes (none when it already
+    /// had a `uid:` and no old line).
     pub fn set_agent_session(
         &self,
         path: &str,
@@ -59,9 +80,11 @@ impl Space {
         uids: &mut dyn UidSource,
         by: Author,
     ) -> Result<Vec<Written>, SessionError> {
-        let plan = self.plan_of(path).ok_or_else(|| SessionError::NoPlan {
-            page: path.to_string(),
-        })?;
+        let plan = self
+            .session_page(path)
+            .ok_or_else(|| SessionError::NoPage {
+                page: path.to_string(),
+            })?;
         let mut written = Vec::new();
         let uid = match session {
             Some(_) => {

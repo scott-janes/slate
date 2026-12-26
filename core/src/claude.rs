@@ -25,6 +25,20 @@ pub enum SwCommand {
 }
 
 impl SwCommand {
+    pub const ALL: [Self; 6] = [
+        Self::Grill,
+        Self::Spec,
+        Self::Build,
+        Self::Tickets,
+        Self::Pickup,
+        Self::Triage,
+    ];
+
+    /// The command named `name` (`triage`), as a grill round's `skill:` says it.
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.name() == name.trim())
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Grill => "grill",
@@ -77,6 +91,8 @@ pub enum ForClaudeError {
     Finished { page: String, state: String },
     #[error("`{page}` already has tickets: Build its plan, `{plan}`")]
     Ticketed { page: String, plan: String },
+    #[error("`{page}` isn't in a plan and says no `page:`: Send answers has nothing to continue")]
+    NothingToContinue { page: String },
 }
 
 impl Space {
@@ -210,6 +226,42 @@ impl Space {
                 None => inside.starts_with(kind_folder),
             }
         })
+    }
+}
+
+impl Space {
+    /// What "Send answers" on the grill round at `path` runs, and the Page
+    /// the run is for (its session's and live process's): the round's
+    /// `skill:` (else `grill`) on its `page:` (`docs/space-format.md`,
+    /// "Grill rounds"); a round without `page:`, the grill on its plan.
+    pub fn answers_step(&self, path: &str) -> Result<(ForClaude, String), ForClaudeError> {
+        let round = self.read(path)?;
+        let doc = round.document();
+        let command = doc
+            .value("skill")
+            .and_then(SwCommand::parse)
+            .unwrap_or(SwCommand::Grill);
+        let (file, page) = match doc.value("page") {
+            Some(page) => {
+                let page = self.read(page)?.path().to_string();
+                (page.clone(), page)
+            }
+            None => {
+                let plan = self.plan_of(round.path()).ok_or_else(|| {
+                    ForClaudeError::NothingToContinue {
+                        page: round.path().to_string(),
+                    }
+                })?;
+                (plan, round.path().to_string())
+            }
+        };
+        Ok((
+            ForClaude {
+                command,
+                file: self.path().join(file),
+            },
+            page,
+        ))
     }
 }
 

@@ -7,8 +7,8 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use slate_core::agents::{
-    AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse, Terminal, find_program,
-    headless_command, interactive_command, project_repo, prompt_for, send_answers_prompt,
+    AgentKind, AgentSession, AgentsSettings, PANEL_NOTE, RunMode, SessionUse, Terminal,
+    find_program, headless_command, interactive_command, panel_prompt, project_repo, prompt_for,
     stream_user_message, terminal_command, wezterm_list, wezterm_spawn, wezterm_start,
 };
 use slate_core::claude::{ForClaude, SwCommand};
@@ -325,13 +325,7 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
     let no_skills = prompt_for(AgentKind::OpenCode, &next, &settings, home);
     settings.sw_skills = "~/git/agentic-workflow/skills".into();
     let opencode = prompt_for(AgentKind::OpenCode, &next, &settings, home).unwrap();
-    let send = send_answers_prompt(
-        AgentKind::Claude,
-        Path::new("/s/plans/v1/plan.md"),
-        &settings,
-        home,
-    )
-    .unwrap();
+    let panel = panel_prompt(&claude);
 
     assert_eq!(claude, "/sw:grill \"/s/plans/v1/plan.md\"");
     assert!(
@@ -345,7 +339,13 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
         "Read the skill at /Users/me/git/agentic-workflow/skills/grill/SKILL.md and follow it, \
          with the argument \"/s/plans/v1/plan.md\"."
     );
-    assert_eq!(send, claude);
+    assert_eq!(
+        panel,
+        format!("/sw:grill \"/s/plans/v1/plan.md\"\n\n{PANEL_NOTE}"),
+        "a panel run is marked, after the command"
+    );
+    assert!(PANEL_NOTE.starts_with("[slate panel run] "));
+    assert!(PANEL_NOTE.contains("wait_for_answers"));
 }
 
 #[test]

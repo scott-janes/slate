@@ -361,22 +361,17 @@ pub fn prompt_for(
     }
 }
 
-/// The prompt "Send answers" sends: the grill skill again on the plan.
-pub fn send_answers_prompt(
-    agent: AgentKind,
-    plan_file: &Path,
-    settings: &AgentsSettings,
-    home: &Path,
-) -> Result<String, AgentError> {
-    prompt_for(
-        agent,
-        &ForClaude {
-            command: SwCommand::Grill,
-            file: plan_file.to_path_buf(),
-        },
-        settings,
-        home,
-    )
+/// What a run in the Agent panel adds after its prompt. Nobody can reply
+/// in chat there and only [`CLAUDE_ALLOWED_TOOLS`] run, so the sw skills
+/// (their notebook skill's "slate panel runs" rule, keyed on the leading
+/// `[slate panel run]`) ask through a question round and
+/// `wait_for_answers`, and use no shell. Terminal runs and Copy for Claude
+/// never carry it.
+pub const PANEL_NOTE: &str = "[slate panel run] You are running in slate's Agent panel, where nobody can reply in chat: ask the user only through a question round (a grill round Page) and wait_for_answers, never in chat, and use no shell (only slate's MCP tools, Read, Grep and Glob run here).";
+
+/// `prompt` marked as a panel run (see [`PANEL_NOTE`]).
+pub fn panel_prompt(prompt: &str) -> String {
+    format!("{prompt}\n\n{PANEL_NOTE}")
 }
 
 /// A stream-json user message, one line, for a Claude process's stdin.

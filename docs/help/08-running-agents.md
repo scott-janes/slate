@@ -26,9 +26,19 @@ project, or its project has no repo yet, slate asks first: pick a project
 your home). slate writes `project:` on the plan and the row in
 `_config.md`, then runs. A plan never runs in your notes folder.
 
+## Questions in the Agent panel
+
+Nobody can reply to a background run, so slate tells the skill it runs in
+the Agent panel. The skill then asks its questions as a round in slate
+(Board → Awaiting you, see [Grill rounds](05-grill-rounds.md)) and waits.
+Answer them there and it carries on. If the run ended first, **Send
+answers** starts it again in the same session. A terminal run asks you in
+the terminal as usual.
+
 ## One session per plan
 
 A plan keeps one agent session, so later runs remember the grill so far.
+A Page outside a plan, such as an Inbox item, keeps its own.
 It ends after the idle time in Settings → Agents (30 minutes) or when slate
 quits; the next run resumes it.
 
@@ -50,6 +60,7 @@ sidebar and the open Page say **Claude · editing**.
 ## Permissions
 
 slate never skips the agent's permission checks. A background Claude run
-may use slate's tools and read files, and anything else is refused; a
-terminal run asks you as usual. The exact commands are in Settings →
+may use slate's tools and read and search files, and anything else (a
+shell command too) is refused; the skills know not to try. A terminal run
+asks you as usual. The exact commands are in Settings →
 Agents ([Reference: settings and files](13-reference-settings-and-files.md)).

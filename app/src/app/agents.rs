@@ -160,6 +160,14 @@ impl WindowSpace<'_> {
                 .join(" ");
         }
         self.with(|space| {
+            // Send answers runs the round's skill on the Page it asked about
+            // (else the grill on its plan), from that Page: same folder,
+            // session and live process as the run that asked.
+            let (next, page) = match purpose {
+                RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
+                RunFor::SendAnswers => space.answers_step(path).map_err(message)?,
+            };
+            let path = page.as_str();
             // A Page in a plan runs in its project's repo, never the Space's
             // folder: refused (before anything is written) until it has one.
             let place = space.run_place(path, &env.home);
@@ -176,23 +184,15 @@ impl WindowSpace<'_> {
                     ));
                 }
             };
-            let (next, page) = match purpose {
-                RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
-                RunFor::SendAnswers => {
-                    let plan = space.plan_of(path).ok_or_else(|| {
-                        format!("`{path}` isn't in a plan: Send answers has nothing to continue")
-                    })?;
-                    (
-                        slate_core::claude::ForClaude {
-                            command: slate_core::claude::SwCommand::Grill,
-                            file: space.path().join(&plan),
-                        },
-                        path.to_string(),
-                    )
-                }
-            };
+            let mode = mode.unwrap_or(next.command.default_mode(agent));
             let prompt = slate_core::agents::prompt_for(agent, &next, &settings, &env.home)
                 .map_err(message)?;
+            // Nobody can answer in the panel's chat: the skills ask through
+            // a question round instead (`PANEL_NOTE`).
+            let prompt = match mode {
+                RunMode::Headless => slate_core::agents::panel_prompt(&prompt),
+                RunMode::Terminal => prompt,
+            };
             let plan = space.plan_of(path);
             let plan_uid = match &plan {
                 Some(plan) => {
@@ -206,42 +206,32 @@ impl WindowSpace<'_> {
                 }
                 None => None,
             };
-            let session = match &plan {
-                Some(_) => {
-                    let log = self.run_log();
-                    // An older plan's `agent_session:` line moves to the store first.
-                    let moved = space
-                        .migrate_agent_session(path, &log, &mut RandomUids, Author::Slate)
-                        .map_err(message)?;
-                    self.wrote_all(&moved);
-                    let (session, store) = crate::agent::plan_session(
-                        space.agent_session(path, &log).as_ref(),
-                        agent,
-                        slate_core::agents::new_session_id,
-                    );
-                    if let Some(store) = store {
-                        let written = space
-                            .set_agent_session(
-                                path,
-                                Some(&store),
-                                &log,
-                                &mut RandomUids,
-                                Author::Slate,
-                            )
-                            .map_err(message)?;
-                        self.wrote_all(&written);
-                    }
-                    Some(session)
-                }
-                None => None,
-            };
+            // The plan's session, or a lone Page's own (kept the same way).
+            let log = self.run_log();
+            // An older plan's `agent_session:` line moves to the store first.
+            let moved = space
+                .migrate_agent_session(path, &log, &mut RandomUids, Author::Slate)
+                .map_err(message)?;
+            self.wrote_all(&moved);
+            let (session, store) = crate::agent::plan_session(
+                space.agent_session(path, &log).as_ref(),
+                agent,
+                slate_core::agents::new_session_id,
+            );
+            if let Some(store) = store {
+                let written = space
+                    .set_agent_session(path, Some(&store), &log, &mut RandomUids, Author::Slate)
+                    .map_err(message)?;
+                self.wrote_all(&written);
+            }
+            let session = Some(session);
             Ok(crate::agent::RunRequest {
                 space: space.name().to_string(),
                 page,
                 plan,
                 plan_uid,
                 agent,
-                mode: mode.unwrap_or(next.command.default_mode(agent)),
+                mode,
                 prompt,
                 cwd,
                 terminal: env.terminal(&settings),
@@ -261,19 +251,20 @@ impl WindowSpace<'_> {
     ) -> CommandResult<(String, AgentSession, PathBuf)> {
         self.with(|space| {
             let plan = space
-                .plan_of(path)
-                .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no agent session"))?;
+                .session_page(path)
+                .ok_or_else(|| format!("no Page `{path}`, so it has no agent session"))?;
             let session = space.agent_session(path, &self.run_log()).ok_or_else(|| {
                 format!("`{plan}` has no agent session yet: run an agent on it first (SPC a a)")
             })?;
-            Ok((plan, session, space.agent_cwd(path, &env.home)))
+            Ok((plan.clone(), session, space.agent_cwd(&plan, &env.home)))
         })
     }
 
-    /// New session: drops the Page's plan's agent session.
+    /// New session: drops the agent session of the Page's plan (or of the
+    /// lone Page). Returns that plan or Page.
     pub fn drop_agent_session(&self, path: &str) -> CommandResult<Option<String>> {
         self.with(|space| {
-            let Some(plan) = space.plan_of(path) else {
+            let Some(plan) = space.session_page(path) else {
                 return Ok(None);
             };
             let written = space

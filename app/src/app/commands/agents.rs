@@ -136,7 +136,7 @@ pub fn agent_stop(
     path: String,
 ) -> CommandResult<bool> {
     let plan = on_space(&window, &state, &space, |s| {
-        s.with(|space| Ok(space.plan_of(&path).unwrap_or(path.clone())))
+        s.with(|space| Ok(space.session_page(&path).unwrap_or(path.clone())))
     })?;
     Ok(state.agents.stop(&space, &plan))
 }

@@ -73,7 +73,12 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
     assert_eq!(first.cwd, repo, "the project's repo, never the Space");
     assert_eq!(
         first.prompt,
-        format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+        format!(
+            "/sw:grill \"{}\"\n\n{}",
+            space.join("plans/v1/plan.md").display(),
+            slate_core::agents::PANEL_NOTE
+        ),
+        "a panel run says so"
     );
     assert_eq!(
         first.settings.claude.headless,
@@ -164,14 +169,66 @@ fn a_ticket_runs_in_a_terminal_and_send_answers_grills_the_plan() {
 
     assert_eq!(ticket.mode, RunMode::Terminal);
     assert!(ticket.prompt.starts_with("/sw:build "));
+    assert!(
+        !ticket.prompt.contains("[slate panel run]"),
+        "a terminal run has a person to ask"
+    );
     assert_eq!(
         answers.prompt,
-        format!("/sw:grill \"{}\"", space.join("plans/v1/plan.md").display())
+        format!(
+            "/sw:grill \"{}\"\n\n{}",
+            space.join("plans/v1/plan.md").display(),
+            slate_core::agents::PANEL_NOTE
+        )
     );
     assert!(
         matches!(answers.session, Some(SessionUse::Resume(_))),
         "the plan's one session"
     );
+}
+
+#[test]
+fn send_answers_on_a_round_about_an_inbox_page_continues_its_triage_session() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("inbox/grill/idea")).unwrap();
+    std::fs::write(space.join("inbox/idea.md"), "# Idea\n").unwrap();
+
+    let triage = notes(&config)
+        .prepare_run("inbox/idea.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+    std::fs::write(
+        space.join("inbox/grill/idea/round-01.md"),
+        "---\ntype: grill-round\npage: inbox/idea.md\nskill: triage\nstatus: answered\n---\n",
+    )
+    .unwrap();
+    let answers = notes(&config)
+        .prepare_run(
+            "inbox/grill/idea/round-01.md",
+            None,
+            None,
+            RunFor::SendAnswers,
+            &env,
+        )
+        .unwrap();
+
+    let triage_prompt = format!(
+        "/sw:triage \"{}\"\n\n{}",
+        space.join("inbox/idea.md").display(),
+        slate_core::agents::PANEL_NOTE
+    );
+    assert_eq!(triage.prompt, triage_prompt);
+    assert_eq!(triage.mode, RunMode::Headless);
+    let Some(SessionUse::New(id)) = &triage.session else {
+        panic!("the Page's own session: {:?}", triage.session);
+    };
+    assert_eq!(answers.prompt, triage_prompt, "triage again on the Page");
+    assert_eq!(answers.session, Some(SessionUse::Resume(id.clone())));
+    assert_eq!(answers.page, "inbox/idea.md", "the live process's key");
+    assert_eq!(answers.plan, None);
+    assert_eq!(answers.cwd, triage.cwd);
 }
 
 fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
@@ -492,7 +549,15 @@ fn new_session_drops_the_plans_session() {
         std::fs::read_to_string(space.join("plans/v1/plan.md")).unwrap(),
         plan
     );
-    assert_eq!(notes(&config).drop_agent_session("b.md").unwrap(), None);
+    assert_eq!(
+        notes(&config)
+            .drop_agent_session("b.md")
+            .unwrap()
+            .as_deref(),
+        Some("b.md"),
+        "a lone Page keeps (and drops) its own"
+    );
+    assert_eq!(notes(&config).drop_agent_session("nope.md").unwrap(), None);
 }
 
 #[test]
