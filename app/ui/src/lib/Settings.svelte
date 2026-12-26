@@ -119,7 +119,7 @@
     /** Runs a registry action (Insights' Open and Weekly review), closing Settings. */
     onrun?: (id: string) => void;
     /** Shows an error as a toast. */
-    report?: (error: string) => void;
+    report: (error: string) => void;
   }
 
   let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection, onrun, report }: Props = $props();

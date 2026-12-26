@@ -3,11 +3,15 @@
 //! registers slate's copy of the plugin (`slate_core::sw_plugin`) as the
 //! `slate` marketplace and installs `sw@slate` from it.
 //!
-//! `claude plugin marketplace add` repoints a `slate` marketplace that
-//! already points elsewhere (the repo's `plugin/`, say), keeping what was
-//! installed from it, and `plugin install` of an installed plugin is a
-//! no-op: so Install only has to uninstall the old `sw@agentic-workflow`
-//! (which fails when it isn't installed in that scope) before them.
+//! What the real CLI does (Claude Code 2.1.352): `plugin marketplace add`
+//! repoints a `slate` marketplace that already points elsewhere (the repo's
+//! `plugin/`, say), keeping what was installed from it (`marketplace remove`
+//! would uninstall it and delete its data); `plugin install` of an
+//! installed plugin is a no-op; `plugin uninstall` fails when the plugin
+//! isn't installed in that scope, and a project-scope install (listed from
+//! anywhere, with its `projectPath`) uninstalls only from its project
+//! folder. So Install uninstalls the old `sw@agentic-workflow` where it is,
+//! then adds and installs.
 
 use std::path::{Path, PathBuf};
 
@@ -20,33 +24,52 @@ pub const SW_SLATE: &str = "sw@slate";
 /// The plugin from the retired agentic-workflow marketplace.
 pub const SW_OLD: &str = "sw@agentic-workflow";
 
+/// `sw@slate` as installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwSlate {
+    pub version: String,
+    /// The folder it loads from (`readFromFolder`, for a folder marketplace).
+    pub from: Option<PathBuf>,
+}
+
+/// One install of the old `sw@agentic-workflow`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldInstall {
+    /// `user`, `project` or `local`.
+    pub scope: String,
+    /// The project it is installed in (`projectPath`), for project and
+    /// local scope.
+    pub project: Option<PathBuf>,
+}
+
 /// What `claude plugin list --json` says about the sw plugin.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct SwInstalled {
-    /// `sw@slate`, when installed: its version and the folder it loads from
-    /// (`readFromFolder`, for a folder marketplace).
-    pub slate: Option<(String, Option<PathBuf>)>,
-    /// The scopes the old `sw@agentic-workflow` is installed in.
-    pub old: Vec<String>,
+    pub slate: Option<SwSlate>,
+    /// The old plugin's installs slate can remove (managed ones it can't
+    /// are left out).
+    pub old: Vec<OldInstall>,
 }
 
 /// Reads `claude plugin list --json` (an array of `{id, version, scope,
-/// readFromFolder?, …}`).
+/// readFromFolder?, projectPath?, …}`).
 pub fn sw_installed(json: &str) -> Result<SwInstalled, String> {
     let list: Vec<serde_json::Value> = serde_json::from_str(json)
         .map_err(|e| format!("`claude plugin list --json` isn't a list: {e}"))?;
     let mut found = SwInstalled::default();
     for plugin in &list {
+        let scope = plugin["scope"].as_str().unwrap_or("user");
         match plugin["id"].as_str() {
             Some(SW_SLATE) => {
-                found.slate = Some((
-                    plugin["version"].as_str().unwrap_or("unknown").to_string(),
-                    plugin["readFromFolder"].as_str().map(PathBuf::from),
-                ))
+                found.slate = Some(SwSlate {
+                    version: plugin["version"].as_str().unwrap_or("unknown").to_string(),
+                    from: plugin["readFromFolder"].as_str().map(PathBuf::from),
+                })
             }
-            Some(SW_OLD) => found
-                .old
-                .push(plugin["scope"].as_str().unwrap_or("user").to_string()),
+            Some(SW_OLD) if scope != "managed" => found.old.push(OldInstall {
+                scope: scope.to_string(),
+                project: plugin["projectPath"].as_str().map(PathBuf::from),
+            }),
             _ => {}
         }
     }
@@ -63,23 +86,48 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 }
 
 /// What Install runs, in order: the old plugin uninstalled from each scope
-/// it is in, slate's copy added as the `slate` marketplace (repointing one
-/// that is elsewhere), then `sw@slate` installed.
+/// it is in (from its project folder, for a project install), slate's copy
+/// added as the `slate` marketplace (repointing one that is elsewhere),
+/// then `sw@slate` installed.
 pub fn sw_install_commands(cli: &Path, env: &ConnectEnv, found: &SwInstalled) -> Vec<CommandLine> {
     let copy = env.sw_plugin.copy_dir().display().to_string();
     let mut commands: Vec<CommandLine> = found
         .old
         .iter()
-        .map(|scope| plain(cli, &["plugin", "uninstall", SW_OLD, "--scope", scope], env))
+        .map(|old| {
+            let mut line = plain(
+                cli,
+                &["plugin", "uninstall", SW_OLD, "--scope", &old.scope],
+                env,
+            );
+            if let Some(project) = &old.project {
+                line.cwd = project.clone();
+            }
+            line
+        })
         .collect();
     commands.push(plain(cli, &["plugin", "marketplace", "add", &copy], env));
     commands.push(plain(cli, &["plugin", "install", SW_SLATE], env));
     commands
 }
 
+/// `command` as the fix shows it: with `cd <folder> &&` when it runs
+/// somewhere other than home.
+fn shown(command: &CommandLine, env: &ConnectEnv) -> String {
+    if command.cwd == env.home {
+        command.to_string()
+    } else {
+        format!(
+            "cd {} && {command}",
+            slate_core::agents::shell_quote(&command.cwd.display().to_string())
+        )
+    }
+}
+
 /// Connect's "sw skills available" row for Claude Code, from what
-/// `claude plugin list --json` answered. Ok only when `sw@slate` loads from
-/// slate's copy and the old plugin is gone; otherwise the fix is Install.
+/// `claude plugin list --json` answered. Ok only when `sw@slate` is
+/// installed, from slate's copy when it loads from a folder, and the old
+/// plugin is gone; otherwise the fix is Install.
 pub fn sw_check(cli: &Path, env: &ConnectEnv, listed: Result<(i32, String), String>) -> Check {
     let found = match listed {
         Ok((0, out)) => sw_installed(&out),
@@ -90,19 +138,23 @@ pub fn sw_check(cli: &Path, env: &ConnectEnv, listed: Result<(i32, String), Stri
         Err(e) => (false, e, SwInstalled::default()),
         Ok(found) => {
             let copy = env.sw_plugin.copy_dir();
-            let detail = match (&found.slate, found.old.is_empty()) {
-                (Some((_, Some(from))), _) if !same_dir(from, copy) => {
+            let foreign = found
+                .slate
+                .as_ref()
+                .and_then(|s| s.from.as_deref())
+                .filter(|from| !same_dir(from, copy));
+            let detail = match (&found.slate, foreign, found.old.is_empty()) {
+                (Some(_), Some(from), _) => {
                     format!("{SW_SLATE} loads from {}, not slate's copy", from.display())
                 }
-                (Some((version, _)), true) => format!("{SW_SLATE} {version} is installed"),
-                (Some(_), false) => {
+                (Some(slate), None, true) => format!("{SW_SLATE} {} is installed", slate.version),
+                (Some(_), None, false) => {
                     format!("the old {SW_OLD} is installed too: /sw: commands would load twice")
                 }
-                (None, false) => format!("only the old {SW_OLD} is installed"),
-                (None, true) => "the sw plugin isn't installed".to_string(),
+                (None, _, false) => format!("only the old {SW_OLD} is installed"),
+                (None, _, true) => "the sw plugin isn't installed".to_string(),
             };
-            let ok = found.old.is_empty()
-                && matches!(&found.slate, Some((_, from)) if from.as_deref().is_none_or(|f| same_dir(f, copy)));
+            let ok = found.slate.is_some() && foreign.is_none() && found.old.is_empty();
             (ok, detail, found)
         }
     };
@@ -114,12 +166,12 @@ pub fn sw_check(cli: &Path, env: &ConnectEnv, listed: Result<(i32, String), Stri
         fix: (!ok).then(|| Fix {
             command: sw_install_commands(cli, env, &found)
                 .iter()
-                .map(ToString::to_string)
+                .map(|c| shown(c, env))
                 .collect::<Vec<_>>()
                 .join("\n"),
             runnable: true,
             diff: None,
-            note: "Install: slate copies its sw plugin first, then runs these. Restart open Claude sessions to load the /sw: commands.".to_string(),
+            note: "Install: slate copies its sw plugin first and reads what is installed again, then runs these. Restart open Claude sessions to load the /sw: commands.".to_string(),
         }),
     }
 }
@@ -128,12 +180,19 @@ pub fn sw_check(cli: &Path, env: &ConnectEnv, listed: Result<(i32, String), Stri
 /// [`sw_install_commands`] in order, stopping at the first that fails (the
 /// error names it, with its output).
 pub fn sw_install(runner: &dyn ProcessRunner, cli: &Path, env: &ConnectEnv) -> Result<(), String> {
+    let copy = env.sw_plugin.copy_dir();
     env.sw_plugin.refresh().map_err(|e| {
         format!(
             "slate couldn't copy its sw plugin to {}: {e}",
-            env.sw_plugin.copy_dir().display()
+            copy.display()
         )
     })?;
+    if env.sw_plugin.skills().is_none() {
+        return Err(format!(
+            "slate has no copy of its sw plugin to install ({} is missing): reinstall slate",
+            copy.display()
+        ));
+    }
     let found = match runner.output(&plain(cli, &["plugin", "list", "--json"], env))? {
         (0, out) => sw_installed(&out)?,
         (_, out) => return Err(format!("`claude plugin list` failed: {}", out.trim())),
@@ -141,7 +200,7 @@ pub fn sw_install(runner: &dyn ProcessRunner, cli: &Path, env: &ConnectEnv) -> R
     for command in sw_install_commands(cli, env, &found) {
         let (code, out) = runner.output(&command)?;
         if code != 0 {
-            return Err(format!("`{command}` failed: {}", out.trim()));
+            return Err(format!("`{}` failed: {}", shown(&command, env), out.trim()));
         }
     }
     Ok(())
@@ -206,8 +265,14 @@ mod tests {
         assert_eq!(
             sw_installed(json).unwrap(),
             SwInstalled {
-                slate: Some(("0.1.0".into(), Some(PathBuf::from("/data/.plugin")))),
-                old: vec!["project".into()],
+                slate: Some(SwSlate {
+                    version: "0.1.0".into(),
+                    from: Some(PathBuf::from("/data/.plugin")),
+                }),
+                old: vec![OldInstall {
+                    scope: "project".into(),
+                    project: None,
+                }],
             }
         );
         assert_eq!(sw_installed("[]").unwrap(), SwInstalled::default());
@@ -360,5 +425,88 @@ mod tests {
             !ran(&fake).iter().any(|c| c.ends_with("install sw@slate")),
             "nothing runs after the failure"
         );
+    }
+
+    #[test]
+    fn a_project_install_of_the_old_plugin_is_uninstalled_from_its_project() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+        let json = r#"[
+            {"id":"sw@agentic-workflow","version":"0.3.0","scope":"project","projectPath":"/Users/me/work/app"},
+            {"id":"sw@agentic-workflow","version":"0.3.0","scope":"managed"}
+        ]"#;
+        let fake = FakeRunner::default();
+        listing(&fake, json);
+
+        let fix = sw_check(Path::new(CLI), &env, Ok((0, json.into())))
+            .fix
+            .unwrap();
+        sw_install(&fake, Path::new(CLI), &env).unwrap();
+
+        assert_eq!(
+            fix.command.lines().next().unwrap(),
+            format!(
+                "cd /Users/me/work/app && {CLI} plugin uninstall sw@agentic-workflow --scope project"
+            ),
+            "a managed install can't be removed, so it isn't tried"
+        );
+        let uninstall = fake.outputs.lock().unwrap()[1].clone();
+        assert_eq!(uninstall.cwd, PathBuf::from("/Users/me/work/app"));
+        assert_eq!(ran(&fake).len(), 4, "{:?}", ran(&fake));
+    }
+
+    #[test]
+    fn rows_for_both_plugins_a_failed_list_and_a_non_folder_install() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+        let check = |listed: Result<(i32, String), String>| sw_check(Path::new(CLI), &env, listed);
+
+        let both = check(Ok((
+            0,
+            r#"[{"id":"sw@slate","version":"0.1.0","scope":"user"},{"id":"sw@agentic-workflow","version":"0.3.0","scope":"user"}]"#.into(),
+        )));
+        let failed = check(Ok((1, "Error: not logged in\n".into())));
+        let unfolded = check(Ok((
+            0,
+            r#"[{"id":"sw@slate","version":"0.1.0","scope":"user"}]"#.into(),
+        )));
+
+        assert!(!both.ok);
+        assert_eq!(
+            both.detail,
+            "the old sw@agentic-workflow is installed too: /sw: commands would load twice"
+        );
+        assert!(!failed.ok);
+        assert_eq!(
+            failed.detail,
+            "`claude plugin list` failed: Error: not logged in"
+        );
+        assert!(failed.fix.unwrap().runnable);
+        assert!(
+            unfolded.ok,
+            "no readFromFolder: nothing says it's elsewhere"
+        );
+    }
+
+    #[test]
+    fn install_with_no_copy_says_so_and_runs_nothing() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let mut env = env(root.path(), &settings);
+        env.sw_plugin = SwPlugin::new(None, root.path().join("data/.plugin"));
+        let fake = FakeRunner::default();
+
+        let err = sw_install(&fake, Path::new(CLI), &env).unwrap_err();
+
+        assert_eq!(
+            err,
+            format!(
+                "slate has no copy of its sw plugin to install ({} is missing): reinstall slate",
+                root.path().join("data/.plugin").display()
+            )
+        );
+        assert!(ran(&fake).is_empty());
     }
 }

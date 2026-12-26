@@ -23,7 +23,7 @@ function setup(overrides: Partial<SettingsView> = {}) {
     ...overrides,
   };
   const onclose = vi.fn();
-  render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), onclose });
+  render(Settings, { view, spaces: [], onsave, onmcp: vi.fn(), report: vi.fn(), onclose });
   return Object.assign(onsave, { onclose });
 }
 
@@ -116,6 +116,7 @@ describe("Settings", () => {
       spaces: [],
       onsave,
       onmcp: vi.fn(),
+      report: vi.fn(),
       onclose: vi.fn(),
     });
 
@@ -214,6 +215,7 @@ describe("Settings: Spaces and startup", () => {
       spaces,
       onsave,
       onmcp,
+      report: vi.fn(),
       onclose: vi.fn(),
     });
     return { onsave, onmcp };
@@ -293,6 +295,7 @@ describe("Settings: notifications", () => {
       spaces,
       onsave,
       onmcp: vi.fn(),
+      report: vi.fn(),
       onclose: vi.fn(),
       section: "notifications",
     });
@@ -452,7 +455,7 @@ describe("Settings: sections, search and reset", () => {
       default_keys: defaultSettings().keys,
       ...fakeCatalog(),
     };
-    render(Settings, { view, spaces: [], onsave: vi.fn(), onmcp: vi.fn(), onclose: vi.fn(), section: "help", topic: "grill-rounds" });
+    render(Settings, { view, spaces: [], onsave: vi.fn(), onmcp: vi.fn(), report: vi.fn(), onclose: vi.fn(), section: "help", topic: "grill-rounds" });
 
     expect(screen.getByRole("article", { name: "Grill rounds" })).toBeInTheDocument();
   });
@@ -469,7 +472,7 @@ describe("History settings", () => {
       default_keys: defaultSettings().keys,
       ...fakeCatalog(),
     };
-    render(Settings, { view, spaces: [spaceInfo("notes", { default: true })], onsave, onmcp: vi.fn(), onclose: vi.fn() });
+    render(Settings, { view, spaces: [spaceInfo("notes", { default: true })], onsave, onmcp: vi.fn(), report: vi.fn(), onclose: vi.fn() });
     await openSection("Spaces");
 
     const quiet = screen.getByRole("spinbutton", { name: "Commit after a quiet period" });

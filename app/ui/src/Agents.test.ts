@@ -316,12 +316,14 @@ describe("Settings → Agents", () => {
     expect(fix).toHaveTextContent("Restart open Claude sessions");
     expect(backend.of("agent_connect_fix")).toHaveLength(0);
 
+    const connects = backend.of("agent_connect").length;
     await userEvent.click(within(fix).getByRole("button", { name: "Run it" }));
     await waitFor(() => expect(backend.of("agent_connect_fix")).toHaveLength(1));
     expect(backend.of("agent_connect_fix")[0].args).toEqual({ agent: "claude", check: "skills" });
-    expect(await screen.findByText(/claude plugin install sw@slate` failed: ✘ Plugin not found/)).toBeInTheDocument();
-    expect(document.querySelector("[data-toast=error]")).toHaveTextContent("Plugin not found");
+    await waitFor(() => expect(document.querySelector("[data-toast=error]")).toHaveTextContent("claude plugin install sw@slate` failed: ✘ Plugin not found"));
     expect(connection.querySelector("[data-check=skills]")).toHaveAttribute("data-ok", "false");
+    // Install can stop partway: Connect looks again.
+    await waitFor(() => expect(backend.of("agent_connect").length).toBeGreaterThan(connects));
   });
 
   it("OpenCode's MCP fix shows its config change before anything runs", async () => {

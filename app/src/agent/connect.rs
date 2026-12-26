@@ -447,6 +447,34 @@ mod tests {
     }
 
     #[test]
+    fn a_filled_in_folder_with_no_skills_says_to_fix_or_clear_it() {
+        let fake = FakeRunner::default();
+        let home = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings {
+            sw_skills: "/nowhere/skills".into(),
+            ..AgentsSettings::default()
+        };
+
+        let status = connect_status(
+            AgentKind::OpenCode,
+            &fake,
+            &connect_env(home.path(), &settings),
+        );
+        let row = status
+            .checks
+            .into_iter()
+            .find(|c| c.id == "skills")
+            .unwrap();
+
+        assert!(!row.ok);
+        assert_eq!(
+            row.detail,
+            "no grill/SKILL.md in /nowhere/skills: fix the sw skills folder below, or clear it to use the skills slate ships"
+        );
+        assert_eq!(row.fix, None, "the setting is the fix: no clone to name");
+    }
+
+    #[test]
     fn a_copy_that_failed_on_start_says_why() {
         let fake = FakeRunner::default();
         let home = tempfile::TempDir::new().unwrap();

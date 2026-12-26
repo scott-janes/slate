@@ -5,8 +5,9 @@
   // runs (shown before the first run), and Connect: is the CLI found, is
   // slate's MCP server connected, are the sw skills there. A check that
   // fails has a fix: its exact command (or a config file's diff) shown
-  // first, run only once you confirm; commands that run inside Claude Code
-  // are shown to copy. Detection only reads.
+  // first, run only once you confirm (the sw skills' Install among them);
+  // a fix slate can't run is shown to copy. A failed fix is a toast, then
+  // Connect looks again. Detection only reads.
   import { onMount } from "svelte";
   import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type Settings, api } from "../api";
   import { message } from "../pageSession.svelte";
@@ -17,7 +18,7 @@
     defaults: AgentsSettings;
     onsave: (settings: Settings) => void;
     /** Shows an error as a toast (a fix that failed). */
-    report?: (error: string) => void;
+    report: (error: string) => void;
   }
 
   let { settings, defaults, onsave, report }: Props = $props();
@@ -65,8 +66,10 @@
       status[agent] = await api.agentConnectFix(agent, id);
       error = null;
     } catch (e) {
-      if (report) report(message(e));
-      else error = message(e);
+      report(message(e));
+      // A fix can stop partway: show what is set up now.
+      checking[agent] = false;
+      await check(agent);
     } finally {
       checking[agent] = false;
     }
