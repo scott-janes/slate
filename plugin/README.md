@@ -1,13 +1,13 @@
-# agentic-workflow
+# sw: the workflow skills slate ships
 
 The Claude Code plugin **`sw`**: workflow skills (forks of
 [mattpocock/skills](https://github.com/mattpocock/skills)) that grill, spec,
 ticket, build and review work, keeping every plan, grill round, spec, ticket
 and review as markdown in a notebook.
 
-This repo holds only the plugin: `skills/`, `scripts/`, `.claude-plugin/`.
-The notes live in **`~/chalk`**, a local git repo that is the default Space of
-slate (`~/git/personal/slate`), where the Board, grill forms and
+It lives in slate's repo as `plugin/` (`skills/`, `.claude-plugin/`), and
+the slate app bundle carries it. The notes live in **`~/chalk`**, a local
+git repo that is slate's default Space, where the Board, grill forms and
 Today view show them. How to use the two together is in slate's Help
 (`SPC ?`: Driving from Claude, The sw skills, A day with slate).
 
@@ -24,13 +24,16 @@ skills/jira/       ← only place that knows Atlassian tools
 
 ## Install
 
+slate installs it: the marketplace is `slate`, the plugin `sw@slate`. By
+hand, in Claude Code:
+
 ```bash
-# in Claude Code
-/plugin marketplace add ~/git/personal/agentic-workflow
-/plugin install sw@agentic-workflow
+/plugin marketplace add ~/git/personal/slate/plugin
+/plugin install sw@slate
 ```
 
-Restart the session; the skills show up as `/sw:<name>`.
+Restart the session; the skills show up as `/sw:<name>`. Remove an old
+`sw@agentic-workflow` first so the commands don't show up twice.
 
 Then, once:
 
@@ -56,15 +59,15 @@ Installed plugins are a **copy** in `~/.claude/plugins/cache`, so editing
 `skills/` doesn't change the running skills until you update:
 
 ```bash
-./scripts/check.sh                          # also runs as the pre-commit hook
+make check                         # in slate: runs scripts/plugin-check.sh
 git commit …
-/plugin marketplace update agentic-workflow # in Claude Code, then restart
+/plugin marketplace update slate   # in Claude Code, then restart
 ```
 
-For a quick test without reinstalling: `claude --plugin-dir ~/git/personal/agentic-workflow`.
+For a quick test without reinstalling: `claude --plugin-dir ~/git/personal/slate/plugin`.
 
-The hook lives in `.githooks/`; on a fresh clone run
-`git config core.hooksPath .githooks`.
+`plugin.json`'s `version` is slate's version; slate's tests fail when they
+differ.
 
 ## The skills
 
@@ -99,28 +102,20 @@ Where things go in `~/chalk`, the frontmatter states that drive slate's
 Board, and the per-project `flow: trunk | stacked` in `_config.md`:
 `skills/notebook/references/`.
 
-## Git
-
-Remote: `git@github.com:scott-janes/agentic-workflow.git` (private, SSH).
-`~/chalk` is a separate, local-only repo.
-
-```bash
-git pull --rebase && git push
-```
-
 ## Safety rules
 
 - Skills write only inside the Space (`~/chalk`), and change existing pages
   with targeted edits so what you do in slate mid-session isn't overwritten.
-- Skills never edit this repo. Even if one did, the running plugin is a
-  cached copy that only changes on `/plugin marketplace update`.
+- A workflow skill never edits slate's `plugin/` unless the plan it is
+  building is about the skills. Even if one did, the running plugin is a
+  cached copy that only changes when it is installed or updated again.
 - Nothing is created in Jira without an explicit yes.
 
 ## Troubleshooting
 
-- **`/sw:…` not found** → `/plugin` → check `sw@agentic-workflow` is
+- **`/sw:…` not found** → `/plugin` → check `sw@slate` is
   installed and enabled; restart the session after installing or updating.
 - **Old skill behaviour after an edit** → you edited `skills/` but didn't run
-  `/plugin marketplace update agentic-workflow`.
+  `/plugin marketplace update slate`.
 - **Permission prompt on every notebook write** → `additionalDirectories`
   (Install), or connect the slate MCP.

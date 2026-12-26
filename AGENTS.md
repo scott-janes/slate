@@ -78,6 +78,12 @@ Vim)**:
   `styles/`: tokens, base, components, preview, areas) are the look.
 - `test-fakes.ts` + `test-fakes/`: the fake backend the UI tests use.
 
+**`plugin/` (the sw plugin)**: the workflow skills (`/sw:grill`, `/sw:build`,
+…) slate ships. `.claude-plugin/` (the `sw` plugin in the `slate`
+marketplace, its version = slate's), `skills/`, `README.md`. The app bundle
+carries it (`tauri.conf.json` resources); `scripts/plugin-check.sh` guards
+it in `make check`.
+
 ## Commands
 
 - `make check`: file sizes, fmt, clippy (`-D warnings`), cargo tests, then
@@ -122,4 +128,7 @@ Vim)**:
   `commands/` file and in `setup.rs`'s `generate_handler!` list.
 - Use the shared CSS components in `styles/components.css` (`.btn`, `.field`, `.panel`,
   …), not ad-hoc classes. Every error and notice is a toast.
+- A workflow skill never edits `plugin/` unless the plan it is building is
+  about the skills. `plugin/.claude-plugin/plugin.json`'s `version` is
+  slate's workspace version (`app/tests/plugin_bundle.rs` checks it).
 - Commits: `TICK-NNN: <what>`.

@@ -198,9 +198,10 @@ From outside (chat, a repo file) use the page path or its `slate://` link
 
 ## Hard rule: skills never edit themselves
 
-Workflow skills write only inside the Space.
-The skills live in a different repo (agentic-workflow, the `sw` plugin) and
-are never edited by a workflow — an agent rewriting its own instructions is
-how workflows silently drift. Skill changes are made by the user (or an
-agent the user asked, in that repo) and land via git; the installed plugin
-only changes on `/plugin marketplace update`.
+Workflow skills write only inside the Space. The skills ship inside slate
+(its repo's `plugin/`, the `sw` plugin), and a workflow skill never edits
+`plugin/` unless the plan it is building is about the skills: an agent
+rewriting its own instructions is how workflows silently drift. Skill
+changes land via git in slate's repo like any other slate change; the
+installed plugin is a cached copy that only changes when slate installs or
+updates it (Settings → Agents → Connect).
