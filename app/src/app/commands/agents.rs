@@ -70,7 +70,7 @@ pub async fn agent_connect_fix(
             crate::agent::sw_fix(
                 state.agents.runner().as_ref(),
                 &cli,
-                &connect_env(env, &settings, &slate, &env.child_path(), Some(cli.clone())),
+                &env.connect_env(&settings, &slate, &env.child_path(), Some(cli.clone())),
             )?;
         }
         (AgentKind::OpenCode, "mcp") => {
@@ -89,46 +89,17 @@ pub async fn agent_connect_fix(
     connect_env_status(&state, agent)
 }
 
-/// A toast slate shows once on start.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct StartNotice {
-    /// `error` or `info` (the UI's toast kinds).
-    pub kind: &'static str,
-    pub text: String,
-}
-
-/// What slate says once on start about its sw plugin: that its copy
-/// couldn't be made (an error), and that Claude Code's `sw@slate` is at
-/// another version than slate carries (pointing at Update). The first
-/// window to ask gets them; later ones get none.
+/// What slate says once on start about its sw plugin (see
+/// `AgentEnv::sw_start_notices`): the first window to ask gets it.
 #[tauri::command]
 pub async fn sw_plugin_notices(state: tauri::State<'_, State>) -> CommandResult<Vec<StartNotice>> {
-    if state
-        .sw_notices_taken
-        .swap(true, std::sync::atomic::Ordering::SeqCst)
-    {
-        return Ok(Vec::new());
-    }
-    let env = &state.agent_env;
-    let mut notices = Vec::new();
-    if let Some(e) = &env.sw_plugin_error {
-        notices.push(StartNotice {
-            kind: "error",
-            text: format!(
-                "slate couldn't copy its sw plugin to {} on start: {e}",
-                env.sw_plugin.copy_dir().display()
-            ),
-        });
-    }
-    let settings = state.config.load_settings().map_err(message)?.agents;
-    let slate = slate_path(&env.home);
-    let path = env.child_path();
-    let cli = env.find(&settings, AgentKind::Claude);
-    let connect = connect_env(env, &settings, &slate, &path, cli);
-    if let Some(text) = crate::agent::sw_start_notice(state.agents.runner().as_ref(), &connect) {
-        notices.push(StartNotice { kind: "info", text });
-    }
-    Ok(notices)
+    // Settings that won't load only skip the Claude check.
+    let settings = state.config.load_settings().ok().map(|s| s.agents);
+    Ok(state.agent_env.sw_start_notices(
+        state.agents.runner().as_ref(),
+        settings.as_ref(),
+        &state.sw_notices_taken,
+    ))
 }
 
 /// Runs the open Page's next sw step with `agent` (else the default),
@@ -435,8 +406,7 @@ fn connect_env_status(
     let status = crate::agent::connect_status(
         agent,
         state.agents.runner().as_ref(),
-        &connect_env(
-            env,
+        &env.connect_env(
             &settings,
             &slate,
             &env.child_path(),
@@ -444,25 +414,6 @@ fn connect_env_status(
         ),
     );
     Ok(status)
-}
-
-/// What Connect's detection and fixes know about this machine.
-fn connect_env<'a>(
-    env: &'a AgentEnv,
-    settings: &'a AgentsSettings,
-    slate: &'a std::path::Path,
-    path: &'a str,
-    cli: Option<PathBuf>,
-) -> crate::agent::ConnectEnv<'a> {
-    crate::agent::ConnectEnv {
-        home: &env.home,
-        slate,
-        cli,
-        settings,
-        path,
-        sw_plugin: env.sw_plugin.clone(),
-        copy_error: env.sw_plugin_error.clone(),
-    }
 }
 
 fn start_run(

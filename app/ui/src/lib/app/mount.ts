@@ -24,7 +24,7 @@ export function mountWindow(w: AppWindow): () => void {
       w.mode = v.mode;
       refreshGit();
       const opened = v.page && v.pages.includes(v.page) ? w.open(v.page) : Promise.resolve();
-      void Promise.resolve(opened).finally(swNotices);
+      void opened.finally(swNotices);
     },
     (e) => {
       toasts.error(message(e));

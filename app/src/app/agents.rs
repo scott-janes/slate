@@ -87,6 +87,80 @@ impl AgentEnv {
     pub fn child_path(&self) -> String {
         slate_core::agents::child_path(&self.path, &self.extra)
     }
+
+    /// What Connect's detection and fixes know about this machine.
+    pub fn connect_env<'a>(
+        &'a self,
+        settings: &'a AgentsSettings,
+        slate: &'a Path,
+        path: &'a str,
+        cli: Option<PathBuf>,
+    ) -> crate::agent::ConnectEnv<'a> {
+        crate::agent::ConnectEnv {
+            home: &self.home,
+            slate,
+            cli,
+            settings,
+            path,
+            sw_plugin: self.sw_plugin.clone(),
+            copy_error: self.sw_plugin_error.clone(),
+        }
+    }
+
+    /// What slate says once on start about its sw plugin: that its copy
+    /// couldn't be made (an error), and that Claude Code's `sw@slate` is at
+    /// another version than slate carries (pointing at Update,
+    /// `crate::agent::sw_start_notice`). Only the first call gets them
+    /// (`taken`: the app can have several windows). Without `settings`
+    /// (they wouldn't load) the Claude check is skipped.
+    pub fn sw_start_notices(
+        &self,
+        runner: &dyn crate::agent::ProcessRunner,
+        settings: Option<&AgentsSettings>,
+        taken: &AtomicBool,
+    ) -> Vec<StartNotice> {
+        if taken.swap(true, Ordering::SeqCst) {
+            return Vec::new();
+        }
+        let mut notices = Vec::new();
+        if let Some(e) = &self.sw_plugin_error {
+            notices.push(StartNotice {
+                kind: NoticeKind::Error,
+                text: format!(
+                    "slate couldn't copy its sw plugin to {} on start: {e}",
+                    self.sw_plugin.copy_dir().display()
+                ),
+            });
+        }
+        if let Some(settings) = settings {
+            let slate = slate_path(&self.home);
+            let path = self.child_path();
+            let cli = self.find(settings, AgentKind::Claude);
+            let env = self.connect_env(settings, &slate, &path, cli);
+            if let Some(text) = crate::agent::sw_start_notice(runner, &env) {
+                notices.push(StartNotice {
+                    kind: NoticeKind::Info,
+                    text,
+                });
+            }
+        }
+        notices
+    }
+}
+
+/// A toast's kind, as the UI's toasts name them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoticeKind {
+    Error,
+    Info,
+}
+
+/// A toast slate shows once on start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StartNotice {
+    pub kind: NoticeKind,
+    pub text: String,
 }
 
 /// One agent as Settings → Agents shows it.

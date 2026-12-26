@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, StartNotice, NextStep, PlanSessions, Presence, RunMode, RunPlace, TranscriptTurn } from "./types/agents";
+import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";

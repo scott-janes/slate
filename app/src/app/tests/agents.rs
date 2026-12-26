@@ -663,3 +663,60 @@ fn the_bundled_plugin_is_slate_apps_resources_else_the_repos() {
     assert_eq!(app, Some(resources));
     assert_eq!(super::agents::bundled_plugin(None, Some(&repo)), Some(repo));
 }
+
+#[test]
+fn start_notices_come_once_and_a_settings_failure_still_gives_the_copy_error() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::AtomicBool;
+    let root = tempfile::TempDir::new().unwrap();
+    let mut env = agent_env(root.path());
+    std::fs::create_dir_all(&env.home).unwrap();
+    let copy = root.path().join("data/.plugin");
+    let bundle = root.path().join("bundle");
+    std::fs::create_dir_all(bundle.join(".claude-plugin")).unwrap();
+    std::fs::write(
+        bundle.join(".claude-plugin/plugin.json"),
+        "{ \"version\": \"0.1.0\" }",
+    )
+    .unwrap();
+    // This `claude` answers every call with a listing: sw@slate 0.0.9 from the copy.
+    let claude = root.path().join("bin/claude");
+    std::fs::write(
+        &claude,
+        format!(
+            "#!/bin/sh\necho '[{{\"id\":\"sw@slate\",\"version\":\"0.0.9\",\"scope\":\"user\",\"readFromFolder\":\"{}\"}}]'\n",
+            copy.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    env.sw_plugin = slate_core::sw_plugin::SwPlugin::new(Some(bundle), copy.clone());
+    env.sw_plugin_error = Some("Permission denied (os error 13)".to_string());
+    let settings = AgentsSettings::default();
+    let copy_error = StartNotice {
+        kind: NoticeKind::Error,
+        text: format!(
+            "slate couldn't copy its sw plugin to {} on start: Permission denied (os error 13)",
+            copy.display()
+        ),
+    };
+    let taken = AtomicBool::new(false);
+    let first = env.sw_start_notices(&crate::agent::RealRunner, Some(&settings), &taken);
+    let again = env.sw_start_notices(&crate::agent::RealRunner, Some(&settings), &taken);
+    let no_settings =
+        env.sw_start_notices(&crate::agent::RealRunner, None, &AtomicBool::new(false));
+
+    assert_eq!(
+        first,
+        vec![
+            copy_error.clone(),
+            StartNotice {
+                kind: NoticeKind::Info,
+                text: "sw plugin 0.0.9 installed, slate carries 0.1.0: Settings → Agents → Update"
+                    .to_string(),
+            },
+        ]
+    );
+    assert_eq!(again, Vec::new(), "once per app, not per window");
+    assert_eq!(no_settings, vec![copy_error]);
+}

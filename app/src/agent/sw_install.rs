@@ -1,7 +1,10 @@
 //! The sw plugin in Claude Code: what `claude plugin list --json` says is
-//! installed, Connect's "sw skills available" row, and its Install, which
-//! registers slate's copy of the plugin (`slate_core::sw_plugin`) as the
-//! `slate` marketplace and installs `sw@slate` from it.
+//! installed, Connect's "sw skills available" row and its fix (`sw_fix`):
+//! **Install**, which registers slate's copy of the plugin
+//! (`slate_core::sw_plugin`) as the `slate` marketplace and installs
+//! `sw@slate` from it, or **Update**, when only the version differs from
+//! the one slate carries; and what slate says on start (`sw_start_notice`,
+//! only ever about an Update, as the row would offer it).
 //!
 //! What the real CLI does (Claude Code 2.1.352): `plugin marketplace add`
 //! repoints a `slate` marketplace that already points elsewhere (the repo's
@@ -11,7 +14,9 @@
 //! isn't installed in that scope, and a project-scope install (listed from
 //! anywhere, with its `projectPath`) uninstalls only from its project
 //! folder. So Install uninstalls the old `sw@agentic-workflow` where it is,
-//! then adds and installs.
+//! then adds and installs. After the copy's `plugin.json` version changes,
+//! `plugin list` keeps the old `version` until `plugin marketplace update
+//! slate` and `plugin update sw@slate` have run: Update is those two.
 
 use std::path::{Path, PathBuf};
 
@@ -27,7 +32,8 @@ pub const SW_OLD: &str = "sw@agentic-workflow";
 /// `sw@slate` as installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwSlate {
-    pub version: String,
+    /// None when the listing gives none (or `unknown`).
+    pub version: Option<String>,
     /// The folder it loads from (`readFromFolder`, for a folder marketplace).
     pub from: Option<PathBuf>,
 }
@@ -62,7 +68,10 @@ pub fn sw_installed(json: &str) -> Result<SwInstalled, String> {
         match plugin["id"].as_str() {
             Some(SW_SLATE) => {
                 found.slate = Some(SwSlate {
-                    version: plugin["version"].as_str().unwrap_or("unknown").to_string(),
+                    version: plugin["version"]
+                        .as_str()
+                        .filter(|v| *v != "unknown")
+                        .map(str::to_string),
                     from: plugin["readFromFolder"].as_str().map(PathBuf::from),
                 })
             }
@@ -148,12 +157,13 @@ fn assess(env: &ConnectEnv, found: &SwInstalled) -> (Option<SwAction>, String) {
             Some(SwAction::Install),
             format!("the old {SW_OLD} is installed too: /sw: commands would load twice"),
         ),
-        (Some(slate), None, true) => match env.sw_plugin.version() {
-            Some(carries) if carries != slate.version => (
+        (Some(slate), None, true) => match (&slate.version, env.sw_plugin.version()) {
+            (Some(version), Some(carries)) if *version != carries => (
                 Some(SwAction::Update),
-                format!("sw {} installed, slate carries {carries}", slate.version),
+                format!("sw {version} installed, slate carries {carries}"),
             ),
-            _ => (None, format!("{SW_SLATE} {} is installed", slate.version)),
+            (Some(version), _) => (None, format!("{SW_SLATE} {version} is installed")),
+            (None, _) => (None, format!("{SW_SLATE} is installed")),
         },
         (None, _, false) => (
             Some(SwAction::Install),
@@ -258,9 +268,10 @@ pub fn sw_fix(runner: &dyn ProcessRunner, cli: &Path, env: &ConnectEnv) -> Resul
 }
 
 /// What slate says on start about the sw plugin in Claude Code: only that
-/// `sw@slate` is at another version than slate carries (pointing at
-/// Update). Not installed (Connect shows it), no CLI, or a failed listing
-/// say nothing.
+/// `sw@slate` is at another version than slate carries, when the row's fix
+/// would be Update (pointing at it). Not installed, from elsewhere or
+/// beside the old plugin (Connect shows Install), no CLI, or a failed
+/// listing say nothing.
 pub fn sw_start_notice(runner: &dyn ProcessRunner, env: &ConnectEnv) -> Option<String> {
     let cli = env.cli.as_deref()?;
     let (0, out) = runner
@@ -269,14 +280,15 @@ pub fn sw_start_notice(runner: &dyn ProcessRunner, env: &ConnectEnv) -> Option<S
     else {
         return None;
     };
-    let installed = sw_installed(&out).ok()?.slate?;
+    let found = sw_installed(&out).ok()?;
+    if assess(env, &found).0 != Some(SwAction::Update) {
+        return None;
+    }
+    let installed = found.slate?.version?;
     let carries = env.sw_plugin.version()?;
-    (installed.version != carries).then(|| {
-        format!(
-            "sw plugin {} installed, slate carries {carries}: Settings → Agents → Update",
-            installed.version
-        )
-    })
+    Some(format!(
+        "sw plugin {installed} installed, slate carries {carries}: Settings → Agents → Update"
+    ))
 }
 
 #[cfg(test)]
@@ -339,7 +351,7 @@ mod tests {
             sw_installed(json).unwrap(),
             SwInstalled {
                 slate: Some(SwSlate {
-                    version: "0.1.0".into(),
+                    version: Some("0.1.0".into()),
                     from: Some(PathBuf::from("/data/.plugin")),
                 }),
                 old: vec![OldInstall {
@@ -687,8 +699,39 @@ mod tests {
             None,
             "not installed: Connect says so, no toast"
         );
-        let mut no_cli = env.clone();
+        let foreign = r#"[{"id":"sw@slate","version":"0.0.9","scope":"user","readFromFolder":"/Users/me/git/slate/plugin"}]"#;
+        assert_eq!(
+            notice(foreign),
+            None,
+            "Connect offers Install there, not Update"
+        );
+        let mut no_cli = super::tests::env(root.path(), &settings);
         no_cli.cli = None;
         assert_eq!(sw_start_notice(&FakeRunner::default(), &no_cli), None);
+    }
+
+    #[test]
+    fn the_fix_with_nothing_to_do_only_looks() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+        let fake = FakeRunner::default();
+        listing(&fake, &ours(root.path(), "0.1.0"));
+
+        sw_fix(&fake, Path::new(CLI), &env).unwrap();
+
+        assert_eq!(ran(&fake), [format!("{CLI} plugin list --json")]);
+    }
+
+    #[test]
+    fn a_listing_with_no_version_offers_no_update() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+
+        let row = sw_check(Path::new(CLI), &env, Ok((0, ours(root.path(), "unknown"))));
+
+        assert!(row.ok, "{row:?}");
+        assert_eq!(row.detail, "sw@slate is installed");
     }
 }
