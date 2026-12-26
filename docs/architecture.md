@@ -212,7 +212,10 @@ is `space-format.md`.
   `read` returns the Page's text, then (when it has images) a second content
   block listing them with absolute paths. Each session records the Pages it
   writes (presence, id from `SLATE_AGENT_SESSION` when slate started the
-  agent); `wait_for_answers` blocks on the round's answers with a timeout.
+  agent; its `client` is `SLATE_AGENT` when slate started it, else the
+  client's name from `initialize` or, on the stateless 2026-07-28
+  protocol, from each request's `_meta`, `claude-code` shown as `claude`,
+  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout.
   `search` opens the Space's index per call: `mode: text` the tantivy one,
   `mode: semantic` the vectors (`minilm::embedder` from `[semantic]`: an
   error while off or the model isn't downloaded; `SLATE_EMBEDDER=fake` gives

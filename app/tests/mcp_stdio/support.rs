@@ -36,11 +36,34 @@ impl McpSession {
         today: Option<&str>,
         env: &[(&str, &str)],
     ) -> Self {
+        let mut session = Self::spawn(config_dir, home, today, env);
+        let init = session.request(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": { "name": "slate-tests", "version": "0" }
+            }),
+        );
+        assert_eq!(init["result"]["serverInfo"]["name"], "slate", "{init}");
+        session.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        session
+    }
+
+    /// Starts `slate mcp` with no `initialize` handshake, as a client on the
+    /// stateless protocol (2026-07-28) does: each request carries its own
+    /// client context in `_meta`.
+    pub fn start_stateless(config_dir: &Path, home: &Path, env: &[(&str, &str)]) -> Self {
+        Self::spawn(config_dir, home, None, env)
+    }
+
+    fn spawn(config_dir: &Path, home: &Path, today: Option<&str>, env: &[(&str, &str)]) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_slate"));
         if let Some(today) = today {
             command.env("SLATE_TODAY", today);
         }
         command.env_remove("SLATE_AGENT_SESSION");
+        command.env_remove("SLATE_AGENT");
         // Never the real caches or data, whatever the shell exports.
         command.env_remove("SLATE_CACHE_DIR");
         command.env_remove("SLATE_DATA_DIR");
@@ -66,23 +89,12 @@ impl McpSession {
                 }
             }
         });
-        let mut session = Self {
+        Self {
             child,
             stdin: Some(stdin),
             lines,
             next_id: 1,
-        };
-        let init = session.request(
-            "initialize",
-            json!({
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": { "name": "slate-tests", "version": "0" }
-            }),
-        );
-        assert_eq!(init["result"]["serverInfo"]["name"], "slate", "{init}");
-        session.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-        session
+        }
     }
 
     pub fn send(&mut self, message: Value) {

@@ -195,10 +195,7 @@ pub fn agent_open_terminal(
         &cwd,
     )
     .map_err(message)?;
-    line.env = vec![
-        ("PATH".to_string(), env.child_path()),
-        ("SLATE_AGENT_SESSION".to_string(), session.id.clone()),
-    ];
+    line.env = crate::agent::env_for(&env.child_path(), &session.id, session.agent);
     state
         .agents
         .open_terminal(env.terminal(&settings), env.wezterm().as_deref(), &line)?;

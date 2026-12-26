@@ -2,13 +2,14 @@
 //! (`set_card`, `page_cards`, and `cards` called the old way): listing
 //! tasks, editing one, and listing the Board's cards.
 
-use rmcp::{Peer, RoleServer};
+use rmcp::RoleServer;
+use rmcp::service::RequestContext;
 use slate_core::cards::{CardEdit, CardFilter, CardStatus};
 use slate_core::page_cards::Column;
 use slate_core::spaces::Space;
 
+use crate::space;
 use crate::{CardOrTask, CardsArgs, SetTaskArgs, SlateServer, TaskInfo, TasksArgs, WriteResult};
-use crate::{agent, space};
 
 impl SlateServer {
     pub(crate) fn list_tasks(&self, args: TasksArgs) -> Result<Vec<TaskInfo>, String> {
@@ -35,7 +36,7 @@ impl SlateServer {
     pub(crate) fn edit_task(
         &self,
         args: SetTaskArgs,
-        peer: &Peer<RoleServer>,
+        context: &RequestContext<RoleServer>,
     ) -> Result<(WriteResult, TaskInfo), String> {
         let spaces = self.load_spaces()?;
         let space = space(&spaces, args.space.as_deref())?;
@@ -54,9 +55,15 @@ impl SlateServer {
         };
         let today = self.clock.today();
         let edited = spaces
-            .set_card(Some(space.name()), &args.id, &edit, agent(peer), today)
+            .set_card(
+                Some(space.name()),
+                &args.id,
+                &edit,
+                self.agent(context),
+                today,
+            )
             .map_err(|e| e.to_string())?;
-        self.seen(peer, &edited.written);
+        self.seen(context, &edited.written);
         Ok((edited.written.into(), edited.card.into()))
     }
 

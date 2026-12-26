@@ -13,6 +13,7 @@ mod history;
 mod integrity;
 mod links;
 mod pages;
+mod presence;
 mod search;
 mod spaces;
 mod wait;

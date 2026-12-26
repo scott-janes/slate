@@ -116,6 +116,12 @@ fn a_headless_claude_run_is_one_process_that_later_messages_go_to() {
             .env
             .contains(&("SLATE_AGENT_SESSION".to_string(), "u1".to_string()))
     );
+    assert!(
+        spawned
+            .env
+            .contains(&("SLATE_AGENT".to_string(), "claude".to_string())),
+        "the MCP server names the session by the agent slate started"
+    );
     assert_eq!(spawned.cwd, PathBuf::from("/repo"));
     assert_eq!(
         r.fake.stdin(0).len(),
@@ -325,6 +331,8 @@ fn an_exit_ends_the_run_with_its_code() {
         (run.running, run.exit_code, run.ended),
         (false, Some(2), Some(1060))
     );
+    let env = r.fake.spawned.lock().unwrap()[0].0.env.clone();
+    assert!(env.contains(&("SLATE_AGENT".to_string(), "opencode".to_string())));
     assert_eq!(
         r.fake.spawned()[0],
         "opencode run --session s1 --format json go"
@@ -370,7 +378,7 @@ fn a_terminal_run_opens_the_terminal_with_the_interactive_command() {
     let opened = r.fake.outputs.lock().unwrap()[0].to_string();
     assert_eq!(
         opened,
-        "open -na Ghostty --args --working-directory=/repo -e env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
+        "open -na Ghostty --args --working-directory=/repo -e env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 SLATE_AGENT=claude claude --resume u1 '/sw:build \"/s/t.md\"'"
     );
     assert_eq!(run.command, "claude --resume u1 '/sw:build \"/s/t.md\"'");
     assert_eq!(run.exit_code, Some(0));
@@ -497,7 +505,7 @@ fn wezterm_opens_a_tab_in_the_running_wezterm() {
         ran,
         [
             "/opt/homebrew/bin/wezterm cli list --format json",
-            "/opt/homebrew/bin/wezterm cli spawn --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
+            "/opt/homebrew/bin/wezterm cli spawn --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 SLATE_AGENT=claude claude --resume u1 '/sw:build \"/s/t.md\"'"
         ]
     );
     assert!(r.fake.spawned().is_empty());
@@ -516,7 +524,7 @@ fn wezterm_is_started_when_it_isnt_running_and_not_waited_for() {
     assert_eq!(
         r.fake.spawned(),
         [
-            "/opt/homebrew/bin/wezterm start --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 claude --resume u1 '/sw:build \"/s/t.md\"'"
+            "/opt/homebrew/bin/wezterm start --cwd /repo -- env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=u1 SLATE_AGENT=claude claude --resume u1 '/sw:build \"/s/t.md\"'"
         ]
     );
     assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "only the check");

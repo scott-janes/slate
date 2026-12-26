@@ -55,7 +55,10 @@ the result, and the plan's earlier runs with the Pages each one touched.
 starts the next run fresh.
 
 When an agent writes a Page through slate, its card, its row in the
-sidebar and the open Page say **Claude · editing**.
+sidebar and the open Page say **Claude · editing**. The name is the agent
+slate started (`claude` or `opencode`); for an agent you started yourself
+it's the name the agent gives (Claude Code shows as `claude`), and
+`unknown-agent` when it gives none.
 
 ## Permissions
 

@@ -5,7 +5,8 @@
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
-use rmcp::{Json, Peer, RoleServer, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
+use rmcp::service::RequestContext;
+use rmcp::{Json, RoleServer, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use std::sync::{Arc, Mutex};
 
 use slate_core::sync::Locked;
@@ -24,6 +25,7 @@ use slate_core::semantic::SemanticIndex;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
 use slate_core::templates::{NewPage, TemplateSource};
 
+mod agent_name;
 mod listing;
 mod types;
 
@@ -77,21 +79,14 @@ pub struct SlateServer {
     /// is `SLATE_AGENT_SESSION` when slate started the agent (so presence
     /// matches the plan's session), else a fresh one.
     session_id: String,
+    /// The agent slate started (`SLATE_AGENT`: `claude`, `opencode`), which
+    /// names this session over whatever the client calls itself.
+    started_agent: Option<String>,
     /// The Pages this session wrote, published for the app (`presence`).
     presence: Arc<Mutex<Option<SessionPresence>>>,
     /// This session's writes waiting to be committed as Claude's.
     history: Arc<Mutex<AutoCommit>>,
     tool_router: ToolRouter<Self>,
-}
-
-/// The connected agent, named by the client's `initialize` info.
-fn agent(peer: &Peer<RoleServer>) -> Author {
-    let name = peer
-        .peer_info()
-        .map(|info| info.client_info.name.clone())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "unknown-agent".to_string());
-    Author::Agent(name)
 }
 
 #[tool_router]
@@ -105,6 +100,7 @@ impl SlateServer {
             config,
             clock,
             session_id,
+            started_agent: std::env::var("SLATE_AGENT").ok(),
             presence: Arc::new(Mutex::new(None)),
             history: Arc::new(Mutex::new(AutoCommit::default())),
             tool_router: Self::tool_router(),
@@ -159,15 +155,15 @@ impl SlateServer {
     async fn write(
         &self,
         Parameters(args): Parameters<WriteArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<WriteResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
         self.writable(space)?;
         let written = space
-            .write(path.as_str(), &args.text, agent(&peer))
+            .write(path.as_str(), &args.text, self.agent(&context))
             .map_err(|e| e.to_string())?;
-        self.seen(&peer, &written);
+        self.seen(&context, &written);
         Ok(Json(written.into()))
     }
 
@@ -177,15 +173,15 @@ impl SlateServer {
     async fn edit(
         &self,
         Parameters(args): Parameters<EditArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<WriteResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
         self.writable(space)?;
         let written = space
-            .edit(path.as_str(), &args.old, &args.new, agent(&peer))
+            .edit(path.as_str(), &args.old, &args.new, self.agent(&context))
             .map_err(|e| e.to_string())?;
-        self.seen(&peer, &written);
+        self.seen(&context, &written);
         Ok(Json(written.into()))
     }
 
@@ -207,9 +203,9 @@ impl SlateServer {
     async fn set_task(
         &self,
         Parameters(args): Parameters<SetTaskArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<SetTaskResult>, String> {
-        let (written, task) = self.edit_task(args, &peer)?;
+        let (written, task) = self.edit_task(args, &context)?;
         Ok(Json(SetTaskResult { written, task }))
     }
 
@@ -219,9 +215,9 @@ impl SlateServer {
     async fn set_card(
         &self,
         Parameters(args): Parameters<SetTaskArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<SetCardResult>, String> {
-        let (written, card) = self.edit_task(args, &peer)?;
+        let (written, card) = self.edit_task(args, &context)?;
         Ok(Json(SetCardResult { written, card }))
     }
 
@@ -272,7 +268,7 @@ impl SlateServer {
     async fn set_page(
         &self,
         Parameters(args): Parameters<SetPageArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<SetPageResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
@@ -289,9 +285,14 @@ impl SlateServer {
             done: args.done,
         };
         let edited = space
-            .set_page(path.as_str(), &edit, agent(&peer), self.clock.today())
+            .set_page(
+                path.as_str(),
+                &edit,
+                self.agent(&context),
+                self.clock.today(),
+            )
             .map_err(|e| e.to_string())?;
-        self.seen(&peer, &edited.written);
+        self.seen(&context, &edited.written);
         Ok(Json(SetPageResult {
             written: edited.written.into(),
             card: edited.card.into(),
@@ -304,7 +305,7 @@ impl SlateServer {
     async fn answer_grill(
         &self,
         Parameters(args): Parameters<AnswerGrillArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<AnswerGrillResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
@@ -314,11 +315,11 @@ impl SlateServer {
                 path.as_str(),
                 &args.question,
                 args.answer.as_deref(),
-                agent(&peer),
+                self.agent(&context),
                 self.clock.today(),
             )
             .map_err(|e| e.to_string())?;
-        self.seen(&peer, &written);
+        self.seen(&context, &written);
         let page = space.read(written.path()).map_err(|e| e.to_string())?;
         let round = slate_core::grill::parse_round(page.text())
             .ok_or_else(|| format!("`{}` is no longer a grill round", written.path()))?;
@@ -338,7 +339,7 @@ impl SlateServer {
     async fn resolve(
         &self,
         Parameters(args): Parameters<ResolveArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<ResolveResult>, String> {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
@@ -352,11 +353,11 @@ impl SlateServer {
         if args.copy_link && uid.is_none() {
             self.writable(space)?;
             let ensured = space
-                .ensure_uid(path.as_str(), &mut RandomUids, agent(&peer))
+                .ensure_uid(path.as_str(), &mut RandomUids, self.agent(&context))
                 .map_err(|e| e.to_string())?;
             written = ensured.written;
             if let Some(w) = &written {
-                self.seen(&peer, w);
+                self.seen(&context, w);
             }
             uid = Some(ensured.uid);
         }
@@ -457,7 +458,7 @@ impl SlateServer {
     async fn create_from_template(
         &self,
         Parameters(args): Parameters<CreateFromTemplateArgs>,
-        peer: Peer<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<Json<WriteResult>, String> {
         let spaces = self.load_spaces()?;
         let space = space(&spaces, args.space.as_deref())?;
@@ -470,9 +471,9 @@ impl SlateServer {
             path: args.path,
         };
         let written = space
-            .create_from_template(&new, self.clock.today(), agent(&peer))
+            .create_from_template(&new, self.clock.today(), self.agent(&context))
             .map_err(|e| e.to_string())?;
-        self.seen(&peer, &written);
+        self.seen(&context, &written);
         Ok(Json(written.into()))
     }
 
@@ -507,14 +508,23 @@ impl SlateServer {
         Ok(Json(result.into()))
     }
 
+    /// The connected agent's name: the one slate started, else the client's
+    /// name from `initialize` or, on the stateless protocol (no
+    /// `initialize`), from this request's `_meta`.
+    fn agent_name(&self, context: &RequestContext<RoleServer>) -> String {
+        let client = context.client_info().map(|info| info.name);
+        agent_name::agent_name(self.started_agent.as_deref(), client.as_deref())
+    }
+
+    fn agent(&self, context: &RequestContext<RoleServer>) -> Author {
+        Author::Agent(self.agent_name(context))
+    }
+
     /// Notes a write by the connected client in this session's presence
     /// and publishes it for the app. Presence is best effort: a failure
     /// to publish never fails the write.
-    fn seen(&self, peer: &Peer<RoleServer>, written: &Written) {
-        let client = match agent(peer) {
-            Author::Agent(name) => name,
-            _ => "unknown-agent".to_string(),
-        };
+    fn seen(&self, context: &RequestContext<RoleServer>, written: &Written) {
+        let client = self.agent_name(context);
         let mut presence = self.presence.locked();
         let session =
             presence.get_or_insert_with(|| SessionPresence::new(&self.session_id, &client));

@@ -272,7 +272,7 @@ impl AgentRuns {
             &req.cwd,
         )
         .map_err(|e| e.to_string())?;
-        line.env = env_for(&req.path, session.id());
+        line.env = env_for(&req.path, session.id(), req.agent);
         // One process per session: the terminal takes it over.
         self.stop(&req.space, req.plan.as_deref().unwrap_or(&req.page));
         let mut run = self.record(&req, line.to_string());
@@ -333,7 +333,7 @@ impl AgentRuns {
         }
         let mut line = headless_command(&req.settings, req.agent, &req.prompt, &session, &req.cwd)
             .map_err(|e| e.to_string())?;
-        line.env = env_for(&req.path, session.id());
+        line.env = env_for(&req.path, session.id(), req.agent);
         let mut run = self.record_in(&mut inner, &req, line.to_string());
         run.running = true;
         inner.next_generation += 1;
@@ -517,11 +517,13 @@ fn turn_result(line: &str) -> Option<bool> {
 }
 
 /// The child's environment: `PATH` with the CLI folders, and the session id
-/// for the `slate mcp` it starts (presence matches the plan's session).
-fn env_for(path: &str, session: &str) -> Vec<(String, String)> {
+/// and agent for the `slate mcp` it starts (presence matches the plan's
+/// session and names the agent).
+pub(crate) fn env_for(path: &str, session: &str, agent: AgentKind) -> Vec<(String, String)> {
     vec![
         ("PATH".to_string(), path.to_string()),
         ("SLATE_AGENT_SESSION".to_string(), session.to_string()),
+        ("SLATE_AGENT".to_string(), agent.name().to_string()),
     ]
 }
 
