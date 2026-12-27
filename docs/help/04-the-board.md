@@ -7,8 +7,13 @@ file. Its five columns are **Awaiting you**, **To do**, **Doing**,
 ## What is on it
 
 - Plans, specs, tickets and grill rounds, and any Page with a `status:`.
-- A plan's tickets are counted on its card ("17/25 done"). A ticket is a
-  card of its own only while it is Awaiting you, Doing or Blocked.
+- A plan's tickets are counted on its card ("17/25 done"), and its
+  pipeline counts the same ones: those in its `tickets/` folder (a
+  Page there with no frontmatter is a ticket in To do) and any with its
+  `plan:`. A ticket is a card of its own only while it is Awaiting you,
+  Doing or Blocked; it names its plan and sits right after the plan's card.
+- A plan card's **▶ Build** names the ticket it will run ("Build TICK-036").
+- The header counts the Board: "12 open · 3 done".
 - **Done** shows what was done this week (since Monday).
 - A Page in the Inbox reads **No project · `f` to move**: **Move to
   project…** (`f`) files it.

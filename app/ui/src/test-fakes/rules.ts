@@ -355,7 +355,8 @@ export function fakePipeline(here: Record<string, string>, path: string): Pipeli
             : "active";
     return { id, label: id.charAt(0).toUpperCase() + id.slice(1), state, items: items[id] };
   });
-  return { plan, title, state: planState, jira: fakeJira(here[plan]), stages };
+  const total = items.tickets.length + items.build.length + items.done.length;
+  return { plan, title, state: planState, jira: fakeJira(here[plan]), stages, tickets: total ? { done: items.done.length, total } : null };
 }
 
 /** Rough stand-in for the core's stack (tested in Rust): each ticket after its `blocked_by`. */
@@ -419,6 +420,7 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
       plans.filter((p) => c.path.startsWith(folder(p))).sort((a, b) => b.path.length - a.path.length)[0];
     if (!plan) continue;
     c.page!.plan = plan.path;
+    c.page!.plan_title = plan.title;
     if (c.kind === "grill") {
       seen[plan.path] = (seen[plan.path] ?? 0) + 1;
       const n = front(here[c.path], "round") ?? /(\d+)\.md$/.exec(c.path)?.[1];

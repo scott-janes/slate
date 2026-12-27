@@ -836,6 +836,7 @@
     bind:filter
     bind:open={moreFilters}
     {total}
+    done={board?.done.length ?? 0}
     facets={board?.facets ?? null}
     {density}
     chips={filterChips(filter, showRecent, unfiledOnly)}

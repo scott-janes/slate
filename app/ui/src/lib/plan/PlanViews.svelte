@@ -175,7 +175,11 @@
           <h2 class="column-head">
             <span class="dot" style:--dot={DOTS[s.state]} aria-hidden="true"></span>
             <span>{s.label}</span>
-            <span class="font-normal text-chrome-muted">{s.items.length}</span>
+            {#if s.id === "tickets" && pipeline?.tickets}
+              <span class="font-normal text-chrome-muted" data-testid="ticket-count">{pipeline.tickets.done}/{pipeline.tickets.total} done</span>
+            {:else}
+              <span class="font-normal text-chrome-muted">{s.items.length}</span>
+            {/if}
             <span class="ml-auto text-[11px] font-normal text-chrome-muted" data-testid="stage-state">{s.state}</span>
           </h2>
           <ul role="list" aria-label="{s.label} pages" class="min-h-8 space-y-1 overflow-y-auto pt-2 pb-3">

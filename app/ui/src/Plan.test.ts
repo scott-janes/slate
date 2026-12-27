@@ -50,6 +50,8 @@ describe("the Board", () => {
     expect(within(card("Ideas")).getByTestId("progress")).toHaveTextContent("1/3 criteria");
     expect(within(card("Grill: Plan — v1 #2")).getByTestId("progress")).toHaveTextContent("2 questions open");
     expect(card("Keymap")).toHaveTextContent("Scott");
+    // A ticket card on the Board names its plan.
+    expect(within(card("TICK-001: Board")).getByTestId("plan-title")).toHaveTextContent("Plan — v1");
     // No bare "n/m open" anywhere.
     for (const p of screen.getAllByTestId("progress")) expect(p.textContent).not.toMatch(/\d+\/\d+\s*(open)?\s*$/);
   });

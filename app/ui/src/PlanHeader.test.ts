@@ -25,7 +25,7 @@ describe("the Board's header", () => {
 
     expect(backend.of("board")[0].args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
     expect(within(header()).getByText("Board")).toBeInTheDocument();
-    expect(within(header()).getByTestId("board-count")).toHaveTextContent("6 cards");
+    expect(within(header()).getByTestId("board-count")).toHaveTextContent(/^6 open · 2 done$/);
     const shown = within(header())
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());

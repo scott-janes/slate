@@ -106,6 +106,9 @@
   {/if}
 </span>
 <span class="mt-1.5 block text-[13px] leading-[18px] font-semibold" data-card-title>{card.title}</span>
+{#if card.kind === "ticket" && card.page?.plan_title}
+  <span class="mt-0.5 block truncate text-[11px] text-chrome-muted" data-testid="plan-title" title="Plan: {card.page.plan_title}">{card.page.plan_title}</span>
+{/if}
 <span class="mt-1 flex flex-wrap gap-x-1.5 font-mono text-[11px] text-chrome-muted" data-testid="meta">
   {#each [card.project, agentName(card.agent), modified !== undefined ? ago(modified) : ""].filter(Boolean) as bit, i (i)}
     <span class="break-all">{i ? " · " : ""}{bit}</span>

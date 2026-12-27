@@ -121,6 +121,8 @@ describe("the pipeline view", () => {
       ["check", "active"],
       ["done", "active"],
     ]);
+    // The tickets stage counts the plan's tickets as its card does: done of all.
+    expect(within(stages[3]).getByTestId("ticket-count")).toHaveTextContent(/^1\/3 done$/);
     const build = stages[4];
     expect(build.textContent).toMatch(/TICK-002.*doing.*Login/);
     expect(stages[5].textContent).toMatch(/1 open/);

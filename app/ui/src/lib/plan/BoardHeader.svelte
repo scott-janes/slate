@@ -16,6 +16,7 @@
     filter = $bindable(),
     open = $bindable(),
     total,
+    done,
     facets,
     density,
     chips,
@@ -32,6 +33,8 @@
     open: boolean;
     /** How many open cards the Board has. */
     total: number;
+    /** How many cards its Done column holds (in its Done window). */
+    done: number;
     facets: Board["facets"] | null;
     density: Density;
     /** The filters that are set, as chips. */
@@ -57,7 +60,7 @@
 <header class="flex h-11 shrink-0 items-center gap-x-2 border-b border-chrome-border px-4" data-testid="board-header">
   <KanbanIcon size={16} strokeWidth={1.5} class="shrink-0 text-chrome-muted" aria-hidden="true" />
   <span class="pane-title">Board</span>
-  <span class="shrink-0 text-xs text-chrome-muted" data-testid="board-count">{total} {total === 1 ? "card" : "cards"}</span>
+  <span class="shrink-0 text-xs text-chrome-muted" data-testid="board-count">{total} open · {done} done</span>
   {#if chips.length}
     <div class="ml-1 flex min-w-0 items-center gap-1.5 overflow-hidden" role="group" aria-label="Filters set">
       {#each chips as c (c.id)}
