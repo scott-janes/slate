@@ -835,6 +835,7 @@
             }
           : undefined}
         sendDisabled={ctx.agents?.connected === false ? NOT_CONNECTED : null}
+        carryingOn={!!(ctx.space && ctx.agents?.roundRun(ctx.space, grill.path, null))}
       />
     {/key}
   {:else if approving && ctx.space}

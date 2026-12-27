@@ -128,6 +128,7 @@ and `e`. Gap: `<esc>` → "Back to the Board" button.
 | `1`–`3` | `grill.option` | pick an option | option buttons | — |
 | `i` `a` `<cr>` | `grill.answer` | answer | answer box click | → footer |
 | `o` | `grill.reopen` | reopen | Reopen button | → grill menu |
+| `l` `<cr>` (on an answered question, WRITE's form) | `grill.expand` | open up an answered question | the folded line | — |
 | `gn` | `grill.copy-next` | copy next | Copy next button | — |
 | `<c-s>` | `grill.save` | save | Save and next | — |
 | `<c-y>` | `grill.accept` | accept suggestion | Accept suggestion | → grill menu |

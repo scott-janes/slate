@@ -7,6 +7,7 @@
 // keeps only the newest answer (`latest`).
 import { untrack } from "svelte";
 import { api, type Backlink, type GitState, type GrillRound, type OpenCounts } from "../api";
+import { frontmatterFields } from "../frontmatter";
 import type { GitInfo } from "../gitsigns";
 import { latest } from "../latest";
 import type { AppWindow } from "./window.svelte";
@@ -19,8 +20,8 @@ export class PageInfo {
   /** The open Page's last commit and blame, for the editor's gitsigns. */
   gitInfo = $state<GitInfo | null>(null);
   counts = $state<OpenCounts | null>(null);
-  /** The open Page's grill round (as its text reads now), shown as a form; null when it isn't one. */
-  grillRound = $state<{ path: string; round: GrillRound } | null>(null);
+  /** The open Page's grill round (as its text reads now) and its `page:` (the Page a skill works on), shown as a form; null when it isn't one. */
+  grillRound = $state<{ path: string; round: GrillRound; page: string | null } | null>(null);
   /** The Pages linking to the open Page. */
   backlinks = $state<Backlink[]>([]);
   /** The Space's Board (Agent view): how many cards await you and how many are doing (TODAY's read). */
@@ -71,7 +72,8 @@ export class PageInfo {
       const newest = this.grillReads.start();
       api.grillRound(text).then(
         (round) => {
-          if (newest() && w.session.page?.path === path) this.grillRound = round ? { path, round } : null;
+          if (newest() && w.session.page?.path === path)
+            this.grillRound = round ? { path, round, page: frontmatterFields(text).page?.value || null } : null;
         },
         () => {},
       );

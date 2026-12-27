@@ -18,6 +18,13 @@ options they are numbered rows: click one to take it.
 - **Skip** leaves it open, to come back to.
 - `<esc>` goes back to where you came from.
 
+The round's Page in WRITE is the same round as one form, every question
+down the page. An answered question folds to one line, "✓ Q4 Which
+database? · accepted" or "· your answer: Postgres…", so you see only what's
+left; a click opens it up, with **Reopen**. When every question is
+answered, they all fold under one bar: "4/4 answered · ▶ Send answers", or
+"Sent: the agent is carrying on" while the run that asked is still going.
+
 ## What an answer means
 
 | You do | It means |
@@ -36,9 +43,9 @@ nothing left to ask, writes the plan's `## Decisions` and sets
 
 Two fallbacks, for when nothing is waiting:
 
-- The run ended, or was stopped: **Send answers** (`<c-cr>`) in the
-  round's header starts the agent again on your answers, in the session
-  that asked.
+- The run ended, or was stopped: **Send answers** (`<c-cr>`) on the
+  round's bar starts the agent again on your answers, in the session that
+  asked.
 - Claude has no slate MCP server (Connect in
   [Reference: settings and files](13-reference-settings-and-files.md)):
   say `next` in Claude Code.

@@ -391,7 +391,8 @@ li:has(> .card-run) > .board-card {
 .grill-card-current {
   box-shadow: inset 0 0 0 2px var(--ring), var(--shadow-card);
 }
-/* A ticked question not in hand (TICK-033): one 36px line, the question and its answer. */
+/* An answered question (TICK-033, TICK-008): one 36px line, the question
+   and its answer, unless it is opened up in hand. */
 .grill-card-folded {
   padding: 0;
 }
@@ -408,6 +409,12 @@ li:has(> .card-run) > .board-card {
 .grill-folded:hover {
   background: var(--hover);
   border-radius: inherit;
+}
+/* The round's bar once every question is answered: the count, then
+   ▶ Send answers or "the agent is carrying on". */
+.grill-bar {
+  min-height: 40px;
+  padding: 6px 12px 6px 16px;
 }
 
 /* The file tree (TICK-025): chevrons, git colours on the name. */

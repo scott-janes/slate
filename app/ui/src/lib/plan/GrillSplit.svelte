@@ -6,7 +6,9 @@
   // <c-s> or Enter saves, <c-y> accepts the suggestion, <c-c> asks Claude to
   // rephrase, <c-n>/<c-p> move, <esc> leaves it; off it ]q [q move, i goes
   // back to the answer box, o reopens, gn copies "next", <esc> closes the
-  // split. Writes go through slate-core (`GrillRound`).
+  // split. Writes go through slate-core (`GrillRound`). Once every
+  // question is answered it offers Send answers, or says the agent is
+  // carrying on while the run for the round's plan is live.
   import { onMount, tick } from "svelte";
   import { api, type Card } from "../api";
   import { grillControls } from "../grill/controls";
@@ -45,9 +47,11 @@
     onsendanswers?: () => void;
     /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
     sendDisabled?: string | null;
+    /** The run for the round's plan is live: "Sent: the agent is carrying on" instead of Send answers. */
+    carryingOn?: boolean;
   }
 
-  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers, sendDisabled = null }: Props = $props();
+  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers, sendDisabled = null, carryingOn = false }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -106,7 +110,10 @@
     },
     // After an answer: on to the next open question, or closed when none is left.
     answered: (r) => {
-      if (r === "done" && onsendanswers) {
+      if (r === "done" && carryingOn) {
+        notice = "Every question is answered";
+        host?.focus();
+      } else if (r === "done" && onsendanswers) {
         notice = "Every question is answered: Send answers (<c-cr>) lets the agent continue";
         host?.focus();
       } else if (r === "done") onclose(`${pageName(card.path)} answered`);
@@ -158,7 +165,9 @@
     <span class="truncate text-xs text-chrome-muted">{card.group ?? ""}</span>
     {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
     <span class="ml-auto flex items-center gap-3">
-      {#if onsendanswers && round.questions.length && round.open === 0}
+      {#if carryingOn && round.questions.length && round.open === 0}
+        <span class="text-xs text-chrome-muted" data-testid="grill-carrying-on">Sent: the agent is carrying on</span>
+      {:else if onsendanswers && round.questions.length && round.open === 0}
         <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
           <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd></button>
         </span>

@@ -112,6 +112,7 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 | `<c-s>` | save and go to the next open question |
 | `<c-y>` | accept the suggestion |
 | `<c-c>` | ask Claude to rephrase |
+| `l` `<cr>` | open up an answered (folded) question in WRITE's form |
 | `o` | reopen an answered question |
 | `gn` | copy "next" for Claude |
 | `<c-cr>` | Send answers (the fallback when Claude isn't waiting) |

@@ -1,5 +1,6 @@
 // WRITE's grill form: a grill round Page previews as a form (accept,
-// answer, reopen, the all-answered transition, Copy next, rephrase), the
+// answer, reopen, the all-answered transition, Copy next, rephrase;
+// folding is `GrillFold.test.ts`), the
 // raw markdown stays a layout toggle away, and the keys are the grill keys
 // shared with PLAN's answer split. Every write goes through the slate-core
 // commands (faked here; their effect on files is tested in Rust).
@@ -69,10 +70,10 @@ describe("a grill round in WRITE", () => {
     expect(q2).not.toHaveTextContent("why:");
     expect(within(q2).getByRole("button", { name: "Accept suggestion" })).toBeEnabled();
     expect(within(q2).getByRole("textbox", { name: "Answer Q2" })).toBeInTheDocument();
-    // A ticked question not in hand is one line: the question and its answer.
+    // An answered question is one line: the question and how it was answered.
     const q1 = question("Q1");
     expect(q1).toHaveAttribute("data-collapsed", "true");
-    expect(q1.textContent?.replace(/\s+/g, " ").trim()).toBe("Q1 Card ids? slugs");
+    expect(q1.textContent?.replace(/\s+/g, " ").trim()).toBe("Q1 Card ids? · accepted");
     expect(within(q1).queryByRole("textbox")).toBeNull();
     expect(within(q1).queryByTestId("suggestion")).toBeNull();
     // The first open question is in hand.
@@ -95,12 +96,16 @@ describe("a grill round in WRITE", () => {
     expect(question("Q1")).toHaveAttribute("data-collapsed", "true");
   });
 
-  it("<cr> on a ticked question in hand reopens it, as o does", async () => {
+  it("<cr> on an answered question in hand opens it up; o reopens it", async () => {
     const backend = await openRound();
-    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Card ids\?/ }));
     form().focus();
+    await userEvent.keyboard("[[q");
+    expect(question("Q1")).toHaveAttribute("data-collapsed", "true");
 
     await userEvent.keyboard("{Enter}");
+    expect(question("Q1")).not.toHaveAttribute("data-collapsed");
+    expect(backend.of("reopen_grill")).toEqual([]);
+    await userEvent.keyboard("o");
 
     await waitFor(() => expect(backend.of("reopen_grill").map((c) => c.args.question)).toEqual(["Q1"]));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveFocus());
@@ -129,9 +134,9 @@ describe("a grill round in WRITE", () => {
     expect(backend.of("answer_grill").map((c) => [c.args.path, c.args.question, c.args.answer])).toEqual([
       [ROUND, "Q2", null],
     ]);
-    // Answered and no longer in hand: one line with the suggestion it took.
+    // Answered and no longer in hand: one line saying it was accepted.
     await waitFor(() => expect(question("Q2")).toHaveAttribute("data-collapsed", "true"));
-    expect(question("Q2")).toHaveTextContent("ISO dates");
+    expect(question("Q2")).toHaveTextContent("· accepted");
     expect(active()).toBe("Q3");
   });
 
@@ -166,7 +171,7 @@ describe("a grill round in WRITE", () => {
 
     await waitFor(() => expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Answered"));
     expect(within(form()).getByTestId("grill-counts")).toHaveTextContent("3 answered · 0 open");
-    expect(await within(form()).findByTestId("grill-notice")).toHaveTextContent("Every question is answered");
+    expect(await within(form()).findByRole("status", { name: "Round answered" })).toHaveTextContent("3/3 answered");
     expect(backend.pages[ROUND]).toContain("status: answered\ndone: 2026-12-24");
     await waitFor(() => expect(editorText()).toContain("status: answered\ndone: 2026-12-24"));
   });
@@ -174,6 +179,7 @@ describe("a grill round in WRITE", () => {
   it("Reopen unticks through the core, brings the round back to awaiting-you and the answer back as the draft", async () => {
     const backend = await openRound(LOOSE);
     expect(within(form()).getByTestId("grill-status")).toHaveTextContent("Answered");
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Only\?/ }));
 
     await userEvent.click(within(question("Q1")).getByRole("button", { name: "Reopen" }));
 
@@ -187,6 +193,7 @@ describe("a grill round in WRITE", () => {
 
   it("Accept after Reopen records the suggestion, not the old answer", async () => {
     const backend = await openRound(LOOSE);
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Only\?/ }));
     await userEvent.click(within(question("Q1")).getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q1" })).toHaveValue("no"));
 

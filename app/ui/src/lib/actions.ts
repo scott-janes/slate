@@ -231,6 +231,7 @@ export const SCOPES: Scope[] = [
       option: ["footer", "button"],
       answer: ["footer", "row"],
       reopen: ["footer", "button", "grill-menu"],
+      expand: ["row"],
       "copy-next": ["footer", "button"],
       save: ["button"],
       accept: ["button", "grill-menu"],

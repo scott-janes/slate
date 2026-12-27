@@ -25,6 +25,8 @@ export interface GrillView {
   focusAnswer(): void;
   /** Focus the view, off the answer box. */
   focusView(): void;
+  /** `l` on a folded question: open it up; left out (one question at a time), the key isn't taken. */
+  expand?(): boolean;
   /** <esc> off the answer box; left out, the key isn't taken. */
   leave?(): void;
   notice(text: string | null): void;
@@ -49,7 +51,7 @@ export function grillControls(round: GrillRound, view: GrillView) {
 
   const answered = async (result: Promise<WriteResult>) => view.answered(await result);
 
-  const actions: Record<GrillAction, (() => void) | undefined> = {
+  const actions: Record<GrillAction, (() => boolean | void) | undefined> = {
     next: () => {
       round.move(1);
       view.moved();
@@ -66,6 +68,7 @@ export function grillControls(round: GrillRound, view: GrillView) {
         if (r !== "failed") view.reopened();
       }),
     "copy-next": () => void copyNext(),
+    expand: view.expand ? () => view.expand?.() : undefined,
     "send-answers": view.sendAnswers
       ? () => {
           if (!round.questions.length || round.open > 0) {

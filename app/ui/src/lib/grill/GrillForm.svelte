@@ -1,12 +1,17 @@
 <script lang="ts">
   import FlameIcon from "@lucide/svelte/icons/flame";
   import CheckIcon from "@lucide/svelte/icons/check";
+  import PlayIcon from "@lucide/svelte/icons/play";
   // WRITE's preview for a grill round Page: the round as a form. Each
   // question is a card (`GrillQuestion`, shared with PLAN's answer split)
-  // with its suggestion, Accept, an answer box and Save. A ticked question
-  // folds to one line (the question and its answer) unless it is in hand:
-  // a click on the line takes it in hand (its answer and Reopen show), and
-  // <cr> on a ticked question in hand reopens it, as `o` does. "Copy next" (gn) copies what
+  // with its suggestion, Accept, an answer box and Save. An answered
+  // question folds to one line ("Qn <title> · accepted" / "· your answer:
+  // …"), in hand or not: a click on the line, `l` or <cr> opens it up (its
+  // answer and Reopen, `o`), and moving on folds it again. Open questions
+  // stay open. With every question answered, everything folds under one
+  // bar: "N/N answered · ▶ Send answers", or "Sent: the agent is carrying
+  // on" while the run for the round's plan or `page:` is live
+  // (`carryingOn`). "Copy next" (gn) copies what
   // continues the grill in Claude Code. The keys are the grill keys
   // (`keys.ts`); every write goes through slate-core (`GrillRound`) as a
   // core edit of the open Page, and the form follows the Page's text, so
@@ -38,9 +43,11 @@
     onsendanswers?: () => void;
     /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
     sendDisabled?: string | null;
+    /** The run for the round's plan (or its `page:`) is live: the bar says the agent is carrying on. */
+    carryingOn?: boolean;
   }
 
-  let { space, root, pages, path, view, report, coreEdit, onsendanswers, sendDisabled = null }: Props = $props();
+  let { space, root, pages, path, view, report, coreEdit, onsendanswers, sendDisabled = null, carryingOn = false }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -51,6 +58,8 @@
   let host = $state<HTMLElement>();
   const cards: Record<string, ReturnType<typeof GrillQuestion>> = $state({});
   let notice = $state<string | null>(null);
+  /** The answered question opened up (`l`, <cr>, a click) while it is in hand; moving on folds it. */
+  let expanded = $state<string | null>(null);
   let started = false;
 
   // Follow the Page's text: the core's writes and edits in the raw editor.
@@ -93,6 +102,7 @@
   let lineBeforeMove = false;
 
   async function moved() {
+    expanded = null;
     await tick();
     const q = round.question;
     if (q) host?.querySelector(`[data-question="${q.id}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -102,7 +112,8 @@
 
   function answered(r: WriteResult) {
     if (r === "done") {
-      notice = "Every question is answered: the round is answered";
+      notice = null;
+      expanded = null;
       host?.focus();
     } else if (r === "written") {
       notice = null;
@@ -122,6 +133,12 @@
     },
     focusAnswer: () => void focusAnswer(),
     focusView: () => host?.focus(),
+    expand: () => {
+      const q = round.question;
+      if (!q || q.state === "open") return false;
+      expanded = q.id;
+      return true;
+    },
     notice: (text) => (notice = text),
     report: (e) => report(e),
     sendAnswers: () => {
@@ -152,22 +169,25 @@
     return controls.run(action);
   }
 
-  /** A key while the form (not an answer box) has focus; true if taken. <cr> on a ticked question reopens it. */
+  /** A key while the form (not an answer box) has focus; true if taken. <cr> on an answered question opens it up, as `l` does. */
   export function key(e: KeyboardEvent): boolean {
     const q = round.question;
-    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && q && q.state !== "open") return controls.run("reopen");
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && q && q.state !== "open") return controls.run("expand");
     return keys.normal(e);
   }
 
-  /** A ticked question folds to one line unless it is in hand. */
-  const folded = (q: (typeof round.questions)[number], i: number) => q.state !== "open" && i !== round.index;
+  /** An answered question folds to one line unless it is opened up in hand. */
+  const folded = (q: (typeof round.questions)[number], i: number) => q.state !== "open" && !(i === round.index && expanded === q.id);
+  /** Every question is answered: the bar shows. */
+  const allAnswered = $derived(round.questions.length > 0 && round.open === 0);
   /** `**Q2 — Which database?**` as `Which database?`. */
   const plain = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
-  /** What a ticked question's line says it was answered with. */
-  const answerOf = (q: (typeof round.questions)[number]) => (q.state === "accepted" ? (q.suggestion ?? "accepted") : (q.answer ?? ""));
+  /** What an answered question's line says: "accepted", or "your answer: …". */
+  const answerOf = (q: (typeof round.questions)[number]) => (q.state === "accepted" ? "accepted" : `your answer: ${q.answer ?? ""}`);
 
-  /** Makes question `i` the one in hand (a click on its card). */
+  /** Makes question `i` the one in hand (a click on its card); another question folds what was opened up. */
   function take(i: number) {
+    if (i !== round.index) expanded = null;
     round.index = i;
   }
 
@@ -206,14 +226,22 @@
     >
       Copy next <kbd aria-hidden="true">gn</kbd>
     </button>
-    {#if onsendanswers && round.questions.length && round.open === 0}
-      <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
-        <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>
-          Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd>
-        </button>
-      </span>
-    {/if}
   </header>
+  {#if allAnswered}
+    <div class="card grill-bar mx-auto mb-3 flex max-w-[720px] items-center gap-3" role="status" aria-label="Round answered">
+      <CheckIcon size={14} strokeWidth={2} class="shrink-0 text-[var(--chips-done)]" aria-hidden="true" />
+      <span class="text-[13px] font-medium">{round.questions.length}/{round.questions.length} answered</span>
+      {#if carryingOn}
+        <span class="text-[13px] text-chrome-muted">· Sent: the agent is carrying on</span>
+      {:else if onsendanswers}
+        <span class="ml-auto" title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
+          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>
+            <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd>
+          </button>
+        </span>
+      {/if}
+    </div>
+  {/if}
   {#if notice}
     <p class="mx-auto mb-3 max-w-[720px] text-xs text-chrome-muted" data-testid="grill-notice">{notice}</p>
   {/if}
@@ -230,12 +258,22 @@
         oncontextmenu={(e) => questionMenu(e, i)}
       >
         {#if folded(q, i)}
-          <article class="contents" aria-label="Question {q.id}" data-question={q.id} data-state={q.state} data-collapsed="true">
-            <button type="button" class="grill-folded" title="Open it up ({q.id})">
+          <article
+            class="contents"
+            aria-label="Question {q.id}"
+            aria-current={i === round.index ? "true" : undefined}
+            data-question={q.id}
+            data-state={q.state}
+            data-collapsed="true"
+          >
+            <button type="button" class="grill-folded" data-action="grill.expand" title="Open it up (l)" onclick={() => {
+                take(i);
+                expanded = q.id;
+              }}>
               <CheckIcon size={14} strokeWidth={2} class="shrink-0 text-[var(--chips-done)]" aria-hidden="true" />
               <span class="shrink-0 font-mono text-[11px] text-chrome-muted">{q.id}</span>
               <span class="min-w-0 truncate font-medium text-chrome-fg">{plain(q.text)}</span>
-              <span class="ml-auto min-w-0 shrink truncate text-chrome-muted">{answerOf(q)}</span>
+              <span class="ml-auto min-w-0 shrink truncate text-chrome-muted">· {answerOf(q)}</span>
             </button>
           </article>
         {:else}
