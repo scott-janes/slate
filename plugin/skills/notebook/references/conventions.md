@@ -47,7 +47,9 @@ files mode write it yourself); leaving Done removes it. Every change of
 column also sets `since: YYYY-MM-DD`, the day the card entered it (its
 age on the Board; again `set_page` does it, files mode writes it). Optional
 `priority: 1|2|3` (1 = top) in the frontmatter orders a column, then
-`since:`, oldest first.
+`since:`, oldest first. A card moved to Blocked carries why in one line,
+`blocked_reason: <why>` (`nb.status(page, blocked, "<why>")`); leaving
+Blocked removes it.
 
 Inside a Page, task lines are **plain checklists** (`- [ ] …`, no
 attributes): acceptance criteria, fixes, candidates. They show as the card's

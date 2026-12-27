@@ -112,7 +112,8 @@ saying so: a plan that keeps taking on tickets never finishes.
   `doing`); append `- <ts> — claude — started <id or plan-slug> on
   <branch>` to `projects/<slug>/notes/activity.md`.
 - **Blocked** (missing credential, decision needed): `nb.status` →
-  `blocked`, say why, stop. A decision you need from the user in a slate
+  `blocked` with the reason in one line (`nb.status(ticket, blocked,
+  "<why>")`: the Board shows "blocked 3d: <why>"), say why, stop. A decision you need from the user in a slate
   panel run is a question round (notebook → “slate panel runs”).
 - **Needs the user** (manual check, a decision after the fact): `nb.status`
   → `awaiting-you`.
