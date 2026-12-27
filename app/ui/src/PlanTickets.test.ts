@@ -94,8 +94,12 @@ describe("an expanded plan card", () => {
     expect(hints()).toContain("<cr> open");
     const row = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
     expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveAttribute("data-action", "plan-row.build");
-    expect(within(row).getByRole("button", { name: "Open TICK-012" })).toHaveAttribute("data-action", "plan-row.open");
-    expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveTextContent("Build R");
+    // The row's title is its Open button (<cr>).
+    expect(row.querySelector(".plan-ticket")).toHaveAttribute("data-action", "plan-row.open");
+    expect(row.querySelector(".plan-ticket")).toHaveAttribute("title", "Open TICK-012 (<cr>)");
+    // Compact: the icon and its key; the name is its label and tooltip.
+    expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveTextContent(/^R$/);
+    expect(within(row).getByRole("button", { name: "Build TICK-012" })).toHaveAttribute("title", "Build TICK-012 (R)");
     await userEvent.keyboard("R");
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T(12, "export")]));
     // On a row it can't build, R does nothing.
@@ -115,6 +119,31 @@ describe("an expanded plan card", () => {
 
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
+  });
+
+  it("each row's title has one right-hand slot beside it: next at rest, Build and Open in the same place, never over the title", async () => {
+    const { list } = await expanded();
+
+    const row = list.querySelector<HTMLElement>(`[data-ticket="${T(12, "export")}"]`)!;
+    const title = row.querySelector<HTMLElement>(".plan-ticket")!;
+    const slot = within(row).getByTestId("row-slot");
+    // The slot sits beside the title on its line, not inside it or on a line of its own.
+    expect(slot.parentElement).toBe(title.parentElement);
+    expect(title.contains(slot)).toBe(false);
+    expect(within(slot).getByTestId("next")).toHaveTextContent("next");
+    expect(within(slot).getByRole("button", { name: "Build TICK-012" })).toBeInTheDocument();
+    // Only Build sits in the slot; the title itself opens the ticket.
+    expect(within(slot).getAllByRole("button")).toHaveLength(1);
+    expect(slot).not.toHaveAttribute("data-active");
+
+    // Selected, the same slot shows the actions in place of the chip.
+    await userEvent.keyboard("jjj");
+    expect(selectedRow()).toBe("TICK-012");
+    expect(within(row).getByTestId("row-slot")).toHaveAttribute("data-active", "true");
+    // A blocked row keeps its slot too, with what it waits on under the title.
+    const blocked = list.querySelector<HTMLElement>(`[data-ticket="${T(14, "import")}"]`)!;
+    expect(within(blocked).getByTestId("row-slot")).toBeInTheDocument();
+    expect(within(blocked).getByTestId("row-slot").contains(within(blocked).getByTestId("waits-on"))).toBe(false);
   });
 
   it("N done ▸ shows the done ones with l or a click, and h folds them", async () => {

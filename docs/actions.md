@@ -107,8 +107,8 @@ An expanded plan card's selected row (`PLAN_ROW_KEYS` in `lib/plan/planTickets.t
 
 | Key | Action | Label | Click before | Gap → closed by |
 |---|---|---|---|---|
-| `R` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's **▶ Build** button (selected or hovered row) |
-| `<cr>` | `plan-row.open` | open (a blocked row: go to what it waits on) | row click | → the row's **Open** button; a blocked row's `waits on TICK-NNN` |
+| `R` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's compact **▶ R** in its right-hand slot (selected or hovered row) |
+| `<cr>` | `plan-row.open` | open (a blocked row: go to what it waits on) | row click | → the row's title (a button, tooltip "Open TICK-NNN (<cr>)"); a blocked row's `waits on TICK-NNN` |
 | `l` `h` | `plan-row.done` | show or fold done | — | → a click on `N done ▸` |
 | `<cr>` on `+N more` | `card.pipeline` | pipeline | — | → `+N more · Pipeline i` is a button |
 

@@ -3,9 +3,13 @@
   // many are open, then each group's heading and rows (a dot, the id, the
   // title without its id on up to two lines, `next` on the first Next,
   // `waits on TICK-NNN` on a blocked one), "+N more · Pipeline i" past the
-  // cap, and "N done ▸". The selected or hovered row shows ▶ Build (R) and
-  // Open (<cr>); both press their key on the Board, so a click runs what
-  // the key runs. The Board (`Board.svelte`) holds the selection (`sub`).
+  // cap, and "N done ▸". Each row's title has one right-hand slot beside it,
+  // in the line's flow: `next` at rest, a compact ▶ Build (R: its icon and
+  // key, its name the tooltip and label) in its place when the row is
+  // hovered or selected, so nothing covers the title. The title itself is
+  // Open (<cr>): a click opens the ticket.
+  // Both press their key on the Board, so a click runs what the key runs.
+  // The Board (`Board.svelte`) holds the selection (`sub`).
   import type { Card } from "../api";
   import { press } from "../press";
   import { GROUP_LABELS, type PlanRow, buildable, dotToken, ticketTitle } from "./planTickets";
@@ -56,12 +60,36 @@
       aria-current={selected === i ? "true" : undefined}
     >
       {#if row.kind === "ticket"}
-        <button type="button" tabindex="-1" class="plan-ticket" onclick={() => onopen(row.ticket.path)}>
+        <div class="plan-row-line">
+        <button
+          type="button"
+          tabindex="-1"
+          class="plan-ticket"
+          data-action="plan-row.open"
+          title="Open {row.ticket.id} (<cr>)"
+          onclick={() => onopen(row.ticket.path)}
+        >
           <span class="dot" style:--dot={`var(--chips-${dotToken(row.ticket)})`} aria-hidden="true"></span>
           <span class="font-mono text-[11px] text-chrome-muted">{row.ticket.id}</span>
           <span class="line-clamp-2 min-w-0 flex-1" data-testid="ticket-title" title={ticketTitle(row.ticket)}>{ticketTitle(row.ticket)}</span>
-          {#if row.next}<span class="plan-next" data-testid="next">next</span>{/if}
         </button>
+        <span class="plan-row-slot" data-testid="row-slot" data-active={selected === i ? "true" : undefined}>
+          {#if row.next}<span class="plan-next" data-testid="next">next</span>{/if}
+          <span class="plan-row-actions">
+            {#if buildable(row)}
+              <button
+                type="button"
+                tabindex="-1"
+                class="btn btn-secondary btn-sm"
+                aria-label="Build {row.ticket.id}"
+                title="Build {row.ticket.id} (R)"
+                data-action="plan-row.build"
+                onclick={(e) => pressOn(e, i, "R")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" /><kbd>R</kbd></button
+              >
+            {/if}
+          </span>
+        </span>
+        </div>
         {#if row.ticket.blocked_by.length}
           <button
             type="button"
@@ -77,31 +105,6 @@
             }}>waits on {row.ticket.blocked_by.join(", ")}</button
           >
         {/if}
-        <span class="plan-row-actions">
-          {#if buildable(row)}
-            <button
-              type="button"
-              tabindex="-1"
-              class="btn btn-secondary btn-sm"
-              aria-label="Build {row.ticket.id}"
-              title="Build {row.ticket.id} (R)"
-              data-action="plan-row.build"
-              onclick={(e) => pressOn(e, i, "R")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build <kbd>R</kbd></button
-            >
-          {/if}
-          <button
-            type="button"
-            tabindex="-1"
-            class="btn btn-quiet btn-sm"
-            aria-label="Open {row.ticket.id}"
-            title="Open {row.ticket.id} (<cr>)"
-            data-action="plan-row.open"
-            onclick={(e) => {
-              e.stopPropagation();
-              onopen(row.ticket.path);
-            }}>Open <kbd>↵</kbd></button
-          >
-        </span>
       {:else if row.kind === "more"}
         <button type="button" tabindex="-1" class="plan-more" data-action="card.pipeline" onclick={(e) => pressOn(e, i, "i")}
           >+{row.count} more · Pipeline <kbd>i</kbd></button
