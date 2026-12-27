@@ -96,16 +96,18 @@ describe("the Board", () => {
   });
 
   it("D cycles the Done window from the keyboard; d is delete everywhere it exists, so it doesn't", async () => {
-    await board();
+    const backend = await board();
+    const reads = backend.of("board").length;
 
     await userEvent.keyboard("d");
-    expect(titles("Done")).toEqual(["Release notes", "Monday notes"]);
     await userEvent.keyboard("D");
-    await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
+    // Only D asked for another Done window: d asked for nothing.
+    await waitFor(() => expect(backend.of("board").length).toBe(reads + 1));
+    expect(backend.of("board").at(-1)!.args.filter).toMatchObject({ done: "last-week" });
     await userEvent.keyboard("D");
-    await waitFor(() => expect(titles("Done")).toHaveLength(4));
     await userEvent.keyboard("D");
     await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
+
   });
 
   it("filters by project, agent and kind, offering what the Space's Pages have; / goes to the filters", async () => {

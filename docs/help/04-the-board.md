@@ -55,9 +55,11 @@ says so; Copy for Claude still works.
 
 - The first in Next is marked **next**: what to build now.
 - A blocked ticket says what it **waits on**; a click goes there.
-- The selected row shows **▶ Build** and **Open**.
+- A row's title opens its ticket; the selected or hovered row shows
+  **▶ R** (build) beside it.
 - At most 8 open rows show; **+N more** opens the plan's pipeline.
-- Done tickets fold into **31 done ▸**; a click shows them.
+- Done tickets fold into **31 done ▸**; a click shows them, and they stay
+  open until slate quits.
 
 ## The header and Filters
 
@@ -66,7 +68,8 @@ The header has the title, the number of open cards, **Add**, **Compact**
 **Filters** (`/`). Filters holds the view
 (Agent, Personal, All), project, Done window, kind, agent, Recently
 modified and No project. Each filter that is set shows as a chip by the
-title; click a chip to take it off.
+title: click it to change that filter in Filters, or its **×** to take it
+off.
 
 Right-click a card for everything else, each item with its
 key; [Reference: keys](12-reference-keys.md) has them all.

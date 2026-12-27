@@ -15,8 +15,10 @@ vi.mock("mermaid", () => ({
 const header = () => screen.getByTestId("board-header");
 const popover = () => document.getElementById("board-filters")!;
 /** Each chip's text with its ×, as the header shows it. */
-const chips = () =>
-  Array.from(header().querySelectorAll<HTMLElement>(".filter-chip")).map((c) => c.textContent?.replace(/\s+/g, " ").trim());
+const chips = () => {
+  const set = within(header()).queryByRole("group", { name: "Filters set" });
+  return set ? within(set).getAllByRole("button", { name: /^Filter: / }).map((c) => `${c.textContent?.trim()} ×`) : [];
+};
 
 describe("the Board's header", () => {
   it("opens on Agent, every project, Done this week: the title, the count, Add, Compact and Filters, and no chips", async () => {
@@ -81,6 +83,18 @@ describe("the Board's header", () => {
     await userEvent.keyboard("{Escape}");
     await userEvent.click(within(header()).getByRole("button", { name: "Filter: slate (change it)" }));
     await waitFor(() => expect(document.activeElement).toBe(within(popover()).getByRole("combobox", { name: "Project" })));
+    await userEvent.keyboard("{Escape}");
+
+    // The view, Recently modified and No project chips open on their own controls too.
+    await userEvent.keyboard("vru");
+    await userEvent.click(within(header()).getByRole("button", { name: "Filter: Personal (change it)" }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(header()).getByRole("button", { name: "Filter: Recently modified (change it)" }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Recently modified"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(header()).getByRole("button", { name: "Filter: No project (change it)" }));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("aria-label", "Only Pages with no project"));
   });
 
   it("the keys stay: v the view, D the Done window, r Recently modified, u No project; each shows its chip", async () => {

@@ -1,6 +1,6 @@
 // PLAN: running from the keyboard. R on a selected card runs its next step
-// (as its run icon does); SPC a a and ⌘↵ in PLAN run the selected card, not
-// the Page last open in WRITE. While a plan's ticket row is selected, the
+// (as its run icon does); SPC a a, ⌘↵, SPC a s and the palette's Run in
+// PLAN run the selected card (or ticket row), not the Page last open in WRITE. While a plan's ticket row is selected, the
 // card keys that aren't row keys leave the plan alone.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -107,6 +107,51 @@ describe("SPC a s and the palette's Run in PLAN", () => {
     await userEvent.click(run);
 
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T10]));
+  });
+});
+
+describe("the palette's Run and SPC a a in PLAN, edge cases", () => {
+  it("with nothing selected offers no Run", async () => {
+    fakeBackend({ "plans/v3/plan.md": "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# Search\n" }, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(card("Search")).toBeTruthy());
+    const runLabel = async () => {
+      await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+      const palette = await screen.findByRole("dialog", { name: "Commands" });
+      const texts = await waitFor(() => within(palette).getAllByRole("option").map((o) => o.querySelector("[data-testid=result-text]")?.textContent ?? ""));
+      await userEvent.keyboard("{Escape}");
+      return texts.find((t) => t.startsWith("Run ▸")) ?? null;
+    };
+
+    // Awaiting you is empty: nothing is selected yet.
+    expect(selectedTitle()).toBeUndefined();
+    expect(await runLabel()).toBeNull();
+  });
+
+  it("names the card when its step doesn't say which", async () => {
+    fakeBackend({ "plans/v3/plan.md": "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# Search\n" }, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(card("Search")).toBeTruthy());
+    await userEvent.keyboard("l");
+    expect(selectedTitle()).toBe("Search");
+
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    const texts = await waitFor(() => within(palette).getAllByRole("option").map((o) => o.querySelector("[data-testid=result-text]")?.textContent ?? ""));
+    expect(texts).toContain("Run ▸ Write spec · Search");
+  });
+
+  it("with no agent set up, SPC a a says so; a picked one still runs", async () => {
+    const backend = await planSelected({ agentPaths: { opencode: "/c/opencode" } });
+
+    await userEvent.keyboard(" aa");
+    expect(await screen.findByText(/No agent to run/)).toBeTruthy();
+    expect(backend.of("agent_run")).toHaveLength(0);
+
+    await userEvent.keyboard(" as");
+    const picker = await screen.findByRole("dialog", { name: "Run with" });
+    await userEvent.click(within(picker).getByText("OpenCode"));
+    await waitFor(() => expect(backend.of("agent_run").map((c) => [c.args.path, c.args.agent])).toEqual([[PLAN, "opencode"]]));
   });
 });
 

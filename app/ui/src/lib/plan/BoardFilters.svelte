@@ -6,7 +6,7 @@
   // closes it.
   import { tick } from "svelte";
   import type { Board, BoardFilter } from "../api";
-  import { DONE_WINDOWS, UNFILED_TIP, VIEWS } from "./board";
+  import { DONE_WINDOWS, type FilterChip, UNFILED_TIP, VIEWS } from "./board";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
 
   let {
@@ -39,7 +39,7 @@
   let host = $state<HTMLElement>();
 
   /** Each filter's control in the popover, by its chip's id. */
-  const CONTROLS: Record<string, string> = {
+  const CONTROLS: Record<FilterChip["id"], string> = {
     project: "select[aria-label=Project]",
     done: "select[aria-label=Done]",
     kind: "select[aria-label=Kind]",
@@ -50,10 +50,10 @@
   };
 
   /** Opens the popover on filter `id` (a chip's; `/` opens it on the project). */
-  export async function focus(id = "project") {
+  export async function focus(id: FilterChip["id"] = "project") {
     open = true;
     await tick();
-    host?.querySelector<HTMLElement>(CONTROLS[id] ?? CONTROLS.project)?.focus();
+    host?.querySelector<HTMLElement>(CONTROLS[id])?.focus();
   }
 </script>
 
@@ -103,7 +103,7 @@
         {#each facets?.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
       </select>
     </label>
-    <label class="grid grid-cols-[76px_1fr] items-center gap-2" title="Which Done cards show: This week is each until 7 days after its done: date (d cycles them)">
+    <label class="grid grid-cols-[76px_1fr] items-center gap-2" title="Which Done cards show: This week is each until 7 days after its done: date (D cycles them)">
       {@render row("Done")}
       <select class="field" aria-label="Done" data-action="board.done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}

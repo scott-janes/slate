@@ -55,7 +55,7 @@ export function columnsFor(view: BoardView, recent: boolean): Column[] {
     .filter((c) => view !== "personal" || (c.id !== "awaiting-you" && c.id !== "blocked"));
 }
 
-/** The Done windows, in the order `d` cycles them: This week (the default) first. */
+/** The Done windows, in the order `D` cycles them: This week (the default) first. */
 export const DONE_WINDOWS: { id: DoneWindow; label: string }[] = [
   { id: "this-week", label: "This week" },
   { id: "last-week", label: "Last week" },

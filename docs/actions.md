@@ -81,7 +81,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `v` | `board.view` | view | Filters popover select | hidden in a popover → header segmented Agent / Personal / All; TICK-035: Filters' segmented switch, and the view chip |
 | `a` | `board.add` | add | — | → header "+ Add" button |
 | `/` | `board.filter` | filter | Project select | — (TICK-035: the Filters button; `/` opens it on the project) |
-| `D` | `board.done` | Done window | Done select | — (TICK-035: in Filters, and the Done chip) |
+| `D` | `board.done` | Done window | Done select | — (TICK-035: in Filters, and the Done chip, which opens Filters on it; its × removes it) |
 | `r` | `board.recent` | recent | — | → header "Recent" toggle; TICK-035: Filters' Recently modified toggle, and its chip |
 | `u` | `board.unfiled` | no project | Filters checkbox | — (and its chip, TICK-035) |
 | `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |

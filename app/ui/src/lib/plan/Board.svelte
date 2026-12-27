@@ -19,7 +19,7 @@
   // (`<esc>` back), `.` the card's menu (also a right-click), a adds a
   // Page card to the Inbox (a todo to `todo.md` in Personal), P makes a
   // plan from a todo, G "Grill with Claude" (makes the plan if needed,
-  // copies `/sw:grill "<plan path>"`), / filters (<esc> back), d cycles the
+  // copies `/sw:grill "<plan path>"`), / filters (<esc> back), D cycles the
   // Done window. A click opens a card; the keyboard selects. Cards drag
   // between columns too. Every change goes through slate-core (a Page
   // card's frontmatter through set_page, a todo's line through set_card,
@@ -89,7 +89,8 @@
   /** The plan cards whose done tickets show, by path. */
   // Kept by the window (`ctx.boardView`) so it lasts until the app quits; else its own.
   const ownView = $state({ doneShown: [] as string[] });
-  const view = $derived(ctx.boardView ?? ownView);
+  // svelte-ignore state_referenced_locally
+  const view = ctx.boardView ?? ownView;
   /** The spec open for approval. */
   let approving = $state<Card | null>(null);
   let approveView = $state<ReturnType<typeof SpecApprove>>();
@@ -235,8 +236,7 @@
     build: () => {
       // A row it can't build takes R too, so R never falls through to the plan.
       if (!buildable(selectedRow)) return;
-      if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
-      void ctx.agents?.run(selected!.space, selectedRow.ticket.path);
+      runPath(selected!.space, selectedRow.ticket.path);
     },
     open: () => {
       const row = selectedRow;
@@ -509,11 +509,18 @@
     host?.focus();
   }
 
-  /** The card's run icon (and its menu's Run): the next step with the default agent. */
-  function runCard(card: Card) {
-    if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
-    void ctx.agents?.run(card.space, card.path);
+  /**
+   * Every run from the Board (R, the run icon, the menu's Run, a row's ▶,
+   * SPC a a/s): `path`'s next step with `agent`, else the default, which
+   * must be set up (a picked agent's own errors come from slate-core).
+   */
+  function runPath(space: string, path: string, agent: AgentKind | null = null) {
+    if (!agent && ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+    void ctx.agents?.run(space, path, agent);
   }
+
+  /** The card's run icon (and its menu's Run): the next step. */
+  const runCard = (card: Card, agent: AgentKind | null = null) => runPath(card.space, card.path, agent);
 
   /** The plan a card belongs to (its own plan.md for a plan). */
   const planOfCard = (card: Card) => (card.kind === "plan" ? card.path : (card.page?.plan ?? card.path));
@@ -685,20 +692,25 @@
   export function runSelected(agent: AgentKind | null = null): boolean {
     if (selectedRow) {
       if (!buildable(selectedRow)) ctx.report("This row can't be built from here: R builds a Doing or Next ticket");
-      else if (ctx.agents?.connected === false) ctx.report(`No agent to run: ${NOT_CONNECTED}`);
-      else void ctx.agents?.run(selected!.space, selectedRow.ticket.path, agent);
+      else runPath(selected!.space, selectedRow.ticket.path, agent);
       return true;
     }
     if (!selected) return false;
-    if (agent && selected.page?.run) void ctx.agents?.run(selected.space, selected.path, agent);
+    if (selected.page?.run) runCard(selected, agent);
     else void handlers.run(new KeyboardEvent("keydown", { key: "R" }));
     return true;
   }
 
-  /** The palette's Run in PLAN (`ModeViewExports.selectedRun`): the selected row's or card's step. */
+  /**
+   * The palette's Run in PLAN (`ModeViewExports.selectedRun`): the selected
+   * row's or card's step, naming the card when the step doesn't ("Write
+   * spec · CSV import"); null when nothing would run.
+   */
   export function selectedRun(): string | null {
     if (selectedRow) return buildable(selectedRow) ? `Build ${selectedRow.ticket.id}` : null;
-    return selected?.page?.run ?? null;
+    const run = selected?.page?.run;
+    if (!run) return null;
+    return /TICK-\d+/.test(run) ? run : `${run} · ${selected!.title}`;
   }
 
   /** A selected row's hints: its own keys, then folding the plan. */
