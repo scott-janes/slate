@@ -646,7 +646,13 @@ Every move that changes the column also sets `since: <today>`, the day the
 card entered it (in place, or as the last key), into and out of Done too.
 A move to the column it is already in, or a priority change alone, leaves
 `since:` as it is. A card without `since:` (written by hand, or before
-slate wrote it) counts from its file's last change instead. The Board
+slate wrote it) counts from its file's last change instead.
+
+A move to Blocked can carry a reason: one line, written as
+`blocked_reason: <reason>` (in place, or as the last key). Any move out of
+Blocked removes `blocked_reason:`; a move to Blocked without a reason
+leaves one already there. The card shows "blocked 3d: <reason>"
+("blocked 3d" without one). The Board
 sorts a column by priority, then by `since:`, oldest first (Done keeps
 newest done date first), and shows how long a Doing or Blocked card has
 been there. A grill round isn't moved by
@@ -800,6 +806,64 @@ since: 2026-01-16
 priority: 2
 ---
 # TICK-002: API
+```
+
+#### Example: page-card-move-blocked-reason
+
+Page: `plans/auth/tickets/TICK-003-tokens.md`
+
+Today: `2026-01-16`
+
+Before:
+
+```markdown
+---
+type: ticket
+status: doing
+since: 2026-01-12
+---
+# TICK-003: Tokens
+```
+
+After (move to Blocked, reason `waiting on the API key`):
+
+```markdown
+---
+type: ticket
+status: blocked
+since: 2026-01-16
+blocked_reason: waiting on the API key
+---
+# TICK-003: Tokens
+```
+
+#### Example: page-card-move-out-of-blocked
+
+Page: `plans/auth/tickets/TICK-003-tokens.md`
+
+Today: `2026-01-16`
+
+Before:
+
+```markdown
+---
+type: ticket
+status: blocked
+blocked_reason: waiting on the API key
+since: 2026-01-14
+---
+# TICK-003: Tokens
+```
+
+After (move to Doing):
+
+```markdown
+---
+type: ticket
+status: doing
+since: 2026-01-16
+---
+# TICK-003: Tokens
 ```
 
 ### Adding a card from the Board

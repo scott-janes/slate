@@ -34,10 +34,11 @@ fn card_type(kind: Option<&str>) -> bool {
     matches!(kind, Some("plan" | "spec" | "ticket" | "grill-round"))
 }
 
-/// Sets `since: <today>` on `doc` when a card moves from `from` (None: no
-/// column yet) to another column `to`, in place or as the last key (see
-/// "Moving a card" in `docs/space-format/cards.md`). Every status change
-/// slate writes goes through this, so a card's age is always from it.
+/// What a card moving from `from` (None: no column yet) to `to` changes
+/// besides `status:` (see "Moving a card" in `docs/space-format/cards.md`):
+/// `since: <today>` when the column changes, in place or as the last key;
+/// out of Blocked, `blocked_reason:` goes. Every status change slate writes
+/// goes through this.
 pub(crate) fn entered(
     doc: &mut Document,
     from: Option<Column>,
@@ -46,6 +47,9 @@ pub(crate) fn entered(
 ) {
     if from != Some(to) {
         doc.set("since", &today.to_string());
+    }
+    if to != Column::Blocked {
+        doc.remove("blocked_reason");
     }
 }
 

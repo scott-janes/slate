@@ -117,6 +117,9 @@ pub struct PageCard {
     /// Frontmatter `since:`: the day it entered its column (see "Moving a
     /// card" in `docs/space-format/cards.md`).
     pub since: Option<Date>,
+    /// Frontmatter `blocked_reason:`, while it is Blocked (boxed, like
+    /// `blocked_by`).
+    pub blocked_reason: Option<Box<str>>,
     /// Whole days in its column on the Board's today: from `since:`, else
     /// from its file's last change. Set by [`Space::page_board`].
     pub age_days: Option<i32>,
@@ -263,6 +266,11 @@ impl PageCard {
                 None => doc.value("done").and_then(|d| d.parse().ok()),
             },
             since: doc.value("since").and_then(|d| d.parse().ok()),
+            blocked_reason: (column == Column::Blocked)
+                .then(|| doc.value("blocked_reason"))
+                .flatten()
+                .filter(|r| !r.trim().is_empty())
+                .map(Box::from),
             age_days: None,
             progress,
             round: round.as_ref().map(|r| RoundCount {
@@ -429,6 +437,7 @@ impl Serialize for PageCard {
             run: Option<&'a str>,
             since: Option<String>,
             age_days: Option<i32>,
+            blocked_reason: Option<&'a str>,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -484,6 +493,7 @@ impl Serialize for PageCard {
                 run: run.as_deref(),
                 since: self.since.map(|d| d.to_string()),
                 age_days: self.age_days,
+                blocked_reason: self.blocked_reason.as_deref(),
             },
         }
         .serialize(serializer)
@@ -499,6 +509,9 @@ pub struct PageEdit {
     pub priority: Option<u8>,
     /// true: to Done; false: out of Done, to To do.
     pub done: Option<bool>,
+    /// With a move to Blocked: why, as `blocked_reason:` (one line).
+    /// Ignored for any other column.
+    pub reason: Option<String>,
 }
 
 /// A Page card after [`Space::set_page`]: as it is now, and the write.
@@ -528,6 +541,8 @@ pub enum PageCardError {
     NotASpec { page: String },
     #[error("a card's title is one line of text, not `{title}`")]
     BadTitle { title: String },
+    #[error("a blocked reason is one line of text, not `{reason}`")]
+    BadReason { reason: String },
 }
 
 impl Space {
@@ -619,6 +634,16 @@ impl Space {
         if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
             return Err(PageCardError::BadPriority { value: priority });
         }
+        let reason = edit
+            .reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty());
+        if let Some(r) = reason.filter(|r| r.contains(['\n', '\r'])) {
+            return Err(PageCardError::BadReason {
+                reason: r.to_string(),
+            });
+        }
         if *edit == PageEdit::default() {
             return Err(PageCardError::NothingToChange);
         }
@@ -651,6 +676,9 @@ impl Space {
                 new.remove("done");
             }
             crate::status::entered(&mut new, now.as_ref().map(|c| c.column), column, today);
+            if let Some(reason) = reason.filter(|_| column == Column::Blocked) {
+                new.set("blocked_reason", reason);
+            }
         }
         if let Some(priority) = edit.priority {
             new.set("priority", &priority.to_string());

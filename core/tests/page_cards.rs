@@ -459,6 +459,71 @@ fn page_card_move_since() {
 }
 
 #[test]
+fn page_card_move_blocked_reason() {
+    let id = "page-card-move-blocked-reason";
+    let env = TempSpace::new();
+    let path = page_of(id);
+    env.put(&path, &block(id, "Before"));
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let edited = notes
+        .set_page(
+            &path,
+            &PageEdit {
+                column: Some(Column::Blocked),
+                reason: Some("waiting on the API key".into()),
+                ..Default::default()
+            },
+            Author::User,
+            day(TODAY),
+        )
+        .unwrap();
+
+    assert_eq!(env.contents(&path), block(id, "After"));
+    assert_eq!(
+        edited.card.blocked_reason.as_deref(),
+        Some("waiting on the API key")
+    );
+}
+
+#[test]
+fn page_card_move_out_of_blocked() {
+    move_example("page-card-move-out-of-blocked", Column::Doing);
+}
+
+#[test]
+fn a_reason_is_only_for_blocked_and_must_be_one_line() {
+    let env = TempSpace::new();
+    let page = "---\nstatus: blocked\nblocked_reason: old\n---\n# Idea\n";
+    env.put("notes/idea.md", page);
+    let notes = env.spaces().get(None).unwrap().clone();
+    let set = |edit: PageEdit| notes.set_page("notes/idea.md", &edit, Author::User, day(TODAY));
+
+    // Moving to Blocked again without a reason keeps the one there.
+    set(PageEdit {
+        column: Some(Column::Blocked),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(env.contents("notes/idea.md"), page);
+    // A reason with any other status is ignored.
+    set(PageEdit {
+        priority: Some(2),
+        reason: Some("ignored".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(!env.contents("notes/idea.md").contains("ignored"));
+    let err = set(PageEdit {
+        column: Some(Column::Blocked),
+        reason: Some("two\nlines".into()),
+        ..Default::default()
+    })
+    .unwrap_err();
+    assert!(matches!(err, PageCardError::BadReason { .. }), "{err}");
+}
+
+#[test]
 fn since_stays_when_the_column_does_not_change() {
     let env = TempSpace::new();
     let page = "---\nstatus: doing\nsince: 2026-01-02\n---\n# Idea\n";

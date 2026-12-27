@@ -198,3 +198,52 @@ fn cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
     assert_eq!(rolled["rolled_up"], true);
     assert_eq!(rolled["plan"], "projects/aeris/plan.md");
 }
+
+#[test]
+fn set_page_blocks_a_card_with_a_reason_and_leaving_blocked_clears_it() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    let page = "notes/projects/aeris/tickets/TICK-002-api.md";
+    put(
+        &dirs,
+        page,
+        "---\ntype: ticket\nid: TICK-002\nstatus: doing\n---\n# TICK-002: API\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let blocked = mcp.call_tool(
+        "set_page",
+        json!({
+            "path": "projects/aeris/tickets/TICK-002-api.md",
+            "status": "blocked",
+            "reason": "waiting on the API key"
+        }),
+    );
+    assert_eq!(
+        blocked["structuredContent"]["card"]["blocked_reason"], "waiting on the API key",
+        "{blocked}"
+    );
+    assert_eq!(blocked["structuredContent"]["card"]["since"], "2026-01-16");
+    assert_eq!(
+        contents(&dirs, page),
+        "---\ntype: ticket\nid: TICK-002\nstatus: blocked\nsince: 2026-01-16\n\
+         blocked_reason: waiting on the API key\n---\n# TICK-002: API\n"
+    );
+
+    let ignored = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/tickets/TICK-002-api.md", "priority": 2, "reason": "nope" }),
+    );
+    assert!(!contents(&dirs, page).contains("nope"), "{ignored}");
+
+    let doing = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/tickets/TICK-002-api.md", "status": "doing" }),
+    );
+    assert_eq!(
+        doing["structuredContent"]["card"]["blocked_reason"],
+        Value::Null,
+        "{doing}"
+    );
+    assert!(!contents(&dirs, page).contains("blocked_reason"));
+}

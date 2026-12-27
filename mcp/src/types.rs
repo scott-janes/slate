@@ -262,6 +262,12 @@ pub struct CardInfo {
     pub tickets: Option<RollupInfo>,
     /// Counted on its plan's card rather than shown on the Board as its own.
     pub rolled_up: bool,
+    /// `YYYY-MM-DD`: frontmatter `since:`, the day it entered its column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    /// While Blocked: why (frontmatter `blocked_reason:`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocked_reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -308,6 +314,8 @@ impl From<PageCard> for CardInfo {
             status: c.status,
             stage: c.stage,
             done_date: c.done_date.map(|d| d.to_string()),
+            since: c.since.map(|d| d.to_string()),
+            blocked_reason: c.blocked_reason.map(String::from),
             progress: RoundCountInfo {
                 open: c.progress.open,
                 total: c.progress.total,
@@ -362,6 +370,8 @@ pub struct SetPageArgs {
     pub priority: Option<u8>,
     /// true moves it to Done (adding today's `done:`); false moves it out of Done, to To do.
     pub done: Option<bool>,
+    /// With `status: blocked`: why, in one line, written as `blocked_reason:` and shown on the card ("blocked 3d: <reason>"). Ignored for any other status; leaving Blocked removes it.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

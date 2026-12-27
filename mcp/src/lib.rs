@@ -264,7 +264,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Move a card (see `cards`) to a Board column, set its priority, or tick it Done, in its frontmatter `status:` (the column word, the same for every type: awaiting-you, todo, doing, blocked, done). An older Page's `state:` line is rewritten to `status:`/`stage:` first; `state:` is never written. Done adds today's `done:`; leaving Done removes it. Only those frontmatter lines change. A grill round is refused: it moves to Done when its questions are answered (`answer_grill`)."
+        description = "Move a card (see `cards`) to a Board column, set its priority, or tick it Done, in its frontmatter `status:` (the column word, the same for every type: awaiting-you, todo, doing, blocked, done). An older Page's `state:` line is rewritten to `status:`/`stage:` first; `state:` is never written. Done adds today's `done:`; leaving Done removes it. Any change of column sets `since:` (today). With `status: blocked`, `reason` writes why as `blocked_reason:`; leaving Blocked removes it. Only those frontmatter lines change. A grill round is refused: it moves to Done when its questions are answered (`answer_grill`)."
     )]
     async fn set_page(
         &self,
@@ -284,6 +284,7 @@ impl SlateServer {
             column,
             priority: args.priority,
             done: args.done,
+            reason: args.reason,
         };
         let edited = space
             .set_page(
