@@ -1,9 +1,38 @@
-//! Reads the `#### Example: <id>` blocks of `docs/space-format.md`, so tests
-//! use the format document's examples verbatim.
+//! Reads the `#### Example: <id>` blocks of the format document
+//! (`docs/space-format/`, every file in it), so tests use its examples
+//! verbatim.
 
 #![allow(dead_code)]
 
-const FORMAT_DOC: &str = include_str!("../../../docs/space-format.md");
+use std::sync::OnceLock;
+
+const FORMAT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/space-format");
+
+/// Every file of the format document as (file name, text), sorted by name.
+pub fn format_files() -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = std::fs::read_dir(FORMAT_DIR)
+        .unwrap_or_else(|e| panic!("{FORMAT_DIR}: {e}"))
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "md"))
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// The whole format document, its files one after another.
+fn format_doc() -> &'static str {
+    static DOC: OnceLock<String> = OnceLock::new();
+    DOC.get_or_init(|| {
+        format_files()
+            .into_iter()
+            .map(|(_, text)| text + "\n")
+            .collect()
+    })
+}
 
 /// One fenced block of an example, with the label on the line before it
 /// (`Input:`, `Before:`, `After (set …):`), without the trailing colon.
@@ -15,14 +44,14 @@ pub struct Block {
 /// The fenced blocks of example `id`, in order. Panics if there is no such example.
 pub fn example(id: &str) -> Vec<Block> {
     let heading = format!("#### Example: {id}");
-    let section: Vec<&str> = FORMAT_DOC
+    let section: Vec<&str> = format_doc()
         .lines()
         .skip_while(|l| *l != heading)
         .skip(1)
         .collect();
     assert!(
         !section.is_empty(),
-        "no example `{id}` in docs/space-format.md"
+        "no example `{id}` in docs/space-format/"
     );
 
     let mut blocks = Vec::new();
@@ -43,7 +72,7 @@ pub fn example(id: &str) -> Vec<Block> {
                 label: label.trim_end_matches(':').to_string(),
                 text,
             });
-        } else if line.starts_with("#### ") || line.starts_with("## ") || line.starts_with("### ") {
+        } else if line.starts_with('#') && line.trim_start_matches('#').starts_with(' ') {
             break;
         } else if !line.trim().is_empty() {
             label = line.to_string();
@@ -82,7 +111,7 @@ pub fn reads_as_frontmatter(id: &str) -> Vec<(String, String)> {
 /// The `Page:` path of an example, without the backticks.
 pub fn page_of(id: &str) -> String {
     let heading = format!("#### Example: {id}");
-    FORMAT_DOC
+    format_doc()
         .lines()
         .skip_while(|l| *l != heading)
         .skip(1)

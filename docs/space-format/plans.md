@@ -1,0 +1,516 @@
+# Plans
+
+Part of [the Space format](index.md).
+
+## Plans
+
+A **plan** is a folder holding a `plan.md`, anywhere in the Space (the
+Space's root too). PLAN mode's sidebar lists them; the Board adds Page
+cards to the Inbox.
+
+- The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
+  name; its **state** (the word shown beside it) is `plan.md`'s stage,
+  else its `status:` (see [Status and stage](cards.md#status-and-stage)), else none.
+- A Page belongs to the deepest plan folder above it (a plan inside another
+  plan's folder takes its own Pages). Inside a plan:
+  - a **grill round** is a Page with `type: grill-round` (see
+    [Grill rounds](grill-rounds.md#grill-rounds)), with its open and total questions;
+  - a **ticket** is a Page with `type: ticket`, or with no `type` in a
+    `tickets/` folder. Its **id** is its frontmatter `id:`, else the
+    `TICK-<digits>` its file name starts with, else its file name; its
+    state is its stage, else its `status:`;
+  - a **spec** is a Page with `type: spec`, or with no `type` in a `spec/`
+    folder;
+  - other Pages are none of these and aren't listed.
+- Rounds, tickets and specs are in path order. Plans are sorted by the
+  folder they are in, then newest first by their own folder's name (which
+  usually starts with a date).
+
+#### Example: plans-discovery
+
+Page `Projects/slate/plans/2026-12-24-v1/plan.md`:
+
+```markdown
+---
+type: plan
+status: doing
+---
+# slate v1
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/tickets/TICK-002-pages.md`:
+
+```markdown
+---
+type: ticket
+status: todo
+---
+# TICK-002: Pages
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/tickets/notes.md`:
+
+```markdown
+# Ticket notes
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/spec/SPEC-001.md`:
+
+```markdown
+# SPEC-001 — slate v1
+```
+
+Page `Projects/slate/plans/2026-12-24-v1/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: awaiting-you
+---
+# Grill — round 1
+
+* [x] **Q1 — A?**
+  * answer:
+* [ ] **Q2 — B?**
+  * answer:
+```
+
+Page `Projects/slate/plans/2026-12-10-sw-plugin/plan.md`:
+
+```markdown
+---
+type: plan
+---
+```
+
+Page `notes/plan-ideas.md`:
+
+```markdown
+# Not a plan: its folder holds no plan.md
+```
+
+Reads as:
+
+```yaml
+plans:
+  - folder: Projects/slate/plans/2026-12-24-v1
+    title: slate v1
+    state: doing
+    specs: [SPEC-001 — slate v1]
+    rounds: [{ path: Projects/slate/plans/2026-12-24-v1/grill/round-01.md, open: 1, total: 2 }]
+    tickets:
+      - { id: TICK-002, title: "TICK-002: Pages", state: todo }
+      - { id: notes, title: Ticket notes, state: null }
+  - folder: Projects/slate/plans/2026-12-10-sw-plugin
+    title: 2026-12-10-sw-plugin
+    state: null
+```
+
+### Pages with no project and moving a plan
+
+A Page under the Inbox (`inbox/` or `Inbox/`) has **No project**: an Inbox
+plan or note no project holds yet (PLAN's sidebar lists them above the
+projects; the Inbox's `cards.md` isn't one). A plan folder in the Inbox (a
+folder holding a `plan.md`) is its `plan.md` alone. Its kind is `plan` for
+a `plan.md` or `type: plan`, else `note`.
+
+A **project** is a folder directly in `projects/` (or `Projects/` when only
+that exists). Moving a plan to project `<p>` (slate's `f`) moves it to
+`projects/<p>/plans/<name>/`, making the project's folder if it is new:
+
+- a plan folder moves whole (every Page in it, at the same place inside,
+  its `assets/` and any other file too); a one-Page plan becomes that
+  folder's `plan.md`, taking the images it links in its folder's `assets/`;
+- `<name>` is the folder's (or Page's) name as a slug (lower case, runs of
+  anything but `a`-`z` and `0`-`9` one `-`), led by the Page's `created:`
+  date (else today) unless it starts with a `YYYY-MM-DD-` date;
+- `plan.md` gets frontmatter `project: <p>`;
+- Pages keep their text, so their `uid:`s, `slate://` links and the plan's
+  relative links still work, and pins follow; a target that is there
+  already, or a project name that isn't one folder name (not starting with
+  a dot), is refused and nothing moves; a move that fails part-way is
+  undone.
+
+`inbox/csv-import.md` (with `created: 2026-12-20`) filed to `budget-app`
+is `projects/budget-app/plans/2026-12-20-csv-import/plan.md`.
+
+### Adding a task from the Board
+
+Adding a task to the Inbox (slate's `add_task`) appends `* [ ]
+<title> [status: awaiting-you]` (the title one line of text) as the last
+line of the Page `cards.md` in the Space's Inbox (`inbox/`, or `Inbox/`
+when only that exists: see [Templates](templates.md#templates)), made if it isn't
+there. Its line endings are kept, and a Page without a final newline gets
+one before the task. (The Board's `a` adds a card in the Agent view,
+see [Adding a card from the Board](cards.md#adding-a-card-from-the-board),
+and a todo in the Personal view, see [Adding a todo](tasks.md#adding-a-todo).)
+
+#### Example: board-add-card
+
+Page: `Inbox/cards.md`, in a Space with an `Inbox/` folder and no `inbox/`
+
+Before:
+
+```markdown
+# Cards
+
+* [ ] Pick a Card id format [status: awaiting-you]
+```
+
+After (add `Review TICK-008`):
+
+```markdown
+# Cards
+
+* [ ] Pick a Card id format [status: awaiting-you]
+* [ ] Review TICK-008 [status: awaiting-you]
+```
+
+#### Example: board-add-card-new-page
+
+Page: `inbox/cards.md`, in a Space with no Inbox folder yet
+
+After (add `Review TICK-008`):
+
+```markdown
+* [ ] Review TICK-008 [status: awaiting-you]
+```
+
+### Adding a ticket to a plan
+
+`a` in PLAN's sidebar adds a ticket to the plan of the row it is on: a Page
+from the Ticket template (see [Templates](templates.md#templates)) at
+`<plan>/tickets/TICK-<NNN>-<slug>.md`.
+
+- `NNN` is one more than the highest `TICK-<digits>` id among the plan's
+  tickets (`001` when it has none), at least three digits.
+- `<slug>` is the title in lower case, every run of characters other than
+  `a`-`z` and `0`-`9` turned into one `-`, with no `-` at either end.
+- The template gets `{{id}}` (`TICK-NNN`), `{{plan}}` (the plan folder's
+  name) and the plan's frontmatter `project:` as `{{project}}`.
+
+#### Example: plan-add-ticket
+
+Today: 2026-01-16
+
+Page `plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: aeris
+---
+# Auth
+```
+
+Page `plans/2026-01-14-auth/tickets/TICK-007-schema.md`:
+
+```markdown
+---
+type: ticket
+status: done
+---
+# TICK-007: Schema
+```
+
+After (add `Login form & errors`), `plans/2026-01-14-auth/tickets/TICK-008-login-form-errors.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-008
+spec: {{spec}}
+blocked_by: []
+branch: {{branch}}
+status: todo
+created: 2026-01-16
+---
+# TICK-008: Login form & errors
+
+* [ ] Build TICK-008 [status: awaiting-you]
+
+**What to build:**
+
+**Blocked by:** none
+
+**Branch:** `{{branch}}`
+
+## Acceptance criteria
+```
+
+### Adding a grill round to a plan
+
+`g` in PLAN's sidebar adds the plan's next grill round: a Page from the
+Grill round template at `<plan>/grill/round-<NN>.md`, `NN` one more than the
+highest `round-<digits>.md` in the plan's `grill/` folder (`01` when there
+is none), at least two digits. It is titled with the plan's title and gets
+`{{round}}` (the number, without leading zeros), `{{plan}}` and
+`{{project}}` as a ticket does.
+
+#### Example: plan-add-grill-round
+
+Page `plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+project: aeris
+---
+# Auth
+```
+
+Page `plans/2026-01-14-auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+status: answered
+---
+```
+
+After (add a round), `plans/2026-01-14-auth/grill/round-02.md`:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 2
+status: awaiting-you
+---
+# Grill — round 2 (Auth)
+
+Answer here: tick to accept the suggestion, or type your own on the
+`answer:` line first, then tick.
+
+* [ ] **Q1 — ?**
+  * suggestion:
+  * answer:
+```
+
+### Plan and ticket states
+
+`s` in PLAN's sidebar sets the next `status:` of a plan (its `plan.md`) or
+a ticket (added as the last key when missing; only that line changes, and
+an old `state:` line is rewritten as [Migrating `state:`](cards.md#migrating-state)
+says first):
+
+- a plan: `awaiting-you` → `doing` → `blocked` → `done` → `awaiting-you`;
+- a ticket: `todo` → `doing` → `awaiting-you` → `done` → `todo`.
+
+A status that isn't in the cycle (or none) goes to the cycle's first. Other
+Pages have no status to cycle.
+
+#### Example: plan-state-cycle
+
+Page: `plans/2026-01-14-auth/tickets/TICK-008-login.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-008
+status: doing
+---
+# TICK-008: Login
+```
+
+After:
+
+```markdown
+---
+type: ticket
+id: TICK-008
+status: awaiting-you
+---
+# TICK-008: Login
+```
+
+#### Example: plan-state-added
+
+Page: `plans/2026-01-14-auth/plan.md`
+
+Before:
+
+```markdown
+---
+type: plan
+---
+# Auth
+```
+
+After:
+
+```markdown
+---
+type: plan
+status: awaiting-you
+---
+# Auth
+```
+
+#### Example: plan-state-old
+
+An old `state:` is rewritten in place, then cycled.
+
+Page: `plans/2026-01-14-auth/tickets/TICK-009-logout.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-009
+state: in-progress
+priority: 2
+---
+# TICK-009: Logout
+```
+
+After:
+
+```markdown
+---
+type: ticket
+id: TICK-009
+status: awaiting-you
+priority: 2
+---
+# TICK-009: Logout
+```
+
+### A plan's agent session
+
+When slate runs an agent on a plan (or on a Page inside one: a grill
+round, spec or ticket), every run for that plan continues **one agent
+session**, `<agent>:<id>`: `claude:<uuid>` for Claude Code,
+`opencode:<id>` for OpenCode. It is bookkeeping, so it is kept out of the
+Space: in the plan's run store in slate's data folder,
+`<data root>/runs/<plan uid>.session` beside the plan's run log, keyed by
+the plan's `uid:` (slate gives the plan a `uid:` on its first run when it
+has none; links need it too, so it stays in the note). slate sets it on
+the plan's first run and drops it on "New session". A Page belongs to the
+deepest plan folder above it. A value whose agent isn't `claude` or
+`opencode`, or with no id, reads as no session. A Page outside any plan
+(an Inbox item) keeps its own session the same way, keyed by its own
+`uid:`, so a skill's question round about it (its `page:`) continues that
+session on Send answers. Which agent session is writing which Page right now
+(presence) is never stored in a Space: see the Help's Agents topic.
+
+Older plans keep it in their frontmatter as `agent_session:
+<agent>:<id>`. slate still reads that line while the store has none for
+the plan, and moves it: the next time slate sets or reads the plan's
+session for a run, or every plan at once with `slate migrate-sessions
+<space> [--dry-run]`. The move writes the value to the store (unless the
+store has one already) and removes only that line.
+
+#### Example: plan-agent-session
+
+Page: `plans/2026-01-14-auth/plan.md`
+
+Before:
+
+```markdown
+---
+type: plan
+stage: draft
+uid: k3f9x2qa
+agent_session: claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
+---
+# Auth
+```
+
+After (moved to the store):
+
+```markdown
+---
+type: plan
+stage: draft
+uid: k3f9x2qa
+---
+# Auth
+```
+
+Reads as (`<data root>/runs/k3f9x2qa.session`):
+
+```text
+claude:0f8e2c1a-5b7d-4e3f-9a6b-2c4d8e1f3a5b
+```
+
+### Where an agent run starts
+
+An agent run on a Page starts in its project's repo: the Page's project
+(its `projects/<slug>/` folder, else frontmatter `project:`) is looked up
+in the Space's `_config.md` project map, the first markdown table with a
+`Slug` column and a column whose header contains `Repo` (`Repo path`);
+that row's repo (`~/` is the home folder) is the folder, if it passes the
+repo rules below.
+A Page inside a plan whose own project isn't known takes its plan's
+(`plan.md`'s). A Page outside any plan (an Inbox Page, a handoff) with no
+repo runs in the Space's folder; a Page in a plan never does: when the plan
+has no project, or its project has no row or the row's repo isn't a folder,
+slate asks for them first, then writes `project: <slug>` on the plan's
+`plan.md` (unless it is filed in `projects/<slug>/`) and the project's row:
+its `Repo path` cell replaced when it has a row, else a row added at the end
+of the table (the other cells empty), else a project map made. The repo
+rules, for a repo given and a hand-written row alike: one line with no `|`,
+an absolute path (or `~/…`) to an existing folder, neither inside the
+Space's folder nor holding it. A row that breaks them is asked for again.
+
+#### Example: agent-run-folder
+
+Page: `_config.md`
+
+Input:
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+```
+
+Reads as:
+
+```yaml
+slate: ~/git/personal/slate
+aeris: none
+```
+
+#### Example: agent-run-project
+
+Page: `_config.md`
+
+Before:
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+```
+
+After (`budget` at `~/git/budget` for `plans/csv/plan.md`, which gets `project: budget`):
+
+```markdown
+---
+type: config
+---
+# Project map
+
+| Repo path | Slug | Base branch | Flow | Notes |
+|---|---|---|---|---|
+| ~/git/personal/slate | slate | main | trunk | local only |
+| ~/git/budget | budget |  |  |  |
+```

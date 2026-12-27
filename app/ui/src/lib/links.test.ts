@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import FORMAT_DOC from "../../../../docs/space-format.md?raw";
+import FORMAT_DOC from "../../../../docs/space-format/links.md?raw";
 import { linkAt, resolveRelative, wikiPath } from "./links";
 
 /** The text of the first fenced block of the format doc's example `id`. */

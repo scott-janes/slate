@@ -296,7 +296,7 @@ fn templates_lists_built_ins_and_space_overrides() {
 fn create_from_template_fills_placeholders_into_the_inbox() {
     let dirs = dirs();
     two_spaces(&dirs);
-    let doc = include_str!("../../../docs/space-format.md");
+    let doc = include_str!("../../../docs/space-format/templates.md");
     let fence = |id: &str| -> String {
         let start = doc.find(&format!("#### Example: {id}")).unwrap();
         let body = &doc[start..];
