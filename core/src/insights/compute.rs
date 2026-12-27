@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::history::By;
 use crate::page_cards::Column;
 use crate::spaces::Space;
 
@@ -28,7 +27,6 @@ pub(super) fn compute(
         .iter()
         .map(|s| s.gather(since, today))
         .collect::<Result<Vec<_>, _>>()?;
-    let in_range = |t: i64| date_of(t, tz).is_some_and(|d| d >= from && d <= today);
 
     // Cards done per day.
     let mut done: Vec<&Work> = gathered
@@ -177,85 +175,42 @@ pub(super) fn compute(
             .collect(),
     };
 
-    // Claude vs you.
-    let mut per_page: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
-    let mut groups = [
-        EditGroup {
-            label: "all Pages".into(),
-            claude: 0,
-            you: 0,
-        },
-        EditGroup {
-            label: "plans".into(),
-            claude: 0,
-            you: 0,
-        },
-        EditGroup {
-            label: "tickets".into(),
-            claude: 0,
-            you: 0,
-        },
-        EditGroup {
-            label: "notes".into(),
-            claude: 0,
-            you: 0,
-        },
-    ];
-    for g in &gathered {
-        let kinds: HashMap<&str, usize> = g
-            .cards
-            .iter()
-            .map(|c| {
-                let group = match c.kind.as_deref() {
-                    Some("plan" | "spec" | "grill") => 1,
-                    Some("ticket") => 2,
-                    _ => 3,
-                };
-                (c.path.as_str(), group)
-            })
-            .collect();
-        for commit in g
-            .log
-            .iter()
-            .filter(|c| c.by != By::Outside && in_range(c.time))
-        {
-            for (path, n) in &commit.files {
-                let group = kinds.get(path.as_str()).copied().unwrap_or(3);
-                let entry = per_page
-                    .entry((g.space.name().to_string(), path.clone()))
-                    .or_default();
-                for i in [0, group] {
-                    if commit.by == By::Claude {
-                        groups[i].claude += n;
-                    } else {
-                        groups[i].you += n;
-                    }
-                }
-                if commit.by == By::Claude {
-                    entry.0 += n;
-                } else {
-                    entry.1 += n;
-                }
-            }
-        }
+    // Blocked by reason.
+    const NO_REASON: &str = "no reason";
+    let mut items: Vec<Item> = gathered
+        .iter()
+        .flat_map(|g| {
+            g.cards
+                .iter()
+                .filter(|c| c.column == Column::Blocked)
+                .map(|c| Item {
+                    space: g.space.name().to_string(),
+                    path: c.path.clone(),
+                    line: None,
+                    title: c.title.clone(),
+                    detail: c.blocked_reason.as_deref().unwrap_or(NO_REASON).to_string(),
+                })
+        })
+        .collect();
+    items.sort_by(|a, b| a.space.cmp(&b.space).then_with(|| a.path.cmp(&b.path)));
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for item in &items {
+        *counts.entry(item.detail.as_str()).or_default() += 1;
     }
-    let mut pages: Vec<_> = per_page.into_iter().collect();
-    pages.sort_by_key(|(_, (c, y))| std::cmp::Reverse(c + y));
-    let edits = Edits {
-        claude: groups[0].claude,
-        you: groups[0].you,
-        groups: groups.to_vec(),
-        items: pages
-            .into_iter()
-            .map(|((space, path), (c, y))| Item {
-                title: path.rsplit('/').next().unwrap_or(&path).to_string(),
-                space,
-                path,
-                line: None,
-                detail: format!("Claude {c} · you {y}"),
-            })
-            .collect(),
-    };
+    let mut groups: Vec<BlockedGroup> = counts
+        .into_iter()
+        .map(|(reason, count)| BlockedGroup {
+            reason: reason.to_string(),
+            count,
+        })
+        .collect();
+    groups.sort_by(|a, b| {
+        (a.reason == NO_REASON)
+            .cmp(&(b.reason == NO_REASON))
+            .then_with(|| b.count.cmp(&a.count))
+            .then_with(|| a.reason.cmp(&b.reason))
+    });
+    let blocked = Blocked { groups, items };
 
     // Stale Cards.
     let mut stale: Vec<(i64, Item)> = Vec::new();
@@ -339,7 +294,7 @@ pub(super) fn compute(
         throughput,
         cycle,
         grill,
-        edits,
+        blocked,
         stale,
         projects,
     })

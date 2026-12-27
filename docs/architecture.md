@@ -190,7 +190,7 @@ is `space-format/` (start at its `index.md`).
 - `insights/` is INSIGHTS' numbers (`Spaces::insights`/`Space::insights`
   over an `InsightsQuery`: range 7/14/30/90, one Space or all, stale days;
   Cards done per day, cycle time from in-progress→Done commits, grill
-  rounds, Claude vs you lines by commit subject, stale Cards, per project;
+  rounds, the cards Blocked now by `blocked_reason:`, stale Cards, per project;
   each tile's `items` for drill-down; `today` and the time zone are
   arguments, tests use UTC on temp repos with dated commits) and the weekly
   review (`weekly_review_page`, `write_weekly_review`:

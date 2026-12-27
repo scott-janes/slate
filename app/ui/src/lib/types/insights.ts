@@ -26,10 +26,10 @@ export interface WeekCycle {
   count: number;
 }
 
-export interface EditGroup {
-  label: string;
-  claude: number;
-  you: number;
+/** One reason Blocked cards give, and how many give it (`no reason` for none). */
+export interface BlockedGroup {
+  reason: string;
+  count: number;
 }
 
 export interface ProjectRow {
@@ -66,7 +66,8 @@ export interface Insights {
     avg_hours: number | null;
     items: InsightItem[];
   };
-  edits: { claude: number; you: number; groups: EditGroup[]; items: InsightItem[] };
+  /** The cards Blocked now, by `blocked_reason:` (most first, `no reason` last); each item's detail is its reason. */
+  blocked: { groups: BlockedGroup[]; items: InsightItem[] };
   stale: { days: number; items: InsightItem[] };
   projects: { rows: ProjectRow[]; total: ProjectRow; items: InsightItem[] };
 }

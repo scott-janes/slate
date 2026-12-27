@@ -18,7 +18,7 @@
   import { type KeyHandlers, dispatchKey, keyHints } from "../keymap";
   import type { ModeViewProps } from "../modes";
   import Bars from "./Bars.svelte";
-  import { barLabel, count, days, pct, rangeLabel, splitText, throughputText, weekdayLabel, weeksText } from "./format";
+  import { barLabel, blockedText, count, days, pct, rangeLabel, throughputText, weekdayLabel, weeksText } from "./format";
   import { DASHBOARDS, RANGES, TILES, TILE_TITLES, type TileId } from "./insightsStore.svelte";
   import { DRILL_KEYS, type InsightsAction, OVERVIEW_KEYS } from "./keys";
 
@@ -163,25 +163,22 @@
   {/if}
 {/snippet}
 
-{#snippet edits()}
-  {const e = $derived(data!.edits)}
-  {#if e.claude + e.you === 0}
-    <p class="empty-state">No changes by you or Claude in History in these {data!.days} days.</p>
+{#snippet blocked()}
+  {const b = $derived(data!.blocked)}
+  {const total = $derived(b.groups.reduce((n, g) => n + g.count, 0))}
+  {#if total === 0}
+    <p class="empty-state">Nothing is blocked.</p>
   {:else}
-    <p class="mb-3 text-[12px]">
-      <b style:color="var(--syntax-link)">Claude</b> <span class="text-chrome-muted">{count(e.claude)} lines</span>
-      <b class="ml-3" style:color="var(--diff-add)">you</b> <span class="text-chrome-muted">{count(e.you)} lines</span>
-    </p>
+    <p class="mb-3 text-[12px]"><b style:color="var(--chips-blocked)">{count(total)} blocked</b></p>
     <ul class="space-y-2.5">
-      {#each e.groups as g (g.label)}
+      {#each b.groups as g (g.reason)}
         <li>
-          <p class="flex text-[12px]">
-            <span>{g.label}</span>
-            <span class="ml-auto text-chrome-muted">{pct(g.claude, g.claude + g.you)} / {pct(g.you, g.claude + g.you)}</span>
+          <p class="flex gap-2 text-[12px]">
+            <span class="min-w-0 truncate" title={g.reason}>{g.reason}</span>
+            <span class="ml-auto font-mono text-chrome-muted">{g.count}</span>
           </p>
-          <div class="bar mt-1 flex" role="img" aria-label={splitText(g)}>
-            <i style:width={pct(g.claude, g.claude + g.you)} style:background="var(--syntax-link)"></i>
-            <i style:width={pct(g.you, g.claude + g.you)} style:background="var(--diff-add)"></i>
+          <div class="bar mt-1" role="img" aria-label={blockedText(g, total)}>
+            <i style:width={pct(g.count, total)} style:background="var(--chips-blocked)"></i>
           </div>
         </li>
       {/each}
@@ -236,7 +233,7 @@
   {#if id === "throughput"}{@render throughput(big)}
   {:else if id === "cycle"}{@render cycle()}
   {:else if id === "grill"}{@render grill()}
-  {:else if id === "edits"}{@render edits()}
+  {:else if id === "blocked"}{@render blocked()}
   {:else if id === "stale"}{@render stale(big ? 8 : 4)}
   {:else}{@render projects()}{/if}
 {/snippet}

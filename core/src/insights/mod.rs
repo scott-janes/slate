@@ -116,23 +116,21 @@ pub struct Grill {
     pub items: Vec<Item>,
 }
 
+/// One reason Blocked cards give, and how many give it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct EditGroup {
-    pub label: String,
-    pub claude: usize,
-    pub you: usize,
+pub struct BlockedGroup {
+    /// Their `blocked_reason:`, or `no reason`.
+    pub reason: String,
+    pub count: usize,
 }
 
-/// Lines changed (added plus removed) in commits in the range, by who
-/// made them (`slate (claude):` against `slate:`; outside commits are
-/// left out).
+/// The cards Blocked now, by why (`blocked_reason:`; see "Moving a card"
+/// in `docs/space-format/cards.md`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Edits {
-    pub claude: usize,
-    pub you: usize,
-    /// all Pages, plans (plans, specs, grill rounds), tickets, notes (the rest).
-    pub groups: Vec<EditGroup>,
-    /// The Pages, most changed first.
+pub struct Blocked {
+    /// Most cards first, then by reason; `no reason` last.
+    pub groups: Vec<BlockedGroup>,
+    /// The cards, by Space and path; each one's detail is its reason.
     pub items: Vec<Item>,
 }
 
@@ -176,7 +174,7 @@ pub struct Insights {
     pub throughput: Throughput,
     pub cycle: Cycle,
     pub grill: Grill,
-    pub edits: Edits,
+    pub blocked: Blocked,
     pub stale: Stale,
     pub projects: Projects,
 }

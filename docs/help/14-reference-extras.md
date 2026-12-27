@@ -39,7 +39,7 @@ nothing but the weekly review.
 | Done per day | cards and tasks done in the range, a bar a day |
 | Cycle time | days from Doing to Done: median, p90, the last six weeks |
 | Grill rounds answered | rounds answered and open, suggestions accepted, time to answer |
-| Claude vs you edits | lines in `slate (claude):` commits against `slate:` ones |
+| Blocked by reason | the cards Blocked now, grouped by their `blocked_reason:` (`no reason` for none) |
 | Stale work | open cards and tasks unchanged for 7 days or more |
 | Per project | open, in progress, blocked and done, per project |
 

@@ -338,71 +338,53 @@ fn grill_rounds_count_closed_rounds_answered_questions_and_time_to_answer() {
 }
 
 #[test]
-fn claude_vs_you_counts_changed_lines_by_commit_attribution() {
-    let env = repos(&["notes"]);
-    // Before the range: not counted.
-    commit(&env, "2026-12-01", "slate: 1 page", &[("old.md", "x\ny\n")]);
-    commit(
-        &env,
-        "2026-12-12",
-        "slate: 1 page",
-        &[("a.md", "one\ntwo\nthree\n")],
+fn blocked_by_reason_groups_the_blocked_cards_by_their_reason() {
+    let env = TempSpace::new();
+    let blocked = |reason: &str| {
+        format!("---\ntype: ticket\nstatus: blocked\nblocked_reason: {reason}\n---\n# T\n")
+    };
+    env.put("t/TICK-001.md", &blocked("waiting on the API key"));
+    env.put("t/TICK-002.md", &blocked("waiting on the API key"));
+    env.put("t/TICK-003.md", &blocked("needs a design"));
+    env.put(
+        "t/TICK-004.md",
+        "---\ntype: ticket\nstatus: blocked\n---\n# T\n",
     );
-    commit(
-        &env,
-        "2026-12-14",
-        "slate (claude): 1 page",
-        &[(
-            "projects/p/tickets/TICK-001.md",
-            "---\ntype: ticket\n---\n# T\nbody\nmore\n",
-        )],
-    );
-    commit(
-        &env,
-        "2026-12-15",
-        "slate (claude): 1 page",
-        &[("a.md", "one\nTWO\nthree\n")],
-    );
-    commit(
-        &env,
-        "2026-12-16",
-        "slate (claude): 1 page",
-        &[("plans/x/plan.md", "# X\n")],
-    );
-    // Outside commits are nobody's here.
-    commit(
-        &env,
-        "2026-12-16",
-        "hand edit",
-        &[("a.md", "one\nTWO\nthree\nfour\n")],
+    // Not Blocked: an old reason there doesn't count.
+    env.put(
+        "t/TICK-005.md",
+        "---\ntype: ticket\nstatus: doing\nblocked_reason: stale\n---\n# T\n",
     );
 
     let insights = env
         .spaces()
         .insights(&query(14), TODAY, &TimeZone::UTC)
         .unwrap();
-    let edits = &insights.edits;
+    let blocked = &insights.blocked;
 
-    assert_eq!((edits.claude, edits.you), (9, 3));
-    let groups: Vec<(&str, usize, usize)> = edits
+    let groups: Vec<(&str, usize)> = blocked
         .groups
         .iter()
-        .map(|g| (g.label.as_str(), g.claude, g.you))
+        .map(|g| (g.reason.as_str(), g.count))
         .collect();
     assert_eq!(
         groups,
         [
-            ("all Pages", 9, 3),
-            ("plans", 1, 0),
-            ("tickets", 6, 0),
-            ("notes", 2, 3)
+            ("waiting on the API key", 2),
+            ("needs a design", 1),
+            ("no reason", 1)
         ]
     );
     assert_eq!(
-        paths(&edits.items),
-        ["projects/p/tickets/TICK-001.md", "a.md", "plans/x/plan.md"]
+        paths(&blocked.items),
+        [
+            "t/TICK-001.md",
+            "t/TICK-002.md",
+            "t/TICK-003.md",
+            "t/TICK-004.md"
+        ]
     );
-    assert_eq!(edits.items[1].detail, "Claude 2 · you 3");
+    assert_eq!(blocked.items[3].detail, "no reason");
 }
 
 #[test]
@@ -583,7 +565,6 @@ fn a_space_without_git_has_no_history_numbers() {
         .insights(&query(14), TODAY, &TimeZone::UTC)
         .unwrap();
     assert_eq!(insights.cycle.median, None);
-    assert_eq!((insights.edits.claude, insights.edits.you), (0, 0));
     // Its age comes from the file instead: written just now.
     assert!(insights.stale.items.is_empty());
 }

@@ -39,16 +39,14 @@ function sample(days: number, space: string | null): Insights {
     items: [{ space: "notes", path: T2, line: null, title: "TICK-002: Login", detail: "6.1d" }],
   };
   out.grill = { rounds: 11, closed: 9, open_rounds: 2, questions: 47, answered: 41, accepted: 30, avg_hours: 3.2, items: [] };
-  out.edits = {
-    claude: 1284,
-    you: 786,
+  out.blocked = {
     groups: [
-      { label: "all Pages", claude: 1284, you: 786 },
-      { label: "plans", claude: 71, you: 29 },
-      { label: "tickets", claude: 58, you: 42 },
-      { label: "notes", claude: 24, you: 76 },
+      { reason: "waiting on the API key", count: 2 },
+      { reason: "no reason", count: 1 },
     ],
-    items: [],
+    items: [
+      { space: "notes", path: T2, line: null, title: "TICK-002: Login", detail: "waiting on the API key" },
+    ],
   };
   out.stale = { days: 7, items: [{ space: "notes", path: T2, line: null, title: "TICK-002: Login", detail: "19d" }] };
   out.projects = {
@@ -81,7 +79,7 @@ describe("INSIGHTS", () => {
     const backend = await insights();
     expect(backend.of("insights").at(-1)?.args).toEqual({ days: 14, space: null });
 
-    for (const [n, title] of ["Done per day", "Cycle time", "Grill rounds answered", "Claude vs you edits", "Stale work", "Per project"].entries()) {
+    for (const [n, title] of ["Done per day", "Cycle time", "Grill rounds answered", "Blocked by reason", "Stale work", "Per project"].entries()) {
       expect(within(tile(n + 1)).getByText(title)).toBeInTheDocument();
     }
     expect(screen.getByText("Dec 11 – Dec 24 · all 2 Spaces")).toBeInTheDocument();
@@ -91,8 +89,8 @@ describe("INSIGHTS", () => {
     expect(screen.getByRole("img", { name: /^Median cycle time by week: w47 none/ })).toBeInTheDocument();
     expect(tile(3)).toHaveTextContent("9 / 11");
     expect(screen.getByRole("img", { name: "41 of 47 questions answered (87%), 30 suggestions accepted" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "plans: Claude 71 lines (71%), you 29 lines (29%)" })).toBeInTheDocument();
-    expect(tile(4)).toHaveTextContent("Claude 1,284 lines");
+    expect(screen.getByRole("img", { name: "waiting on the API key: 2 of 3 blocked cards" })).toBeInTheDocument();
+    expect(tile(4)).toHaveTextContent(/3 blocked\s*waiting on the API key\s*2\s*no reason\s*1/);
     expect(tile(5)).toHaveTextContent(/TICK-002: Login\s*19d/);
     expect(within(tile(6)).getByRole("table")).toHaveTextContent("slate93118");
     expect(Array.from(within(tile(6)).getAllByRole("columnheader")).map((h) => h.textContent)).toEqual(["project", "open", "doing", "blocked", "done 14d"]);
@@ -104,7 +102,7 @@ describe("INSIGHTS", () => {
     expect(await screen.findByText("No cards or tasks done in these 14 days.")).toBeInTheDocument();
     expect(screen.getByText("No card went from Doing to Done in these 14 days.")).toBeInTheDocument();
     expect(screen.getByText("No grill rounds open or answered in these 14 days.")).toBeInTheDocument();
-    expect(screen.getByText("No changes by you or Claude in History in these 14 days.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing is blocked.")).toBeInTheDocument();
     expect(screen.getByText("Nothing stale: every open card and task changed in the last 7 days.")).toBeInTheDocument();
     expect(screen.getByText("No cards or tasks open or done in these 14 days.")).toBeInTheDocument();
   });
@@ -204,7 +202,7 @@ describe("INSIGHTS", () => {
       "Throughput",
       "Cycle time",
       "Grill rounds",
-      "Claude vs you",
+      "Blocked",
       "Stale work",
       "Projects",
       "Weekly review SPC t w",

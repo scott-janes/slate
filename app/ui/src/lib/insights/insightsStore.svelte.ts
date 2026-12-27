@@ -12,14 +12,14 @@ export const RANGES = [7, 14, 30, 90] as const;
 export type Range = (typeof RANGES)[number];
 
 /** The six tiles, numbered 1-6 in this order. */
-export const TILES = ["throughput", "cycle", "grill", "edits", "stale", "projects"] as const;
+export const TILES = ["throughput", "cycle", "grill", "blocked", "stale", "projects"] as const;
 export type TileId = (typeof TILES)[number];
 
 export const TILE_TITLES: Record<TileId, string> = {
   throughput: "Done per day",
   cycle: "Cycle time",
   grill: "Grill rounds answered",
-  edits: "Claude vs you edits",
+  blocked: "Blocked by reason",
   stale: "Stale work",
   projects: "Per project",
 };
@@ -31,7 +31,7 @@ export const DASHBOARDS: { id: DashboardId; label: string }[] = [
   { id: "throughput", label: "Throughput" },
   { id: "cycle", label: "Cycle time" },
   { id: "grill", label: "Grill rounds" },
-  { id: "edits", label: "Claude vs you" },
+  { id: "blocked", label: "Blocked" },
   { id: "stale", label: "Stale work" },
   { id: "projects", label: "Projects" },
   { id: "weekly", label: "Weekly review" },

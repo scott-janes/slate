@@ -255,16 +255,12 @@ OPTIONS.insights = (days: number, space: string | null): Insights => {
     avg_hours: 3.2,
     items: [item(`${V1}/grill/round-02.md`, "Grill: slate v1 plan #2", "3 open"), item(`${V1}/grill/round-01.md`, "Grill: slate v1 plan #1", "answered 2026-12-23")],
   };
-  out.edits = {
-    claude: 1284,
-    you: 786,
+  out.blocked = {
     groups: [
-      { label: "all Pages", claude: 1284, you: 786 },
-      { label: "plans", claude: 412, you: 168 },
-      { label: "tickets", claude: 690, you: 500 },
-      { label: "notes", claude: 182, you: 118 },
+      { reason: "waiting on the API key", count: 2 },
+      { reason: "needs a design", count: 1 },
     ],
-    items: [item(`${V1}/plan.md`, "plan.md", "Claude 212 · you 88")],
+    items: [item(`${REPORTS}/tickets/TICK-005-export-pdf.md`, "TICK-005 Export PDF", "waiting on the API key")],
   };
   out.stale = {
     days: 7,

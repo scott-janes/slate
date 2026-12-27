@@ -1,6 +1,6 @@
 // How INSIGHTS writes slate-core's numbers: dates, counts, percentages,
 // and each chart's text equivalent. Nothing here computes a metric.
-import type { DayCount, EditGroup, WeekCycle } from "../api";
+import type { BlockedGroup, DayCount, WeekCycle } from "../api";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -45,6 +45,5 @@ export const throughputText = (counts: DayCount[]) =>
 export const weeksText = (weeks: WeekCycle[]) =>
   `Median cycle time by week: ${weeks.map((w) => `${w.label} ${w.median === null ? "none" : days(w.median)}`).join(", ")}`;
 
-/** One edit group's split, as words. */
-export const splitText = (g: EditGroup) =>
-  `${g.label}: Claude ${count(g.claude)} lines (${pct(g.claude, g.claude + g.you)}), you ${count(g.you)} lines (${pct(g.you, g.claude + g.you)})`;
+/** One blocked reason's share, as words. */
+export const blockedText = (g: BlockedGroup, total: number) => `${g.reason}: ${g.count} of ${total} blocked ${total === 1 ? "card" : "cards"}`;

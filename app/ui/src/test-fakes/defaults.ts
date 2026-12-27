@@ -278,12 +278,7 @@ export function emptyInsights(days: number, spaces: string[]): Insights {
       items: [],
     },
     grill: { rounds: 0, closed: 0, open_rounds: 0, questions: 0, answered: 0, accepted: 0, avg_hours: null, items: [] },
-    edits: {
-      claude: 0,
-      you: 0,
-      groups: ["all Pages", "plans", "tickets", "notes"].map((label) => ({ label, claude: 0, you: 0 })),
-      items: [],
-    },
+    blocked: { groups: [], items: [] },
     stale: { days: 7, items: [] },
     projects: { rows: [], total: zero("total"), items: [] },
   };

@@ -10,7 +10,7 @@
   import ChartIcon from "@lucide/svelte/icons/chart-column";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import FlameIcon from "@lucide/svelte/icons/flame";
-  import SparklesIcon from "@lucide/svelte/icons/sparkles";
+  import BanIcon from "@lucide/svelte/icons/ban";
   import ColumnsIcon from "@lucide/svelte/icons/columns-3";
   import FolderIcon from "@lucide/svelte/icons/folder";
   import CalendarIcon from "@lucide/svelte/icons/calendar-check";
@@ -31,7 +31,7 @@
     throughput: ChartIcon,
     cycle: ClockIcon,
     grill: FlameIcon,
-    edits: SparklesIcon,
+    blocked: BanIcon,
     stale: ColumnsIcon,
     projects: FolderIcon,
     weekly: CalendarIcon,
