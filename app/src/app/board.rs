@@ -24,9 +24,11 @@ impl WindowSpace<'_> {
     }
 
     /// Approves the spec at `path` (`status: todo`, `stage: ready`); returns it as it is now.
-    pub fn approve_spec(&self, path: &str) -> CommandResult<PageCard> {
+    pub fn approve_spec(&self, path: &str, today: Date) -> CommandResult<PageCard> {
         self.with(|space| {
-            let edited = space.approve_spec(path, Author::User).map_err(message)?;
+            let edited = space
+                .approve_spec(path, Author::User, today)
+                .map_err(message)?;
             self.wrote(&edited.written);
             Ok(edited.card)
         })

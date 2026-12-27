@@ -568,12 +568,15 @@ done:
 
 Approve (Enter on a spec in Awaiting you, then Approve) sets the spec's
 `status: todo` and `stage: ready`, which moves it to To do (an old `state:`
-line is rewritten as [Migrating `state:`](#migrating-state) says first).
-Only a `type: spec` Page can be approved.
+line is rewritten as [Migrating `state:`](#migrating-state) says first),
+and `since: <today>` as any move to another column does (see
+[Moving a card](#moving-a-card)). Only a `type: spec` Page can be approved.
 
 #### Example: approve-spec
 
 Page: `plans/auth/spec/SPEC-001.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -593,6 +596,7 @@ After:
 type: spec
 status: todo
 stage: ready
+since: 2026-01-16
 ---
 # SPEC-001 — Auth
 ```
@@ -600,6 +604,8 @@ stage: ready
 #### Example: approve-spec-old
 
 Page: `plans/auth/spec/SPEC-001.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -618,6 +624,7 @@ After:
 type: spec
 status: todo
 stage: ready
+since: 2026-01-16
 ---
 # SPEC-001 — Auth
 ```
@@ -633,7 +640,16 @@ never writes `state:`.
 
 Moving to Done also sets `done: <today>`; moving out of Done removes
 `done:`. Ticking a card moves it to Done and unticking it moves it to
-To do. Setting its priority sets `priority:`. A grill round isn't moved by
+To do. Setting its priority sets `priority:`.
+
+Every move that changes the column also sets `since: <today>`, the day the
+card entered it (in place, or as the last key), into and out of Done too.
+A move to the column it is already in, or a priority change alone, leaves
+`since:` as it is. A card without `since:` (written by hand, or before
+slate wrote it) counts from its file's last change instead. The Board
+sorts a column by priority, then by `since:`, oldest first (Done keeps
+newest done date first), and shows how long a Doing or Blocked card has
+been there. A grill round isn't moved by
 hand: it is answered when its questions are (see
 [Answer protocol](grill-rounds.md#answer-protocol)), so moving one is refused.
 
@@ -642,6 +658,8 @@ hand: it is answered when its questions are (see
 An old `state:` is rewritten where it stood, then moved.
 
 Page: `plans/auth/tickets/TICK-001-schema.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -661,6 +679,7 @@ After (move to Blocked):
 type: ticket
 id: TICK-001
 status: blocked
+since: 2026-01-16
 ---
 # TICK-001: Schema
 ```
@@ -690,6 +709,7 @@ type: plan
 status: done
 stage: specced
 done: 2026-01-16
+since: 2026-01-16
 ---
 # Auth
 ```
@@ -699,6 +719,8 @@ done: 2026-01-16
 A Page with neither gets `status:` added.
 
 Page: `plans/auth/spec/SPEC-001.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -717,6 +739,7 @@ After (move to Blocked):
 type: spec
 stage: draft
 status: blocked
+since: 2026-01-16
 ---
 # SPEC-001 — Auth
 ```
@@ -724,6 +747,8 @@ status: blocked
 #### Example: page-card-move-out-of-done
 
 Page: `notes/release.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -740,8 +765,41 @@ After (move to To do):
 ```markdown
 ---
 status: todo
+since: 2026-01-16
 ---
 # Release notes
+```
+
+#### Example: page-card-move-since
+
+`since:` is replaced where it stands when the column changes.
+
+Page: `plans/auth/tickets/TICK-002-api.md`
+
+Today: `2026-01-16`
+
+Before:
+
+```markdown
+---
+type: ticket
+status: todo
+since: 2026-01-02
+priority: 2
+---
+# TICK-002: API
+```
+
+After (move to Doing):
+
+```markdown
+---
+type: ticket
+status: doing
+since: 2026-01-16
+priority: 2
+---
+# TICK-002: API
 ```
 
 ### Adding a card from the Board

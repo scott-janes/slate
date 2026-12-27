@@ -235,6 +235,48 @@ fn the_agent_board_has_page_cards_in_columns_priorities_first_and_done_in_its_wi
 }
 
 #[test]
+fn a_column_sorts_by_priority_then_since_and_each_card_knows_its_age() {
+    let env = TempSpace::new();
+    env.put(
+        "notes/a.md",
+        "---\nstatus: doing\nsince: 2026-01-10\n---\n# A\n",
+    );
+    env.put(
+        "notes/b.md",
+        "---\nstatus: doing\nsince: 2026-01-02\n---\n# B\n",
+    );
+    env.put(
+        "notes/c.md",
+        "---\nstatus: doing\npriority: 2\nsince: 2026-01-15\n---\n# C\n",
+    );
+    // No `since:`: it counts from its file's last change (2026-01-07, noon UTC).
+    env.put("notes/d.md", "---\nstatus: doing\n---\n# D\n");
+    touch(&env, "notes/d.md", 1_767_787_200);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes
+        .page_board(&BoardFilter::default(), day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        paths(&board.in_progress),
+        ["notes/c.md", "notes/b.md", "notes/d.md", "notes/a.md"]
+    );
+    let ages: Vec<Option<i32>> = board
+        .in_progress
+        .iter()
+        .map(|c| match c {
+            BoardCard::Page(p) => p.age_days,
+            BoardCard::Line(_) => None,
+        })
+        .collect();
+    assert_eq!(ages, [Some(1), Some(14), Some(9), Some(6)]);
+    let json = serde_json::to_value(&board.in_progress[1]).unwrap();
+    assert_eq!(json["page"]["since"], "2026-01-02");
+    assert_eq!(json["page"]["age_days"], 14);
+}
+
+#[test]
 fn the_agent_board_filters_by_kind_and_recent_is_open_page_cards_newest_first() {
     let env = TempSpace::new();
     put_pages(&env, "page-cards");
@@ -398,6 +440,38 @@ fn page_card_move_out_of_done() {
 }
 
 #[test]
+fn page_card_move_since() {
+    move_example("page-card-move-since", Column::Doing);
+}
+
+#[test]
+fn since_stays_when_the_column_does_not_change() {
+    let env = TempSpace::new();
+    let page = "---\nstatus: doing\nsince: 2026-01-02\n---\n# Idea\n";
+    env.put("notes/idea.md", page);
+    let notes = env.spaces().get(None).unwrap().clone();
+    let set = |edit: PageEdit| {
+        notes
+            .set_page("notes/idea.md", &edit, Author::User, day(TODAY))
+            .unwrap()
+    };
+
+    set(PageEdit {
+        column: Some(Column::Doing),
+        ..Default::default()
+    });
+    assert_eq!(env.contents("notes/idea.md"), page);
+    set(PageEdit {
+        priority: Some(2),
+        ..Default::default()
+    });
+    assert_eq!(
+        env.contents("notes/idea.md"),
+        "---\nstatus: doing\nsince: 2026-01-02\npriority: 2\n---\n# Idea\n"
+    );
+}
+
+#[test]
 fn moving_writes_the_column_word_for_every_type_and_never_state() {
     for ty in ["plan", "spec", "ticket", "review"] {
         for column in Column::ALL {
@@ -453,7 +527,7 @@ fn a_page_with_neither_gets_status_and_priority_and_ticking_are_frontmatter_too(
     );
     assert_eq!(
         env.contents("plans/x/plan.md"),
-        "---\nstatus: doing\n---\n# X\n"
+        "---\nstatus: doing\nsince: 2026-01-16\n---\n# X\n"
     );
 
     set(
@@ -473,7 +547,7 @@ fn a_page_with_neither_gets_status_and_priority_and_ticking_are_frontmatter_too(
     assert_eq!(ticked.card.column, Column::Done);
     assert_eq!(
         env.contents("notes/idea.md"),
-        "---\nstatus: done\npriority: 1\ndone: 2026-01-16\n---\n# Idea\n"
+        "---\nstatus: done\npriority: 1\ndone: 2026-01-16\nsince: 2026-01-16\n---\n# Idea\n"
     );
     let unticked = set(
         "notes/idea.md",
@@ -485,7 +559,7 @@ fn a_page_with_neither_gets_status_and_priority_and_ticking_are_frontmatter_too(
     assert_eq!(unticked.card.column, Column::Todo);
     assert_eq!(
         env.contents("notes/idea.md"),
-        "---\nstatus: todo\npriority: 1\n---\n# Idea\n"
+        "---\nstatus: todo\npriority: 1\nsince: 2026-01-16\n---\n# Idea\n"
     );
 }
 

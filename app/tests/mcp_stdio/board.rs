@@ -66,7 +66,9 @@ fn cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
     );
     assert!(
         contents(&dirs, "notes/projects/aeris/tickets/TICK-001-schema.md")
-            .starts_with("---\ntype: ticket\nid: TICK-001\nstatus: blocked\npriority: 1\n---\n"),
+            .starts_with(
+                "---\ntype: ticket\nid: TICK-001\nstatus: blocked\nsince: 2026-01-16\npriority: 1\n---\n"
+            ),
     );
     let done = mcp.call_tool(
         "set_page",
@@ -77,8 +79,9 @@ fn cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
         "{done}"
     );
     assert!(
-        contents(&dirs, "notes/projects/aeris/plan.md")
-            .starts_with("---\ntype: plan\nstatus: done\ndone: 2026-01-16\n---\n")
+        contents(&dirs, "notes/projects/aeris/plan.md").starts_with(
+            "---\ntype: plan\nstatus: done\ndone: 2026-01-16\nsince: 2026-01-16\n---\n"
+        )
     );
     let only_blocked = mcp.call_tool("cards", json!({ "status": "blocked" }));
     assert_eq!(

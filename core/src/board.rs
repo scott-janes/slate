@@ -200,6 +200,12 @@ struct PageCards {
     cards: Vec<Card>,
 }
 
+/// The local calendar day of `seconds` since the epoch.
+fn local_date(seconds: i64) -> Option<Date> {
+    let at = jiff::Timestamp::from_second(seconds).ok()?;
+    Some(jiff::tz::TimeZone::system().to_datetime(at).date())
+}
+
 fn seconds(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => d.as_secs() as i64,
@@ -359,11 +365,16 @@ impl Space {
             _ => self
                 .linked_page_cards()?
                 .into_iter()
-                .map(|card| {
+                .map(|mut card| {
                     let modified = std::fs::metadata(self.path().join(&card.path))
                         .and_then(|m| m.modified())
                         .map(seconds)
                         .unwrap_or(0);
+                    card.age_days = card
+                        .since
+                        .or_else(|| local_date(modified))
+                        .and_then(|entered| today.since(entered).ok())
+                        .map(|span| span.get_days());
                     (card, modified)
                 })
                 .collect(),
@@ -390,7 +401,14 @@ impl Space {
                 .map(|(c, _)| c)
                 .filter(|c| c.column == col)
                 .collect();
-            out.sort_by_key(|c| c.priority.unwrap_or(u8::MAX));
+            // Priority first, then the longest in the column (see "Moving a
+            // card" in `docs/space-format/cards.md`).
+            out.sort_by_key(|c| {
+                (
+                    c.priority.unwrap_or(u8::MAX),
+                    std::cmp::Reverse(c.age_days.unwrap_or(0)),
+                )
+            });
             out.into_iter().cloned().map(BoardCard::Page).collect()
         };
         let window = DoneRange::from(filter.done);

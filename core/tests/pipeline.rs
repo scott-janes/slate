@@ -252,7 +252,7 @@ fn plan_jira() {
         .into_iter()
         .find(|c| c.path == "plans/auth/plan.md")
         .unwrap();
-    assert_eq!(card.jira, Some(jira));
+    assert_eq!(card.jira.as_deref(), Some(&jira));
 }
 
 #[test]

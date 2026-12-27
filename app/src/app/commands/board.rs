@@ -33,7 +33,8 @@ pub fn approve_spec(
     space: String,
     path: String,
 ) -> CommandResult<PageCard> {
-    on_space(&window, &state, &space, |s| s.approve_spec(&path))
+    let today = state.clock.today();
+    on_space(&window, &state, &space, |s| s.approve_spec(&path, today))
 }
 
 #[tauri::command]

@@ -506,7 +506,7 @@ fn approve_spec() {
     env.put(&path, &block("approve-spec", "Before"));
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let edited = notes.approve_spec(&path, Author::User).unwrap();
+    let edited = notes.approve_spec(&path, Author::User, day(TODAY)).unwrap();
 
     assert_eq!(env.contents(&path), block("approve-spec", "After"));
     assert_eq!(edited.card.column, Column::Todo);
@@ -519,7 +519,7 @@ fn approve_spec_old() {
     env.put(&path, &block("approve-spec-old", "Before"));
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let edited = notes.approve_spec(&path, Author::User).unwrap();
+    let edited = notes.approve_spec(&path, Author::User, day(TODAY)).unwrap();
 
     assert_eq!(env.contents(&path), block("approve-spec-old", "After"));
     assert_eq!(
@@ -538,12 +538,16 @@ fn approving_an_old_spec_with_a_status_never_writes_state_and_only_takes_a_spec(
     env.put("t.md", "---\ntype: ticket\nstate: review\n---\n# T\n");
     let notes = env.spaces().get(None).unwrap().clone();
 
-    notes.approve_spec("s.md", Author::User).unwrap();
-    let err = notes.approve_spec("t.md", Author::User).unwrap_err();
+    notes
+        .approve_spec("s.md", Author::User, day(TODAY))
+        .unwrap();
+    let err = notes
+        .approve_spec("t.md", Author::User, day(TODAY))
+        .unwrap_err();
 
     assert_eq!(
         env.contents("s.md"),
-        "---\ntype: spec\nstage: ready\nstatus: todo\n---\n# S\n"
+        "---\ntype: spec\nstage: ready\nstatus: todo\nsince: 2026-01-16\n---\n# S\n"
     );
     assert!(matches!(err, PageCardError::NotASpec { .. }), "{err}");
     assert_eq!(

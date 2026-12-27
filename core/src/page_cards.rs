@@ -114,6 +114,12 @@ pub struct PageCard {
     pub priority: Option<u8>,
     /// Frontmatter `done:`.
     pub done_date: Option<Date>,
+    /// Frontmatter `since:`: the day it entered its column (see "Moving a
+    /// card" in `docs/space-format/cards.md`).
+    pub since: Option<Date>,
+    /// Whole days in its column on the Board's today: from `since:`, else
+    /// from its file's last change. Set by [`Space::page_board`].
+    pub age_days: Option<i32>,
     /// Task lines (for a grill round, its questions).
     pub progress: Progress,
     /// For a grill round: its open and total questions.
@@ -137,8 +143,9 @@ pub struct PageCard {
     /// Counted on its plan's card rather than shown as its own (the Board
     /// rule; [`Space::board_cards`]).
     pub rolled_up: bool,
-    /// A plan's Jira badge (frontmatter `ticket:`; see "Jira badge").
-    pub jira: Option<crate::pipeline::Jira>,
+    /// A plan's Jira badge (frontmatter `ticket:`; see "Jira badge"); boxed
+    /// like `blocked_by`, as few cards have one.
+    pub jira: Option<Box<crate::pipeline::Jira>>,
     /// Its next step when that is an agent's ("Write spec", "Make
     /// tickets", "Build"): the Board card's run icon. None in Awaiting you
     /// (the card's own action is yours), in Done, and on grill rounds (they
@@ -231,7 +238,8 @@ impl PageCard {
         };
         let jira = (kind.as_deref() == Some("plan"))
             .then(|| crate::pipeline::jira_of(&doc))
-            .flatten();
+            .flatten()
+            .map(Box::new);
         Some(PageCard {
             space: space.to_string(),
             path: path.to_string(),
@@ -254,6 +262,8 @@ impl PageCard {
                 Some(r) => r.done_date,
                 None => doc.value("done").and_then(|d| d.parse().ok()),
             },
+            since: doc.value("since").and_then(|d| d.parse().ok()),
+            age_days: None,
             progress,
             round: round.as_ref().map(|r| RoundCount {
                 open: r.open(),
@@ -417,6 +427,8 @@ impl Serialize for PageCard {
             rolled_up: bool,
             jira: Option<&'a crate::pipeline::Jira>,
             run: Option<&'a str>,
+            since: Option<String>,
+            age_days: Option<i32>,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -468,8 +480,10 @@ impl Serialize for PageCard {
                 plan: self.plan.as_deref(),
                 tickets: self.tickets.as_ref(),
                 rolled_up: self.rolled_up,
-                jira: self.jira.as_ref(),
+                jira: self.jira.as_deref(),
                 run: run.as_deref(),
+                since: self.since.map(|d| d.to_string()),
+                age_days: self.age_days,
             },
         }
         .serialize(serializer)
@@ -565,9 +579,14 @@ impl Space {
     }
 
     /// Approves the spec at `path`: `status: todo` and `stage: ready` (an
-    /// old `state:` rewritten first), so it leaves Awaiting you for To do.
-    /// Only a spec.
-    pub fn approve_spec(&self, path: &str, by: Author) -> Result<EditedPage, PageCardError> {
+    /// old `state:` rewritten first), so it leaves Awaiting you for To do,
+    /// with `since: today` when that changes its column. Only a spec.
+    pub fn approve_spec(
+        &self,
+        path: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<EditedPage, PageCardError> {
         let page = self.read(path)?;
         let doc = page.document();
         if doc.value("type") != Some("spec") {
@@ -575,9 +594,13 @@ impl Space {
                 page: page.path().to_string(),
             });
         }
+        let before = PageCard::read(self.name(), page.path(), page.text()).map(|c| c.column);
         let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
         new.set("status", Column::Todo.as_str());
         new.set("stage", "ready");
+        if before != Some(Column::Todo) {
+            new.set("since", &today.to_string());
+        }
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
         let card =
             PageCard::read(self.name(), page.path(), new.as_str()).expect("a spec is a Page card");
@@ -628,6 +651,10 @@ impl Space {
                 }
             } else {
                 new.remove("done");
+            }
+            // The day the card entered its column (its age on the Board).
+            if column != current || now.is_none() {
+                new.set("since", &today.to_string());
             }
         }
         if let Some(priority) = edit.priority {

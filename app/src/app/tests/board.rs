@@ -262,11 +262,17 @@ fn approve_spec_sets_ready_and_refuses_another_page() {
     .unwrap();
     let notes = notes(&config);
 
-    let card = notes.approve_spec("spec/SPEC-001.md").unwrap();
+    let card = notes
+        .approve_spec("spec/SPEC-001.md", "2026-12-24".parse().unwrap())
+        .unwrap();
 
     assert_eq!(card.stage.as_deref(), Some("ready"));
     assert_eq!(card.status.as_deref(), Some("todo"));
-    assert!(notes.approve_spec("inbox/missing.md").is_err());
+    assert!(
+        notes
+            .approve_spec("inbox/missing.md", "2026-12-24".parse().unwrap())
+            .is_err()
+    );
 }
 
 #[test]
