@@ -95,14 +95,16 @@ describe("the Board", () => {
     ]);
   });
 
-  it("d cycles the Done window from the keyboard", async () => {
+  it("D cycles the Done window from the keyboard; d is delete everywhere it exists, so it doesn't", async () => {
     await board();
 
     await userEvent.keyboard("d");
+    expect(titles("Done")).toEqual(["Release notes", "Monday notes"]);
+    await userEvent.keyboard("D");
     await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
-    await userEvent.keyboard("d");
+    await userEvent.keyboard("D");
     await waitFor(() => expect(titles("Done")).toHaveLength(4));
-    await userEvent.keyboard("d");
+    await userEvent.keyboard("D");
     await waitFor(() => expect(titles("Done")).toEqual(["Release notes", "Monday notes"]));
   });
 

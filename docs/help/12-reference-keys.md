@@ -77,7 +77,7 @@ folder, `r` rename, `m` move, `f` move to project, `d` delete, `/` filter,
 | `.` | the card's menu |
 | `a` | add a card |
 | `v` | view: Agent, Personal, All |
-| `d` | Done window: this week, last week, all |
+| `D` | Done window: this week, last week, all |
 | `r` | Recently modified |
 | `u` | only Pages with no project |
 | `z` | compact cards |
@@ -188,7 +188,7 @@ The same key differs between these, on purpose:
 | `r` | Board · sidebars · Sessions · Stack | Recently modified · rename · resume · refresh |
 | `R` | REVIEW and History · INSIGHTS · elsewhere | restore · refresh · run or build |
 | `a` | Board · plan sidebar · spec · elsewhere | add a card · new ticket · approve · add |
-| `d` | Board · sidebars, pins, Sessions | Done window · delete, remove, forget |
+| `d` | sidebars, pins, Sessions | delete, remove, forget (always with a confirm or undo); the Board's Done window is `D` |
 | `s` | Board · plan sidebar | stack · next status |
 | `h` `l` | Board · plan rows and sidebar | column · fold and show |
 | `P` | TODAY and Board · History | make a plan · push |

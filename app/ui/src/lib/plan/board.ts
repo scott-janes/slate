@@ -218,7 +218,7 @@ export const BOARD_KEYS: KeyBinding<BoardAction>[] = [
   { keys: ["v"], action: "view", label: "view" },
   { keys: ["a"], action: "add", label: "add" },
   { keys: ["/"], action: "filter", label: "filter" },
-  { keys: ["d"], action: "done", label: "done" },
+  { keys: ["D"], action: "done", label: "done" },
   { keys: ["r"], action: "recent", label: "recent" },
   { keys: ["u"], action: "unfiled", label: "no project" },
   { keys: ["z"], action: "density", label: "compact cards" },
