@@ -3,18 +3,21 @@
   // TODAY, the start screen (as ModeToday): one header line with today's
   // date from the app's clock and the counts, then two columns: this
   // Space's todos for today (`todo.md` and `status: todo` Cards: open ones
-  // in file order, then those done today) on the left; Awaiting you (Page
-  // cards awaiting you, from the core's page_cards, with their type and
-  // progress, then agent Cards waiting on someone across every Space:
-  // Awaiting you, Doing
-  // and Blocked, grouped by Space) with the Harpoon pins 1-4 (SPC h 1–4) under it on
-  // the right; then this Space's recent Pages. One navigation scheme: j/k
+  // in file order, then those done today, each open one with ▶ Plan it) on
+  // the left; on the right two titled sections across every Space, grouped
+  // by Space: Awaiting you (Page cards awaiting you, from the core's
+  // page_cards, with their type and action, then agent Cards waiting on
+  // someone) and Doing / Blocked; titles take two lines; the Harpoon pins
+  // 1-4 (SPC h 1–4) under them once something is pinned; then this Space's
+  // recent Pages. One navigation scheme: j/k
   // move through the items (todos first) and <cr> opens the one under the
   // cursor, as a click does; a right-click opens the row's menu (its keys,
   // as `ContextMenu` items). An Awaiting you card does its
   // action, as on the Board: a grill round full screen, a spec to approve,
   // a ticket in REVIEW). On a todo: x toggles it (with
-  // its Done date), T pushes it to tomorrow, P makes a plan from it, G
+  // its Done date), T pushes it to tomorrow, P (or ▶ Plan it) makes a plan
+  // from it and says so in a toast with Open plan (WRITE, typing under
+  // `## Problem`), G
   // "Grill with Claude" (makes the plan if needed, copies `/sw:grill
   // "<plan path>"`); a (or t) adds a todo; n makes a new Page. The keys are
   // `TODAY_KEYS`, which the hint footer shows too. A Card in this Space opens at
@@ -31,7 +34,7 @@
   import { message } from "../pageSession.svelte";
   import { chipsOf, progressOf } from "../plan/board";
   import { when } from "../time";
-  import { planOf } from "../todos";
+  import { planMade, planOf } from "../todos";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
   import { NOT_CONNECTED, agentLabel } from "../agent/agents.svelte";
   import GrillSplit from "../plan/GrillSplit.svelte";
@@ -97,10 +100,13 @@
   const todos = $derived(mine ? [...mine.today, ...mine.done_today] : []);
 
   /** TODAY's two Card sections, each listing its parts by Space: Awaiting you, then Doing / Blocked. */
+  const sectionsOf = (...fields: (typeof SECTIONS)[number]["field"][]) => SECTIONS.filter((s) => fields.includes(s.field));
   const PANELS = [
-    { label: "Awaiting you", dot: "awaiting-you", parts: SECTIONS.slice(0, 1) },
-    { label: "Doing / Blocked", dot: "in-progress", parts: SECTIONS.slice(1) },
-  ] as const;
+    { label: "Awaiting you", dot: "awaiting-you", empty: "Nothing waiting.", parts: sectionsOf("awaiting") },
+    { label: "Doing / Blocked", dot: "in-progress", empty: "Nothing in progress.", parts: sectionsOf("in_progress", "blocked") },
+  ];
+  /** How many Cards a section holds across every Space. */
+  const countOf = (parts: (typeof SECTIONS)[number][]) => groups.reduce((n, g) => n + parts.reduce((m, s) => m + section(g, s.field).length, 0), 0);
 
   /** Every item in cursor order, as they show: todos, each section's Cards by Space, then recent Pages. */
   const items = $derived.by(() => {
@@ -159,7 +165,7 @@
     onTodo(async () => {
       const plan = await ctx.todos.makePlan(card);
       if (!plan) return undefined;
-      ctx.notify?.(`Made the plan ${plan}`, { label: "Open plan", run: () => void ctx.openToWrite?.(plan, "## Problem") });
+      planMade(ctx, plan);
       void loadToday();
       return null;
     });
@@ -482,7 +488,9 @@
               {@render cardRow(card, true)}
               {#if !card.done && !planOf(card)}
                 <button
-                  class="btn btn-quiet btn-sm shrink-0"
+                  type="button"
+                  tabindex="-1"
+                  class="btn btn-secondary btn-sm shrink-0"
                   data-action="today.plan"
                   aria-label="Plan it: {card.title}"
                   title="Make a plan from this todo (P)"
@@ -504,7 +512,7 @@
         <section aria-label={p.label} class={panel}>
           <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
             <span class="dot" style:--dot="var(--chips-{p.dot})"></span>{p.label}
-            <span class="count ml-auto">{p.label === "Awaiting you" ? waiting : groups.reduce((n, g) => n + p.parts.reduce((m, s) => m + section(g, s.field).length, 0), 0)}</span>
+            <span class="count ml-auto">{countOf(p.parts)}</span>
           </h2>
           {#each groups as group (group.space)}
             <section aria-label={group.space} class="mt-2">
@@ -512,7 +520,7 @@
                 {group.space}{group.space === ctx.space ? " (this Space)" : ""}
               </h3>
               {#if p.parts.every((s) => !section(group, s.field).length)}
-                <p class="px-2 text-sm text-chrome-muted">{p.label === "Awaiting you" ? "Nothing waiting." : "Nothing in progress."}</p>
+                <p class="px-2 text-sm text-chrome-muted">{p.empty}</p>
               {/if}
               {#each p.parts as s (s.field)}
                 {#if section(group, s.field).length}

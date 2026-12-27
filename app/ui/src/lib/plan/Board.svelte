@@ -35,7 +35,7 @@
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
-  import { TODO_PAGE } from "../todos";
+  import { TODO_PAGE, planMade } from "../todos";
   import {
     BOARD_KEYS,
     type BoardAction,
@@ -428,7 +428,7 @@
     try {
       const plan = await ctx.todos.makePlan(card);
       if (!plan) return;
-      ctx.notify?.(`Made the plan ${plan}`, { label: "Open plan", run: () => void ctx.openToWrite?.(plan, "## Problem") });
+      planMade(ctx, plan);
       ctx.report(null);
       await load({ path: card.path, line: card.line });
     } catch (e) {

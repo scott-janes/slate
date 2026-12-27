@@ -440,15 +440,17 @@ export class AppWindow {
   }
 
   /**
-   * Opens a Page from a mode's view in WRITE, typing on the line under
-   * `heading` (`## Problem` for a new plan), else at its top.
+   * Opens a Page from a mode's view in WRITE, typing below `heading`
+   * (`## Problem` for a new plan: on the blank line the template leaves
+   * under it), else at its end.
    */
   async openToWrite(path: string, heading: string) {
     await this.openFromView(path);
     if (this.session.page?.path !== path) return;
-    const at = this.session.page.text.split("\n").indexOf(heading);
+    const lines = this.session.page.text.split("\n");
+    const at = lines.indexOf(heading);
     await tick();
-    this.editorPane?.goToLine(at >= 0 ? at + 2 : 1);
+    this.editorPane?.goToLine(at >= 0 ? at + 2 : lines.length);
     this.editorPane?.startInsert();
   }
 

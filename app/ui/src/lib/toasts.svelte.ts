@@ -18,7 +18,7 @@ export interface Toast {
   action?: ToastAction;
 }
 
-/** How long a toast stays, by kind (ms). */
+/** How long a toast stays, by kind (ms); one with a button (Open plan) stays as long as an error. */
 export const TOAST_MS: Record<ToastKind, number> = { error: 10_000, info: 5_000 };
 
 /** The most toasts shown at once; the oldest goes first. */
@@ -72,7 +72,7 @@ export class Toasts {
   #time(toast: Toast) {
     this.#timers.set(
       toast.id,
-      setTimeout(() => this.dismiss(toast.id), TOAST_MS[toast.kind]),
+      setTimeout(() => this.dismiss(toast.id), toast.action ? TOAST_MS.error : TOAST_MS[toast.kind]),
     );
   }
 }

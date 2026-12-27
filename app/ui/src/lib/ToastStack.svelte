@@ -15,6 +15,8 @@
       data-toast={t.kind}
       onpointerenter={() => toasts.hold(t.id, true)}
       onpointerleave={() => toasts.hold(t.id, false)}
+      onfocusin={() => toasts.hold(t.id, true)}
+      onfocusout={() => toasts.hold(t.id, false)}
     >
       <span class="toast-dot" aria-hidden="true"></span>
       <span class="min-w-0 flex-1 break-words">{t.text}</span>

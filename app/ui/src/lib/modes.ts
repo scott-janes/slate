@@ -57,9 +57,9 @@ export interface ModeContext {
   /** Shows an error, or clears it with null. */
   report(error: string | null): void;
   /** Shows a notice toast, with a button (`action`) if given. */
-  notify?(text: string, action?: ToastAction): void;
+  notify(text: string, action?: ToastAction): void;
   /** Opens a Page in WRITE typing under `heading` (a new plan's `## Problem`); <C-o> comes back. */
-  openToWrite?(path: string, heading: string): Promise<void>;
+  openToWrite(path: string, heading: string): Promise<void>;
   /** The agent runner (runs, presence); left out in views that don't need it. */
   readonly agents?: AgentStore;
   /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */

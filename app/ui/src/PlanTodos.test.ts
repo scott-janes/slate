@@ -141,7 +141,9 @@ describe("the Board's Agent, Personal and All views", () => {
     await waitFor(() => expect(titles("Done")).toContain("[[inbox/Book dentist]]"));
     expect(backend.of("make_plan").map((c) => c.args)).toEqual([{ space: "notes", id: "todo.md:3:* [ ] Book dentist" }]);
     expect(backend.pages["inbox/Book dentist.md"]).toContain("type: plan");
-    expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent("Made the plan inbox/Book dentist.md");
+    const toast = screen.getByRole("status", { name: "Notice" });
+    expect(toast).toHaveTextContent("Made the plan inbox/Book dentist.md");
+    expect(within(toast).getByRole("button", { name: "Open plan" })).toBeInTheDocument();
   });
 
   it("G makes the todo's plan if it has none and copies /sw:grill with the plan's absolute path, quoted; P and G are for todos only", async () => {

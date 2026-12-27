@@ -45,12 +45,13 @@ describe("TODAY's sections", () => {
   it("lets a title take two lines before it is cut", async () => {
     await start();
 
+    // jsdom lays nothing out, so the clamp class is the only seam for "two lines".
     const title = screen.getByText(/Renew the cert/);
     expect(title).toHaveClass("line-clamp-2");
     expect(title).not.toHaveClass("truncate");
   });
 
-  it("shows no Harpoon card without pins, and the card once something is pinned", async () => {
+  it("shows no Harpoon card without pins", async () => {
     await start();
     expect(screen.queryByRole("region", { name: "Harpoon" })).toBeNull();
   });
@@ -79,8 +80,8 @@ describe("the first plan flow", () => {
     const toast = await screen.findByRole("status", { name: "Notice" });
     expect(toast).toHaveTextContent("Made the plan inbox/Draft slate modes.md");
     expect(within(toast).getByRole("button", { name: "Open plan" })).toBeInTheDocument();
-    // Not said a second time on the page itself.
-    expect(within(screen.getByTestId("today-header").parentElement!).queryByText(/Made the plan/, { selector: "p" })).toBeNull();
+    // Said once, in the toast: not again on the page itself.
+    expect(screen.getAllByText(/Made the plan/)).toHaveLength(1);
     await waitFor(() => expect(backend.of("today").length).toBeGreaterThan(reads));
   });
 
@@ -95,11 +96,13 @@ describe("the first plan flow", () => {
     await waitFor(() => expect(screen.getByTestId("status-mode")).toHaveTextContent("INSERT"));
     await userEvent.keyboard("Why: modes confuse people");
     await waitFor(() => expect(document.querySelector(".cm-content")!.textContent).toContain("## ProblemWhy: modes confuse people## Decisions"));
+    // The toast went with its button.
+    expect(screen.queryByRole("status", { name: "Notice" })).toBeNull();
   });
 });
 
 describe("the first plan flow on the Board", () => {
-  it("a todo card in the Personal view has ▶ Plan it; it and P say so in a toast with Open plan", async () => {
+  it("a todo card in the Personal view has ▶ Plan it, which says so in a toast with Open plan", async () => {
     const backend = fakeBackend(notes(), { mode: "plan" });
     render(App);
     await screen.findByRole("region", { name: "Awaiting you" });
@@ -112,5 +115,22 @@ describe("the first plan flow on the Board", () => {
     const toast = await screen.findByRole("status", { name: "Notice" });
     expect(toast).toHaveTextContent("Made the plan inbox/Draft slate modes.md");
     expect(within(toast).getByRole("button", { name: "Open plan" })).toBeInTheDocument();
+  });
+
+  it("P on a todo card does the same, and Open plan lands in WRITE typing under ## Problem", async () => {
+    const backend = fakeBackend(notes(), { mode: "plan" });
+    render(App);
+    await screen.findByRole("region", { name: "Awaiting you" });
+    await userEvent.keyboard("v");
+    // The Personal view starts on its first todo.
+    await screen.findByRole("button", { name: "Plan it: Book dentist" });
+
+    await userEvent.keyboard("P");
+
+    await waitFor(() => expect(backend.of("make_plan").map((c) => c.args.id)).toEqual(["todo.md:3:* [ ] Book dentist"]));
+    const toast = await screen.findByRole("status", { name: "Notice" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Open plan" }));
+    await waitFor(() => expect(screen.getByTestId("status-mode")).toHaveTextContent("INSERT"));
+    await waitFor(() => expect(document.querySelector(".cm-content")!.textContent).toContain("# Book dentist"));
   });
 });
