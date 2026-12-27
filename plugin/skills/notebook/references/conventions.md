@@ -43,8 +43,11 @@ the lifecycle):
   `status: awaiting-you`; `status: done` once handled
 
 Done adds `done: YYYY-MM-DD` to the frontmatter (`set_page` does it; in
-files mode write it yourself); leaving Done removes it. Optional
-`priority: 1|2|3` (1 = top) in the frontmatter orders a column.
+files mode write it yourself); leaving Done removes it. Every change of
+column also sets `since: YYYY-MM-DD`, the day the card entered it (its
+age on the Board; again `set_page` does it, files mode writes it). Optional
+`priority: 1|2|3` (1 = top) in the frontmatter orders a column, then
+`since:`, oldest first.
 
 Inside a Page, task lines are **plain checklists** (`- [ ] …`, no
 attributes): acceptance criteria, fixes, candidates. They show as the card's

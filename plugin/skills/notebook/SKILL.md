@@ -52,7 +52,7 @@ Space (`spaces` lists them).
 | `nb.search(q)` | Grep in `SPACE` (no MCP tool) | same |
 | `nb.resolve(ref)` | `resolve` (`copy_link: true` for a stable link to hand out) | see “slate links” below |
 | `nb.pages(filter)` — the Board's cards (one per Page) | `cards` (status, project, kind) | Grep frontmatter `status:` (and `stage:`) of plans, specs, tickets, grill rounds, `status:` Pages; column per conventions.md |
-| `nb.status(page, column)` — `awaiting-you`, `todo`, `doing`, `blocked` or `done` | `set_page(status: <column>)`; `set_page(done: true)` for done (it rewrites an old `state:` line itself) | Edit the frontmatter `status:` line (an old `state:` line → `status:`/`stage:`, conventions.md); add it as the last key if missing; done → also `done: <today>`, leaving Done → remove `done:` |
+| `nb.status(page, column)` — `awaiting-you`, `todo`, `doing`, `blocked` or `done` | `set_page(status: <column>)`; `set_page(done: true)` for done (it rewrites an old `state:` line itself) | Edit the frontmatter `status:` line (an old `state:` line → `status:`/`stage:`, conventions.md); add it as the last key if missing; done → also `done: <today>`, leaving Done → remove `done:`; when the column changes, also set `since: <today>` (in place, or as the last key) |
 | `nb.stage(page, word)` — a plan's `draft`/`grilling`/`grilled`/`specced`, a spec's `draft`/`ready` | `edit` the frontmatter `stage:` line (add it after `status:` if missing) | same, with Edit |
 | `nb.tasks(filter)` — tasks (task lines with a status) | `tasks` | Grep `^\s*[*-] \[[ x]\] .*\[status: ` in `SPACE` + every line of `todo.md` |
 | `nb.tick(task)` | `set_task(done: true)` | Edit `[ ]` → `[x]`, append `[done: YYYY-MM-DD]` |
