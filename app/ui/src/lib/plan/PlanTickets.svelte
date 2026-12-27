@@ -7,9 +7,10 @@
   // in the line's flow: `next` at rest, a compact ▶ Build (R: its icon and
   // key, its name the tooltip and label) in its place when the row is
   // hovered or selected, so nothing covers the title. The title itself is
-  // Open (<cr>): a click opens the ticket.
-  // Both press their key on the Board, so a click runs what the key runs.
-  // The Board (`Board.svelte`) holds the selection (`sub`).
+  // Open (<cr>): a click opens the ticket (on a blocked row too; its
+  // `waits on` button goes to what it waits on, as <cr> does there). Build
+  // presses R on the Board, so a click runs what the key runs. The Board
+  // (`Board.svelte`) holds the selection (`sub`).
   import type { Card } from "../api";
   import { press } from "../press";
   import { GROUP_LABELS, type PlanRow, buildable, dotToken, ticketTitle } from "./planTickets";
@@ -73,7 +74,7 @@
           <span class="font-mono text-[11px] text-chrome-muted">{row.ticket.id}</span>
           <span class="line-clamp-2 min-w-0 flex-1" data-testid="ticket-title" title={ticketTitle(row.ticket)}>{ticketTitle(row.ticket)}</span>
         </button>
-        <span class="plan-row-slot" data-testid="row-slot" data-active={selected === i ? "true" : undefined}>
+        <span class="plan-row-slot" data-testid="row-slot">
           {#if row.next}<span class="plan-next" data-testid="next">next</span>{/if}
           <span class="plan-row-actions">
             {#if buildable(row)}

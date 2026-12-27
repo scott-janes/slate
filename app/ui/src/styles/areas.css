@@ -193,9 +193,8 @@ li:has(> .card-run) > .board-card {
   line-height: 14px;
 }
 /* An expanded plan card's tickets, under it: the open count, each group's
-   heading, rows (two-line titles), "+N more" and "N done". The selected or
-   hovered row shows its actions: under the title when selected, over its
-   right end when only hovered (so nothing moves on hover). */
+   heading, rows (two-line titles, each with its right-hand slot), "+N more"
+   and "N done". */
 .plan-tickets {
   margin: 4px 0 0 12px;
   padding-left: 8px;
@@ -215,7 +214,6 @@ li:has(> .card-run) > .board-card {
   text-transform: uppercase;
 }
 .plan-row {
-  position: relative;
   border-radius: 6px;
 }
 .plan-row:hover {
@@ -225,9 +223,10 @@ li:has(> .card-run) > .board-card {
   background: var(--select);
   box-shadow: inset 0 0 0 1px var(--ring);
 }
-/* A ticket row's line: the title (up to two lines) and, beside it in the
-   line's flow, one slot that holds `next` at rest and Build + Open when the
-   row is hovered or selected. Nothing in it is positioned over the title. */
+/* A ticket row's line: the title (up to two lines; it is the row's Open)
+   and, beside it in the line's flow, one slot that holds `next` at rest and
+   a compact ▶ R Build when the row is hovered or selected. Nothing in it is
+   positioned over the title. */
 .plan-row-line {
   display: flex;
   align-items: flex-start;
@@ -291,11 +290,11 @@ li:has(> .card-run) > .board-card {
   opacity: 0.7;
 }
 .plan-row:hover .plan-row-actions,
-.plan-row-slot[data-active="true"] .plan-row-actions {
+.plan-row[aria-current="true"] .plan-row-actions {
   display: flex;
 }
 .plan-row:hover .plan-next,
-.plan-row-slot[data-active="true"] .plan-next {
+.plan-row[aria-current="true"] .plan-next {
   display: none;
 }
 .plan-more {
