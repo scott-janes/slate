@@ -257,10 +257,14 @@ OPTIONS.insights = (days: number, space: string | null): Insights => {
   };
   out.blocked = {
     groups: [
-      { reason: "waiting on the API key", count: 2 },
-      { reason: "needs a design", count: 1 },
+      { reason: "waiting on the API key", count: 2, none: false },
+      { reason: "needs a design", count: 1, none: false },
     ],
-    items: [item(`${REPORTS}/tickets/TICK-005-export-pdf.md`, "TICK-005 Export PDF", "waiting on the API key")],
+    items: [
+      item(`${REPORTS}/tickets/TICK-005-export-pdf.md`, "TICK-005 Export PDF", "waiting on the API key"),
+      item(`${BACKUPS}/plan.md`, "Restic backups", "waiting on the API key"),
+      item(t("TICK-013-lualine-counts"), "TICK-013 Lualine counts", "needs a design"),
+    ],
   };
   out.stale = {
     days: 7,

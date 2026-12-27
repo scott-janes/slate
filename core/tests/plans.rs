@@ -184,6 +184,26 @@ fn states_wrap_around_and_unknown_ones_start_the_cycle() {
 }
 
 #[test]
+fn cycling_out_of_blocked_removes_the_blocked_reason() {
+    let env = TempSpace::new();
+    env.put(
+        "p/plan.md",
+        "---\nstatus: blocked\nblocked_reason: waiting\n---\n# P\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let cycled = notes
+        .cycle_state("p/plan.md", Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(cycled.state, "done");
+    assert_eq!(
+        env.contents("p/plan.md"),
+        "---\nstatus: done\nsince: 2026-01-16\n---\n# P\n"
+    );
+}
+
+#[test]
 fn a_page_that_is_neither_a_plan_nor_a_ticket_has_no_state_to_cycle() {
     let env = TempSpace::new();
     env.put("p/plan.md", "# P\n");

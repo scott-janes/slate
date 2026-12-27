@@ -30,6 +30,8 @@ export interface WeekCycle {
 export interface BlockedGroup {
   reason: string;
   count: number;
+  /** The cards without a reason (always the last group). */
+  none: boolean;
 }
 
 export interface ProjectRow {

@@ -492,35 +492,94 @@ fn page_card_move_out_of_blocked() {
 }
 
 #[test]
-fn a_reason_is_only_for_blocked_and_must_be_one_line() {
+fn moving_to_blocked_again_without_a_reason_keeps_the_one_there() {
     let env = TempSpace::new();
     let page = "---\nstatus: blocked\nblocked_reason: old\n---\n# Idea\n";
     env.put("notes/idea.md", page);
     let notes = env.spaces().get(None).unwrap().clone();
+
+    for reason in [None, Some("   ")] {
+        notes
+            .set_page(
+                "notes/idea.md",
+                &PageEdit {
+                    column: Some(Column::Blocked),
+                    reason: reason.map(String::from),
+                    ..Default::default()
+                },
+                Author::User,
+                day(TODAY),
+            )
+            .unwrap();
+        assert_eq!(env.contents("notes/idea.md"), page, "{reason:?}");
+    }
+}
+
+#[test]
+fn a_reason_with_any_other_column_is_ignored_and_a_reason_alone_changes_nothing() {
+    let env = TempSpace::new();
+    env.put("notes/idea.md", "---\nstatus: todo\n---\n# Idea\n");
+    let notes = env.spaces().get(None).unwrap().clone();
     let set = |edit: PageEdit| notes.set_page("notes/idea.md", &edit, Author::User, day(TODAY));
 
-    // Moving to Blocked again without a reason keeps the one there.
     set(PageEdit {
-        column: Some(Column::Blocked),
+        column: Some(Column::Doing),
+        reason: Some("ignored\neven on two lines".into()),
         ..Default::default()
     })
     .unwrap();
-    assert_eq!(env.contents("notes/idea.md"), page);
-    // A reason with any other status is ignored.
-    set(PageEdit {
-        priority: Some(2),
-        reason: Some("ignored".into()),
-        ..Default::default()
-    })
-    .unwrap();
-    assert!(!env.contents("notes/idea.md").contains("ignored"));
+    assert_eq!(
+        env.contents("notes/idea.md"),
+        "---\nstatus: doing\nsince: 2026-01-16\n---\n# Idea\n"
+    );
     let err = set(PageEdit {
-        column: Some(Column::Blocked),
-        reason: Some("two\nlines".into()),
+        reason: Some("why".into()),
         ..Default::default()
     })
     .unwrap_err();
+    assert!(matches!(err, PageCardError::NothingToChange), "{err}");
+}
+
+#[test]
+fn a_blocked_reason_is_one_line_and_trimmed() {
+    let env = TempSpace::new();
+    env.put("notes/idea.md", "---\nstatus: doing\n---\n# Idea\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+    let block = |reason: &str| {
+        notes.set_page(
+            "notes/idea.md",
+            &PageEdit {
+                column: Some(Column::Blocked),
+                reason: Some(reason.into()),
+                ..Default::default()
+            },
+            Author::User,
+            day(TODAY),
+        )
+    };
+
+    let err = block("two\nlines").unwrap_err();
     assert!(matches!(err, PageCardError::BadReason { .. }), "{err}");
+    let edited = block("  needs a design  ").unwrap();
+    assert_eq!(
+        edited.card.blocked_reason.as_deref(),
+        Some("needs a design")
+    );
+    assert!(
+        env.contents("notes/idea.md")
+            .contains("\nblocked_reason: needs a design\n")
+    );
+}
+
+#[test]
+fn a_blank_blocked_reason_is_no_reason() {
+    let card = slate_core::page_cards::PageCard::read(
+        "notes",
+        "notes/idea.md",
+        "---\nstatus: blocked\nblocked_reason: \n---\n# Idea\n",
+    )
+    .unwrap();
+    assert_eq!(card.blocked_reason, None);
 }
 
 #[test]

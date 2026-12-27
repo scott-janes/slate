@@ -41,8 +41,8 @@ function sample(days: number, space: string | null): Insights {
   out.grill = { rounds: 11, closed: 9, open_rounds: 2, questions: 47, answered: 41, accepted: 30, avg_hours: 3.2, items: [] };
   out.blocked = {
     groups: [
-      { reason: "waiting on the API key", count: 2 },
-      { reason: "no reason", count: 1 },
+      { reason: "waiting on the API key", count: 2, none: false },
+      { reason: "no reason", count: 1, none: true },
     ],
     items: [
       { space: "notes", path: T2, line: null, title: "TICK-002: Login", detail: "waiting on the API key" },

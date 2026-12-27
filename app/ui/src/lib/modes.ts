@@ -138,7 +138,7 @@ export const MODES: Mode[] = [
     action: "mode-insights",
     view: Insights,
     ticket: "TICK-020",
-    about: "Dashboards over your Spaces: work done, cycle time, grill rounds, Claude vs you, stale work, projects.",
+    about: "Dashboards over your Spaces: work done, cycle time, grill rounds, blocked by reason, stale work, projects.",
     tab: false,
   },
   {

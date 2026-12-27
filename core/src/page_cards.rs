@@ -634,17 +634,18 @@ impl Space {
         if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
             return Err(PageCardError::BadPriority { value: priority });
         }
+        // A reason only goes with a move to Blocked; with anything else it is ignored.
         let reason = edit
             .reason
             .as_deref()
             .map(str::trim)
-            .filter(|r| !r.is_empty());
+            .filter(|r| !r.is_empty() && edit.column == Some(Column::Blocked));
         if let Some(r) = reason.filter(|r| r.contains(['\n', '\r'])) {
             return Err(PageCardError::BadReason {
                 reason: r.to_string(),
             });
         }
-        if *edit == PageEdit::default() {
+        if edit.column.is_none() && edit.priority.is_none() && edit.done.is_none() {
             return Err(PageCardError::NothingToChange);
         }
         let page = self.read(path)?;
@@ -676,7 +677,7 @@ impl Space {
                 new.remove("done");
             }
             crate::status::entered(&mut new, now.as_ref().map(|c| c.column), column, today);
-            if let Some(reason) = reason.filter(|_| column == Column::Blocked) {
+            if let Some(reason) = reason {
                 new.set("blocked_reason", reason);
             }
         }

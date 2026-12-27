@@ -246,4 +246,15 @@ fn set_page_blocks_a_card_with_a_reason_and_leaving_blocked_clears_it() {
         "{doing}"
     );
     assert!(!contents(&dirs, page).contains("blocked_reason"));
+
+    // A reason with any other status is ignored.
+    let todo = mcp.call_tool(
+        "set_page",
+        json!({ "path": "projects/aeris/tickets/TICK-002-api.md", "status": "todo", "reason": "not blocked" }),
+    );
+    assert_eq!(
+        todo["structuredContent"]["card"]["column"], "todo",
+        "{todo}"
+    );
+    assert!(!contents(&dirs, page).contains("not blocked"));
 }

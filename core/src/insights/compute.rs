@@ -193,20 +193,26 @@ pub(super) fn compute(
         })
         .collect();
     items.sort_by(|a, b| a.space.cmp(&b.space).then_with(|| a.path.cmp(&b.path)));
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for item in &items {
-        *counts.entry(item.detail.as_str()).or_default() += 1;
+    // Grouped by the reason itself (None: no reason), so a reason that reads
+    // "no reason" is still a reason.
+    let mut counts: BTreeMap<Option<&str>, usize> = BTreeMap::new();
+    for card in gathered
+        .iter()
+        .flat_map(|g| g.cards.iter().filter(|c| c.column == Column::Blocked))
+    {
+        *counts.entry(card.blocked_reason.as_deref()).or_default() += 1;
     }
     let mut groups: Vec<BlockedGroup> = counts
         .into_iter()
         .map(|(reason, count)| BlockedGroup {
-            reason: reason.to_string(),
+            reason: reason.unwrap_or(NO_REASON).to_string(),
             count,
+            none: reason.is_none(),
         })
         .collect();
     groups.sort_by(|a, b| {
-        (a.reason == NO_REASON)
-            .cmp(&(b.reason == NO_REASON))
+        a.none
+            .cmp(&b.none)
             .then_with(|| b.count.cmp(&a.count))
             .then_with(|| a.reason.cmp(&b.reason))
     });

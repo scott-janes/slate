@@ -119,9 +119,11 @@ pub struct Grill {
 /// One reason Blocked cards give, and how many give it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BlockedGroup {
-    /// Their `blocked_reason:`, or `no reason`.
+    /// Their `blocked_reason:`, or `no reason` for the cards without one.
     pub reason: String,
     pub count: usize,
+    /// The cards without a reason (always the last group).
+    pub none: bool,
 }
 
 /// The cards Blocked now, by why (`blocked_reason:`; see "Moving a card"

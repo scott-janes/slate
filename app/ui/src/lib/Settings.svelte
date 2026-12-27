@@ -36,7 +36,7 @@
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only cards and tasks with priority 1 notify; the rest wait in TODAY." },
     quiet: { section: "notifications", group: "Quiet hours", label: "Quiet hours", help: "No notifications from the first time up to the second (it may cross midnight). What arrives meanwhile isn't kept for later." },
-    insights: { section: "insights", group: "Insights", label: "Insights", help: "Dashboards over your Spaces: work done, cycle time, grill rounds, Claude vs you, stale work, projects. Also SPC t i, or Insights in the palette." },
+    insights: { section: "insights", group: "Insights", label: "Insights", help: "Dashboards over your Spaces: work done, cycle time, grill rounds, blocked by reason, stale work, projects. Also SPC t i, or Insights in the palette." },
     weekly: { section: "insights", group: "Insights", label: "Weekly review", help: "Write (or open) this week's review Page from the numbers. Also SPC t w, or TODAY's Weekly review." },
     first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
     start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },

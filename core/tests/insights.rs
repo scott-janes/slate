@@ -350,6 +350,8 @@ fn blocked_by_reason_groups_the_blocked_cards_by_their_reason() {
         "t/TICK-004.md",
         "---\ntype: ticket\nstatus: blocked\n---\n# T\n",
     );
+    // A reason that reads "no reason" is still a reason, not none.
+    env.put("t/TICK-006.md", &blocked("no reason"));
     // Not Blocked: an old reason there doesn't count.
     env.put(
         "t/TICK-005.md",
@@ -372,6 +374,7 @@ fn blocked_by_reason_groups_the_blocked_cards_by_their_reason() {
         [
             ("waiting on the API key", 2),
             ("needs a design", 1),
+            ("no reason", 1),
             ("no reason", 1)
         ]
     );
@@ -381,10 +384,14 @@ fn blocked_by_reason_groups_the_blocked_cards_by_their_reason() {
             "t/TICK-001.md",
             "t/TICK-002.md",
             "t/TICK-003.md",
-            "t/TICK-004.md"
+            "t/TICK-004.md",
+            "t/TICK-006.md"
         ]
     );
     assert_eq!(blocked.items[3].detail, "no reason");
+    // The card with none is in the last group; the literal one sorts as a reason.
+    let none: Vec<bool> = blocked.groups.iter().map(|g| g.none).collect();
+    assert_eq!(none, [false, false, false, true]);
 }
 
 #[test]

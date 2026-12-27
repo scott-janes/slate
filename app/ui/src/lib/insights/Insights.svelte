@@ -1,7 +1,7 @@
 <script lang="ts">
   // INSIGHTS (SPC 4): six numbered tiles over every Space (or one), for
   // the last 7, 14, 30 or 90 days: Cards done per day, cycle time, grill
-  // rounds, Claude vs you, stale Cards and per project. Every number is
+  // rounds, blocked by reason, stale Cards and per project. Every number is
   // slate-core's (`insights`); this only draws them, each chart with a
   // text equivalent. 1-6 picks a tile, <cr> (or a click) drills into it:
   // the tile with the Cards or Pages behind it, j/k and <cr> (or a click)

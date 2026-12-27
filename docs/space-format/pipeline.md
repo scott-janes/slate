@@ -280,8 +280,11 @@ History; it writes nothing except the weekly review page.
   an old `state:` that reads as Doing) to the last that wrote a Done one
   (cards only). The `slate: migrate status` commit is left out: it
   changes words, not columns.
-- **Claude vs you**: lines added plus removed in `slate (claude): ` and
-  `slate: ` commits; outside commits count for nobody.
+- **Blocked by reason** (INSIGHTS): the cards in Blocked now, grouped by
+  their `blocked_reason:` (see [Moving a card](cards.md#moving-a-card)),
+  most first; cards without one are the last group, `no reason`.
+- **Claude vs you** (the weekly review): lines added plus removed in
+  `slate (claude): ` and `slate: ` commits; outside commits count for nobody.
 - **Stale**: an open card or task whose Page hasn't changed (uncommitted changes,
   else its last commit, else its file's time) for 7 days or more.
 

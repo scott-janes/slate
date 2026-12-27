@@ -63,8 +63,10 @@ describe("Board card priority and age", () => {
 
     const keys = card("Keys");
     expect(within(keys).getByTestId("age")).toHaveTextContent(/^blocked 3d$/);
+    // One phrase in the card's head: the age, then why.
+    expect(within(keys).getByTestId("kind")).toHaveTextContent("blocked 3d: waiting on the API key");
     const reason = within(keys).getByTestId("blocked-reason");
-    expect(reason).toHaveTextContent("waiting on the API key");
+    expect(reason).toHaveTextContent(/^: waiting on the API key$/);
     expect(reason).toHaveAttribute("title", "Blocked: waiting on the API key");
     expect(within(card("Stuck")).queryByTestId("blocked-reason")).toBeNull();
     // A Doing card's age is only its days.
