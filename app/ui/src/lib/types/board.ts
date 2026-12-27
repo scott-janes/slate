@@ -62,7 +62,7 @@ export interface PageInfo {
   /** A ticket's, grill round's or spec's plan: its `plan.md`. */
   plan: string | null;
   /** That plan's title. */
-  plan_title?: string | null;
+  plan_title: string | null;
   /** A plan's tickets, counted (open: not in Done) and each with its state. */
   tickets: Rollup | null;
   /** Counted on its plan's card instead of shown as its own. */
@@ -119,7 +119,7 @@ export interface Pipeline {
   jira: Jira | null;
   stages: Stage[];
   /** Its tickets, done of all, counted as its card counts them; null without any. */
-  tickets?: { done: number; total: number } | null;
+  tickets: { done: number; total: number } | null;
 }
 
 /** A ticket in its plan's stack (slate-core `pipeline::StackTicket`). */

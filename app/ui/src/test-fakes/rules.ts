@@ -227,6 +227,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       progress,
       action,
       plan: front(text, "plan"),
+      plan_title: null,
       tickets: null,
       rolled_up: false,
       jira: kind === "plan" ? fakeJira(text) : null,
@@ -467,7 +468,12 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
   for (const c of cards) {
     const plan = c.page!.plan ? cards.find((p) => p.path === c.page!.plan) : plans.includes(c) ? c : null;
     if (!plan?.page!.tickets?.total || !c.page!.run) continue;
-    if (c === plan && c.page!.run !== "Build") c.page!.run = "Build";
+    if (c === plan) {
+      // Its Build names the lowest-numbered ready ticket (the build takes them in order).
+      const num = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Infinity);
+      const next = c.page!.tickets!.tickets.filter((t) => t.group === "next").sort((a, b) => num(a.id) - num(b.id))[0];
+      c.page!.run = next ? `Build ${next.id}` : "Build";
+    }
     if (c.kind === "spec") c.page!.run = null;
   }
   return cards;

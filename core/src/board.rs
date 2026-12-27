@@ -209,17 +209,22 @@ fn after_their_plans(cards: Vec<&PageCard>) -> Vec<&PageCard> {
         .filter(|c| c.kind.as_deref() == Some("plan"))
         .map(|c| c.path.as_str())
         .collect();
-    let follows = |c: &PageCard| {
-        c.kind.as_deref() == Some("ticket") && c.plan.as_deref().is_some_and(|p| plans.contains(p))
-    };
-    let mut out = Vec::with_capacity(cards.len());
-    for card in cards.iter().filter(|c| !follows(c)) {
-        out.push(*card);
-        out.extend(
-            cards
-                .iter()
-                .filter(|t| follows(t) && t.plan.as_deref() == Some(card.path.as_str())),
-        );
+    let mut followers: std::collections::HashMap<&str, Vec<&PageCard>> = Default::default();
+    let mut rest = Vec::with_capacity(cards.len());
+    for card in cards {
+        match card.plan.as_deref() {
+            Some(plan) if card.kind.as_deref() == Some("ticket") && plans.contains(plan) => {
+                followers.entry(plan).or_default().push(card);
+            }
+            _ => rest.push(card),
+        }
+    }
+    let mut out = Vec::with_capacity(rest.len());
+    for card in rest {
+        out.push(card);
+        if let Some(tickets) = followers.remove(card.path.as_str()) {
+            out.extend(tickets);
+        }
     }
     out
 }

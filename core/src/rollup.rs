@@ -111,7 +111,7 @@ fn listed_order(a: &RolledTicket, b: &RolledTicket) -> Ordering {
 }
 
 /// An id as its text before the number, then the number.
-fn id_key(id: &str) -> (&str, u64, &str) {
+pub(crate) fn id_key(id: &str) -> (&str, u64, &str) {
     let digits = id.trim_end_matches(|c: char| !c.is_ascii_digit());
     let start = digits
         .rfind(|c: char| !c.is_ascii_digit())

@@ -309,3 +309,36 @@ fn a_plan_cards_build_names_its_next_ticket() {
         "Build TICK-002"
     );
 }
+
+/// The ticket named is the lowest-numbered ready one, whatever its
+/// priority: the build takes ready tickets in order.
+#[test]
+fn a_plan_cards_build_names_the_lowest_numbered_ready_ticket() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v8/plan.md",
+        "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# V8\n",
+    );
+    space.put(
+        "plans/v8/tickets/TICK-002-b.md",
+        "---\ntype: ticket\nstatus: todo\n---\n# TICK-002: B\n",
+    );
+    space.put(
+        "plans/v8/tickets/TICK-005-e.md",
+        "---\ntype: ticket\nstatus: todo\npriority: 1\n---\n# TICK-005: E\n",
+    );
+    let spaces = space.spaces();
+    let card = spaces
+        .get(None)
+        .unwrap()
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/v8/plan.md")
+        .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(&card).unwrap()["page"]["run"],
+        "Build TICK-002"
+    );
+}

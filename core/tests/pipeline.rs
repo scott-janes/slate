@@ -321,3 +321,12 @@ fn the_plan_card_and_the_pipeline_count_the_same_tickets() {
     // The stack holds the same tickets (blockers first, else path order).
     assert_eq!(stack, ["TICK-003", "TICK-001", "TICK-002"]);
 }
+
+#[test]
+fn a_plan_without_tickets_counts_none() {
+    let env = TempSpace::new();
+    env.put("plans/q/plan.md", "---\ntype: plan\n---\n# Q\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    assert_eq!(notes.pipeline("plans/q/plan.md").unwrap().tickets, None);
+}

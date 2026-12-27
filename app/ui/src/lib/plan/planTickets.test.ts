@@ -32,7 +32,7 @@ const planCard = (r: Rollup): Card => ({
   group: null,
   personal: false,
   round: null,
-  page: { column: "doing", type: "plan", status: "doing", stage: null, progress: { open: 0, total: 0 }, action: null, plan: null, tickets: r, rolled_up: false },
+  page: { column: "doing", type: "plan", status: "doing", stage: null, progress: { open: 0, total: 0 }, action: null, plan: null, plan_title: null, tickets: r, rolled_up: false },
 });
 
 /** 31 done, one in progress, two next, three blocked: slate v1 as the review saw it. */

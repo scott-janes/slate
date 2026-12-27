@@ -169,7 +169,8 @@ impl PageCard {
             self.tickets.as_ref().and_then(|r| {
                 r.tickets
                     .iter()
-                    .find(|t| t.group == crate::rollup::TicketGroup::Next)
+                    .filter(|t| t.group == crate::rollup::TicketGroup::Next)
+                    .min_by(|a, b| crate::rollup::id_key(&a.id).cmp(&crate::rollup::id_key(&b.id)))
                     .map(|t| t.id.as_str())
             })
         };
@@ -177,6 +178,7 @@ impl PageCard {
             Some(crate::claude::SwCommand::Build) => self.ticket_id.as_deref().or_else(next),
             _ => None,
         };
+        // (`next` is the lowest-numbered ready ticket: the build takes them in order.)
         Some(match id {
             Some(id) => format!("{step} {id}"),
             None => step.to_string(),
@@ -578,7 +580,12 @@ impl Space {
             .into_iter()
             .filter_map(|path| {
                 let text = std::fs::read_to_string(self.path().join(&path)).ok()?;
-                PageCard::read(self.name(), &path, &text)
+                let card = PageCard::read(self.name(), &path, &text)?;
+                // An untyped Page in `tickets/` is a ticket only in a plan.
+                let untyped = card.kind.as_deref() == Some("ticket")
+                    && card.status.is_none()
+                    && Document::parse(&text).value("type").is_none();
+                (!untyped || self.plan_of(&path).is_some()).then_some(card)
             })
             .collect())
     }
@@ -603,10 +610,18 @@ impl Space {
             .collect())
     }
 
-    /// Every Page card, linked as the Board rule does, none left out.
-    pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
+    /// Every Page card linked as the Board rule does, without the agents'
+    /// next steps ([`Space::linked_page_cards`] adds those): what a plan's
+    /// pipeline and stack need to find its tickets.
+    pub(crate) fn linked_cards(&self) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.page_cards()?;
         link(&mut cards);
+        Ok(cards)
+    }
+
+    /// Every Page card, linked as the Board rule does, none left out.
+    pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
+        let mut cards = self.linked_cards()?;
         for card in &mut cards {
             let agents_step = card.action.is_none()
                 && card.column != Column::Done

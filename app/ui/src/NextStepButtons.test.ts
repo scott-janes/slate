@@ -45,6 +45,22 @@ describe("the Board's next-step buttons", () => {
     expect(document.querySelector("[aria-current=true] [data-testid=card-run]")).toBeNull();
   });
 
+  it("a plan card's Build names the lowest-numbered ready ticket, whatever its priority", async () => {
+    fakeBackend(
+      {
+        ...pages(),
+        "plans/v2/tickets/TICK-033-later.md": "---\ntype: ticket\nstatus: todo\npriority: 1\n---\n# Later\n",
+        "plans/v2/tickets/TICK-031-first.md": "---\ntype: ticket\nstatus: todo\n---\n# First\n",
+      },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(runOf("Plan v2")).toBeTruthy());
+
+    expect(runOf("Plan v2")).toHaveTextContent(/^Build TICK-031$/);
+    expect(runOf("Plan v2")).toHaveAccessibleName("Run: Build TICK-031");
+  });
+
   it("runs what the card menu's r runs", async () => {
     const backend = fakeBackend(pages(), { mode: "plan" });
     render(App);

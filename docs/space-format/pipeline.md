@@ -6,8 +6,13 @@ Part of [the Space format](index.md).
 
 PLAN shows a plan as a **pipeline** (`i` on a plan card, or on any Page
 card of the plan) and its tickets as a **stack** (`s`). Both are read from
-the plan's folder; the stack and the ticket cards on the Board also show
-each ticket's **repo status** from the project's repository.
+the plan's folder, except its tickets: those are the plan's tickets by the
+Board rule (see [The Board rule](cards.md#the-board-rule): in its
+`tickets/`, or tied in by `plan:` from anywhere), the same ones its card
+counts. The pipeline also counts them, done of all (`1/3 done` on its
+`tickets` stage; none without tickets). The stack and the ticket cards on
+the Board also show each ticket's **repo status** from the project's
+repository.
 
 ### A plan's pipeline
 

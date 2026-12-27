@@ -235,6 +235,15 @@ struct PlanPage {
     part: Part,
 }
 
+/// A Page's file name without `.md`.
+fn stem_of(path: &str) -> String {
+    path.rsplit('/')
+        .next()
+        .unwrap_or(path)
+        .trim_end_matches(".md")
+        .to_string()
+}
+
 /// The word shown for a Page: its stage, else its status.
 fn state_of(path: &str, doc: &Document) -> Option<String> {
     crate::status::label(path, doc)
@@ -268,21 +277,13 @@ impl Space {
             let doc = Document::parse(text);
             let inside = &p[folder.len()..];
             let in_folder = |name: &str| inside.starts_with(&format!("{name}/"));
-            let stem = p
-                .rsplit('/')
-                .next()
-                .unwrap_or(&p)
-                .trim_end_matches(".md")
-                .to_string();
+            let stem = stem_of(&p);
             let kind = doc.value("type");
             let part = if let Some(round) = grill::round_of(&doc) {
                 Part::Round {
                     open: round.open(),
                     status: round.status,
                 }
-            } else if kind == Some("ticket") || (kind.is_none() && in_folder("tickets")) {
-                // Tickets come from the Board rule, below.
-                continue;
             } else if kind == Some("spec") || (kind.is_none() && in_folder("spec")) {
                 Part::Spec
             } else if kind == Some("review") || (kind.is_none() && in_folder("reviews")) {
@@ -302,20 +303,14 @@ impl Space {
         }
         // The plan's tickets as its card counts them: in its `tickets/`, or
         // tied in by `plan:` from anywhere (the Board rule).
-        for card in self.linked_page_cards()? {
+        for card in self.linked_cards()? {
             if card.kind.as_deref() != Some("ticket") || card.plan.as_deref() != Some(&plan) {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(self.path().join(&card.path)) else {
                 continue;
             };
-            let stem = card
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&card.path)
-                .trim_end_matches(".md")
-                .to_string();
+            let stem = stem_of(&card.path);
             parts.push(PlanPage {
                 title: card.title.clone(),
                 part: Part::Ticket {

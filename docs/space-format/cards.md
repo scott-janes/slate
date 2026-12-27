@@ -336,9 +336,9 @@ page_cards:
 The Board shows work that needs the user or is moving, not every Page:
 
 > A Page is a card if it has frontmatter `status:`, or its `type` is
-> `plan`, `spec`, `grill-round` or `ticket`, or it has no `type` and is in
-> a `tickets/` folder (a ticket; with no `status:` it is in To do). A
-> ticket is shown as its own
+> `plan`, `spec`, `grill-round` or `ticket`, or it has no `type` and is
+> directly in a plan's `tickets/` folder (a ticket; with no `status:` it is
+> in To do). A ticket is shown as its own
 > card only when its column is Awaiting you, Doing or Blocked;
 > otherwise it is counted on its plan's card and listed when the plan card
 > is expanded. A card in Done is shown while its `done:` date is this
@@ -351,7 +351,11 @@ The Board shows work that needs the user or is moving, not every Page:
   above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
   plan is always its own card, in its own column. This one rule decides a
   plan's tickets everywhere: its card's count, its pipeline's stages and
-  done/total, and its stack.
+  done/total, and its stack. A Page with no `type` in a `tickets/` folder
+  that no plan holds is not a card.
+- **A plan card's Build names the ticket it runs**: the lowest-numbered
+  of its tickets in To do waiting on nothing open ("Build TICK-036"), as
+  the build takes them in order.
 - **A plan card rolls up its tickets**: it counts them (open is every
   ticket not in Done, of all of them) and lists them open work first, in
   groups: `doing` (in Doing), `awaiting-you`, `next` (in To do and waiting
@@ -702,9 +706,60 @@ leaves one already there. The card shows "blocked 3d: <reason>"
 ("blocked 3d" without one). The Board
 sorts a column by priority, then by `since:`, oldest first (Done keeps
 newest done date first), and shows how long a Doing or Blocked card has
-been there. A grill round isn't moved by
+been there. A ticket whose plan's card is in the same column then moves to
+just after it (its plan's tickets keeping their order), so a plan and the
+tickets being worked on read together. A grill round isn't moved by
 hand: it is answered when its questions are (see
 [Answer protocol](grill-rounds.md#answer-protocol)), so moving one is refused.
+
+#### Example: board-order-ticket-after-plan
+
+Today: `2026-01-16`. By priority and `since:` alone the Doing column would
+read X, TICK-001, Y, Auth; with the ticket after its plan's card it reads
+X, Y, Auth, TICK-001.
+
+Page `notes/x.md`:
+
+```markdown
+---
+status: doing
+priority: 1
+since: 2026-01-12
+---
+# X
+```
+
+Page `notes/y.md`:
+
+```markdown
+---
+status: doing
+since: 2026-01-08
+---
+# Y
+```
+
+Page `plans/p/plan.md`:
+
+```markdown
+---
+type: plan
+status: doing
+since: 2026-01-10
+---
+# Auth
+```
+
+Page `plans/p/tickets/TICK-001-a.md`:
+
+```markdown
+---
+type: ticket
+status: doing
+since: 2026-01-05
+---
+# TICK-001: A
+```
 
 #### Example: page-card-move-state
 
