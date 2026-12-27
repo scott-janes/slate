@@ -233,6 +233,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       run: action || column === "done" || kind === "grill" ? null : fakeRunLabel(fakeNextStep("", path, text)),
       since: front(text, "since"),
       age_days: fakeAgeDays(front(text, "since")),
+      blocked_reason: column === "blocked" ? front(text, "blocked_reason") : null,
     },
   };
 }

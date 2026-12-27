@@ -73,6 +73,8 @@ export interface PageInfo {
   since?: string | null;
   /** Whole days in its column (from `since:`, else its file's last change), counted by slate-core. */
   age_days?: number | null;
+  /** While Blocked: why (frontmatter `blocked_reason:`). */
+  blocked_reason?: string | null;
 }
 
 /** A plan's Jira issue (slate-core `pipeline::Jira`): slate never calls Jira. */

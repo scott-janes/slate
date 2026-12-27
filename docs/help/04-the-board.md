@@ -16,7 +16,9 @@ file. Its five columns are **Awaiting you**, **To do**, **Doing**,
 A card shows its kind, its priority (a red **P1**, a quieter **P2** or
 **P3**), a count with a bar ("2/5 criteria"), the title, project, agent and
 age, and its stage. A Doing or Blocked card also shows how long it has been
-there ("9d"): amber from 7 days, red from 14. A column lists priority 1
+there ("9d"): amber from 7 days, red from 14. A Blocked card reads
+"blocked 3d", with why under its title when it was blocked with a reason
+(Claude's build gives one; MCP `set_page` takes `reason`). A column lists priority 1
 first, then the cards that have waited longest.
 
 ## Awaiting you

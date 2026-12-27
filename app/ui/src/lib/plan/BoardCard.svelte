@@ -1,7 +1,8 @@
 <script lang="ts">
   // What a Board card shows (inside its button in `Board.svelte`), only
   // what its column doesn't say: its kind (or a todo's list), its priority
-  // mark (P1–P3), how long a Doing or Blocked card has been there, presence
+  // mark (P1–P3), how long a Doing or Blocked card has been there (and why
+  // a Blocked one is blocked, under its title), presence
   // and progress; its title; project, agent and age; a ticket's repo
   // status; then quiet badges: No project (else a line Card's status), its
   // stage and its action; its Jira badge. Compact, it is one line: kind
@@ -49,8 +50,11 @@
     const at = card.page?.column;
     const column = at === "doing" || at === "blocked" ? COLUMNS.find((c) => c.id === at)?.label : undefined;
     if (days == null || !column) return null;
-    return { days, column, tone: days >= 14 ? "late" : days >= 7 ? "slow" : undefined };
+    const text = at === "blocked" ? `blocked ${days}d` : `${days}d`;
+    return { days, column, text, tone: days >= 14 ? "late" : days >= 7 ? "slow" : undefined };
   });
+  /** Why a Blocked card is blocked (`blocked_reason:`), or null. */
+  const reason = $derived(card.page?.column === "blocked" ? (card.page.blocked_reason ?? null) : null);
 
   const kind = $derived(card.page ? kindOf(card.path, card.kind) : "todo");
 
@@ -73,8 +77,9 @@
 <span class="card-line">
   <KindIcon {kind} />
   {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
-  {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.days}d</span>{/if}
+  {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{/if}
   <span class="min-w-[35%] flex-1 truncate font-medium" data-card-title>{card.title}</span>
+  {#if reason}<span class="blocked-reason min-w-0 shrink-[4] truncate" data-testid="blocked-reason" title="Blocked: {reason}">{reason}</span>{/if}
   {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project">{card.project}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
   {#if card.page?.action}
@@ -92,7 +97,7 @@
   <KindIcon {kind} />
   {card.page ? KIND_LABELS[kind] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
   {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
-  {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.days}d</span>{/if}
+  {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
   {#if progressOf(card)}
     <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>
@@ -102,6 +107,7 @@
   {/if}
 </span>
 <span class="mt-1.5 block text-[13px] leading-[18px] font-semibold" data-card-title>{card.title}</span>
+{#if reason}<span class="blocked-reason mt-1 block" data-testid="blocked-reason" title="Blocked: {reason}">{reason}</span>{/if}
 <span class="mt-1 flex flex-wrap gap-x-1.5 font-mono text-[11px] text-chrome-muted" data-testid="meta">
   {#each [card.project, agentName(card.agent), modified !== undefined ? ago(modified) : ""].filter(Boolean) as bit, i (i)}
     <span class="break-all">{i ? " · " : ""}{bit}</span>

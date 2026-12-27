@@ -21,6 +21,7 @@ const AGED = {
   "notes/six.md": "---\nstatus: doing\nsince: 2026-12-18\n---\n# Six\n",
   "notes/week.md": "---\nstatus: doing\nsince: 2026-12-17\n---\n# Week\n",
   "notes/fortnight.md": "---\nstatus: blocked\nsince: 2026-12-10\n---\n# Fortnight\n",
+  "notes/waiting-on-key.md": "---\nstatus: blocked\nsince: 2026-12-21\nblocked_reason: waiting on the API key\n---\n# Keys\n",
 };
 
 async function agedBoard(compact = false) {
@@ -45,7 +46,7 @@ describe("Board card priority and age", () => {
     await agedBoard();
 
     const stuck = within(card("Stuck")).getByTestId("age");
-    expect(stuck).toHaveTextContent("16d");
+    expect(stuck).toHaveTextContent(/^blocked 16d$/);
     expect(stuck).toHaveAttribute("data-tone", "late");
     expect(stuck).toHaveAttribute("title", "16 days in Blocked");
     const slow = within(card("Slow")).getByTestId("age");
@@ -55,6 +56,19 @@ describe("Board card priority and age", () => {
     expect(fresh).toHaveTextContent("2d");
     expect(fresh).not.toHaveAttribute("data-tone");
     expect(within(card("Waiting")).queryByTestId("age")).toBeNull();
+  });
+
+  it("says why a Blocked card is blocked, after how long: blocked 3d: <reason>", async () => {
+    await agedBoard();
+
+    const keys = card("Keys");
+    expect(within(keys).getByTestId("age")).toHaveTextContent(/^blocked 3d$/);
+    const reason = within(keys).getByTestId("blocked-reason");
+    expect(reason).toHaveTextContent("waiting on the API key");
+    expect(reason).toHaveAttribute("title", "Blocked: waiting on the API key");
+    expect(within(card("Stuck")).queryByTestId("blocked-reason")).toBeNull();
+    // A Doing card's age is only its days.
+    expect(within(card("Slow")).getByTestId("age")).toHaveTextContent(/^9d$/);
   });
 
   it("turns amber at exactly 7 days and red at exactly 14", async () => {
@@ -68,8 +82,9 @@ describe("Board card priority and age", () => {
   it("keeps the age chip on a compact card", async () => {
     await agedBoard(true);
 
-    expect(within(card("Stuck")).getByTestId("age")).toHaveTextContent("16d");
-    // Stuck, Slow, Fresh, Six, Week and Fortnight: the Doing and Blocked cards with a `since:`.
-    expect(screen.queryAllByTestId("age")).toHaveLength(6);
+    expect(within(card("Stuck")).getByTestId("age")).toHaveTextContent("blocked 16d");
+    expect(within(card("Keys")).getByTestId("blocked-reason")).toHaveTextContent("waiting on the API key");
+    // Stuck, Slow, Fresh, Six, Week, Fortnight and Keys: the Doing and Blocked cards with a `since:`.
+    expect(screen.queryAllByTestId("age")).toHaveLength(7);
   });
 });

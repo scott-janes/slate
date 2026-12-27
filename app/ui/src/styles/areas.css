@@ -178,6 +178,12 @@ li:has(> .card-run) > .board-card {
   color: var(--chips-blocked);
   font-weight: 700;
 }
+/* Why a Blocked card is blocked (`blocked_reason:`), under its title. */
+.blocked-reason {
+  color: var(--chips-blocked);
+  font-size: 11px;
+  line-height: 15px;
+}
 .pill-key {
   height: 14px;
   min-width: 14px;
