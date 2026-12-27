@@ -37,12 +37,9 @@
 
   const space = $derived(w.space);
 
-  /** The breadcrumb shows every segment once its "…" is clicked; a new Page collapses it again. */
-  let wholePath = $state(false);
-  $effect(() => {
-    void path;
-    wholePath = false;
-  });
+  /** The path whose "…" was clicked: its breadcrumb shows every segment; another Page's collapses again. */
+  let shownWhole = $state<string | null>(null);
+  const wholePath = $derived(shownWhole === path);
   /** The segments shown, `null` standing for the collapsed middle. */
   const crumbs = $derived.by((): (string | null)[] => {
     const parts = path.split("/");
@@ -67,7 +64,7 @@
     {#each crumbs as part, i (i)}
       {#if i > 0}<span class="shrink-0 text-chrome-muted" aria-hidden="true">›</span>{/if}
       {#if part === null}
-        <button type="button" class="shrink-0 text-chrome-muted hover:text-chrome-fg" data-part aria-label="Show the whole path" title={path} onclick={() => (wholePath = true)}>…</button>
+        <button type="button" class="shrink-0 text-chrome-muted hover:text-chrome-fg" data-part aria-label="Show the whole path" title={path} onclick={() => (shownWhole = path)}>…</button>
       {:else}
         <span data-part class={i === crumbs.length - 1 ? "min-w-[12ch] truncate whitespace-nowrap text-chrome-fg" : "min-w-0 shrink-[100] truncate text-chrome-muted"}>{part}</span>
       {/if}

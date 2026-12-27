@@ -30,7 +30,8 @@ and MCP are thin layers over it.
   (images), `filing.rs`, `capture.rs`, `format.rs`.
 - Cards and boards (the UI and MCP say **task** for a line Card and
   **card** for a Page card): `cards.rs` (line Cards), `page_cards.rs` (Page cards,
-  the Board rule), `rollup.rs` (a plan card's tickets, grouped), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
+  the Board rule), `status.rs` (`status:`/`stage:`, old `state:`),
+  `lifecycle.rs` (the header's type and stage pills), `rollup.rs` (a plan card's tickets, grouped), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`),
   `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the

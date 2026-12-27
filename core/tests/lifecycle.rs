@@ -117,3 +117,40 @@ fn set_type_refuses_another_type() {
     );
     assert_eq!(env.contents("plans/a/plan.md"), PLAN);
 }
+
+#[test]
+fn a_plan_md_without_a_type_is_a_plan() {
+    let env = TempSpace::new();
+    env.put("plans/b/plan.md", "# B\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    notes
+        .set_stage("plans/b/plan.md", "grilling", Author::User)
+        .unwrap();
+
+    assert_eq!(
+        env.contents("plans/b/plan.md"),
+        "---\nstage: grilling\n---\n# B\n"
+    );
+}
+
+#[test]
+fn set_stage_refuses_a_page_with_no_type_and_a_missing_page() {
+    let env = TempSpace::new();
+    env.put("loose.md", "# Loose\n");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let err = notes
+        .set_stage("loose.md", "draft", Author::User)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`loose.md` says no type: set its type first"
+    );
+    let err = notes
+        .set_stage("gone.md", "draft", Author::User)
+        .unwrap_err();
+    assert!(matches!(err, LifecycleError::Page(_)));
+    let err = notes.set_type("gone.md", "plan", Author::User).unwrap_err();
+    assert!(matches!(err, LifecycleError::Page(_)));
+}

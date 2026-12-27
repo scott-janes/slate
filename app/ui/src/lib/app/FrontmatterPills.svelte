@@ -10,15 +10,13 @@
   import { api, type PageEdit } from "../api";
   import { message } from "../pageSession.svelte";
   import { showMenu } from "./menus";
-  import { frontmatterFields } from "../frontmatter";
   import { fileToProject } from "./overlays";
   import { type PillActions, pillMenu, pillsOf } from "./pills";
   import type { AppWindow } from "./window.svelte";
 
   let { w, path }: { w: AppWindow; path: string } = $props();
 
-  const pills = $derived(pillsOf(w.session.liveText));
-  const kind = $derived(frontmatterFields(w.session.liveText).type?.value);
+  const pills = $derived(pillsOf(w.session.liveText, path));
 
   /** A status's dot colour (the Board's column colours). */
   const DOT: Record<string, string> = {
@@ -68,7 +66,7 @@
         aria-haspopup="menu"
         aria-label="{p.key}: {p.label}"
         title="{p.key}: {p.unset ? 'not set' : p.value}. Click to change it"
-        onclick={(e) => showMenu(w, `Set ${p.key}`, pillMenu(p, actions, kind), e.currentTarget)}
+        onclick={(e) => showMenu(w, `Set ${p.key}`, pillMenu(p, actions), e.currentTarget)}
       >
         {#if p.key === "status" && DOT[p.value]}<span class="badge-dot" style:--dot={DOT[p.value]} aria-hidden="true"></span>{/if}
         {p.label}

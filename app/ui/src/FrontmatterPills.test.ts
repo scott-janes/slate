@@ -149,6 +149,13 @@ describe("frontmatter pills", () => {
     expect(view().state.doc.toString()).toBe("---\ntype: note\nstage: grilled\n---\n# Plan v1\n");
   });
 
+  it("a ticket's project pill can't move it: it offers only Edit in frontmatter", async () => {
+    await open();
+
+    await userEvent.click(pills().getByRole("button", { name: "project: slate" }));
+    expect(within(await screen.findByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual(["Edit in frontmatter"]);
+  });
+
   it("the project pill runs Move to project: a plan moves with its folder", async () => {
     const backend = await open(MOVABLE);
 

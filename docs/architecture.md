@@ -35,6 +35,10 @@ is `space-format/` (start at its `index.md`).
   read old Pages (`read`, `label`) and to rewrite them (`migrate`,
   `Space::migrate_status`, the `slate migrate-status` CLI, which commits
   `slate: migrate status`).
+- `lifecycle.rs` is a Page's type and stage as WRITE's header pills set
+  them: `PAGE_TYPES` (plan, spec, ticket, note), `stages_of` (a plan's
+  draft/grilling/grilled/specced, a spec's draft/ready) and
+  `Space::set_type` / `Space::set_stage`, each writing only its line.
 - `todos.rs` is personal todos: a Space's root `todo.md` (every task on it
   is a Card, `todo` without a status, grouped by heading) plus `status:
   todo` Cards anywhere (`Card::personal`); `Space::todos`/`Spaces::todos`

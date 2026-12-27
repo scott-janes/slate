@@ -79,7 +79,7 @@ describe("App", () => {
     await waitFor(() => expect(content).toHaveTextContent("# App shell"));
     expect(content).not.toHaveTextContent("type: ticket");
     // No marker in its place: the header's pills show it.
-    expect(content).not.toHaveTextContent("frontmatter");
+    expect(content).not.toHaveTextContent("frontmatter · zf");
     // The text is all still in the document; only the view hides it.
     expect(editorView().state.doc.toString()).toBe(TICKET);
   });

@@ -276,6 +276,34 @@ fn approve_spec_sets_ready_and_refuses_another_page() {
 }
 
 #[test]
+fn the_header_pills_set_type_and_stage_through_the_window_and_say_why_not() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    std::fs::create_dir_all(root.path().join("notes/plans/v1")).unwrap();
+    std::fs::write(
+        root.path().join("notes/plans/v1/plan.md"),
+        "---\ntype: plan\nstage: draft\n---\n# V1\n",
+    )
+    .unwrap();
+    let notes = notes(&config);
+
+    notes.set_page_stage("plans/v1/plan.md", "grilled").unwrap();
+    notes.set_page_type("plans/v1/plan.md", "spec").unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("notes/plans/v1/plan.md")).unwrap(),
+        "---\ntype: spec\nstage: grilled\n---\n# V1\n"
+    );
+    let err = notes
+        .set_page_stage("plans/v1/plan.md", "specced")
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "`specced` isn't a spec's stage: a spec's are draft, ready"
+    );
+}
+
+#[test]
 fn the_plan_sidebars_commands_add_a_ticket_and_a_grill_round_and_cycle_a_state() {
     let root = tempfile::tempdir().unwrap();
     let config = config_with_space(root.path());

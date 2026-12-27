@@ -2,6 +2,7 @@
 // capture, filing a plan to a project, the Harpoon menu and pins, and the
 // Space switcher.
 import { tick } from "svelte";
+import { movable } from "./pills";
 import { api, type Capture, type CaptureTarget } from "../api";
 import { message } from "../pageSession.svelte";
 import type { AppWindow } from "./window.svelte";
@@ -41,13 +42,12 @@ export function jumpToPin(w: AppWindow, n: number) {
 }
 
 /** A plan `f` can file: a plan.md, or a Page in the Inbox. */
-const fileable = (path: string) => path.endsWith("/plan.md") || /^[iI]nbox\//.test(path);
 
 /** `f`: asks which project to file the plan at `path` to. */
 export function fileToProject(w: AppWindow, path: string | null) {
   const name = w.space?.name;
   if (!name) return;
-  if (!path || !fileable(path)) {
+  if (!path || !movable(path)) {
     w.toasts.error("f files a plan to a project: a plan.md, or a plan or note in the Inbox");
     return;
   }

@@ -30,8 +30,13 @@ describe("pillsOf", () => {
   });
 
   it("says which pills can be set (not a grill round's type or status)", () => {
-    const ticket = pillsOf("---\ntype: ticket\nstatus: doing\npriority: 2\n---\n");
-    expect(ticket.map((p) => p.settable)).toEqual([true, true, true]);
+    const ticket = pillsOf("---\ntype: ticket\nstatus: doing\npriority: 2\nproject: slate\n---\n", "projects/slate/plans/a/tickets/T.md");
+    expect(ticket.map((p) => [p.key, p.settable])).toEqual([
+      ["type", true],
+      ["status", true],
+      ["project", false],
+      ["priority", true],
+    ]);
     const round = pillsOf("---\ntype: grill-round\nstatus: awaiting-you\n---\n");
     expect(round.map((p) => [p.key, p.settable])).toEqual([
       ["type", false],
@@ -41,10 +46,9 @@ describe("pillsOf", () => {
 });
 
 describe("pillMenu", () => {
-  const menuOf = (text: string, key: string) => {
+  const menuOf = (text: string, key: string, path = "") => {
     const done: unknown[] = [];
-    const pill = pillsOf(text).find((p) => p.key === key)!;
-    const kind = pillsOf(text).find((p) => p.key === "type")?.value;
+    const pill = pillsOf(text, path).find((p) => p.key === key)!;
     const items = pillMenu(
       pill,
       {
@@ -54,7 +58,6 @@ describe("pillMenu", () => {
         move: () => done.push("move"),
         edit: (line) => done.push({ line }),
       },
-      kind,
     );
     return { items, done };
   };
@@ -92,18 +95,24 @@ describe("pillMenu", () => {
     expect(done).toEqual([{ stage: "draft" }]);
   });
 
-  it("a type pill offers plan, spec, ticket and note; the project pill moves the Page", () => {
+  it("a plan.md without a type is a plan: its stage pill offers a plan's lifecycle", () => {
+    const { items } = menuOf("---\nstage: grilled\n---\n", "stage", "plans/v1/plan.md");
+    expect(items.map((i) => i.label)).toEqual(["draft", "grilling", "grilled", "specced", "Edit in frontmatter"]);
+  });
+
+  it("a type pill offers plan, spec, ticket and note; the project pill moves a plan.md", () => {
     const type = menuOf("---\ntype: ticket\nproject: slate\n---\n", "type");
     expect(type.items.map((i) => i.label)).toEqual(["plan", "spec", "ticket", "note", "Edit in frontmatter"]);
     type.items[1].run();
     expect(type.done).toEqual([{ type: "spec" }]);
-    const project = menuOf("---\ntype: ticket\nproject: slate\n---\n", "project");
+    const project = menuOf("---\ntype: plan\nproject: slate\n---\n", "project", "projects/slate/plans/a/plan.md");
     expect(project.items.map((i) => i.label)).toEqual(["Move to project…", "Edit in frontmatter"]);
     project.items[0].run();
     expect(project.done).toEqual(["move"]);
   });
 
-  it("an ADR's stage and a grill round's status are edited in the frontmatter", () => {
+  it("an ADR's stage, a grill round's status and a ticket's project are edited in the frontmatter", () => {
+    expect(menuOf("---\ntype: ticket\nproject: slate\n---\n", "project", "projects/slate/plans/a/tickets/TICK-001.md").items.map((i) => i.label)).toEqual(["Edit in frontmatter"]);
     expect(menuOf("---\ntype: adr\nstage: proposed\n---\n", "stage").items.map((i) => i.label)).toEqual(["Edit in frontmatter"]);
     expect(menuOf("---\ntype: grill-round\nstatus: awaiting-you\n---\n", "status").items.map((i) => i.label)).toEqual(["Edit in frontmatter"]);
   });

@@ -5,7 +5,7 @@
 //! ([`Space::set_type`], [`Space::set_stage`]). Status and priority go
 //! through `page_cards` (`set_page`), as the Board's do.
 
-use crate::pages::{Author, PageError, Written};
+use crate::pages::{Author, Page, PageError, Written};
 use crate::spaces::Space;
 
 /// The types the type pill offers, in its order.
@@ -25,12 +25,14 @@ pub fn stages_of(kind: &str) -> &'static [&'static str] {
 pub enum LifecycleError {
     #[error(transparent)]
     Page(#[from] PageError),
-    #[error("`{value}` isn't a type the header sets: plan, spec, ticket or note")]
+    #[error("`{value}` isn't a type the header sets: {}", or_list(&PAGE_TYPES))]
     BadType { value: String },
     #[error("`{stage}` isn't a {kind}'s stage: a {kind}'s are {}", stages_of(kind).join(", "))]
     BadStage { stage: String, kind: String },
     #[error("a {kind} has no stages")]
     NoStages { kind: String },
+    #[error("`{page}` says no type: set its type first")]
+    NoType { page: String },
 }
 
 impl Space {
@@ -42,7 +44,8 @@ impl Space {
                 value: kind.to_string(),
             });
         }
-        self.set_key(path, "type", kind, by)
+        let page = self.read(path)?;
+        self.set_key(&page, "type", kind, by)
     }
 
     /// Sets the Page's `stage:` to `stage`, one of its type's lifecycle
@@ -55,7 +58,9 @@ impl Space {
     ) -> Result<Written, LifecycleError> {
         let page = self.read(path)?;
         let kind = crate::status::kind(page.path(), page.document())
-            .unwrap_or("note")
+            .ok_or_else(|| LifecycleError::NoType {
+                page: page.path().to_string(),
+            })?
             .to_string();
         let stages = stages_of(&kind);
         if stages.is_empty() {
@@ -67,19 +72,28 @@ impl Space {
                 kind,
             });
         }
-        self.set_key(path, "stage", stage, by)
+        self.set_key(&page, "stage", stage, by)
     }
 
+    /// Writes `key: value` over the Page as it was read.
     fn set_key(
         &self,
-        path: &str,
+        page: &Page,
         key: &str,
         value: &str,
         by: Author,
     ) -> Result<Written, LifecycleError> {
-        let page = self.read(path)?;
         let mut doc = page.document().clone();
         doc.set(key, value);
         Ok(self.write_over(page.path(), page.text(), doc.as_str(), by)?)
+    }
+}
+
+/// `a, b, c or d`.
+fn or_list(words: &[&str]) -> String {
+    match words.split_last() {
+        Some((last, [])) => last.to_string(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
     }
 }
