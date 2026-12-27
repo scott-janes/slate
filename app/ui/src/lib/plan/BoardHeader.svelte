@@ -64,15 +64,12 @@
   {#if chips.length}
     <div class="ml-1 flex min-w-0 items-center gap-1.5 overflow-hidden" role="group" aria-label="Filters set">
       {#each chips as c (c.id)}
-        <button
-          class="pill filter-chip shrink-0"
-          aria-label="Remove filter: {c.label}"
-          title="Remove the filter {c.label}"
-          data-action={c.action}
-          onclick={() => onremove(c)}
-        >
-          {c.label} <span aria-hidden="true">×</span>
-        </button>
+        <span class="pill filter-chip shrink-0">
+          <button aria-label="Filter: {c.label} (change it)" title="Change the filter {c.label}" data-action={c.action} onclick={() => void filters?.focus(c.id)}
+            >{c.label}</button
+          >
+          <button aria-label="Remove filter: {c.label}" title="Remove the filter {c.label}" onclick={() => onremove(c)}>×</button>
+        </span>
       {/each}
     </div>
   {/if}

@@ -95,5 +95,6 @@ export function modeContext(w: AppWindow): ModeContext {
       return w.boardColumn;
     },
     clearBoardColumn: () => (w.boardColumn = null),
+    boardView: w.boardView,
   };
 }

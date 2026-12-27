@@ -31,7 +31,7 @@
   // `BoardCard.svelte` (what a card shows), `BoardHeader.svelte` (the
   // header and its filters).
   import { onMount, tick, untrack } from "svelte";
-  import { api, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
+  import { api, type AgentKind, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
@@ -87,7 +87,9 @@
   /** On an expanded plan card: the row of its list selected (`planRows`), or null for the card. */
   let sub = $state<number | null>(null);
   /** The plan cards whose done tickets show, by path. */
-  let doneShown = $state<string[]>([]);
+  // Kept by the window (`ctx.boardView`) so it lasts until the app quits; else its own.
+  const ownView = $state({ doneShown: [] as string[] });
+  const view = $derived(ctx.boardView ?? ownView);
   /** The spec open for approval. */
   let approving = $state<Card | null>(null);
   let approveView = $state<ReturnType<typeof SpecApprove>>();
@@ -137,7 +139,7 @@
   const isExpanded = (card: Card | null) => !!card && hasTickets(card) && expanded.includes(card.path);
   /** An expanded plan card's rows; none on any other card. */
   const rowsOf = (card: Card | null): PlanRow[] =>
-    card && isExpanded(card) ? planRows(card.page!.tickets!, doneShown.includes(card.path)) : [];
+    card && isExpanded(card) ? planRows(card.page!.tickets!, view.doneShown.includes(card.path)) : [];
   /** The row selected on an expanded plan card. */
   const selectedRow = $derived(sub !== null ? (rowsOf(selected)[sub] ?? null) : null);
   const isCollapsed = (id: ColumnId) => id === "done" && !doneOpen;
@@ -214,8 +216,9 @@
   }
 
   /** Shows or folds a plan card's done tickets, keeping its "N done" row selected. */
-  function toggleDone(card: Card, open = !doneShown.includes(card.path)) {
-    doneShown = open ? [...doneShown.filter((p) => p !== card.path), card.path] : doneShown.filter((p) => p !== card.path);
+  function toggleDone(card: Card, open = !view.doneShown.includes(card.path)) {
+    const rest = view.doneShown.filter((p) => p !== card.path);
+    view.doneShown = open ? [...rest, card.path] : rest;
     const at = rowsOf(card).findIndex((r) => r.kind === "done");
     if (at >= 0) sub = at;
   }
@@ -245,7 +248,7 @@
     done: (e) => {
       const card = selected!;
       const row = selectedRow;
-      const shown = doneShown.includes(card.path);
+      const shown = view.doneShown.includes(card.path);
       if (row?.kind === "done" && e.key === "l" && !shown) return toggleDone(card, true);
       if (row?.kind === "ticket" && row.ticket.group === "done" && e.key === "h") return toggleDone(card, false);
       if (row?.kind === "done" && e.key === "h" && shown) return toggleDone(card, false);
@@ -675,18 +678,27 @@
   ) as KeyHandlers<BoardAction>;
 
   /**
-   * SPC a a and ⌘↵ in PLAN (`ModeViewExports.runSelected`): R on what is
-   * selected, a row's ticket or the card; false when nothing is selected.
+   * SPC a a, ⌘↵ and SPC a s in PLAN (`ModeViewExports.runSelected`): R on
+   * what is selected, a row's ticket or the card, with `agent` (else the
+   * default); false when nothing is selected.
    */
-  export function runSelected(): boolean {
+  export function runSelected(agent: AgentKind | null = null): boolean {
     if (selectedRow) {
-      if (buildable(selectedRow)) void rowHandlers.build(new KeyboardEvent("keydown", { key: "R" }));
-      else ctx.report("This row can't be built from here: R builds a Doing or Next ticket");
+      if (!buildable(selectedRow)) ctx.report("This row can't be built from here: R builds a Doing or Next ticket");
+      else if (ctx.agents?.connected === false) ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+      else void ctx.agents?.run(selected!.space, selectedRow.ticket.path, agent);
       return true;
     }
     if (!selected) return false;
-    void handlers.run(new KeyboardEvent("keydown", { key: "R" }));
+    if (agent && selected.page?.run) void ctx.agents?.run(selected.space, selected.path, agent);
+    else void handlers.run(new KeyboardEvent("keydown", { key: "R" }));
     return true;
+  }
+
+  /** The palette's Run in PLAN (`ModeViewExports.selectedRun`): the selected row's or card's step. */
+  export function selectedRun(): string | null {
+    if (selectedRow) return buildable(selectedRow) ? `Build ${selectedRow.ticket.id}` : null;
+    return selected?.page?.run ?? null;
   }
 
   /** A selected row's hints: its own keys, then folding the plan. */

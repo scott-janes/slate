@@ -2,7 +2,7 @@
 // count, Add, Compact and one Filters button. Filters opens a popover with
 // the view, project, Done window, kind, agent, Recently modified and No
 // project; each filter that is set shows as a removable chip by the title.
-// The keys stay: v, /, d, r, u.
+// The keys stay: v, /, D, r, u. A click on a chip opens Filters on that filter.
 import { screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -14,10 +14,9 @@ vi.mock("mermaid", () => ({
 
 const header = () => screen.getByTestId("board-header");
 const popover = () => document.getElementById("board-filters")!;
+/** Each chip's text with its ×, as the header shows it. */
 const chips = () =>
-  within(header())
-    .queryAllByRole("button", { name: /^Remove filter/ })
-    .map((c) => c.textContent?.replace(/\s+/g, " ").trim());
+  Array.from(header().querySelectorAll<HTMLElement>(".filter-chip")).map((c) => c.textContent?.replace(/\s+/g, " ").trim());
 
 describe("the Board's header", () => {
   it("opens on Agent, every project, Done this week: the title, the count, Add, Compact and Filters, and no chips", async () => {
@@ -67,17 +66,34 @@ describe("the Board's header", () => {
     expect(backend.of("board").at(-1)!.args.filter).toEqual({ project: null, agent: null, kind: null, done: "this-week", view: "agent" });
   });
 
-  it("the keys stay: v the view, d the Done window, r Recently modified, u No project; each shows its chip", async () => {
+  it("a click on a chip opens Filters on that filter, so it can be changed", async () => {
+    await board();
+    await openFilters();
+    await userEvent.selectOptions(within(popover()).getByRole("combobox", { name: "Project" }), "slate");
+    await userEvent.selectOptions(within(popover()).getByRole("combobox", { name: "Done" }), "Last week");
+    await userEvent.keyboard("{Escape}");
+    expect(popover()).not.toBeVisible();
+
+    await userEvent.click(within(header()).getByRole("button", { name: "Filter: Last week (change it)" }));
+
+    expect(popover()).toBeVisible();
+    await waitFor(() => expect(document.activeElement).toBe(within(popover()).getByRole("combobox", { name: "Done" })));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(header()).getByRole("button", { name: "Filter: slate (change it)" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(popover()).getByRole("combobox", { name: "Project" })));
+  });
+
+  it("the keys stay: v the view, D the Done window, r Recently modified, u No project; each shows its chip", async () => {
     await board();
 
     await userEvent.keyboard("v");
     await waitFor(() => expect(chips()).toEqual(["Personal ×"]));
     await userEvent.keyboard("vv");
     await waitFor(() => expect(chips()).toEqual([]));
-    await userEvent.keyboard("d");
+    await userEvent.keyboard("D");
     await waitFor(() => expect(chips()).toEqual(["Last week ×"]));
     await waitFor(() => expect(titles("Done")).toEqual(["Last week thing"]));
-    await userEvent.keyboard("dd");
+    await userEvent.keyboard("DD");
     await waitFor(() => expect(chips()).toEqual([]));
     await userEvent.keyboard("r");
     await waitFor(() => expect(chips()).toEqual(["Recently modified ×"]));

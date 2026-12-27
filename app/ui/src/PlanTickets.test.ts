@@ -177,6 +177,22 @@ describe("an expanded plan card", () => {
     expect(rowsOf(list).at(-1)).toBe("1 done");
   });
 
+  it("a done list opened stays open until the app quits, across leaving PLAN and coming back", async () => {
+    await expanded();
+    await userEvent.click(screen.getByRole("button", { name: /^1 done/ }));
+    expect(rowsOf(screen.getByRole("list", { name: "Tickets of CSV import" })).at(-1)).toBe("TICK-013");
+
+    await userEvent.keyboard("{Escape} 4");
+    await waitFor(() => expect(appMode()).toHaveTextContent("TODAY"));
+    await userEvent.keyboard(" 2");
+    await waitFor(() => expect(card("CSV import")).toBeTruthy());
+    await userEvent.keyboard("ll");
+    expect(selectedTitle()).toBe("CSV import");
+    await userEvent.keyboard("l");
+
+    expect(rowsOf(screen.getByRole("list", { name: "Tickets of CSV import" })).at(-1)).toBe("TICK-013");
+  });
+
   it("caps its open rows at 8, then +N more · Pipeline i, which opens the Pipeline", async () => {
     const more = Object.fromEntries(
       Array.from({ length: 5 }, (_, i) => [T(20 + i, `more-${i}`), ticket(20 + i, `More ${i}`, "status: todo\n")]),

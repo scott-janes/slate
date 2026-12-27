@@ -14,7 +14,7 @@
 // INSIGHTS the dashboards (`insights/Insights.svelte`), TODAY the start
 // screen (`today/Today.svelte`).
 import type { Component } from "svelte";
-import type { AppMode, GlobalAction, LeaderAction } from "./api";
+import type { AgentKind, AppMode, GlobalAction, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
 import type { Harpoon } from "./harpoon.svelte";
 import type { TodoStore } from "./todoStore.svelte";
@@ -77,6 +77,14 @@ export interface ModeContext {
   /** A Board column to select (the status bar's counts were clicked); the Board clears it once taken. */
   readonly boardColumn?: "awaiting-you" | "doing" | null;
   clearBoardColumn?(): void;
+  /** The Board's view state, kept by the window while the app runs (left out, the Board keeps its own). */
+  readonly boardView?: BoardViewState;
+}
+
+/** What the Board keeps across leaving PLAN and coming back (never written to disk). */
+export interface BoardViewState {
+  /** The plans (their `plan.md`) whose done lists are open. */
+  doneShown: string[];
 }
 
 export interface ModeViewProps {
@@ -87,8 +95,10 @@ export interface ModeViewProps {
 export interface ModeViewExports {
   /** Handles a key pressed while the view has focus (after the leader and <C-h/j/k/l>); true if taken. */
   key(e: KeyboardEvent): boolean;
-  /** SPC a a and ⌘↵ in this mode: runs what the view has selected; false when it has nothing (the open Page runs). */
-  runSelected?(): boolean;
+  /** SPC a a, ⌘↵ and SPC a s in this mode: runs what the view has selected (with `agent`, else the default); false when it has nothing (the open Page runs). */
+  runSelected?(agent?: AgentKind | null): boolean;
+  /** The step running the selection would take ("Build TICK-012"), for the palette's Run; null when nothing runs. */
+  selectedRun?(): string | null;
 }
 
 export interface Mode {

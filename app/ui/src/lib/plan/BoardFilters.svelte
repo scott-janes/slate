@@ -38,11 +38,22 @@
 
   let host = $state<HTMLElement>();
 
-  /** `/`: opens the popover on the project. */
-  export async function focus() {
+  /** Each filter's control in the popover, by its chip's id. */
+  const CONTROLS: Record<string, string> = {
+    project: "select[aria-label=Project]",
+    done: "select[aria-label=Done]",
+    kind: "select[aria-label=Kind]",
+    agent: "select[aria-label=Agent]",
+    view: "[aria-label='Board view'] button[aria-pressed=true]",
+    recent: "input[aria-label='Recently modified']",
+    unfiled: "input[aria-label='Only Pages with no project']",
+  };
+
+  /** Opens the popover on filter `id` (a chip's; `/` opens it on the project). */
+  export async function focus(id = "project") {
     open = true;
     await tick();
-    host?.querySelector<HTMLElement>("select[aria-label=Project]")?.focus();
+    host?.querySelector<HTMLElement>(CONTROLS[id] ?? CONTROLS.project)?.focus();
   }
 </script>
 

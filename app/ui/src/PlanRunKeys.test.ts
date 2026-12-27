@@ -2,7 +2,7 @@
 // (as its run icon does); SPC a a and ⌘↵ in PLAN run the selected card, not
 // the Page last open in WRITE. While a plan's ticket row is selected, the
 // card keys that aren't row keys leave the plan alone.
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
@@ -64,6 +64,47 @@ describe("running from the Board's keys", () => {
     await userEvent.keyboard("lj");
 
     await userEvent.keyboard(" aa");
+
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T10]));
+  });
+});
+
+describe("SPC a s and the palette's Run in PLAN", () => {
+  it("SPC a s runs the selected card with the picked agent, not the Page last open in WRITE", async () => {
+    const backend = await planSelected({ page: PLAIN });
+
+    await userEvent.keyboard(" as");
+    const picker = await screen.findByRole("dialog", { name: "Run with" });
+    await userEvent.click(within(picker).getByText("OpenCode"));
+
+    await waitFor(() => expect(backend.of("agent_run").map((c) => [c.args.path, c.args.agent])).toEqual([[PLAN, "opencode"]]));
+  });
+
+  it("with a ticket row selected, SPC a s builds the row's ticket", async () => {
+    const backend = await planSelected({ page: PLAIN });
+    await userEvent.keyboard("lj");
+
+    await userEvent.keyboard(" as");
+    const picker = await screen.findByRole("dialog", { name: "Run with" });
+    await userEvent.click(within(picker).getByText("Claude Code"));
+
+    await waitFor(() => expect(backend.of("agent_run").map((c) => [c.args.path, c.args.agent])).toEqual([[T10, "claude"]]));
+  });
+
+  it("the palette's Run names the selected card's step and runs that card", async () => {
+    const backend = await planSelected({ page: PLAIN });
+    // Its ticket row selected: the label names the row's ticket.
+    await userEvent.keyboard("lj");
+
+    await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
+    const palette = await screen.findByRole("dialog", { name: "Commands" });
+    const run = await waitFor(() =>
+      within(palette)
+        .getAllByRole("option")
+        .find((o) => o.querySelector("[data-testid=result-text]")?.textContent?.startsWith("Run ▸"))!,
+    );
+    expect(run.querySelector("[data-testid=result-text]")).toHaveTextContent(/^Run ▸ Build TICK-010$/);
+    await userEvent.click(run);
 
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([T10]));
   });

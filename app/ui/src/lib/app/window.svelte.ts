@@ -7,6 +7,7 @@
 // `keyRouting.ts`, `overlays.ts`, `spaces.ts`, `commands.ts`,
 // `contexts.ts` (the sidebar's and mode views' contexts), `pageInfo.svelte.ts`
 // (the open Page's git, counts, grill round and backlinks) and `mount.ts`.
+import type { BoardViewState } from "../modes";
 import { tick, untrack } from "svelte";
 import {
   api,
@@ -96,6 +97,8 @@ export class AppWindow {
   mode = $state<AppMode>("write");
   /** A Board column the Board selects when it next shows (the status bar's counts), then clears. */
   boardColumn = $state<"awaiting-you" | "doing" | null>(null);
+  /** The Board's view state kept while the app runs (never on disk): the plans whose done lists are open. */
+  boardView = $state<BoardViewState>({ doneShown: [] });
   /** The sidebar expanded (else its rail). */
   sidebarOpen = $state(true);
   /** Zen: the sidebar down to its rail and the buffer centred, alone. */

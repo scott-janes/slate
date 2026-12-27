@@ -72,9 +72,9 @@ export async function saveImage(w: AppWindow, file: File): Promise<string | null
 
 /** Runs the open Page's next sw step with `agent` (else the default), in `mode` (else the step's): SPC a a, ⌘↵, SPC a s, the header's Run button. */
 export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunMode | null = null) {
-  // In PLAN, SPC a a and ⌘↵ run the Board's selected card (R), not the Page last open in WRITE.
-  if (w.mode === "plan" && agent === null && mode === null) {
-    if (w.modeView?.runSelected?.()) return;
+  // In PLAN, SPC a a, ⌘↵ and SPC a s run the Board's selected card (R), not the Page last open in WRITE.
+  if (w.mode === "plan" && mode === null) {
+    if (w.modeView?.runSelected?.(agent)) return;
     w.toasts.error("Select a card to run it");
     return;
   }
@@ -113,10 +113,12 @@ export function toggleAgentPanel(w: AppWindow) {
 function runCommands(w: AppWindow): Command[] {
   const keys = leaderKeysOf(w, "agent-run");
   const list: Command[] = [];
-  if (w.openStep)
+  // In PLAN the Run names (and runs) the Board's selection, else the open Page's step.
+  const step = w.mode === "plan" ? (w.modeView?.selectedRun?.() ?? null) : (w.openStep?.label ?? null);
+  if (step)
     list.push({
       id: "run-next-step",
-      label: `Run ▸ ${w.openStep.label}`,
+      label: `Run ▸ ${step}`,
       keys: keys ? [keys] : [],
       ready: true,
       run: () => void runAgent(w, null),
