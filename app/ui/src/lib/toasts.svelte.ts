@@ -5,10 +5,17 @@
 
 export type ToastKind = "error" | "info";
 
+/** A button on a toast (Open plan): runs, then the toast goes. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   id: number;
   kind: ToastKind;
   text: string;
+  action?: ToastAction;
 }
 
 /** How long a toast stays, by kind (ms). */
@@ -28,10 +35,10 @@ export class Toasts {
     else this.#push("error", text);
   }
 
-  /** Shows `text` as a notice; null clears the notices shown. */
-  info(text: string | null) {
+  /** Shows `text` as a notice, with `action`'s button if given; null clears the notices shown. */
+  info(text: string | null, action?: ToastAction) {
     if (text === null) this.#clear("info");
-    else this.#push("info", text);
+    else this.#push("info", text, action);
   }
 
   #clear(kind: ToastKind) {
@@ -52,11 +59,11 @@ export class Toasts {
     if (!held) this.#time(toast);
   }
 
-  #push(kind: ToastKind, text: string) {
+  #push(kind: ToastKind, text: string, action?: ToastAction) {
     // The same thing again: shown once, its time started again, moved last.
     const same = this.list.find((t) => t.kind === kind && t.text === text);
     if (same) this.dismiss(same.id);
-    const toast = { id: this.#next++, kind, text };
+    const toast: Toast = { id: this.#next++, kind, text, ...(action ? { action } : {}) };
     this.list = [...this.list, toast];
     while (this.list.length > MAX_TOASTS) this.dismiss(this.list[0].id);
     this.#time(toast);

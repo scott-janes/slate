@@ -11,6 +11,7 @@
   import PlanTickets from "./PlanTickets.svelte";
   import type { PlanRow } from "./planTickets";
   import PlayIcon from "@lucide/svelte/icons/play";
+  import { planOf } from "../todos";
 
   let {
     column,
@@ -33,6 +34,7 @@
     ondragstart,
     ondrop,
     onrun,
+    onplan,
     onopenticket,
     rows,
     onselectrow,
@@ -64,6 +66,8 @@
     ondragstart: (card: Card) => void;
     ondrop: () => void;
     onrun: (card: Card) => void;
+    /** A todo card's ▶ Plan it (what P does); left out, todo cards have none. */
+    onplan?: (card: Card) => void;
     onopenticket: (path: string) => void;
     /** An expanded plan card's rows (`planTickets.ts`). */
     rows: (card: Card) => PlanRow[];
@@ -142,6 +146,19 @@
               onclick={() => onrun(card)}
             >
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page.run}
+            </button>
+          {/if}
+          {#if onplan && card.personal && !card.done && !card.round && !planOf(card) && !compact}
+            <button
+              type="button"
+              tabindex="-1"
+              class="card-run"
+              data-action="card.plan"
+              aria-label="Plan it: {card.title}"
+              title="Make a plan from this todo (P)"
+              onclick={() => onplan(card)}
+            >
+              <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Plan it
             </button>
           {/if}
           {#if expanded(card)}

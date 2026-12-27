@@ -10,12 +10,13 @@ Space's Board, as the status bar's), with **New Page**, **Add todo** and
 **Capture**. Below it:
 
 1. **Todos**: this Space's `todo.md`, due today or earlier, grouped by the
-   heading above them.
+   heading above them. Each open one has **▶ Plan it**.
 2. **Awaiting you**: the Board's Awaiting you cards from every Space, each
    with its action ("Answer 3 questions", "Approve spec"); a click does it.
-3. The cards in Doing or Blocked, each with its **▶** next step. Rows mark
-   only **P1**.
-4. Recent Pages.
+3. **Doing / Blocked**: the cards in Doing or Blocked, each with its **▶**
+   next step. Rows mark only **P1**; a long title takes two lines.
+4. **Harpoon**, once you have pinned a Page.
+5. Recent Pages.
 
 On a todo:
 
@@ -24,7 +25,7 @@ On a todo:
 | `a` | add a todo |
 | `x` | tick it, or untick it |
 | `T` | push it to tomorrow (sets `[due: …]`) |
-| `P` | make it a plan in the Inbox; the todo is ticked and links to it |
+| `P` | make it a plan in the Inbox (as **▶ Plan it**); the todo is ticked and links to it, and a toast's **Open plan** opens it, typing under `## Problem` |
 
 Right-click a row for the rest, such as **Grill with Claude**, which makes
 the plan if needed and copies the `/sw:grill` command.

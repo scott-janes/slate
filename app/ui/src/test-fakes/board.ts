@@ -476,7 +476,8 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       if (!card) throw `line ${id.split(":")[1]} of \`${path}\` has changed since it was read; read the tasks again`;
       const plan = `inbox/${card.title}.md`;
       if (plan in here) throw `\`${plan}\` already exists in Space \`${space}\`; give another title or \`path\``;
-      here[plan] = `---\ntype: plan\nstatus: awaiting-you\nstage: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n`;
+      // As the Plan template (core/templates/plan.md) has it.
+      here[plan] = `---\ntype: plan\nstatus: awaiting-you\nstage: draft\n---\n# ${card.title}\n\n* [ ] Grill ${card.title} [status: awaiting-you]\n\n## Problem\n\n## Decisions\n`;
       const lines = here[path].split("\n");
       const attrs = attributesOf(lines[card.line - 1]).filter((a) => a.key !== "done");
       lines[card.line - 1] =

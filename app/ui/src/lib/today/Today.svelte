@@ -31,6 +31,7 @@
   import { message } from "../pageSession.svelte";
   import { chipsOf, progressOf } from "../plan/board";
   import { when } from "../time";
+  import { planOf } from "../todos";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
   import { NOT_CONNECTED, agentLabel } from "../agent/agents.svelte";
   import GrillSplit from "../plan/GrillSplit.svelte";
@@ -95,10 +96,17 @@
   const mine = $derived(ctx.todos.of(ctx.space));
   const todos = $derived(mine ? [...mine.today, ...mine.done_today] : []);
 
-  /** Every item in cursor order: todos, the Cards by Space, then recent Pages. */
+  /** TODAY's two Card sections, each listing its parts by Space: Awaiting you, then Doing / Blocked. */
+  const PANELS = [
+    { label: "Awaiting you", dot: "awaiting-you", parts: SECTIONS.slice(0, 1) },
+    { label: "Doing / Blocked", dot: "in-progress", parts: SECTIONS.slice(1) },
+  ] as const;
+
+  /** Every item in cursor order, as they show: todos, each section's Cards by Space, then recent Pages. */
   const items = $derived.by(() => {
     const all: Item[] = todos.map((card) => ({ kind: "todo", card }));
-    for (const g of groups) for (const s of SECTIONS) for (const card of section(g, s.field)) all.push({ kind: "card", card });
+    for (const p of PANELS)
+      for (const g of groups) for (const s of p.parts) for (const card of section(g, s.field)) all.push({ kind: "card", card });
     for (const p of recent) all.push({ kind: "page", path: p.path, modified: p.modified });
     return all;
   });
@@ -146,10 +154,14 @@
   const toggle = (card: Card) => onTodo(async () => ((await ctx.todos.toggle(card)) ? null : undefined));
   const pushToTomorrow = (card: Card) =>
     onTodo(async () => ((await ctx.todos.push(card)) ? `${card.title}: tomorrow` : undefined));
+  /** P (and a todo's ▶ Plan it): the plan, said in a toast with Open plan; Awaiting you shows it at once. */
   const makePlan = (card: Card) =>
     onTodo(async () => {
       const plan = await ctx.todos.makePlan(card);
-      return plan ? `Made the plan ${plan}` : undefined;
+      if (!plan) return undefined;
+      ctx.notify?.(`Made the plan ${plan}`, { label: "Open plan", run: () => void ctx.openToWrite?.(plan, "## Problem") });
+      void loadToday();
+      return null;
     });
   const grillWithClaude = (card: Card) =>
     onTodo(async () => {
@@ -356,7 +368,7 @@
     {#if todo}
       <span data-box class={["font-mono text-xs", card.done ? "text-[var(--chips-done)]" : "text-chrome-muted"]}>{card.done ? "[x]" : "[ ]"}</span>
     {/if}
-    <span data-title class={["truncate", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
+    <span data-title class={["line-clamp-2", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
     <!-- P1 only, as a compact Board card: lower priorities would crowd the row. -->
     {#each chipsOf(card).filter((c) => c.key !== "status" && (c.key !== "priority" || c.label === "P1")) as c (c.key)}
       <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
@@ -466,7 +478,18 @@
         {/if}
         <ul role="list" aria-label="Today's todos">
           {#each todos as card (card.id)}
-            <li>{@render cardRow(card, true)}</li>
+            <li class="today-run flex items-center gap-1">
+              {@render cardRow(card, true)}
+              {#if !card.done && !planOf(card)}
+                <button
+                  class="btn btn-quiet btn-sm shrink-0"
+                  data-action="today.plan"
+                  aria-label="Plan it: {card.title}"
+                  title="Make a plan from this todo (P)"
+                  onclick={() => makePlan(card)}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Plan it</button
+                >
+              {/if}
+            </li>
           {:else}
             <li class="px-2 text-sm text-chrome-muted">Nothing for today: a adds a todo to todo.md.</li>
           {/each}
@@ -477,22 +500,24 @@
       </section>
 
       <div class="space-y-4">
-        <section aria-label="Awaiting you" class={panel}>
+        {#each PANELS as p (p.label)}
+        <section aria-label={p.label} class={panel}>
           <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
-            <span class="dot" style:--dot="var(--chips-awaiting-you)"></span>Awaiting you <span class="count ml-auto">{waiting}</span>
+            <span class="dot" style:--dot="var(--chips-{p.dot})"></span>{p.label}
+            <span class="count ml-auto">{p.label === "Awaiting you" ? waiting : groups.reduce((n, g) => n + p.parts.reduce((m, s) => m + section(g, s.field).length, 0), 0)}</span>
           </h2>
           {#each groups as group (group.space)}
             <section aria-label={group.space} class="mt-2">
               <h3 class="section-label px-2">
                 {group.space}{group.space === ctx.space ? " (this Space)" : ""}
               </h3>
-              {#if SECTIONS.every((s) => !section(group, s.field).length)}
-                <p class="px-2 text-sm text-chrome-muted">Nothing waiting.</p>
+              {#if p.parts.every((s) => !section(group, s.field).length)}
+                <p class="px-2 text-sm text-chrome-muted">{p.label === "Awaiting you" ? "Nothing waiting." : "Nothing in progress."}</p>
               {/if}
-              {#each SECTIONS as s (s.field)}
+              {#each p.parts as s (s.field)}
                 {#if section(group, s.field).length}
                   <ul role="list" aria-label={s.label} class="mt-1">
-                    <li class="px-2 pt-1 text-[11px] text-chrome-muted" aria-hidden="true">{s.label}</li>
+                    {#if p.parts.length > 1}<li class="px-2 pt-1 text-[11px] text-chrome-muted" aria-hidden="true">{s.label}</li>{/if}
                     {#each section(group, s.field) as card (card.id)}
                       {#if s.field === "in_progress" && runnable(card) && ctx.agents}
                         <li class="today-run flex items-center gap-1">
@@ -518,6 +543,7 @@
             </section>
           {/each}
         </section>
+        {/each}
         {#if ctx.agents?.presence.length}
           <section aria-label="Agent sessions" class={panel}>
             <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
@@ -546,6 +572,7 @@
             </ul>
           </section>
         {/if}
+        {#if ctx.harpoon.pins.length}
         <section aria-label="Harpoon" class={panel}>
           <h2 class="mb-2 flex items-center text-[13px] font-semibold">
             Harpoon <span class="ml-auto flex items-center gap-1.5 text-[11px] font-normal text-chrome-muted"><KeyHints hints={[["SPC h h", "menu"]]} /></span>
@@ -563,11 +590,10 @@
                   <span class="row-meta font-mono">SPC h{i + 1}</span>
                 </button>
               </li>
-            {:else}
-              <li class="px-2 text-chrome-muted">No pins yet: SPC h a pins the open Page.</li>
             {/each}
           </ol>
         </section>
+        {/if}
       </div>
     </div>
 

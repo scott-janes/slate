@@ -4,7 +4,7 @@
   import { isolateHistory } from "@codemirror/commands";
   import { Annotation, ChangeSet, EditorState, Prec, Text } from "@codemirror/state";
   import { EditorView, ViewPlugin } from "@codemirror/view";
-  import { getCM } from "@replit/codemirror-vim";
+  import { Vim, getCM } from "@replit/codemirror-vim";
   import { onDestroy, onMount, untrack } from "svelte";
   import type { Settings } from "./api";
   import { FLASH_MS, flashLines, jumpLine } from "./decorations";
@@ -293,6 +293,13 @@
     });
     clearTimeout(clearJump);
     if (line > 1) clearJump = setTimeout(() => view?.dispatch({ effects: jumpLine.of(null) }), FLASH_MS * 2);
+  }
+
+  /** Starts typing where the cursor is: Vim's INSERT (`i`); without Vim the editor already types. */
+  export function startInsert() {
+    const cm = view ? getCM(view) : null;
+    if (cm && !cm.state.vim?.insertMode) Vim.handleKey(cm, "i", "user");
+    view?.focus();
   }
 
   /**

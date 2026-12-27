@@ -96,5 +96,7 @@ export function modeContext(w: AppWindow): ModeContext {
     },
     clearBoardColumn: () => (w.boardColumn = null),
     boardView: w.boardView,
+    notify: (text, action) => w.toasts.info(text, action),
+    openToWrite: (path, heading) => w.openToWrite(path, heading),
   };
 }

@@ -439,6 +439,19 @@ export class AppWindow {
     }
   }
 
+  /**
+   * Opens a Page from a mode's view in WRITE, typing on the line under
+   * `heading` (`## Problem` for a new plan), else at its top.
+   */
+  async openToWrite(path: string, heading: string) {
+    await this.openFromView(path);
+    if (this.session.page?.path !== path) return;
+    const at = this.session.page.text.split("\n").indexOf(heading);
+    await tick();
+    this.editorPane?.goToLine(at >= 0 ? at + 2 : 1);
+    this.editorPane?.startInsert();
+  }
+
   /** Opens a Page from the picker, a pin or a link: in place in WRITE, else in WRITE with <C-o> back; at `line` if given. */
   async openAnywhere(path: string, line?: number) {
     if (this.mode !== "write") return this.openFromView(path, line);

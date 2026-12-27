@@ -18,6 +18,15 @@
     >
       <span class="toast-dot" aria-hidden="true"></span>
       <span class="min-w-0 flex-1 break-words">{t.text}</span>
+      {#if t.action}
+        <button
+          class="btn btn-secondary btn-sm"
+          onclick={() => {
+            t.action?.run();
+            toasts.dismiss(t.id);
+          }}>{t.action.label}</button
+        >
+      {/if}
       <button class="btn btn-quiet btn-sm" aria-label="Dismiss" onclick={() => toasts.dismiss(t.id)}>×</button>
     </div>
   {/each}

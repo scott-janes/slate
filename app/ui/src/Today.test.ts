@@ -1,8 +1,9 @@
 // TODAY, the start screen (as ModeToday): a one-line header with the
 // core's date and the counts, this Space's todos (x toggles, a adds, T pushes to tomorrow, P makes
 // a plan, G makes the plan if needed and copies "Grill with Claude"), and
-// beside them Awaiting you (Awaiting you, Doing and Blocked across
-// every Space, grouped by Space) with Harpoon under it, then recent Pages;
+// beside them two titled sections, Awaiting you and Doing / Blocked (across
+// every Space, grouped by Space), with Harpoon under them once something is
+// pinned, then recent Pages;
 // one navigation scheme (j/k and <cr>, or a click; a right-click opens the
 // row's menu), todos first; the sidebar's todo lists (a
 // adds, d deletes, > pushes); and live updates from any Space.
@@ -85,14 +86,15 @@ describe("TODAY", () => {
 
     const here = within(today).getByRole("region", { name: "notes" });
     expect(within(within(here).getByRole("list", { name: "Awaiting you" })).getByText("Review the spec")).toBeInTheDocument();
-    expect(within(within(here).getByRole("list", { name: "Doing" })).getByText("Build it")).toBeInTheDocument();
-    expect(within(within(here).getByRole("list", { name: "Blocked" })).getByText("Renew the cert")).toBeInTheDocument();
+    const active = within(screen.getByRole("region", { name: "Doing / Blocked" })).getByRole("region", { name: "notes" });
+    expect(within(within(active).getByRole("list", { name: "Doing" })).getByText("Build it")).toBeInTheDocument();
+    expect(within(within(active).getByRole("list", { name: "Blocked" })).getByText("Renew the cert")).toBeInTheDocument();
     expect(within(today).queryByText("Shipped")).toBeNull();
     const there = within(today).getByRole("region", { name: "work" });
     expect(within(there).getByText("Answer Dana")).toBeInTheDocument();
     // Only P1 shows, as on a compact Board card: P2 and P3 would crowd the row.
     expect(within(there).queryByText("P2")).toBeNull();
-    expect(within(within(here).getByRole("list", { name: "Doing" })).getByText("P1")).toBeInTheDocument();
+    expect(within(within(active).getByRole("list", { name: "Doing" })).getByText("P1")).toBeInTheDocument();
   });
 
   it("lists the Page cards awaiting you (the Board's Awaiting you) first, with their type and the Board's action label; <cr> opens the Page", async () => {
@@ -109,7 +111,8 @@ describe("TODAY", () => {
     render(App);
     await screen.findByText("Plan v2");
 
-    const awaiting = within(within(screen.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
+    const awaitingYou = within(screen.getByRole("region", { name: "Awaiting you" }));
+    const awaiting = within(within(awaitingYou.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
     const rows = awaiting.getAllByRole("button");
     expect(rows.map((r) => r.querySelector("[data-title]")?.textContent)).toEqual(["Grill: Plan v2 #3", "Plan v2", "Review the spec"]);
     expect(within(rows[1]).getByText("plan")).toHaveAttribute("data-key", "kind");
@@ -139,7 +142,12 @@ describe("TODAY", () => {
     );
     render(App);
     await screen.findByText("SPEC-002 — CSV");
-    const awaiting = () => within(within(screen.getByRole("region", { name: "notes" })).getByRole("list", { name: "Awaiting you" }));
+    const awaiting = () =>
+      within(
+        within(within(screen.getByRole("region", { name: "Awaiting you" })).getByRole("region", { name: "notes" })).getByRole("list", {
+          name: "Awaiting you",
+        }),
+      );
     const open = async (title: string) => {
       await userEvent.click(awaiting().getByText(title));
     };
@@ -174,7 +182,7 @@ describe("TODAY", () => {
     render(App);
     await screen.findByText("Plan v2");
 
-    const here = within(screen.getByRole("region", { name: "notes" }));
+    const here = within(within(screen.getByRole("region", { name: "Doing / Blocked" })).getByRole("region", { name: "notes" }));
     const titles = (list: string) =>
       within(here.getByRole("list", { name: list }))
         .getAllByRole("button")
@@ -202,13 +210,13 @@ describe("TODAY", () => {
     await waitFor(() => expect(capture).toHaveAttribute("title", "Quick capture (⌘⌥K)"));
   });
 
-  it("puts Awaiting you beside the todos with Harpoon under it, and lists recent Pages", async () => {
+  it("puts Awaiting you and Doing / Blocked beside the todos (no Harpoon without pins), and lists recent Pages", async () => {
     await start();
 
     const side = screen.getByRole("region", { name: "Awaiting you" }).parentElement!;
     expect(side.parentElement).toBe(screen.getByRole("region", { name: "Todos" }).parentElement);
-    expect([...side.children].map((c) => c.getAttribute("aria-label"))).toEqual(["Awaiting you", "Harpoon"]);
-    expect(screen.getByRole("region", { name: "Harpoon" })).toHaveTextContent("No pins yet: SPC h a pins the open Page.");
+    expect([...side.children].map((c) => c.getAttribute("aria-label"))).toEqual(["Awaiting you", "Doing / Blocked"]);
+    expect(screen.queryByRole("region", { name: "Harpoon" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
     const recent = within(screen.getByRole("region", { name: "Recent Pages" }))
       .getAllByRole("button")
@@ -262,7 +270,8 @@ describe("TODAY", () => {
     await start();
     expect(todo("Book dentist")).toHaveAttribute("aria-current", "true");
 
-    await userEvent.keyboard("jjjjjk");
+    // Todos, then every Space's Awaiting you, then Doing / Blocked.
+    await userEvent.keyboard("jjjjjjk");
     expect(item("Build it").button).toHaveAttribute("aria-current", "true");
     await userEvent.keyboard("{Enter}");
 
@@ -284,7 +293,7 @@ describe("TODAY", () => {
     const backend = await start();
 
     await backend.outside({ "inbox/dana.md": "* [ ] Answer Dana [status: in-progress]\n* [ ] Book a room [status: blocked]\n" }, "work");
-    const there = within(screen.getByRole("region", { name: "Awaiting you" })).getByRole("region", { name: "work" });
+    const there = within(screen.getByRole("region", { name: "Doing / Blocked" })).getByRole("region", { name: "work" });
     await waitFor(() => expect(within(there).getByRole("list", { name: "Blocked" })).toHaveTextContent("Book a room"));
     expect(within(there).getByRole("list", { name: "Doing" })).toHaveTextContent("Answer Dana");
 

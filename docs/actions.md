@@ -92,7 +92,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `m h/l` | `card.move` | move | drag | → card menu "Move left / right" |
 | `p 1/2/3` | `card.priority` | priority | menu | — |
 | `x` | `card.tick` | tick | menu | — |
-| `P` | `card.plan` | make plan | — | → card menu (todos) |
+| `P` | `card.plan` | make plan | a todo card's **▶ Plan it** | → card menu (todos) |
 | `G` | `card.grill` | grill with Claude | — | → card menu (todos) |
 | `f` | `card.file` | move to project | "No project" pill (text) | → card menu, pill is a button |
 | `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
@@ -168,7 +168,7 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `a` `t` | `today.add` | add todo | — | → "Add todo" button |
 | ⌘⇧Space | `quick-capture` | capture | — | → "Capture" button |
 | `j` `k` `<cr>` | `today.move` / `today.open` | move / open | rows | → footer |
-| `x` `T` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | — | → footer (on the item), the row's menu (TICK-033) |
+| `x` `T` `P` `G` | `today.toggle` … `today.grill` | toggle / tomorrow / plan / grill | a todo's **▶ Plan it** (`P`) | → footer (on the item), the row's menu (TICK-033) |
 | `R` | `today.run` | run next step | — | → the "▶ <step>" button on Doing rows (TICK-031) |
 | ~~item keys~~ | — | — | — | removed in TICK-033: `j` `k` `<cr>` is TODAY's one scheme; `<cr>` (Open) is in the row's menu |
 | sidebar `a` `x` `T` `<cr>` `d` | `today-sidebar.*` | add / toggle / tomorrow / open / delete | rows | → footer, sidebar header "+" |

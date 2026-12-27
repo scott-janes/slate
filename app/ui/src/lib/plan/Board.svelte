@@ -428,7 +428,7 @@
     try {
       const plan = await ctx.todos.makePlan(card);
       if (!plan) return;
-      notice = `Made the plan ${plan}`;
+      ctx.notify?.(`Made the plan ${plan}`, { label: "Open plan", run: () => void ctx.openToWrite?.(plan, "## Problem") });
       ctx.report(null);
       await load({ path: card.path, line: card.line });
     } catch (e) {
@@ -928,6 +928,7 @@
         ondragstart={(card) => (dragged = { card, from: column.id })}
         ondrop={() => drop(column.id)}
         onrun={runCard}
+        onplan={makePlan}
         onopenticket={(path) => void ctx.openPage(path, 1)}
         onselectrow={(ri, at) => {
           col = ci;
