@@ -336,7 +336,9 @@ page_cards:
 The Board shows work that needs the user or is moving, not every Page:
 
 > A Page is a card if it has frontmatter `status:`, or its `type` is
-> `plan`, `spec`, `grill-round` or `ticket`. A ticket is shown as its own
+> `plan`, `spec`, `grill-round` or `ticket`, or it has no `type` and is in
+> a `tickets/` folder (a ticket; with no `status:` it is in To do). A
+> ticket is shown as its own
 > card only when its column is Awaiting you, Doing or Blocked;
 > otherwise it is counted on its plan's card and listed when the plan card
 > is expanded. A card in Done is shown while its `done:` date is this
@@ -347,7 +349,9 @@ The Board shows work that needs the user or is moving, not every Page:
   its frontmatter `plan:` (`plan: 2026-01-14-auth` is the plan in a folder
   `2026-01-14-auth`), else the plan folder it is in (the deepest folder
   above it holding a `plan.md`, as in `plans/<slug>/tickets/`). One with no
-  plan is always its own card, in its own column.
+  plan is always its own card, in its own column. This one rule decides a
+  plan's tickets everywhere: its card's count, its pipeline's stages and
+  done/total, and its stack.
 - **A plan card rolls up its tickets**: it counts them (open is every
   ticket not in Done, of all of them) and lists them open work first, in
   groups: `doing` (in Doing), `awaiting-you`, `next` (in To do and waiting
@@ -377,6 +381,49 @@ The Board shows work that needs the user or is moving, not every Page:
   | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
   | plan | `open` (opens it in WRITE) | `Review plan` |
   | any other (a spec already `ready` too) | `open` | `Open page` |
+
+#### Example: board-rule-tickets
+
+A plan's tickets: one in its `tickets/` with no frontmatter (To do), and
+one elsewhere tied in by `plan:`. Its card counts three, one done; its
+pipeline's tickets read `1/3`.
+
+Page `plans/p/plan.md`:
+
+```markdown
+---
+type: plan
+status: doing
+---
+# P
+```
+
+Page `plans/p/tickets/TICK-001-a.md`:
+
+```markdown
+---
+type: ticket
+status: done
+---
+# TICK-001: A
+```
+
+Page `plans/p/tickets/TICK-002-b.md`:
+
+```markdown
+# TICK-002: B
+```
+
+Page `notes/TICK-003-c.md`:
+
+```markdown
+---
+type: ticket
+plan: p
+status: doing
+---
+# TICK-003: C
+```
 
 #### Example: board-rule
 

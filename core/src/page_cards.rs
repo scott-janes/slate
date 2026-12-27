@@ -141,6 +141,8 @@ pub struct PageCard {
     /// The `plan.md` of the plan it belongs to (a ticket, grill round or
     /// spec), set by [`Space::board_cards`].
     pub plan: Option<String>,
+    /// That plan's title (boxed, as few cards have a plan).
+    pub plan_title: Option<Box<str>>,
     /// For a plan with tickets: them, counted ([`Space::board_cards`]).
     pub tickets: Option<Rollup>,
     /// Counted on its plan's card rather than shown as its own (the Board
@@ -157,13 +159,27 @@ pub struct PageCard {
 }
 
 impl PageCard {
-    /// Its run button's label: the step, with the ticket's id on a
-    /// ticket's Build ("Build TICK-021"); None when [`PageCard::run`] is.
+    /// Its run button's label: the step, with the ticket it builds on a
+    /// Build ("Build TICK-021"): a ticket's own id, or a plan's first ready
+    /// ticket (in To do, waiting on nothing open); None when
+    /// [`PageCard::run`] is.
     pub fn run_label(&self) -> Option<String> {
         let step = self.run?.label();
-        Some(match (&self.ticket_id, self.run) {
-            (Some(id), Some(crate::claude::SwCommand::Build)) => format!("{step} {id}"),
-            _ => step.to_string(),
+        let next = || {
+            self.tickets.as_ref().and_then(|r| {
+                r.tickets
+                    .iter()
+                    .find(|t| t.group == crate::rollup::TicketGroup::Next)
+                    .map(|t| t.id.as_str())
+            })
+        };
+        let id = match self.run {
+            Some(crate::claude::SwCommand::Build) => self.ticket_id.as_deref().or_else(next),
+            _ => None,
+        };
+        Some(match id {
+            Some(id) => format!("{step} {id}"),
+            None => step.to_string(),
         })
     }
 
@@ -175,9 +191,13 @@ impl PageCard {
         let doc = Document::parse(text);
         let page_type = doc.value("type");
         let plan_md = path == "plan.md" || path.ends_with("/plan.md");
+        // A Page in a `tickets/` folder is a ticket without saying so (see
+        // "The Board rule" in `docs/space-format/cards.md`).
+        let untyped_ticket = page_type.is_none() && path.rsplit('/').nth(1) == Some("tickets");
         let status = doc.value("status").map(str::to_string);
         let is_card = matches!(page_type, Some("plan" | "spec" | "ticket" | "grill-round"))
             || (page_type.is_none() && plan_md)
+            || untyped_ticket
             || status.is_some();
         if !is_card {
             return None;
@@ -196,7 +216,8 @@ impl PageCard {
         let kind = context
             .kind()
             .map(str::to_string)
-            .or_else(|| plan_md.then(|| "plan".to_string()));
+            .or_else(|| plan_md.then(|| "plan".to_string()))
+            .or_else(|| untyped_ticket.then(|| "ticket".to_string()));
         let ticket_id = (kind.as_deref() == Some("ticket")).then(|| {
             doc.value("id")
                 .map(str::to_string)
@@ -283,6 +304,7 @@ impl PageCard {
             round_number: doc.value("round").and_then(|n| n.parse().ok()),
             action,
             plan: None,
+            plan_title: None,
             tickets: None,
             rolled_up: false,
             jira,
@@ -376,6 +398,7 @@ fn link(cards: &mut [PageCard]) {
             continue;
         };
         let (plan_title, plan_column) = by_path[&plan].clone();
+        card.plan_title = Some(plan_title.as_str().into());
         let kind = card.kind.as_deref();
         if kind == Some("grill") {
             let seen = place.entry(plan).or_default();
@@ -431,6 +454,7 @@ impl Serialize for PageCard {
             progress: Progress,
             action: Option<&'a Action>,
             plan: Option<&'a str>,
+            plan_title: Option<&'a str>,
             tickets: Option<&'a Rollup>,
             rolled_up: bool,
             jira: Option<&'a crate::pipeline::Jira>,
@@ -487,6 +511,7 @@ impl Serialize for PageCard {
                 progress: self.progress,
                 action: self.action.as_ref(),
                 plan: self.plan.as_deref(),
+                plan_title: self.plan_title.as_deref(),
                 tickets: self.tickets.as_ref(),
                 rolled_up: self.rolled_up,
                 jira: self.jira.as_deref(),

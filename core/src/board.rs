@@ -200,6 +200,30 @@ struct PageCards {
     cards: Vec<Card>,
 }
 
+/// A column's cards with each ticket moved to just after its plan's card
+/// when that is in the same column (its order among its plan's tickets
+/// kept); the rest stay where they are.
+fn after_their_plans(cards: Vec<&PageCard>) -> Vec<&PageCard> {
+    let plans: std::collections::HashSet<&str> = cards
+        .iter()
+        .filter(|c| c.kind.as_deref() == Some("plan"))
+        .map(|c| c.path.as_str())
+        .collect();
+    let follows = |c: &PageCard| {
+        c.kind.as_deref() == Some("ticket") && c.plan.as_deref().is_some_and(|p| plans.contains(p))
+    };
+    let mut out = Vec::with_capacity(cards.len());
+    for card in cards.iter().filter(|c| !follows(c)) {
+        out.push(*card);
+        out.extend(
+            cards
+                .iter()
+                .filter(|t| follows(t) && t.plan.as_deref() == Some(card.path.as_str())),
+        );
+    }
+    out
+}
+
 fn seconds(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => d.as_secs() as i64,
@@ -405,7 +429,11 @@ impl Space {
                     std::cmp::Reverse(c.age_days.unwrap_or(0)),
                 )
             });
-            out.into_iter().cloned().map(BoardCard::Page).collect()
+            after_their_plans(out)
+                .into_iter()
+                .cloned()
+                .map(BoardCard::Page)
+                .collect()
         };
         let window = DoneRange::from(filter.done);
         let mut done: Vec<&PageCard> = pages

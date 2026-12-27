@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::board::heading;
 use crate::format::Document;
 use crate::grill;
-use crate::page_cards::{Column, tasks, ticket_id};
+use crate::page_cards::{Column, tasks};
 use crate::pages::PageError;
 use crate::spaces::Space;
 
@@ -96,6 +96,13 @@ pub struct Jira {
     pub url: Option<String>,
 }
 
+/// A plan's tickets counted as its card counts them (the Board rule).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TicketCount {
+    pub done: usize,
+    pub total: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pipeline {
     /// The plan's `plan.md`.
@@ -104,6 +111,8 @@ pub struct Pipeline {
     pub state: Option<String>,
     pub jira: Option<Jira>,
     pub stages: Vec<Stage>,
+    /// Its tickets, done of all; None without any.
+    pub tickets: Option<TicketCount>,
 }
 
 /// One ticket in a plan's stack.
@@ -272,13 +281,8 @@ impl Space {
                     status: round.status,
                 }
             } else if kind == Some("ticket") || (kind.is_none() && in_folder("tickets")) {
-                Part::Ticket {
-                    id: doc
-                        .value("id")
-                        .map(str::to_string)
-                        .or_else(|| ticket_id(&stem))
-                        .unwrap_or_else(|| stem.clone()),
-                }
+                // Tickets come from the Board rule, below.
+                continue;
             } else if kind == Some("spec") || (kind.is_none() && in_folder("spec")) {
                 Part::Spec
             } else if kind == Some("review") || (kind.is_none() && in_folder("reviews")) {
@@ -296,6 +300,33 @@ impl Space {
                 part,
             });
         }
+        // The plan's tickets as its card counts them: in its `tickets/`, or
+        // tied in by `plan:` from anywhere (the Board rule).
+        for card in self.linked_page_cards()? {
+            if card.kind.as_deref() != Some("ticket") || card.plan.as_deref() != Some(&plan) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(self.path().join(&card.path)) else {
+                continue;
+            };
+            let stem = card
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&card.path)
+                .trim_end_matches(".md")
+                .to_string();
+            parts.push(PlanPage {
+                title: card.title.clone(),
+                part: Part::Ticket {
+                    id: card.ticket_id.clone().unwrap_or_else(|| stem.clone()),
+                },
+                path: card.path,
+                stem,
+                doc: Document::parse(text),
+            });
+        }
+        parts.sort_by(|a, b| a.path.cmp(&b.path));
         Ok((plan, plan_doc, parts))
     }
 
@@ -429,6 +460,10 @@ impl Space {
             title,
             state: plan_state,
             stages,
+            tickets: (tickets > 0).then_some(TicketCount {
+                done: done_tickets,
+                total: tickets,
+            }),
         })
     }
 

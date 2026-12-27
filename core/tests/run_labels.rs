@@ -272,3 +272,40 @@ fn a_page_cards_run_label_serialises_with_its_page_fields() {
 
     assert_eq!(json["page"]["run"], "Make tickets");
 }
+
+/// A plan card's Build names the ticket it will run: its first ready one
+/// (in To do, waiting on nothing open).
+#[test]
+fn a_plan_cards_build_names_its_next_ticket() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/v9/plan.md",
+        "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# V9\n",
+    );
+    space.put(
+        "plans/v9/tickets/TICK-001-a.md",
+        "---\ntype: ticket\nstatus: done\n---\n# TICK-001: A\n",
+    );
+    space.put(
+        "plans/v9/tickets/TICK-002-b.md",
+        "---\ntype: ticket\nstatus: todo\nblocked_by: [TICK-001]\n---\n# TICK-002: B\n",
+    );
+    space.put(
+        "plans/v9/tickets/TICK-003-c.md",
+        "---\ntype: ticket\nstatus: todo\nblocked_by: [TICK-002]\n---\n# TICK-003: C\n",
+    );
+    let spaces = space.spaces();
+    let card = spaces
+        .get(None)
+        .unwrap()
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/v9/plan.md")
+        .unwrap();
+
+    assert_eq!(
+        serde_json::to_value(&card).unwrap()["page"]["run"],
+        "Build TICK-002"
+    );
+}

@@ -276,3 +276,48 @@ fn a_jira_link_falls_back_to_the_first_web_link_and_a_plan_without_ticket_has_no
     let no_section = Document::parse("---\nticket: ENG-9\n---\n# A\n");
     assert_eq!(jira_of(&no_section).unwrap().url, None);
 }
+
+/// One rule decides a plan's tickets ("The Board rule"): in the plan
+/// folder's `tickets/` (with or without a `type:` or `status:`), or tied in
+/// by `plan:`. The plan card's rollup and the pipeline count the same ones.
+#[test]
+fn the_plan_card_and_the_pipeline_count_the_same_tickets() {
+    let env = TempSpace::new();
+    put_pages(&env, "board-rule-tickets");
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let plan_card = notes
+        .linked_page_cards()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "plans/p/plan.md")
+        .unwrap();
+    let rollup = plan_card.tickets.unwrap();
+    let pipeline = notes.pipeline("plans/p/plan.md").unwrap();
+
+    assert_eq!((rollup.total, rollup.total - rollup.open), (3, 1));
+    let counted = pipeline.tickets.unwrap();
+    assert_eq!((counted.total, counted.done), (3, 1));
+    let in_stage = |id: StageId| -> Vec<String> {
+        pipeline
+            .stages
+            .iter()
+            .find(|s| s.id == id)
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.label.clone())
+            .collect()
+    };
+    assert_eq!(in_stage(StageId::Tickets), ["TICK-002"]);
+    assert_eq!(in_stage(StageId::Build), ["TICK-003"]);
+    assert_eq!(in_stage(StageId::Done), ["TICK-001"]);
+    let stack: Vec<String> = notes
+        .stack("plans/p/plan.md")
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    // The stack holds the same tickets (blockers first, else path order).
+    assert_eq!(stack, ["TICK-003", "TICK-001", "TICK-002"]);
+}

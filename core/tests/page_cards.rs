@@ -291,6 +291,45 @@ fn a_column_sorts_by_priority_then_since_and_each_card_knows_its_age() {
 }
 
 #[test]
+fn an_active_ticket_sits_right_after_its_plan_card_and_names_its_plan() {
+    let env = TempSpace::new();
+    env.put(
+        "notes/x.md",
+        "---\nstatus: doing\npriority: 1\nsince: 2026-01-12\n---\n# X\n",
+    );
+    env.put(
+        "notes/y.md",
+        "---\nstatus: doing\nsince: 2026-01-08\n---\n# Y\n",
+    );
+    env.put(
+        "plans/p/plan.md",
+        "---\ntype: plan\nstatus: doing\nsince: 2026-01-10\n---\n# Auth\n",
+    );
+    env.put(
+        "plans/p/tickets/TICK-001-a.md",
+        "---\ntype: ticket\nstatus: doing\nsince: 2026-01-05\n---\n# TICK-001: A\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let board = notes
+        .page_board(&BoardFilter::default(), day(TODAY))
+        .unwrap();
+
+    // By priority then age alone, TICK-001 (oldest) would come second.
+    assert_eq!(
+        paths(&board.in_progress),
+        [
+            "notes/x.md",
+            "notes/y.md",
+            "plans/p/plan.md",
+            "plans/p/tickets/TICK-001-a.md"
+        ]
+    );
+    let json = serde_json::to_value(&board.in_progress[3]).unwrap();
+    assert_eq!(json["page"]["plan_title"], "Auth");
+}
+
+#[test]
 fn the_agent_board_filters_by_kind_and_recent_is_open_page_cards_newest_first() {
     let env = TempSpace::new();
     put_pages(&env, "page-cards");
