@@ -73,9 +73,7 @@ pub(super) fn monday_of(day: Date) -> Date {
     day.saturating_sub(days(i64::from(day.weekday().to_monday_zero_offset())))
 }
 
-pub(super) fn date_of(time: i64, tz: &TimeZone) -> Option<Date> {
-    Some(tz.to_datetime(Timestamp::from_second(time).ok()?).date())
-}
+pub(super) use crate::clock::date_of;
 
 /// To one decimal.
 pub(super) fn r1(x: f64) -> f64 {

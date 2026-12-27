@@ -256,9 +256,11 @@ impl WindowSpace<'_> {
 
     /// PLAN's sidebar `s`: the next state of the plan or ticket at `path`;
     /// returns the state.
-    pub fn cycle_state(&self, path: &str) -> CommandResult<String> {
+    pub fn cycle_state(&self, path: &str, today: Date) -> CommandResult<String> {
         self.with(|space| {
-            let cycled = space.cycle_state(path, Author::User).map_err(message)?;
+            let cycled = space
+                .cycle_state(path, Author::User, today)
+                .map_err(message)?;
             self.wrote(&cycled.written);
             Ok(cycled.state)
         })

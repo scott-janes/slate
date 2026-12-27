@@ -301,11 +301,14 @@ says first):
 - a ticket: `todo` → `doing` → `awaiting-you` → `done` → `todo`.
 
 A status that isn't in the cycle (or none) goes to the cycle's first. Other
-Pages have no status to cycle.
+Pages have no status to cycle. Like any change of column, it also sets
+`since: <today>` (see [Moving a card](cards.md#moving-a-card)).
 
 #### Example: plan-state-cycle
 
 Page: `plans/2026-01-14-auth/tickets/TICK-008-login.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -325,6 +328,7 @@ After:
 type: ticket
 id: TICK-008
 status: awaiting-you
+since: 2026-01-16
 ---
 # TICK-008: Login
 ```
@@ -332,6 +336,8 @@ status: awaiting-you
 #### Example: plan-state-added
 
 Page: `plans/2026-01-14-auth/plan.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -348,6 +354,7 @@ After:
 ---
 type: plan
 status: awaiting-you
+since: 2026-01-16
 ---
 # Auth
 ```
@@ -357,6 +364,8 @@ status: awaiting-you
 An old `state:` is rewritten in place, then cycled.
 
 Page: `plans/2026-01-14-auth/tickets/TICK-009-logout.md`
+
+Today: `2026-01-16`
 
 Before:
 
@@ -378,6 +387,7 @@ type: ticket
 id: TICK-009
 status: awaiting-you
 priority: 2
+since: 2026-01-16
 ---
 # TICK-009: Logout
 ```

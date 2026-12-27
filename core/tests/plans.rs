@@ -9,6 +9,8 @@ use slate_core::pages::Author;
 use slate_core::plans::PlanError;
 use support::{TempSpace, block, example, page_of};
 
+const TODAY: &str = "2026-01-16";
+
 fn day(s: &str) -> Date {
     s.parse().unwrap()
 }
@@ -127,7 +129,7 @@ fn plan_state_cycle() {
     env.put(&path, &block("plan-state-cycle", "Before"));
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let cycled = notes.cycle_state(&path, Author::User).unwrap();
+    let cycled = notes.cycle_state(&path, Author::User, day(TODAY)).unwrap();
 
     assert_eq!(cycled.state, "awaiting-you");
     assert_eq!(env.contents(&path), block("plan-state-cycle", "After"));
@@ -140,7 +142,7 @@ fn plan_state_old() {
     env.put(&path, &block("plan-state-old", "Before"));
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let cycled = notes.cycle_state(&path, Author::User).unwrap();
+    let cycled = notes.cycle_state(&path, Author::User, day(TODAY)).unwrap();
 
     assert_eq!(cycled.state, "awaiting-you");
     assert_eq!(env.contents(&path), block("plan-state-old", "After"));
@@ -153,7 +155,7 @@ fn plan_state_added() {
     env.put(&path, &block("plan-state-added", "Before"));
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let cycled = notes.cycle_state(&path, Author::User).unwrap();
+    let cycled = notes.cycle_state(&path, Author::User, day(TODAY)).unwrap();
 
     assert_eq!(cycled.state, "awaiting-you");
     assert_eq!(env.contents(&path), block("plan-state-added", "After"));
@@ -166,16 +168,18 @@ fn states_wrap_around_and_unknown_ones_start_the_cycle() {
     env.put("p/tickets/TICK-001.md", "---\nstate: grilled\n---\n");
     let notes = env.spaces().get(None).unwrap().clone();
 
-    let plan = notes.cycle_state("p/plan.md", Author::User).unwrap();
+    let plan = notes
+        .cycle_state("p/plan.md", Author::User, day(TODAY))
+        .unwrap();
     let ticket = notes
-        .cycle_state("p/tickets/TICK-001.md", Author::User)
+        .cycle_state("p/tickets/TICK-001.md", Author::User, day(TODAY))
         .unwrap();
 
     assert_eq!(plan.state, "awaiting-you");
     assert_eq!(ticket.state, "todo");
     assert_eq!(
         env.contents("p/plan.md"),
-        "---\nstatus: awaiting-you\n---\n"
+        "---\nstatus: awaiting-you\nsince: 2026-01-16\n---\n"
     );
 }
 
@@ -187,7 +191,7 @@ fn a_page_that_is_neither_a_plan_nor_a_ticket_has_no_state_to_cycle() {
     let notes = env.spaces().get(None).unwrap().clone();
 
     let err = notes
-        .cycle_state("p/spec/SPEC-001.md", Author::User)
+        .cycle_state("p/spec/SPEC-001.md", Author::User, day(TODAY))
         .unwrap_err();
 
     assert_eq!(

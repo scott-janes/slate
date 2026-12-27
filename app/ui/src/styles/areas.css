@@ -164,17 +164,17 @@ li:has(> .card-run) > .board-card {
 }
 /* How long a Doing or Blocked card has been in its column: quiet, then
    amber from 7 days, red from 14. */
-.age-chip {
+.age-mark {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: var(--chrome-muted);
 }
-.age-chip[data-tone="slow"] {
+.age-mark[data-tone="slow"] {
   color: var(--chips-awaiting-you);
   font-weight: 700;
 }
-.age-chip[data-tone="late"] {
+.age-mark[data-tone="late"] {
   color: var(--chips-blocked);
   font-weight: 700;
 }

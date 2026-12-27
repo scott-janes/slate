@@ -293,7 +293,8 @@ pub fn cycle_state(
     space: String,
     path: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.cycle_state(&path))
+    let today = state.clock.today();
+    on_space(&window, &state, &space, |s| s.cycle_state(&path, today))
 }
 
 /// Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`.

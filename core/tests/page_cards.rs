@@ -249,9 +249,17 @@ fn a_column_sorts_by_priority_then_since_and_each_card_knows_its_age() {
         "notes/c.md",
         "---\nstatus: doing\npriority: 2\nsince: 2026-01-15\n---\n# C\n",
     );
-    // No `since:`: it counts from its file's last change (2026-01-07, noon UTC).
+    // No `since:`: it counts from its file's last change, noon on 2026-01-07
+    // where the test runs (the Board reads the date in the local time zone).
     env.put("notes/d.md", "---\nstatus: doing\n---\n# D\n");
-    touch(&env, "notes/d.md", 1_767_787_200);
+    let noon = jiff::civil::date(2026, 1, 7).at(12, 0, 0, 0);
+    let at = jiff::tz::TimeZone::system().to_timestamp(noon).unwrap();
+    touch(&env, "notes/d.md", at.as_second() as u64);
+    // A `since:` after today (written by hand) is no age, not a negative one.
+    env.put(
+        "notes/e.md",
+        "---\nstatus: doing\nsince: 2026-02-01\n---\n# E\n",
+    );
     let notes = env.spaces().get(None).unwrap().clone();
 
     let board = notes
@@ -260,7 +268,13 @@ fn a_column_sorts_by_priority_then_since_and_each_card_knows_its_age() {
 
     assert_eq!(
         paths(&board.in_progress),
-        ["notes/c.md", "notes/b.md", "notes/d.md", "notes/a.md"]
+        [
+            "notes/c.md",
+            "notes/b.md",
+            "notes/d.md",
+            "notes/a.md",
+            "notes/e.md"
+        ]
     );
     let ages: Vec<Option<i32>> = board
         .in_progress
@@ -270,7 +284,7 @@ fn a_column_sorts_by_priority_then_since_and_each_card_knows_its_age() {
             BoardCard::Line(_) => None,
         })
         .collect();
-    assert_eq!(ages, [Some(1), Some(14), Some(9), Some(6)]);
+    assert_eq!(ages, [Some(1), Some(14), Some(9), Some(6), Some(0)]);
     let json = serde_json::to_value(&board.in_progress[1]).unwrap();
     assert_eq!(json["page"]["since"], "2026-01-02");
     assert_eq!(json["page"]["age_days"], 14);

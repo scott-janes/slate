@@ -200,12 +200,6 @@ struct PageCards {
     cards: Vec<Card>,
 }
 
-/// The local calendar day of `seconds` since the epoch.
-fn local_date(seconds: i64) -> Option<Date> {
-    let at = jiff::Timestamp::from_second(seconds).ok()?;
-    Some(jiff::tz::TimeZone::system().to_datetime(at).date())
-}
-
 fn seconds(time: SystemTime) -> i64 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => d.as_secs() as i64,
@@ -360,6 +354,7 @@ impl Space {
                 today,
             )?),
         };
+        let tz = jiff::tz::TimeZone::system();
         let mut pages: Vec<(PageCard, i64)> = match filter.view {
             BoardView::Personal => Vec::new(),
             _ => self
@@ -372,9 +367,10 @@ impl Space {
                         .unwrap_or(0);
                     card.age_days = card
                         .since
-                        .or_else(|| local_date(modified))
+                        .or_else(|| crate::clock::date_of(modified, &tz))
                         .and_then(|entered| today.since(entered).ok())
-                        .map(|span| span.get_days());
+                        // A `since:` after today (written by hand) is no age.
+                        .map(|span| span.get_days().max(0));
                     (card, modified)
                 })
                 .collect(),

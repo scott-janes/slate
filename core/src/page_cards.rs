@@ -598,9 +598,7 @@ impl Space {
         let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
         new.set("status", Column::Todo.as_str());
         new.set("stage", "ready");
-        if before != Some(Column::Todo) {
-            new.set("since", &today.to_string());
-        }
+        crate::status::entered(&mut new, before, Column::Todo, today);
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
         let card =
             PageCard::read(self.name(), page.path(), new.as_str()).expect("a spec is a Page card");
@@ -652,10 +650,7 @@ impl Space {
             } else {
                 new.remove("done");
             }
-            // The day the card entered its column (its age on the Board).
-            if column != current || now.is_none() {
-                new.set("since", &today.to_string());
-            }
+            crate::status::entered(&mut new, now.as_ref().map(|c| c.column), column, today);
         }
         if let Some(priority) = edit.priority {
             new.set("priority", &priority.to_string());

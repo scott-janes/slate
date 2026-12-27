@@ -34,6 +34,21 @@ fn card_type(kind: Option<&str>) -> bool {
     matches!(kind, Some("plan" | "spec" | "ticket" | "grill-round"))
 }
 
+/// Sets `since: <today>` on `doc` when a card moves from `from` (None: no
+/// column yet) to another column `to`, in place or as the last key (see
+/// "Moving a card" in `docs/space-format/cards.md`). Every status change
+/// slate writes goes through this, so a card's age is always from it.
+pub(crate) fn entered(
+    doc: &mut Document,
+    from: Option<Column>,
+    to: Column,
+    today: jiff::civil::Date,
+) {
+    if from != Some(to) {
+        doc.set("since", &today.to_string());
+    }
+}
+
 /// The column a `status:` word reads as: a column word, a grill round's
 /// `answered` (Done), or an older word through the `state:` table.
 pub fn column_of_status(word: &str) -> Option<Column> {

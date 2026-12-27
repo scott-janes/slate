@@ -17,6 +17,10 @@ const AGED = {
   "notes/slow.md": "---\nstatus: doing\npriority: 3\nsince: 2026-12-15\n---\n# Slow\n",
   "notes/fresh.md": "---\nstatus: doing\nsince: 2026-12-22\n---\n# Fresh\n",
   "notes/waiting.md": "---\nstatus: todo\nsince: 2026-11-01\n---\n# Waiting\n",
+  // The tone boundaries: 6 days quiet, 7 amber, 14 red.
+  "notes/six.md": "---\nstatus: doing\nsince: 2026-12-18\n---\n# Six\n",
+  "notes/week.md": "---\nstatus: doing\nsince: 2026-12-17\n---\n# Week\n",
+  "notes/fortnight.md": "---\nstatus: blocked\nsince: 2026-12-10\n---\n# Fortnight\n",
 };
 
 async function agedBoard(compact = false) {
@@ -53,10 +57,19 @@ describe("Board card priority and age", () => {
     expect(within(card("Waiting")).queryByTestId("age")).toBeNull();
   });
 
+  it("turns amber at exactly 7 days and red at exactly 14", async () => {
+    await agedBoard();
+
+    expect(within(card("Six")).getByTestId("age")).not.toHaveAttribute("data-tone");
+    expect(within(card("Week")).getByTestId("age")).toHaveAttribute("data-tone", "slow");
+    expect(within(card("Fortnight")).getByTestId("age")).toHaveAttribute("data-tone", "late");
+  });
+
   it("keeps the age chip on a compact card", async () => {
     await agedBoard(true);
 
     expect(within(card("Stuck")).getByTestId("age")).toHaveTextContent("16d");
-    expect(screen.queryAllByTestId("age").length).toBeGreaterThanOrEqual(3);
+    // Stuck, Slow, Fresh, Six, Week and Fortnight: the Doing and Blocked cards with a `since:`.
+    expect(screen.queryAllByTestId("age")).toHaveLength(6);
   });
 });

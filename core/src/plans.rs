@@ -125,8 +125,14 @@ impl Space {
 
     /// Sets the next `status:` of the plan (`plan.md`) or ticket at `path`,
     /// changing only that line (or adding it; an old `state:` line is
-    /// rewritten as `slate migrate-status` would first).
-    pub fn cycle_state(&self, path: &str, by: Author) -> Result<CycledState, PlanError> {
+    /// rewritten as `slate migrate-status` would first), and `since: today`
+    /// as any change of column does.
+    pub fn cycle_state(
+        &self,
+        path: &str,
+        by: Author,
+        today: Date,
+    ) -> Result<CycledState, PlanError> {
         let page = self.read(path)?;
         let doc = page.document();
         let file = page.path().rsplit('/').next().unwrap_or(page.path());
@@ -154,6 +160,9 @@ impl Space {
         };
         let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
         new.set("status", state);
+        if let Some(to) = crate::status::column_of_status(state) {
+            crate::status::entered(&mut new, read.named.then_some(read.column), to, today);
+        }
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
         Ok(CycledState {
             state: state.to_string(),

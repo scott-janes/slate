@@ -529,6 +529,23 @@ fn approve_spec_old() {
 }
 
 #[test]
+fn approving_a_spec_already_in_to_do_keeps_its_since() {
+    let env = TempSpace::new();
+    let page = "---\ntype: spec\nstatus: todo\nstage: draft\nsince: 2026-01-02\n---\n# S\n";
+    env.put("s.md", page);
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    notes
+        .approve_spec("s.md", Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        env.contents("s.md"),
+        "---\ntype: spec\nstatus: todo\nstage: ready\nsince: 2026-01-02\n---\n# S\n"
+    );
+}
+
+#[test]
 fn approving_an_old_spec_with_a_status_never_writes_state_and_only_takes_a_spec() {
     let env = TempSpace::new();
     env.put(

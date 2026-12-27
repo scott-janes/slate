@@ -286,8 +286,8 @@ fn the_plan_sidebars_commands_add_a_ticket_and_a_grill_round_and_cycle_a_state()
 
     let ticket = notes.add_ticket("plans/v1", "Board keys", today).unwrap();
     let round = notes.add_grill_round("plans/v1", today).unwrap();
-    let state = notes.cycle_state(&ticket).unwrap();
-    let refused = notes.cycle_state(&round).unwrap_err();
+    let state = notes.cycle_state(&ticket, today).unwrap();
+    let refused = notes.cycle_state(&round, today).unwrap_err();
 
     assert_eq!(ticket, "plans/v1/tickets/TICK-001-board-keys.md");
     assert_eq!(round, "plans/v1/grill/round-01.md");

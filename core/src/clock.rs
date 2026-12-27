@@ -49,3 +49,11 @@ pub fn from_env() -> Result<std::sync::Arc<dyn Clock>, String> {
         Err(_) => Ok(std::sync::Arc::new(SystemClock)),
     }
 }
+
+/// The calendar day in `tz` of `time` (seconds since the epoch).
+pub(crate) fn date_of(time: i64, tz: &jiff::tz::TimeZone) -> Option<Date> {
+    Some(
+        tz.to_datetime(jiff::Timestamp::from_second(time).ok()?)
+            .date(),
+    )
+}
