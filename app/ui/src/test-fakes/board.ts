@@ -244,6 +244,16 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
         .slice(0, args.limit as number)
         .map((path, i) => ({ path, modified: 1_800_000_000 - i * 60 }));
     }
+    case "set_page_type":
+    case "set_page_stage": {
+      // Rough stand-in for the core's set_type / set_stage (tested in Rust): one line.
+      const space = F.shown(args.space);
+      const here = F.pagesOf(space);
+      const path = args.path as string;
+      if (here[path] === undefined) throw `There's no Page \`${path}\` in Space \`${space}\``;
+      here[path] = cmd === "set_page_type" ? setFront(here[path], "type", args.kind as string) : setFront(here[path], "stage", args.stage as string);
+      return null;
+    }
     case "set_page": {
       // Rough stand-in for the core's set_page (tested in Rust).
       const space = F.shown(args.space);

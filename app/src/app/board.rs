@@ -23,6 +23,26 @@ impl WindowSpace<'_> {
         })
     }
 
+    /// WRITE's type pill: the Page's `type:` (plan, spec, ticket or note), that line only.
+    pub fn set_page_type(&self, path: &str, kind: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space.set_type(path, kind, Author::User).map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
+    /// WRITE's stage pill: the Page's `stage:` from its type's lifecycle, that line only.
+    pub fn set_page_stage(&self, path: &str, stage: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space
+                .set_stage(path, stage, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
     /// Approves the spec at `path` (`status: todo`, `stage: ready`); returns it as it is now.
     pub fn approve_spec(&self, path: &str, today: Date) -> CommandResult<PageCard> {
         self.with(|space| {

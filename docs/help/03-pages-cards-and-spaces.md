@@ -37,8 +37,12 @@ project: word-count
 - `project:` and `priority:` (1 to 3).
 
 WRITE hides the frontmatter and shows it as pills in the header: type,
-status, stage, project and priority. Click one to change it, or
-**Frontmatter** (`zf`) to see the YAML.
+status, stage, project and priority. Click one to change it: **type** picks
+plan, spec, ticket or note; **stage** picks from the type's lifecycle (a
+plan's draft, grilling, grilled, specced; a spec's draft, ready) and hides
+while it is draft; **project** runs Move to project, and a plan moves with
+its folder. **Frontmatter** (`zf`) shows the YAML. A deep path in the header
+shows its first folder and last two parts; click **…** for the rest.
 
 ## Cards and tasks
 

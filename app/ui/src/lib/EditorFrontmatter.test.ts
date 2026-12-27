@@ -32,7 +32,8 @@ describe("hidden frontmatter", () => {
     setup();
     expect(line()).toBe(5);
     expect(view().state.doc.toString()).toBe(TEXT);
-    expect(document.querySelector(".cm-frontmatter-hidden")).not.toBeNull();
+    // Hidden without a marker: the header's pills show it.
+    expect(document.querySelector(".cm-content")).not.toHaveTextContent("status: doing");
   });
 
   it("gg goes to the first body line, and k stops there", async () => {

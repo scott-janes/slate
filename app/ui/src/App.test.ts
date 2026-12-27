@@ -78,7 +78,8 @@ describe("App", () => {
     expect(backend.of("read_page")).toEqual([{ cmd: "read_page", args: { space: "notes", path: "ticket.md" } }]);
     await waitFor(() => expect(content).toHaveTextContent("# App shell"));
     expect(content).not.toHaveTextContent("type: ticket");
-    expect(content).toHaveTextContent("frontmatter");
+    // No marker in its place: the header's pills show it.
+    expect(content).not.toHaveTextContent("frontmatter");
     // The text is all still in the document; only the view hides it.
     expect(editorView().state.doc.toString()).toBe(TICKET);
   });

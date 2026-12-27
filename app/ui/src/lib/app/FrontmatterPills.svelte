@@ -1,20 +1,24 @@
 <script lang="ts">
-  // WRITE's frontmatter pills (TICK-034): while the YAML is hidden, the
-  // header shows the Page's type, status, stage, project and priority as
-  // pills (`pills.ts`). A pill's menu changes it: status and priority
-  // through the core (`set_page`, as the Board moves a card), the others by
-  // showing the YAML at their line. The Frontmatter pill (or `zf` in the
-  // editor) shows and hides the YAML itself.
+  // WRITE's frontmatter pills (TICK-034, TICK-009): while the YAML is
+  // hidden, the header shows the Page's type, status, stage, project and
+  // priority as pills (`pills.ts`). A pill's menu changes it: status and
+  // priority through the core (`set_page`, as the Board moves a card), type
+  // and stage through `set_page_type` / `set_page_stage`, the project by
+  // Move to project; any by showing the YAML at its line. The Frontmatter
+  // pill (or `zf` in the editor) shows and hides the YAML itself.
   import { tick } from "svelte";
   import { api, type PageEdit } from "../api";
   import { message } from "../pageSession.svelte";
   import { showMenu } from "./menus";
-  import { pillMenu, pillsOf } from "./pills";
+  import { frontmatterFields } from "../frontmatter";
+  import { fileToProject } from "./overlays";
+  import { type PillActions, pillMenu, pillsOf } from "./pills";
   import type { AppWindow } from "./window.svelte";
 
   let { w, path }: { w: AppWindow; path: string } = $props();
 
   const pills = $derived(pillsOf(w.session.liveText));
+  const kind = $derived(frontmatterFields(w.session.liveText).type?.value);
 
   /** A status's dot colour (the Board's column colours). */
   const DOT: Record<string, string> = {
@@ -24,15 +28,24 @@
     done: "var(--chips-done)",
   };
 
-  async function setPage(edit: PageEdit) {
+  /** Runs a pill's write as a core edit of the open Page, so the editor shows it in place. */
+  async function write(run: (space: string) => Promise<unknown>) {
     const space = w.space?.name;
     if (!space) return;
     try {
-      await w.session.coreEdit([path], () => api.setPage(space, path, edit));
+      await w.session.coreEdit([path], () => run(space));
     } catch (e) {
       w.toasts.error(message(e));
     }
   }
+
+  const actions: PillActions = {
+    set: (edit: PageEdit) => void write((space) => api.setPage(space, path, edit)),
+    setType: (t) => void write((space) => api.setPageType(space, path, t)),
+    setStage: (s) => void write((space) => api.setPageStage(space, path, s)),
+    move: () => fileToProject(w, path),
+    edit: (line) => void editAt(line),
+  };
 
   /** Shows the YAML with the cursor on `line` (its first line when the Page doesn't name the key). */
   async function editAt(line: number | null) {
@@ -55,7 +68,7 @@
         aria-haspopup="menu"
         aria-label="{p.key}: {p.label}"
         title="{p.key}: {p.unset ? 'not set' : p.value}. Click to change it"
-        onclick={(e) => showMenu(w, `Set ${p.key}`, pillMenu(p, { set: setPage, edit: editAt }), e.currentTarget)}
+        onclick={(e) => showMenu(w, `Set ${p.key}`, pillMenu(p, actions, kind), e.currentTarget)}
       >
         {#if p.key === "status" && DOT[p.value]}<span class="badge-dot" style:--dot={DOT[p.value]} aria-hidden="true"></span>{/if}
         {p.label}

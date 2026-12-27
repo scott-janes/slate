@@ -150,6 +150,10 @@ export const api = {
   setPage: (space: string, path: string, edit: PageEdit) => invoke<Card>("set_page", { space, path, edit }),
   /** Approves a spec: `status: todo`, `stage: ready` (slate-core `approve_spec`). */
   approveSpec: (space: string, path: string) => invoke<Card>("approve_spec", { space, path }),
+  /** WRITE's type pill: `type:` only (plan, spec, ticket or note). */
+  setPageType: (space: string, path: string, kind: string) => invoke<void>("set_page_type", { space, path, kind }),
+  /** WRITE's stage pill: `stage:` only, from the type's lifecycle. */
+  setPageStage: (space: string, path: string, stage: string) => invoke<void>("set_page_stage", { space, path, stage }),
   /** The Board's `a` in the Agent view: a new card (a Page) in the Inbox; returns its path. */
   addCard: (space: string, title: string) => invoke<string>("add_card", { space, title }),
   /** Changes one task (only its line); returns it as it is now. */

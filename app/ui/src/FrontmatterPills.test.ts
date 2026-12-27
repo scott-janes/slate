@@ -2,7 +2,10 @@
 // header showing type, status, stage, project and priority as pills; a
 // pill's menu changes it (status and priority through the core's
 // set_page); the Frontmatter pill, `zf` or the `editor.show_frontmatter`
-// setting shows the YAML. `invoke` is faked; set_page itself is tested in Rust.
+// setting shows the YAML; TICK-009: the stage and type pills pick from
+// their lists, the project pill moves the Page, no in-editor marker, and a
+// deep breadcrumb collapses its middle. `invoke` is faked; set_page,
+// set_type and set_stage are tested in Rust.
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -16,9 +19,14 @@ vi.mock("mermaid", () => ({
 
 const TICKET = "plans/v1/tickets/TICK-007.md";
 const PLAN = "plans/v1/plan.md";
+const SPEC = "projects/slate/plans/v1/spec/SPEC-001.md";
+const MOVABLE = "projects/slate/plans/2026-12-24-csv/plan.md";
 const pages = (): Record<string, string> => ({
   [TICKET]: "---\ntype: ticket\nid: TICK-007\nstatus: doing\npriority: 2\nproject: slate\nuid: k3f9x2qa\n---\n# Pills\n\nBody\n",
   [PLAN]: "---\ntype: plan\nstage: grilled\n---\n# Plan v1\n",
+  [SPEC]: "---\ntype: spec\nstatus: awaiting-you\nstage: draft\n---\n# Spec\n",
+  [MOVABLE]: "---\ntype: plan\nstatus: todo\nstage: grilled\nproject: slate\n---\n# CSV\n",
+  "projects/budget-app/plans/2026-12-01-x/plan.md": "---\ntype: plan\nproject: budget-app\n---\n# X\n",
 });
 
 const view = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
@@ -101,5 +109,79 @@ describe("frontmatter pills", () => {
 
     expect(content()).toHaveTextContent("status: doing");
     expect(screen.getByRole("button", { name: "Frontmatter" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("the stage pill picks from the type's lifecycle and writes only stage:", async () => {
+    const backend = await open(PLAN);
+
+    await userEvent.click(pills().getByRole("button", { name: "stage: grilled" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual([
+      "draft",
+      "grilling",
+      "grilled",
+      "specced",
+      "Edit in frontmatter",
+    ]);
+    expect(within(menu).getByRole("menuitem", { name: "grilled" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "specced" }));
+
+    await waitFor(() => expect(labels()).toContain("stage=specced"));
+    expect(backend.of("set_page_stage").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, stage: "specced" }]);
+    expect(view().state.doc.toString()).toBe("---\ntype: plan\nstage: specced\n---\n# Plan v1\n");
+  });
+
+  it("hides the stage pill while the stage is the default, draft", async () => {
+    await open(SPEC);
+    expect(labels()).toEqual(["type=spec", "status=Awaiting you", "priority=No priority"]);
+  });
+
+  it("the type pill picks plan, spec, ticket or note and writes only type:", async () => {
+    const backend = await open(PLAN);
+
+    await userEvent.click(pills().getByRole("button", { name: "type: plan" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual(["plan", "spec", "ticket", "note", "Edit in frontmatter"]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "note" }));
+
+    await waitFor(() => expect(labels()[0]).toBe("type=note"));
+    expect(backend.of("set_page_type").map((c) => c.args)).toEqual([{ space: "notes", path: PLAN, kind: "note" }]);
+    expect(view().state.doc.toString()).toBe("---\ntype: note\nstage: grilled\n---\n# Plan v1\n");
+  });
+
+  it("the project pill runs Move to project: a plan moves with its folder", async () => {
+    const backend = await open(MOVABLE);
+
+    await userEvent.click(pills().getByRole("button", { name: "project: slate" }));
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Move to project…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to project" });
+    await waitFor(() => expect(within(dialog).getAllByRole("option").length).toBeGreaterThan(1));
+    await userEvent.keyboard("budget{Enter}");
+
+    await waitFor(() => expect(backend.of("file_plan").map((c) => c.args)).toEqual([{ space: "notes", plan: MOVABLE, project: "budget-app" }]));
+  });
+});
+
+describe("WRITE's header", () => {
+  it("shows no marker where the hidden frontmatter is", async () => {
+    await open();
+    expect(content()).not.toHaveTextContent("frontmatter · zf");
+    expect(document.querySelector(".cm-frontmatter-hidden")).toBeNull();
+  });
+
+  it("a breadcrumb of more than three segments shows the first and the last two, with … revealing the rest", async () => {
+    await open(SPEC);
+    const crumb = screen.getByTestId("breadcrumb");
+    const parts = () => [...crumb.querySelectorAll("[data-part]")].map((p) => p.textContent?.trim());
+
+    expect(parts()).toEqual(["projects", "…", "spec", "SPEC-001.md"]);
+    await userEvent.click(within(crumb).getByRole("button", { name: "Show the whole path" }));
+
+    expect(parts()).toEqual(["projects", "slate", "plans", "v1", "spec", "SPEC-001.md"]);
+  });
+
+  it("a breadcrumb of three segments or fewer shows them all", async () => {
+    await open(PLAN);
+    expect([...screen.getByTestId("breadcrumb").querySelectorAll("[data-part]")].map((p) => p.textContent?.trim())).toEqual(["plans", "v1", "plan.md"]);
   });
 });

@@ -4,7 +4,7 @@
 // it; only the view hides it, and the cursor stays out of it (`gg` lands
 // on the first body line).
 import { EditorSelection, EditorState, RangeSetBuilder, StateField, type Extension, type Text } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 
 /**
  * Where the frontmatter ends: the offset just past the closing `---`
@@ -59,24 +59,12 @@ function bodyStartOf(doc: Text): number | null {
   return null;
 }
 
-class FrontmatterMarker extends WidgetType {
-  toDOM(): HTMLElement {
-    const el = document.createElement("div");
-    el.className = "cm-frontmatter-hidden";
-    el.textContent = "frontmatter · zf";
-    el.title = "Frontmatter hidden: the header's pills show it (zf, or the Frontmatter pill, shows the YAML)";
-    return el;
-  }
-  eq(): boolean {
-    return true;
-  }
-}
-
 function decorations(state: EditorState): DecorationSet {
   const end = frontmatterEnd(state.doc.toString());
   const builder = new RangeSetBuilder<Decoration>();
   if (end !== null) {
-    builder.add(0, end, Decoration.replace({ block: true, widget: new FrontmatterMarker() }));
+    // No marker: the header's pills say what is there (TICK-009).
+    builder.add(0, end, Decoration.replace({ block: true }));
   }
   return builder.finish();
 }
@@ -108,7 +96,7 @@ export function outsideFrontmatter(doc: Text, at: number): number {
   return start === null ? at : Math.max(at, start);
 }
 
-/** Hides the frontmatter behind a one-line marker and keeps the cursor out of it. */
+/** Hides the frontmatter (no marker: the header's pills show it) and keeps the cursor out of it. */
 export function hideFrontmatter(): Extension {
   return [hidden, keepOut];
 }

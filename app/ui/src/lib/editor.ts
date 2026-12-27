@@ -78,12 +78,6 @@ const theme = EditorView.theme({
   },
   ".cm-activeLineGutter": { backgroundColor: v("editor-active-line"), color: v("editor-gutter-fg-active") },
   ".cm-searchMatch": { backgroundColor: v("editor-match") },
-  ".cm-frontmatter-hidden": {
-    color: v("editor-frontmatter"),
-    fontSize: "0.85em",
-    padding: "0 16px",
-    userSelect: "none",
-  },
   ".cm-claude-comment": { opacity: "0.55", fontStyle: "italic" },
   ".cm-changed-line": {
     backgroundColor: `color-mix(in srgb, ${v("chrome-accent")} 22%, transparent)`,

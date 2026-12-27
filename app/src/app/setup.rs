@@ -249,6 +249,8 @@ pub fn run(
             commands::board::set_task,
             commands::board::set_page,
             commands::board::approve_spec,
+            commands::board::set_page_type,
+            commands::board::set_page_stage,
             commands::board::add_card,
             commands::board::grill_questions,
             commands::board::answer_grill,

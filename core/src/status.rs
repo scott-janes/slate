@@ -16,7 +16,7 @@ pub const MIGRATE_SUBJECT: &str = "slate: migrate status";
 
 /// A Page's type for the Board: its `type:` (a template's `page_type:`),
 /// `plan` for a `plan.md` without one.
-fn kind<'a>(path: &str, doc: &'a Document) -> Option<&'a str> {
+pub(crate) fn kind<'a>(path: &str, doc: &'a Document) -> Option<&'a str> {
     match doc.value("type") {
         Some("template") => doc.value("page_type"),
         Some(kind) => Some(kind),

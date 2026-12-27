@@ -26,6 +26,30 @@ pub fn set_page(
     on_space(&window, &state, &space, |s| s.set_page(&path, &edit, today))
 }
 
+/// WRITE's type pill.
+#[tauri::command]
+pub fn set_page_type(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    kind: String,
+) -> CommandResult<()> {
+    on_space(&window, &state, &space, |s| s.set_page_type(&path, &kind))
+}
+
+/// WRITE's stage pill.
+#[tauri::command]
+pub fn set_page_stage(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    stage: String,
+) -> CommandResult<()> {
+    on_space(&window, &state, &space, |s| s.set_page_stage(&path, &stage))
+}
+
 #[tauri::command]
 pub fn approve_spec(
     window: WebviewWindow,

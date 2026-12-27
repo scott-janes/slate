@@ -41,6 +41,12 @@ on the card; it never decides the column. It does pick the card's action
 in Awaiting you (see [The Board rule](#the-board-rule)) and the next
 `/sw:` step (Help, "The sw skills").
 
+WRITE's header sets them by hand: its stage pill picks from the type's
+lifecycle above (a plan's four, a spec's two; other types have none, and
+the pill hides while the stage is `draft`, the default), its type pill
+from `plan`, `spec`, `ticket` and `note`. Each writes only its own line,
+adding it at the end of the frontmatter when the Page has none.
+
 ### Old `state:`
 
 Pages written before `stage:` carry `state:` instead. For one release

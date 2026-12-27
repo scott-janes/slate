@@ -1,6 +1,7 @@
 <script lang="ts">
   // WRITE's header over the open Page: back to the mode it came from, the
-  // breadcrumb, the frontmatter pills (and the Frontmatter toggle),
+  // breadcrumb (past three segments: the first and the last two, with a
+  // "…" that shows the rest), the frontmatter pills (and the Frontmatter toggle),
   // presence, the plan's session, No project, the save state, the Run button
   // (or the open grill questions), the layout, the grill round's Raw
   // toggle, and the Page actions (zen, pin, Copy, ⋯, close).
@@ -35,6 +36,18 @@
   const frontmatterOf = (text: string) => text.slice(0, frontmatterEnd(text) ?? 0);
 
   const space = $derived(w.space);
+
+  /** The breadcrumb shows every segment once its "…" is clicked; a new Page collapses it again. */
+  let wholePath = $state(false);
+  $effect(() => {
+    void path;
+    wholePath = false;
+  });
+  /** The segments shown, `null` standing for the collapsed middle. */
+  const crumbs = $derived.by((): (string | null)[] => {
+    const parts = path.split("/");
+    return parts.length <= 3 || wholePath ? parts : [parts[0], null, ...parts.slice(-2)];
+  });
   const roundOpen = $derived(w.roundOpen);
 </script>
 
@@ -51,9 +64,13 @@
   {/if}
   <!-- The folders give way first, then the file name (the frontmatter pills keep their room). -->
   <span class="flex min-w-0 items-center gap-1 overflow-hidden font-mono text-xs" title={path} data-testid="breadcrumb">
-    {#each path.split("/") as part, i (i)}
+    {#each crumbs as part, i (i)}
       {#if i > 0}<span class="shrink-0 text-chrome-muted" aria-hidden="true">›</span>{/if}
-      <span class={i === path.split("/").length - 1 ? "min-w-[12ch] truncate whitespace-nowrap text-chrome-fg" : "min-w-0 shrink-[100] truncate text-chrome-muted"}>{part}</span>
+      {#if part === null}
+        <button type="button" class="shrink-0 text-chrome-muted hover:text-chrome-fg" data-part aria-label="Show the whole path" title={path} onclick={() => (wholePath = true)}>…</button>
+      {:else}
+        <span data-part class={i === crumbs.length - 1 ? "min-w-[12ch] truncate whitespace-nowrap text-chrome-fg" : "min-w-0 shrink-[100] truncate text-chrome-muted"}>{part}</span>
+      {/if}
     {/each}
   </span>
   <FrontmatterPills {w} {path} />
