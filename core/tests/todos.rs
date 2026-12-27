@@ -1,6 +1,6 @@
 //! Personal todos: `todo.md` task lines as Cards, `status: todo`, due
 //! dates, today's list, adding a todo and making a plan from one, read and
-//! written as `docs/space-format/`'s examples say. The clock is the
+//! written as `docs/space-format/tasks.md`'s examples say. The clock is the
 //! `today` argument.
 
 mod support;

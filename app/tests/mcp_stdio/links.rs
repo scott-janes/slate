@@ -296,7 +296,17 @@ fn templates_lists_built_ins_and_space_overrides() {
 fn create_from_template_fills_placeholders_into_the_inbox() {
     let dirs = dirs();
     two_spaces(&dirs);
-    let doc = include_str!("../../../docs/space-format/templates.md");
+    // The format document is every file in `docs/space-format/`.
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/space-format");
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    let doc: String = files
+        .iter()
+        .map(|f| std::fs::read_to_string(f).unwrap())
+        .collect();
     let fence = |id: &str| -> String {
         let start = doc.find(&format!("#### Example: {id}")).unwrap();
         let body = &doc[start..];

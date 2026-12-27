@@ -1,4 +1,4 @@
-//! Images beside a Page (`docs/space-format/`, "Images"): saving a pasted
+//! Images beside a Page (`docs/space-format/templates.md`, "Images"): saving a pasted
 //! or dropped image as `assets/<page-slug>-<n>.<ext>` in the Page's folder
 //! (never replacing a file), the images a Page links to (what MCP `read`
 //! lists), and reading one of them for the preview. Every file stays inside

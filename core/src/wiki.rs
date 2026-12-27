@@ -1,5 +1,5 @@
 //! Wiki links and backlinks (see "Wiki links" and "Backlinks" in
-//! `docs/space-format/`): parsing `[[…]]` links out of a Page, and the
+//! `docs/space-format/links.md`): parsing `[[…]]` links out of a Page, and the
 //! links graph of a Space, which answers "which Pages link here" and is
 //! kept current from the watcher's batches.
 

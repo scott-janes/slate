@@ -1,5 +1,5 @@
 //! Unfiled Pages (the Inbox's plans and notes) and filing a plan to a
-//! project ("Filing a plan" in `docs/space-format/`), through
+//! project ("Filing a plan" in `docs/space-format/plans.md`), through
 //! slate-core's public API on temp dirs with a fixed `today`.
 
 mod support;

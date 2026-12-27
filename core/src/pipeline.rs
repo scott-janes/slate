@@ -1,7 +1,7 @@
 //! A plan's pipeline (its Pages in seven stages, idea to done, each with its
 //! state), its stack (its tickets in `blocked_by` order) and the Jira badge
 //! of a plan with a `ticket:`. See "Pipeline, stack and repo status" in
-//! `docs/space-format/`.
+//! `docs/space-format/pipeline.md`.
 
 use std::collections::{HashMap, HashSet};
 

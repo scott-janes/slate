@@ -1,4 +1,4 @@
-//! `slate://` links (see "slate:// links" in `docs/space-format/`):
+//! `slate://` links (see "slate:// links" in `docs/space-format/links.md`):
 //! parsing, building, Page UIDs, and finding the Page an address names.
 
 use std::fmt;
@@ -235,7 +235,7 @@ impl Space {
     /// Gives the Page at `address` a UID if it has none, keeping any it has,
     /// and returns it with the Page's stable link. A new UID is unique in
     /// the Space and added as the last frontmatter key (see "Page UIDs" in
-    /// `docs/space-format/`).
+    /// `docs/space-format/pages.md`).
     pub fn ensure_uid(
         &self,
         address: &str,

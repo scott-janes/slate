@@ -41,6 +41,12 @@ pub struct Block {
     pub text: String,
 }
 
+/// Every example id in `text` (one format file), in order.
+pub fn example_ids(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("#### Example: "))
+}
+
 /// The fenced blocks of example `id`, in order. Panics if there is no such example.
 pub fn example(id: &str) -> Vec<Block> {
     let heading = format!("#### Example: {id}");

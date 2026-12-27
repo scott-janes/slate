@@ -1,5 +1,5 @@
 //! Unfiled Pages and filing a plan to a project ("Filing a plan" in
-//! `docs/space-format/`): the Inbox's plans and notes (PLAN's Unfiled
+//! `docs/space-format/plans.md`): the Inbox's plans and notes (PLAN's Unfiled
 //! section), the Space's projects (the folders in `projects/`), and moving
 //! a plan into `projects/<p>/plans/<name>/` with `project: <p>` set. The
 //! Pages move with their text, so `uid:`s, `slate://` links and the plan's

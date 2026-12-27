@@ -1,5 +1,5 @@
 //! A plan's pipeline, its stack and its Jira badge ("Pipeline, stack and
-//! repo status" in `docs/space-format/`), on temp-dir Spaces.
+//! repo status" in `docs/space-format/pipeline.md`), on temp-dir Spaces.
 
 mod support;
 

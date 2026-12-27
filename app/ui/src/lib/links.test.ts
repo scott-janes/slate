@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import FORMAT_DOC from "../../../../docs/space-format/links.md?raw";
 import { linkAt, resolveRelative, wikiPath } from "./links";
+
+/** The format document: every file in `docs/space-format/`, one after another. */
+const FORMAT_DOC = Object.values(
+  import.meta.glob<string>("../../../../docs/space-format/*.md", { query: "?raw", import: "default", eager: true }),
+).join("\n");
 
 /** The text of the first fenced block of the format doc's example `id`. */
 function example(id: string): string {

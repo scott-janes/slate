@@ -4,7 +4,7 @@
 //! repo, is asked for them ([`Space::run_place`]), and the answer is
 //! written back: the plan's `project:` and the project's map row
 //! ([`Space::set_run_project`]). See "Where an agent run starts" in
-//! `docs/space-format/`.
+//! `docs/space-format/plans.md`.
 
 use std::path::{Path, PathBuf};
 

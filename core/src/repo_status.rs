@@ -3,7 +3,7 @@
 //! `gh`; on trunk projects, its `TICK-NNN:` commits on the base branch. Read
 //! from the project's repository (the `_config.md` project map). Every
 //! program runs through a [`CommandRunner`], which tests fake for `gh`. See
-//! "A ticket's repo status" in `docs/space-format/`.
+//! "A ticket's repo status" in `docs/space-format/pipeline.md`.
 
 use std::path::{Path, PathBuf};
 

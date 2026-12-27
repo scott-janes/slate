@@ -1,4 +1,4 @@
-//! Images in a Space (`docs/space-format/`, "Images"): saving a pasted
+//! Images in a Space (`docs/space-format/templates.md`, "Images"): saving a pasted
 //! image beside its Page without replacing a file, the slug it is named by,
 //! and the images a Page shows, in a Space in a temp dir.
 

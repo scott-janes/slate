@@ -1,4 +1,4 @@
-//! One status field (`docs/space-format/`, "Status and stage"): a Page
+//! One status field (`docs/space-format/cards.md`, "Status and stage"): a Page
 //! card's column is its `status:` in the column words, its lifecycle is
 //! `stage:`. Older Pages carry `state:`; the one table that reads it
 //! ([`from_state`]) is used both to read them for one release and by

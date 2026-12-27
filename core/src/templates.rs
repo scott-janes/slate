@@ -1,4 +1,4 @@
-//! Templates (see "Templates" in `docs/space-format/`): the built-ins
+//! Templates (see "Templates" in `docs/space-format/templates.md`): the built-ins
 //! shared by every Space, a Space's own in `templates/`, and creating a
 //! Page from one.
 

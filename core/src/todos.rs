@@ -1,4 +1,4 @@
-//! Personal todos (see "Todos" in `docs/space-format/`): a Space's
+//! Personal todos (see "Todos" in `docs/space-format/tasks.md`): a Space's
 //! `todo.md` and its Cards with `status: todo`. Today's list, pushing a
 //! todo to tomorrow, adding one (the call quick capture makes too) and
 //! making a plan from one. Every edit rewrites only the todo's line.

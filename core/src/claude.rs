@@ -232,7 +232,7 @@ impl Space {
 impl Space {
     /// What "Send answers" on the grill round at `path` runs, and the Page
     /// the run is for (its session's and live process's): the round's
-    /// `skill:` (else `grill`) on its `page:` (`docs/space-format/`,
+    /// `skill:` (else `grill`) on its `page:` (`docs/space-format/grill-rounds.md`,
     /// "Grill rounds"); a round without `page:`, the grill on its plan.
     pub fn answers_step(&self, path: &str) -> Result<(ForClaude, String), ForClaudeError> {
         let round = self.read(path)?;

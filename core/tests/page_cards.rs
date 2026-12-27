@@ -1,4 +1,4 @@
-//! Page cards ("Page cards" in `docs/space-format/`): the agent Board's
+//! Page cards ("Page cards" in `docs/space-format/cards.md`): the agent Board's
 //! one card per Page, its columns from frontmatter, moving one (writing its
 //! `status:` or `state:`), Done dates and adding one, through slate-core's
 //! public API on temp dirs. The clock is the `today` argument.

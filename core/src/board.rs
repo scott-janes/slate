@@ -39,7 +39,7 @@ impl From<DoneWindow> for DoneRange {
     }
 }
 
-/// Whose Cards the Board shows (see "Todos" in `docs/space-format/`).
+/// Whose Cards the Board shows (see "Todos" in `docs/space-format/tasks.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BoardView {
@@ -340,7 +340,7 @@ impl Space {
     }
 
     /// The Board as the app shows it (see "Page cards" in
-    /// `docs/space-format/`): the Agent view is Page cards, one per Page;
+    /// `docs/space-format/cards.md`): the Agent view is Page cards, one per Page;
     /// the Personal view is todos, one line Card each ([`Space::board`]);
     /// All is both, Page cards first in each column.
     pub fn page_board(&self, filter: &BoardFilter, today: Date) -> Result<PageBoard, CardError> {
@@ -571,7 +571,7 @@ impl Space {
 
     /// The Board's `a`: adds a Card titled `title`, `awaiting-you`, to
     /// `cards.md` in the Space's Inbox (see "Plans" in
-    /// `docs/space-format/`), made if it isn't there.
+    /// `docs/space-format/plans.md`), made if it isn't there.
     pub fn add_inbox_card(&self, title: &str, by: Author) -> Result<Written, CardError> {
         let path = format!("{}/{CARDS_PAGE}", self.inbox());
         self.add_card(&path, title, by)
