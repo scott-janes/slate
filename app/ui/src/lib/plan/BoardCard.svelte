@@ -1,12 +1,12 @@
 <script lang="ts">
   // What a Board card shows (inside its button in `Board.svelte`), only
-  // what its column doesn't say: its kind (or a todo's list), a P1 mark,
-  // presence and progress; its title; project, agent and age; a ticket's
-  // repo status; then quiet badges: No project (else a line Card's
-  // status), its stage and its action; its Jira badge. P2 and P3 show
-  // nowhere on the card (the menu and `p` set them). Compact, it is one
-  // line: kind icon, P1, title, project, and one badge (the action, else
-  // the repo status's most telling bit).
+  // what its column doesn't say: its kind (or a todo's list), its priority
+  // mark (P1–P3), how long a Doing or Blocked card has been there, presence
+  // and progress; its title; project, agent and age; a ticket's repo
+  // status; then quiet badges: No project (else a line Card's status), its
+  // stage and its action; its Jira badge. Compact, it is one line: kind
+  // icon, priority, time in column, title, project, and one badge (the
+  // action, else the repo status's most telling bit).
   import type { Card, RepoStatus } from "../api";
   import type { AgentStore } from "../agent/agents.svelte";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
@@ -40,8 +40,17 @@
 
   type Pill = { unfiled?: true; chip?: ReturnType<typeof chipsOf>[number]; tinted?: boolean };
 
-  /** Only P1 shows, as a small mark: the column already orders the rest. */
-  const urgent = $derived(card.priority === 1);
+  /** Its priority as a small mark (P1–P3), or null without one. */
+  const priority = $derived(card.priority ? `P${card.priority}` : null);
+
+  const COLUMN_NAMES: Record<string, string> = { doing: "Doing", blocked: "Blocked" };
+  /** How long a Doing or Blocked card has been there: amber (`slow`) from 7 days, red (`late`) from 14. */
+  const age = $derived.by(() => {
+    const days = card.page?.age_days;
+    const column = card.page ? COLUMN_NAMES[card.page.column] : undefined;
+    if (days == null || !column) return null;
+    return { days, column, tone: days >= 14 ? "late" : days >= 7 ? "slow" : undefined };
+  });
 
   const kind = $derived(card.page ? kindOf(card.path, card.kind) : "todo");
 
@@ -63,7 +72,8 @@
 {#if compact}
 <span class="card-line">
   <KindIcon {kind} />
-  {#if urgent}<span class="priority-mark" data-key="priority" title="Priority 1">P1</span>{/if}
+  {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
+  {#if age}<span class="age-chip" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.days}d</span>{/if}
   <span class="min-w-[35%] flex-1 truncate font-medium" data-card-title>{card.title}</span>
   {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project">{card.project}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
@@ -81,7 +91,8 @@
 <span class="flex min-h-4 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-chrome-muted" data-testid="kind">
   <KindIcon {kind} />
   {card.page ? KIND_LABELS[kind] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
-  {#if urgent}<span class="priority-mark" data-key="priority" title="Priority 1">P1</span>{/if}
+  {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
+  {#if age}<span class="age-chip" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.days}d</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
   {#if progressOf(card)}
     <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>

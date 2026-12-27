@@ -13,8 +13,11 @@ file. Its five columns are **Awaiting you**, **To do**, **Doing**,
 - A Page in the Inbox reads **No project · `f` to move**: **Move to
   project…** (`f`) files it.
 
-A card shows its kind, a red **P1** when it is priority 1, a count with a
-bar ("2/5 criteria"), the title, project, agent and age, and its stage.
+A card shows its kind, its priority (a red **P1**, a quieter **P2** or
+**P3**), a count with a bar ("2/5 criteria"), the title, project, agent and
+age, and its stage. A Doing or Blocked card also shows how long it has been
+there ("9d"): amber from 7 days, red from 14. A column lists priority 1
+first, then the cards that have waited longest.
 
 ## Awaiting you
 

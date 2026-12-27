@@ -151,13 +151,32 @@ li:has(> .card-run) > .board-card {
   box-shadow: inset 0 0 0 2px var(--ring);
   color: var(--chrome-fg);
 }
-/* P1, the one priority a card shows (TICK-033): a small mark in its head. */
+/* A card's priority (P1–P3): a small mark in its head. */
 .priority-mark {
   color: var(--chips-priority-1);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+.priority-mark:not([data-level="1"]) {
+  color: var(--chrome-muted);
+}
+/* How long a Doing or Blocked card has been in its column: quiet, then
+   amber from 7 days, red from 14. */
+.age-chip {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--chrome-muted);
+}
+.age-chip[data-tone="slow"] {
+  color: var(--chips-awaiting-you);
+  font-weight: 700;
+}
+.age-chip[data-tone="late"] {
+  color: var(--chips-blocked);
+  font-weight: 700;
 }
 .pill-key {
   height: 14px;

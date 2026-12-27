@@ -69,6 +69,10 @@ export interface PageInfo {
   jira?: Jira | null;
   /** Its next step when that is an agent's ("Write spec", "Make tickets", "Build"): the card's run icon. */
   run?: string | null;
+  /** Frontmatter `since:`: the day it entered its column. */
+  since?: string | null;
+  /** Whole days in its column (from `since:`, else its file's last change), counted by slate-core. */
+  age_days?: number | null;
 }
 
 /** A plan's Jira issue (slate-core `pipeline::Jira`): slate never calls Jira. */

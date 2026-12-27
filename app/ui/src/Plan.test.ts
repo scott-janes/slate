@@ -54,7 +54,7 @@ describe("the Board", () => {
     for (const p of screen.getAllByTestId("progress")) expect(p.textContent).not.toMatch(/\d+\/\d+\s*(open)?\s*$/);
   });
 
-  it("says only what the column doesn't: P1 as a small mark in the card's head (no P2 or P3), the stage and the action as quiet badges", async () => {
+  it("says only what the column doesn't: its priority as a small mark in the card's head, the stage and the action as quiet badges", async () => {
     await board();
 
     titles("Done");
@@ -71,8 +71,8 @@ describe("the Board", () => {
     expect(within(spec).getByTestId("action")).toHaveTextContent("Approve spec");
     expect(within(spec).getByTestId("action").parentElement).toBe(within(spec).getByTestId("stage").parentElement);
     expect(spec.querySelector(".card-action")).toBeNull();
-    // Ideas is P2: nothing says so on the card.
-    expect(card("Ideas").querySelector("[data-key=priority]")).toBeNull();
+    // Ideas is P2: a quieter mark of the same kind (P1–P3 all show).
+    expect(card("Ideas").querySelector("[data-key=priority]")).toHaveTextContent("P2");
     expect(within(card("Ideas")).queryByTestId("stage")).toBeNull();
   });
 

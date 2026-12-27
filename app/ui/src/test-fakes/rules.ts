@@ -3,6 +3,7 @@
 // step, Jira, pipelines and stacks, the Board's linked cards, frontmatter edits.
 import { type AgentKind, type Card, type NextStep, type PageAction, type PageColumn, type Pipeline, type Question, type StackTicket, type Stage, type StageId } from "../lib/api";
 import { attributesOf, titleOf } from "../lib/chips";
+import { FAKE_TODAY } from "./defaults";
 
 export function front(text: string, key: string): string | null {
   const m = /^---\n([\s\S]*?)\n---/.exec(text);
@@ -230,8 +231,16 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       rolled_up: false,
       jira: kind === "plan" ? fakeJira(text) : null,
       run: action || column === "done" || kind === "grill" ? null : fakeRunLabel(fakeNextStep("", path, text)),
+      since: front(text, "since"),
+      age_days: fakeAgeDays(front(text, "since")),
     },
   };
+}
+
+/** Days from `since` to the fake's today (slate-core also falls back to the file's last change; not faked). */
+function fakeAgeDays(since: string | null): number | null {
+  if (!since) return null;
+  return Math.round((Date.parse(FAKE_TODAY) - Date.parse(since)) / 86_400_000);
 }
 
 /** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
