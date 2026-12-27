@@ -1,5 +1,5 @@
 //! One status field ("Status and stage", "Old `state:`" and "Migrating
-//! `state:`" in `docs/space-format.md`): the old `state:` table, reading
+//! `state:`" in `docs/space-format/`): the old `state:` table, reading
 //! old Pages through it, and `migrate_status` rewriting only those lines,
 //! once, on real git in temp dirs.
 

@@ -1,4 +1,4 @@
-//! A plan card's tickets ("The Board rule" in `docs/space-format.md`):
+//! A plan card's tickets ("The Board rule" in `docs/space-format/`):
 //! counted, each with the blockers it still waits on, and listed open work
 //! first in groups (Doing, Awaiting you, Next, Blocked, Done), so the app's
 //! expanded plan card and MCP's `page_cards` read the same order.

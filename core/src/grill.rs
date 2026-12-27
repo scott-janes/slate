@@ -1,4 +1,4 @@
-//! Grill rounds (`docs/space-format.md`, "Grill rounds"): a Page with
+//! Grill rounds (`docs/space-format/`, "Grill rounds"): a Page with
 //! `type: grill-round` whose top-level task lines are questions, each with
 //! nested `suggestion:` / `answer:` bullets. The round shows as one Card.
 

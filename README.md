@@ -7,7 +7,7 @@ MCP server (`slate mcp`) so Claude can read and edit them.
 - `mcp/` — `slate-mcp`: thin rmcp stdio server over slate-core.
 - `app/` — the one `slate` binary. `slate` starts the Tauri v2 app (Svelte 5
   UI in `app/ui/`); `slate mcp` runs the MCP server with no window.
-- `docs/space-format.md` — the Space format contract. The parser is tested
+- `docs/space-format/` — the Space format contract (start at `index.md`). The parser is tested
   against its examples.
 
 `make test` runs the tests; `make check` runs fmt, clippy, the Rust tests,

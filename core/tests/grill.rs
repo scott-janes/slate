@@ -1,5 +1,5 @@
 //! Grill rounds: questions, the answer protocol and the round as one Card,
-//! tested with `docs/space-format.md`'s examples.
+//! tested with `docs/space-format/`'s examples.
 
 mod support;
 

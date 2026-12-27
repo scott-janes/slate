@@ -1,4 +1,4 @@
-//! A plan's agent session (`docs/space-format.md`, "A plan's agent
+//! A plan's agent session (`docs/space-format/`, "A plan's agent
 //! session"), or a lone Page's: bookkeeping, so it is kept out of the
 //! Space, in the run store in the data dir (`runs::RunLog::current`),
 //! keyed by the plan's (or Page's) `uid:`. An older plan's `agent_session:` frontmatter line still

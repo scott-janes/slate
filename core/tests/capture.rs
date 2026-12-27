@@ -1,5 +1,5 @@
 //! Quick capture: a todo onto `todo.md` or a note into the Inbox of the
-//! default Space, as `docs/space-format.md`'s "Quick capture" says. Never
+//! default Space, as `docs/space-format/`'s "Quick capture" says. Never
 //! writes over a Page.
 
 mod support;

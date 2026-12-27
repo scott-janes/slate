@@ -1,6 +1,6 @@
 //! Spaces: the list of Spaces slate knows, kept in `config.toml` in the
 //! config directory (`~/.config/slate` by default). See the "Spaces config"
-//! section of `docs/space-format.md`.
+//! section of `docs/space-format/`.
 
 use std::path::{Path, PathBuf};
 
@@ -538,7 +538,7 @@ impl Spaces {
     }
 }
 
-/// Space names appear in `slate://<space>/…` links (see `docs/space-format.md`).
+/// Space names appear in `slate://<space>/…` links (see `docs/space-format/`).
 pub(crate) fn is_valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     let starts_well = chars

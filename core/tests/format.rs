@@ -1,4 +1,4 @@
-//! The Space format's frontmatter rules, tested with `docs/space-format.md`'s
+//! The Space format's frontmatter rules, tested with `docs/space-format/`'s
 //! own examples.
 
 mod support;

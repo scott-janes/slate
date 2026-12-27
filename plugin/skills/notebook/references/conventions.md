@@ -1,7 +1,7 @@
 # Board signal, tasks, grill rounds, feed
 
-Full contract: slate's `docs/space-format.md` (“Cards”, “Tasks”, “Grill
-rounds”). This page is what the skills need from it.
+Full contract: slate's `docs/space-format/` (`cards.md`, `tasks.md`,
+`grill-rounds.md`). This page is what the skills need from it.
 
 ## Board = cards
 

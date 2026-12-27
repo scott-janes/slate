@@ -5,9 +5,10 @@ The commands and seams are in AGENTS.md; this is the detail.
 ## Rust
 
 - Test first, through public interfaces; expected values are literals or
-  format-doc examples. Every format rule in `space-format.md` has a parser
+  format-doc examples. Every format rule in `space-format/` has a parser
   test on that document's example (its `#### Example:` blocks are
-  fixtures).
+  fixtures; `example(id)` finds an id in any of its files, and
+  `core/tests/format_doc.rs` keeps ids unique and every file in the index).
 - Core tests build Spaces in temp dirs with `TempSpace`
   (`core/tests/support`): one or several Spaces, their config and home.
 - Mock only the clock, UID randomness (`UidSource`), the embedder

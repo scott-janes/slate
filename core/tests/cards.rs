@@ -1,4 +1,4 @@
-//! Cards: task lines with `[status: …]`, read as `docs/space-format.md`'s
+//! Cards: task lines with `[status: …]`, read as `docs/space-format/`'s
 //! examples say.
 
 mod support;

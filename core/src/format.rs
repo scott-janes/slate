@@ -1,4 +1,4 @@
-//! The one parser and writer for the Space format (`docs/space-format.md`).
+//! The one parser and writer for the Space format (`docs/space-format/`).
 //!
 //! A [`Document`] keeps a Page's text exactly as read; reading frontmatter
 //! never changes it, and editing a key rewrites only that key's line, so

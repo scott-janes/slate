@@ -1,5 +1,5 @@
 //! A ticket's repo status ("A ticket's repo status" in
-//! `docs/space-format.md`): real git in temp repositories, `gh` answered by
+//! `docs/space-format/`): real git in temp repositories, `gh` answered by
 //! a fake at the command runner, so no test talks to GitHub.
 
 mod support;

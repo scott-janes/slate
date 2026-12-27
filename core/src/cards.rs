@@ -1,5 +1,5 @@
 //! Cards: task lines with a `[status: …]` attribute, and every task line of
-//! a Space's `todo.md` (`docs/space-format.md`).
+//! a Space's `todo.md` (`docs/space-format/`).
 //!
 //! [`parse`] reads every Card of one Page; nothing here changes a file.
 
@@ -21,7 +21,7 @@ pub const TODO_PAGE: &str = "todo.md";
 /// The status of a personal todo, and of a task on `todo.md` without one.
 pub const TODO_STATUS: &str = CardStatus::Todo.as_str();
 
-/// A status a Card can be set to (see "status" in `docs/space-format.md`).
+/// A status a Card can be set to (see "status" in `docs/space-format/`).
 /// A Card read from a Page keeps any status as written ([`Card::status`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]

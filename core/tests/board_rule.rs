@@ -1,4 +1,4 @@
-//! The Board rule ("The Board rule" in `docs/space-format.md`): which Page
+//! The Board rule ("The Board rule" in `docs/space-format/`): which Page
 //! cards the agent Board shows, plans rolling up their tickets, the Done
 //! window from `done:`, action labels, grill round titles and approving a
 //! spec, through slate-core's public API on temp dirs with a fixed today.

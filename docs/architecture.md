@@ -2,7 +2,7 @@
 
 Where each part of slate lives and what it owns, in more detail than
 AGENTS.md's module map. Module doc comments say more; the format of a Space
-is `space-format.md`.
+is `space-format/` (start at its `index.md`).
 
 ## core/ (slate-core)
 

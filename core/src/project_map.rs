@@ -3,7 +3,7 @@
 //! and one named "slug" (other tables in the file are skipped). Read by
 //! `repo_status` (a project's row) and `run_project` (the projects it
 //! offers, and writing a project's repo). See "Where an agent run
-//! starts" in `docs/space-format.md`.
+//! starts" in `docs/space-format/`.
 
 /// The map's table in a file's lines.
 #[derive(Debug, Clone, PartialEq, Eq)]

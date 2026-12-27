@@ -1,4 +1,4 @@
-//! Page cards (`docs/space-format.md`, "Page cards"): the agent Board's one
+//! Page cards (`docs/space-format/`, "Page cards"): the agent Board's one
 //! card per Page (plans, specs, tickets, grill rounds and any Page with a
 //! frontmatter `status:`), its column read from the frontmatter (`status.rs`),
 //! moving one (its `status:`, `done:` and `priority:`), and adding one to
@@ -65,7 +65,7 @@ impl std::str::FromStr for Column {
 }
 
 /// What Enter does on a Page card in Awaiting you (see "The Board rule" in
-/// `docs/space-format.md`).
+/// `docs/space-format/`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ActionKind {
@@ -530,7 +530,7 @@ impl Space {
     }
 
     /// Every Page card, linked as the Board rule does (see "The Board rule"
-    /// in `docs/space-format.md`): tickets, grill rounds and specs to their
+    /// in `docs/space-format/`): tickets, grill rounds and specs to their
     /// plans, grill rounds titled after them, plans counting their tickets.
     /// Rolled-up tickets (and a Done plan's Done children) are left out
     /// unless `rolled_up`; so is a card in Done before Monday of `today`'s
@@ -586,7 +586,7 @@ impl Space {
 
     /// Moves the Page card at `path` to `edit.column` (or ticks it into, or
     /// out of, Done) and sets its priority, in its frontmatter (see "Moving a
-    /// Page card" in `docs/space-format.md`): only the lines it changes are
+    /// Page card" in `docs/space-format/`): only the lines it changes are
     /// touched. A grill round is refused: it is answered, not moved.
     pub fn set_page(
         &self,

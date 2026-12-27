@@ -21,8 +21,8 @@ Hard rules:
 ## Step 1 — the Space
 
 The notebook is a **slate Space**: a folder of markdown files, viewed and
-edited in the slate app. Format contract: `docs/space-format.md` in the slate
-repo.
+edited in the slate app. Format contract: `docs/space-format/` in the slate
+repo (start at its `index.md`).
 
 ```
 SPACE = $SW_SPACE if set, else ~/chalk   (slate's default Space, `chalk`)

@@ -6,9 +6,9 @@ Local macOS markdown app over a Space (a folder of markdown files) with a
 
 ## Read first
 
-- `docs/space-format.md`: the contract for everything in a Space. Read it
-  before parsing or writing a Space; its `#### Example:` blocks are test
-  fixtures.
+- `docs/space-format/index.md`: the contract for everything in a Space,
+  split into one file per area. Read the index, then the file for what you
+  are parsing or writing; its `#### Example:` blocks are test fixtures.
 - `docs/architecture.md`: each module in detail (what this map only names).
 - `docs/testing.md`: the test seams, the UI fake backend, jsdom caveats.
 - `docs/actions.md`: the audit of every keyed action and where it is clicked.

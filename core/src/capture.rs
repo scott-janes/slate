@@ -1,4 +1,4 @@
-//! Quick capture (see "Quick capture" in `docs/space-format.md`): one line
+//! Quick capture (see "Quick capture" in `docs/space-format/`): one line
 //! of text into the default Space, as a todo on `todo.md` or a
 //! `needs-triage` note in the Inbox. Never writes over a Page.
 
