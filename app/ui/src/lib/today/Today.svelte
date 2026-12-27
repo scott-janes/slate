@@ -420,13 +420,7 @@
       onanswered={() => void loadToday()}
       report={ctx.report}
       coreEdit={ctx.coreEdit}
-      onsendanswers={ctx.agents
-        ? () => {
-            if (ctx.space && grill) void ctx.agents?.sendAnswers(ctx.space, grill.path);
-          }
-        : undefined}
-      sendDisabled={ctx.agents?.connected === false ? NOT_CONNECTED : null}
-      carryingOn={!!(ctx.space && ctx.agents?.roundRun(ctx.space, grill.path, null))}
+      agents={ctx.agents}
     />
   {/key}
 {:else if approving && ctx.space}

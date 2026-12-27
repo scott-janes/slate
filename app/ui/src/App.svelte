@@ -279,7 +279,7 @@
                   if (space && grillRound) void agents.sendAnswers(space.name, grillRound.path);
                 }}
                 sendDisabled={agents.connected === false ? NOT_CONNECTED : null}
-                carryingOn={!!agents.roundRun(space.name, grillRound.path, grillRound.page)}
+                carryingOn={agents.carryingOn(space.name, grillRound.path, grillRound.page)}
               />
             {:else}
               <Preview

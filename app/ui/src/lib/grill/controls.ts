@@ -33,6 +33,8 @@ export interface GrillView {
   report(error: string | null): void;
   /** "Send answers": the plan's agent session continues the grill; left out, <c-cr> isn't taken. */
   sendAnswers?(): void;
+  /** An agent is already carrying on the round: Send answers (<c-cr> too) isn't offered. */
+  carryingOn?(): boolean;
   /** 1–9 off the answer box: picks that option of the question in hand; false if it has none. */
   pick?(n: number): boolean;
 }
@@ -73,6 +75,10 @@ export function grillControls(round: GrillRound, view: GrillView) {
       ? () => {
           if (!round.questions.length || round.open > 0) {
             view.report(`Send answers waits for every question: ${round.open} still open`);
+            return;
+          }
+          if (view.carryingOn?.()) {
+            view.report("Sent already: the agent is carrying on");
             return;
           }
           view.sendAnswers?.();

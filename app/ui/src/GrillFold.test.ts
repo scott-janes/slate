@@ -9,6 +9,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
+import type { AgentRun } from "./lib/api";
 import { fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -73,6 +74,18 @@ describe("a grill round folds what's answered", () => {
     expect(within(question("Q2")).getByRole("note")).toHaveTextContent("Answered: ISO dates");
   });
 
+  it("l on an open question changes nothing", async () => {
+    await openRound(MIXED);
+    form().focus();
+    expect(question("Q3")).toHaveAttribute("aria-current", "true");
+
+    await userEvent.keyboard("l");
+
+    expect(question("Q3")).toHaveAttribute("aria-current", "true");
+    expect(question("Q3")).not.toHaveAttribute("data-collapsed");
+    expect(question("Q1")).toHaveAttribute("data-collapsed", "true");
+  });
+
   it("a click on the line opens it up; Reopen on the opened card reopens it (as o does)", async () => {
     const backend = await openRound(MIXED);
 
@@ -111,6 +124,10 @@ describe("the all-answered bar", () => {
     expect(within(bar).queryByRole("button", { name: /Send answers/ })).toBeNull();
     // No agent named.
     expect(bar).not.toHaveTextContent(/Claude|OpenCode/);
+    form().focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sent already: the agent is carrying on");
+    expect(backend.of("agent_send_answers")).toHaveLength(1);
   });
 
   it("says the agent is carrying on while a run on the round's page: is live", async () => {
@@ -125,26 +142,29 @@ describe("the all-answered bar", () => {
   });
 });
 
-describe("a round opened from the Board", () => {
+/** A headless run still going; each test says what it is on. */
+const liveRun: AgentRun = {
+  id: 1,
+  space: "notes",
+  page: PLAN,
+  plan: PLAN,
+  agent: "claude",
+  mode: "headless",
+  command: "claude -p /sw:grill",
+  prompt: "/sw:grill",
+  session: "u1",
+  started: 1000,
+  ended: null,
+  exit_code: null,
+  pages: [],
+  running: true,
+};
+
+describe("a round opened from the Board or TODAY", () => {
   it("once answered, says the agent is carrying on (no Send answers) while the plan's run is live", async () => {
     const { PLAN: BOARD_PLAN, pages: boardPages, titles } = await import("./Plan.fixture");
     const backend = fakeBackend(boardPages(), { mode: "plan" });
-    backend.agentRuns.push({
-      id: 1,
-      space: "notes",
-      page: BOARD_PLAN,
-      plan: BOARD_PLAN,
-      agent: "claude",
-      mode: "headless",
-      command: "claude -p /sw:grill",
-      prompt: "/sw:grill",
-      session: "u1",
-      started: 1000,
-      ended: null,
-      exit_code: null,
-      pages: [],
-      running: true,
-    });
+    backend.agentRuns.push({ ...liveRun, page: BOARD_PLAN, plan: BOARD_PLAN });
     render(App);
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
     await userEvent.keyboard("j{Enter}");
@@ -155,7 +175,22 @@ describe("a round opened from the Board", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Answer Q3" })).toHaveFocus());
     await userEvent.keyboard("{Control>}y{/Control}");
 
-    await waitFor(() => expect(within(split).getByTestId("grill-carrying-on")).toHaveTextContent("Sent: the agent is carrying on"));
+    await waitFor(() => expect(within(split).getByRole("status", { name: "Round answered" })).toHaveTextContent("Sent: the agent is carrying on"));
     expect(within(split).queryByRole("button", { name: /Send answers/ })).toBeNull();
+    // <c-cr> doesn't send a second time into the live run.
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sent already: the agent is carrying on");
+    expect(backend.of("agent_send_answers")).toEqual([]);
+  });
+
+  it("from TODAY, a round about an Inbox page says the agent is carrying on while the run on its page: is live", async () => {
+    const backend = fakeBackend(pages(""), { mode: "today" });
+    backend.agentRuns.push({ ...liveRun, page: "inbox/idea.md", plan: null });
+    render(App);
+    // The round about the Inbox page (titled by its heading), not the plan's.
+    await userEvent.click(await screen.findByText("Round", { selector: "[data-title]" }));
+
+    const split = await screen.findByRole("region", { name: "Grill answers" });
+    await waitFor(() => expect(within(split).getByRole("status", { name: "Round answered" })).toHaveTextContent("Sent: the agent is carrying on"));
   });
 });

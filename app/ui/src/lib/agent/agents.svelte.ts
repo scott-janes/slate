@@ -86,9 +86,9 @@ export class AgentStore {
     return live.at(-1) ?? null;
   }
 
-  /** The run carrying on a grill round: the one for its plan, else for its `page:` (a round about an Inbox page). */
-  roundRun(space: string, path: string, page: string | null): AgentRun | null {
-    return this.runningFor(space, path) ?? (page ? this.runningFor(space, page) : null);
+  /** Whether an agent is carrying on the grill round at `path`: a live run on its plan (the folder it is in), or on its `page:` (a round about an Inbox page). */
+  carryingOn(space: string, path: string, page?: string | null): boolean {
+    return !!(this.runningFor(space, path) ?? (page ? this.runningFor(space, page) : null));
   }
 
   /** Reads whether the default agent's CLI is found (Settings → Agents). */

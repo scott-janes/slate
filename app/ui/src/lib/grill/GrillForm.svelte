@@ -141,6 +141,7 @@
     },
     notice: (text) => (notice = text),
     report: (e) => report(e),
+    carryingOn: () => carryingOn,
     sendAnswers: () => {
       if (sendDisabled) report(`Send answers: ${sendDisabled}`);
       else if (onsendanswers) onsendanswers();
@@ -266,10 +267,16 @@
             data-state={q.state}
             data-collapsed="true"
           >
-            <button type="button" class="grill-folded" data-action="grill.expand" title="Open it up (l)" onclick={() => {
+            <button
+              type="button"
+              class="grill-folded"
+              data-action="grill.expand"
+              title="Open it up (l, <cr>)"
+              onclick={() => {
                 take(i);
-                expanded = q.id;
-              }}>
+                controls.run("expand");
+              }}
+            >
               <CheckIcon size={14} strokeWidth={2} class="shrink-0 text-[var(--chips-done)]" aria-hidden="true" />
               <span class="shrink-0 font-mono text-[11px] text-chrome-muted">{q.id}</span>
               <span class="min-w-0 truncate font-medium text-chrome-fg">{plain(q.text)}</span>

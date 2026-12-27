@@ -24,6 +24,9 @@
   import { footerHints } from "../keymap";
   import CheckIcon from "@lucide/svelte/icons/check";
   import FlameIcon from "@lucide/svelte/icons/flame";
+  import PlayIcon from "@lucide/svelte/icons/play";
+  import { type AgentStore, NOT_CONNECTED } from "../agent/agents.svelte";
+  import { frontmatterFields } from "../frontmatter";
 
   /** `**Q2 — Which database?**` as `Which database?`, for the rail. */
   const railText = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
@@ -43,15 +46,15 @@
     report: (error: string | null) => void;
     /** Runs the answer as a core edit of the round's Page (`ModeContext.coreEdit`). */
     coreEdit: <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
-    /** "Send answers" (<c-cr>): the plan's agent continues. Given, an answered round stays open to offer it. */
-    onsendanswers?: () => void;
-    /** Why Send answers can't run (no agent set up), or null: the button shows, disabled, with this as its tooltip. */
-    sendDisabled?: string | null;
-    /** The run for the round's plan is live: "Sent: the agent is carrying on" instead of Send answers. */
-    carryingOn?: boolean;
+    /**
+     * The window's agent runner: given, an answered round stays open to
+     * offer Send answers (<c-cr>), disabled while no agent is set up, or says
+     * the agent is carrying on while the run for its plan or `page:` is live.
+     */
+    agents?: AgentStore;
   }
 
-  let { space, root, pages, card, onclose, onanswered, report, coreEdit, onsendanswers, sendDisabled = null, carryingOn = false }: Props = $props();
+  let { space, root, pages, card, onclose, onanswered, report, coreEdit, agents }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -64,10 +67,16 @@
   let view = $state<ReturnType<typeof GrillQuestion>>();
   let notice = $state<string | null>(null);
   const question = $derived(round.question);
+  /** The round's `page:` (a round about an Inbox page), read when it opens. */
+  let roundPage = $state<string | null>(null);
+  const allAnswered = $derived(round.questions.length > 0 && round.open === 0);
+  const carryingOn = $derived(!!agents?.carryingOn(space, card.path, roundPage));
+  const sendDisabled = $derived(agents?.connected === false ? NOT_CONNECTED : null);
 
   onMount(async () => {
     try {
       round.set(await api.grillQuestions(space, card.path));
+      roundPage = frontmatterFields(await api.readPage(space, card.path)).page?.value || null;
       round.firstOpen();
       await focus();
     } catch (e) {
@@ -110,10 +119,8 @@
     },
     // After an answer: on to the next open question, or closed when none is left.
     answered: (r) => {
-      if (r === "done" && carryingOn) {
-        notice = "Every question is answered";
-        host?.focus();
-      } else if (r === "done" && onsendanswers) {
+      if (r === "done" && carryingOn) host?.focus();
+      else if (r === "done" && agents) {
         notice = "Every question is answered: Send answers (<c-cr>) lets the agent continue";
         host?.focus();
       } else if (r === "done") onclose(`${pageName(card.path)} answered`);
@@ -125,10 +132,11 @@
     leave: () => onclose(),
     notice: (text) => (notice = text),
     report: (e) => report(e),
+    carryingOn: () => carryingOn,
     sendAnswers: () => {
       if (sendDisabled) return report(`Send answers: ${sendDisabled}`);
-      if (!onsendanswers) return report("Send answers needs the agent runner");
-      onsendanswers();
+      if (!agents) return report("Send answers needs the agent runner");
+      void agents.sendAnswers(space, card.path);
       onclose("Answers sent: the agent picks up the round");
     },
     pick: (n) => view?.pick(n) ?? false,
@@ -165,11 +173,11 @@
     <span class="truncate text-xs text-chrome-muted">{card.group ?? ""}</span>
     {#if notice}<span class="text-xs text-chrome-muted" data-testid="grill-notice">{notice}</span>{/if}
     <span class="ml-auto flex items-center gap-3">
-      {#if carryingOn && round.questions.length && round.open === 0}
-        <span class="text-xs text-chrome-muted" data-testid="grill-carrying-on">Sent: the agent is carrying on</span>
-      {:else if onsendanswers && round.questions.length && round.open === 0}
+      {#if allAnswered && carryingOn}
+        <span class="text-xs text-chrome-muted" role="status" aria-label="Round answered">Sent: the agent is carrying on</span>
+      {:else if allAnswered && agents}
         <span title={sendDisabled ?? "The plan's agent session continues the grill with your answers"}>
-          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}>Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd></button>
+          <button class="btn btn-primary btn-sm" disabled={!!sendDisabled} onclick={() => controls.run("send-answers")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Send answers <kbd aria-hidden="true">{grillKeysOf("send-answers")}</kbd></button>
         </span>
       {/if}
       <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>
