@@ -378,8 +378,14 @@ impl SearchIndex {
     }
 
     /// The Pages matching `query` (see the module docs for its syntax),
-    /// best first, at most `limit` of them.
+    /// best first, at most `limit` of them. Sees everything committed
+    /// so far, by this index or by another slate process (`slate mcp`)
+    /// sharing its folder.
     pub fn search(&self, query: &str, limit: usize) -> Result<SearchResults, SearchError> {
+        self.reader.reload().map_err(|e| SearchError::Index {
+            path: self.dir.clone(),
+            problem: e.to_string(),
+        })?;
         let none = SearchResults {
             hits: Vec::new(),
             total: 0,

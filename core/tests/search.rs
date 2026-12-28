@@ -423,6 +423,25 @@ fn two_indexes_over_one_cache_folder_see_each_others_writes() {
 }
 
 #[test]
+fn an_open_index_sees_what_another_process_indexed_since() {
+    // The app opened the index first; `slate mcp` (another process) then
+    // caught up with a Page written meanwhile and recorded it as indexed, so
+    // the app's own catch-up finds nothing left to do. The app still finds it.
+    let env = notes();
+    let app = open(&env);
+    env.put(
+        "projects/slate/plans/2026-12-28-x/tickets/TICK-001-search.md",
+        "# TICK-001: search\n\nSearch finds every slate ticket.\n",
+    );
+    drop(open(&env));
+
+    assert_eq!(
+        paths(&app, "slate ticket"),
+        ["projects/slate/plans/2026-12-28-x/tickets/TICK-001-search.md"]
+    );
+}
+
+#[test]
 fn frontmatter_matches_only_with_fm() {
     let env = TempSpace::new();
     env.put(
