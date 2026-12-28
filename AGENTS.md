@@ -41,7 +41,8 @@ and MCP are thin layers over it.
   `runner.rs` (every program runs through `CommandRunner`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `minilm.rs` (the real embedder).
-- Agents: `agents.rs` (the runner's rules, no processes), `sw_plugin.rs`
+- Agents: `agents.rs` (the runner's rules, no processes), `worktrees.rs`
+  (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
   (where a run starts, or asking for the project and repo), `runs.rs` (run
   log), `transcript.rs`, `presence.rs`, `activity.rs` (agent activity:

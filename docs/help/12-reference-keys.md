@@ -86,7 +86,8 @@ folder, `r` rename, `m` move, `f` move to project, `d` delete, `/` filter,
 | `/` | Filters |
 | `<esc>` | back, or close |
 
-On a row of an expanded plan: `R` builds it, `<cr>` opens it (a blocked
+On a row of an expanded plan: `R` builds it, `W` builds it in a worktree
+(a ready ticket while another of the plan builds), `<cr>` opens it (a blocked
 one: what it waits on), `l` `h` show or fold its done tickets. The card
 keys that act on the plan (`x` `m` `p` `>` `.` `f`) wait until you fold it
 with `h`.

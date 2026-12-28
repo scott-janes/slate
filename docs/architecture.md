@@ -119,6 +119,13 @@ is `space-format/` (start at its `index.md`).
   (`AgentStore.run`, Send answers). Settings → Agents' Projects list is
   `Space::project_repos` and `Space::set_project_repo` (Browse… needs a git
   repository; Clear empties the cell).
+- `worktrees.rs` is a ticket's own worktree, for Build in a worktree
+  (`Space::ticket_worktree`): `<repo>/.worktrees/<plan slug>-TICK-NNN` on
+  the ticket's `branch:` (else `branch_for`'s convention,
+  `feat/<plan topic>-<NN>-<ticket topic>`), off the base on trunk or its
+  blocker's branch on stacked, reused once made, for a ready ticket only;
+  `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
+  reads `git worktree list`. Every git call goes through `CommandRunner`.
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for
@@ -146,7 +153,10 @@ is `space-format/` (start at its `index.md`).
   differs; OpenCode's prompt and Connect use its `skills/` when the sw skills
   folder setting is empty, `agents::skills_folder`);
   `runs.rs` is each plan's (or lone Page's) run log (`RunLog`: `<data
-  root>/runs/<uid>.jsonl`, a line per change, never in a Space) and
+  root>/runs/<uid>.jsonl`, a line per change, never in a Space; a run
+  notes its `ticket` and `worktree` when it ran in one; `<uid>.session`
+  is the current session of any Page by its uid: a plan's, or a ticket's
+  own for a worktree build) and
   `sessions` (its sessions from it); `transcript.rs` reads Claude Code's
   own session transcript (`~/.claude/projects/<cwd, non-alphanumerics as
   ->/<id>.jsonl`) read-only, each tool call with its target
@@ -370,12 +380,17 @@ is `space-format/` (start at its `index.md`).
   cached ~20 s per ticket).
 - `app/src/agent/` runs agents: `process.rs` the `ProcessRunner` trait
   (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
-  `AgentRuns` (one live Claude stream-json process per plan, reused
+  `AgentRuns` (one live Claude stream-json process per plan, or per
+  ticket for a run in the ticket's own session (`RunRequest::ticket`,
+  a worktree build), so two tickets of one plan run at once; reused
   between runs, idle reaping, history kept in the plans' run logs through
   `with_log`, each headless run's agent activity through `with_activity`
   (working on a run, waiting at Claude's `result`, gone at exit or Stop),
   `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
-  cli list` succeeds, else a detached `wezterm start`); `connect.rs`
+  cli list` succeeds, else a detached `wezterm start`; a titled run (a
+  worktree build, its ticket's id) names Ghostty's window with `--title`,
+  Terminal's and iTerm's by the title escape, WezTerm's tab with `cli
+  set-tab-title`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
   UI confirms; OpenCode's config is backed up first); `sw_install.rs`
   Claude Code's sw row and its fix, `sw_fix` (`claude plugin list --json`

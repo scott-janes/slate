@@ -110,6 +110,7 @@ An expanded plan card's selected row (`PLAN_ROW_KEYS` in `lib/plan/planTickets.t
 | Key | Action | Label | Click before | Gap → closed by |
 |---|---|---|---|---|
 | `R` | `plan-row.build` | build | — (only the plan card's ▶) | → the row's compact **▶ R** in its right-hand slot (selected or hovered row) |
+| `W` | `plan-row.worktree` | build in a worktree | — (TICK-005) | the row's **▶ W** in the same slot, on a ready ticket while another of its plan builds in the checkout; the WRITE Run button's ▾ offers it too |
 | `<cr>` | `plan-row.open` | open (a blocked row: go to what it waits on) | row click | → the row's title (a button, tooltip "Open TICK-NNN (<cr>)"); a blocked row's `waits on TICK-NNN` |
 | `l` `h` | `plan-row.done` | show or fold done | — | → a click on `N done ▸` |
 | `<cr>` on `+N more` | `card.pipeline` | pipeline | — | → `+N more · Pipeline i` is a button |
@@ -252,6 +253,8 @@ From the registry (`allActions`, counted after TICK-028):
   `.reload` and `.keep` (`gd` `gR` `gK`), and Conflict Compare's
   `review.conflict-reload` and `review.conflict-keep` (`gR` `gK`), each a
   button with its key.
+- **TICK-005 adds 1**: `plan-row.worktree` (`W`), Build in a worktree,
+  clicked as the row's ▶ W.
 - **TICK-004 (parallel ticket runs) adds 1**: `card-menu.anyway` (menu
   `B`), Build anyway past the in-progress guard, clicked in the card's menu
   and the WRITE Run button's ▾.

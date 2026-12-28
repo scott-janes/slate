@@ -85,6 +85,14 @@ nothing. A ticket left in Doing with no session heard (a build that
 stopped) offers **Build anyway** in its card's menu and in the Run
 button's **▾**.
 
+A ticket that is ready (nothing it waits for is open) can build beside
+the one in progress: its row offers **Build in a worktree**, and so does
+the Run button's **▾** on its Page. slate makes it a git worktree of its
+own, `.worktrees/<plan>-TICK-NNN` inside the repo (hidden from git
+status), on the ticket's branch, and opens a terminal there titled with
+the ticket's id, in a session of its own. Running it again reuses the
+worktree and resumes that session.
+
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:
 **Claude · edited 2m ago**, fading a few minutes after the last write. The
