@@ -106,7 +106,7 @@ describe("Run on a plan with one ready ticket and more after it", () => {
 
     await waitFor(() => expect(backend.of("agent_run_plan").map((c) => c.args.path)).toEqual([PLAN]));
     expect(backend.agentRuns.map((r) => r.page)).toEqual([T(1)]);
-    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent(`Building ${T(1)}; the plan's other tickets follow in order`));
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("Run 2 in order: the first ticket started, the rest follow at each Done"));
 
     await backend.agentEvent({ kind: "notice", text: "Run stopped: TICK-003 is Awaiting you", error: false });
     const toasts = () => Array.from(document.querySelectorAll("[data-toast=info]"), (t) => t.textContent ?? "");

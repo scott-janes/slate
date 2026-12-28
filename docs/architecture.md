@@ -129,14 +129,16 @@ is `space-format/` (start at its `index.md`).
 - `ticket_runs.rs` is the **Ticket Run Plan** (pure, no processes):
   `Space::ticket_run_plan` gives a plan's best one (with Settings →
   Agents' `run_mode` `auto`: a parallel run of its open tickets, new
-  sessions, when two or more are ready; else a continuous run of them in
-  blocker order, one at a time, when two or more are open; else its first
+  sessions, when two or more are ready; else, with no ticket in Doing, a
+  continuous run of the ready ticket and those after it in blocker order,
+  one at a time, when that is two or more; else its first
   ready ticket alone in the plan's session; `max_at_once` from Settings)
   and `TicketRunPlan::label` the Run button's words;
   `Space::tickets_to_start` which tickets to start now (ready, not
   started, room beside the started ones not yet Done); `run_stopped`
-  where a continuous run stops (a ticket it started in Blocked or Awaiting
-  you, `RunStop`).
+  where a continuous run stops (`RunStop`: a ticket it started in Blocked
+  or Awaiting you, or nothing open it started and its next ticket waiting
+  on another, `StopWhy`).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for

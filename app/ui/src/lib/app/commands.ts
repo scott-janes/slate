@@ -3,7 +3,7 @@
 // REVIEW's entry points and saving a pasted image.
 import { formatPage } from "../format";
 import { tick } from "svelte";
-import { api, type AgentKind, type RunMode } from "../api";
+import { api, type AgentKind, type RunMode, type TicketRun } from "../api";
 import { base64Of } from "../images";
 import { message } from "../pageSession.svelte";
 import { windowCommands } from "../picker/commands";
@@ -129,7 +129,7 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
   // On a plan whose Ticket Run Plan is parallel or continuous, Run is that run (as the Run button says).
   if (!anyway && mode === null && (path === "plan.md" || path.endsWith("/plan.md"))) {
     const run = await api.ticketRunPlan(name, path).catch(() => null);
-    if (run && run.mode !== "one") return runPlan(w, agent);
+    if (run && run.mode !== "one") return runPlan(w, agent, run);
   }
   // A first run gives the Page (or its plan) a `uid:`: through coreEdit, so
   // the open Page shows it in place instead of conflicting on the next save.
@@ -137,12 +137,12 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
 }
 
 /** Run on a plan whose Ticket Run Plan is parallel or continuous ("Run 3 in parallel", "Run 4 in order"): what `runAgent` does there. */
-async function runPlan(w: AppWindow, agent: AgentKind | null) {
+async function runPlan(w: AppWindow, agent: AgentKind | null, run: TicketRun) {
   const name = w.space?.name;
   const path = w.session.page?.path;
   if (!name || !path) return;
   await w.session.flush();
-  await w.agents.runPlan(name, path, agent);
+  await w.agents.runPlan(name, path, agent, run);
 }
 
 /** Build in a worktree (the Run button's ▾): the open ticket in its own worktree, terminal and session. */

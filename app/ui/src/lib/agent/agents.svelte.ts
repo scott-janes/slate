@@ -3,7 +3,7 @@
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
 // alternative to Copy for Claude, never a replacement: both work.
-import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, api } from "../api";
+import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, type TicketRun, api } from "../api";
 import { message } from "../pageSession.svelte";
 import { ago } from "../time";
 import { type OutputLine, describe } from "./stream";
@@ -224,12 +224,12 @@ export class AgentStore {
   }
 
   /** Run on a plan: a parallel run of its ready tickets (each in its own worktree and terminal), a continuous run in order, else one ticket's build. */
-  async runPlan(space: string, path: string, agent?: AgentKind | null): Promise<AgentRun[]> {
+  async runPlan(space: string, path: string, agent?: AgentKind | null, plan?: TicketRun): Promise<AgentRun[]> {
     try {
       const runs = await api.agentRunPlan(space, path, agent);
       for (const run of runs) this.started(run);
-      if (runs.length > 1) this.host.notice(`Building ${runs.length} tickets in parallel, each in its own worktree`);
-      else if (runs.length === 1 && runs[0].page !== path) this.host.notice(`Building ${runs[0].page}; the plan's other tickets follow in order`);
+      if (plan?.mode === "continuous" && runs.length > 0) this.host.notice(`${plan.label}: the first ticket started, the rest follow at each Done`);
+      else if (runs.length > 1) this.host.notice(`Building ${runs.length} tickets in parallel, each in its own worktree`);
       return runs;
     } catch (e) {
       this.host.report(message(e));

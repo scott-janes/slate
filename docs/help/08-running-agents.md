@@ -111,11 +111,13 @@ ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
 nothing and keeps its slot.
 
 With one ready ticket and more after it, Run says **Run 4 in order**: it
-builds the plan's open tickets one after another in blocker order, in
+builds that ticket and the ones waiting on it one after another in
+blocker order (not while another ticket is in Doing), in
 the repo itself (no worktrees), each in a new terminal titled with its
 id. The next starts when the last reaches Done. The run stops with a
-toast as soon as a ticket goes to Blocked or Awaiting you; Run again
-picks up from there. Each ticket gets a new session. With a single ticket left,
+toast as soon as a ticket goes to Blocked or Awaiting you, or when the
+next one waits on a ticket outside the run ("Run stopped: TICK-003 waits
+on TICK-005"); Run again picks up from there. Each ticket gets a new session. With a single ticket left,
 Run builds it as before.
 
 A run lives while slate is open: after a restart, Run again picks up from

@@ -74,25 +74,54 @@ fn by_blockers(stack: &mut [StackTicket]) {
     stack.sort_by(|a, b| (a.depth, id_key(&a.id)).cmp(&(b.depth, id_key(&b.id))));
 }
 
-/// Where a continuous run stopped: a ticket it started went to Blocked or
-/// Awaiting you. Displays as its toast.
+/// Where a continuous run stopped, at ticket `id`. Displays as its toast.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunStop {
     pub id: String,
-    pub column: Column,
+    pub why: StopWhy,
+}
+
+/// Why a continuous run stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StopWhy {
+    /// A ticket it started went to this column (Blocked or Awaiting you).
+    Column(Column),
+    /// Nothing it started is open and its next ticket waits on this one
+    /// (outside the run, or one that failed to start).
+    WaitsOn(String),
 }
 
 impl std::fmt::Display for RunStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let column = match self.column {
-            Column::Blocked => "Blocked",
-            Column::AwaitingYou => "Awaiting you",
-            Column::Doing => "Doing",
-            Column::Todo => "To do",
-            Column::Done => "Done",
+        let column = match &self.why {
+            StopWhy::WaitsOn(id) => return write!(f, "Run stopped: {} waits on {id}", self.id),
+            StopWhy::Column(Column::Blocked) => "Blocked",
+            StopWhy::Column(Column::AwaitingYou) => "Awaiting you",
+            StopWhy::Column(Column::Doing) => "Doing",
+            StopWhy::Column(Column::Todo) => "To do",
+            StopWhy::Column(Column::Done) => "Done",
         };
         write!(f, "Run stopped: {} is {column}", self.id)
     }
+}
+
+/// `first` and every open ticket after it (waiting on it, or on one that
+/// does), in blocker order.
+fn downstream(first: &StackTicket, stack: &[StackTicket]) -> Vec<String> {
+    let mut ids = vec![first.id.clone()];
+    let mut chain = stack.to_vec();
+    by_blockers(&mut chain);
+    // Blocker order puts each ticket after what it waits on: one pass.
+    for t in &chain {
+        if t.column != Column::Done && t.blocked_by.iter().any(|b| ids.contains(b)) {
+            ids.push(t.id.clone());
+        }
+    }
+    chain
+        .iter()
+        .filter(|t| ids.contains(&t.id))
+        .map(|t| t.path.clone())
+        .collect()
 }
 
 impl TicketRunPlan {
@@ -156,12 +185,16 @@ impl Space {
                 SessionChoice::NewPerTicket,
                 max,
             )
-        } else if auto && !ready.is_empty() && open(&stack).len() >= 2 {
-            let mut chain = stack.clone();
-            by_blockers(&mut chain);
+        } else if let Some(chain) = ready
+            .first()
+            .map(|first| downstream(first, &stack))
+            // Not beside a ticket in Doing: the main checkout is its.
+            .filter(|c| auto && c.len() >= 2)
+            .filter(|_| !stack.iter().any(|t| t.column == Column::Doing))
+        {
             (
                 TicketRunMode::Continuous,
-                open(&chain),
+                chain,
                 SessionChoice::NewPerTicket,
                 1,
             )
@@ -179,10 +212,12 @@ impl Space {
         })
     }
 
-    /// The tickets of `run` to start now, in id order: ready (To do, its
-    /// blockers Done: one in Awaiting you unblocks nothing), not `started`
-    /// already, as many as `max_at_once` leaves room for beside the
-    /// `started` ones not yet Done (each holds its slot until then).
+    /// The tickets of `run` to start now, in id order (blocker order for a
+    /// continuous run): ready (To do, its blockers Done: one in Awaiting
+    /// you unblocks nothing), not `started` already, as many as
+    /// `max_at_once` leaves room for beside the `started` ones not yet Done
+    /// (each holds its slot until then). None once a continuous run has
+    /// stopped (`run_stopped`).
     pub fn tickets_to_start(
         &self,
         run: &TicketRunPlan,
@@ -210,8 +245,10 @@ impl Space {
             .collect())
     }
 
-    /// Where a continuous run of `run` stopped: the first ticket it
-    /// `started` now in Blocked or Awaiting you (none for other modes).
+    /// Where a continuous run of `run` stopped (none for other modes): the
+    /// first ticket it `started` now in Blocked or Awaiting you; else, with
+    /// nothing it started still open and nothing ready, its next ticket and
+    /// the first open ticket that one waits on.
     pub fn run_stopped(
         &self,
         run: &TicketRunPlan,
@@ -230,12 +267,43 @@ impl Space {
         if run.mode != TicketRunMode::Continuous {
             return None;
         }
-        started.iter().find_map(|p| {
-            let t = stack.iter().find(|t| &t.path == p)?;
+        let at = |p: &String| stack.iter().find(|t| &t.path == p);
+        let hit = started.iter().filter_map(at).find_map(|t| {
             matches!(t.column, Column::Blocked | Column::AwaitingYou).then(|| RunStop {
                 id: t.id.clone(),
-                column: t.column,
+                why: StopWhy::Column(t.column),
             })
+        });
+        if hit.is_some() {
+            return hit;
+        }
+        let running = started
+            .iter()
+            .filter_map(at)
+            .any(|t| t.column != Column::Done);
+        let rest: Vec<&StackTicket> = run
+            .tickets
+            .iter()
+            .filter(|p| !started.contains(p))
+            .filter_map(at)
+            .filter(|t| t.column != Column::Done)
+            .collect();
+        if running || rest.iter().any(|t| ready(t, stack)) {
+            return None;
+        }
+        let next = rest.first()?;
+        let waits = next.blocked_by.iter().find(|id| {
+            stack
+                .iter()
+                .any(|b| &b.id == *id && b.column != Column::Done)
+        });
+        Some(RunStop {
+            id: next.id.clone(),
+            why: match waits {
+                Some(id) => StopWhy::WaitsOn(id.clone()),
+                // Its blockers are Done: it is Blocked or Awaiting you itself.
+                None => StopWhy::Column(next.column),
+            },
         })
     }
 }

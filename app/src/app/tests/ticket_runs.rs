@@ -340,4 +340,21 @@ fn a_continuous_run_on_the_plans_session_reuses_it_for_each_ticket() {
         second.session, first.session,
         "the plan's one session, resumed"
     );
+    assert_eq!(second.worktree, None);
+    let opened = fake
+        .outputs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        opened.contains("TICK-031"),
+        "its terminal titled with its id: {opened}"
+    );
+    assert!(
+        matches!(&next[0], Advanced::Started(_, text) if text == "Started TICK-031, next in order"),
+        "{next:?}"
+    );
 }

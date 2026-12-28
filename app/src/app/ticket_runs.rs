@@ -28,11 +28,12 @@ pub struct TicketRuns {
     active: Mutex<Vec<Active>>,
 }
 
-/// What `advance` did for a run: started a ticket, failed to, or stopped
-/// the run (its toast: "Run stopped: TICK-004 is Awaiting you").
+/// What `advance` did for a run: started a ticket (and its toast:
+/// "Started TICK-031 in its own worktree"), failed to, or stopped the run
+/// ("Run stopped: TICK-004 is Awaiting you").
 #[derive(Debug, Clone, PartialEq)]
 pub enum Advanced {
-    Started(Box<RunRecord>),
+    Started(Box<RunRecord>, String),
     Failed(String),
     Stopped(String),
 }
@@ -42,8 +43,16 @@ impl Advanced {
     #[cfg(test)]
     pub fn started(&self) -> Option<&RunRecord> {
         match self {
-            Advanced::Started(run) => Some(run),
+            Advanced::Started(run, _) => Some(run),
             _ => None,
+        }
+    }
+
+    /// Its toast, and whether it is an error.
+    pub fn notice(self) -> (String, bool) {
+        match self {
+            Advanced::Started(_, text) | Advanced::Stopped(text) => (text, false),
+            Advanced::Failed(text) => (text, true),
         }
     }
 }
@@ -68,7 +77,10 @@ impl TicketRuns {
             run,
             started: Vec::new(),
         };
-        let results = start_due(&mut one, space, env, start)?;
+        let results = start_due(&mut one, space, env, start)?
+            .into_iter()
+            .map(|(_, r)| r)
+            .collect();
         let mut active = self.active.locked();
         active.retain(|a| !(a.space == space.space && a.run.plan == one.run.plan));
         if !one.started.is_empty() {
@@ -79,8 +91,9 @@ impl TicketRuns {
 
     /// After a change in `space`: each of its active runs starts what is
     /// due now (a Done ticket freed a slot or unblocked one); a continuous
-    /// run whose ticket went to Blocked or Awaiting you stops; a run with
-    /// no open ticket left ends. What each did, for its toasts.
+    /// run stops where core says (`run_stopped`: a ticket Blocked or
+    /// Awaiting you, or nothing left it can start); a run with no open
+    /// ticket left ends. What each did, for its toasts.
     pub fn advance(&self, space: &WindowSpace, env: &AgentEnv, start: &StartRun) -> Vec<Advanced> {
         let mut active = self.active.locked();
         let mut out = Vec::new();
@@ -88,17 +101,25 @@ impl TicketRuns {
             if a.space != space.space {
                 return true;
             }
+            // A stopped run starts nothing (core's `tickets_to_start`);
+            // checked after, so a ticket failing to start stops it now.
+            match start_due(a, space, env, start) {
+                Ok(results) => out.extend(results.into_iter().map(|(id, r)| match r {
+                    Ok(run) => {
+                        let text = match run.worktree {
+                            Some(_) => format!("Started {id} in its own worktree"),
+                            None => format!("Started {id}, next in order"),
+                        };
+                        Advanced::Started(Box::new(run), text)
+                    }
+                    Err(e) => Advanced::Failed(e),
+                })),
+                Err(e) => out.push(Advanced::Failed(e)),
+            }
             let stop = space.with(|s| s.run_stopped(&a.run, &a.started).map_err(message));
             if let Ok(Some(stop)) = stop {
                 out.push(Advanced::Stopped(stop.to_string()));
                 return false;
-            }
-            match start_due(a, space, env, start) {
-                Ok(results) => out.extend(results.into_iter().map(|r| match r {
-                    Ok(run) => Advanced::Started(Box::new(run)),
-                    Err(e) => Advanced::Failed(e),
-                })),
-                Err(e) => out.push(Advanced::Failed(e)),
             }
             space
                 .with(|s| {
@@ -124,15 +145,26 @@ impl TicketRuns {
 
 /// Starts each ticket core says is due for `a`: a parallel run's as Build
 /// in a worktree, a continuous run's in the main checkout (its own session,
-/// or the plan's as Build always used). One that failed leaves the run (so it holds no slot and isn't retried
-/// on every change: Build it from its row).
+/// or the plan's as Build always used), each terminal titled with its id.
+/// One that failed leaves the run (so it holds no slot and isn't retried
+/// on every change: Build it from its row). Each start's ticket id (else
+/// its path) and record, or why it failed.
 fn start_due(
     a: &mut Active,
     space: &WindowSpace,
     env: &AgentEnv,
     start: &StartRun,
-) -> CommandResult<Vec<CommandResult<RunRecord>>> {
+) -> CommandResult<Vec<(String, CommandResult<RunRecord>)>> {
     let due = space.with(|s| s.tickets_to_start(&a.run, &a.started).map_err(message))?;
+    let stack = space
+        .with(|s| s.stack(&a.run.plan).map_err(message))
+        .unwrap_or_default();
+    let id_of = |path: &str| {
+        stack
+            .iter()
+            .find(|t| t.path == path)
+            .map_or_else(|| path.to_string(), |t| t.id.clone())
+    };
     let purpose = match (a.run.mode, a.run.session) {
         (TicketRunMode::Continuous, SessionChoice::NewPerTicket) => RunFor::TicketSession,
         (TicketRunMode::Continuous, SessionChoice::Plan) => RunFor::NextStep,
@@ -141,14 +173,19 @@ fn start_due(
     Ok(due
         .into_iter()
         .map(|ticket| {
+            let id = id_of(&ticket);
             let result = space
                 .prepare_run(&ticket, Some(a.run.agent), None, purpose, env)
+                .map(|mut req| {
+                    req.title.get_or_insert_with(|| id.clone());
+                    req
+                })
                 .and_then(start);
             match &result {
                 Ok(_) => a.started.push(ticket),
                 Err(_) => a.run.tickets.retain(|t| *t != ticket),
             }
-            result
+            (id, result)
         })
         .collect())
 }

@@ -371,12 +371,7 @@ fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &
                 .advance(&ws, &state.agent_env, &|req| state.agents.run(req))
         };
         for result in results {
-            use super::Advanced;
-            let (text, error) = match result {
-                Advanced::Started(run) => (format!("Started {}", run.page), false),
-                Advanced::Stopped(text) => (text, false),
-                Advanced::Failed(text) => (text, true),
-            };
+            let (text, error) = result.notice();
             let event = crate::agent::AgentEvent::Notice { text, error };
             let _ = handle.emit(AGENT_EVENT, event);
         }
