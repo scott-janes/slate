@@ -5,9 +5,9 @@
 //! (Done, its branch still there locally), and reused once made. Only a ready
 //! ticket (its blockers all Done) gets one. `.worktrees/` is hidden through the
 //! repo's `info/exclude` (written once), so the main checkout stays clean.
-//! A worktree goes once its branch is merged into the base and its ticket
-//! is Done (or gone), with its branch, unless it has uncommitted changes
-//! ([`Space::sweep_worktrees`]). Every git call goes through [`CommandRunner`].
+//! A worktree goes once its branch is merged into the base (`git branch
+//! --merged`: a squash merge isn't seen) and its ticket is Done, with its
+//! branch, unless it has uncommitted changes ([`Space::sweep_worktrees`]). Every git call goes through [`CommandRunner`].
 
 use std::path::{Path, PathBuf};
 
@@ -30,11 +30,13 @@ pub struct Worktree {
 }
 
 /// What a sweep of merged worktrees did: the worktrees it removed (with
-/// their branches) and those it kept for their uncommitted changes.
+/// their branches), those it kept for their uncommitted changes, and what
+/// failed (the sweep goes on past each).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct WorktreeSweep {
     pub removed: Vec<PathBuf>,
     pub dirty: Vec<PathBuf>,
+    pub errors: Vec<String>,
 }
 
 /// The branch a ticket without `branch:` gets (the tickets skill's
@@ -294,9 +296,10 @@ impl Space {
 
     /// Removes every slate worktree (in each `_config.md` project's repo,
     /// `~/` as `home`) whose branch is merged into the base and whose
-    /// ticket is Done or gone, and its branch; one with uncommitted changes
-    /// is kept and reported. A ticket still open keeps its worktree (a new
-    /// one's branch sits on the base, "merged", before its first commit).
+    /// ticket is Done, and its branch; one with uncommitted changes is kept
+    /// and reported. A ticket still open, or one slate can't find, keeps
+    /// its worktree (a new one's branch sits on the base, "merged", before
+    /// its first commit). A failure is reported and the sweep goes on.
     pub fn sweep_worktrees(
         &self,
         home: &Path,
@@ -304,6 +307,7 @@ impl Space {
     ) -> Result<WorktreeSweep, String> {
         let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
         let mut swept = WorktreeSweep::default();
+        let mut plans: Option<Vec<String>> = None;
         for slug in slugs(&map) {
             let Some(row) = project_row(&map, &slug) else {
                 continue;
@@ -312,69 +316,113 @@ impl Space {
             if !repo.join(FOLDER).is_dir() {
                 continue;
             }
-            let git = Git {
-                runner,
-                repo: &repo,
-            };
-            let base = match row.base {
-                Some(b) => b,
-                None => {
-                    let current = git
-                        .ok(&["rev-parse", "--abbrev-ref", "HEAD"])
-                        .map_err(git_err)?;
-                    default_base(&git, current.trim())
-                }
-            };
-            let merged = git
-                .ok(&["branch", "--merged", &base, "--format=%(refname:short)"])
-                .map_err(git_err)?;
-            let merged: Vec<&str> = merged.lines().map(str::trim).collect();
-            for wt in list(runner, &repo)? {
-                if wt.branch == base
-                    || !merged.contains(&wt.branch.as_str())
-                    || self.worktree_ticket_open(&slug, &wt.path)
-                {
-                    continue;
-                }
-                let status = Git {
-                    runner,
-                    repo: &wt.path,
-                }
-                .ok(&["status", "--porcelain"])
-                .map_err(git_err)?;
-                if !status.trim().is_empty() {
-                    swept.dirty.push(wt.path);
-                    continue;
-                }
-                let at = wt.path.display().to_string();
-                git.ok(&["worktree", "remove", &at]).map_err(git_err)?;
-                // Merged into the base (checked above): -D, as the main
-                // checkout may be on another branch than the base.
-                git.ok(&["branch", "-D", &wt.branch]).map_err(git_err)?;
-                swept.removed.push(wt.path);
+            if let Err(e) = self.sweep_repo(&repo, row.base, runner, &mut plans, &mut swept) {
+                swept.errors.push(format!("{}: {e}", repo.display()));
             }
         }
         Ok(swept)
     }
 
-    /// Whether the ticket a worktree is for is still open: its folder is
-    /// `<plan slug>-<ticket id>`, a plan of project `slug`.
-    fn worktree_ticket_open(&self, slug: &str, dir: &Path) -> bool {
+    /// One repo's sweep (see `sweep_worktrees`); an error here is the
+    /// repo's, one removing a worktree only that worktree's.
+    fn sweep_repo(
+        &self,
+        repo: &Path,
+        base: Option<String>,
+        runner: &dyn CommandRunner,
+        plans: &mut Option<Vec<String>>,
+        swept: &mut WorktreeSweep,
+    ) -> Result<(), String> {
+        let git = Git { runner, repo };
+        let base = match base {
+            Some(b) => b,
+            None => {
+                let current = git
+                    .ok(&["rev-parse", "--abbrev-ref", "HEAD"])
+                    .map_err(git_err)?;
+                default_base(&git, current.trim())
+            }
+        };
+        let merged = git
+            .ok(&["branch", "--merged", &base, "--format=%(refname:short)"])
+            .map_err(git_err)?;
+        let merged: Vec<&str> = merged.lines().map(str::trim).collect();
+        for wt in list(runner, repo)? {
+            if wt.branch == base || !merged.contains(&wt.branch.as_str()) {
+                continue;
+            }
+            // The Space's plans, read once and only when a worktree is merged.
+            let plans = match plans {
+                Some(p) => p,
+                None => plans.insert(
+                    self.pages()
+                        .map_err(|e| e.to_string())?
+                        .into_iter()
+                        .filter(|p| p == "plan.md" || p.ends_with("/plan.md"))
+                        .collect(),
+                ),
+            };
+            if !self.worktree_ticket_done(plans, &wt.path) {
+                continue;
+            }
+            let name = wt
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let status = Git {
+                runner,
+                repo: &wt.path,
+            }
+            .ok(&["status", "--porcelain"]);
+            match status {
+                Ok(s) if s.trim().is_empty() => {}
+                Ok(_) => {
+                    swept.dirty.push(wt.path);
+                    continue;
+                }
+                Err(e) => {
+                    swept.errors.push(format!("{name} not removed: {e}"));
+                    continue;
+                }
+            }
+            let at = wt.path.display().to_string();
+            if let Err(e) = git.ok(&["worktree", "remove", &at]) {
+                swept.errors.push(format!("{name} not removed: {e}"));
+                continue;
+            }
+            // Merged into the base (checked above): -D, as the main
+            // checkout may be on another branch than the base.
+            if let Err(e) = git.ok(&["branch", "-D", &wt.branch]) {
+                swept
+                    .errors
+                    .push(format!("{name}'s branch {} not deleted: {e}", wt.branch));
+            }
+            swept.removed.push(wt.path);
+        }
+        Ok(())
+    }
+
+    /// Whether the ticket a worktree is for is Done: its folder is
+    /// `<plan slug>-<ticket id>`, a ticket of one of `plans`. Not found,
+    /// or a plan that can't be read: not Done (the worktree stays).
+    fn worktree_ticket_done(&self, plans: &[String], dir: &Path) -> bool {
         let name = dir
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let plans = format!("projects/{slug}/plans");
-        let Ok(entries) = std::fs::read_dir(self.path().join(&plans)) else {
-            return false;
-        };
-        entries.flatten().any(|e| {
-            let plan_slug = e.file_name().to_string_lossy().into_owned();
+        plans.iter().any(|plan| {
+            let plan_slug = Path::new(plan)
+                .parent()
+                .and_then(Path::file_name)
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let Some(id) = name.strip_prefix(&format!("{plan_slug}-")) else {
                 return false;
             };
-            self.stack(&format!("{plans}/{plan_slug}/plan.md"))
-                .map(|stack| stack.iter().any(|t| t.id == id && t.column != Column::Done))
+            self.stack(plan)
+                .map(|stack| stack.iter().any(|t| t.id == id && t.column == Column::Done))
                 .unwrap_or(false)
         })
     }

@@ -326,7 +326,7 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                     note_changes(&state, &batch);
                     advance_ticket_runs(&handle, &batch.space);
                     // A ticket's Done lets its merged worktree go.
-                    if batch.changes.iter().any(|c| c.path.contains("/tickets/")) {
+                    if super::sweep::ticket_done(&state, &batch) {
                         super::sweep::sweep_soon(&handle);
                     }
                     let outside: Vec<String> = batch

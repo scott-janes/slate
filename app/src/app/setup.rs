@@ -112,6 +112,7 @@ pub fn run(
             ),
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
+            sweep_again: AtomicBool::new(false),
         })
         .setup(move |app| {
             use tauri::Manager;

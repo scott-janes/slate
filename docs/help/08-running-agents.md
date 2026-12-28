@@ -95,9 +95,12 @@ is still To do) reuses the worktree and resumes that session.
 
 A worktree goes, with its branch, once its branch is merged into the base
 and its ticket is Done: on trunk right after build fast-forwards it; on
-stacked once your pull request is merged (slate looks at start, once a
-day, and whenever a ticket changes). A worktree with uncommitted changes
-is never removed: a toast names it, so you can commit or clear it.
+stacked once your pull request is merged and your local base has it
+(slate looks at start, once a day, and when a ticket goes to Done). A
+squash-merged branch never shows as merged, so its worktree stays. A
+worktree with uncommitted changes is never removed: a toast names it, so
+you can commit or clear it. Files git ignores (a local `.env`, build
+output) go with the worktree.
 
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:

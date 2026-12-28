@@ -137,6 +137,8 @@ struct State {
     ticket_runs: TicketRuns,
     /// Set while merged worktrees are being swept (see `sweep`).
     sweeping: AtomicBool,
+    /// A sweep asked for: the running one goes round again.
+    sweep_again: AtomicBool,
 }
 
 impl State {

@@ -1,8 +1,9 @@
 //! Removing merged worktrees (`Space::sweep_worktrees`) from the app: at
-//! start, once a day on the idle timer's thread, and after a change to a
-//! ticket (its Done is what lets its worktree go), each Space's sweep run
-//! off the caller's thread, never two at once. What a sweep kept for its
-//! uncommitted changes is one toast; what it removed goes quietly.
+//! start, once a day on the idle timer's thread, and when a changed ticket
+//! is Done (what lets its worktree go), each Space's sweep run off the
+//! caller's thread, never two at once (one asked for meanwhile runs after).
+//! What a sweep kept for its uncommitted changes is one toast, what failed
+//! another; what it removed goes quietly.
 
 use std::sync::atomic::Ordering;
 
@@ -37,43 +38,94 @@ pub fn kept_notice(sweeps: &[WorktreeSweep], home: &std::path::Path) -> Option<S
     }
 }
 
-/// Sweeps every Space's projects off this thread (skipped while one runs);
-/// the worktrees kept are a toast.
+/// The toast for what sweeps failed to do, or none.
+pub fn failed_notice(sweeps: &[WorktreeSweep]) -> Option<String> {
+    let errors: Vec<&str> = sweeps
+        .iter()
+        .flat_map(|s| &s.errors)
+        .map(String::as_str)
+        .collect();
+    (!errors.is_empty()).then(|| format!("Merged worktrees not removed: {}", errors.join("; ")))
+}
+
+/// Whether a change in `batch` is a ticket now Done (its merged worktree
+/// can go).
+pub fn ticket_done(state: &State, batch: &super::watch::PageChanges) -> bool {
+    let Ok(spaces) = state.config.load() else {
+        return false;
+    };
+    let Ok(space) = spaces.get(Some(&batch.space)) else {
+        return false;
+    };
+    batch.changes.iter().any(|c| {
+        c.path.contains("tickets/")
+            && std::fs::read_to_string(space.path().join(&c.path)).is_ok_and(|text| {
+                let doc = slate_core::format::Document::parse(text);
+                slate_core::status::read(&c.path, &doc).column
+                    == slate_core::page_cards::Column::Done
+            })
+    })
+}
+
+/// Clears `sweeping` however the sweep ends (a panic too).
+struct Sweeping<'a>(&'a State);
+
+impl Drop for Sweeping<'_> {
+    fn drop(&mut self) {
+        self.0.sweeping.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Sweeps every Space's projects off this thread; asked while one runs, it
+/// runs once more after. What was kept, and what failed, are toasts.
 pub fn sweep_soon<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
     use tauri::{Emitter, Manager};
     let state = handle.state::<State>();
+    state.sweep_again.store(true, Ordering::SeqCst);
     if state.sweeping.swap(true, Ordering::SeqCst) {
         return;
     }
     let handle = handle.clone();
     std::thread::spawn(move || {
         let state = handle.state::<State>();
-        let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
-        let sweeps: Vec<WorktreeSweep> = match state.config.load() {
-            Ok(spaces) => spaces
-                .list()
-                .iter()
-                .filter_map(
-                    |space| match space.sweep_worktrees(&state.agent_env.home, &runner) {
-                        Ok(sweep) => Some(sweep),
-                        Err(e) => {
-                            eprintln!(
-                                "slate: merged worktrees of `{}` not swept: {e}",
-                                space.name()
-                            );
-                            None
-                        }
-                    },
-                )
-                .collect(),
-            Err(_) => Vec::new(),
-        };
-        state.sweeping.store(false, Ordering::SeqCst);
-        if let Some(text) = kept_notice(&sweeps, &state.agent_env.home) {
-            let event = crate::agent::AgentEvent::Notice { text, error: false };
-            let _ = handle.emit(AGENT_EVENT, event);
+        let _sweeping = Sweeping(&state);
+        while state.sweep_again.swap(false, Ordering::SeqCst) {
+            let sweeps = sweep_all(&state);
+            let notices = [
+                (kept_notice(&sweeps, &state.agent_env.home), false),
+                (failed_notice(&sweeps), true),
+            ];
+            for (text, error) in notices {
+                if let Some(text) = text {
+                    let event = crate::agent::AgentEvent::Notice { text, error };
+                    let _ = handle.emit(AGENT_EVENT, event);
+                }
+            }
         }
     });
+}
+
+/// Each Space's sweep (a Space that couldn't be swept, its error).
+fn sweep_all(state: &State) -> Vec<WorktreeSweep> {
+    let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
+    match state.config.load() {
+        Ok(spaces) => spaces
+            .list()
+            .iter()
+            .map(|space| {
+                space
+                    .sweep_worktrees(&state.agent_env.home, &runner)
+                    .unwrap_or_else(|e| WorktreeSweep {
+                        errors: vec![format!("{}: {e}", space.name())],
+                        ..WorktreeSweep::default()
+                    })
+            })
+            .collect(),
+        Err(e) => vec![WorktreeSweep {
+            errors: vec![e.to_string()],
+            ..WorktreeSweep::default()
+        }],
+    }
 }
 
 #[cfg(test)]
@@ -87,6 +139,7 @@ mod tests {
         let sweep = |dirty: &[&str]| WorktreeSweep {
             removed: vec![PathBuf::from("/Users/me/git/app/.worktrees/v1-TICK-001")],
             dirty: dirty.iter().map(PathBuf::from).collect(),
+            errors: vec![],
         };
         assert_eq!(kept_notice(&[sweep(&[])], home), None);
         assert_eq!(
@@ -111,6 +164,22 @@ mod tests {
             Some(
                 "Kept 2 merged worktrees with uncommitted changes: ~/git/app/.worktrees/v1-TICK-002, /srv/api/.worktrees/v2-TICK-007"
             )
+        );
+    }
+
+    #[test]
+    fn what_failed_is_one_error_toast() {
+        let failed = WorktreeSweep {
+            errors: vec![
+                "v1-TICK-001 not removed: locked".to_string(),
+                "notes: no repo".to_string(),
+            ],
+            ..WorktreeSweep::default()
+        };
+        assert_eq!(failed_notice(&[WorktreeSweep::default()]), None);
+        assert_eq!(
+            failed_notice(&[failed]).as_deref(),
+            Some("Merged worktrees not removed: v1-TICK-001 not removed: locked; notes: no repo")
         );
     }
 }
