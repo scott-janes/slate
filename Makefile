@@ -1,4 +1,4 @@
-.PHONY: test check bench fmt ui-check dev app shots release install install-app uninstall test-install
+.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -33,6 +33,11 @@ ui-check: $(UI_DEPS)
 
 fmt:
 	cargo fmt
+
+# Deletes the stray .o files killed builds leave in target/*/deps (they
+# slow the file-watcher tests 100x and fill the disk). Not part of `make check`.
+tidy:
+	scripts/tidy-target.sh
 
 # Run the app with hot reload (Vite on :1420).
 dev: $(UI_DEPS)
