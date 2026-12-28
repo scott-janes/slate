@@ -215,6 +215,7 @@
           }}
           onmcp={(name, access) => setMcpAccess(w, name, access)}
           report={(e) => toasts.error(e)}
+          notice={(text) => toasts.info(text)}
           onclose={() => (w.settingsOpen = false)}
           onrun={(id) => {
             w.settingsOpen = false;

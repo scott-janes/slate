@@ -165,3 +165,39 @@ fn the_version_slate_carries_is_the_bundles() {
         None
     );
 }
+
+#[test]
+fn a_reinstall_replaces_the_copy_even_at_the_same_version() {
+    // Skills edited without a version bump only reach Claude Code this way.
+    let root = tempfile::TempDir::new().unwrap();
+    let bundle = root.path().join("bundle");
+    let copy = root.path().join("copy");
+    plugin(&bundle, "0.1.0", "grill edited");
+    plugin(&copy, "0.1.0", "grill as copied");
+    std::fs::create_dir_all(copy.join("skills/gone")).unwrap();
+    std::fs::write(copy.join("skills/gone/SKILL.md"), "old").unwrap();
+    let sw = SwPlugin::new(Some(bundle), copy.clone());
+
+    let reinstalled = sw.reinstall().unwrap();
+
+    assert_eq!(
+        reinstalled,
+        Refreshed::Replaced {
+            from: Some("0.1.0".into()),
+            to: "0.1.0".into()
+        }
+    );
+    assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill edited");
+    assert!(!copy.join("skills/gone").exists(), "nothing old is left");
+}
+
+#[test]
+fn a_reinstall_without_a_bundle_leaves_the_copy() {
+    let root = tempfile::TempDir::new().unwrap();
+    let copy = root.path().join("copy");
+    plugin(&copy, "0.1.0", "grill as copied");
+    let sw = SwPlugin::new(None, copy.clone());
+
+    assert_eq!(sw.reinstall().unwrap(), Refreshed::NoBundle);
+    assert_eq!(read(&copy.join("skills/grill/SKILL.md")), "grill as copied");
+}

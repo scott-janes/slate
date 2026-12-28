@@ -25,6 +25,9 @@ checks it: **Fix…**, then **Run it**, fixes it.
   plugin X installed, slate carries Y". Settings → Agents → **Connect** →
   **sw skills available** → **Fix…** (Update) → **Run it**, then restart
   Claude sessions.
+- Old skills although the version matches (the skills changed without a
+  version bump): **sw skills available** → **Reinstall** copies slate's
+  skills again and updates them in Claude Code; restart Claude sessions.
 - "slate couldn't copy its sw plugin" on start: slate's data folder
   (`~/Library/Application Support/slate`) isn't writable. Fix that and
   restart slate; meanwhile OpenCode can use a sw skills folder you set.

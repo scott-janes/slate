@@ -370,7 +370,9 @@ is `space-format/` (start at its `index.md`).
   `sw@agentic-workflow`, then `plugin marketplace add <copy>` and `plugin
   install sw@slate`; Update, when only the version differs, refreshes the
   copy, then `plugin marketplace update slate` and `plugin update sw@slate`;
-  both stop at the first failure) and `sw_start_notice`. The start-up
+  both stop at the first failure), `sw_reinstall` (the row's Reinstall:
+  `SwPlugin::reinstall` copies whatever the version, then Update, or the
+  fix the row needs) and `sw_start_notice`. The start-up
   toasts: `AgentEnv::sw_start_notices` (a failed copy, an Update due),
   handed out once per app by the `sw_plugin_notices` command, which the UI
   calls after a window's first Page opens.

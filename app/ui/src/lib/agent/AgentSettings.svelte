@@ -21,11 +21,13 @@
     onsave: (settings: Settings) => void;
     /** Shows an error as a toast (a fix that failed). */
     report: (error: string) => void;
+    /** Shows a notice as a toast (Reinstall done). */
+    notice?: (text: string) => void;
     /** The window's Space, whose projects Connect lists. */
     space?: string | null;
   }
 
-  let { settings, defaults, onsave, report, space = null }: Props = $props();
+  let { settings, defaults, onsave, report, notice = () => {}, space = null }: Props = $props();
 
   /** Connect's Projects: the Space's projects, each with its repo. */
   let projects = $state<ProjectRepo[]>([]);
@@ -108,6 +110,21 @@
     } catch (e) {
       report(message(e));
       // A fix can stop partway: show what is set up now.
+      checking[agent] = false;
+      await check(agent);
+    } finally {
+      checking[agent] = false;
+    }
+  }
+
+  /** The sw row's Reinstall: slate copies its sw plugin again whatever the version, then updates it in Claude Code. */
+  async function reinstall(agent: AgentKind) {
+    checking[agent] = true;
+    try {
+      status[agent] = await api.agentConnectFix(agent, "skills-reinstall");
+      notice("sw skills reinstalled: restart open Claude sessions to load them");
+    } catch (e) {
+      report(message(e));
       checking[agent] = false;
       await check(agent);
     } finally {
@@ -243,6 +260,14 @@
             <span class="dot" style:--dot={c.ok ? "var(--chips-done, var(--chrome-accent))" : "var(--chrome-danger)"} aria-hidden="true"></span>
             <span class="font-medium">{c.label}</span>
             <span class="min-w-0 truncate text-xs text-chrome-muted" title={c.detail}>{c.detail}</span>
+            {#if c.id === "skills" && c.ok && agent.name === "claude"}
+              <button
+                class="btn btn-secondary btn-sm ml-auto"
+                disabled={checking[agent.name]}
+                title="Copy slate's sw skills again (even at the same version) and update them in Claude Code"
+                onclick={() => void reinstall(agent.name)}>Reinstall</button
+              >
+            {/if}
             {#if c.fix && !(confirming?.agent === agent.name && confirming.check === c.id)}
               <button class="btn btn-secondary btn-sm ml-auto" onclick={() => (confirming = { agent: agent.name, check: c.id })}>
                 {c.fix.runnable ? "Fix…" : "How to fix"}

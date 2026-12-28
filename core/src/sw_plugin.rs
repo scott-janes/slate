@@ -65,6 +65,19 @@ impl SwPlugin {
     /// copy never leaves half a plugin where the copy was (a failed swap
     /// can leave none: the next refresh makes it again).
     pub fn refresh(&self) -> io::Result<Refreshed> {
+        self.copy_bundle(false)
+    }
+
+    /// Replaces the copy with the bundle whatever their versions (Settings
+    /// → Agents → Reinstall): skills edited without a version bump only
+    /// reach Claude Code this way. Swapped in as [`SwPlugin::refresh`] does.
+    pub fn reinstall(&self) -> io::Result<Refreshed> {
+        self.copy_bundle(true)
+    }
+
+    /// Makes or replaces the copy from the bundle: at another version, or
+    /// always when `always`.
+    fn copy_bundle(&self, always: bool) -> io::Result<Refreshed> {
         let Some(bundle) = &self.bundle else {
             return Ok(Refreshed::NoBundle);
         };
@@ -78,7 +91,7 @@ impl SwPlugin {
             )
         })?;
         let from = self.copy.exists().then(|| plugin_version(&self.copy));
-        if from.as_ref().and_then(Option::as_deref) == Some(to.as_str()) {
+        if !always && from.as_ref().and_then(Option::as_deref) == Some(to.as_str()) {
             return Ok(Refreshed::Kept { version: to });
         }
         let new = sibling(&self.copy, "new");

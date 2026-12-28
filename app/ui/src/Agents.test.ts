@@ -361,6 +361,19 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(backend.of("agent_connect").length).toBeGreaterThan(connects));
   });
 
+  it("Reinstall on an installed sw row copies the skills again and updates them, then says to restart Claude", async () => {
+    const backend = await openAgents();
+    const connection = await screen.findByRole("list", { name: "Claude Code connection" });
+    const skills = () => connection.querySelector("[data-check=skills]") as HTMLElement;
+    await waitFor(() => expect(skills()).toHaveAttribute("data-ok", "true"));
+
+    await userEvent.click(within(skills()).getByRole("button", { name: "Reinstall" }));
+
+    await waitFor(() => expect(backend.of("agent_connect_fix")).toHaveLength(1));
+    expect(backend.of("agent_connect_fix")[0].args).toEqual({ agent: "claude", check: "skills-reinstall" });
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("sw skills reinstalled: restart open Claude sessions"));
+  });
+
   it("Connect lists each project with its repo: Browse… picks one in Finder, Clear empties it, a refusal is a toast", async () => {
     const backend = await openAgents({
       projectRepos: [

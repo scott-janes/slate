@@ -3,7 +3,9 @@
 //! **Install**, which registers slate's copy of the plugin
 //! (`slate_core::sw_plugin`) as the `slate` marketplace and installs
 //! `sw@slate` from it, or **Update**, when only the version differs from
-//! the one slate carries; and what slate says on start (`sw_start_notice`,
+//! the one slate carries; **Reinstall** (`sw_reinstall`), which copies the
+//! plugin over slate's copy whatever the versions, then runs Update (or the
+//! fix the row needs); and what slate says on start (`sw_start_notice`,
 //! only ever about an Update, as the row would offer it).
 //!
 //! What the real CLI does (Claude Code 2.1.352): `plugin marketplace add`
@@ -238,8 +240,34 @@ pub fn sw_check(cli: &Path, env: &ConnectEnv, listed: Result<(i32, String), Stri
 /// first that fails (the error names it, with its output). Nothing to do
 /// is Ok.
 pub fn sw_fix(runner: &dyn ProcessRunner, cli: &Path, env: &ConnectEnv) -> Result<(), String> {
+    fix_with(runner, cli, env, false)
+}
+
+/// Connect's Reinstall on the sw row: copies slate's sw plugin over its
+/// copy whatever the versions (so skills edited without a version bump
+/// arrive), then runs the fix the row needs, or Update when it needs none.
+pub fn sw_reinstall(
+    runner: &dyn ProcessRunner,
+    cli: &Path,
+    env: &ConnectEnv,
+) -> Result<(), String> {
+    fix_with(runner, cli, env, true)
+}
+
+/// [`sw_fix`], or with `reinstall` [`sw_reinstall`].
+fn fix_with(
+    runner: &dyn ProcessRunner,
+    cli: &Path,
+    env: &ConnectEnv,
+    reinstall: bool,
+) -> Result<(), String> {
     let copy = env.sw_plugin.copy_dir();
-    env.sw_plugin.refresh().map_err(|e| {
+    let copied = if reinstall {
+        env.sw_plugin.reinstall()
+    } else {
+        env.sw_plugin.refresh()
+    };
+    copied.map_err(|e| {
         format!(
             "slate couldn't copy its sw plugin to {}: {e}",
             copy.display()
@@ -255,8 +283,10 @@ pub fn sw_fix(runner: &dyn ProcessRunner, cli: &Path, env: &ConnectEnv) -> Resul
         (0, out) => sw_installed(&out)?,
         (_, out) => return Err(format!("`claude plugin list` failed: {}", out.trim())),
     };
-    let Some(action) = assess(env, &found).0 else {
-        return Ok(());
+    let action = match assess(env, &found).0 {
+        Some(action) => action,
+        None if reinstall => SwAction::Update,
+        None => return Ok(()),
     };
     for command in commands(action, cli, env, &found) {
         let (code, out) = runner.output(&command)?;
@@ -651,6 +681,52 @@ mod tests {
                 format!("{CLI} plugin marketplace update slate"),
                 format!("{CLI} plugin update sw@slate"),
             ]
+        );
+    }
+
+    #[test]
+    fn reinstall_recopies_at_the_same_version_then_updates_the_plugin() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+        let skill = root.path().join("data/.plugin/skills/grill/SKILL.md");
+        env.sw_plugin.refresh().unwrap();
+        // The bundle's skill edited without a version bump.
+        std::fs::write(
+            root.path().join("bundle/skills/grill/SKILL.md"),
+            "grill edited",
+        )
+        .unwrap();
+        let fake = FakeRunner::default();
+        listing(&fake, &ours(root.path(), "0.1.0"));
+
+        sw_reinstall(&fake, Path::new(CLI), &env).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&skill).unwrap(), "grill edited");
+        assert_eq!(
+            ran(&fake),
+            [
+                format!("{CLI} plugin list --json"),
+                format!("{CLI} plugin marketplace update slate"),
+                format!("{CLI} plugin update sw@slate"),
+            ]
+        );
+    }
+
+    #[test]
+    fn reinstall_when_not_installed_installs() {
+        let root = tempfile::TempDir::new().unwrap();
+        let settings = AgentsSettings::default();
+        let env = env(root.path(), &settings);
+        let fake = FakeRunner::default();
+        listing(&fake, "[]");
+
+        sw_reinstall(&fake, Path::new(CLI), &env).unwrap();
+
+        let ran = ran(&fake);
+        assert!(
+            ran.iter().any(|c| c.contains("plugin install sw@slate")),
+            "{ran:?}"
         );
     }
 

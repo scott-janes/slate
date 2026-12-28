@@ -40,7 +40,7 @@ pub async fn agent_connect(
 }
 
 /// Runs the fix for check `check` (the user confirmed the command shown),
-/// then detects again.
+/// or `skills-reinstall` (the sw row's Reinstall), then detects again.
 #[tauri::command]
 pub async fn agent_connect_fix(
     state: tauri::State<'_, State>,
@@ -68,6 +68,16 @@ pub async fn agent_connect_fix(
                 .find(&settings, agent)
                 .ok_or("Claude Code isn't installed")?;
             crate::agent::sw_fix(
+                state.agents.runner().as_ref(),
+                &cli,
+                &env.connect_env(&settings, &slate, &env.child_path(), Some(cli.clone())),
+            )?;
+        }
+        (AgentKind::Claude, "skills-reinstall") => {
+            let cli = env
+                .find(&settings, agent)
+                .ok_or("Claude Code isn't installed")?;
+            crate::agent::sw_reinstall(
                 state.agents.runner().as_ref(),
                 &cli,
                 &env.connect_env(&settings, &slate, &env.child_path(), Some(cli.clone())),

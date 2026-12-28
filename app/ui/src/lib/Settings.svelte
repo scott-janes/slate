@@ -121,11 +121,13 @@
     onrun?: (id: string) => void;
     /** Shows an error as a toast. */
     report: (error: string) => void;
+    /** Shows a notice as a toast (Agents' Reinstall done). */
+    notice?: (text: string) => void;
     /** The window's Space (Agents' Projects list). */
     space?: string | null;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection, onrun, report, space = null }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -532,7 +534,7 @@
           {/if}
 
           {#if shown(R.agents)}
-            <AgentSettings settings={s} defaults={view.defaults.agents!} {onsave} {report} {space} />
+            <AgentSettings settings={s} defaults={view.defaults.agents!} {onsave} {report} {notice} {space} />
           {/if}
 
           {#if groupShown(MCP_GROUP) || (section === "spaces" && !words.length)}
