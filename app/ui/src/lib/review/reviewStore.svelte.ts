@@ -11,6 +11,7 @@ import {
   type Commit,
   type CommitDiff,
   type HistoryInfo,
+  type Hunk,
   type LogEntry,
   type PageEdit,
   type ReviewDiff,
@@ -19,6 +20,18 @@ import {
 import { frontmatterEnd } from "../frontmatter";
 import { latest } from "../latest";
 import { message } from "../pageSession.svelte";
+
+/** Conflict Compare: the open Page's text on disk against the editor's, with the banner's choices. */
+export interface Compare {
+  path: string;
+  disk: string;
+  mine: string;
+  hunks: Hunk[];
+  reload(): void;
+  keep(): void;
+  /** Back to WRITE, the conflict still waiting. */
+  close(): void;
+}
 
 export interface ReviewDeps {
   space(): string | null;
@@ -45,6 +58,8 @@ export class ReviewStore {
   log = $state<LogEntry[]>([]);
   /** A commit shown in place of the review (History's <cr>), with the Page it is of. */
   showing = $state<{ path: string; diff: CommitDiff } | null>(null);
+  /** Conflict Compare, shown in place of the review (and of a commit). */
+  comparing = $state<Compare | null>(null);
   loaded = $state(false);
 
   private reads = latest();
@@ -206,6 +221,12 @@ export class ReviewStore {
 
   /** Back from a shown commit to the review. */
   back(): boolean {
+    const comparing = this.comparing;
+    if (comparing) {
+      this.comparing = null;
+      comparing.close();
+      return true;
+    }
     if (!this.showing) return false;
     this.showing = null;
     return true;

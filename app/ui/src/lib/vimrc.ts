@@ -12,9 +12,11 @@
 // - `gd` on a wiki link or relative `.md` link opens that Page (the editor
 //   says how, through the `followLink` facet).
 // - `zf` shows or hides the frontmatter (the `toggleFrontmatter` facet).
+// - While the conflict banner shows, `gd` `gR` `gK` are its Compare, Reload
+//   and Keep (the `conflictKey` facet says whether it took the key).
 //
 // Vim's keymap is global, so the mappings are made once.
-import { editorKeysOf } from "./editorKeys";
+import { CONFLICT_KEYS, type ConflictAction, editorKeysOf } from "./editorKeys";
 import { Facet } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CodeMirror, Vim, getCM } from "@replit/codemirror-vim";
@@ -35,6 +37,11 @@ export const toggleFrontmatter = Facet.define<() => void, (() => void) | null>({
   combine: (values) => values[0] ?? null,
 });
 
+/** The conflict banner's keys in an editor: true when the banner took the key (it shows). */
+export const conflictKey = Facet.define<(action: ConflictAction) => boolean, ((action: ConflictAction) => boolean) | null>({
+  combine: (values) => values[0] ?? null,
+});
+
 /** Makes the mappings, once. */
 export function configureVim(): void {
   if (configured) return;
@@ -49,8 +56,16 @@ export function configureVim(): void {
 
   Vim.defineAction("slateFollowLink", (cm) => {
     const view = (cm as unknown as CM).cm6;
+    if (view.state.facet(conflictKey)?.("compare")) return;
     view.state.facet(followLink)?.(view);
   });
+  for (const k of CONFLICT_KEYS.filter((k) => k.action !== "compare")) {
+    const name = `slateConflict-${k.action}`;
+    Vim.defineAction(name, (cm) => {
+      (cm as unknown as CM).cm6.state.facet(conflictKey)?.(k.action);
+    });
+    Vim.mapCommand(k.keys, "action", name, {}, { context: "normal" });
+  }
   Vim.mapCommand(editorKeysOf("follow-link"), "action", "slateFollowLink", {}, { context: "normal" });
   Vim.defineAction("slateToggleFrontmatter", (cm) => {
     (cm as unknown as CM).cm6.state.facet(toggleFrontmatter)?.();

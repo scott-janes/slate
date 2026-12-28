@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { Commit, CommitDiff, GitState, HistoryInfo, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
+import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -109,6 +109,8 @@ export const api = {
   /** REVIEW's list: Pages changed outside slate this week, newest first. */
   reviewList: (space: string) => invoke<ReviewEntry[]>("review_list", { space }),
   reviewDiff: (space: string, path: string) => invoke<ReviewDiff>("review_diff", { space, path }),
+  /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */
+  diffTexts: (disk: string, mine: string) => invoke<Hunk[]>("diff_texts", { old: disk, new: mine }),
   /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */
   reviewAccept: (space: string, path: string, hunk: number | null) =>
     invoke<ReviewDiff>("review_accept", { space, path, hunk }),

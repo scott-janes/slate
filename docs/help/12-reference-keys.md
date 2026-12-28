@@ -50,6 +50,7 @@ Keybindings.
 |---|---|
 | `gd` | follow the link under the cursor |
 | `zf` | show or hide the frontmatter |
+| `gd` `gR` `gK` | while "changed outside slate" shows: Compare, Reload from disk, Keep my edits |
 | `V` then `SPC y f` or `SPC y c` | copy lines for an agent |
 
 Vim works as in Neovim: `<c-d>` `<c-u>` keep the cursor centred, visual `J`

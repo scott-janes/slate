@@ -26,6 +26,7 @@
   //
   // The window's state and moves are an `AppWindow` (`lib/app/window.svelte.ts`);
   // the rest of `lib/app/` is what acts on it (see that file's header).
+  import { compareConflict, conflictKey, keepMyEdits, reloadFromDisk } from "./lib/app/conflict";
   import { onMount, tick } from "svelte";
   import { api, type Settings as SettingsData } from "./lib/api";
   import Editor from "./lib/Editor.svelte";
@@ -227,8 +228,9 @@
           class="flex items-center gap-3 border-b border-chrome-border bg-chrome-sidebar px-4 py-2 text-sm"
         >
           <span>{session.page.path} changed outside slate while you were editing. Your edits are kept here, not saved yet.</span>
-          <button class="btn btn-secondary btn-sm ml-auto" onclick={() => void session.reloadFromDisk()}>Reload from disk</button>
-          <button class="btn btn-secondary btn-sm" onclick={() => void session.keepMyEdits()}>Keep my edits</button>
+          <button class="btn btn-secondary btn-sm ml-auto" data-action="conflict.compare" title="See what differs: the disk against your edits" onclick={() => void compareConflict(w)}>Compare <kbd>gd</kbd></button>
+          <button class="btn btn-secondary btn-sm" data-action="conflict.reload" onclick={() => void reloadFromDisk(w)}>Reload from disk <kbd>gR</kbd></button>
+          <button class="btn btn-secondary btn-sm" data-action="conflict.keep" onclick={() => void keepMyEdits(w)}>Keep my edits <kbd>gK</kbd></button>
         </div>
       {/if}
       <div class="flex min-h-0 flex-1">
@@ -248,6 +250,7 @@
             editor={w.zen ? { ...w.settings.settings.editor, line_width: 80 } : w.settings.settings.editor}
             showFrontmatter={w.showFrontmatter}
             onchange={(path, text) => session.changed(path, text)}
+            onconflictkey={(action) => conflictKey(w, action)}
             onscrollline={(line) => w.scrolled(line)}
             onnormalkey={(e) => w.keys.key(e) || w.jumpBack(e)}
             onstatus={(s) => (w.editorStatus = s)}

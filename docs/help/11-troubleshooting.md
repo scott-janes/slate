@@ -40,8 +40,9 @@ folder. Answer once; slate keeps it in `_config.md`.
 ## A Page changed outside slate
 
 Claude or another app wrote the Page while you had unsaved edits.
-**Reload from disk** takes theirs, **Keep my edits** saves yours. The side
-you drop is kept first (see
+**Compare** (`gd`) shows the version on disk beside your edits in REVIEW.
+**Reload from disk** (`gR`) takes theirs, **Keep my edits** (`gK`) saves
+yours, from the banner or the comparison. The side you drop is kept first (see
 [Reference: settings and files](13-reference-settings-and-files.md)).
 
 ## Where did a deleted Page go?

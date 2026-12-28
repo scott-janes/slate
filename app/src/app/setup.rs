@@ -281,6 +281,7 @@ pub fn run(
             commands::history::restore_page,
             commands::history::review_list,
             commands::history::review_diff,
+            commands::history::diff_texts,
             commands::history::review_accept,
             commands::history::review_revert,
             commands::pages::page_counts,

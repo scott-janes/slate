@@ -118,6 +118,13 @@ pub fn review_list(
     on_space(&window, &state, &space, |s| s.review_list(now, &held))
 }
 
+/// Conflict Compare: the one line diff (slate-core `diff::diff`) of the
+/// disk's text (`old`) against the editor's (`new`). Reads and writes nothing.
+#[tauri::command]
+pub fn diff_texts(old: String, new: String) -> Vec<slate_core::diff::Hunk> {
+    slate_core::diff::diff(&old, &new)
+}
+
 #[tauri::command]
 pub fn review_diff(
     window: WebviewWindow,

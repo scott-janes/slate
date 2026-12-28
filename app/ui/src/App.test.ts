@@ -354,7 +354,7 @@ describe("App", () => {
       expect(backend.of("save_page")).toEqual([]);
       expect(backend.pages["a.md"]).toBe("one\ntheirs\n");
 
-      await userEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+      await userEvent.click(screen.getByRole("button", { name: /Reload from disk/ }));
 
       await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
       expect(notice()).toBeNull();
@@ -376,7 +376,7 @@ describe("App", () => {
       await backend.outside({ "a.md": "one\ntheirs\n" });
       await screen.findByRole("region", { name: "Changed outside slate" });
 
-      await userEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
+      await userEvent.click(screen.getByRole("button", { name: /Keep my edits/ }));
 
       await waitFor(() => expect(backend.of("save_page")).toHaveLength(1));
       expect(backend.pages["a.md"]).toBe("one\nmine\n");
@@ -406,7 +406,7 @@ describe("App", () => {
       await settle();
       expect(backend.of("save_page")).toHaveLength(1);
 
-      await userEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+      await userEvent.click(screen.getByRole("button", { name: /Reload from disk/ }));
 
       await waitFor(() => expect(editorView().state.doc.toString()).toBe("one\ntheirs\n"));
       expect(backend.pages["a.md"]).toBe("one\ntheirs\n");

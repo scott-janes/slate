@@ -12,6 +12,7 @@
   import { linkAt } from "./links";
   import {
     beforeVimKey,
+    conflictKey,
     followLink,
     leaveVisual,
     modeName,
@@ -22,6 +23,7 @@
     vimTakesAppKeys,
   } from "./vimrc";
   import { outsideFrontmatter } from "./frontmatter";
+  import type { ConflictAction } from "./editorKeys";
   import { wikiLinkCompletion } from "./wikiComplete";
   import { type GitInfo, setGitInfo } from "./gitsigns";
 
@@ -45,6 +47,8 @@
     onopenlink?: (path: string) => void;
     /** `zf`: show or hide the frontmatter. */
     ontogglefrontmatter?: () => void;
+    /** `gd` `gR` `gK` while the conflict banner shows: true when it took the key. */
+    onconflictkey?: (action: ConflictAction) => boolean;
     /**
      * An image was pasted or dropped: save it (through the core) and
      * resolve to its link from the Page, or null if it wasn't saved.
@@ -65,6 +69,7 @@
     pages = [],
     onopenlink,
     ontogglefrontmatter,
+    onconflictkey,
     onimage,
     git = null,
   }: Props = $props();
@@ -191,6 +196,7 @@
         wikiLinkCompletion(() => pages),
         followLink.of((view) => void follow(view, p.path)),
         toggleFrontmatter.of(() => ontogglefrontmatter?.()),
+        conflictKey.of((action) => onconflictkey?.(action) ?? false),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           for (const edit of inFlight) edit.since = edit.since.compose(update.changes);

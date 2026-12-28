@@ -8,7 +8,9 @@
   // back through slate-core as your change), `gA` accepts the file, `]g`
   // `[g` the next or previous Page. The Page's git History is underneath:
   // a click shows that commit's change, `R` restores it as a new commit,
-  // <esc> comes back. A Space that isn't a git repository is offered
+  // <esc> comes back. Conflict Compare (the banner's `gd`) shows the open
+  // Page's disk text against your edits here, with Reload `gR` and Keep `gK`;
+  // <esc> goes back to WRITE. A Space that isn't a git repository is offered
   // `git init`. The state is the window's `ReviewStore` (`ctx.review`),
   // read again whenever slate commits or a Page changes outside slate.
   import KeyHints from "../KeyHints.svelte";
@@ -48,8 +50,12 @@
     };
   });
 
-  /** A commit shown from History, else the review's diff. */
+  /** Conflict Compare, else a commit shown from History, else the review's diff. */
   const shown = $derived.by(() => {
+    if (review.comparing) {
+      const c = review.comparing;
+      return { base: c.disk, current: c.mine, hunks: c.hunks, left: "disk", right: "your edits" };
+    }
     if (review.showing) {
       const d = review.showing.diff;
       return { base: d.before, current: d.after, hunks: d.hunks, left: `${d.commit.short}^`, right: d.commit.short };
@@ -58,6 +64,8 @@
     if (!d) return null;
     return { base: d.base, current: d.current, hunks: d.hunks, left: d.base_label, right: "working tree" };
   });
+  /** A commit or Conflict Compare is shown: the review's hunk keys don't apply. */
+  const aside = $derived(!!review.showing || !!review.comparing);
   const rows = $derived(shown ? sideBySide(shown.base, shown.current, shown.hunks) : []);
   const inline = $derived(shown ? inlineRows(shown.base, shown.current, shown.hunks) : []);
   const hunks = $derived(shown?.hunks.length ?? 0);
@@ -105,15 +113,15 @@
         case "prev-hunk":
           return review.moveHunk(-1);
         case "accept-hunk":
-          if (review.showing) return false;
+          if (aside) return false;
           void review.accept(review.hunk);
           return;
         case "revert-hunk":
-          if (review.showing) return false;
+          if (aside) return false;
           void review.revert(review.hunk);
           return;
         case "accept-file":
-          if (review.showing) return false;
+          if (aside) return false;
           void review.accept(null);
           return;
         case "next-file":
@@ -129,8 +137,16 @@
         case "back":
           return review.back();
         case "mark-done":
-          if (review.showing || !review.ticketInReview) return false;
+          if (aside || !review.ticketInReview) return false;
           void review.markTicket({ done: true }, "done");
+          return;
+        case "conflict-reload":
+          if (!review.comparing) return false;
+          review.comparing.reload();
+          return;
+        case "conflict-keep":
+          if (!review.comparing) return false;
+          review.comparing.keep();
           return;
       }
       return false;
@@ -149,7 +165,7 @@
 
   function hunkMenu(e: MouseEvent) {
     const at = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-hunk]");
-    if (!at || review.showing || !hunks) return;
+    if (!at || aside || !hunks) return;
     e.preventDefault();
     review.hunk = Number(at.dataset.hunk);
     menu = { x: e.clientX, y: e.clientY };
@@ -169,7 +185,8 @@
 </script>
 
 <div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review" bind:this={region}>
-  {#if review.info && !review.info.repo}
+  <!-- Conflict Compare needs no git: it shows in a Space that isn't a repository too. -->
+  {#if review.info && !review.info.repo && !review.comparing}
     <div role="region" aria-label="Not a git repository" class="m-auto max-w-md space-y-3 text-center">
       <p><strong>{ctx.space}</strong> isn't a git repository yet.</p>
       <p class="text-sm text-chrome-muted">slate keeps each Space's history in git: it commits your changes and Claude's, and REVIEW shows what changed outside slate.</p>
@@ -178,7 +195,15 @@
   {:else}
     <header class="flex h-11 shrink-0 items-center gap-2.5 border-b border-chrome-border px-[18px] text-[13px]">
       <FileDiffIcon size={16} strokeWidth={1.5} class="text-[var(--modes-review)]" aria-hidden="true" />
-      {#if review.showing}
+      {#if review.comparing}
+        <span class="font-semibold text-chrome-fg" title={review.comparing.path}>{name(review.comparing.path)}</span>
+        <span class="truncate text-chrome-muted" data-testid="review-byline">changed outside slate · the disk against your edits</span>
+        <span class="flex-1"></span>
+        <span class="review-badge font-mono" data-testid="review-counts">+{counts.added} -{counts.removed}</span>
+        <button class="btn btn-secondary btn-sm" data-action="review.conflict-reload" onclick={pressing("gR")}>Reload from disk <kbd>gR</kbd></button>
+        <button class="btn btn-secondary btn-sm" data-action="review.conflict-keep" onclick={pressing("gK")}>Keep my edits <kbd>gK</kbd></button>
+        <button class="btn btn-quiet btn-sm" data-action="review.back" onclick={() => review.back()}>Back <kbd>&lt;esc&gt;</kbd></button>
+      {:else if review.showing}
         <span class="font-semibold text-chrome-fg">{name(review.showing.path)}</span>
         <span class="truncate text-chrome-muted" data-testid="review-byline"
           >{review.showing.diff.commit.short} · {byline(review.showing.diff.commit.by, review.showing.diff.commit.author)} · {review.showing.diff.commit.subject}</span
@@ -241,7 +266,7 @@
                 {#if side === "left"}
                   <span class="text-chrome-fg">{shown.left.split(" ")[0]}</span> {shown.left.split(" ").slice(1).join(" ")}
                 {:else}
-                  <span class="text-chrome-fg">{shown.right}</span> {entry && !review.showing ? (entry.by === "claude" ? "Claude" : entry.who) : ""}
+                  <span class="text-chrome-fg">{shown.right}</span> {entry && !aside ? (entry.by === "claude" ? "Claude" : entry.who) : ""}
                 {/if}
               </div>
               <div class="py-2">
@@ -279,7 +304,7 @@
           {/each}
         </div>
       {/if}
-      {#if shown && hunks && !review.showing && floatRow >= 0}
+      {#if shown && hunks && !aside && floatRow >= 0}
         <div
           class="hunk-float"
           role="note"

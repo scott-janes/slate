@@ -28,7 +28,7 @@ import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
-import { EDITOR_KEYS } from "./editorKeys";
+import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
 import { type KeyBinding, shownKeys } from "./keymap";
 import type { LeaderHandlers, LeaderLabels } from "./leader";
 import { GLOBAL_ACTIONS, showShortcut } from "./shortcuts";
@@ -359,7 +359,14 @@ export const SCOPES: Scope[] = [
       restore: ["button"],
       back: ["button"],
       "mark-done": ["button"],
+      "conflict-reload": ["button"],
+      "conflict-keep": ["button"],
     },
+  },
+  {
+    id: "conflict",
+    rows: CONFLICT_KEYS,
+    places: { compare: ["button"], reload: ["button"], keep: ["button"] },
   },
   {
     id: "review-changed",

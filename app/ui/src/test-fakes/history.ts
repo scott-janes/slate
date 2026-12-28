@@ -64,6 +64,8 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
         .filter((e) => e.state !== "pending" || e.added + e.removed > 0)
         .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path)) satisfies ReviewEntry[];
     }
+    case "diff_texts":
+      return diffLines(args.old as string, args.new as string);
     case "review_diff":
       F.shown(args.space);
       return F.reviewDiff(args.path as string);

@@ -155,6 +155,12 @@ Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
 | `gr` (Changed) | `review.revert-file` | revert | — | → sidebar footer |
 | `P` | `review.push` | push | Push button | — |
 | `SPC g d` | `diff-inline` | inline / side by side | text only | → header segmented |
+| `gR` `gK` | `review.conflict-reload` / `conflict-keep` | reload from disk / keep my edits | Conflict Compare's header buttons | — |
+
+The conflict banner (`CONFLICT_KEYS`, in the editor while "changed outside
+slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`
+`conflict.keep`, each a banner button with its key. Without the banner,
+`gd` follows a link and `gR` `gK` do nothing.
 
 ## INSIGHTS (`OVERVIEW_KEYS`, `DRILL_KEYS`, `SIDEBAR_KEYS`)
 
@@ -240,6 +246,10 @@ From the registry (`allActions`, counted after TICK-028):
   the row's ▶ Build and Open buttons and `N done ▸`.
 - **The final review adds 1**: `card.run` (`R`), clicked as the card's ▶
   and its menu's Run.
+- **v1.2 TICK-010 adds 5**: the conflict banner's `conflict.compare`,
+  `.reload` and `.keep` (`gd` `gR` `gK`), and Conflict Compare's
+  `review.conflict-reload` and `review.conflict-keep` (`gR` `gK`), each a
+  button with its key.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and
