@@ -44,6 +44,27 @@ pub fn link_mention(
     })
 }
 
+/// Whether a search of the Space would wait for its full-text index
+/// (`semantic`: its vectors) to be built or caught up, so the picker can
+/// say "Indexing…". Never waits itself.
+#[tauri::command]
+pub fn search_indexing(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    semantic: bool,
+) -> CommandResult<bool> {
+    let space = {
+        let windows = state.windows.locked();
+        windows.space_checked(window.label(), &space)?.to_string()
+    };
+    Ok(if semantic {
+        state.semantic.indexing(&state.config, &space)
+    } else {
+        state.search.indexing(&space)
+    })
+}
+
 /// Full-text search of the Space's Pages (see slate-core `search`).
 #[tauri::command]
 pub async fn search(

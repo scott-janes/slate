@@ -92,9 +92,14 @@ export function templateSource(templates: () => Promise<Template[]>, choose: (te
 const TEXT_PLACEHOLDER = 'Words, "a phrase", -word, title:, path:…';
 const SEMANTIC_PLACEHOLDER = "Describe what you're looking for…";
 
+/** An invoke error's text. */
+function errorText(error: unknown): string {
+  return typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
+}
+
 /** What the picker says when semantic search can't run: how to turn it on, if that is why. */
 function semanticProblem(error: unknown): string {
-  const text = typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
+  const text = errorText(error);
   if (text.startsWith("semantic search is off")) return "Semantic search is off: turn it on in Settings → Search.";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -114,6 +119,10 @@ export function searchSource(spec: {
   read: (path: string) => Promise<string>;
   open: (path: string, line: number, how: OpenHow) => void;
   openList?: (paths: string[]) => void;
+  /** Whether the Space's index (`semantic`: its vectors) is being built, so a search waits on it. */
+  indexing?: (semantic: boolean) => Promise<boolean>;
+  /** Shows an error as a toast (null clears it). */
+  report?: (error: string | null) => void;
 }): PickerSource {
   /** The last hits by path: the line and words to preview and open at. */
   let shown = new Map<string, { line: number; words: string[] }>();
@@ -143,6 +152,10 @@ export function searchSource(spec: {
           : 'Type to search every Page: words, "a phrase", -word, title:, path:, fm:'),
     memory: { query: "", active: 0 },
     modes,
+    pending: async () =>
+      (await spec.indexing?.(modes?.current === 1).catch(() => false))
+        ? "Indexing… the first search of a Space builds its index, which takes a moment"
+        : null,
     async results(query) {
       problem = null;
       if (!query.trim()) {
@@ -159,7 +172,14 @@ export function searchSource(spec: {
           return { results: [], total: 0 };
         }
       } else {
-        found = await spec.search(query);
+        try {
+          found = await spec.search(query);
+        } catch (e) {
+          problem = `Couldn't search: ${errorText(e)}`;
+          spec.report?.(problem);
+          shown = new Map();
+          return { results: [], total: 0 };
+        }
       }
       shown = new Map(
         found.hits.map((h) => {

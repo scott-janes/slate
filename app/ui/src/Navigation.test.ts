@@ -139,6 +139,54 @@ describe("full-text search", () => {
     await waitFor(() => expect(cursorLine()).toBe(5));
   });
 
+  it("a search that fails says why in a toast, not \"No Pages match\"", async () => {
+    const backend = fakeBackend(TEXTS);
+    render(App);
+    await openPage("todo");
+    backend.fail("search", "search index of `notes` is unreadable");
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("heron");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't search: search index of `notes` is unreadable");
+    expect(picker).toHaveTextContent("Couldn't search: search index of `notes` is unreadable");
+    expect(picker).not.toHaveTextContent("No Pages match.");
+  });
+
+  it("says Searching… while a search runs, not \"No Pages match\"", async () => {
+    const backend = fakeBackend(TEXTS);
+    render(App);
+    await openPage("todo");
+    const release = backend.hold("search");
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("heron");
+    await waitFor(() => expect(picker).toHaveTextContent("Searching…"));
+    expect(picker).not.toHaveTextContent("No Pages match.");
+    release();
+    await waitFor(() => expect(resultTexts(picker)).toEqual(["Inbox/ideas.md", "plans/v1/plan.md"]));
+  });
+
+  it("says Indexing… while the Space's index is being built", async () => {
+    const backend = fakeBackend(TEXTS);
+    render(App);
+    await openPage("todo");
+    backend.indexing(true);
+    const release = backend.hold("search");
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("pond");
+    await waitFor(() => expect(picker).toHaveTextContent("Indexing… the first search of a Space builds its index"));
+    expect(backend.of("search_indexing").at(-1)?.args).toMatchObject({ space: "notes", semantic: false });
+    backend.indexing(false);
+    release();
+    await waitFor(() => expect(resultTexts(picker)).toEqual(["Inbox/ideas.md"]));
+    expect(picker).not.toHaveTextContent("Indexing…");
+  });
+
   it("opens a hit from another mode in WRITE, at its line", async () => {
     const backend = fakeBackend(TEXTS, { mode: "plan" });
     render(App);

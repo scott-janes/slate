@@ -153,7 +153,8 @@ is `space-format/` (start at its `index.md`).
   mtime), built again when missing, unreadable or of another `VERSION`,
   caught up with the disk on `open`, following watcher batches with
   `update`; no process holds tantivy's writer between changes (the app and
-  `slate mcp` share the index). The frontmatter is a field of its own
+  `slate mcp` share the index), and `search` reloads its reader first, so
+  an open index sees what another process committed since. The frontmatter is a field of its own
   (`fm:`), so plain words match only the title, path and body. Query
   syntax, ranking (title, then path, then text) and line snippets (char
   ranges) are in its module docs.
@@ -287,7 +288,8 @@ is `space-format/` (start at its `index.md`).
     Space (`SpaceLinks`, built on the first `backlinks` call and followed
     from that Space's watcher batches); one search index per Space
     (`SpaceSearch`: warmed when its watcher starts, followed from its
-    batches, the `search` command).
+    batches, the `search` command; `indexing` says, without waiting,
+    whether a search would wait for it to be built: `search_indexing`).
   - `history.rs` history and REVIEW calls, and the app's own `AutoCommit`:
     it takes the watcher batches (`note_changes`: an outside write is
     Claude's when presence shows an MCP session wrote it), ticks every
@@ -386,7 +388,10 @@ is `space-format/` (start at its `index.md`).
   g`; slate-core matches; with `semantic` it has `modes` (Text / Semantic:
   `<c-s>` or the prompt's toggle, both `chooseMode` in Picker.svelte; a
   source's `PickerModes`), semantic hits open at their closest paragraph and
-  say how to turn it on while off; a hit's line shows as the row's `snippet`
+  say how to turn it on while off; a failed search is a toast and says why
+  in the list; while a search runs the list says "Searching…", or
+  "Indexing…" when `search_indexing` says the index is being built (a
+  source's `pending`); a hit's line shows as the row's `snippet`
   and its preview is marked at that line by `highlight.ts`; `SPC f r`
   reopens the window's last search, whose query and selection live in the
   source's `memory`, which is why `AppWindow` keeps `picker` as

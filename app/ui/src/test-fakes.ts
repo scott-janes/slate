@@ -62,6 +62,10 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
       if (error === null) F.failing.delete(cmd);
       else F.failing.set(cmd, error);
     },
+    /** Makes `search_indexing` say the index is (`true`) or isn't being built. */
+    indexing(on: boolean) {
+      F.indexing.on = on;
+    },
     /** Holds every `cmd` call until the returned function is called. */
     hold(cmd: string): () => void {
       let release = () => {};

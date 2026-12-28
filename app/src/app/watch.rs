@@ -238,6 +238,20 @@ impl SpaceSearch {
         self.search(config, space, "", 1).map(|_| ())
     }
 
+    /// Whether a search of Space `space` would wait for its index to be
+    /// built or caught up: it isn't open yet, or it is being opened now.
+    /// Never waits itself.
+    pub fn indexing(&self, space: &str) -> bool {
+        let Some(slot) = self.0.locked().get(space).cloned() else {
+            return true;
+        };
+        match slot.try_lock() {
+            Ok(index) => index.is_none(),
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(std::sync::TryLockError::Poisoned(_)) => false,
+        }
+    }
+
     /// Closes Space `space`'s index; the next search opens it again.
     pub fn forget(&self, space: &str) {
         self.0.locked().remove(space);

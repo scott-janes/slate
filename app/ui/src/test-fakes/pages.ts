@@ -240,6 +240,8 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
         });
       return { hits: hits.slice(0, (args.limit as number | undefined) ?? 50), total: hits.length };
     }
+    case "search_indexing":
+      return F.indexing.on;
     case "semantic_status":
       return F.semanticStatus();
     case "enable_semantic":

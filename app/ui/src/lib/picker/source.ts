@@ -65,6 +65,12 @@ export interface PickerSource {
   open(item: PickerItem, how: OpenHow): void;
   /** Opens several results as a list (<c-q>: Telescope's quickfix list; for Pages, the Buffers list). */
   openList?(items: PickerItem[]): void;
+  /**
+   * What the list says while `results` runs (a source whose results take a
+   * while: search): "Searching…" until this answers, then what it says
+   * (null keeps "Searching…"). Without it the list shows `empty` meanwhile.
+   */
+  pending?(query: string): string | null | Promise<string | null>;
   /** Shown when nothing matches (for the query typed). */
   empty?: string | ((query: string) => string);
   /**

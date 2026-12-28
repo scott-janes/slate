@@ -217,6 +217,8 @@ export const api = {
   linkMention: (space: string, mention: Mention, target: string) => invoke<null>("link_mention", { space, mention, target }),
   /** Full-text search of the Space's Pages (words, "phrases", -word, title:, path:; the last word as a prefix). */
   search: (space: string, query: string, limit?: number) => invoke<SearchResults>("search", { space, query, limit }),
+  /** Whether the Space's full-text index (`semantic`: its vectors) is being built, so a search waits on it. */
+  searchIndexing: (space: string, semantic: boolean) => invoke<boolean>("search_indexing", { space, semantic }),
   /** Semantic search: the Pages closest in meaning to `query` (an error while it is off). */
   semanticSearch: (space: string, query: string, limit?: number) =>
     invoke<SearchResults>("semantic_search", { space, query, limit }),

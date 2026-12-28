@@ -150,6 +150,27 @@ impl SpaceSemantic {
         self.with_index(config, space, |_| Ok(()))
     }
 
+    /// Whether a semantic search of Space `space` would wait for its
+    /// vectors to be built or caught up: semantic search is on and they
+    /// aren't open yet, or are being opened now. Never waits itself.
+    pub fn indexing(&self, config: &SpacesConfig, space: &str) -> bool {
+        let on = config
+            .load_settings()
+            .map(|s| s.semantic.enabled)
+            .unwrap_or(false);
+        if !on {
+            return false;
+        }
+        let Some(slot) = self.indexes.locked().get(space).cloned() else {
+            return true;
+        };
+        match slot.try_lock() {
+            Ok(index) => index.is_none(),
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(std::sync::TryLockError::Poisoned(_)) => false,
+        }
+    }
+
     /// Closes Space `space`'s vectors; the next use opens them again.
     pub fn forget(&self, space: &str) {
         self.indexes.locked().remove(space);
@@ -283,6 +304,29 @@ mod tests {
             ["river.md"]
         );
         assert!(root.path().join("cache/notes/semantic").is_dir());
+    }
+
+    #[test]
+    fn indexing_while_the_vectors_are_not_open_or_being_built() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let semantic = SpaceSemantic::new(true);
+        assert!(
+            !semantic.indexing(&config, "notes"),
+            "off: nothing to build"
+        );
+
+        semantic.enable(&config, &|_, _| {}).unwrap();
+        assert!(
+            semantic.indexing(&config, "notes"),
+            "the next search builds them"
+        );
+        semantic.warm(&config, "notes").unwrap();
+        assert!(!semantic.indexing(&config, "notes"));
+
+        let slot = semantic.slot("notes");
+        let _building = slot.locked();
+        assert!(semantic.indexing(&config, "notes"));
     }
 
     #[test]

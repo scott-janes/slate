@@ -99,6 +99,28 @@ fn search_follows_the_watchers_batches_including_the_apps_own_writes() {
 }
 
 #[test]
+fn a_search_index_is_indexing_until_it_is_open_and_while_it_is_being_built() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let search = SpaceSearch::default();
+    assert!(search.indexing("notes"), "the next search builds it");
+
+    search.warm(&config, "notes").unwrap();
+    assert!(!search.indexing("notes"));
+
+    let slot = search.slot("notes");
+    let _building = slot.locked();
+    assert!(search.indexing("notes"));
+    drop(_building);
+
+    search.forget("notes");
+    assert!(
+        search.indexing("notes"),
+        "forgotten: the next search catches it up"
+    );
+}
+
+#[test]
 fn a_forgotten_search_index_catches_up_when_opened_again() {
     let root = tempfile::tempdir().unwrap();
     let config = config_with_space(root.path());

@@ -91,6 +91,11 @@ export function createPickers(host: PickerHost) {
       read: host.read,
       open: (path, line) => host.open(path, line),
       openList: (paths) => host.openList(paths),
+      indexing: (semantic) => {
+        const space = host.space();
+        return space ? api.searchIndexing(space, semantic) : Promise.resolve(false);
+      },
+      report: host.report,
     }));
 
   return {

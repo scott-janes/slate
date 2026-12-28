@@ -230,6 +230,8 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const held = new Map<string, Promise<void>>();
   /** Commands refused with an error (see `fail`). */
   const failing = new Map<string, string>();
+  /** Whether `search_indexing` says the Space's index is being built (see `indexing`). */
+  const indexing = { on: false };
 
   return {
     calls,
@@ -329,6 +331,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     shown,
     held,
     failing,
+    indexing,
     pages,
     options,
   };

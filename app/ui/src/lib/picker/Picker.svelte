@@ -77,17 +77,39 @@
     if (mode === "insert") input?.focus();
   }
 
+  /** What the list says while the source's results for the query run (see `PickerSource.pending`), if anything. */
+  let waiting = $state<string | null>(null);
+
   $effect(() => {
     const q = query;
     void modeAt;
     const newest = reads.start();
-    void Promise.resolve(source.results(q)).then((r) => {
-      if (!newest()) return;
-      results = r.results;
-      total = r.total;
-      active = resumeAt !== null ? Math.max(0, Math.min(r.results.length - 1, resumeAt)) : 0;
-      resumeAt = null;
-    });
+    const pending = source.pending && q.trim() ? source.pending : null;
+    waiting = pending ? "Searching…" : null;
+    if (pending) {
+      void Promise.resolve(pending(q)).then(
+        (note) => {
+          if (newest() && waiting !== null && note) waiting = note;
+        },
+        () => {},
+      );
+    }
+    void Promise.resolve(source.results(q)).then(
+      (r) => {
+        if (!newest()) return;
+        waiting = null;
+        results = r.results;
+        total = r.total;
+        active = resumeAt !== null ? Math.max(0, Math.min(r.results.length - 1, resumeAt)) : 0;
+        resumeAt = null;
+      },
+      () => {
+        if (!newest()) return;
+        waiting = null;
+        results = [];
+        total = 0;
+      },
+    );
   });
 
   $effect(() => {
@@ -96,7 +118,9 @@
     source.memory.active = active;
   });
 
-  const emptyText = $derived((void modeAt, void results, typeof source.empty === "function" ? source.empty(query) : (source.empty ?? "Nothing matches.")));
+  const emptyText = $derived(
+    (void modeAt, void results, waiting ?? (typeof source.empty === "function" ? source.empty(query) : (source.empty ?? "Nothing matches."))),
+  );
   const placeholder = $derived(source.modes?.placeholders?.[modeAt] ?? source.placeholder ?? source.title);
 
   const selected = $derived(results[active]?.item ?? null);

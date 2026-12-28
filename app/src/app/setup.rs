@@ -229,6 +229,7 @@ pub fn run(
             commands::spaces::set_board_density,
             commands::pages::read_page,
             commands::search::search,
+            commands::search::search_indexing,
             commands::search::semantic_search,
             commands::search::similar_pages,
             commands::search::semantic_status,
