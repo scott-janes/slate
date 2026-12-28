@@ -119,8 +119,22 @@ pub struct AgentsSettings {
     /// The sw plugin's `skills/` folder, for agents that can't run `/sw:`
     /// commands (OpenCode): their prompt names the skill's `SKILL.md`.
     pub sw_skills: String,
+    /// What a plan's Run does by default (`crate::ticket_runs`).
+    pub run_mode: RunModeDefault,
+    /// A parallel run's most tickets building at once (that plan's).
+    pub max_at_once: u32,
     pub claude: AgentCommands,
     pub opencode: AgentCommands,
+}
+
+/// Settings → Agents' Run mode: `auto` runs a plan's ready tickets in
+/// parallel when there are two or more; `one` builds one ticket, as before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunModeDefault {
+    #[default]
+    Auto,
+    One,
 }
 
 impl Default for AgentsSettings {
@@ -130,6 +144,8 @@ impl Default for AgentsSettings {
             idle_minutes: 30,
             terminal: None,
             sw_skills: String::new(),
+            run_mode: RunModeDefault::Auto,
+            max_at_once: 3,
             claude: AgentCommands {
                 headless: "claude -p <prompt>".to_string(),
                 interactive: "claude <prompt>".to_string(),

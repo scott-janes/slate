@@ -46,6 +46,7 @@ pub mod status;
 pub mod sw_plugin;
 pub mod sync;
 pub mod templates;
+pub mod ticket_runs;
 pub mod todos;
 pub mod transcript;
 pub mod watcher;
