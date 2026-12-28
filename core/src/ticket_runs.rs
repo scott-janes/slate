@@ -74,6 +74,27 @@ fn by_blockers(stack: &mut [StackTicket]) {
     stack.sort_by(|a, b| (a.depth, id_key(&a.id)).cmp(&(b.depth, id_key(&b.id))));
 }
 
+/// Run with options…: the plan's best run (its defaults) and its open
+/// tickets to pick from, in id order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RunOptions {
+    pub best: TicketRunPlan,
+    pub tickets: Vec<RunChoice>,
+}
+
+/// An open ticket in Run with options…: ready now, waiting on the open
+/// tickets in `waits_on` (it starts once they are Done), or in Blocked or
+/// Awaiting you (not pickable).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RunChoice {
+    pub path: String,
+    pub id: String,
+    pub title: String,
+    pub column: Column,
+    pub ready: bool,
+    pub waits_on: Vec<String>,
+}
+
 /// Where a continuous run stopped, at ticket `id`. Displays as its toast.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunStop {
@@ -305,5 +326,82 @@ impl Space {
                 None => StopWhy::Column(next.column),
             },
         })
+    }
+
+    /// Run with options… on `plan`: its best Ticket Run Plan and its open
+    /// tickets to pick from.
+    pub fn run_options(
+        &self,
+        plan: &str,
+        settings: &AgentsSettings,
+    ) -> Result<RunOptions, PipelineError> {
+        let best = self.ticket_run_plan(plan, settings)?;
+        let mut stack = self.stack(plan)?;
+        by_id(&mut stack);
+        let open = |id: &String| {
+            stack
+                .iter()
+                .any(|b| &b.id == id && b.column != Column::Done)
+        };
+        let tickets = stack
+            .iter()
+            .filter(|t| t.column != Column::Done)
+            .map(|t| RunChoice {
+                path: t.path.clone(),
+                id: t.id.clone(),
+                title: t.title.clone(),
+                column: t.column,
+                ready: ready(t, &stack),
+                waits_on: t.blocked_by.iter().filter(|id| open(id)).cloned().collect(),
+            })
+            .collect();
+        Ok(RunOptions { best, tickets })
+    }
+
+    /// The run picked in Run with options…, checked: its tickets open
+    /// tickets of its plan, none in Blocked or Awaiting you; the plan's
+    /// session only for a run in order. Put in order (blocker order and one
+    /// at a time in order, else id order with 1–10 at once), or why not.
+    pub fn checked_run(&self, mut run: TicketRunPlan) -> Result<TicketRunPlan, String> {
+        if run.tickets.is_empty() {
+            return Err("Pick at least one ticket".to_string());
+        }
+        if run.mode == TicketRunMode::Parallel && run.session == SessionChoice::Plan {
+            return Err(
+                "A parallel run gives each ticket a new session: the plan's session is for a run in order"
+                    .to_string(),
+            );
+        }
+        let mut stack = self.stack(&run.plan).map_err(|e| e.to_string())?;
+        for path in &run.tickets {
+            let t = stack
+                .iter()
+                .find(|t| &t.path == path)
+                .ok_or_else(|| format!("{path} is not a ticket of this plan"))?;
+            match t.column {
+                Column::Done => return Err(format!("{} is Done already", t.id)),
+                Column::Blocked => return Err(format!("{} is Blocked: unblock it first", t.id)),
+                Column::AwaitingYou => {
+                    return Err(format!("{} is Awaiting you: answer it first", t.id));
+                }
+                Column::Todo | Column::Doing => {}
+            }
+        }
+        match run.mode {
+            TicketRunMode::Continuous | TicketRunMode::One => {
+                by_blockers(&mut stack);
+                run.max_at_once = 1;
+            }
+            TicketRunMode::Parallel => {
+                by_id(&mut stack);
+                run.max_at_once = run.max_at_once.clamp(1, 10);
+            }
+        }
+        run.tickets = stack
+            .iter()
+            .filter(|t| run.tickets.contains(&t.path))
+            .map(|t| t.path.clone())
+            .collect();
+        Ok(run)
     }
 }
