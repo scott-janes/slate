@@ -639,8 +639,21 @@ impl Space {
     /// unless `rolled_up`; so is a card in Done before Monday of `today`'s
     /// week (by its `done:`). Path order.
     pub fn board_cards(&self, today: Date, rolled_up: bool) -> Result<Vec<PageCard>, PageError> {
-        Ok(self
-            .linked_page_cards()?
+        self.board_cards_guarded(today, rolled_up, &[])
+    }
+
+    /// [`Space::board_cards`] with the in-progress guard from `activity`
+    /// ([`Space::guard_cards`]), applied before any card is left out (a
+    /// plan's guard needs all its tickets).
+    pub fn board_cards_guarded(
+        &self,
+        today: Date,
+        rolled_up: bool,
+        activity: &[crate::activity::Activity],
+    ) -> Result<Vec<PageCard>, PageError> {
+        let mut cards = self.linked_page_cards()?;
+        self.guard_cards(&mut cards, activity);
+        Ok(cards
             .into_iter()
             .filter(|c| {
                 if c.rolled_up {

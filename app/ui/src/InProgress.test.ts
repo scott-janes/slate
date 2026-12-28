@@ -185,3 +185,33 @@ describe("the WRITE Run button while a ticket is in progress", () => {
     expect(backend.of("agent_run")[0].args).toMatchObject({ path: "inbox/stuck.md", agent: null, anyway: true });
   });
 });
+
+describe("TODAY while a ticket is in progress", () => {
+  it("its Doing row shows what the agent is doing instead of Build; a stuck one offers Build anyway; R says why", async () => {
+    const backend = fakeBackend(pages(), {
+      mode: "today",
+      guards: { [PLAN]: BUSY, [T(10)]: { kind: "in-progress", activity: "working", reason: null }, "inbox/stuck.md": DOING },
+    });
+    render(App);
+    const doing = await screen.findByRole("list", { name: "Doing" });
+    await waitFor(() => expect(within(doing).getAllByTestId("today-held")).toHaveLength(3));
+    expect(within(doing).queryByRole("button", { name: /^Run:/ })).toBeNull();
+
+    const rowOf = (title: string) => within(doing).getByText(title).closest("li")!;
+    const held = within(rowOf("TICK-010: Ticket 10")).getByTestId("today-held");
+    expect(held).toHaveTextContent("working");
+    expect(held).toHaveAttribute("title", "In progress: the agent is working on it");
+    expect(within(rowOf("CSV import")).getByTestId("today-held")).toHaveAttribute("title", "TICK-010 is building in this checkout");
+
+    const anyway = within(rowOf("Stuck")).getByRole("button", { name: "Build anyway: Stuck" });
+    expect(anyway).toHaveAttribute("data-action", "card-menu.anyway");
+    await userEvent.click(anyway);
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual(["inbox/stuck.md"]));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ anyway: true });
+
+    // The cursor is on the stuck row now: R says why it holds.
+    await userEvent.keyboard("R");
+    await waitFor(() => expect(errorToast()).toHaveTextContent("In progress (Doing), no agent heard: Build anyway is in its menu"));
+    expect(backend.of("agent_run")).toHaveLength(1);
+  });
+});

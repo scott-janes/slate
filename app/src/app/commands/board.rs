@@ -368,5 +368,5 @@ pub fn weekly_review(
 /// Today across every Space (not only this window's).
 #[tauri::command]
 pub fn today(state: tauri::State<'_, State>) -> CommandResult<Vec<SpaceToday>> {
-    super::today(&state.config, state.clock.today())
+    super::today_guarded(&state.config, state.clock.today())
 }

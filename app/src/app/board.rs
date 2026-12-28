@@ -325,6 +325,16 @@ pub fn today(config: &SpacesConfig, today: Date) -> CommandResult<Vec<SpaceToday
     load(config)?.today(today).map_err(message)
 }
 
+/// TODAY as the view shows it: with the in-progress guard from what agent
+/// sessions are doing (the presence folder), as the Board has it.
+pub fn today_guarded(config: &SpacesConfig, today: Date) -> CommandResult<Vec<SpaceToday>> {
+    let activity =
+        slate_core::activity::read(&config.presence_dir(), slate_core::presence::now_seconds());
+    load(config)?
+        .today_guarded(today, &activity)
+        .map_err(message)
+}
+
 /// A grill round as WRITE's grill form shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GrillRoundView {

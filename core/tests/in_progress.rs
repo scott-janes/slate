@@ -272,3 +272,39 @@ fn an_agent_on_the_plan_builds_its_next_ticket() {
     assert_eq!(guards.get(&path(4)), Some(&busy("TICK-001")));
     assert_eq!(space.guard_of(PLAN, &[on_plan]), Some(busy("TICK-001")));
 }
+
+#[test]
+fn today_offers_no_build_on_a_ticket_in_progress_but_says_what_it_is_doing() {
+    let env = TempSpace::new();
+    plan(&env, "doing");
+    let day = "2026-01-16".parse::<Date>().unwrap();
+    let doing = |activity: &[Activity]| -> PageCard {
+        let today = env.spaces().today_guarded(day, activity).unwrap();
+        today[0]
+            .pages_in_progress
+            .iter()
+            .find(|c| c.path == path(1))
+            .cloned()
+            .expect("TICK-001 is in Doing")
+    };
+
+    let working_on = doing(&[working(&env, 1, ActivityState::Working)]);
+    assert_eq!(working_on.run, None);
+    assert_eq!(
+        working_on.guard.as_deref(),
+        Some(&Guard::InProgress {
+            id: "TICK-001".into(),
+            activity: Some(ActivityState::Working)
+        })
+    );
+    // Doing with no agent heard: still in progress (Build anyway's case).
+    let stuck = doing(&[]);
+    assert_eq!(stuck.run, None);
+    assert_eq!(
+        stuck.guard.as_deref(),
+        Some(&Guard::InProgress {
+            id: "TICK-001".into(),
+            activity: None
+        })
+    );
+}

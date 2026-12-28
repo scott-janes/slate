@@ -100,7 +100,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
 | `s` | `card.stack` | stack | — | → header Stack button, card menu |
 | menu `r` | `card-menu.run` | Run: step | ▶ on the card | the card's labelled "▶ <step>" button, always shown (TICK-031) |
-| menu `B` | `card-menu.anyway` | Build anyway | — (TICK-004) | the card's menu and the WRITE Run button's ▾, on a ticket in Doing with no agent heard (the in-progress guard) |
+| menu `B` | `card-menu.anyway` | Build anyway | — (TICK-004) | the card's menu, the WRITE Run button's ▾ and a TODAY Doing row's button, on a ticket in Doing with no agent heard (the in-progress guard) |
 | menu `S` | `card.sessions` | Sessions… | menu | — |
 | menu `y` | `card.copy-link` | Copy link | — | new in the card menu |
 | menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |

@@ -127,8 +127,8 @@ once, up to **Max at once** (3), each as Build in a worktree: its own
 worktree, terminal and session. As each ticket reaches Done, slate
 starts the tickets it unblocked (a toast names each), until every
 ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
-nothing and keeps its slot. On the Board, the plan card's ▶ (and `R`)
-starts the same run.
+nothing and keeps its slot. On the Board, the plan card's ▶ starts the
+same run.
 
 With one ready ticket and more after it, Run says **Run 4 in order**: it
 builds that ticket and the ones waiting on it one after another in

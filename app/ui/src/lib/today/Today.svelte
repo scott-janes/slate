@@ -34,6 +34,7 @@
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { chipsOf, progressOf } from "../plan/board";
+  import { ANYWAY_LABEL, heldReason, offersAnyway } from "../plan/guard";
   import { when } from "../time";
   import { planMade, planOf } from "../todos";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
@@ -314,9 +315,26 @@
   /** Whether a row's Card shows the next-step button: a Doing Page card of this Space whose next step is an agent's. */
   const runnable = (card: Card) => card.space === ctx.space && !!card.page?.run && card.page.column === "doing";
 
+  /** A guarded Doing row's word: what its agent is doing, else that it waits. */
+  const heldWord = (card: Card) => {
+    const guard = card.page?.guard;
+    if (guard?.kind !== "in-progress") return "held";
+    return guard.activity ?? "in progress";
+  };
+
+  /** Build anyway on a Doing row in progress with no agent heard (as the Board's menu offers it). */
+  function anywayAt(i: number) {
+    const item = items[i];
+    if (item?.kind !== "card") return;
+    cursor = i;
+    if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
+    void ctx.agents?.run(item.card.space, item.card.path, null, null, true);
+  }
+
   /** R, or a row's button: runs the next step of the Card at `i` (as the Board's button does). */
   function runAt(i: number) {
     const item = items[i];
+    if (item?.kind === "card" && item.card.page?.guard) return void ctx.report(heldReason(item.card.page.guard) ?? "");
     if (item?.kind !== "card" || !runnable(item.card)) return void ctx.report("R runs a Doing card's next step: move to one first");
     cursor = i;
     if (ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
@@ -536,6 +554,24 @@
                           >
                             <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{stepOnly(card.page?.run)}
                           </button>
+                        </li>
+                      {:else if s.field === "in_progress" && card.page?.guard}
+                        <!-- The in-progress guard: no step; what the agent is doing (or why it waits), and Build anyway when no agent is heard. -->
+                        <li class="today-run flex items-center gap-1">
+                          {@render cardRow(card, false)}
+                          <span class="row-meta shrink-0" data-testid="today-held" title={heldReason(card.page.guard)}>{heldWord(card)}</span>
+                          {#if offersAnyway(card.page.guard) && ctx.agents && card.space === ctx.space}
+                            <button
+                              class="btn btn-quiet btn-sm shrink-0"
+                              data-action="card-menu.anyway"
+                              aria-label="{ANYWAY_LABEL}: {card.title}"
+                              title="{ANYWAY_LABEL}: no agent is heard on it"
+                              disabled={ctx.agents.connected === false}
+                              onclick={() => anywayAt(indexOfCard(card))}
+                            >
+                              {ANYWAY_LABEL}
+                            </button>
+                          {/if}
                         </li>
                       {:else}
                         <li>{@render cardRow(card, false)}</li>

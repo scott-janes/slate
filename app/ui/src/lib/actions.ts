@@ -204,8 +204,8 @@ export const SCOPES: Scope[] = [
     places: {
       ...Object.fromEntries(MENU_ITEMS.map((i) => [i.id, ["card-menu"] as Place[]])),
       run: ["card-menu", "row"],
-      // Build anyway: the card's menu and the WRITE Run button's ▾ (TICK-004).
-      anyway: ["card-menu", "write-header"],
+      // Build anyway: the card's menu, the WRITE Run button's ▾ and a TODAY Doing row (TICK-004).
+      anyway: ["card-menu", "write-header", "row"],
       sessions: ["card-menu"],
     },
   },

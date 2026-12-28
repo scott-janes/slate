@@ -14,7 +14,10 @@ Space's Board, as the status bar's), with **New Page**, **Add todo** and
 2. **Awaiting you**: the Board's Awaiting you cards from every Space, each
    with its action ("Answer 3 questions", "Approve spec"); a click does it.
 3. **Doing / Blocked**: the cards in Doing or Blocked, each with its **▶**
-   next step. Rows mark only **P1**; a long title takes two lines.
+   next step. A ticket being built shows what its agent is doing
+   (**working**, **waiting**) instead, as on the Board; one in Doing with
+   no agent heard offers **Build anyway**. Rows mark only **P1**; a long
+   title takes two lines.
 4. **Harpoon**, once you have pinned a Page.
 5. Recent Pages.
 

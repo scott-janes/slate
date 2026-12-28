@@ -418,6 +418,8 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             .filter((c) => !c.done && !c.personal);
           const open = (status: string) => cards.filter((c) => c.status === status).sort(byPriority);
           const board = fakeLinkedCards(s.name, F.pagesOf(s.name));
+          // slate-core's in-progress guard, as on the Board: a guarded card loses its step.
+          for (const c of board) if (F.guards[c.path]) Object.assign(c.page!, { run: null, guard: F.guards[c.path] });
           const column = (id: string) => board.filter((p) => p.page?.column === id).sort(byPriority);
           const pages = column("awaiting-you");
           // A grill round is a line Card and a Page card: shown once.

@@ -746,6 +746,17 @@ impl Spaces {
     /// round's Card left out when its Page card is listed) (priorities first; todos are in [`Spaces::todos`]),
     /// Spaces in config order. Spaces whose folder doesn't exist are skipped.
     pub fn today(&self, today: Date) -> Result<Vec<SpaceToday>, CardError> {
+        self.today_guarded(today, &[])
+    }
+
+    /// [`Spaces::today`] with the in-progress guard from agent `activity`
+    /// (as the Board has it): a ticket in progress offers no step, and
+    /// carries its guard (what it is doing).
+    pub fn today_guarded(
+        &self,
+        today: Date,
+        activity: &[crate::activity::Activity],
+    ) -> Result<Vec<SpaceToday>, CardError> {
         let open = CardFilter {
             done: Some(DoneRange::Open),
             personal: Some(false),
@@ -756,7 +767,7 @@ impl Spaces {
             if !space.path().is_dir() {
                 continue;
             }
-            let board = space.board_cards(today, false)?;
+            let board = space.board_cards_guarded(today, false, activity)?;
             let column = |column: Column| -> Vec<PageCard> {
                 let mut cards: Vec<PageCard> = board
                     .iter()
