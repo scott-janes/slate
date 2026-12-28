@@ -200,9 +200,9 @@ impl SpaceSearch {
         query: &str,
         limit: usize,
     ) -> CommandResult<SearchResults> {
-        self.with_index(config, space, |index, _| {
-            index.search(query, limit).map_err(message)
-        })
+        self.index(config, space)?
+            .search(query, limit)
+            .map_err(message)
     }
 
     /// The unlinked mentions of the Page at `path` in Space `space`.
@@ -212,27 +212,25 @@ impl SpaceSearch {
         space: &str,
         path: &str,
     ) -> CommandResult<UnlinkedMentions> {
-        self.with_index(config, space, |index, s| {
-            s.unlinked_mentions(index, path).map_err(message)
+        let index = self.index(config, space)?;
+        with_space(config, space, |s| {
+            s.unlinked_mentions(&index, path).map_err(message)
         })
     }
 
-    /// Runs `f` on Space `space`'s index, opening it (building or catching
-    /// it up) if it isn't open.
-    fn with_index<T>(
-        &self,
-        config: &SpacesConfig,
-        space: &str,
-        f: impl FnOnce(&SearchIndex, &Space) -> CommandResult<T>,
-    ) -> CommandResult<T> {
+    /// Space `space`'s index, opened (built or caught up) if it isn't: a
+    /// clone sharing it, so a search holds no lock while it runs.
+    fn index(&self, config: &SpacesConfig, space: &str) -> CommandResult<SearchIndex> {
         let slot = self.slot(space);
         let mut index = slot.locked();
-        with_space(config, space, |s| {
-            if index.is_none() {
-                *index = Some(SearchIndex::open(config, s).map_err(message)?);
-            }
-            f(index.as_ref().expect("opened above"), s)
-        })
+        if let Some(open) = index.as_ref() {
+            return Ok(open.clone());
+        }
+        let open = with_space(config, space, |s| {
+            SearchIndex::open(config, s).map_err(message)
+        })?;
+        *index = Some(open.clone());
+        Ok(open)
     }
 
     /// Opens Space `space`'s index (building or catching it up) if it isn't open.

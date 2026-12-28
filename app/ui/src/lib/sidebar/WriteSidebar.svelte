@@ -84,14 +84,18 @@
   });
   const semanticOff = $derived(similarProblem?.startsWith("semantic search is off") ?? false);
 
-  /** Backlinks: the open Page's unlinked mentions, read again as its backlinks change. */
+  /** Backlinks: the open Page's unlinked mentions, read again when its
+   *  backlinks or the Space's Pages change (not on each save of its own). */
   let mentions = $state<(UnlinkedMentions & { page: string }) | null>(null);
   const mentionReads = latest();
+  const mentionsKey = $derived(
+    JSON.stringify([ctx.backlinks.map((b) => `${b.path}:${b.line}`), ctx.space?.pages ?? []]),
+  );
   $effect(() => {
     if (source !== "links") return;
     const name = ctx.space?.name;
     const page = ctx.current;
-    void ctx.backlinks;
+    void mentionsKey;
     const newest = mentionReads.start();
     if (!name || !page) {
       mentions = null;

@@ -13,7 +13,7 @@ use crate::search::SearchIndex;
 use crate::spaces::Space;
 use crate::wiki::{blank_inline_code, blank_links};
 
-/// How many Pages the title's phrase query reads at most.
+/// How many Pages the title's phrase query asks for first; more, if more match.
 const CANDIDATES: usize = 1000;
 
 /// One place another Page names a Page's title without linking it.
@@ -74,7 +74,12 @@ impl Space {
         };
         let own = page.path().to_string();
         let query = format!("\"{}\"", title.replace('"', " "));
-        let mut hits = index.search(&query, CANDIDATES)?.hits;
+        let first = index.search(&query, CANDIDATES)?;
+        let mut hits = if first.total > first.hits.len() {
+            index.search(&query, first.total)?.hits
+        } else {
+            first.hits
+        };
         hits.sort_by(|a, b| a.path.cmp(&b.path));
         let mut found = Vec::new();
         for hit in hits.into_iter().filter(|h| h.path != own) {
@@ -113,17 +118,31 @@ impl Space {
             line: mention.line,
             found: mention.found.clone(),
         };
-        let start: usize = text
-            .split_inclusive('\n')
-            .take(mention.line - 1)
-            .map(str::len)
-            .sum();
-        let at = start + mention.column;
-        let end = at + mention.found.len();
-        if mention.line == 0 || text.get(at..end) != Some(mention.found.as_str()) {
+        // The line, then the mention inside it (never running into the next line).
+        let index = mention.line.checked_sub(1).ok_or_else(moved)?;
+        let mut start = 0;
+        let mut lines = text.split_inclusive('\n');
+        for skipped in lines.by_ref().take(index) {
+            start += skipped.len();
+        }
+        let line = lines.next().ok_or_else(moved)?;
+        let end_in_line = mention
+            .column
+            .checked_add(mention.found.len())
+            .ok_or_else(moved)?;
+        if line
+            .trim_end_matches(['\n', '\r'])
+            .get(mention.column..end_in_line)
+            != Some(mention.found.as_str())
+        {
             return Err(moved());
         }
-        let link = format!("[[{}|{}]]", target.trim_end_matches(".md"), mention.found);
+        let (at, end) = (start + mention.column, start + end_in_line);
+        let link = format!(
+            "[[{}|{}]]",
+            target.strip_suffix(".md").unwrap_or(target),
+            mention.found
+        );
         let new = format!("{}{link}{}", &text[..at], &text[end..]);
         Ok(self.write(&mention.path, &new, by)?)
     }

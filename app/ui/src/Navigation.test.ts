@@ -388,10 +388,11 @@ describe("backlinks", () => {
 });
 
 describe("backlinks with titles, and unlinked mentions", () => {
-  const MENTIONS = { ...PAGES, "notes/day.md": "# Monday\n\nWe shipped the V1 plan today, `v1 plan` in code.\n" };
+  // A fresh copy each time: link it changes the Pages it is given.
+  const dayPages = () => ({ ...PAGES, "notes/day.md": "# Monday\n\nWe shipped the V1 plan today, `v1 plan` in code.\n" });
 
   it("each backlink shows the linking Page's title, then where, then its line", async () => {
-    fakeBackend(MENTIONS);
+    fakeBackend(dayPages());
     render(App);
     await openPage("plan");
     await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
@@ -400,7 +401,7 @@ describe("backlinks with titles, and unlinked mentions", () => {
   });
 
   it("lists where other Pages name the title without linking it, and link it makes one a backlink", async () => {
-    const backend = fakeBackend(MENTIONS);
+    const backend = fakeBackend(dayPages());
     render(App);
     await openPage("plan");
     await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
@@ -419,8 +420,23 @@ describe("backlinks with titles, and unlinked mentions", () => {
     await waitFor(() => expect(mentions()).toHaveTextContent("No unlinked mentions of v1 plan."));
   });
 
+  it("link it on a line changed since the list was read is refused, with why", async () => {
+    const backend = fakeBackend(dayPages());
+    render(App);
+    await openPage("plan");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
+    const mentions = () => within(sidebar()).getByRole("list", { name: "Unlinked mentions" });
+    await waitFor(() => expect(mentions()).toHaveTextContent("notes/day.md:3"));
+    backend.pages["notes/day.md"] = "# Monday\n\nRewritten.\n";
+
+    await userEvent.click(within(mentions()).getByRole("button", { name: /link it/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent('`notes/day.md` changed: line 3 no longer says "V1 plan" there');
+    expect(backend.pages["notes/day.md"]).toBe("# Monday\n\nRewritten.\n");
+  });
+
   it("a Page with no title has no unlinked mentions", async () => {
-    fakeBackend(MENTIONS);
+    fakeBackend(dayPages());
     render(App);
     await openPage("ideas");
     await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));

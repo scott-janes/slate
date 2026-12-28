@@ -192,39 +192,67 @@ pub(crate) fn blank_inline_code(line: &str) -> String {
     out
 }
 
-/// `line` with each wiki link (`[[…]]`) and markdown link (`[…](…)`)
-/// replaced by spaces, byte for byte (an unmatched bracket stays).
+/// `line` with each link replaced by spaces, byte for byte: wiki links
+/// (`[[…]]`), markdown links and images (`[text](dest)`, no `]` in the
+/// text), autolinks (`<scheme://…>`) and bare `http(s)://` URLs. An
+/// unmatched bracket stays.
 pub(crate) fn blank_links(line: &str) -> String {
     let mut out = line.to_string();
-    let blank = |from: usize, to: usize, out: &mut String| {
-        out.replace_range(from..to, &" ".repeat(to - from));
-    };
-    let mut at = 0;
-    while let Some(start) = out[at..].find("[[").map(|i| i + at) {
-        match out[start + 2..].find("]]") {
-            Some(end) => {
-                let to = start + 2 + end + 2;
-                blank(start, to, &mut out);
-                at = to;
-            }
-            None => break,
-        }
-    }
-    let mut at = 0;
-    while let Some(start) = out[at..].find('[').map(|i| i + at) {
-        let Some(close) = out[start..].find("](").map(|i| i + start) else {
-            break;
-        };
-        match out[close + 2..].find(')') {
-            Some(end) => {
-                let to = close + 2 + end + 1;
-                blank(start, to, &mut out);
-                at = to;
-            }
-            None => break,
+    for find in LINK_FINDERS {
+        let mut at = 0;
+        while let Some((from, to)) = find(&out, at) {
+            out.replace_range(from..to, &" ".repeat(to - from));
+            at = to;
         }
     }
     out
+}
+
+/// Each finds, from a byte offset, the next link's span (see [`blank_links`]).
+type FindLink = fn(&str, usize) -> Option<(usize, usize)>;
+
+const LINK_FINDERS: [FindLink; 4] = [next_wiki, next_markdown, next_autolink, next_bare_url];
+
+fn next_wiki(s: &str, at: usize) -> Option<(usize, usize)> {
+    let start = s[at..].find("[[")? + at;
+    let end = s[start + 2..].find("]]")? + start + 4;
+    Some((start, end))
+}
+
+fn next_markdown(s: &str, mut at: usize) -> Option<(usize, usize)> {
+    loop {
+        let start = s[at..].find('[')? + at;
+        let close = s[start + 1..].find(']')? + start + 1;
+        if s[close + 1..].starts_with('(')
+            && let Some(end) = s[close + 2..].find(')')
+        {
+            return Some((start, close + 2 + end + 1));
+        }
+        at = close;
+    }
+}
+
+fn next_autolink(s: &str, mut at: usize) -> Option<(usize, usize)> {
+    loop {
+        let start = s[at..].find('<')? + at;
+        let end = s[start..].find('>')? + start + 1;
+        if s[start + 1..end - 1].contains("://") {
+            return Some((start, end));
+        }
+        at = start + 1;
+    }
+}
+
+fn next_bare_url(s: &str, at: usize) -> Option<(usize, usize)> {
+    let start = ["http://", "https://"]
+        .iter()
+        .filter_map(|p| s[at..].find(p))
+        .min()?
+        + at;
+    let end = s[start..]
+        .find(char::is_whitespace)
+        .map_or(s.len(), |e| e + start);
+    Some((start, end))
 }
 
 /// A Page that links to another, and where.

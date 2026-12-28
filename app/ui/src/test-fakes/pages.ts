@@ -313,7 +313,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
           if (i <= fence) return;
           if (/^\s{0,3}(```|~~~)/.test(raw)) return void (fenced = !fenced);
           if (fenced) return;
-          const open = raw.replace(/\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|`[^`]*`/g, (m) => " ".repeat(m.length));
+          const open = raw.replace(/\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|`[^`]*`|<[^>]*:\/\/[^>]*>|https?:\/\/\S*/g, (m) => " ".repeat(m.length));
           for (const m of open.matchAll(wanted))
             out.push({ path, title, line: i + 1, text: raw.trim(), column: new TextEncoder().encode(raw.slice(0, m.index)).length, found: raw.slice(m.index, m.index + m[0].length) });
         });

@@ -4,6 +4,8 @@
 
 mod support;
 
+use support::block;
+
 use slate_core::mentions::{Mention, MentionError};
 use slate_core::pages::Author;
 use slate_core::search::SearchIndex;
@@ -187,21 +189,74 @@ fn link_it_refuses_a_mention_the_page_has_moved_on_from() {
 }
 
 #[test]
-fn a_backlink_carries_the_linking_pages_title_else_its_file_name() {
+fn reads_the_format_docs_example() {
     let env = TempSpace::new();
     env.put("plans/auth.md", TARGET);
-    env.put("a.md", "# Ideas\n\nSee [[plans/auth]].\n");
-    env.put("b.md", "Also [[plans/auth]].\n");
-    let graph = LinksGraph::build(&space(&env)).unwrap();
+    env.put("a.md", &block("unlinked-mentions", "Input"));
+    let got: Vec<String> = mentions(&env)
+        .into_iter()
+        .map(|(_, line, found)| format!("{line}: {found}"))
+        .collect();
+    let want: Vec<String> = block("unlinked-mentions", "Reads as")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn not_in_a_bare_url() {
+    let env = TempSpace::new();
+    env.put("heron.md", "# Heron\n");
+    env.put("a.md", "# A\n\nhttps://birds.example/heron and a heron.\n");
+    let index = SearchIndex::open(&config(&env), &space(&env)).unwrap();
+    let found = space(&env).unlinked_mentions(&index, "heron.md").unwrap();
     assert_eq!(
-        graph
-            .backlinks("plans/auth.md")
-            .iter()
-            .map(|b| (b.title.as_str(), b.text.as_str()))
-            .collect::<Vec<_>>(),
-        [
-            ("Ideas", "See [[plans/auth]]."),
-            ("b", "Also [[plans/auth]].")
-        ]
+        found.mentions.iter().map(|m| m.column).collect::<Vec<_>>(),
+        [34]
     );
+}
+
+#[test]
+fn link_it_after_text_that_is_not_ascii() {
+    let env = TempSpace::new();
+    env.put("plans/auth.md", TARGET);
+    env.put("a.md", "# A\n\nCafé — login flow.\n");
+    let mention = found(&env).remove(0);
+    space(&env)
+        .link_mention(&mention, "plans/auth.md", Author::User)
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(env.root().join("notes/a.md")).unwrap(),
+        "# A\n\nCafé — [[plans/auth|login flow]].\n"
+    );
+}
+
+#[test]
+fn link_it_refuses_a_line_or_column_that_is_not_there() {
+    let env = TempSpace::new();
+    env.put("plans/auth.md", TARGET);
+    env.put("a.md", "# A\n\nlogin flow\nlogin flow\n");
+    let mention = found(&env).remove(0);
+    for (line, column) in [(0, 0), (9, 0), (3, 11), (3, usize::MAX)] {
+        let odd = Mention {
+            line,
+            column,
+            ..mention.clone()
+        };
+        let err = space(&env)
+            .link_mention(&odd, "plans/auth.md", Author::User)
+            .unwrap_err();
+        assert!(matches!(err, MentionError::Moved { .. }), "{line}:{column}");
+    }
+}
+
+#[test]
+fn every_title_beyond_the_first_thousand_candidates_still_counts() {
+    let env = TempSpace::new();
+    env.put("plans/auth.md", TARGET);
+    for i in 0..1005 {
+        env.put(&format!("p/{i:04}.md"), "# P\n\nlogin flow\n");
+    }
+    assert_eq!(mentions(&env).len(), 1005);
 }

@@ -115,7 +115,9 @@ struct Fields {
     text: Field,
 }
 
-/// One Space's full-text index.
+/// One Space's full-text index. A clone shares it (tantivy's index and
+/// reader), so a search needn't hold the lock that guards its updates.
+#[derive(Clone)]
 pub struct SearchIndex {
     dir: PathBuf,
     index: Index,

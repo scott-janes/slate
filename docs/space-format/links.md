@@ -68,6 +68,39 @@ the title in any case, on word boundaries (no letter, digit or `_` either
 side), outside wiki and markdown links, inline and fenced code, and the
 frontmatter. Every occurrence counts. "link it" rewrites one to
 `[[<path without .md>|<the text as written>]]`, so it becomes a backlink.
+A link is a wiki link, a markdown link or image (`[text](dest)`, no `]`
+inside the text), an autolink (`<https://…>`) or a bare `http(s)://` URL.
+
+#### Example: unlinked-mentions
+
+The mentions of a Page titled `Login flow` in one other Page. Each line
+of the output is the line number and the text as written.
+
+Input:
+
+````markdown
+---
+topic: login flow
+---
+# Notes
+
+The Login flow changed; the login flowchart didn't.
+See [[plans/auth|the login flow]], [login flow](auth.md) and `login flow`.
+Café login flow, <https://x.com/login flow> and ![login flow](a.png).
+[a note] then login flow [x](y)
+
+```
+login flow
+```
+````
+
+Reads as:
+
+```text
+6: Login flow
+8: login flow
+9: login flow
+```
 
 #### Example: link-targets
 
