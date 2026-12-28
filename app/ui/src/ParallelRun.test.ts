@@ -132,6 +132,17 @@ describe("Settings → Agents: Run defaults", () => {
     await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { max_at_once: 5 } } }));
   });
 
+  it("sets an in-order run's session", async () => {
+    const backend = await write(PLAN);
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(await screen.findByRole("button", { name: "Agents" }));
+
+    const session = await screen.findByLabelText("In-order session");
+    expect(session).toHaveDisplayValue("New per ticket");
+    await userEvent.selectOptions(session, "plan");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { in_order_session: "plan" } } }));
+  });
+
   it("sets the days after which a done plan's sessions are cleaned up (0 never)", async () => {
     const backend = await write(PLAN);
     await userEvent.keyboard("{Meta>},{/Meta}");

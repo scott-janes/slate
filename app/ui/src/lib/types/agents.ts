@@ -26,6 +26,8 @@ export interface AgentsSettings {
   max_at_once: number;
   /** A plan Done more than this many days has its sessions cleaned up; 0 never. */
   cleanup_days: number;
+  /** The session an in-order run uses by default (a parallel run's is always per ticket). */
+  in_order_session: "new-per-ticket" | "plan";
   claude: { headless: string; interactive: string };
   opencode: { headless: string; interactive: string };
 }

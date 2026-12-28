@@ -126,6 +126,9 @@ pub struct AgentsSettings {
     /// A plan Done more than this many days has its sessions cleaned up
     /// (`crate::cleanup`); 0 never.
     pub cleanup_days: u32,
+    /// The session an in-order (continuous) run uses by default: a new one
+    /// per ticket, or the plan's (a parallel run's is always per ticket).
+    pub in_order_session: crate::ticket_runs::SessionChoice,
     pub claude: AgentCommands,
     pub opencode: AgentCommands,
 }
@@ -150,6 +153,7 @@ impl Default for AgentsSettings {
             run_mode: RunModeDefault::Auto,
             max_at_once: 3,
             cleanup_days: 7,
+            in_order_session: crate::ticket_runs::SessionChoice::NewPerTicket,
             claude: AgentCommands {
                 headless: "claude -p <prompt>".to_string(),
                 interactive: "claude <prompt>".to_string(),

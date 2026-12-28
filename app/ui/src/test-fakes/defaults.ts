@@ -85,6 +85,7 @@ export const defaultAgents = (): AgentsSettings => ({
   run_mode: "auto",
   max_at_once: 3,
   cleanup_days: 7,
+  in_order_session: "new-per-ticket",
   terminal: null,
   sw_skills: "",
   claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },

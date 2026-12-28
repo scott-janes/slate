@@ -145,7 +145,8 @@ the Board.
 Settings → Agents → **Run mode**: **Auto** (parallel or in order, as above) or **One ticket**
 (Run always builds the next ticket, in the main checkout and the plan's
 session); **Max at once**: how many of a plan's tickets build at the same
-time.
+time; **In-order session**: whether an in-order run gives each ticket a
+new session (the default) or uses the plan's one.
 
 ### Run with options…
 

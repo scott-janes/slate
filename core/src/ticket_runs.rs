@@ -180,8 +180,9 @@ impl TicketRunPlan {
 impl Space {
     /// The plan at `plan`'s best Ticket Run Plan: two or more ready
     /// tickets (and the Run mode `auto`) → a parallel run of all its open
-    /// tickets, new sessions, Settings' max at once; else its first ready
-    /// ticket alone, in the plan's session.
+    /// tickets, new sessions, Settings' max at once; one ready ticket with
+    /// more after it → an in-order run of that chain, in Settings' in-order
+    /// session; else its first ready ticket alone, in the plan's session.
     pub fn ticket_run_plan(
         &self,
         plan: &str,
@@ -216,7 +217,7 @@ impl Space {
             (
                 TicketRunMode::Continuous,
                 chain,
-                SessionChoice::NewPerTicket,
+                settings.in_order_session,
                 1,
             )
         } else {

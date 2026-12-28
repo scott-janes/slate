@@ -222,6 +222,17 @@
       />
       <span class="text-xs text-chrome-muted">tickets</span>
     </SettingRow>
+    <SettingRow label="In-order session" help="The session an in-order run's tickets use: a new one each, or the plan's one session. A parallel run always gives each ticket its own." for="setting-in-order-session">
+      <select
+        id="setting-in-order-session"
+        class="field"
+        value={agentsSettings.in_order_session ?? "new-per-ticket"}
+        onchange={(e) => save((a) => (a.in_order_session = e.currentTarget.value as AgentsSettings["in_order_session"]))}
+      >
+        <option value="new-per-ticket">New per ticket</option>
+        <option value="plan">The plan's</option>
+      </select>
+    </SettingRow>
     <SettingRow label="Clean up sessions after" help="A plan Done longer than this has its Claude sessions moved to the Trash, its OpenCode sessions removed and slate's run logs deleted, once a day. Its Pages stay. 0 never cleans up." for="setting-cleanup-days">
       <input
         id="setting-cleanup-days"

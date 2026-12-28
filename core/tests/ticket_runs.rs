@@ -186,6 +186,25 @@ fn fewer_than_two_ready_make_a_continuous_run_of_the_open_tickets_in_blocker_ord
 }
 
 #[test]
+fn settings_can_make_an_in_order_run_use_the_plans_session() {
+    let env = chain();
+    let space = env.spaces().default_space().clone();
+    let settings = AgentsSettings {
+        in_order_session: SessionChoice::Plan,
+        ..AgentsSettings::default()
+    };
+    let run = space.ticket_run_plan(PLAN, &settings).unwrap();
+    assert_eq!(run.mode, TicketRunMode::Continuous);
+    assert_eq!(run.session, SessionChoice::Plan);
+
+    // A parallel run keeps a new session per ticket whatever it says.
+    let env = fan_in();
+    let space = env.spaces().default_space().clone();
+    let run = space.ticket_run_plan(PLAN, &settings).unwrap();
+    assert_eq!(run.session, SessionChoice::NewPerTicket);
+}
+
+#[test]
 fn a_continuous_run_starts_one_ticket_at_a_time_and_the_next_at_its_done() {
     let env = chain();
     let space = env.spaces().default_space().clone();
