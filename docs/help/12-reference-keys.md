@@ -22,6 +22,7 @@ Keybindings.
 | `SPC :` or `⌘⇧P` | command palette |
 | `SPC e` | the sidebar (`<` `>` switch its lists) |
 | `SPC z` | zen |
+| `SPC =` | format the Page (prettier: headings, lists, tables; the frontmatter stays as it is) |
 | `SPC p` or `⌘\` | the preview |
 | `SPC q` | close the Page |
 | `SPC c` | Copy for Claude |

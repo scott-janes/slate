@@ -18,6 +18,7 @@
   import { fileToProject } from "./overlays";
   import type { AppWindow } from "./window.svelte";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import BrushCleaningIcon from "@lucide/svelte/icons/brush-cleaning";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import FocusIcon from "@lucide/svelte/icons/focus";
@@ -114,6 +115,9 @@
   <span class="flex items-center gap-0.5" role="group" aria-label="Page actions">
     <button class="titlebar-icon" data-action="zen" aria-label="Zen" aria-pressed={w.zen} title="Zen ({leaderKeysOf(w, 'zen')})" onclick={() => run(w, "zen")}>
       <FocusIcon size={14} strokeWidth={1.5} />
+    </button>
+    <button class="titlebar-icon" data-action="format" aria-label="Format Page" title="Format Page ({leaderKeysOf(w, 'format')})" onclick={() => run(w, "format")}>
+      <BrushCleaningIcon size={14} strokeWidth={1.5} />
     </button>
     <button class="titlebar-icon" data-action="harpoon-add" aria-label="Pin this Page" title="Pin this Page ({leaderKeysOf(w, 'harpoon-add')})" onclick={() => run(w, "harpoon-add")}>
       <PinIcon size={14} strokeWidth={1.5} />

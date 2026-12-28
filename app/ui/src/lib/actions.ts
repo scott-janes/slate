@@ -105,6 +105,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   "agent-panel": ["palette", "which-key", "write-header", "status-bar"],
   "diff-inline": ["palette", "which-key", "button"],
   "weekly-review": ["palette", "which-key", "button", "row"],
+  format: ["palette", "which-key", "write-header"],
 };
 
 /** Global shortcuts that are a leader action too (their keys are added to it). */

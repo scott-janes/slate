@@ -363,6 +363,11 @@ is `space-format/` (start at its `index.md`).
   (`lib/Preview.svelte`) renders with markdown-it (`lib/markdown.ts`); Shiki
   (`lib/highlight.ts`) and Mermaid (`lib/diagrams.ts`) are dynamic imports,
   loaded only when a Page has such a block: keep them out of the main chunk.
+  So is prettier (`lib/format.ts`, `formatPage`: the body through its
+  markdown formatter with `proseWrap: preserve`, the frontmatter put back
+  byte for byte), loaded the first time Format (`SPC =`, the WRITE header's
+  brush; `formatOpenPage` in `lib/app/commands.ts`) runs. Its result goes in
+  as one edit (`Editor.applyText`), saved like typing and undone with `u`.
   Settings, Help, REVIEW and INSIGHTS load the first time they open
   (`lib/views.ts`, one dynamic import each, a failed load a toast and
   tried again next time): REVIEW and INSIGHTS are a mode's `load`

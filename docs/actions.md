@@ -64,6 +64,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
 | `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
+| `SPC =` | `format` | Format Page | WRITE header brush | — |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
 | ⌘⇧O | `switch-space` | Switch Space | title bar Space | — |
 | `<C-o>` | `jump-back` | Back to the mode a view opened the Page from | — | → WRITE header "‹ BOARD" back button |

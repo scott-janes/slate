@@ -131,10 +131,12 @@ pub enum LeaderAction {
     DiffInline,
     /// Write (or open) this week's review page (`SPC t w`).
     WeeklyReview,
+    /// Tidy the open Page with prettier's markdown formatter (`SPC =`).
+    Format,
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -171,6 +173,7 @@ impl LeaderAction {
         Self::AgentPanel,
         Self::DiffInline,
         Self::WeeklyReview,
+        Self::Format,
     ];
 
     /// The name in config.toml and over IPC.
@@ -212,6 +215,7 @@ impl LeaderAction {
             Self::AgentPanel => "agent-panel",
             Self::DiffInline => "diff-inline",
             Self::WeeklyReview => "weekly-review",
+            Self::Format => "format",
         }
     }
 
@@ -254,6 +258,7 @@ impl LeaderAction {
             Self::AgentPanel => "ap",
             Self::DiffInline => "gd",
             Self::WeeklyReview => "tw",
+            Self::Format => "=",
         }
     }
 }
@@ -299,6 +304,7 @@ impl LeaderAction {
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
             Self::WeeklyReview => "Weekly review",
+            Self::Format => "Format Page",
         }
     }
 }

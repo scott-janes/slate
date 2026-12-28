@@ -60,6 +60,7 @@ describe("the leader", () => {
       ", → Settings",
       ": → Command palette",
       "? → Help",
+      "= → Format Page",
       "c → Copy for Claude",
       "e → Sidebar",
       "p → Toggle preview",

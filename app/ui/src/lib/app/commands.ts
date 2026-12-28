@@ -1,6 +1,7 @@
 // The window's commands that aren't moves of its own: running an agent on
 // the open Page, the palette's run and window commands, the weekly review,
 // REVIEW's entry points and saving a pasted image.
+import { formatPage } from "../format";
 import { tick } from "svelte";
 import { api, type AgentKind, type RunMode } from "../api";
 import { base64Of } from "../images";
@@ -26,6 +27,23 @@ export async function weeklyReview(w: AppWindow) {
     w.toasts.info(review.created ? `Wrote this week's review: ${review.path}` : `This week's review is already there: opened it as it is`);
   } catch (e) {
     w.toasts.error(message(e));
+  }
+}
+
+/** SPC =, the WRITE header's Format: the open Page tidied by prettier (`lib/format.ts`), as one edit. */
+export async function formatOpenPage(w: AppWindow) {
+  const editor = w.editorPane;
+  if (!w.session.page || !editor) {
+    w.toasts.info("Format works on the Page open in WRITE: open one first");
+    return;
+  }
+  try {
+    const before = editor.text();
+    const tidy = await formatPage(before);
+    if (editor.text() !== before) return; // Typed on meanwhile: the next Format tidies that.
+    if (!editor.applyText(tidy)) w.toasts.info("Already formatted");
+  } catch (e) {
+    w.toasts.error(`Couldn't format: ${message(e)}`);
   }
 }
 

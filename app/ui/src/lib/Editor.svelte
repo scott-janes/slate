@@ -381,6 +381,19 @@
   let clearFlash: ReturnType<typeof setTimeout> | undefined;
 
   /**
+   * Replaces the Page's text with `text` as one edit of the user's (Format):
+   * only the changed part, so the cursor mostly stays; saved like typing and
+   * undone with `u`. False if nothing changed.
+   */
+  export function applyText(text: string): boolean {
+    if (!view) return false;
+    const change = diffChange(view.state.doc.toString(), text);
+    if (change.from === change.to && !change.insert) return false;
+    view.dispatch({ changes: change, userEvent: "input.format" });
+    return true;
+  }
+
+  /**
    * Shows `text`, the Page as changed outside slate: only the changed part
    * is replaced, so the cursor, scroll and undo history stay, and the
    * changed lines are highlighted for a moment. It isn't saved again.
