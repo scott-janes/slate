@@ -1,7 +1,8 @@
 <script lang="ts">
   // WRITE's frontmatter pills (TICK-034, TICK-009): while the YAML is
   // hidden, the header shows the Page's type, status, stage, project and
-  // priority as pills (`pills.ts`). A pill's menu changes it: status and
+  // priority as pills (`pills.ts`), and a ticket its wave (read only, from
+  // its plan's stack: `PageInfo.wave`). A pill's menu changes it: status and
   // priority through the core (`set_page`, as the Board moves a card), type
   // and stage through `set_page_type` / `set_page_stage`, the project by
   // Move to project; any by showing the YAML at its line. The Frontmatter
@@ -9,6 +10,7 @@
   import { tick } from "svelte";
   import { api, type PageEdit } from "../api";
   import { message } from "../pageSession.svelte";
+  import WavePill from "../plan/WavePill.svelte";
   import { showMenu } from "./menus";
   import { fileToProject } from "./overlays";
   import { type PillActions, pillMenu, pillsOf } from "./pills";
@@ -72,6 +74,7 @@
         {p.label}
       </button>
     {/each}
+    <WavePill chip={w.info.wave} testid="wave-pill" small={false} />
     </span>
   {/if}
   <button

@@ -6,7 +6,7 @@
   // spec, tickets, build, check, done), each a narrow column with its state
   // and the Pages it holds; h/l and j/k walk them, <cr> opens one in WRITE.
   // The stack is the plan's tickets in `blocked_by` order, indented by
-  // depth, each with its repo status (branch, ahead/behind, uncommitted
+  // depth, each with its wave chip and its repo status (branch, ahead/behind, uncommitted
   // files, PR and CI, or a trunk ticket's commits) asked of the core in the
   // background; o opens a ticket's PR, r reads git and gh again. i and s
   // switch between the two; <esc> goes back to the Board.
@@ -18,6 +18,8 @@
   import { repoBits } from "./repo";
   import { columnToken, columnWord } from "./board";
   import JiraBadge from "./JiraBadge.svelte";
+  import WavePill from "./WavePill.svelte";
+  import { waveChip } from "./waves";
   import WorkflowIcon from "@lucide/svelte/icons/workflow";
   import LayersIcon from "@lucide/svelte/icons/layers";
   import BranchIcon from "@lucide/svelte/icons/git-branch";
@@ -232,6 +234,7 @@
               {#if t.depth}<span class="stack-elbow" aria-hidden="true">└</span>{/if}
               <span class="dot" style:--dot={columnDot(t.column)} aria-hidden="true"></span>
               <span class="font-mono text-[11px] text-chrome-muted">{t.id}</span>
+              <WavePill chip={waveChip(t.wave, t.wave_issue)} />
               <span class="min-w-0 truncate text-[13px] font-semibold">{t.title.replace(new RegExp(`^${t.id}[:\\s—-]*`), "")}</span>
               <span class="ml-auto shrink-0 text-[11px] text-chrome-muted">{columnWord(t.column)}</span>
             </span>

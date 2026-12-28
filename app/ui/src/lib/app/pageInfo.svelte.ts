@@ -2,7 +2,8 @@
 // Page and Space as they change: the Space's git state (the status bar),
 // the open Page's last commit and blame (the editor's gitsigns), its open
 // Cards and questions (the status bar, once typing pauses), its grill round
-// (WRITE's grill form, as the text is typed) and its backlinks; and the
+// (WRITE's grill form, as the text is typed), its backlinks and, for a
+// ticket, its wave (WRITE's header); and the
 // Space's Board counts (the status bar's `N awaiting · M doing`). Each read
 // keeps only the newest answer (`latest`).
 import { untrack } from "svelte";
@@ -10,6 +11,7 @@ import { api, type Backlink, type GitState, type GrillRound, type OpenCounts } f
 import { frontmatterFields } from "../frontmatter";
 import type { GitInfo } from "../gitsigns";
 import { latest } from "../latest";
+import { type WaveChip, waveChip } from "../plan/waves";
 import type { AppWindow } from "./window.svelte";
 
 /** How long after the last edit the status bar recounts the Page's open Cards. */
@@ -24,6 +26,8 @@ export class PageInfo {
   grillRound = $state<{ path: string; round: GrillRound; page: string | null } | null>(null);
   /** The Pages linking to the open Page. */
   backlinks = $state<Backlink[]>([]);
+  /** The open ticket's wave chip (its plan's stack), or null when it isn't an open ticket of a plan. */
+  wave = $state<WaveChip | null>(null);
   /** The Space's Board (Agent view): how many cards await you and how many are doing (TODAY's read). */
   work = $state<{ awaiting: number; doing: number } | null>(null);
 
@@ -32,6 +36,7 @@ export class PageInfo {
   private readonly grillReads = latest();
   private readonly backlinkReads = latest();
   private readonly workReads = latest();
+  private readonly waveReads = latest();
 
   constructor(w: AppWindow) {
     this.w = w;
@@ -83,6 +88,14 @@ export class PageInfo {
       void w.session.page?.path;
       void w.space?.name;
       this.loadBacklinks();
+    });
+
+    // A ticket's wave follows the Page, and is read again on each mode switch (the Board may have moved its blockers).
+    $effect(() => {
+      void w.session.page?.path;
+      void w.space?.name;
+      void w.mode;
+      untrack(() => this.loadWave());
     });
 
     // The Board counts follow the Space, and are read again on each mode switch.
@@ -145,6 +158,27 @@ export class PageInfo {
       },
       () => {
         if (newest()) this.work = null;
+      },
+    );
+  }
+
+  /** Reads the open ticket's wave from its plan's stack (nothing for a Page that isn't a ticket). */
+  loadWave() {
+    const { space, session } = this.w;
+    const name = space?.name;
+    const path = session.page?.path;
+    const newest = this.waveReads.start();
+    if (!name || !path || !space?.exists || frontmatterFields(session.liveText).type?.value !== "ticket") {
+      this.wave = null;
+      return;
+    }
+    api.planStack(name, path).then(
+      (stack) => {
+        const t = stack.find((t) => t.path === path);
+        if (newest()) this.wave = t ? waveChip(t.wave, t.wave_issue) : null;
+      },
+      () => {
+        if (newest()) this.wave = null;
       },
     );
   }

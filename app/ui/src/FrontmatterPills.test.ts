@@ -52,6 +52,20 @@ describe("frontmatter pills", () => {
     expect(view().state.doc.toString()).toBe(pages()[TICKET]);
   });
 
+  it("a ticket's header shows its wave (read only); a plan's shows none", async () => {
+    await open();
+    const wave = await screen.findByTestId("wave-pill");
+    expect(wave).toHaveTextContent("W1");
+    expect(wave).toHaveAttribute("title", "Wave 1: can be built side by side with the plan's other wave 1 tickets");
+    expect(wave.tagName).toBe("SPAN");
+  });
+
+  it("a plan's header shows no wave", async () => {
+    await open(PLAN);
+    await waitFor(() => expect(labels()).toContain("type=plan"));
+    expect(screen.queryByTestId("wave-pill")).toBeNull();
+  });
+
   it("a plan without status or priority shows its stage, To do and No priority", async () => {
     await open(PLAN);
     expect(labels()).toEqual(["type=plan", "status=To do", "stage=grilled", "priority=No priority"]);

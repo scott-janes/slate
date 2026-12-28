@@ -64,6 +64,9 @@ everything that follows from it.
 
 **ticket**: one change of a spec, built and reviewed on its own.
 
+**wave**: a plan's open tickets that can be built side by side. Wave 1
+waits on nothing still open; wave 2 waits only on wave 1, and so on.
+
 **grill**: questions about a plan, one round at a time, until it is clear
 enough to build.
 

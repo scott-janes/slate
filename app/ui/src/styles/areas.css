@@ -274,6 +274,7 @@ li:has(> .card-run) > .board-card {
   display: flex;
   flex-shrink: 0;
   align-items: center;
+  gap: 4px;
   min-height: 26px;
   padding: 0 6px 0 0;
 }

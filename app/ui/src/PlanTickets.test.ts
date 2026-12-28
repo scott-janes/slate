@@ -208,6 +208,17 @@ describe("an expanded plan card", () => {
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByRole("region", { name: /Pipeline/ })).toBeInTheDocument();
   });
+
+  it("shows each open ticket's wave, and says why one has none", async () => {
+    const { list } = await expanded({ [T(16, "export")]: ticket(16, "Export", "status: todo\nblocked_by: [TICK-099]\n") });
+
+    const wave = (n: number, slug: string) => within(list.querySelector<HTMLElement>(`[data-ticket="${T(n, slug)}"]`)!).getByTestId("wave");
+    expect(wave(10, "parse")).toHaveTextContent("W1");
+    expect(wave(14, "import")).toHaveTextContent("W2");
+    expect(wave(14, "import")).toHaveAttribute("title", "Wave 2: can be built side by side with the plan's other wave 2 tickets");
+    expect(wave(16, "export")).toHaveTextContent("no wave");
+    expect(wave(16, "export")).toHaveAttribute("title", "No wave: blocked_by names TICK-099, which isn't a ticket of this plan");
+  });
 });
 
 describe("a comfortable card's rows on a narrow column", () => {

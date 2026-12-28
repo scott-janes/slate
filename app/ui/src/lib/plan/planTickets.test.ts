@@ -6,7 +6,7 @@ import { PLAN_CAP, planRows, ticketTitle } from "./planTickets";
 const ticket = (n: number, group: TicketGroup, more: Partial<RolledTicket> = {}): RolledTicket => {
   const id = `TICK-${String(n).padStart(3, "0")}`;
   const column = group === "next" ? "todo" : group === "awaiting-you" ? "awaiting-you" : group;
-  return { path: `p/tickets/${id}.md`, id, title: `${id}: Ticket ${n}`, stage: null, column, group, priority: null, blocked_by: [], ...more };
+  return { path: `p/tickets/${id}.md`, id, title: `${id}: Ticket ${n}`, stage: null, column, group, priority: null, blocked_by: [], wave: null, wave_issue: null, ...more };
 };
 
 const rollup = (tickets: RolledTicket[]): Rollup => ({

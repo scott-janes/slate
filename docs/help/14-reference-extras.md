@@ -5,8 +5,9 @@
 `i` on a plan card (or any card of the plan) shows its **pipeline**: Idea →
 Grill → Spec → Tickets → Build → Check → Done, each stage with its state
 and the Pages it holds. `s` shows its **stack**: the tickets in the order
-they build, each after the ones in its `blocked_by`, with its repo status;
-`o` opens a ticket's PR. `<esc>` goes back to the Board.
+they build, each after the ones in its `blocked_by`, with its wave and its
+repo status; `o` opens a ticket's PR. `<esc>` goes back to the Board. A
+ticket's own header shows its wave as a pill too.
 
 ## Repo status on tickets
 

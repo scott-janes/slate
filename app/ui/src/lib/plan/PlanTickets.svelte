@@ -1,7 +1,8 @@
 <script lang="ts">
   // An expanded plan card's tickets (`planTickets.ts` makes the rows): how
   // many are open, then each group's heading and rows (a dot, the id, the
-  // title without its id on up to two lines, `next` on the first Next,
+  // the title without its id on up to two lines, its wave chip (W1, or
+  // `no wave` with why as its tooltip), `next` on the first Next,
   // `waits on TICK-NNN` on a blocked one), "+N more · Pipeline i" past the
   // cap, and "N done ▸". Each row's title has one right-hand slot beside it,
   // in the line's flow: `next` at rest, a compact ▶ Build (R: its icon and
@@ -14,6 +15,8 @@
   import type { Card } from "../api";
   import { press } from "../press";
   import { GROUP_LABELS, type PlanRow, buildable, dotToken, ticketTitle } from "./planTickets";
+  import WavePill from "./WavePill.svelte";
+  import { waveChip } from "./waves";
   import PlayIcon from "@lucide/svelte/icons/play";
 
   let {
@@ -75,6 +78,7 @@
           <span class="line-clamp-2 min-w-0 flex-1" data-testid="ticket-title" title={ticketTitle(row.ticket)}>{ticketTitle(row.ticket)}</span>
         </button>
         <span class="plan-row-slot" data-testid="row-slot">
+          <WavePill chip={waveChip(row.ticket.wave, row.ticket.wave_issue)} />
           {#if row.next}<span class="plan-next" data-testid="next">next</span>{/if}
           <span class="plan-row-actions">
             {#if buildable(row)}

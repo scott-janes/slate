@@ -138,6 +138,16 @@ export interface StackTicket {
   missing: string[];
   /** 0 with no blockers, else one more than its deepest blocker. */
   depth: number;
+  /** Its wave (1 first) while open (slate-core `waves`). */
+  wave: number | null;
+  /** Why an open ticket has no wave. */
+  wave_issue: WaveIssue | null;
+}
+
+/** Why an open ticket has no wave (slate-core `waves::WaveIssue`): the ids behind it. */
+export interface WaveIssue {
+  kind: "missing" | "cycle" | "waits";
+  ids: string[];
 }
 
 /** A commit as a card shows it. */
@@ -203,6 +213,10 @@ export interface RolledTicket {
   priority: 1 | 2 | 3 | null;
   /** The plan's tickets it waits on that are not yet in Done. */
   blocked_by: string[];
+  /** Its wave (1 first) while open (slate-core `waves`). */
+  wave: number | null;
+  /** Why an open ticket has no wave. */
+  wave_issue: WaveIssue | null;
 }
 
 /** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */

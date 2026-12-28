@@ -58,6 +58,9 @@ says so; Copy for Claude still works.
 
 - The first in Next is marked **next**: what to build now.
 - A blocked ticket says what it **waits on**; a click goes there.
+- Each open ticket shows its **wave** (**W1**, **W2**, …): tickets in the
+  same wave can be built side by side. **no wave** means a blocker is
+  missing or in a loop; its tooltip says which.
 - A row's title opens its ticket; the selected or hovered row shows
   **▶ R** (build) beside it.
 - At most 8 open rows show; **+N more** opens the plan's pipeline.

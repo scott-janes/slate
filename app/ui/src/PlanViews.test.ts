@@ -194,7 +194,18 @@ describe("the stack view", () => {
 
     expect(stack.querySelector<HTMLElement>(`[data-ticket="${T2}"] .dot`)!.style.getPropertyValue("--dot")).toBe("var(--chips-awaiting-you)");
     // Its word is the column's, as the Board and the sidebar say it.
-    expect(stack.querySelector(`[data-ticket="${T2}"]`)).toHaveTextContent(/TICK-002 Login Awaiting you/);
+    expect(stack.querySelector(`[data-ticket="${T2}"]`)).toHaveTextContent(/TICK-002 W2 Login Awaiting you/);
+  });
+
+  it("a stack row shows its ticket's wave, a done one none", async () => {
+    await board();
+    await select(PLAN);
+    await press("s");
+    const stack = await screen.findByRole("region", { name: "Stack" });
+    const wave = (path: string) => stack.querySelector<HTMLElement>(`[data-ticket="${path}"] [data-testid=wave]`);
+
+    expect([wave(T1), wave(T3)?.textContent, wave(T2)?.textContent]).toEqual([null, "W1", "W2"]);
+    expect(wave(T2)).toHaveAttribute("title", "Wave 2: can be built side by side with the plan's other wave 2 tickets");
   });
 
   it("i and s say what they are for on a card outside a plan", async () => {

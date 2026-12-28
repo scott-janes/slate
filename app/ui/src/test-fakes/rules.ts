@@ -1,7 +1,7 @@
 // Rough stand-ins for slate-core's rules over the fake's Pages (the real
 // ones are tested in Rust): grill questions, Cards, Page cards, the next
 // step, Jira, pipelines and stacks, the Board's linked cards, frontmatter edits.
-import { type AgentKind, type Card, type NextStep, type PageAction, type PageColumn, type Pipeline, type Question, type StackTicket, type Stage, type StageId } from "../lib/api";
+import { type AgentKind, type Card, type NextStep, type PageAction, type PageColumn, type Pipeline, type Question, type StackTicket, type Stage, type StageId, type WaveIssue } from "../lib/api";
 import { attributesOf, titleOf } from "../lib/chips";
 import { FAKE_TODAY } from "./defaults";
 
@@ -364,6 +364,38 @@ export function fakePipeline(here: Record<string, string>, path: string): Pipeli
   return { plan, title, state: planState, jira: fakeJira(here[plan]), stages, tickets: total ? { done: items.done.length, total } : null };
 }
 
+/** Rough stand-in for slate-core's waves (tested in Rust): each open ticket's wave, or why it has none. */
+export function fakeWaves(tickets: { id: string; done: boolean; blocked_by: string[] }[]): Map<string, { wave: number | null; wave_issue: WaveIssue | null }> {
+  const byId = new Map(tickets.map((t) => [t.id, t]));
+  const out = new Map<string, { wave: number | null; wave_issue: WaveIssue | null }>();
+  const visit = (id: string, path: string[]): { wave: number | null; wave_issue: WaveIssue | null } => {
+    const known = out.get(id);
+    if (known) return known;
+    const at = path.indexOf(id);
+    if (at >= 0) return { wave: null, wave_issue: { kind: "cycle", ids: path.slice(at).sort() } };
+    const t = byId.get(id)!;
+    const missing = t.blocked_by.filter((b) => !byId.has(b));
+    let r: { wave: number | null; wave_issue: WaveIssue | null };
+    if (missing.length) r = { wave: null, wave_issue: { kind: "missing", ids: missing.sort() } };
+    else {
+      let high = 0;
+      const waits: string[] = [];
+      let cycle: WaveIssue | null = null;
+      for (const b of t.blocked_by.filter((b) => !byId.get(b)!.done)) {
+        const w = visit(b, [...path, id]);
+        if (w.wave !== null) high = Math.max(high, w.wave);
+        else if (w.wave_issue?.kind === "cycle" && w.wave_issue.ids.includes(id)) cycle = w.wave_issue;
+        else waits.push(b);
+      }
+      r = cycle ? { wave: null, wave_issue: cycle } : waits.length ? { wave: null, wave_issue: { kind: "waits", ids: waits.sort() } } : { wave: high + 1, wave_issue: null };
+    }
+    if (!path.length || r.wave_issue?.kind !== "cycle") out.set(id, r);
+    return r;
+  };
+  for (const t of tickets) if (!t.done) out.set(t.id, visit(t.id, []));
+  return out;
+}
+
 /** Rough stand-in for the core's stack (tested in Rust): each ticket after its `blocked_by`. */
 export function fakeStack(here: Record<string, string>, path: string): StackTicket[] {
   const tickets = fakePlanParts(here, path).parts.filter((p) => p.part === "ticket");
@@ -394,9 +426,13 @@ export function fakeStack(here: Record<string, string>, path: string): StackTick
       blocked_by: blockers.filter((b) => byId.has(b)),
       missing: blockers.filter((b) => !byId.has(b)),
       depth: d,
+      wave: null,
+      wave_issue: null,
     });
   };
   for (const t of tickets) visit(t, new Set());
+  const waves = fakeWaves(tickets.map((t) => ({ id: t.id, done: fakeStatus(t.path, here[t.path]).column === "done", blocked_by: list(t.path) })));
+  for (const t of out) Object.assign(t, waves.get(t.id) ?? { wave: null, wave_issue: null });
   return out;
 }
 
@@ -447,6 +483,8 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
         group: "next",
         priority: c.priority ?? null,
         blocked_by: ids(front(here[c.path], "blocked_by")),
+        wave: null,
+        wave_issue: null,
       });
     }
   }
@@ -455,7 +493,9 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
     const r = plan.page!.tickets;
     if (!r) continue;
     const open = new Set(r.tickets.filter((t) => t.column !== "done").map((t) => t.id));
+    const waves = fakeWaves(r.tickets.map((t) => ({ id: t.id, done: t.column === "done", blocked_by: t.blocked_by })));
     for (const t of r.tickets) {
+      Object.assign(t, waves.get(t.id) ?? { wave: null, wave_issue: null });
       t.blocked_by = t.blocked_by.filter((b) => open.has(b));
       t.group =
         t.column === "doing" ? "doing"
