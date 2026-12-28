@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use slate_core::board::{BoardCard, BoardFilter, DoneWindow, PageBoard};
 use slate_core::page_cards::{ActionKind, Column, PageCard, PageCardError, TicketGroup};
 use slate_core::pages::Author;
+use slate_core::waves::WaveIssue;
 use support::{TempSpace, block, example, page_of};
 
 fn day(s: &str) -> Date {
@@ -714,4 +715,35 @@ fn approving_a_spec_moves_its_grilled_plan_to_specced() {
         "---\ntype: plan\nstatus: awaiting-you\nstage: grilling\n---\n# Pay\n"
     );
     assert!(pay.plan.is_none());
+}
+
+#[test]
+fn a_plan_cards_tickets_carry_the_same_waves_as_its_stack() {
+    let env = TempSpace::new();
+    put_pages(&env, "plan-waves");
+    let space = env.spaces().default_space().clone();
+
+    let b = board(&env, &BoardFilter::default());
+    let plan = pages(&b.todo)
+        .into_iter()
+        .find(|c| c.path == "plans/pay/plan.md")
+        .expect("the plan's card");
+    let mut rolled: Vec<(String, Option<u32>, Option<WaveIssue>)> = plan
+        .tickets
+        .as_ref()
+        .unwrap()
+        .tickets
+        .iter()
+        .map(|t| (t.id.clone(), t.wave, t.wave_issue.clone()))
+        .collect();
+    rolled.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut stacked: Vec<(String, Option<u32>, Option<WaveIssue>)> = space
+        .stack("plans/pay/plan.md")
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.id, t.wave, t.wave_issue))
+        .collect();
+    stacked.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(rolled, stacked);
+    assert_eq!(rolled[3], ("TICK-004".to_string(), Some(2), None));
 }

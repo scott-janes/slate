@@ -47,4 +47,5 @@ pub mod templates;
 pub mod todos;
 pub mod transcript;
 pub mod watcher;
+pub mod waves;
 pub mod wiki;

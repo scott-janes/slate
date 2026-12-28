@@ -196,6 +196,134 @@ stack:
   - { id: TICK-002, depth: 0, branch: auth/docs }
 ```
 
+### A plan's waves
+
+A **wave** is a set of the plan's open tickets (not in Done) that can be
+built side by side. Wave 1 holds every open ticket whose `blocked_by`
+tickets are all Done (or that has none); wave n+1 holds the open tickets
+that wait only on tickets of waves 1 to n. Done tickets have no wave. A
+wave is derived, never written.
+
+An open ticket gets no wave, and says why, when it:
+
+- names an id in `blocked_by` that no ticket of the plan has (`missing`);
+- is part of a loop of blockers (`cycle`, the loop's ids);
+- waits on an open ticket that has no wave (`waits`, those ids).
+
+The stack (above) and a plan card's tickets carry each ticket's wave.
+
+#### Example: plan-waves
+
+Page `plans/pay/plan.md`:
+
+```markdown
+---
+type: plan
+---
+# Pay
+```
+
+Page `plans/pay/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: done
+---
+# TICK-001: Schema
+```
+
+Page `plans/pay/tickets/TICK-002-api.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-002
+blocked_by: [TICK-001]
+---
+# TICK-002: API
+```
+
+Page `plans/pay/tickets/TICK-003-docs.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-003
+---
+# TICK-003: Docs
+```
+
+Page `plans/pay/tickets/TICK-004-ui.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-004
+blocked_by: [TICK-002, TICK-003]
+---
+# TICK-004: UI
+```
+
+Page `plans/pay/tickets/TICK-005-export.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-005
+blocked_by: [TICK-009]
+---
+# TICK-005: Export
+```
+
+Page `plans/pay/tickets/TICK-006-ping.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-006
+blocked_by: [TICK-007]
+---
+# TICK-006: Ping
+```
+
+Page `plans/pay/tickets/TICK-007-pong.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-007
+blocked_by: [TICK-006]
+---
+# TICK-007: Pong
+```
+
+Page `plans/pay/tickets/TICK-008-report.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-008
+blocked_by: [TICK-005]
+---
+# TICK-008: Report
+```
+
+Reads as:
+
+```yaml
+waves:
+  TICK-001: none (done)
+  TICK-002: 1
+  TICK-003: 1
+  TICK-004: 2
+  TICK-005: { missing: [TICK-009] }
+  TICK-006: { cycle: [TICK-006, TICK-007] }
+  TICK-007: { cycle: [TICK-006, TICK-007] }
+  TICK-008: { waits: [TICK-005] }
+```
+
 ### Jira badge
 
 A plan with a frontmatter `ticket:` (a Jira key) shows a Jira badge: the

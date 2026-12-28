@@ -21,7 +21,7 @@ is `space-format/` (start at its `index.md`).
   `Space::page_cards`, the Board rule (`board_cards(today, rolled_up)` /
   `linked_page_cards`: tickets, grill rounds and specs linked to their plan
   by `plan:` else folder, grill rounds titled `Grill: <plan> #n`, a plan's
-  tickets counted in `tickets` (`Rollup`, from `rollup.rs`: grouped Doing, Awaiting you, Next, Blocked, Done, each ticket's open `blocked_by`), `rolled_up` tickets left off the
+  tickets counted in `tickets` (`Rollup`, from `rollup.rs`: grouped Doing, Awaiting you, Next, Blocked, Done, each ticket's open `blocked_by` and wave), `rolled_up` tickets left off the
   Board, Done while `done:` is this week (since Monday); `page_board` and `Spaces::today`
   read it), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, open, from type and stage, with its label), `approve_spec`
@@ -217,8 +217,11 @@ is `space-format/` (start at its `index.md`).
   (`for_claude_gated`: `ForClaudeError::ReviewFirst`).
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
-  (`Space::stack`: tickets after their `blocked_by`, with depth and missing
-  ids) and `jira_of` (the Jira badge, also on plan `PageCard`s).
+  (`Space::stack`: tickets after their `blocked_by`, with depth, missing
+  ids and wave) and `jira_of` (the Jira badge, also on plan `PageCard`s).
+- `waves.rs` is a plan's waves (`waves`: each open ticket's wave from
+  `blocked_by`, or a `WaveIssue`: missing, cycle, waits), read by the stack
+  and by `rollup.rs`.
 - `repo_status.rs` is a ticket's repo status (`Space::repo_status`: the
   `_config.md` row via `project_row`/`Space::project_repo`, stacked branch
   ahead/behind/dirty/last commit and `gh pr view` PR and CI, or trunk

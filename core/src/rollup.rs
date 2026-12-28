@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::page_cards::{Column, PageCard};
+use crate::waves::{Wave, WaveIssue, WaveTicket, waves};
 
 /// A plan card's tickets: how many are open (not in Done) of all of them,
 /// and each, grouped ([`TicketGroup`] order, then priority, then id).
@@ -35,6 +36,10 @@ pub struct RolledTicket {
     /// The ids in its `blocked_by` that are tickets of the plan not yet in
     /// Done: what it still waits on.
     pub blocked_by: Vec<String>,
+    /// Its wave (1 first) while open ([`crate::waves`]).
+    pub wave: Option<u32>,
+    /// Why an open ticket has no wave.
+    pub wave_issue: Option<WaveIssue>,
 }
 
 /// A plan card's ticket groups, in the order they are listed.
@@ -65,6 +70,8 @@ pub(crate) fn roll_up(cards: &[PageCard]) -> HashMap<String, Rollup> {
         .filter_map(|(plan, c)| Some((plan.as_str(), c.ticket_id.as_deref()?)))
         .collect();
     let mut rollups: HashMap<String, Rollup> = HashMap::new();
+    // Each plan's ticket cards, for its waves.
+    let mut raw: HashMap<String, Vec<&PageCard>> = HashMap::new();
     for (plan, card) in tickets {
         let r = rollups.entry(plan.clone()).or_default();
         r.total += 1;
@@ -93,9 +100,28 @@ pub(crate) fn roll_up(cards: &[PageCard]) -> HashMap<String, Rollup> {
             group,
             priority: card.priority,
             blocked_by,
+            wave: None,
+            wave_issue: None,
         });
+        raw.entry(plan.clone()).or_default().push(card);
     }
-    for r in rollups.values_mut() {
+    for (plan, r) in rollups.iter_mut() {
+        let cards = raw.get(plan).map(Vec::as_slice).unwrap_or_default();
+        let found = waves(
+            &cards
+                .iter()
+                .filter_map(|c| {
+                    Some(WaveTicket {
+                        id: c.ticket_id.as_deref()?,
+                        done: c.done(),
+                        blocked_by: &c.blocked_by,
+                    })
+                })
+                .collect::<Vec<_>>(),
+        );
+        for t in &mut r.tickets {
+            (t.wave, t.wave_issue) = Wave::split(found.get(&t.id));
+        }
         r.tickets.sort_by(listed_order);
     }
     rollups

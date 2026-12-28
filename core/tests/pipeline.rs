@@ -4,7 +4,8 @@
 mod support;
 
 use slate_core::page_cards::Column;
-use slate_core::pipeline::{StageId, StageState};
+use slate_core::pipeline::{StackTicket, StageId, StageState};
+use slate_core::waves::WaveIssue;
 use support::{TempSpace, example};
 
 /// An item as (label, state, open).
@@ -204,6 +205,67 @@ fn plan_stack() {
     );
     assert_eq!(stack[1].path, "plans/auth/tickets/TICK-001-ui.md");
     assert_eq!(stack[1].title, "TICK-001: UI");
+}
+
+/// A ticket's wave as the format doc writes it: its number, `-` when done,
+/// or why it has none.
+fn wave_of(t: &StackTicket) -> String {
+    match (&t.wave, &t.wave_issue) {
+        (Some(n), _) => n.to_string(),
+        (None, Some(WaveIssue::Missing(ids))) => format!("missing: {}", ids.join(", ")),
+        (None, Some(WaveIssue::Cycle(ids))) => format!("cycle: {}", ids.join(", ")),
+        (None, Some(WaveIssue::Waits(ids))) => format!("waits: {}", ids.join(", ")),
+        (None, None) => "-".to_string(),
+    }
+}
+
+#[test]
+fn plan_waves() {
+    let env = TempSpace::new();
+    put_pages(&env, "plan-waves");
+    let space = env.spaces().default_space().clone();
+
+    let mut read: Vec<(String, String)> = space
+        .stack("plans/pay/plan.md")
+        .unwrap()
+        .iter()
+        .map(|t| (t.id.clone(), wave_of(t)))
+        .collect();
+    read.sort();
+    let read: Vec<(&str, &str)> = read.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(
+        read,
+        vec![
+            ("TICK-001", "-"),
+            ("TICK-002", "1"),
+            ("TICK-003", "1"),
+            ("TICK-004", "2"),
+            ("TICK-005", "missing: TICK-009"),
+            ("TICK-006", "cycle: TICK-006, TICK-007"),
+            ("TICK-007", "cycle: TICK-006, TICK-007"),
+            ("TICK-008", "waits: TICK-005"),
+        ]
+    );
+}
+
+#[test]
+fn a_ticket_in_review_still_holds_back_the_ones_after_it() {
+    // Only Done frees a blocker: Awaiting you and Doing still count as open.
+    let env = TempSpace::new();
+    env.put("plans/x/plan.md", "# X\n");
+    env.put(
+        "plans/x/tickets/TICK-001-a.md",
+        "---\ntype: ticket\nid: TICK-001\nstatus: awaiting-you\n---\n# A\n",
+    );
+    env.put(
+        "plans/x/tickets/TICK-002-b.md",
+        "---\ntype: ticket\nid: TICK-002\nblocked_by: [TICK-001]\n---\n# B\n",
+    );
+    let space = env.spaces().default_space().clone();
+
+    let stack = space.stack("plans/x/plan.md").unwrap();
+    let waves: Vec<(&str, Option<u32>)> = stack.iter().map(|t| (t.id.as_str(), t.wave)).collect();
+    assert_eq!(waves, [("TICK-001", Some(1)), ("TICK-002", Some(2))]);
 }
 
 #[test]

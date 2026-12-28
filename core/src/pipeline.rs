@@ -13,6 +13,7 @@ use crate::grill;
 use crate::page_cards::{Column, tasks};
 use crate::pages::PageError;
 use crate::spaces::Space;
+use crate::waves::{Wave, WaveIssue, WaveTicket, waves};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -132,6 +133,10 @@ pub struct StackTicket {
     pub missing: Vec<String>,
     /// 0 with no blockers, else one more than its deepest blocker.
     pub depth: usize,
+    /// Its wave (1 first) while open; none when done or when it can't have one.
+    pub wave: Option<u32>,
+    /// Why an open ticket has no wave.
+    pub wave_issue: Option<WaveIssue>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -479,6 +484,8 @@ impl Space {
                     blocked_by: p.doc.value("blocked_by").map(id_list).unwrap_or_default(),
                     missing: Vec::new(),
                     depth: 0,
+                    wave: None,
+                    wave_issue: None,
                 }),
                 _ => None,
             })
@@ -515,6 +522,16 @@ impl Space {
             depth.insert(i, d);
             order.push(i);
         }
+        let waves = waves(
+            &tickets
+                .iter()
+                .map(|t| WaveTicket {
+                    id: &t.id,
+                    done: t.column == Column::Done,
+                    blocked_by: &t.blocked_by,
+                })
+                .collect::<Vec<_>>(),
+        );
         let mut depth = HashMap::new();
         let mut order = Vec::new();
         for i in 0..tickets.len() {
@@ -538,6 +555,7 @@ impl Space {
                 t.blocked_by = known;
                 t.missing = missing;
                 t.depth = depth[&i];
+                (t.wave, t.wave_issue) = Wave::split(waves.get(&t.id));
                 t
             })
             .collect())
