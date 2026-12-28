@@ -232,3 +232,19 @@ fn the_branch_a_worktree_made_is_written_on_a_ticket_without_one_once() {
         .unwrap();
     assert!(again.is_none(), "a ticket's own branch: is never replaced");
 }
+
+#[test]
+fn a_worktree_deleted_by_hand_is_made_again_not_reused() {
+    let (env, _) = setup("trunk");
+    let t = ticket(&env, 2, "parse", "status: todo\n");
+    let space = env.spaces().default_space().clone();
+    let runner = SystemRunner::default();
+    let first = space.ticket_worktree(&t, &env.home(), &runner).unwrap();
+    std::fs::remove_dir_all(&first.path).unwrap();
+
+    let again = space.ticket_worktree(&t, &env.home(), &runner).unwrap();
+    assert!(
+        again.created && again.path.join("readme").is_file(),
+        "{again:?}"
+    );
+}

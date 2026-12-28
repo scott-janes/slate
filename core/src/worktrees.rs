@@ -2,7 +2,7 @@
 //! the main checkout: `<repo>/.worktrees/<plan slug>-TICK-NNN`, on the
 //! ticket's branch (its `branch:`, else [`branch_for`]'s convention), made
 //! off the base branch on trunk flow or its blocker's branch on stacked
-//! (Done, its pull request not merged), and reused once made. Only a ready
+//! (Done, its branch still there locally), and reused once made. Only a ready
 //! ticket (its blockers all Done) gets one. `.worktrees/` is hidden through the
 //! repo's `info/exclude` (written once), so the main checkout stays clean.
 //! Every git call goes through [`CommandRunner`].
@@ -75,7 +75,13 @@ pub fn exclude(runner: &dyn CommandRunner, repo: &Path) -> Result<bool, String> 
         .map_err(git_err)?;
     let common = repo.join(common.trim());
     let file = common.join("info/exclude");
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    // Only a missing file reads as empty: any other error must never
+    // write over what the file says.
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
     let line = format!("{FOLDER}/");
     if text
         .lines()
@@ -94,7 +100,8 @@ pub fn exclude(runner: &dyn CommandRunner, repo: &Path) -> Result<bool, String> 
 }
 
 /// slate's worktrees of `repo` (those in its `.worktrees/`), from `git
-/// worktree list`; each `created: false`.
+/// worktree list`; each `created: false`. One whose folder is gone (git
+/// marks it `prunable`) is left out.
 pub fn list(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Worktree>, String> {
     let git = Git { runner, repo };
     let out = git
@@ -107,7 +114,10 @@ pub fn list(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Worktree>, St
         let branch = entry
             .lines()
             .find_map(|l| l.strip_prefix("branch refs/heads/"));
+        let gone = entry.lines().any(|l| l.starts_with("prunable"));
         if let (Some(path), Some(branch)) = (path, branch)
+            && !gone
+            && Path::new(path).is_dir()
             && canonical(Path::new(path)).starts_with(&folder)
         {
             // Under `repo` as given (git names it with links resolved).
@@ -138,6 +148,11 @@ pub fn ensure(
     from: &str,
 ) -> Result<Worktree, String> {
     exclude(runner, repo)?;
+    // Forgets worktrees whose folders were deleted by hand, so one is
+    // made again in its place rather than "reused".
+    Git { runner, repo }
+        .ok(&["worktree", "prune"])
+        .map_err(git_err)?;
     let want = canonical(path);
     if let Some(found) = list(runner, repo)?
         .into_iter()
@@ -244,8 +259,8 @@ impl Space {
                 default_base(&git, current.trim())
             }
         };
-        // Stacked: on top of its blocker's branch (Done, its pull request
-        // not merged yet), while that branch is there.
+        // Stacked: on top of its blocker's branch while that branch is
+        // still there locally (Done, its pull request open), else the base.
         let from = match row.flow {
             Flow::Trunk => base,
             Flow::Stacked => me

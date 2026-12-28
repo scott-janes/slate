@@ -742,7 +742,6 @@
     return /TICK-\d+/.test(run) ? run : `${run} · ${selected!.title}`;
   }
 
-  /** A selected row's hints: its own keys, then folding the plan. */
   /** The selected card's hints: its action first; a grill round only answers; P and G are for todos. */
   const cardHints = (card: Card): [string, string][] =>
     selectedRow

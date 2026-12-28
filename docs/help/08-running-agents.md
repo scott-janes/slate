@@ -90,8 +90,8 @@ the one in progress: its row offers **Build in a worktree**, and so does
 the Run button's **▾** on its Page. slate makes it a git worktree of its
 own, `.worktrees/<plan>-TICK-NNN` inside the repo (hidden from git
 status), on the ticket's branch, and opens a terminal there titled with
-the ticket's id, in a session of its own. Running it again reuses the
-worktree and resumes that session.
+the ticket's id, in a session of its own. Building it there again (while it
+is still To do) reuses the worktree and resumes that session.
 
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:

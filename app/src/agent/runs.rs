@@ -59,13 +59,17 @@ pub struct RunRequest {
 impl RunRequest {
     /// Its live process's key: the ticket's (its own session), else the
     /// plan's, else the lone Page's.
-    fn live_key(&self) -> String {
-        let owner = self
-            .ticket
+    /// Whose run this is: the ticket's (its own session), else the plan's,
+    /// else the lone Page's.
+    fn owner(&self) -> &str {
+        self.ticket
             .as_deref()
             .or(self.plan.as_deref())
-            .unwrap_or(&self.page);
-        key(&self.space, owner)
+            .unwrap_or(&self.page)
+    }
+
+    fn live_key(&self) -> String {
+        key(&self.space, self.owner())
     }
 }
 
@@ -358,12 +362,7 @@ impl AgentRuns {
         .map_err(|e| e.to_string())?;
         line.env = env_for(&req.path, session.id(), req.agent);
         // One process per session: the terminal takes it over.
-        let owner = req
-            .ticket
-            .as_deref()
-            .or(req.plan.as_deref())
-            .unwrap_or(&req.page);
-        self.stop(&req.space, owner);
+        self.stop(&req.space, req.owner());
         let mut run = self.record(&req, line.to_string());
         let opened = self.open_terminal(
             req.terminal,

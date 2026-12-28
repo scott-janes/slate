@@ -71,7 +71,7 @@ export function rowHints(row: PlanRow): [string, string][] {
   if (row.kind === "more") return [["<cr>", "pipeline"], ["h", "fold"]];
   if (row.kind === "done") return [[row.open ? "h" : "l", row.open ? "fold done" : "show done"], ["<cr>", row.open ? "fold done" : "show done"]];
   const t = row.ticket;
-  if (t.group !== "done" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
+  if (t.group === "blocked" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
   const run: [string, string][] = buildable(row) ? [["R", `build ${t.id}`]] : worktreeable(row) ? [["W", `build ${t.id} in a worktree`]] : [];
   return [...run, ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
 }

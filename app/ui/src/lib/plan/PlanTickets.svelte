@@ -50,10 +50,10 @@
   const open = $derived(card.page?.tickets?.open ?? 0);
   const label = (row: PlanRow) => (row.kind === "ticket" ? row.ticket.id : row.kind === "more" ? `+${row.count} more` : `${row.count} done`);
 
-  /** Selects row `i`, then presses `key` from the clicked button, as typing it would. */
   /** `buildable` without its narrowing, so the branches after it keep the ticket row's type. */
   const canBuild = (row: PlanRow): boolean => buildable(row);
 
+  /** Selects row `i`, then presses `key` from the clicked button, as typing it would. */
   function pressOn(e: MouseEvent, i: number, key: string) {
     e.stopPropagation();
     onselect(i);
