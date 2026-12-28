@@ -29,7 +29,8 @@ says how far a plan has got (see [Pages, cards and Spaces](03-pages-cards-and-sp
 
 ## Grill it
 
-4. The header's **Run ▸ Grill with Claude** (`⌘↩`) runs `/sw:grill`. The
+4. The header's **Run ▸ Grill with Claude** (`⌘↩`), or the plan card's
+   **▶ Grill** on the Board, runs `/sw:grill`. The
    plan has no project yet, so slate asks: pick one (or type a name and
    **New project**), then give its repo's folder, `~/code/my-app`. slate
    writes `project:` on the plan and the project's row in `_config.md`.

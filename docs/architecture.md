@@ -129,7 +129,8 @@ is `space-format/` (start at its `index.md`).
   the Space), `Space::next_step` (the run buttons' label from Copy for
   Claude's mapping: "Build TICK-021", else "<step> with <agent>";
   `SwCommand::label`; a Board `PageCard`'s `run` is the step on cards with
-  no human action, not Done, not a grill round), and WezTerm
+  no human action (or a draft plan's Grill, beside its Review plan), not
+  Done, not a grill round), and WezTerm
   (`wezterm_list`/`wezterm_spawn`/`wezterm_start`;
   `AgentsSettings::terminal_for`: unset is WezTerm when installed);
   `sw_plugin.rs` is the sw plugin slate ships (`SwPlugin`: the bundle,

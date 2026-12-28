@@ -397,6 +397,10 @@ The Board shows work that needs the user or is moving, not every Page:
   | plan | `open` (opens it in WRITE) | `Review plan` |
   | any other (a spec already `ready` too) | `open` | `Open page` |
 
+  A card with an action has no run button, except a plan in `stage:
+  draft`: beside Review plan it offers its next step (Grill, or Build
+  once it has tickets, which outrank its stage).
+
 #### Example: board-rule-tickets
 
 A plan's tickets: one in its `tickets/` with no frontmatter (To do), and

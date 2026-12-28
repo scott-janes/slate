@@ -48,6 +48,27 @@ describe("running from the Board's keys", () => {
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([PLAN]));
   });
 
+  it("a draft plan's card offers ▶ Grill beside Review plan; its button and R both start the grill", async () => {
+    const DRAFT = "Projects/slate/plans/v3/plan.md";
+    const backend = fakeBackend(
+      { ...pages(), [DRAFT]: "---\ntype: plan\nstatus: awaiting-you\nstage: draft\n---\n# Slate improvements\n" },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(card("Slate improvements")).toBeTruthy());
+    const draft = card("Slate improvements")!.closest("li")!;
+    expect(draft).toHaveTextContent("Review plan");
+    const run = within(draft).getByTestId("card-run");
+    expect(run).toHaveAccessibleName("Run: Grill");
+    expect(run).toHaveAttribute("title", expect.stringContaining("(R)"));
+
+    await userEvent.click(run);
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([DRAFT]));
+    expect(selectedTitle()).toBe("Slate improvements");
+    await userEvent.keyboard("R");
+    await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual([DRAFT, DRAFT]));
+  });
+
   it("SPC a a and ⌘↵ run the selected card, not the Page last open in WRITE", async () => {
     const backend = await planSelected({ page: PLAIN });
 

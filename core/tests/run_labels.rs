@@ -222,8 +222,8 @@ fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
 
     assert_eq!(
         of("plans/v1/plan.md"),
-        (None, Some("Review plan".to_string())),
-        "a draft plan is Awaiting you: yours to review"
+        (Some("Grill".to_string()), Some("Review plan".to_string())),
+        "a draft plan is Awaiting you: yours to review, or to grill"
     );
     assert_eq!(
         of("plans/v2/plan.md").0.as_deref(),

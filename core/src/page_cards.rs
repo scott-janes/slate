@@ -635,7 +635,11 @@ impl Space {
     pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.linked_cards()?;
         for card in &mut cards {
-            let agents_step = card.action.is_none()
+            // A card with a human action has no step, except a draft plan:
+            // yours to review ("Review plan"), or to grill from the Board.
+            let draft_plan =
+                card.kind.as_deref() == Some("plan") && card.stage.as_deref() == Some("draft");
+            let agents_step = (card.action.is_none() || draft_plan)
                 && card.column != Column::Done
                 && card.kind.as_deref() != Some("grill");
             if agents_step {

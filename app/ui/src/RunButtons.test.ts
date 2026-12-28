@@ -270,7 +270,9 @@ describe("the Board card's run icon", () => {
     expect(runIconOf("Spec"), "its plan already has tickets: no Make tickets").toBeNull();
     expect(runIconOf("Review me")).toBeNull();
     expect(within(cardOf("Review me")!).getByTestId("action")).toHaveTextContent("Review TICK-022");
-    expect(runIconOf("Plan v1"), "a draft plan is yours to review").toBeNull();
+    // A draft plan offers its next step beside Review plan; this one has tickets, which outrank its stage.
+    expect(runIconOf("Plan v1"), "a draft plan is yours to review, or to run").toHaveAccessibleName("Run: Build");
+    expect(within(cardOf("Plan v1")!).getByTestId("action")).toHaveTextContent("Review plan");
   });
 
   it("a click runs the card's next step with the default agent", async () => {

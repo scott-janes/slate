@@ -38,6 +38,9 @@ action, and `<cr>` (or a click) does it:
 | ticket | Review TICK-011 | opens it in REVIEW, with **Mark done** |
 | plan, other Page | Review plan, Open page | opens it in WRITE |
 
+A draft plan's card also has **▶ Grill**, to start the grill straight
+from the Board.
+
 TODAY lists the same cards, with the same actions.
 
 ## Next steps

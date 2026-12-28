@@ -231,7 +231,11 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       tickets: null,
       rolled_up: false,
       jira: kind === "plan" ? fakeJira(text) : null,
-      run: action || column === "done" || kind === "grill" ? null : fakeRunLabel(fakeNextStep("", path, text)),
+      // slate-core's linked_page_cards: no step beside a human action, except a draft plan's (Grill).
+      run:
+        (action && !(kind === "plan" && stage === "draft")) || column === "done" || kind === "grill"
+          ? null
+          : fakeRunLabel(fakeNextStep("", path, text)),
       since: front(text, "since"),
       age_days: fakeAgeDays(front(text, "since")),
       blocked_reason: column === "blocked" ? front(text, "blocked_reason") : null,
