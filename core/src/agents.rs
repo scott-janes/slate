@@ -143,6 +143,22 @@ impl Default for AgentsSettings {
 }
 
 impl AgentsSettings {
+    /// Whether Settings shows `agent`'s settings: Claude Code always;
+    /// OpenCode once its CLI is `found`, or while one of its settings is
+    /// set (the default agent, the sw skills folder, its commands).
+    pub fn shows(&self, agent: AgentKind, found: bool) -> bool {
+        let plain = Self::default();
+        match agent {
+            AgentKind::Claude => true,
+            AgentKind::OpenCode => {
+                found
+                    || self.default == AgentKind::OpenCode
+                    || self.sw_skills != plain.sw_skills
+                    || self.opencode != plain.opencode
+            }
+        }
+    }
+
     /// The terminal runs open in: the one chosen, else WezTerm when it is
     /// installed, else Terminal.
     pub fn terminal_for(&self, wezterm_installed: bool) -> Terminal {

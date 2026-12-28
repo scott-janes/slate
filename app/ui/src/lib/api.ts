@@ -53,6 +53,8 @@ export const api = {
   /** The system folder picker; null if cancelled. */
   /** The system folder picker titled `title`; null if cancelled. */
   pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
+  /** The folder picker for a project's repo (Connect's and Which project?'s Browse…). */
+  pickRepo: (project: string) => invoke<string | null>("pick_folder", { title: `Choose the repo for ${project}` }),
   /** Records the Page open in this window, for the next session. */
   setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
   /** Records this window's app mode, for the next session. */

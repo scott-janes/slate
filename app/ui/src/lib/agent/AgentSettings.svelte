@@ -38,12 +38,10 @@
     }
   }
 
-  /** Browse… (a folder picked in Finder) or Clear (null) a project's repo. */
-  async function setRepo(project: string, browse: boolean) {
+  /** Writes a project's repo (null: none), then lists the projects again. */
+  async function setRepo(project: string, repo: string | null) {
     if (!space) return;
     try {
-      const repo = browse ? await api.pickFolder(`Choose the repo for ${project}`) : null;
-      if (browse && !repo) return;
       await api.setProjectRepo(space, project, repo);
       await loadProjects();
     } catch (e) {
@@ -51,6 +49,18 @@
     }
   }
 
+  /** Browse…: the repo picked in Finder. */
+  async function browseRepo(project: string) {
+    try {
+      const repo = await api.pickRepo(project);
+      if (repo) await setRepo(project, repo);
+    } catch (e) {
+      report(message(e));
+    }
+  }
+
+  /** Clear: the project keeps its row, with no repo. */
+  const clearRepo = (project: string) => setRepo(project, null);
 
   const agentsSettings = $derived(settings.agents ?? defaults);
   let view = $state<AgentsView | null>(null);
@@ -59,20 +69,15 @@
   let tested = $state<Partial<Record<AgentKind, string>>>({});
   /** The fix waiting for confirmation: agent and check id. */
   let confirming = $state<{ agent: AgentKind; check: string } | null>(null);
-  let error = $state<string | null>(null);
 
-  /** OpenCode's settings matter once it is found, or one of them is set. */
-  const opencodeShown = $derived(
-    !!view?.agents.find((a) => a.name === "opencode")?.path ||
-      agentsSettings.default === "opencode" ||
-      agentsSettings.sw_skills !== defaults.sw_skills,
-  );
+  /** OpenCode's settings show once it is found or one of them is set (the core's `AgentsSettings::shows`). */
+  const opencodeShown = $derived(view?.agents.find((a) => a.name === "opencode")?.shown ?? false);
 
   async function load() {
     try {
       view = await api.agents();
     } catch (e) {
-      error = message(e);
+      report(message(e));
     }
   }
 
@@ -81,7 +86,7 @@
     try {
       status[agent] = await api.agentConnect(agent);
     } catch (e) {
-      error = message(e);
+      report(message(e));
     } finally {
       checking[agent] = false;
     }
@@ -100,7 +105,6 @@
     checking[agent] = true;
     try {
       status[agent] = await api.agentConnectFix(agent, id);
-      error = null;
     } catch (e) {
       report(message(e));
       // A fix can stop partway: show what is set up now.
@@ -128,8 +132,6 @@
 
   const select = "field min-w-48";
 </script>
-
-{#if error}<p role="alert" class="text-sm text-chrome-danger">{error}</p>{/if}
 
 <p class="text-xs text-chrome-muted">
   slate can run Claude Code or OpenCode for you, one session per plan. Copy for Claude (<kbd>SPC c</kbd>) and the copy actions still
@@ -180,7 +182,7 @@
       />
       <span class="text-xs text-chrome-muted">minutes</span>
     </SettingRow>
-    {#if opencodeShown}
+    {#if opencodeShown}<!-- The sw skills folder is OpenCode's: it shows with OpenCode. -->
     <SettingRow label="sw skills folder" help="OpenCode can't run /sw: commands, so its prompt names a skill's SKILL.md in this skills/ folder. It's optional: empty uses the skills slate ships; set it to try a working copy." for="setting-skills">
       <input
         id="setting-skills"
@@ -203,8 +205,8 @@
         <li class="flex items-center gap-2 px-4 py-2 text-sm">
           <span class="font-medium">{p.name}</span>
           <span class="min-w-0 flex-1 truncate font-mono text-xs text-chrome-muted" title={p.repo ?? undefined}>{p.repo ?? "no repo"}</span>
-          <button class="btn btn-secondary btn-sm" onclick={() => void setRepo(p.name, true)}>Browse…</button>
-          <button class="btn btn-quiet btn-sm" disabled={!p.repo} onclick={() => void setRepo(p.name, false)}>Clear</button>
+          <button class="btn btn-secondary btn-sm" onclick={() => void browseRepo(p.name)}>Browse…</button>
+          <button class="btn btn-quiet btn-sm" disabled={!p.repo} onclick={() => void clearRepo(p.name)}>Clear</button>
         </li>
       {:else}
         <li class="px-4 py-2.5 text-xs text-chrome-muted">No projects yet: a folder in projects/ or a row in _config.md is one.</li>
@@ -213,7 +215,7 @@
   </fieldset>
 {/if}
 
-{#each (view?.agents ?? []).filter((a) => a.name !== "opencode" || opencodeShown) as agent (agent.name)}
+{#each (view?.agents ?? []).filter((a) => a.shown) as agent (agent.name)}
   <fieldset data-agent={agent.name}>
     <legend class="mb-2 flex w-full items-center gap-2 text-[13px] font-semibold">
       {agent.label}

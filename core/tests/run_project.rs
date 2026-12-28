@@ -477,28 +477,54 @@ fn browse_writes_the_repo_to_the_projects_row_and_clear_empties_it() {
         .unwrap();
     s.set_project_repo("notes", Some(notes.to_str().unwrap()), &home, Author::User)
         .unwrap();
-    let map = std::fs::read_to_string(space.dir().join("_config.md")).unwrap();
-    assert!(
-        map.contains(&format!(
-            "| {} | slate | main | trunk | local only |",
-            slate.display()
-        )),
-        "{map}"
-    );
-    assert!(
-        map.contains(&format!("| {} | notes |  |  |  |", notes.display())),
-        "{map}"
+    let table = "---\ntype: config\n---\n# Project map\n\n\
+| Repo path | Slug | Base branch | Flow | Notes |\n\
+|---|---|---|---|---|\n";
+    let map = || std::fs::read_to_string(space.dir().join("_config.md")).unwrap();
+    assert_eq!(
+        map(),
+        format!(
+            "{table}| {} | slate | main | trunk | local only |\n| {} | notes |  |  |  |\n",
+            slate.display(),
+            notes.display()
+        )
     );
 
     s.set_project_repo("slate", None, &home, Author::User)
         .unwrap();
-    assert!(
-        std::fs::read_to_string(space.dir().join("_config.md"))
-            .unwrap()
-            .contains("|  | slate | main | trunk | local only |")
+    assert_eq!(
+        map(),
+        format!(
+            "{table}|  | slate | main | trunk | local only |\n| {} | notes |  |  |  |\n",
+            notes.display()
+        )
     );
-    let repos = s.project_repos();
-    assert_eq!(repos.iter().find(|p| p.name == "slate").unwrap().repo, None);
+    assert_eq!(
+        s.project_repos()
+            .iter()
+            .find(|p| p.name == "slate")
+            .unwrap()
+            .repo,
+        None
+    );
+    // Cleared, a plan of the project asks for its repo again.
+    space.put("projects/slate/plans/v1/plan.md", "# V1\n");
+    assert_eq!(
+        s.run_place("projects/slate/plans/v1/plan.md", &home).need,
+        Some(RunNeed::Repo)
+    );
+    assert_eq!(
+        s.set_run_project(
+            "projects/slate/plans/v1/plan.md",
+            "slate",
+            None,
+            &home,
+            Author::User
+        )
+        .unwrap_err()
+        .to_string(),
+        "`slate` has no repo: give its folder"
+    );
 }
 
 #[test]
@@ -522,16 +548,47 @@ fn browse_refuses_a_folder_that_is_not_a_git_repo_or_is_in_the_space() {
             plain.display()
         )
     );
-    assert!(
+    assert_eq!(
         s.set_project_repo("slate", Some(inside.to_str().unwrap()), &home, Author::User)
-            .is_err()
+            .unwrap_err()
+            .to_string(),
+        format!(
+            "`{}` is in the Space's folder: an agent runs in the project's repo, never the Space's folder",
+            inside.display()
+        )
     );
-    assert!(
+    assert_eq!(
         s.set_project_repo("a/b", None, &home, Author::User)
-            .is_err()
+            .unwrap_err()
+            .to_string(),
+        "`a/b` isn't a project name: one plain name, no `/` or `|`"
     );
     assert_eq!(
         std::fs::read_to_string(space.dir().join("_config.md")).unwrap(),
         MAP
+    );
+}
+
+#[test]
+fn browse_in_a_space_without_a_project_map_makes_one() {
+    let space = TempSpace::new();
+    space.put("projects/aeris/README.md", "# aeris\n");
+    let dir = git_repo(&space, "git/aeris");
+    let spaces = space.spaces();
+    spaces
+        .default_space()
+        .set_project_repo(
+            "aeris",
+            Some(dir.to_str().unwrap()),
+            &space.home(),
+            Author::User,
+        )
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(space.dir().join("_config.md")).unwrap(),
+        format!(
+            "---\ntype: config\n---\n# Project map\n\n| Repo path | Slug | Base branch | Flow | Notes |\n|---|---|---|---|---|\n| {} | aeris |  |  |  |\n",
+            dir.display()
+        )
     );
 }

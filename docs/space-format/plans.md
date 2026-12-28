@@ -469,6 +469,12 @@ of the table (the other cells empty), else a project map made. The repo
 rules, for a repo given and a hand-written row alike: one line with no `|`,
 an absolute path (or `~/…`) to an existing folder, neither inside the
 Space's folder nor holding it. A row that breaks them is asked for again.
+An empty `Repo path` cell is no repo: it is asked for again.
+
+Settings → Agents lists every project (its `projects/<slug>/` folder or
+its row) with its repo, and writes the same cell: **Browse…** sets it to a
+folder that passes the repo rules and is a git repository (it holds a
+`.git`), **Clear** empties it, keeping the row.
 
 #### Example: agent-run-folder
 

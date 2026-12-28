@@ -147,9 +147,7 @@ impl Space {
             written.push(self.write(&plan, doc.as_str(), by.clone())?);
         }
         if let Some(repo) = repo {
-            let map = std::fs::read_to_string(self.path().join(CONFIG)).ok();
-            let text = with_repo(map.as_deref(), project, repo);
-            written.push(self.write(CONFIG, &text, by)?);
+            written.push(self.write_repo_row(project, repo, by)?);
         }
         Ok(written)
     }
@@ -176,9 +174,19 @@ impl Space {
                 });
             }
         }
+        self.write_repo_row(project, repo.unwrap_or(""), by)
+    }
+
+    /// `_config.md` with `project`'s repo cell set to `repo` (its row
+    /// added, the map made when there is none).
+    fn write_repo_row(
+        &self,
+        project: &str,
+        repo: &str,
+        by: Author,
+    ) -> Result<Written, RunProjectError> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).ok();
-        let text = with_repo(map.as_deref(), project, repo.unwrap_or(""));
-        Ok(self.write(CONFIG, &text, by)?)
+        Ok(self.write(CONFIG, &with_repo(map.as_deref(), project, repo), by)?)
     }
 
     /// `project`'s repo folder from the map, when it passes
@@ -213,7 +221,7 @@ impl Space {
     }
 
     /// The `projects/` folders and the map's rows, by name, each with its
-    /// repo as the map writes it (an empty cell: none).
+    /// repo as the map writes it (`project_row` reads an empty cell as none).
     pub fn project_repos(&self) -> Vec<ProjectRepo> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
         let mut names: Vec<String> = self
@@ -226,9 +234,7 @@ impl Space {
         names
             .into_iter()
             .map(|name| ProjectRepo {
-                repo: project_row(&map, &name)
-                    .map(|r| r.repo)
-                    .filter(|r| !r.is_empty()),
+                repo: project_row(&map, &name).map(|r| r.repo),
                 name,
             })
             .collect()

@@ -372,7 +372,7 @@ describe("Settings → Agents", () => {
 
     backend.fail("set_project_repo", "`/Users/me/git/aeris` isn't a git repository (it has no .git)");
     await userEvent.click(within(row("slate")).getByRole("button", { name: "Browse…" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("isn't a git repository");
+    await waitFor(() => expect(document.querySelector("[data-toast=error]")).toHaveTextContent("isn't a git repository"));
     expect(row("slate")).toHaveTextContent("no repo");
   });
 
@@ -381,6 +381,13 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(fieldset("claude")).not.toBeNull());
     expect(fieldset("opencode")).toBeNull();
     expect(document.querySelector('[data-setting="sw skills folder"]')).toBeNull();
+  });
+
+  it("OpenCode's settings show while it is the default agent", async () => {
+    const settings = defaultSettings();
+    settings.agents = { ...defaultAgents(), default: "opencode" };
+    await openAgents({ settings });
+    await waitFor(() => expect(fieldset("opencode")).not.toBeNull());
   });
 
   it("OpenCode's settings show when it is found on the PATH", async () => {

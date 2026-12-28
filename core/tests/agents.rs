@@ -537,3 +537,25 @@ fn format_doc_agent_run_folder() {
     );
     assert_eq!(project_repo(&map, "aeris"), None);
 }
+
+#[test]
+fn opencodes_settings_matter_once_it_is_found_or_one_of_them_is_set() {
+    let plain = AgentsSettings::default();
+    assert!(plain.shows(AgentKind::Claude, false));
+    assert!(!plain.shows(AgentKind::OpenCode, false));
+    assert!(plain.shows(AgentKind::OpenCode, true));
+
+    let default = AgentsSettings {
+        default: AgentKind::OpenCode,
+        ..AgentsSettings::default()
+    };
+    let skills = AgentsSettings {
+        sw_skills: "~/work/skills".to_string(),
+        ..AgentsSettings::default()
+    };
+    let mut commands = AgentsSettings::default();
+    commands.opencode.headless.push_str(" --model x");
+    for set in [default, skills, commands] {
+        assert!(set.shows(AgentKind::OpenCode, false), "{set:?}");
+    }
+}

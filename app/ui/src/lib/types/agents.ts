@@ -28,6 +28,8 @@ export interface AgentInfo {
   label: string;
   /** Its CLI, if found. */
   path: string | null;
+  /** Whether Settings shows its settings (OpenCode: found, or one of its settings set). */
+  shown: boolean;
   /** The exact headless command a plan's first run uses. */
   headless: string;
   /** The exact terminal command. */

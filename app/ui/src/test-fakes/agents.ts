@@ -1,6 +1,6 @@
 // The fake backend's commands for the agent runner: agents,
 // runs, sessions and presence.
-import { type AgentKind, type RunMode } from "../lib/api";
+import { type AgentKind, type AgentsSettings, type RunMode } from "../lib/api";
 import { defaultAgents } from "./defaults";
 import { fakeNextStep, front } from "./rules";
 import { type FakeState, UNHANDLED } from "./state";
@@ -15,6 +15,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
           name,
           label: name === "claude" ? "Claude Code" : "OpenCode",
           path: F.agentPaths[name] ?? null,
+          // As slate-core's AgentsSettings::shows (tested in Rust).
+          shown: name === "claude" || !!F.agentPaths[name] || opencodeSet(F.settings.agents ?? defaultAgents()),
           headless:
             name === "claude"
               ? "cd '<project repo>' && claude -p --input-format stream-json --output-format stream-json --verbose --session-id '<session id>' --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none"
@@ -138,4 +140,10 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     default:
       return UNHANDLED;
   }
+}
+
+/** One of OpenCode's settings is set: the default agent, the sw skills folder, its commands. */
+function opencodeSet(a: AgentsSettings): boolean {
+  const plain = defaultAgents();
+  return a.default === "opencode" || a.sw_skills !== plain.sw_skills || JSON.stringify(a.opencode) !== JSON.stringify(plain.opencode);
 }

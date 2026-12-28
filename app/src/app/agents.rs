@@ -170,6 +170,8 @@ pub struct AgentInfo {
     pub label: &'static str,
     /// Its CLI, if found.
     pub path: Option<String>,
+    /// Whether Settings shows its settings (`AgentsSettings::shows`).
+    pub shown: bool,
     /// The exact headless command a plan's first run uses (the prompt goes
     /// to stdin for Claude), with placeholders for the plan and session.
     pub headless: String,
@@ -215,10 +217,12 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
                 })
                 .unwrap_or_else(|e: slate_core::agents::AgentError| e.to_string())
             };
+            let path = env.find(&settings, agent).map(|p| p.display().to_string());
             AgentInfo {
                 name: agent.name(),
                 label: agent.label(),
-                path: env.find(&settings, agent).map(|p| p.display().to_string()),
+                shown: settings.shows(agent, path.is_some()),
+                path,
                 headless: shown(slate_core::agents::headless_command(
                     &settings, agent, &prompt, &session, &cwd,
                 )),

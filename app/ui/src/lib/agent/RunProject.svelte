@@ -65,7 +65,7 @@
   /** Browse…: the repo picked in Finder fills the field. */
   async function browse(name: string) {
     try {
-      const picked = await api.pickFolder(`Choose the repo for ${name}`);
+      const picked = await api.pickRepo(name);
       if (picked) repo = picked;
     } catch (e) {
       report(message(e));
@@ -182,20 +182,21 @@
         </li>
       </ul>
     {:else}
-      <label class="block px-4 pb-4">
-        <span class="mb-1 block text-xs text-chrome-muted">Repo folder (~/ is your home)</span>
+      <div class="px-4 pb-4">
+        <span class="mb-1 block text-xs text-chrome-muted" id="repo-folder-hint">Repo folder (~/ is your home)</span>
         <span class="flex gap-2">
           <input
             class="field min-w-0 flex-1 font-mono"
             aria-label="Repo folder"
+            aria-describedby="repo-folder-hint"
             placeholder="~/git/{project}"
             bind:value={repo}
             onkeydown={key}
             {@attach (n) => n.focus()}
           />
-          <button class="btn btn-secondary shrink-0" onclick={() => void browse(project ?? "")}>Browse…</button>
+          <button class="btn btn-secondary shrink-0" onclick={() => project !== null && void browse(project)}>Browse…</button>
         </span>
-      </label>
+      </div>
     {/if}
     <footer class="flex items-center gap-2 border-t border-chrome-border px-4 py-3">
       <span class="mr-auto flex min-w-0 flex-wrap gap-3 text-[11px] text-chrome-muted" aria-label="Keys">
