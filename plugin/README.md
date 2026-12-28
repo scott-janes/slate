@@ -5,7 +5,7 @@ The Claude Code plugin **`sw`**: workflow skills (forks of
 ticket, build and review work, keeping every plan, grill round, spec, ticket
 and review as markdown in a notebook.
 
-It lives in slate's repo as `plugin/` (`skills/`, `.claude-plugin/`), and
+It lives in slate's repo as `plugin/` (`skills/`, `hooks/`, `.claude-plugin/`), and
 the slate app bundle carries it. The notes live in **`~/chalk`**, a local
 git repo that is slate's default Space, where the Board, grill forms and
 Today view show them. How to use the two together is in slate's Help
@@ -21,6 +21,12 @@ skills/jira/       ← only place that knows Atlassian tools
         ▼
 ~/chalk (slate Space)  ──  slate MCP when connected, plain files otherwise
 ```
+
+`hooks/hooks.json` tells slate what Claude is doing: `UserPromptSubmit`,
+`Stop` and `SessionEnd` each run `slate hook <event>`, so a card says
+**Claude · working** mid-turn, **Claude · waiting** once the turn ends, and
+nothing once the session closes. They can't fail Claude (`|| true`), and do
+nothing for a session slate didn't start.
 
 ## Install
 

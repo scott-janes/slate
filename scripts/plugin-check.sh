@@ -33,5 +33,21 @@ while IFS=: read -r file _ ref; do
   [ -f "$target" ] || err "$file links $ref, which does not exist"
 done < <(grep -noE '\.\./[a-z-]+/SKILL\.md' skills/*/SKILL.md || true)
 
+# hooks/hooks.json: each of Claude Code's turn hooks runs `slate hook <event>`
+# (agent activity), and can never fail Claude.
+if [ ! -f hooks/hooks.json ]; then
+  err "hooks/hooks.json is missing"
+elif ! python3 -m json.tool hooks/hooks.json >/dev/null 2>&1; then
+  err "hooks/hooks.json is not valid JSON"
+else
+  for event in UserPromptSubmit Stop SessionEnd; do
+    cmd=$(python3 -c 'import json,sys
+h=json.load(open("hooks/hooks.json"))["hooks"].get(sys.argv[1],[])
+print("\n".join(x["command"] for m in h for x in m.get("hooks",[]) if x.get("type")=="command"))' "$event")
+    grep -q "slate hook $event" <<<"$cmd" || err "hooks/hooks.json: $event doesn't run 'slate hook $event'"
+    grep -q '|| true' <<<"$cmd" || err "hooks/hooks.json: $event's command can fail (end it with '|| true')"
+  done
+fi
+
 [ $fail -eq 0 ] && echo "plugin-check: ok"
 exit $fail
