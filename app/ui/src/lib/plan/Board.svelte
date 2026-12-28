@@ -540,9 +540,17 @@
    * SPC a a/s): `path`'s next step with `agent`, else the default, which
    * must be set up (a picked agent's own errors come from slate-core).
    */
-  function runPath(space: string, path: string, agent: AgentKind | null = null, anyway = false) {
+  async function runPath(space: string, path: string, agent: AgentKind | null = null, anyway = false) {
     if (!agent && ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
-    void ctx.agents?.run(space, path, agent, null, anyway);
+    // On a plan whose Ticket Run Plan is parallel or continuous, Run is that run (as WRITE's Run button is).
+    if (!anyway && (path === "plan.md" || path.endsWith("/plan.md"))) {
+      const run = await api.ticketRunPlan(space, path).catch(() => null);
+      if (run && run.mode !== "one") {
+        await ctx.agents?.runPlan(space, path, agent, run);
+        return;
+      }
+    }
+    await ctx.agents?.run(space, path, agent, null, anyway);
   }
 
   /** The card's run icon (and its menu's Run): the next step. */

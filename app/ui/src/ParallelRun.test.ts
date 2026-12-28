@@ -6,10 +6,11 @@
 // arrives as a notice toast. Settings → Agents edits the run mode and max
 // at once.
 import { EditorView } from "@codemirror/view";
-import { render, screen, waitFor } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
+import { card, selectedTitle } from "./Plan.fixture";
 import { fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -111,6 +112,24 @@ describe("Run on a plan with one ready ticket and more after it", () => {
     await backend.agentEvent({ kind: "notice", text: "Run stopped: TICK-003 is Awaiting you", error: false });
     const toasts = () => Array.from(document.querySelectorAll("[data-toast=info]"), (t) => t.textContent ?? "");
     await waitFor(() => expect(toasts().some((t) => t.includes("Run stopped: TICK-003 is Awaiting you"))).toBe(true));
+  });
+});
+
+describe("the Board's plan card", () => {
+  it("its ▶ starts the plan's run as the Run button does, and so does R", async () => {
+    const backend = fakeBackend(pages(), { mode: "plan", ticketRuns: { [PLAN]: { ...PARALLEL, tickets: [T(1), T(2)] } } });
+    render(App);
+    await waitFor(() => expect(card("CSV import")).toBeTruthy());
+
+    await userEvent.click(within(card("CSV import").parentElement!).getByTestId("card-run"));
+    await waitFor(() => expect(backend.of("agent_run_plan").map((c) => c.args.path)).toEqual([PLAN]));
+    expect(backend.of("agent_run")).toHaveLength(0);
+
+    await userEvent.keyboard("ll");
+    expect(selectedTitle()).toBe("CSV import");
+    await userEvent.keyboard("R");
+    await waitFor(() => expect(backend.of("agent_run_plan")).toHaveLength(2));
+    expect(backend.of("agent_run")).toHaveLength(0);
   });
 });
 
