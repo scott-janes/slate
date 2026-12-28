@@ -1,0 +1,237 @@
+//! The in-progress guard: a ticket is **in progress** while it is Doing or
+//! its agent is working or waiting (`crate::activity`). While a plan has one,
+//! nothing else of it starts in the same checkout: each other open ticket
+//! either **waits for** it (it depends on it, directly or through other open
+//! tickets) or is free of it but finds the checkout **busy**. The Board, the
+//! plan card's ticket rows, `R` and the Run button ask it before offering
+//! Build; a ticket stuck in Doing with no activity offers Build anyway.
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde::Serialize;
+
+use crate::activity::{Activity, ActivityState};
+use crate::page_cards::{Column, PageCard};
+use crate::rollup::id_key;
+use crate::spaces::Space;
+
+/// What a ticket (or a plan) may do while one of its plan's tickets is in
+/// progress.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Guard {
+    /// It is in progress: its agent's activity, or none (Doing, nothing
+    /// heard: Build anyway is offered).
+    InProgress { activity: Option<ActivityState> },
+    /// It depends on ticket `id`, which is in progress.
+    WaitsFor { id: String },
+    /// Free of ticket `id`, but `id` is building in this checkout.
+    Busy { id: String },
+}
+
+impl Guard {
+    /// Why it can't build now, in words (none for the one in progress: it
+    /// shows its activity).
+    pub fn reason(&self) -> Option<String> {
+        match self {
+            Guard::InProgress { .. } => None,
+            Guard::WaitsFor { id } => Some(format!("waits for {id} (building)")),
+            Guard::Busy { id } => Some(format!("{id} is building in this checkout")),
+        }
+    }
+}
+
+/// Whether a ticket is in progress: Doing, or its agent working or waiting.
+pub fn in_progress(column: Column, activity: Option<ActivityState>) -> bool {
+    column == Column::Doing || activity.is_some()
+}
+
+/// One ticket of a plan, as [`guards`] reads it.
+#[derive(Debug, Clone)]
+pub struct GuardTicket<'a> {
+    pub path: &'a str,
+    pub id: &'a str,
+    pub column: Column,
+    pub blocked_by: &'a [String],
+    /// Its agent's activity, if any.
+    pub activity: Option<ActivityState>,
+}
+
+/// Each guarded ticket of one plan's `tickets`, by path: empty while none is
+/// in progress; done tickets are never guarded. A ticket depending on more
+/// than one in progress waits for the first by id; a free one names the first
+/// in progress.
+pub fn guards(tickets: &[GuardTicket]) -> BTreeMap<String, Guard> {
+    let building = building(tickets);
+    let Some(first) = building.first() else {
+        return BTreeMap::new();
+    };
+    let by_id: HashMap<&str, &GuardTicket> = tickets.iter().map(|t| (t.id, t)).collect();
+    let open = |id: &str| by_id.get(id).is_some_and(|t| t.column != Column::Done);
+    // The in-progress ticket `t` reaches through open blockers, first by id.
+    let waits_for = |t: &GuardTicket| -> Option<String> {
+        let mut seen = std::collections::HashSet::new();
+        let mut stack: Vec<&str> = t.blocked_by.iter().map(String::as_str).collect();
+        let mut reached: Vec<&str> = Vec::new();
+        while let Some(id) = stack.pop() {
+            if !open(id) || !seen.insert(id) {
+                continue;
+            }
+            let blocker = by_id[id];
+            if building.iter().any(|b| b.id == id) {
+                reached.push(id);
+            }
+            stack.extend(blocker.blocked_by.iter().map(String::as_str));
+        }
+        reached
+            .into_iter()
+            .min_by(|a, b| id_key(a).cmp(&id_key(b)))
+            .map(str::to_string)
+    };
+    tickets
+        .iter()
+        .filter(|t| t.column != Column::Done)
+        .map(|t| {
+            let guard = if building.iter().any(|b| b.path == t.path) {
+                Guard::InProgress {
+                    activity: t.activity,
+                }
+            } else if let Some(id) = waits_for(t) {
+                Guard::WaitsFor { id }
+            } else {
+                Guard::Busy {
+                    id: first.id.to_string(),
+                }
+            };
+            (t.path.to_string(), guard)
+        })
+        .collect()
+}
+
+/// The tickets in progress, first by id.
+fn building<'t, 'a>(tickets: &'t [GuardTicket<'a>]) -> Vec<&'t GuardTicket<'a>> {
+    let mut building: Vec<&GuardTicket> = tickets
+        .iter()
+        .filter(|t| t.column != Column::Done && in_progress(t.column, t.activity))
+        .collect();
+    building.sort_by(|a, b| id_key(a.id).cmp(&id_key(b.id)));
+    building
+}
+
+/// A plan's guard: busy with its first ticket in progress, if any.
+fn plan_guard(tickets: &[GuardTicket]) -> Option<Guard> {
+    building(tickets).first().map(|t| Guard::Busy {
+        id: t.id.to_string(),
+    })
+}
+
+/// The activity on `path` in `space`: working wins over waiting.
+fn activity_on(activity: &[Activity], space: &str, path: &str) -> Option<ActivityState> {
+    let on = activity
+        .iter()
+        .filter(|a| a.space == space && a.page == path);
+    on.map(|a| a.state)
+        .min_by_key(|s| matches!(s, ActivityState::Waiting))
+}
+
+impl Space {
+    /// The guards of the tickets of the plan holding `path` ([`guards`]),
+    /// with `activity` (any Space's; only this one's counts).
+    pub fn plan_guards(
+        &self,
+        path: &str,
+        activity: &[Activity],
+    ) -> Result<BTreeMap<String, Guard>, crate::pipeline::PipelineError> {
+        let stack = self.stack(path)?;
+        Ok(guards(&self.guard_tickets(&stack, activity)))
+    }
+
+    fn guard_tickets<'a>(
+        &self,
+        stack: &'a [crate::pipeline::StackTicket],
+        activity: &[Activity],
+    ) -> Vec<GuardTicket<'a>> {
+        stack
+            .iter()
+            .map(|t| GuardTicket {
+                path: &t.path,
+                id: &t.id,
+                column: t.column,
+                blocked_by: &t.blocked_by,
+                activity: activity_on(activity, self.name(), &t.path),
+            })
+            .collect()
+    }
+
+    /// The guard on the Page at `path`: a ticket's own; for a plan, busy
+    /// while one of its tickets is in progress; none outside a plan.
+    pub fn guard_of(&self, path: &str, activity: &[Activity]) -> Option<Guard> {
+        let stack = self.stack(path).ok()?;
+        let tickets = self.guard_tickets(&stack, activity);
+        if let Some(own) = guards(&tickets).remove(path) {
+            return Some(own);
+        }
+        let is_plan = path.ends_with("/plan.md") || path == "plan.md";
+        is_plan.then(|| plan_guard(&tickets)).flatten()
+    }
+
+    /// Guards linked `cards` (the Board's): a guarded ticket's card, and a
+    /// plan card while one of its tickets is in progress, lose their step and
+    /// carry the guard; a plan card's ticket rows carry theirs.
+    pub fn guard_cards(&self, cards: &mut [PageCard], activity: &[Activity]) {
+        let mut plans: BTreeMap<String, Vec<GuardTicket>> = BTreeMap::new();
+        let tickets: Vec<(String, String, Column, Vec<String>, String)> = cards
+            .iter()
+            .filter(|c| c.kind.as_deref() == Some("ticket"))
+            .filter_map(|c| {
+                Some((
+                    c.plan.clone()?,
+                    c.path.clone(),
+                    c.column,
+                    c.blocked_by.to_vec(),
+                    c.ticket_id.clone().unwrap_or_else(|| c.title.clone()),
+                ))
+            })
+            .collect();
+        for (plan, path, column, blocked_by, id) in &tickets {
+            plans.entry(plan.clone()).or_default().push(GuardTicket {
+                path,
+                id,
+                column: *column,
+                blocked_by,
+                activity: activity_on(activity, self.name(), path),
+            });
+        }
+        // Each plan with a ticket in progress: its tickets' guards and its own.
+        let found: BTreeMap<String, (BTreeMap<String, Guard>, Option<Guard>)> = plans
+            .into_iter()
+            .map(|(plan, tickets)| (plan, (guards(&tickets), plan_guard(&tickets))))
+            .filter(|(_, (g, _))| !g.is_empty())
+            .collect();
+        for card in cards.iter_mut() {
+            let guard = match card.kind.as_deref() {
+                Some("ticket") => card
+                    .plan
+                    .as_ref()
+                    .and_then(|p| found.get(p))
+                    .and_then(|(g, _)| g.get(&card.path))
+                    .cloned(),
+                Some("plan") => found.get(&card.path).and_then(|(_, p)| p.clone()),
+                _ => None,
+            };
+            if let (Some("plan"), Some((g, _)), Some(rollup)) = (
+                card.kind.as_deref(),
+                found.get(&card.path),
+                card.tickets.as_mut(),
+            ) {
+                for t in &mut rollup.tickets {
+                    t.guard = g.get(&t.path).cloned();
+                }
+            }
+            if let Some(guard) = guard {
+                card.run = None;
+                card.guard = Some(Box::new(guard));
+            }
+        }
+    }
+}

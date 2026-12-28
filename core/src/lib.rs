@@ -17,6 +17,7 @@ pub mod git;
 pub mod grill;
 pub mod grill_wait;
 pub mod history;
+pub mod in_progress;
 pub mod insights;
 pub mod lifecycle;
 pub mod links;

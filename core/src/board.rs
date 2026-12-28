@@ -399,6 +399,19 @@ impl Space {
         today: Date,
         gated: &std::collections::BTreeSet<String>,
     ) -> Result<PageBoard, CardError> {
+        self.page_board_guarded(filter, today, gated, &[])
+    }
+
+    /// [`Space::page_board_gated`] with the in-progress guard from agent
+    /// `activity` ([`Space::guard_cards`]): while a plan has a ticket in
+    /// progress, no other step of it is offered.
+    pub fn page_board_guarded(
+        &self,
+        filter: &BoardFilter,
+        today: Date,
+        gated: &std::collections::BTreeSet<String>,
+        activity: &[crate::activity::Activity],
+    ) -> Result<PageBoard, CardError> {
         let todos = match filter.view {
             BoardView::Agent => None,
             _ => Some(self.board(
@@ -412,23 +425,26 @@ impl Space {
         let tz = jiff::tz::TimeZone::system();
         let mut pages: Vec<(PageCard, i64)> = match filter.view {
             BoardView::Personal => Vec::new(),
-            _ => self
-                .linked_page_cards_gated(gated)?
-                .into_iter()
-                .map(|mut card| {
-                    let modified = std::fs::metadata(self.path().join(&card.path))
-                        .and_then(|m| m.modified())
-                        .map(seconds)
-                        .unwrap_or(0);
-                    card.age_days = card
-                        .since
-                        .or_else(|| crate::clock::date_of(modified, &tz))
-                        .and_then(|entered| today.since(entered).ok())
-                        // A `since:` after today (written by hand) is no age.
-                        .map(|span| span.get_days().max(0));
-                    (card, modified)
-                })
-                .collect(),
+            _ => {
+                let mut cards = self.linked_page_cards_gated(gated)?;
+                self.guard_cards(&mut cards, activity);
+                cards
+            }
+            .into_iter()
+            .map(|mut card| {
+                let modified = std::fs::metadata(self.path().join(&card.path))
+                    .and_then(|m| m.modified())
+                    .map(seconds)
+                    .unwrap_or(0);
+                card.age_days = card
+                    .since
+                    .or_else(|| crate::clock::date_of(modified, &tz))
+                    .and_then(|entered| today.since(entered).ok())
+                    // A `since:` after today (written by hand) is no age.
+                    .map(|span| span.get_days().max(0));
+                (card, modified)
+            })
+            .collect(),
         };
         let mut facets = Facets {
             projects: sorted_unique(pages.iter().filter_map(|(c, _)| c.project.clone())),

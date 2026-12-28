@@ -167,6 +167,9 @@ pub struct PageCard {
     /// The review gate holds its next step (set instead of `run`):
     /// [`PageCard::blocked_run`] says why.
     pub review_first: bool,
+    /// The in-progress guard (`crate::in_progress`), boxed as few cards have
+    /// one: set instead of `run` by [`Space::guard_cards`].
+    pub guard: Option<Box<crate::in_progress::Guard>>,
 }
 
 impl PageCard {
@@ -334,6 +337,7 @@ impl PageCard {
             jira,
             run: None,
             review_first: false,
+            guard: None,
         })
     }
 
@@ -487,6 +491,9 @@ impl Serialize for PageCard {
             jira: Option<&'a crate::pipeline::Jira>,
             run: Option<&'a str>,
             blocked_run: Option<&'a str>,
+            guard: Option<&'a crate::in_progress::Guard>,
+            /// The guard's reason in words, when it can't build.
+            guard_reason: Option<String>,
             since: Option<String>,
             age_days: Option<i32>,
             blocked_reason: Option<&'a str>,
@@ -545,6 +552,8 @@ impl Serialize for PageCard {
                 jira: self.jira.as_deref(),
                 run: run.as_deref(),
                 blocked_run: self.blocked_run(),
+                guard: self.guard.as_deref(),
+                guard_reason: self.guard.as_ref().and_then(|g| g.reason()),
                 since: self.since.map(|d| d.to_string()),
                 age_days: self.age_days,
                 blocked_reason: self.blocked_reason.as_deref(),

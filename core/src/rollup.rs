@@ -40,6 +40,9 @@ pub struct RolledTicket {
     pub wave: Option<u32>,
     /// Why an open ticket has no wave.
     pub wave_issue: Option<WaveIssue>,
+    /// Its in-progress guard, while one of the plan's tickets is in
+    /// progress (`crate::in_progress`).
+    pub guard: Option<crate::in_progress::Guard>,
 }
 
 /// A plan card's ticket groups, in the order they are listed.
@@ -102,6 +105,7 @@ pub(crate) fn roll_up(cards: &[PageCard]) -> HashMap<String, Rollup> {
             blocked_by,
             wave: None,
             wave_issue: None,
+            guard: None,
         });
         plan_cards.entry(plan.clone()).or_default().push(card);
     }
