@@ -8,6 +8,7 @@ pub mod board;
 pub mod capture;
 pub mod cards;
 pub mod claude;
+pub mod cleanup;
 pub mod clock;
 pub mod diff;
 pub mod dirs;

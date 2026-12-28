@@ -180,6 +180,21 @@ impl RunLog {
         }
     }
 
+    /// Deletes the plan's (or ticket's) run log and `.session` file (and
+    /// its lock); returns how many of the two there were.
+    pub fn remove(&self, uid: &str) -> std::io::Result<usize> {
+        let mut removed = 0;
+        for file in [self.file(uid), self.session_file(uid)] {
+            match std::fs::remove_file(file) {
+                Ok(()) => removed += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let _ = std::fs::remove_file(self.dir.join(format!(".{}.lock", file_name(uid))));
+        Ok(removed)
+    }
+
     /// Drops session `session`'s runs from the plan's log (the rest kept,
     /// one line each); returns how many went.
     pub fn forget(&self, plan_uid: &str, session: &str) -> std::io::Result<usize> {
