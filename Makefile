@@ -14,6 +14,7 @@ test: $(UI_DEPS)
 
 # Must be green before every commit.
 check: $(UI_DEPS)
+	scripts/tidy-target.sh
 	scripts/file-size-test.sh
 	scripts/file-size.sh
 	scripts/plugin-check.sh
@@ -35,7 +36,7 @@ fmt:
 	cargo fmt
 
 # Deletes the stray .o files killed builds leave in target/*/deps (they
-# slow the file-watcher tests 100x and fill the disk). Not part of `make check`.
+# slow the file-watcher tests 100x and fill the disk). `make check` runs it first.
 tidy:
 	scripts/tidy-target.sh
 

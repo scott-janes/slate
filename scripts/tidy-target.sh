@@ -5,7 +5,7 @@
 # hundred thousand. Tests that start a real file watcher run 100x slower
 # beside them (a 0.6s binary took 70s), and they fill the disk.
 # Only files older than an hour go, so a build running now is left alone.
-# `make tidy`; the full reset is `cargo clean`.
+# `make tidy` and the start of `make check`; the full reset is `cargo clean`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
