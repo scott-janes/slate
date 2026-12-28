@@ -138,11 +138,12 @@ is `space-format/` (start at its `index.md`).
   missing and replaces it whole when the bundle's `plugin.json` version
   differs; OpenCode's prompt and Connect use its `skills/` when the sw skills
   folder setting is empty, `agents::skills_folder`);
-  `runs.rs` is each plan's run log (`RunLog`: `<data root>/runs/<plan
-  uid>.jsonl`, a line per change, never in a Space) and `sessions` (a plan's
-  sessions from it); `transcript.rs` reads Claude Code's own session
-  transcript (`~/.claude/projects/<cwd, non-alphanumerics as ->/<id>.jsonl`)
-  read-only; `presence.rs` is which Pages an MCP session wrote lately,
+  `runs.rs` is each plan's (or lone Page's) run log (`RunLog`: `<data
+  root>/runs/<uid>.jsonl`, a line per change, never in a Space) and
+  `sessions` (its sessions from it); `transcript.rs` reads Claude Code's
+  own session transcript (`~/.claude/projects/<cwd, non-alphanumerics as
+  ->/<id>.jsonl`) read-only, each tool call with its target
+  (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs` is which Pages an MCP session wrote lately,
   published as small files in the cache root's `.presence/` (never in a
   Space); `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
   faked in tests).

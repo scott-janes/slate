@@ -161,6 +161,8 @@ export interface LiveSession {
 export interface TranscriptTurn {
   role: "user" | "assistant" | "tool";
   text: string;
+  /** A tool call's target (its path, file_path, pattern or question). */
+  target: string | null;
   at: string | null;
 }
 

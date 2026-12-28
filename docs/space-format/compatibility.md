@@ -149,7 +149,7 @@ low) only ever costs what slate can build again:
 | `~/Library/Caches/slate/.models/` | the semantic search model | downloaded again when you turn semantic search on |
 | `~/Library/Caches/slate/.presence/` | which Pages an MCP session wrote lately | written again by the next session |
 | `~/Library/Application Support/slate/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped) and `review.json` (what REVIEW last saw you review) | lost: keep it |
-| `~/Library/Application Support/slate/runs/` | each plan's agent run log (`<plan uid>.jsonl`) | lost: keep it |
+| `~/Library/Application Support/slate/runs/` | each plan's (or lone Page's) agent run log (`<uid>.jsonl`) | lost: keep it |
 | `~/Library/Application Support/slate/.plugin/` | slate's copy of the sw plugin it ships (the skills OpenCode follows) | copied again from slate.app on the next start |
 
 `SLATE_CACHE_DIR` moves the first folder, `SLATE_DATA_DIR` the second. The

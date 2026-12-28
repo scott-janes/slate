@@ -12,6 +12,7 @@
   // q/<esc> closes (or leaves the transcript).
   import { onMount, tick } from "svelte";
   import { type AgentRun, type AgentSessionInfo, type PlanSessions, type TranscriptTurn, api } from "../api";
+  import { toolLine } from "./stream";
   import { message } from "../pageSession.svelte";
   import { ago } from "../time";
   import { type AgentStore, agentShort, sessionKey } from "./agents.svelte";
@@ -174,7 +175,7 @@
         {#each transcript.turns as t, i (i)}
           <div class="flex gap-3" data-role={t.role}>
             <span class={["w-16 shrink-0 text-[11px]", t.role === "user" ? "text-chrome-accent" : "text-chrome-muted"]}>{t.role === "assistant" ? agentShort(transcript.session.agent) : t.role === "user" ? "You" : "tool"}</span>
-            <p class={["min-w-0 flex-1 whitespace-pre-wrap", t.role === "tool" && "text-chrome-muted"]}>{t.role === "tool" ? `→ ${t.text}` : t.text}</p>
+            <p class={["min-w-0 flex-1 whitespace-pre-wrap", t.role === "tool" && "text-chrome-muted"]}>{t.role === "tool" ? `→ ${toolLine(t.text, t.target)}` : t.text}</p>
           </div>
         {:else}
           <p class="text-chrome-muted">The transcript is empty.</p>

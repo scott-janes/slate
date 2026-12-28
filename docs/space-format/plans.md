@@ -407,7 +407,8 @@ deepest plan folder above it. A value whose agent isn't `claude` or
 `opencode`, or with no id, reads as no session. A Page outside any plan
 (an Inbox item) keeps its own session the same way, keyed by its own
 `uid:`, so a skill's question round about it (its `page:`) continues that
-session on Send answers. Which agent session is writing which Page right now
+session on Send answers; its runs are logged under that `uid:` too
+(`<data root>/runs/<uid>.jsonl`), given on its first run when it has none. Which agent session is writing which Page right now
 (presence) is never stored in a Space: see the Help's Agents topic.
 
 Older plans keep it in their frontmatter as `agent_session:

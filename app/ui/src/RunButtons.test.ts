@@ -310,9 +310,10 @@ async function openSessions() {
   const backend = await write(PLAN, {
     transcripts: {
       s1: [
-        { role: "user", text: '/sw:grill "/s/plan.md"', at: null },
-        { role: "assistant", text: "Writing round 1.", at: null },
-        { role: "tool", text: "mcp__slate__write", at: null },
+        { role: "user", text: '/sw:grill "/s/plan.md"', target: null, at: null },
+        { role: "assistant", text: "Writing round 1.", target: null, at: null },
+        { role: "tool", text: "mcp__slate__write", target: "plans/v1/grill/round-02.md", at: null },
+        { role: "tool", text: "(result)", target: null, at: null },
       ],
     },
   });
@@ -323,6 +324,28 @@ async function openSessions() {
   await waitFor(() => expect(view.querySelectorAll("[data-session]")).toHaveLength(2));
   return { backend, view };
 }
+
+describe("Sessions on a Page outside a plan", () => {
+  it("its chip lists the Page's own sessions, and Open in terminal resumes the one picked", async () => {
+    const IDEA = "inbox/idea.md";
+    const idea = { ...sessions()[PLAN][1], id: "t1", run_count: 1, runs: [run(1, "t1", { page: IDEA, plan: null })] };
+    const backend = fakeBackend({ ...pages(), [IDEA]: "# Idea\n" }, { page: IDEA, sessions: { [IDEA]: [idea] }, currentSessions: { [IDEA]: "claude:t1" } });
+    render(App);
+    await focusEditor();
+
+    const chip = await screen.findByTestId("session-chip");
+    expect(chip).toHaveTextContent("Claude · 1 run");
+    await userEvent.click(chip);
+    const view = await screen.findByRole("dialog", { name: "Sessions" });
+    expect(view).toHaveTextContent("Sessions · Idea");
+    await waitFor(() => expect(view.querySelectorAll("[data-session]")).toHaveLength(1));
+    expect(backend.of("plan_sessions").at(-1)!.args).toMatchObject({ path: IDEA });
+
+    await userEvent.click(within(sessionRow(view, "t1")).getByRole("button", { name: /Open in terminal/ }));
+    await waitFor(() => expect(backend.of("agent_open_terminal")).toHaveLength(1));
+    expect(backend.of("agent_open_terminal")[0].args).toMatchObject({ path: IDEA, session: "claude:t1" });
+  });
+});
 
 const sessionRow = (view: HTMLElement, id: string) => view.querySelector<HTMLElement>(`[data-session="${id}"]`)!;
 
@@ -397,7 +420,9 @@ describe("a plan's Sessions view", () => {
 
     const talk = await within(view).findByRole("region", { name: "Conversation" });
     expect(talk).toHaveTextContent("Writing round 1.");
-    expect(talk).toHaveTextContent("→ mcp__slate__write");
+    // As the live panel shows a call: its name without the MCP prefix, then its target.
+    expect(talk).toHaveTextContent("→ slate write plans/v1/grill/round-02.md");
+    expect(talk).toHaveTextContent("→ (result)");
     expect(talk.querySelector("textarea, input, [contenteditable]")).toBeNull();
     await userEvent.keyboard("{Escape}");
     expect(within(view).queryByRole("region", { name: "Conversation" })).toBeNull();

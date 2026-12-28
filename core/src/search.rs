@@ -520,7 +520,7 @@ pub(crate) fn stamp(file: &Path) -> Option<Stamp> {
 }
 
 /// A Page's first `# ` heading, else its file name without `.md`.
-pub(crate) fn title(path: &str, text: &str) -> String {
+pub fn title(path: &str, text: &str) -> String {
     crate::board::heading(&Document::parse(text)).unwrap_or_else(|| {
         let file = path.rsplit('/').next().unwrap_or(path);
         file.trim_end_matches(".md").to_string()

@@ -307,7 +307,7 @@ pub fn set_project_repo(
     })
 }
 
-/// The Sessions view: the sessions of the plan holding `path`.
+/// The Sessions view: the sessions of the plan holding `path` (else of the Page).
 #[tauri::command]
 pub fn plan_sessions(
     window: WebviewWindow,

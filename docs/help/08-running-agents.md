@@ -47,10 +47,12 @@ A Page outside a plan, such as an Inbox item, keeps its own.
 It ends after the idle time in Settings → Agents (30 minutes) or when slate
 quits; the next run resumes it.
 
-A plan's header shows a chip such as **Claude · 3 runs · 12m ago**. Click
-it for the plan's **Sessions**: each session's runs, **Resume here**,
+A Page with runs shows a chip in its header, such as **Claude · 3 runs ·
+12m ago**: a Page in a plan shows its plan's, any other Page its own.
+Click it for the **Sessions**: each session's runs, **Resume here**,
 **Open in terminal**, **Make current**, **Forget** and **View
-conversation** (what Claude said, read from Claude Code's own files).
+conversation** (what Claude said, read from Claude Code's own files, each
+tool call with what it touched, as the Agent panel shows it).
 
 ## The Agent panel
 

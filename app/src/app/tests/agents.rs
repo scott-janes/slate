@@ -751,3 +751,75 @@ fn start_notices_come_once_and_a_settings_failure_still_gives_the_copy_error() {
     assert_eq!(again, Vec::new(), "once per app, not per window");
     assert_eq!(no_settings, vec![copy_error]);
 }
+
+#[test]
+fn a_run_on_a_page_outside_a_plan_is_logged_under_its_own_uid_and_lists_its_sessions() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = root.path().join("notes");
+    std::fs::create_dir_all(space.join("inbox")).unwrap();
+    std::fs::write(space.join("inbox/idea.md"), "# Idea\n").unwrap();
+
+    let run = notes(&config)
+        .prepare_run("inbox/idea.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+    let text = std::fs::read_to_string(space.join("inbox/idea.md")).unwrap();
+    let uid = text
+        .lines()
+        .find_map(|l| l.strip_prefix("uid: "))
+        .expect("the Page gets a uid, as Copy link gives it")
+        .to_string();
+    assert_eq!(run.plan, None);
+    assert_eq!(run.plan_uid.as_deref(), Some(uid.as_str()));
+
+    let SessionUse::New(id) = run.session.unwrap() else {
+        panic!("a first run starts a session")
+    };
+    slate_core::runs::RunLog::new(config.runs_dir())
+        .append(&crate::agent::RunRecord {
+            id: 1,
+            space: "notes".into(),
+            page: "inbox/idea.md".into(),
+            plan: None,
+            plan_uid: Some(uid.clone()),
+            agent: AgentKind::Claude,
+            mode: RunMode::Headless,
+            command: "claude -p".into(),
+            prompt: "/sw:triage".into(),
+            session: Some(id.clone()),
+            started: 100,
+            ended: Some(130),
+            exit_code: Some(0),
+            pages: vec![],
+            running: false,
+        })
+        .unwrap();
+
+    let view = notes(&config)
+        .plan_sessions("inbox/idea.md", &[], &env)
+        .unwrap();
+    assert_eq!(
+        (view.plan.as_str(), view.title.as_str()),
+        ("inbox/idea.md", "Idea")
+    );
+    let rows: Vec<(&str, usize, bool)> = view
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                s.summary.id.as_str(),
+                s.summary.run_count,
+                s.summary.current,
+            )
+        })
+        .collect();
+    assert_eq!(rows, [(id.as_str(), 1, true)]);
+    let (page, session, _) = notes(&config)
+        .plan_session_of("inbox/idea.md", &env)
+        .unwrap();
+    assert_eq!(
+        (page.as_str(), session.id.as_str()),
+        ("inbox/idea.md", id.as_str())
+    );
+}

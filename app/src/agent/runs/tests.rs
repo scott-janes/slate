@@ -604,3 +604,41 @@ fn a_failed_exit_shows_the_last_log_lines() {
     assert_eq!(shown.last().map(String::as_str), Some("log 29"));
     assert_eq!(r.runs.history()[0].exit_code, Some(1));
 }
+
+#[test]
+fn a_turn_ending_is_error_while_the_process_runs_on_logs_its_failure() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let r = logged_rig(dir.path());
+    let run = r
+        .runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "a",
+            SessionUse::New("u1".into()),
+        ))
+        .unwrap();
+    let failed = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Bad tool"}"#;
+    r.fake.play(0, ProcessEvent::Line(failed.into()));
+
+    // The process is still there for the next turn.
+    assert!(r.runs.is_live("chalk", "plans/v1/plan.md"));
+    // Its failure line reached the panel, and the run ended failed, logged.
+    let lines: Vec<String> = r
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Output { run: id, line } if *id == run.id => Some(line.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines, [failed]);
+    let logged = RunLog::new(dir.path()).runs("p1");
+    assert_eq!(logged.len(), 1);
+    assert_eq!(
+        (logged[0].running, logged[0].exit_code, logged[0].ended),
+        (false, Some(1), Some(1000))
+    );
+}

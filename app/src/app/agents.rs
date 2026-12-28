@@ -320,10 +320,12 @@ impl WindowSpace<'_> {
                 RunMode::Terminal => prompt,
             };
             let plan = space.plan_of(path);
-            let plan_uid = match &plan {
-                Some(plan) => {
+            // The run log is the session Page's (the plan, else the Page):
+            // one without a `uid:` gets one first, as Copy link gives it.
+            let plan_uid = match space.session_page(path) {
+                Some(owner) => {
                     let ensured = space
-                        .ensure_uid(plan, &mut RandomUids, Author::Slate)
+                        .ensure_uid(&owner, &mut RandomUids, Author::Slate)
                         .map_err(message)?;
                     if let Some(written) = &ensured.written {
                         self.wrote(written);
@@ -572,6 +574,17 @@ impl WindowSpace<'_> {
     }
 
     /// The plan of the Page at `path`: its `plan.md` and title.
+    /// The Page whose sessions `path` shares (its plan, else itself, see
+    /// `Space::session_page`) and that Page's title.
+    fn session_page_and_title(space: &Space, path: &str) -> Option<(String, String)> {
+        let owner = space.session_page(path)?;
+        let page = space.read(&owner).ok()?;
+        let title = slate_core::page_cards::PageCard::read(space.name(), &owner, page.text())
+            .map(|c| c.title)
+            .unwrap_or_else(|| slate_core::search::title(&owner, page.text()));
+        Some((owner, title))
+    }
+
     pub(super) fn plan_and_title(space: &Space, path: &str) -> Option<(String, String)> {
         let plan = space.plan_of(path)?;
         let page = space.read(&plan).ok()?;
@@ -581,8 +594,9 @@ impl WindowSpace<'_> {
         Some((plan, title))
     }
 
-    /// The sessions of the plan holding the Page at `path`, from its run
-    /// log, its current session and the sessions `live` now.
+    /// The sessions of the plan holding the Page at `path` (else of the
+    /// Page itself), from its run log, its current session and the
+    /// sessions `live` now.
     pub fn plan_sessions(
         &self,
         path: &str,
@@ -590,8 +604,8 @@ impl WindowSpace<'_> {
         env: &AgentEnv,
     ) -> CommandResult<PlanSessions> {
         self.with(|space| {
-            let (plan, title) = Self::plan_and_title(space, path)
-                .ok_or_else(|| format!("`{path}` isn't in a plan, so it has no sessions"))?;
+            let (plan, title) = Self::session_page_and_title(space, path)
+                .ok_or_else(|| format!("no Page `{path}`, so it has no sessions"))?;
             let runs = space
                 .read(&plan)
                 .map_err(message)?
@@ -621,7 +635,8 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// Make current: the plan's agent session becomes `session`.
+    /// Make current: the agent session of the Page's plan (else of the
+    /// Page) becomes `session`.
     pub fn make_session_current(
         &self,
         path: &str,
@@ -629,8 +644,8 @@ impl WindowSpace<'_> {
     ) -> CommandResult<String> {
         self.with(|space| {
             let plan = space
-                .plan_of(path)
-                .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
+                .session_page(path)
+                .ok_or_else(|| format!("no Page `{path}`"))?;
             let written = space
                 .set_agent_session(
                     path,
@@ -645,13 +660,14 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// Forget: the session's runs leave the plan's log, and the plan's
-    /// current session goes when it is this one. Returns the plan.
+    /// Forget: the session's runs leave the log of the Page's plan (else
+    /// of the Page), and its current session goes when it is this one.
+    /// Returns that plan or Page.
     pub fn forget_session(&self, path: &str, id: &str) -> CommandResult<String> {
         self.with(|space| {
             let plan = space
-                .plan_of(path)
-                .ok_or_else(|| format!("`{path}` isn't in a plan"))?;
+                .session_page(path)
+                .ok_or_else(|| format!("no Page `{path}`"))?;
             if let Some(uid) = space.read(&plan).map_err(message)?.uid() {
                 self.run_log()
                     .forget(&uid, id)

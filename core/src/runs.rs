@@ -1,10 +1,11 @@
-//! A plan's agent runs, kept across restarts: one small JSON-lines log per
-//! plan in the data dir (`<data root>/runs/<plan uid>.jsonl`, never in a
-//! Space), a line per change to a run (started, touched Pages, ended), the
-//! latest line for a run winning. The Agent panel's history and the plan's
-//! Sessions view read it; [`sessions`] groups a plan's runs by agent
-//! session. Beside it, `<plan uid>.session` holds the plan's current agent
-//! session ([`RunLog::current`]; see `crate::agent_session`).
+//! A plan's agent runs (or a lone Page's: one outside any plan), kept
+//! across restarts: one small JSON-lines log per plan or Page in the data
+//! dir (`<data root>/runs/<uid>.jsonl`, never in a Space), a line per
+//! change to a run (started, touched Pages, ended), the latest line for a
+//! run winning. The Agent panel's history and the Sessions view read it;
+//! [`sessions`] groups the runs by agent session. Beside it, `<uid>.session`
+//! holds the current agent session ([`RunLog::current`]; see
+//! `crate::agent_session`).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -23,7 +24,8 @@ pub struct RunRecord {
     pub page: String,
     /// Its plan's `plan.md`, when it is in one.
     pub plan: Option<String>,
-    /// Its plan's `uid:`: the log the run is kept in.
+    /// The `uid:` of its session Page (its plan, else the Page itself):
+    /// the log the run is kept in. (Named for plans, which were first.)
     #[serde(default)]
     pub plan_uid: Option<String>,
     pub agent: AgentKind,

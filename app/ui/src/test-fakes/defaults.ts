@@ -231,7 +231,7 @@ export interface FakeOptions {
   fixFails?: Record<string, string>;
   /** Agent sessions writing Pages lately (`presence`). */
   presence?: Presence[];
-  /** Each plan's sessions (`plan_sessions`), by its `plan.md`. */
+  /** Each plan's (or lone Page's) sessions (`plan_sessions`), by its `plan.md` or path. */
   sessions?: Record<string, Omit<AgentSessionInfo, "current">[]>;
   /** Each plan's current agent session (`<agent>:<id>`, kept in the run store), by its `plan.md`. */
   currentSessions?: Record<string, string>;

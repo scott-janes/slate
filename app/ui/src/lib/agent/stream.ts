@@ -16,10 +16,16 @@ export function toolName(name: string): string {
   return m ? `${m[1]} ${m[2]}` : name;
 }
 
-/** What a tool call was about: its path or pattern, when it has one. */
+/** What a tool call was about: its path or pattern, when it has one.
+ * Saved transcripts use the same rule (slate-core's `transcript::tool_target`). */
 function toolTarget(input: Record<string, unknown> | undefined): string {
   const v = input?.path ?? input?.file_path ?? input?.pattern ?? input?.question ?? "";
   return typeof v === "string" ? v : "";
+}
+
+/** A tool call as one line: `slate write plans/v1/plan.md`. */
+export function toolLine(name: string, target: string | null): string {
+  return `${toolName(name)}${target ? ` ${target}` : ""}`;
 }
 
 /** The lines one line of output shows as (none for messages that say nothing to a person). */
@@ -43,8 +49,7 @@ export function describe(line: string): OutputLine[] {
         const block = c as { type?: string; text?: string; name?: string; input?: Record<string, unknown> };
         if (block.type === "text" && block.text?.trim()) return [{ kind: "text", text: block.text.trim() }];
         if (block.type === "tool_use" && block.name) {
-          const target = toolTarget(block.input);
-          return [{ kind: "tool", text: `${toolName(block.name)}${target ? ` ${target}` : ""}` }];
+          return [{ kind: "tool", text: toolLine(block.name, toolTarget(block.input)) }];
         }
         return [];
       });

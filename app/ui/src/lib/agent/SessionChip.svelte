@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A plan's sessions in one chip, "Claude · 3 runs · 12m ago", on the
-  // plan's header: a click opens its Sessions view. Hidden until the plan
-  // has a session.
+  // The sessions of a Page's plan (else of the Page) in one chip,
+  // "Claude · 3 runs · 12m ago", on its header: a click opens its Sessions
+  // view. Hidden until it has a session.
   import { type PlanSessions, api } from "../api";
   import { latest } from "../latest";
   import { ago } from "../time";
@@ -10,7 +10,7 @@
   interface Props {
     agents: AgentStore;
     space: string;
-    /** The plan's `plan.md` (or a Page in the plan). */
+    /** The open Page (its plan's sessions when it is in one). */
     path: string;
   }
 
@@ -51,7 +51,7 @@
   <button
     class={["badge hover:bg-chrome-hover", latestSession.live && "presence"]}
     data-testid="session-chip"
-    title="The plan's agent sessions"
+    title="Agent sessions"
     onclick={() => agents.openSessions(space, path)}>{text}</button
   >
 {/if}

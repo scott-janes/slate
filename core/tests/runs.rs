@@ -293,3 +293,38 @@ fn only_claude_keeps_a_transcript_slate_can_read() {
     assert!(transcript_of(home.path(), cwd, AgentKind::Claude, id).is_some());
     assert!(transcript_of(home.path(), cwd, AgentKind::OpenCode, id).is_none());
 }
+
+#[test]
+fn a_transcripts_tool_calls_carry_their_target_as_the_live_panel_shows_it() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join("s.jsonl");
+    let call = |input: &str| {
+        format!(
+            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{input}}}]}}}}\n"
+        )
+    };
+    let lines = [
+        call(r#"{"path":"plans/v1/plan.md","file_path":"/x"}"#),
+        call(r#"{"file_path":"/w/src/lib.rs","content":"…"}"#),
+        call(r#"{"pattern":"fn main"}"#),
+        call(r#"{"question":"Which repo?"}"#),
+        call(r#"{"command":"ls"}"#),
+        call(r#"{"path":7}"#),
+    ]
+    .concat();
+    std::fs::write(&file, lines).unwrap();
+
+    let turns = read_transcript(&file).unwrap();
+    let targets: Vec<Option<&str>> = turns.iter().map(|t| t.target.as_deref()).collect();
+    assert_eq!(
+        targets,
+        [
+            Some("plans/v1/plan.md"),
+            Some("/w/src/lib.rs"),
+            Some("fn main"),
+            Some("Which repo?"),
+            None,
+            None
+        ]
+    );
+}

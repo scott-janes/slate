@@ -399,12 +399,12 @@ export const SESSIONS: Record<string, Omit<AgentSessionInfo, "current">[]> = {
 
 export const TRANSCRIPTS: Record<string, TranscriptTurn[]> = {
   [S1]: [
-    { role: "user", text: `/sw:grill "/Users/me/chalk/${V1}/plan.md"`, at: null },
-    { role: "assistant", text: "Reading the plan and round 1's answers.", at: null },
-    { role: "tool", text: "mcp__slate__read", at: null },
-    { role: "assistant", text: "Round 1 settled ids and columns. Round 2 asks about done dates, the Board's columns and Unfiled Pages.", at: null },
-    { role: "tool", text: "mcp__slate__write", at: null },
-    { role: "tool", text: "mcp__slate__wait_for_answers", at: null },
+    { role: "user", text: `/sw:grill "/Users/me/chalk/${V1}/plan.md"`, target: null, at: null },
+    { role: "assistant", text: "Reading the plan and round 1's answers.", target: null, at: null },
+    { role: "tool", text: "mcp__slate__read", target: `${V1}/plan.md`, at: null },
+    { role: "assistant", text: "Round 1 settled ids and columns. Round 2 asks about done dates, the Board's columns and Unfiled Pages.", target: null, at: null },
+    { role: "tool", text: "mcp__slate__write", target: `${V1}/grill/round-02.md`, at: null },
+    { role: "tool", text: "mcp__slate__wait_for_answers", target: null, at: null },
   ],
 };
 

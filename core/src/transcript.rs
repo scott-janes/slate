@@ -62,6 +62,8 @@ pub fn transcript_of(home: &Path, cwd: &Path, agent: AgentKind, id: &str) -> Opt
 pub struct Turn {
     pub role: String,
     pub text: String,
+    /// A tool call's target ([`tool_target`]), when it has one.
+    pub target: Option<String>,
     /// Its timestamp, as written.
     pub at: Option<String>,
 }
@@ -83,6 +85,7 @@ pub fn read_transcript(file: &Path) -> std::io::Result<Vec<Turn>> {
         let turn = |role: &str, text: String| Turn {
             role: role.to_string(),
             text,
+            target: None,
             at: at.clone(),
         };
         match &v["message"]["content"] {
@@ -95,10 +98,10 @@ pub fn read_transcript(file: &Path) -> std::io::Result<Vec<Turn>> {
                                 turns.push(turn(role, t.to_string()));
                             }
                         }
-                        Some("tool_use") => turns.push(turn(
-                            "tool",
-                            part["name"].as_str().unwrap_or("tool").to_string(),
-                        )),
+                        Some("tool_use") => turns.push(Turn {
+                            target: tool_target(&part["input"]),
+                            ..turn("tool", part["name"].as_str().unwrap_or("tool").to_string())
+                        }),
                         Some("tool_result") => turns.push(turn("tool", "(result)".to_string())),
                         _ => {}
                     }
@@ -108,4 +111,17 @@ pub fn read_transcript(file: &Path) -> std::io::Result<Vec<Turn>> {
         }
     }
     Ok(turns)
+}
+
+/// What a tool call was about: the first of its `path`, `file_path`,
+/// `pattern` and `question` it has, when that is text. The Agent panel's
+/// live lines use the same rule (`toolTarget` in the UI's `stream.ts`).
+pub fn tool_target(input: &serde_json::Value) -> Option<String> {
+    ["path", "file_path", "pattern", "question"]
+        .iter()
+        .map(|key| &input[key])
+        .find(|v| !v.is_null())?
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
