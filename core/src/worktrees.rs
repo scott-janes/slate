@@ -1,8 +1,9 @@
 //! A ticket's own git worktree, so it can build beside one in progress in
 //! the main checkout: `<repo>/.worktrees/<plan slug>-TICK-NNN`, on the
 //! ticket's branch (its `branch:`, else [`branch_for`]'s convention), made
-//! off the base branch on trunk flow or its open blocker's branch on
-//! stacked, and reused once made. `.worktrees/` is hidden through the
+//! off the base branch on trunk flow or its blocker's branch on stacked
+//! (Done, its pull request not merged), and reused once made. Only a ready
+//! ticket (its blockers all Done) gets one. `.worktrees/` is hidden through the
 //! repo's `info/exclude` (written once), so the main checkout stays clean.
 //! Every git call goes through [`CommandRunner`].
 
@@ -177,6 +178,16 @@ impl Space {
             .iter()
             .find(|t| t.path == path)
             .ok_or_else(not_ticket)?;
+        if let Some(blocker) = me.blocked_by.iter().find(|id| {
+            stack
+                .iter()
+                .any(|t| &t.id == *id && t.column != Column::Done)
+        }) {
+            return Err(format!(
+                "{} waits for {blocker}: only a ready ticket builds in a worktree",
+                me.id
+            ));
+        }
         let plan = self.plan_of(path).ok_or_else(not_ticket)?;
         // Its project's repo, else its plan's (as a run finds it).
         let (row, repo) = self
@@ -215,16 +226,16 @@ impl Space {
                 default_base(&git, current.trim())
             }
         };
-        // Stacked: on top of its first open blocker's branch, when made.
+        // Stacked: on top of its blocker's branch (Done, its pull request
+        // not merged yet), while that branch is there.
         let from = match row.flow {
             Flow::Trunk => base,
             Flow::Stacked => me
                 .blocked_by
                 .iter()
                 .filter_map(|id| stack.iter().find(|t| &t.id == id))
-                .find(|t| t.column != Column::Done)
                 .map(branch_of)
-                .filter(|b| {
+                .find(|b| {
                     Git {
                         runner,
                         repo: &repo,

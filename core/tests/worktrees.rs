@@ -1,7 +1,7 @@
 //! A ticket's worktree (`slate_core::worktrees`): `<repo>/.worktrees/<plan
 //! slug>-TICK-NNN` on the ticket's branch (its `branch:`, else the
 //! convention), off the base on trunk or its blocker's branch on stacked,
-//! made once and reused; `.worktrees/` hidden through `.git/info/exclude`,
+//! made once and reused, for a ready ticket only; `.worktrees/` hidden through `.git/info/exclude`,
 //! written once. Real git in temp repositories.
 
 mod support;
@@ -143,13 +143,13 @@ fn a_worktree_is_reused_and_the_exclude_line_written_once() {
 }
 
 #[test]
-fn a_stacked_ticket_branches_off_its_open_blockers_branch() {
+fn a_stacked_ticket_branches_off_its_done_blockers_unmerged_branch() {
     let (env, repo) = setup("stacked");
     ticket(
         &env,
         1,
         "schema",
-        "status: doing\nbranch: feat/csv-import-01-schema\n",
+        "status: done\nbranch: feat/csv-import-01-schema\n",
     );
     let t = ticket(&env, 2, "parse", "status: todo\nblocked_by: [TICK-001]\n");
     git(&repo, &["branch", "feat/csv-import-01-schema"]);
@@ -190,4 +190,21 @@ fn the_branch_convention_names_the_plan_topic_the_ticket_number_and_its_topic() 
         worktrees::branch_for("ENG-142-export", "TICK-003", "TICK-003"),
         "feat/ENG-142-export-03"
     );
+}
+
+#[test]
+fn only_a_ready_ticket_builds_in_a_worktree() {
+    let (env, repo) = setup("trunk");
+    ticket(&env, 1, "schema", "status: todo\n");
+    let t = ticket(&env, 2, "parse", "status: todo\nblocked_by: [TICK-001]\n");
+    let space = env.spaces().default_space().clone();
+
+    let err = space
+        .ticket_worktree(&t, &env.home(), &SystemRunner::default())
+        .unwrap_err();
+    assert_eq!(
+        err,
+        "TICK-002 waits for TICK-001: only a ready ticket builds in a worktree"
+    );
+    assert!(!repo.join(".worktrees").exists());
 }
