@@ -195,6 +195,8 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
 });
 
 export interface FakeOptions {
+  /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */
+  reviewGate?: string[];
   settings?: Settings;
   fonts?: string[];
   /** The configured Spaces; the first is this window's. Default: `notes`. */

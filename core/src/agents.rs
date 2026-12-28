@@ -226,7 +226,18 @@ impl Space {
         address: &str,
         agent: AgentKind,
     ) -> Result<NextStep, crate::claude::ForClaudeError> {
-        let next = self.for_claude(address)?;
+        self.next_step_gated(address, agent, &std::collections::BTreeSet::new())
+    }
+
+    /// [`Space::next_step`], refusing a Page the review gate holds (one in
+    /// `gated`) with `ReviewFirst`, as the Board does.
+    pub fn next_step_gated(
+        &self,
+        address: &str,
+        agent: AgentKind,
+        gated: &std::collections::BTreeSet<String>,
+    ) -> Result<NextStep, crate::claude::ForClaudeError> {
+        let next = self.for_claude_gated(address, gated)?;
         let step = next.command.label();
         let ticket = (next.command == SwCommand::Build)
             .then(|| {

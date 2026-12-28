@@ -8,7 +8,12 @@ impl WindowSpace<'_> {
     /// The Board: the Space's Page cards (Agent view), todos (Personal) or
     /// both (All) matching `filter`, in columns.
     pub fn board(&self, filter: &BoardFilter, today: Date) -> CommandResult<PageBoard> {
-        self.with(|space| space.page_board(filter, today).map_err(message))
+        let gated = self.review_gate();
+        self.with(|space| {
+            space
+                .page_board_gated(filter, today, &gated)
+                .map_err(message)
+        })
     }
 
     /// Moves the Page card at `path`, sets its priority or ticks it, in its

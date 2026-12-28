@@ -408,3 +408,31 @@ fn a_commit_waits_for_another_gits_index_lock_to_go() {
     assert!(made.unwrap().is_some());
     assert_eq!(log(&env.dir(), 1), vec!["slate: 1 page|a.md"]);
 }
+
+#[test]
+fn pages_at_reads_many_pages_at_their_revisions_in_one_go() {
+    let (env, space) = repo(&[("plan.md", "one\n"), ("notes/a.md", "a\n")]);
+    env.put("plan.md", "two\n");
+    space
+        .commit_pages(&["plan.md".to_string()], By::Claude)
+        .unwrap();
+
+    let wanted = [
+        ("plan.md", "HEAD"),
+        ("plan.md", "HEAD^"),
+        ("nope.md", "HEAD"),
+        ("notes/a.md", "HEAD"),
+    ]
+    .map(|(p, r)| (p.to_string(), r.to_string()));
+
+    assert_eq!(
+        space.pages_at(&wanted).unwrap(),
+        [
+            Some("two\n".to_string()),
+            Some("one\n".to_string()),
+            None,
+            Some("a\n".to_string()),
+        ]
+    );
+    assert_eq!(space.pages_at(&[]).unwrap(), Vec::<Option<String>>::new());
+}

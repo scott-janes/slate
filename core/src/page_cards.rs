@@ -30,6 +30,9 @@ pub enum Column {
     Done,
 }
 
+/// A gated card's blocked-run reason.
+pub const REVIEW_FIRST: &str = "Review first: open it in REVIEW and accept it";
+
 impl Column {
     /// Left to right.
     pub const ALL: [Column; 5] = [
@@ -157,9 +160,18 @@ pub struct PageCard {
     /// (the card's own action is yours), in Done, and on grill rounds (they
     /// go on with Send answers). Set by [`Space::linked_page_cards`].
     pub run: Option<crate::claude::SwCommand>,
+    /// The review gate holds its next step (set instead of `run`):
+    /// [`PageCard::blocked_run`] says why.
+    pub review_first: bool,
 }
 
 impl PageCard {
+    /// Why its next step can't run yet, if it can't: the review gate's
+    /// "Review first: …".
+    pub fn blocked_run(&self) -> Option<&'static str> {
+        self.review_first.then_some(REVIEW_FIRST)
+    }
+
     /// Its run button's label: the step, with the ticket it builds on a
     /// Build ("Build TICK-021"): a ticket's own id, or a plan's first ready
     /// ticket (in To do, waiting on nothing open); None when
@@ -312,6 +324,7 @@ impl PageCard {
             rolled_up: false,
             jira,
             run: None,
+            review_first: false,
         })
     }
 
@@ -464,6 +477,7 @@ impl Serialize for PageCard {
             rolled_up: bool,
             jira: Option<&'a crate::pipeline::Jira>,
             run: Option<&'a str>,
+            blocked_run: Option<&'a str>,
             since: Option<String>,
             age_days: Option<i32>,
             blocked_reason: Option<&'a str>,
@@ -521,6 +535,7 @@ impl Serialize for PageCard {
                 rolled_up: self.rolled_up,
                 jira: self.jira.as_deref(),
                 run: run.as_deref(),
+                blocked_run: self.blocked_run(),
                 since: self.since.map(|d| d.to_string()),
                 age_days: self.age_days,
                 blocked_reason: self.blocked_reason.as_deref(),
@@ -633,6 +648,16 @@ impl Space {
 
     /// Every Page card, linked as the Board rule does, none left out.
     pub fn linked_page_cards(&self) -> Result<Vec<PageCard>, PageError> {
+        self.linked_page_cards_gated(&std::collections::BTreeSet::new())
+    }
+
+    /// [`Space::linked_page_cards`], with the review gate: a card in
+    /// `gated` (from [`Space::review_gate`]) that has a step gets
+    /// `blocked_run` ("Review first: …") instead.
+    pub fn linked_page_cards_gated(
+        &self,
+        gated: &std::collections::BTreeSet<String>,
+    ) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.linked_cards()?;
         for card in &mut cards {
             // A card with a human action has no step, except a draft plan:
@@ -659,6 +684,12 @@ impl Space {
                 && open_specs.contains(&card.path)
             {
                 card.run = None;
+            }
+        }
+        for card in &mut cards {
+            if card.run.is_some() && gated.contains(&card.path) {
+                card.run = None;
+                card.review_first = true;
             }
         }
         Ok(cards)

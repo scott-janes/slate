@@ -209,7 +209,23 @@ impl WindowSpace<'_> {
     /// "Copy for Claude": `/sw:<command> "<the Page's absolute path>"` (see
     /// `slate_core::claude`).
     pub fn for_claude(&self, path: &str) -> CommandResult<String> {
-        self.with(|space| Ok(space.for_claude(path).map_err(message)?.to_string()))
+        let gated = self.review_gate();
+        self.with(|space| {
+            Ok(space
+                .for_claude_gated(path, &gated)
+                .map_err(message)?
+                .to_string())
+        })
+    }
+
+    /// The review gate (slate-core `Space::review_gate`): the specs and
+    /// tickets whose next step waits for a review, from REVIEW's committed
+    /// changes (agents' writes are committed within a second). The Board,
+    /// Run, the run buttons' label and Copy for Claude all use it.
+    pub fn review_gate(&self) -> std::collections::BTreeSet<String> {
+        let now = slate_core::presence::now_seconds();
+        self.with(|space| Ok(space.review_gate(self.config, now, &[])))
+            .unwrap_or_default()
     }
 
     /// Saves a pasted or dropped image (`data`, base64) of kind `ext` beside

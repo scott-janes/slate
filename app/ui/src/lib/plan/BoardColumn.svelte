@@ -148,6 +148,11 @@
             >
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page.run}
             </button>
+          {:else if card.page?.blocked_run && agents && !compact}
+            <!-- The review gate: the step waits for a review; the button says why. -->
+            <button type="button" tabindex="-1" class="card-run" data-testid="card-run" aria-label="Run: review first" title={card.page.blocked_run} disabled>
+              <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Review first
+            </button>
           {/if}
           {#if onplan && card.personal && !card.done && !card.round && !planOf(card) && !compact}
             <button

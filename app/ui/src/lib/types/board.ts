@@ -71,6 +71,8 @@ export interface PageInfo {
   jira?: Jira | null;
   /** Its next step when that is an agent's ("Write spec", "Make tickets", "Build"): the card's run icon. */
   run?: string | null;
+  /** Why its next step can't run yet (the review gate: "Review first: …"); set instead of `run`. */
+  blocked_run?: string | null;
   /** Frontmatter `since:`: the day it entered its column. */
   since?: string | null;
   /** Whole days in its column (from `since:`, else its file's last change), counted by slate-core. */

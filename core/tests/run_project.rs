@@ -200,9 +200,9 @@ fn a_space_without_a_project_map_gets_one() {
     assert_eq!(
         space.contents("_config.md"),
         "---\ntype: config\n---\n# Project map\n\n\
-| Repo path | Slug | Base branch | Flow | Notes |\n\
-|---|---|---|---|---|\n\
-| ~/git/aeris | aeris |  |  |  |\n"
+| Repo path | Slug | Base branch | Flow | Review gate | Notes |\n\
+|---|---|---|---|---|---|\n\
+| ~/git/aeris | aeris |  |  |  |  |\n"
     );
 }
 
@@ -587,7 +587,7 @@ fn browse_in_a_space_without_a_project_map_makes_one() {
     assert_eq!(
         std::fs::read_to_string(space.dir().join("_config.md")).unwrap(),
         format!(
-            "---\ntype: config\n---\n# Project map\n\n| Repo path | Slug | Base branch | Flow | Notes |\n|---|---|---|---|---|\n| {} | aeris |  |  |  |\n",
+            "---\ntype: config\n---\n# Project map\n\n| Repo path | Slug | Base branch | Flow | Review gate | Notes |\n|---|---|---|---|---|---|\n| {} | aeris |  |  |  |  |\n",
             dir.display()
         )
     );

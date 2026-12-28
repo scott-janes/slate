@@ -10,7 +10,7 @@ timings depend on the machine and its load.
 |---|---|---|
 | cold start | config load, the Page list, opening the built search index and catching it up, Today across Spaces | < 1 s |
 | search | median of four full-text queries | < 100 ms |
-| Board build | `page_board` with the default filter | < 200 ms |
+| Board build | as the app builds it: the review gate (REVIEW's pending changes, read from git: the Space is committed a month ago, then 20 tickets changed by Claude) and `page_board_gated` with the default filter | < 200 ms |
 | 1k-file watcher burst | 1,000 Pages written at once until the watcher's batches (150 ms debounce) report all of them and the index has followed | none yet |
 
 The first index build is printed too, unbudgeted (it happens once per

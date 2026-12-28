@@ -406,6 +406,78 @@ impl Space {
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
     }
 
+    /// [`Space::page_at`] for many Pages at once: the text of each
+    /// `(path, rev)` (`None` where it didn't exist), read by one
+    /// `git cat-file --batch` instead of a `git show` each.
+    pub fn pages_at(
+        &self,
+        wanted: &[(String, String)],
+    ) -> Result<Vec<Option<String>>, HistoryError> {
+        use std::io::{BufRead, Read, Write};
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let dir = self.repo()?;
+        let mut specs = String::new();
+        for (path, rev) in wanted {
+            let path = PagePath::parse(path)?;
+            specs.push_str(&format!("{rev}:{}\n", path.as_str()));
+        }
+        let failed = |problem: String| HistoryError::Git {
+            args: "cat-file --batch".to_string(),
+            problem,
+        };
+        let mut child = Command::new("git")
+            .args(["-c", "core.fsmonitor=false", "cat-file", "--batch"])
+            .current_dir(dir)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| failed(e.to_string()))?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| failed("no stdin".to_string()))?;
+        let writer = std::thread::spawn(move || stdin.write_all(specs.as_bytes()));
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| failed("no stdout".to_string()))?;
+        let mut out = std::io::BufReader::new(stdout);
+        let mut texts = Vec::with_capacity(wanted.len());
+        for _ in wanted {
+            let mut header = String::new();
+            out.read_line(&mut header)
+                .map_err(|e| failed(e.to_string()))?;
+            let fields: Vec<&str> = header.split_whitespace().collect();
+            match fields.as_slice() {
+                [_, "blob", size] => {
+                    let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
+                    let mut body = vec![0; size + 1];
+                    out.read_exact(&mut body)
+                        .map_err(|e| failed(e.to_string()))?;
+                    body.truncate(size);
+                    texts.push(Some(String::from_utf8_lossy(&body).into_owned()));
+                }
+                [_, _, size] => {
+                    // Not a blob (a folder): skip its bytes, no Page there.
+                    let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
+                    let mut body = vec![0; size + 1];
+                    out.read_exact(&mut body)
+                        .map_err(|e| failed(e.to_string()))?;
+                    texts.push(None);
+                }
+                _ => texts.push(None),
+            }
+        }
+        let _ = writer.join();
+        let _ = child.wait();
+        Ok(texts)
+    }
+
     /// What commit `hash` changed in the Page at `path`.
     pub fn commit_diff(&self, path: &str, hash: &str) -> Result<CommitDiff, HistoryError> {
         let hash = checked_hash(hash)?;

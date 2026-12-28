@@ -5,7 +5,10 @@
 //! - cold start: load the config, list the Pages, open the (built) search
 //!   index and catch it up, Today across Spaces;
 //! - search: the median of a few queries;
-//! - Board: `page_board` with the default filter;
+//! - Board: as the app builds it, the review gate (`review_gate`: REVIEW's
+//!   pending changes, from git) then `page_board_gated` with the default
+//!   filter; the Space is a git repo, committed a month ago, then 20
+//!   tickets changed in a commit of Claude's (all 20 gated);
 //! - watcher burst: 1k Pages written at once, until the watcher's batches
 //!   (debounced, `DEBOUNCE`) have reported every one and the search index
 //!   has followed them.
@@ -139,6 +142,12 @@ fn main() {
         PAGES * TASKS_PER_PAGE,
         t.elapsed()
     );
+    let t = Instant::now();
+    commit_history(&space_dir);
+    println!(
+        "git history (all a month ago, then Claude's 20 tickets): {:?}",
+        t.elapsed()
+    );
 
     // The first open builds the index (once per Space; not budgeted).
     let t = Instant::now();
@@ -175,8 +184,15 @@ fn main() {
     times.push(searches[searches.len() / 2]);
 
     let t = Instant::now();
-    let board = space.page_board(&BoardFilter::default(), today).unwrap();
+    let now = slate_core::history::now().as_secs() as i64;
+    let gated = space.review_gate(&config, now, &[]);
+    let gate_took = t.elapsed();
+    let board = space
+        .page_board_gated(&BoardFilter::default(), today, &gated)
+        .unwrap();
     times.push(t.elapsed());
+    println!("  of which the review gate: {gate_took:?}");
+    assert_eq!(gated.len(), 20, "Claude's 20 tickets are gated");
     assert!(!board.in_progress.is_empty());
 
     let (tx, rx) = channel();
@@ -221,4 +237,56 @@ fn main() {
     if missed {
         std::process::exit(1);
     }
+}
+
+/// Runs git in `dir`, its commits dated `when` (a Unix time, or now).
+fn git(dir: &Path, when: Option<&str>, args: &[&str]) {
+    let mut cmd = std::process::Command::new("git");
+    if let Some(when) = when {
+        cmd.env("GIT_AUTHOR_DATE", when)
+            .env("GIT_COMMITTER_DATE", when);
+    }
+    let out = cmd
+        .args(["-c", "user.name=Bench", "-c", "user.email=b@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Makes the Space a git repo as a real one is: everything committed a
+/// month ago (before REVIEW's week), then Claude's change to 20 tickets, so
+/// the review gate has history to read.
+fn commit_history(dir: &Path) {
+    let month_ago = format!(
+        "@{} +0000",
+        slate_core::history::now().as_secs() - 30 * 24 * 3600
+    );
+    git(dir, None, &["init", "--quiet"]);
+    git(dir, None, &["add", "-A"]);
+    git(
+        dir,
+        Some(&month_ago),
+        &["commit", "--quiet", "-m", "slate: start"],
+    );
+    for p in 0..20 {
+        let ticket = dir.join(format!(
+            "projects/p{}/plans/2026-12-01-plan-{p}/tickets/TICK-{p:03}-work.md",
+            p % 20
+        ));
+        let text = std::fs::read_to_string(&ticket).unwrap();
+        write(&ticket, &format!("{text}\nClaude was here.\n"));
+    }
+    git(dir, None, &["add", "-A"]);
+    git(
+        dir,
+        None,
+        &["commit", "--quiet", "-m", "slate (claude): 20 pages"],
+    );
 }

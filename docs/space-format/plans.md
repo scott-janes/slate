@@ -479,6 +479,13 @@ its row) with its repo, and writes the same cell: **Browse…** sets it to a
 folder that passes the repo rules and is a git repository (it holds a
 `.git`), **Clear** empties it, keeping the row.
 
+A column whose header contains `Review` (`Review gate`) holds the
+project's **review gate**: empty or `on` is on, `off` is off. While it is
+on, a spec or ticket with a change REVIEW still lists as pending can't run
+its next step (its Board card says "Review first", and Run and Copy for
+Claude refuse it) until that change is accepted. A map slate makes has the
+column.
+
 #### Example: agent-run-folder
 
 Page: `_config.md`

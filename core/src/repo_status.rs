@@ -33,6 +33,9 @@ pub struct ProjectRow {
     pub base: Option<String>,
     /// `Flow`; empty is `stacked`.
     pub flow: Flow,
+    /// `Review gate`: on unless the cell says `off` (empty, or no such
+    /// column, is on).
+    pub review_gate: bool,
 }
 
 /// `slug`'s row in a `_config.md` project map (see [`MapTable::find`]),
@@ -54,6 +57,7 @@ pub fn project_row(map: &str, slug: &str) -> Option<ProjectRow> {
             Some("trunk") => Flow::Trunk,
             _ => Flow::Stacked,
         },
+        review_gate: cell(table.gate).map(|g| g.to_lowercase()).as_deref() != Some("off"),
     })
 }
 

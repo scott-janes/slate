@@ -618,6 +618,7 @@
     },
     run: () => {
       if (selected?.page?.run) runCard(selected);
+      else if (selected?.page?.blocked_run) ctx.report(selected.page.blocked_run);
       else if (selected) ctx.report("This card has no next step to run");
     },
     menu: () => {

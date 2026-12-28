@@ -16,6 +16,8 @@ pub struct MapTable {
     pub base: Option<usize>,
     /// The `Flow` column, when it has one.
     pub flow: Option<usize>,
+    /// The `Review gate` column, when it has one (`off` turns the gate off).
+    pub gate: Option<usize>,
 }
 
 /// A table line's cells, trimmed, as written (backticks kept).
@@ -66,6 +68,7 @@ impl MapTable {
                     slug,
                     base: header.iter().position(|h| h.contains("base")),
                     flow: header.iter().position(|h| h == "flow"),
+                    gate: header.iter().position(|h| h.contains("review")),
                 });
             }
         }
@@ -105,20 +108,23 @@ pub fn slugs(map: &str) -> Vec<String> {
 }
 
 /// The header a new map is made with.
-const HEADER: &str = "| Repo path | Slug | Base branch | Flow | Notes |\n|---|---|---|---|---|\n";
+const HEADER: &str =
+    "| Repo path | Slug | Base branch | Flow | Review gate | Notes |\n|---|---|---|---|---|---|\n";
 
 /// `map` (none: a new one) with `project`'s repo: its row's repo cell
 /// replaced, else a row added at the end of the table, else a table added.
 pub fn with_repo(map: Option<&str>, project: &str, repo: &str) -> String {
     let Some(map) = map else {
         return format!(
-            "---\ntype: config\n---\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |\n"
+            "---\ntype: config\n---\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |\n"
         );
     };
     let lines: Vec<&str> = map.lines().collect();
     let Some(table) = MapTable::find(&lines) else {
         let sep = if map.ends_with('\n') { "" } else { "\n" };
-        return format!("{map}{sep}\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |\n");
+        return format!(
+            "{map}{sep}\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |\n"
+        );
     };
     let width = cells(lines[table.lines[0]]).len();
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();

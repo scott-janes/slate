@@ -275,6 +275,22 @@ describe("the Board card's run icon", () => {
     expect(within(cardOf("Plan v1")!).getByTestId("action")).toHaveTextContent("Review plan");
   });
 
+  it("a card the review gate holds shows its run disabled, saying why; R says it too", async () => {
+    const backend = await board({ reviewGate: [TICKET] });
+
+    const run = runIconOf("Board")!;
+    expect(run).toBeDisabled();
+    expect(run).toHaveAttribute("title", "Review first: open it in REVIEW and accept it");
+    // Select the card with the keyboard (a click opens it), then R.
+    const selected = () => document.querySelector("[aria-current=true] [data-card] [data-card-title]")?.textContent?.trim();
+    for (let i = 0; i < 12 && selected() !== "Board"; i++) await userEvent.keyboard(i % 4 === 3 ? "l" : "j");
+    expect(selected()).toBe("Board");
+    await userEvent.keyboard("R");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Review first: open it in REVIEW and accept it");
+    expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
   it("a click runs the card's next step with the default agent", async () => {
     const backend = await board();
 

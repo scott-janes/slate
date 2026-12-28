@@ -22,6 +22,9 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
         (!filter.kind || c.kind === filter.kind);
       const lines = view === "agent" ? [] : Object.keys(here).flatMap((path) => fakeCards(space, path, here[path]));
       const pageCards = view === "personal" ? [] : fakeLinkedCards(space, here).filter((c) => !c.page!.rolled_up);
+      // slate-core's review gate: a held card's step waits, saying why.
+      for (const c of pageCards)
+        if (c.page!.run && F.reviewGate.has(c.path)) Object.assign(c.page!, { run: null, blocked_run: "Review first: open it in REVIEW and accept it" });
       const todos = lines.filter((c) => c.personal && facet(c));
       const pagesIn = pageCards.filter(facet);
       const inWindow = (c: Card) => fakeInDoneWindow(filter.done, c.done_date);

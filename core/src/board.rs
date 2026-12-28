@@ -388,6 +388,17 @@ impl Space {
     /// the Personal view is todos, one line Card each ([`Space::board`]);
     /// All is both, Page cards first in each column.
     pub fn page_board(&self, filter: &BoardFilter, today: Date) -> Result<PageBoard, CardError> {
+        self.page_board_gated(filter, today, &std::collections::BTreeSet::new())
+    }
+
+    /// [`Space::page_board`] with the review gate: the cards in `gated`
+    /// (from [`Space::review_gate`]) show why their step waits instead.
+    pub fn page_board_gated(
+        &self,
+        filter: &BoardFilter,
+        today: Date,
+        gated: &std::collections::BTreeSet<String>,
+    ) -> Result<PageBoard, CardError> {
         let todos = match filter.view {
             BoardView::Agent => None,
             _ => Some(self.board(
@@ -402,7 +413,7 @@ impl Space {
         let mut pages: Vec<(PageCard, i64)> = match filter.view {
             BoardView::Personal => Vec::new(),
             _ => self
-                .linked_page_cards()?
+                .linked_page_cards_gated(gated)?
                 .into_iter()
                 .map(|mut card| {
                     let modified = std::fs::metadata(self.path().join(&card.path))

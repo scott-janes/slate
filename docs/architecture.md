@@ -203,7 +203,14 @@ is `space-format/` (start at its `index.md`).
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
   groups, and `list` leaves out Pages under a plan done more than
-  `FINISHED_DAYS` (7) ago.
+  `FINISHED_DAYS` (7) ago. `Space::review_gate` is the review gate: the
+  specs and tickets with a pending change, in projects whose `_config.md`
+  row doesn't say `Review gate: off` (`ProjectRow::review_gate`). The
+  app's `WindowSpace::review_gate` works it out (committed changes) for the
+  Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
+  `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
+  buttons' label (`next_step_gated`) and Copy for Claude
+  (`for_claude_gated`: `ForClaudeError::ReviewFirst`).
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
   (`Space::stack`: tickets after their `blocked_by`, with depth and missing

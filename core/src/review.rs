@@ -109,6 +109,8 @@ struct Change {
 pub struct Review<'a> {
     space: &'a Space,
     file: PathBuf,
+    /// Bases read ahead in one batch (`list_where`), by `(path, rev)`.
+    read_ahead: std::cell::RefCell<std::collections::HashMap<(String, String), String>>,
 }
 
 impl<'a> Review<'a> {
@@ -117,6 +119,7 @@ impl<'a> Review<'a> {
         Ok(Self {
             space,
             file: config.data_dir(space)?.join("review.json"),
+            read_ahead: Default::default(),
         })
     }
 
@@ -261,38 +264,59 @@ impl<'a> Review<'a> {
         change: &Change,
         record: Option<&Record>,
         current: &str,
-    ) -> (String, String) {
+    ) -> (String, BaseLabel) {
         let (base, label) = self.raw_base(path, change, record);
         (with_bookkeeping_of(&base, current), label)
     }
 
     /// The base before it takes the current bookkeeping: what you last
     /// reviewed, else the Page before its first outside change.
-    fn raw_base(&self, path: &str, change: &Change, record: Option<&Record>) -> (String, String) {
+    fn raw_base(
+        &self,
+        path: &str,
+        change: &Change,
+        record: Option<&Record>,
+    ) -> (String, BaseLabel) {
         if let Some(r) = record {
-            return (r.base.clone(), "last reviewed".to_string());
+            return (r.base.clone(), BaseLabel::LastReviewed);
         }
         let rev = change.before.clone().unwrap_or_else(|| "HEAD".to_string());
-        let text = self
-            .space
-            .page_at(path, &rev)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let ahead = self
+            .read_ahead
+            .borrow()
+            .get(&(path.to_string(), rev.clone()))
+            .cloned();
+        let text = ahead.unwrap_or_else(|| {
+            self.space
+                .page_at(path, &rev)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        });
+        (text, BaseLabel::Rev(rev))
+    }
+
+    /// What the left side of a diff is, in words: `last reviewed`, or the
+    /// commit (`HEAD a5bed79`, `a5bed79`, `nothing`). Only the diff shows it,
+    /// so the list and the review gate never pay for the `git rev-parse`.
+    fn label_text(&self, label: &BaseLabel) -> String {
+        let rev = match label {
+            BaseLabel::LastReviewed => return "last reviewed".to_string(),
+            BaseLabel::Rev(rev) => rev,
+        };
         let short = std::process::Command::new("git")
-            .args(["rev-parse", "--short", &rev])
+            .args(["rev-parse", "--short", rev])
             .current_dir(self.space.path())
             .output()
             .ok()
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default();
-        let label = match (rev.as_str(), short.is_empty()) {
+        match (rev.as_str(), short.is_empty()) {
             (_, true) => "nothing".to_string(),
             ("HEAD", false) => format!("HEAD {short}"),
             _ => short,
-        };
-        (text, label)
+        }
     }
 
     fn entry(
@@ -300,7 +324,7 @@ impl<'a> Review<'a> {
         path: &str,
         change: &Change,
         record: Option<&Record>,
-    ) -> Option<(ReviewEntry, String, String)> {
+    ) -> Option<(ReviewEntry, String, BaseLabel)> {
         let current = self.current(path).ok()?;
         let (base, label) = self.base_of(path, change, record, &current);
         let plan = self.space.plan_md_of(path);
@@ -334,11 +358,40 @@ impl<'a> Review<'a> {
     /// first: pending ones, and those you reviewed since.
     /// Pages under a plan done more than `FINISHED_DAYS` ago are left out.
     pub fn list(&self, now: i64, uncommitted: &[Uncommitted]) -> Vec<ReviewEntry> {
+        self.list_where(now, uncommitted, |_| true)
+    }
+
+    /// [`Review::list`] over only the changed Pages `keep` keeps: the
+    /// others cost nothing (each Page diffed reads git).
+    pub fn list_where(
+        &self,
+        now: i64,
+        uncommitted: &[Uncommitted],
+        keep: impl Fn(&str) -> bool,
+    ) -> Vec<ReviewEntry> {
         let store = self.load();
         let changes = self.changes(now - WINDOW_SECONDS, uncommitted);
         let today = crate::clock::date_of(now, &jiff::tz::TimeZone::system());
+        // The bases never reviewed come from git: read them in one batch.
+        let wanted: Vec<(String, String)> = changes
+            .iter()
+            .filter(|(path, _)| keep(path) && !store.pages.contains_key(*path))
+            .map(|(path, c)| {
+                (
+                    path.clone(),
+                    c.before.clone().unwrap_or_else(|| "HEAD".to_string()),
+                )
+            })
+            .collect();
+        if let Ok(texts) = self.space.pages_at(&wanted) {
+            let mut ahead = self.read_ahead.borrow_mut();
+            for (key, text) in wanted.into_iter().zip(texts) {
+                ahead.insert(key, text.unwrap_or_default());
+            }
+        }
         let mut entries: Vec<ReviewEntry> = changes
             .iter()
+            .filter(|(path, _)| keep(path))
             .filter_map(|(path, change)| self.entry(path, change, store.pages.get(path)))
             .map(|(e, _, _)| e)
             .filter(|e| {
@@ -370,19 +423,20 @@ impl<'a> Review<'a> {
         });
         let record = store.pages.get(path);
         Ok(match self.entry(path, &change, record) {
-            Some((entry, base, base_label)) => ReviewDiff {
+            Some((entry, base, label)) => ReviewDiff {
                 hunks: if entry.state == ReviewState::Pending {
                     diff::diff(&base, &current)
                 } else {
                     Vec::new()
                 },
                 entry,
-                base_label,
+                base_label: self.label_text(&label),
                 base,
                 current,
             },
             None => {
-                let (base, base_label) = self.base_of(path, &change, None, &current);
+                let (base, label) = self.base_of(path, &change, None, &current);
+                let base_label = self.label_text(&label);
                 ReviewDiff {
                     entry: ReviewEntry {
                         path: path.to_string(),
@@ -557,6 +611,15 @@ fn who(by: By, author: &str) -> String {
     }
 }
 
+/// The left side of a Page's diff, put into words only when shown
+/// ([`Review::label_text`]).
+#[derive(Debug, Clone)]
+enum BaseLabel {
+    LastReviewed,
+    /// The commit-ish the base was read from (`HEAD`, `<hash>^`).
+    Rev(String),
+}
+
 /// How many days after its plan is done a Page's change stays in REVIEW.
 const FINISHED_DAYS: i64 = 7;
 
@@ -604,4 +667,49 @@ fn with_bookkeeping_of(base: &str, current: &str) -> String {
     text.truncate(head);
     text.push_str(&base[old.body_start()..]);
     text
+}
+
+impl Space {
+    /// The review gate: the specs and tickets with a change REVIEW lists as
+    /// pending (as of `now`, with the watcher's `uncommitted` changes), in
+    /// projects whose `_config.md` row doesn't say `Review gate: off`.
+    /// Their next step waits until they are reviewed
+    /// ([`Space::linked_page_cards_gated`], [`Space::for_claude_gated`]).
+    pub fn review_gate(
+        &self,
+        config: &SpacesConfig,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> std::collections::BTreeSet<String> {
+        let Ok(review) = Review::of(config, self) else {
+            return Default::default();
+        };
+        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let gated_page = |path: &str| -> bool {
+            let text = std::fs::read_to_string(self.path().join(path)).unwrap_or_default();
+            let doc = Document::parse(text.as_str());
+            let kind = doc.value("type");
+            let gated_kind = matches!(kind, Some("spec" | "ticket"))
+                || (kind.is_none() && (path.contains("/spec/") || path.contains("/tickets/")));
+            if !gated_kind {
+                return false;
+            }
+            let project = path
+                .strip_prefix("projects/")
+                .and_then(|rest| rest.split('/').next())
+                .map(str::to_string)
+                .or_else(|| doc.value("project").map(str::to_string));
+            project
+                .and_then(|slug| crate::repo_status::project_row(&map, &slug))
+                .is_none_or(|row| row.review_gate)
+        };
+        // Only the candidates are diffed (each reads git): a busy week of
+        // other changes costs one `git log`.
+        review
+            .list_where(now, uncommitted, gated_page)
+            .into_iter()
+            .filter(|e| e.state == ReviewState::Pending)
+            .map(|e| e.path)
+            .collect()
+    }
 }

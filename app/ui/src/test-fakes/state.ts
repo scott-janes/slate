@@ -47,6 +47,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const live: LiveSession[] = options.live ?? [];
   const history: FakeHistory = structuredClone(options.history ?? {});
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
+  const reviewGate = new Set(options.reviewGate ?? []);
   const semantic = { enabled: options.semantic ?? false, downloaded: options.semantic ?? false };
   const semanticStatus = () => ({
     enabled: semantic.enabled,
@@ -313,6 +314,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     live,
     history,
     repo,
+    reviewGate,
     semantic,
     semanticStatus,
     STOP,

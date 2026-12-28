@@ -279,12 +279,16 @@ impl WindowSpace<'_> {
                 .collect::<Vec<_>>()
                 .join(" ");
         }
+        let gated = self.review_gate();
         self.with(|space| {
             // Send answers runs the round's skill on the Page it asked about
             // (else the grill on its plan), from that Page: same folder,
             // session and live process as the run that asked.
             let (next, page) = match purpose {
-                RunFor::NextStep => (space.for_claude(path).map_err(message)?, path.to_string()),
+                RunFor::NextStep => (
+                    space.for_claude_gated(path, &gated).map_err(message)?,
+                    path.to_string(),
+                ),
                 RunFor::SendAnswers => space.answers_step(path).map_err(message)?,
             };
             let path = page.as_str();
@@ -538,7 +542,8 @@ impl WindowSpace<'_> {
             Some(a) => a,
             None => self.config.load_settings().map_err(message)?.agents.default,
         };
-        self.with(|space| space.next_step(path, agent).map_err(message))
+        let gated = self.review_gate();
+        self.with(|space| space.next_step_gated(path, agent, &gated).map_err(message))
     }
 
     /// Where a run on the Page at `path` starts, or what Run must ask
