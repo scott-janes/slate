@@ -1,5 +1,6 @@
-//! Presence: which agent sessions (`slate mcp` clients) are working, and
-//! on which Pages, so the app can show "Claude · editing".
+//! Presence: which agent sessions (`slate mcp` clients) wrote which Pages
+//! lately, so the app can show "Claude · edited 2m ago" where it has no
+//! agent activity (`crate::activity`).
 //!
 //! Each `slate mcp` process is one session. It keeps its [`SessionPresence`]
 //! in memory and, after each write, publishes it as one small file in the

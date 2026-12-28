@@ -717,3 +717,20 @@ fn a_headless_run_sets_its_sessions_activity_working_then_waiting_then_gone() {
     assert!(r.runs.stop("chalk", "plans/v1/plan.md"));
     assert_eq!(read(dir.path(), now(&r)), []);
 }
+
+/// A terminal run with no session yet keeps the one it opened, so Claude
+/// Code's hooks (`slate hook`) can map that session back to its Page.
+#[test]
+fn a_terminal_run_without_a_session_records_the_one_it_opens() {
+    let r = rig();
+    let mut req = request(
+        AgentKind::Claude,
+        RunMode::Terminal,
+        "go",
+        SessionUse::New("unused".into()),
+    );
+    req.session = None;
+    let run = r.runs.run(req).unwrap();
+    let session = run.session.expect("the run keeps its session");
+    assert!(run.command.contains(&session), "{}", run.command);
+}

@@ -68,8 +68,9 @@ plan card and the open Page say **Claude · working**. Once its turn ends
 they say **Claude · waiting** (the session is open, waiting for you), and
 when the session closes the badge goes. The session chip on the Page's
 header says the same in place of when it last ran. This works for
-terminal builds (the sw plugin's hooks tell slate, so install or update
-it in Settings → Agents → Connect) and background runs alike, for sessions
+terminal builds (the sw plugin's hooks tell slate: after updating slate,
+Settings → Agents → Connect → **sw skills available** → **Reinstall**, then
+restart Claude sessions) and background runs alike, for sessions
 slate started.
 
 With no such signal (OpenCode, which has no hooks, or an agent you started

@@ -20,11 +20,6 @@ export interface AgentHost {
   askProject?(space: string, path: string, place: RunPlace): Promise<boolean>;
 }
 
-/** The agent sessions writing `path` in `space` lately. */
-export function editingSessions(presence: Presence[], space: string, path: string): Presence[] {
-  return presence.filter((p) => p.pages.some((t) => t.space === space && t.path === path));
-}
-
 /** A Page's agent badge: what a session on it is doing (`working`, `waiting`), else who wrote it lately (`edited`). */
 export interface PageBadge {
   state: "working" | "waiting" | "edited";

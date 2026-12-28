@@ -305,11 +305,13 @@ impl AgentRuns {
         }
     }
 
-    fn run_in_terminal(&self, req: RunRequest) -> Result<RunRecord, String> {
+    fn run_in_terminal(&self, mut req: RunRequest) -> Result<RunRecord, String> {
         let session = req
             .session
             .clone()
             .unwrap_or_else(|| SessionUse::New(slate_core::agents::new_session_id()));
+        // The run keeps the session it opened, so `slate hook` can find it.
+        req.session = Some(session.clone());
         let mut line = interactive_command(
             &req.settings,
             req.agent,

@@ -43,7 +43,8 @@ and MCP are thin layers over it.
 - Agents: `agents.rs` (the runner's rules, no processes), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
   (where a run starts, or asking for the project and repo), `runs.rs` (run
-  log), `transcript.rs`, `presence.rs`.
+  log), `transcript.rs`, `presence.rs`, `activity.rs` (agent activity:
+  working / waiting, set by `slate hook` and headless runs).
 - Also: `insights/` (INSIGHTS and the weekly review), `notify.rs`,
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).
 
