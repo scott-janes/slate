@@ -63,11 +63,21 @@ log lines show there, so you can see why.
 **Stop** (`<c-c>`) ends the run but keeps the session; **New session**
 starts the next run fresh.
 
-When an agent writes a Page through slate, its card, its row in the
-sidebar and the open Page say **Claude · editing**. The name is the agent
-slate started (`claude` or `opencode`); for an agent you started yourself
-it's the name the agent gives (Claude Code shows as `claude`), and
-`unknown-agent` when it gives none.
+While Claude works on a plan or ticket, its card, its row in an expanded
+plan card and the open Page say **Claude · working**. Once its turn ends
+they say **Claude · waiting** (the session is open, waiting for you), and
+when the session closes the badge goes. The session chip on the Page's
+header says the same in place of when it last ran. This works for
+terminal builds (the sw plugin's hooks tell slate, so install or update
+it in Settings → Agents → Connect) and background runs alike, for sessions
+slate started.
+
+With no such signal (OpenCode, which has no hooks, or an agent you started
+yourself) the badge says who wrote the Page through slate and when:
+**Claude · edited 2m ago**, fading a few minutes after the last write. The
+name is the agent slate started (`claude` or `opencode`); for an agent you
+started yourself it's the name the agent gives (Claude Code shows as
+`claude`), and `unknown-agent` when it gives none.
 
 ## Permissions
 

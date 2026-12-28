@@ -148,7 +148,12 @@ is `space-format/` (start at its `index.md`).
   (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs`
   is which Pages an MCP session wrote lately,
   published as small files in the cache root's `.presence/` (never in a
-  Space); `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
+  Space); `activity.rs` is agent activity, whether a session is working
+  (mid-turn) or waiting (turn ended, session open) and on which Page, one
+  `<session>.activity` file per session in the same folder with
+  presence's expiry, set by `hook` (`slate hook`, mapping Claude Code's
+  session id to its latest run's Page through the run log) and by the
+  app's headless runs; `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
   faked in tests).
 - `search.rs` is full-text search: `SearchIndex`, a tantivy index per Space
   in its cache folder (`search/`, with `pages.json`: each Page's size and
@@ -278,7 +283,9 @@ is `space-format/` (start at its `index.md`).
 
 - The `slate` binary (`app/src/main.rs`): no arguments opens the Tauri v2
   windows (one Space per window; the session is restored), `slate mcp` runs
-  the server (no window). `main.rs`'s `config()` runs `Dirs::migrate` on
+  the server (no window), `slate hook <event>` records a Claude Code hook
+  from the sw plugin's `hooks/hooks.json` (`slate_core::activity::hook`;
+  never fails, prints nothing). `main.rs`'s `config()` runs `Dirs::migrate` on
   every start of the app and `slate mcp`.
 - `app/src/app/` is the desktop app, one module per area; `mod.rs` holds
   the event names, `State` (what the app keeps between commands; locks are
@@ -360,7 +367,9 @@ is `space-format/` (start at its `index.md`).
   (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
   `AgentRuns` (one live Claude stream-json process per plan, reused
   between runs, idle reaping, history kept in the plans' run logs through
-  `with_log`, `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
+  `with_log`, each headless run's agent activity through `with_activity`
+  (working on a run, waiting at Claude's `result`, gone at exit or Stop),
+  `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
   cli list` succeeds, else a detached `wezterm start`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
   UI confirms; OpenCode's config is backed up first); `sw_install.rs`
@@ -572,11 +581,13 @@ is `space-format/` (start at its `index.md`).
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an
   alternative to Copy for Claude, which stays): `agents.svelte.ts`
-  (`AgentStore`: runs, streamed output, presence; `SPC a a` / `⌘↵` / `SPC a
+  (`AgentStore`: runs, streamed output, presence and agent activity, read
+  every 5 s; `pageBadge` the badge rule; `SPC a a` / `⌘↵` / `SPC a
   s` / `SPC a p`), `stream.ts` (stream-json lines as readable output),
   `AgentPanel.svelte` (the bottom panel), `AgentSettings.svelte` (Settings →
-  Agents with Connect), `PresenceBadge.svelte` ("Claude · editing" on cards,
-  tree rows, the Page header; TODAY lists sessions), `RunButton.svelte`
+  Agents with Connect), `PresenceBadge.svelte` ("Claude · working" / "· waiting",
+  else "· edited 2m ago", on cards, ticket rows, the Page header;
+  TODAY lists sessions), `RunButton.svelte`
   (WRITE header's "Run ▸ <step>" split button and menu, from `next_step`),
   `SessionChip.svelte` and `Sessions.svelte` (a plan's sessions: Resume
   here, Open in terminal, Make current, Forget, View conversation; every
