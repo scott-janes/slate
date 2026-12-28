@@ -25,6 +25,9 @@ pub enum AgentEvent {
     Run { run: Box<RunRecord> },
     /// A line of output for run `run`.
     Output { run: u64, line: String },
+    /// Something to say in a toast: a parallel run started tickets the
+    /// last Done unblocked, or couldn't start one (`error`).
+    Notice { text: String, error: bool },
 }
 
 /// One run request, with everything the app looked up.

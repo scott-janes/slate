@@ -123,19 +123,24 @@ impl Space {
     }
 
     /// The tickets of `run` to start now, in id order: ready (To do, its
-    /// blockers Done: one in Awaiting you unblocks nothing), not `running`,
-    /// as many as `max_at_once` leaves room for beside `running`.
+    /// blockers Done: one in Awaiting you unblocks nothing), not `started`
+    /// already, as many as `max_at_once` leaves room for beside the
+    /// `started` ones not yet Done (each holds its slot until then).
     pub fn tickets_to_start(
         &self,
         run: &TicketRunPlan,
-        running: &[String],
+        started: &[String],
     ) -> Result<Vec<String>, PipelineError> {
         let mut stack = self.stack(&run.plan)?;
         by_id(&mut stack);
-        let room = (run.max_at_once as usize).saturating_sub(running.len());
+        let running = stack
+            .iter()
+            .filter(|t| started.contains(&t.path) && t.column != Column::Done)
+            .count();
+        let room = (run.max_at_once as usize).saturating_sub(running);
         Ok(stack
             .iter()
-            .filter(|t| run.tickets.contains(&t.path) && !running.contains(&t.path))
+            .filter(|t| run.tickets.contains(&t.path) && !started.contains(&t.path))
             .filter(|t| ready(t, &stack))
             .take(room)
             .map(|t| t.path.clone())

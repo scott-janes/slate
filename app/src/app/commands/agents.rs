@@ -1,6 +1,7 @@
 //! Commands behind the agent runner (see `crate::agent` and `super::agents`).
 
 use super::*;
+use slate_core::ticket_runs::TicketRunMode;
 
 #[tauri::command]
 pub fn agents(state: tauri::State<'_, State>) -> CommandResult<AgentsView> {
@@ -152,6 +153,77 @@ pub fn agent_run_worktree(
         None,
         RunFor::Worktree,
     )
+}
+
+/// What the plan of `path`'s Run does now (its best Ticket Run Plan), with
+/// the label the Run button says.
+#[tauri::command]
+pub fn ticket_run_plan(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<TicketRunView> {
+    let settings = state.config.load_settings().map_err(message)?.agents;
+    on_space(&window, &state, &space, |s| {
+        s.with(|sp| {
+            let plan = sp.plan_of(&path).unwrap_or(path.clone());
+            let run = sp.ticket_run_plan(&plan, &settings).map_err(message)?;
+            let label = run.label(sp).map_err(message)?;
+            Ok(TicketRunView { run, label })
+        })
+    })
+}
+
+/// Run on a plan: its best Ticket Run Plan. A parallel run starts every
+/// ready ticket in its own worktree (and later what each Done unblocks);
+/// one ticket builds as Run always did.
+#[tauri::command]
+pub fn agent_run_plan(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    agent: Option<String>,
+) -> CommandResult<Vec<crate::agent::RunRecord>> {
+    let mut settings = state.config.load_settings().map_err(message)?.agents;
+    if let Some(agent) = agent.as_deref() {
+        settings.default = agent_named(agent)?;
+    }
+    let run = on_space(&window, &state, &space, |s| {
+        s.with(|sp| {
+            let plan = sp.plan_of(&path).unwrap_or(path.clone());
+            sp.ticket_run_plan(&plan, &settings).map_err(message)
+        })
+    })?;
+    match run.mode {
+        TicketRunMode::Parallel => on_space(&window, &state, &space, |s| {
+            state
+                .ticket_runs
+                .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
+        }),
+        TicketRunMode::One => {
+            let agent = Some(settings.default.name().to_string());
+            start_run(
+                &window,
+                &state,
+                &space,
+                &path,
+                agent,
+                None,
+                RunFor::NextStep,
+            )
+            .map(|r| vec![r])
+        }
+    }
+}
+
+/// A plan's Run as the button shows it.
+#[derive(serde::Serialize)]
+pub struct TicketRunView {
+    #[serde(flatten)]
+    run: slate_core::ticket_runs::TicketRunPlan,
+    label: String,
 }
 
 /// "Send answers" on a grill round: the grill skill again on its plan,

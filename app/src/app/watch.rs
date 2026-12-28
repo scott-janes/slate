@@ -324,6 +324,7 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                         .semantic
                         .follow(&state.config, &batch.space, &batch.changes);
                     note_changes(&state, &batch);
+                    advance_ticket_runs(&handle, &batch.space);
                     let outside: Vec<String> = batch
                         .changes
                         .iter()
@@ -349,4 +350,38 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         },
         links,
     );
+}
+
+/// After a change in `space`, its active parallel runs start what is due
+/// (a ticket's Done frees a slot or unblocks one), off the watcher's
+/// thread; each start or failure is a toast.
+fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &str) {
+    use tauri::{Emitter, Manager};
+    if handle.state::<State>().ticket_runs.active(space) == 0 {
+        return;
+    }
+    let (handle, space) = (handle.clone(), space.to_string());
+    std::thread::spawn(move || {
+        let state = handle.state::<State>();
+        let results = {
+            let watchers = state.watchers.locked();
+            let ws = WindowSpace::new(&state.config, &space, watchers.get(&space));
+            state
+                .ticket_runs
+                .advance(&ws, &state.agent_env, &|req| state.agents.run(req))
+        };
+        for result in results {
+            let event = match result {
+                Ok(run) => crate::agent::AgentEvent::Notice {
+                    text: format!(
+                        "Started {} in its own worktree",
+                        run.ticket.as_deref().unwrap_or(&run.page)
+                    ),
+                    error: false,
+                },
+                Err(text) => crate::agent::AgentEvent::Notice { text, error: true },
+            };
+            let _ = handle.emit(AGENT_EVENT, event);
+        }
+    });
 }

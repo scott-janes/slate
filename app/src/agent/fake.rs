@@ -9,19 +9,19 @@ use slate_core::agents::CommandLine;
 
 use super::*;
 
-pub(super) type Stdin = Arc<Mutex<Vec<String>>>;
+pub(crate) type Stdin = Arc<Mutex<Vec<String>>>;
 
 /// A fake process: records its stdin; the test plays its output.
 #[derive(Default)]
-pub(super) struct FakeRunner {
-    pub(super) spawned: Mutex<Vec<(CommandLine, Stdin)>>,
-    pub(super) sinks: Mutex<Vec<Arc<EventSink>>>,
-    pub(super) killed: Arc<Mutex<Vec<usize>>>,
-    pub(super) outputs: Mutex<Vec<CommandLine>>,
-    pub(super) answers: Mutex<HashMap<String, (i32, String)>>,
+pub(crate) struct FakeRunner {
+    pub(crate) spawned: Mutex<Vec<(CommandLine, Stdin)>>,
+    pub(crate) sinks: Mutex<Vec<Arc<EventSink>>>,
+    pub(crate) killed: Arc<Mutex<Vec<usize>>>,
+    pub(crate) outputs: Mutex<Vec<CommandLine>>,
+    pub(crate) answers: Mutex<HashMap<String, (i32, String)>>,
     /// Each process exits at once, on its own thread, and takes a while
     /// to take its first line (a pipe that's slow to fill).
-    pub(super) exits_at_once: std::sync::atomic::AtomicBool,
+    pub(crate) exits_at_once: std::sync::atomic::AtomicBool,
 }
 
 struct FakeProcess {
@@ -75,14 +75,14 @@ impl ProcessRunner for FakeRunner {
 }
 
 impl FakeRunner {
-    pub(super) fn play(&self, n: usize, event: ProcessEvent) {
+    pub(crate) fn play(&self, n: usize, event: ProcessEvent) {
         let sink = self.sinks.lock().unwrap()[n].clone();
         sink(event);
     }
-    pub(super) fn stdin(&self, n: usize) -> Vec<String> {
+    pub(crate) fn stdin(&self, n: usize) -> Vec<String> {
         self.spawned.lock().unwrap()[n].1.lock().unwrap().clone()
     }
-    pub(super) fn spawned(&self) -> Vec<String> {
+    pub(crate) fn spawned(&self) -> Vec<String> {
         self.spawned
             .lock()
             .unwrap()

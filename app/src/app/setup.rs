@@ -110,6 +110,7 @@ pub fn run(
                 repo_runner,
                 crate::repo::REPO_STATUS_TTL,
             ),
+            ticket_runs: TicketRuns::default(),
         })
         .setup(move |app| {
             use tauri::Manager;
@@ -313,6 +314,8 @@ pub fn run(
             commands::agents::sw_plugin_notices,
             commands::agents::agent_run,
             commands::agents::agent_run_worktree,
+            commands::agents::ticket_run_plan,
+            commands::agents::agent_run_plan,
             commands::agents::agent_send_answers,
             commands::agents::agent_stop,
             commands::agents::agent_new_session,

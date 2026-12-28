@@ -1,6 +1,6 @@
 //! The Ticket Run Plan: a plan's best defaults (parallel when two or more
 //! tickets are ready, else one ticket; Settings → Agents' run mode and max
-//! at once) and what to start now, given the running set.
+//! at once) and what to start now, given the tickets the run started.
 
 mod support;
 
@@ -107,10 +107,9 @@ fn a_parallel_run_starts_ready_tickets_up_to_max_then_what_done_unblocks() {
     let running = [ticket_path(1), ticket_path(2)];
     assert!(space.tickets_to_start(&run, &running).unwrap().is_empty());
 
-    // TICK-001 Done: a slot frees; the next ready by id is TICK-003, then
+    // TICK-001 Done: its slot frees; the next ready by id is TICK-003, then
     // TICK-005 (unblocked) waits for the slot after.
     ticket(&env, 1, "status: done\n");
-    let running = [ticket_path(2)];
     assert_eq!(
         space.tickets_to_start(&run, &running).unwrap(),
         vec![ticket_path(3)]

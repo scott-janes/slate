@@ -13,7 +13,7 @@
 
 mod connect;
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
 mod process;
 mod runs;
 mod sw_install;

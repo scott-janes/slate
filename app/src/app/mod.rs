@@ -52,6 +52,7 @@ mod links;
 mod settings;
 mod setup;
 mod spaces;
+mod ticket_runs;
 mod watch;
 mod window_space;
 mod windows;
@@ -64,6 +65,7 @@ pub use links::*;
 pub use settings::*;
 pub use setup::*;
 pub use spaces::*;
+pub use ticket_runs::*;
 pub use watch::*;
 pub use window_space::*;
 pub use windows::*;
@@ -130,6 +132,8 @@ struct State {
     history: Mutex<AutoCommit>,
     /// Tickets' repo status, kept a short while (see `crate::repo`).
     repo_status: crate::repo::RepoStatusCache,
+    /// Plans' parallel runs under way (see `TicketRuns`).
+    ticket_runs: TicketRuns,
 }
 
 impl State {

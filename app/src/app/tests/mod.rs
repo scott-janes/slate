@@ -12,6 +12,7 @@ mod pages;
 mod settings;
 mod setup;
 mod spaces;
+mod ticket_runs;
 mod watch;
 mod worktrees;
 

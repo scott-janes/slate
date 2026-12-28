@@ -1,0 +1,147 @@
+//! A parallel run: every ready ticket of the plan starts at once (up to
+//! max), each in its own worktree (real git in a temp repo), titled
+//! terminal and session, through the fake process runner; a ticket's Done
+//! starts what it unblocks; the run ends once every ticket is Done.
+
+use std::sync::Arc;
+
+use super::agents::{agent_env, give_repo};
+use super::*;
+use crate::agent::AgentRuns;
+use crate::agent::fake::FakeRunner;
+use slate_core::ticket_runs::TicketRunMode;
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+}
+
+fn ticket(root: &std::path::Path, n: u32, front: &str) {
+    std::fs::write(
+        root.join(format!("notes/plans/v1/tickets/TICK-0{n}-t.md")),
+        format!("---\ntype: ticket\nid: TICK-0{n}\n{front}---\n# TICK-0{n}: T\n"),
+    )
+    .unwrap();
+}
+
+const PLAN: &str = "plans/v1/plan.md";
+const T20: &str = "plans/v1/tickets/TICK-020-t.md";
+const T21: &str = "plans/v1/tickets/TICK-021-t.md";
+const T22: &str = "plans/v1/tickets/TICK-022-t.md";
+
+/// Plan v1 in project `p` (a repo on `main`): TICK-020 and TICK-021
+/// ready, TICK-022 waiting on TICK-020.
+fn setup(root: &std::path::Path) -> std::path::PathBuf {
+    std::fs::create_dir_all(root.join("notes/plans/v1/tickets")).unwrap();
+    std::fs::write(
+        root.join("notes").join(PLAN),
+        "---\ntype: plan\nproject: p\n---\n# V1\n",
+    )
+    .unwrap();
+    ticket(root, 20, "status: todo\n");
+    ticket(root, 21, "status: todo\n");
+    ticket(root, 22, "status: todo\nblocked_by: [TICK-020]\n");
+    let repo = give_repo(root);
+    git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(repo.join("readme"), "r").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "--quiet", "-m", "Start"]);
+    repo
+}
+
+fn agent_runs(fake: &Arc<FakeRunner>) -> AgentRuns {
+    AgentRuns::new(fake.clone(), Arc::new(|_| {}), Arc::new(|| 1000))
+}
+
+#[test]
+fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unblocks() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let repo = setup(root.path());
+    let fake = Arc::new(FakeRunner::default());
+    let runs = agent_runs(&fake);
+    let ticket_runs = TicketRuns::default();
+    let start = |req| runs.run(req);
+
+    let run = notes(&config)
+        .with(|s| {
+            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+                .map_err(message)
+        })
+        .unwrap();
+    assert_eq!(run.mode, TicketRunMode::Parallel);
+    let started = ticket_runs
+        .start(&notes(&config), run, &env, &start)
+        .unwrap();
+
+    let by_ticket: Vec<(Option<&str>, Option<&str>)> = started
+        .iter()
+        .map(|r| (r.ticket.as_deref(), r.worktree.as_deref()))
+        .collect();
+    let wt = |id: &str| {
+        repo.join(format!(".worktrees/v1-{id}"))
+            .display()
+            .to_string()
+    };
+    let (w20, w21) = (wt("TICK-020"), wt("TICK-021"));
+    assert_eq!(
+        by_ticket,
+        vec![
+            (Some(T20), Some(w20.as_str())),
+            (Some(T21), Some(w21.as_str()))
+        ]
+    );
+    // Each terminal opens in its worktree, titled with its ticket's id.
+    let opened = fake
+        .outputs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        opened.contains(&w20) && opened.contains("TICK-020"),
+        "{opened}"
+    );
+    assert!(
+        opened.contains(&w21) && opened.contains("TICK-021"),
+        "{opened}"
+    );
+    // A new session each, kept by the ticket's uid.
+    assert_ne!(started[0].session, started[1].session);
+    assert!(started.iter().all(|r| r.session.is_some()));
+    assert_eq!(ticket_runs.active("notes"), 1);
+
+    // Nothing changed: nothing more starts.
+    assert!(
+        ticket_runs
+            .advance(&notes(&config), &env, &start)
+            .is_empty()
+    );
+
+    // TICK-020 Done: TICK-022 (unblocked) starts in its worktree.
+    ticket(root.path(), 20, "status: done\n");
+    let next = ticket_runs.advance(&notes(&config), &env, &start);
+    assert_eq!(next.len(), 1);
+    let next = next.into_iter().next().unwrap().unwrap();
+    assert_eq!(next.ticket.as_deref(), Some(T22));
+    assert_eq!(next.worktree, Some(wt("TICK-022")));
+
+    // Every ticket Done: the run is over.
+    ticket(root.path(), 21, "status: done\n");
+    ticket(root.path(), 22, "status: done\nblocked_by: [TICK-020]\n");
+    assert!(
+        ticket_runs
+            .advance(&notes(&config), &env, &start)
+            .is_empty()
+    );
+    assert_eq!(ticket_runs.active("notes"), 0);
+}
