@@ -21,7 +21,7 @@ Check with the user that these seams match their expectations (in a slate panel 
 
 3. Write the spec using the template below, then publish it to the notebook with `nb.write`. Specs live in the plan folder: `projects/<slug>/plans/<plan-slug>/spec/SPEC-NNN-<topic>.md` (allocate NNNN per plan per the layout reference). No plan yet for this work → derive/confirm a plan slug and create the folder with a stub `plan.md` first. Frontmatter `status: awaiting-you` + `stage: draft` puts it in the Board's "Awaiting you" column: that is the approval request, no card line needed.
 
-4. Tell the user it is waiting in slate's Board under "Awaiting you". When they approve in chat, `nb.status(spec, todo)` and `nb.stage(spec, ready)`, then `nb.stage(plan, specced)`. Approve on the Board sets only the spec; the tickets skill moves the plan to `specced`.
+4. Tell the user it is waiting in slate's Board under "Awaiting you". When they approve in chat, `nb.status(spec, todo)` and `nb.stage(spec, ready)`, then `nb.stage(plan, specced)`. Approve on the Board does the same (it moves a `grilled` plan to `specced`).
 
 <spec-template>
 

@@ -190,7 +190,9 @@ something to write.
    `size: small` when the Decisions fit **one PR** (always for lite), else
    `size: large`. slate reads it: a grilled
    `small` plan's next step is Build, a `large` one's Write spec. Then
-   `nb.stage(plan, grilled)` and `nb.status(plan, todo)`.
+   `nb.stage(plan, grilled)` and `nb.status(plan, todo)`; a plan that
+   already has a spec (a re-grill) goes back to `nb.stage(plan, specced)`
+   instead (the spec is still its next step's input).
 3. Anything still waiting on the user stays `awaiting-you`.
 4. Recommend the next step, one line:
    - `size: small` → fast path: `/sw:build <plan-slug>` builds straight

@@ -359,6 +359,9 @@ The Board shows work that needs the user or is moving, not every Page:
   plan's tickets everywhere: its card's count, its pipeline's stages and
   done/total, and its stack. A Page with no `type` in a `tickets/` folder
   that no plan holds is not a card.
+- **Make tickets is offered once**: a plan whose spec has its own open
+  card (Awaiting you or To do) has no run button; the spec's card carries
+  Make tickets (and has none while it waits for approval).
 - **A plan card's Build names the ticket it runs**: the lowest-numbered
   of its tickets in To do waiting on nothing open ("Build TICK-036"), as
   the build takes them in order.
@@ -627,7 +630,10 @@ Approve (Enter on a spec in Awaiting you, then Approve) sets the spec's
 `status: todo` and `stage: ready`, which moves it to To do (an old `state:`
 line is rewritten as [Migrating `state:`](#migrating-state) says first),
 and `since: <today>` as any move to another column does (see
-[Moving a card](#moving-a-card)). Only a `type: spec` Page can be approved.
+[Moving a card](#moving-a-card)). Its plan (the nearest folder above it
+with a `plan.md`), when its stage is `grilled`, gets `stage: specced`; a
+plan at any other stage is left alone. Only a `type: spec` Page can be
+approved.
 
 #### Example: approve-spec
 

@@ -476,6 +476,10 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
     }
     if (c.kind === "spec") c.page!.run = null;
   }
+  // Make tickets is offered once (slate-core's linked_page_cards): a plan whose spec has an open card leaves it to the spec.
+  for (const plan of plans) {
+    if (plan.page!.run === "Make tickets" && cards.some((c) => c.kind === "spec" && !c.done && c.page!.plan === plan.path)) plan.page!.run = null;
+  }
   return cards;
 }
 

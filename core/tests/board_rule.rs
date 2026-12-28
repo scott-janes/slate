@@ -668,3 +668,50 @@ fn a_round_about_an_inbox_page_is_its_own_card_awaiting_you_with_its_open_count(
     assert_eq!((round.progress.open, round.progress.total), (2, 3));
     assert_eq!(action(round), Some("Answer 2 questions"));
 }
+
+/// Approve on the Board says the plan is specced as well as the spec ready,
+/// as approving in chat does, so the plan card's stage pill reads specced.
+/// Only a `grilled` plan moves: a plan still grilling or already past
+/// specced keeps its stage.
+#[test]
+fn approving_a_spec_moves_its_grilled_plan_to_specced() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/auth/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# Auth\n",
+    );
+    env.put(
+        "plans/auth/spec/SPEC-001.md",
+        "---\ntype: spec\nstatus: awaiting-you\nstage: draft\n---\n# SPEC-001\n",
+    );
+    env.put(
+        "plans/pay/plan.md",
+        "---\ntype: plan\nstatus: awaiting-you\nstage: grilling\n---\n# Pay\n",
+    );
+    env.put(
+        "plans/pay/spec/SPEC-001.md",
+        "---\ntype: spec\nstatus: awaiting-you\nstage: draft\n---\n# SPEC-001\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+
+    let auth = notes
+        .approve_spec("plans/auth/spec/SPEC-001.md", Author::User, day(TODAY))
+        .unwrap();
+    let pay = notes
+        .approve_spec("plans/pay/spec/SPEC-001.md", Author::User, day(TODAY))
+        .unwrap();
+
+    assert_eq!(
+        env.contents("plans/auth/plan.md"),
+        "---\ntype: plan\nstatus: todo\nstage: specced\n---\n# Auth\n"
+    );
+    assert_eq!(
+        auth.plan.as_ref().map(|w| w.path().to_string()),
+        Some("plans/auth/plan.md".to_string())
+    );
+    assert_eq!(
+        env.contents("plans/pay/plan.md"),
+        "---\ntype: plan\nstatus: awaiting-you\nstage: grilling\n---\n# Pay\n"
+    );
+    assert!(pay.plan.is_none());
+}

@@ -29,8 +29,9 @@ the lifecycle):
 
 - **plan**: created `status: awaiting-you`, `stage: draft` → grill running
   `stage: grilling` → grilled `status: todo`, `stage: grilled` → spec
-  approved `stage: specced` → `status: doing` while building →
-  `status: done`
+  approved `stage: specced` (in chat or on the Board) → `status: doing`
+  while building → `status: done`. A re-grill of a plan with a spec ends
+  at `specced` again, not `grilled`.
 - **spec**: `status: awaiting-you`, `stage: draft` (the approval request)
   → approved `status: todo`, `stage: ready` → `status: done` as soon as
   `tickets` writes its tickets (the work is in the tickets now)

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::heading;
 use crate::cards::{Card, DEFAULT_AGENT, PageContext, RoundCount, TODO_PAGE, Task};
+use crate::claude::SwCommand;
 use crate::format::Document;
 use crate::grill;
 use crate::pages::{Author, PageError, Written};
@@ -548,6 +549,15 @@ pub struct EditedPage {
     pub written: Written,
 }
 
+/// An approved spec: the spec as it is now and its write, and its plan's
+/// write when the plan moved from `grilled` to `specced`.
+#[derive(Debug)]
+pub struct ApprovedSpec {
+    pub card: PageCard,
+    pub written: Written,
+    pub plan: Option<Written>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum PageCardError {
     #[error(transparent)]
@@ -630,6 +640,21 @@ impl Space {
                 card.run = self.for_claude(&card.path).ok().map(|next| next.command);
             }
         }
+        // Make tickets is offered once: a plan whose spec has its own open
+        // card (Awaiting you or To do) leaves it to the spec's card.
+        let open_specs: std::collections::HashSet<String> = cards
+            .iter()
+            .filter(|c| c.kind.as_deref() == Some("spec") && c.column != Column::Done)
+            .filter_map(|c| c.plan.clone())
+            .collect();
+        for card in &mut cards {
+            if card.kind.as_deref() == Some("plan")
+                && card.run == Some(SwCommand::Tickets)
+                && open_specs.contains(&card.path)
+            {
+                card.run = None;
+            }
+        }
         Ok(cards)
     }
 
@@ -641,7 +666,7 @@ impl Space {
         path: &str,
         by: Author,
         today: Date,
-    ) -> Result<EditedPage, PageCardError> {
+    ) -> Result<ApprovedSpec, PageCardError> {
         let page = self.read(path)?;
         let doc = page.document();
         if doc.value("type") != Some("spec") {
@@ -654,10 +679,34 @@ impl Space {
         new.set("status", Column::Todo.as_str());
         new.set("stage", "ready");
         crate::status::entered(&mut new, before, Column::Todo, today);
-        let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
+        let written = self.write_over(page.path(), page.text(), new.as_str(), by.clone())?;
         let card =
             PageCard::read(self.name(), page.path(), new.as_str()).expect("a spec is a Page card");
-        Ok(EditedPage { card, written })
+        let plan = self.mark_plan_specced(page.path(), by)?;
+        Ok(ApprovedSpec {
+            card,
+            written,
+            plan,
+        })
+    }
+
+    /// The approved spec's plan, when it is `grilled`, goes to `stage:
+    /// specced` (as approving in chat does); any other stage is left alone.
+    /// Returns the plan's write, if there was one.
+    fn mark_plan_specced(&self, spec: &str, by: Author) -> Result<Option<Written>, PageError> {
+        let Some(plan) = self.plan_md_of(spec) else {
+            return Ok(None);
+        };
+        let page = self.read(&plan)?;
+        let doc = page.document();
+        let read = crate::status::read(page.path(), doc);
+        if doc.value("type") != Some("plan") || read.stage.as_deref() != Some("grilled") {
+            return Ok(None);
+        }
+        let mut new = crate::status::migrate(page.path(), doc).unwrap_or_else(|| doc.clone());
+        new.set("stage", "specced");
+        let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
+        Ok(Some(written))
     }
 
     /// Moves the Page card at `path` to `edit.column` (or ticks it into, or

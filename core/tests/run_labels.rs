@@ -226,9 +226,9 @@ fn board_cards_whose_next_step_is_an_agents_carry_its_run_label() {
         "a draft plan is Awaiting you: yours to review"
     );
     assert_eq!(
-        of("plans/v2/plan.md").0.as_deref(),
-        Some("Make tickets"),
-        "a grilled plan with a spec"
+        of("plans/v2/plan.md").0,
+        None,
+        "a plan whose spec has its own open card leaves Make tickets to it"
     );
     assert_eq!(
         of("plans/v2/spec/spec.md").0.as_deref(),
@@ -340,5 +340,61 @@ fn a_plan_cards_build_names_the_lowest_numbered_ready_ticket() {
     assert_eq!(
         serde_json::to_value(&card).unwrap()["page"]["run"],
         "Build TICK-002"
+    );
+}
+
+/// Make tickets is offered once: on the spec's card while the spec is open
+/// (Awaiting you or To do), on the plan's card only when no open spec card
+/// carries it.
+#[test]
+fn make_tickets_is_on_the_spec_card_not_also_its_plans() {
+    let space = TempSpace::new();
+    space.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: specced\n---\n# A\n",
+    );
+    space.put(
+        "plans/a/spec/SPEC-001.md",
+        "---\ntype: spec\nstatus: todo\nstage: ready\n---\n# SPEC-001\n",
+    );
+    space.put(
+        "plans/b/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# B\n",
+    );
+    space.put(
+        "plans/b/spec/SPEC-001.md",
+        "---\ntype: spec\nstatus: awaiting-you\nstage: draft\n---\n# SPEC-001\n",
+    );
+    space.put(
+        "plans/c/plan.md",
+        "---\ntype: plan\nstatus: todo\nstage: specced\n---\n# C\n",
+    );
+    space.put(
+        "plans/c/spec/SPEC-001.md",
+        "---\ntype: spec\nstatus: done\nstage: ready\ndone: 2025-01-01\n---\n# SPEC-001\n",
+    );
+    let spaces = space.spaces();
+    let s = spaces.get(None).unwrap();
+    let cards = s.linked_page_cards().unwrap();
+    let run = |path: &str| {
+        cards
+            .iter()
+            .find(|c| c.path == path)
+            .unwrap()
+            .run
+            .map(|r| r.label().to_string())
+    };
+
+    assert_eq!(run("plans/a/plan.md"), None);
+    assert_eq!(
+        run("plans/a/spec/SPEC-001.md").as_deref(),
+        Some("Make tickets")
+    );
+    assert_eq!(run("plans/b/plan.md"), None, "its spec waits for approval");
+    assert_eq!(run("plans/b/spec/SPEC-001.md"), None);
+    assert_eq!(
+        run("plans/c/plan.md").as_deref(),
+        Some("Make tickets"),
+        "no open spec card carries it"
     );
 }
