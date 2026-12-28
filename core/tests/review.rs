@@ -318,3 +318,73 @@ fn review_refuses_a_path_outside_the_space() {
     }
     let _ = std::fs::remove_file(outside);
 }
+
+// --- Status bookkeeping is not a change to review (TICK-006) ---------------
+
+const TICKET: &str =
+    "---\ntype: ticket\nid: TICK-001\nstatus: todo\n---\n# TICK-001: Board\n\nBuild the Board.\n";
+
+/// A repo with a ticket committed by the tester, then `edited` committed by
+/// Claude through slate mcp.
+fn claude_edited_the_ticket(edited: &str) -> Env {
+    let env = TempSpace::new();
+    git(&env.dir(), &["init", "--quiet"]);
+    env.put("ticket.md", TICKET);
+    git(&env.dir(), &["add", "-A"]);
+    git(&env.dir(), &["commit", "--quiet", "-m", "Start"]);
+    let space = env.spaces().default_space().clone();
+    env.put("ticket.md", edited);
+    space
+        .commit_pages(&["ticket.md".to_string()], By::Claude)
+        .unwrap();
+    Env { env, space }
+}
+
+#[test]
+fn a_change_only_to_status_stage_done_priority_since_or_blocked_reason_is_not_reviewed() {
+    let e = claude_edited_the_ticket(
+        "---\ntype: ticket\nid: TICK-001\nstatus: done\nstage: built\npriority: 1\nsince: 2026-12-28\ndone: 2026-12-28\n---\n# TICK-001: Board\n\nBuild the Board.\n",
+    );
+
+    assert_eq!(e.review().list(now(), &[]), vec![]);
+}
+
+#[test]
+fn with_a_real_edit_too_only_the_real_edit_is_shown() {
+    let e = claude_edited_the_ticket(
+        "---\ntype: ticket\nid: TICK-001\nstatus: done\ndone: 2026-12-28\n---\n# TICK-001: Board\n\nBuild the Board, with filters.\n",
+    );
+
+    let list = e.review().list(now(), &[]);
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].added, list[0].removed, list[0].state),
+        (1, 1, ReviewState::Pending)
+    );
+    let d = e.review().diff("ticket.md", now(), &[]).unwrap();
+    assert_eq!(d.hunks.len(), 1);
+    let lines: Vec<&str> = d.hunks[0]
+        .old
+        .iter()
+        .chain(&d.hunks[0].new)
+        .map(|l| l.trim_end())
+        .collect();
+    assert_eq!(
+        lines,
+        ["Build the Board.", "Build the Board, with filters."]
+    );
+
+    let left = e.review().accept_hunk("ticket.md", 0, now(), &[]).unwrap();
+    assert_eq!(left.entry.state, ReviewState::Accepted);
+}
+
+#[test]
+fn a_change_to_any_other_frontmatter_key_is_still_reviewed() {
+    let e = claude_edited_the_ticket(
+        "---\ntype: ticket\nid: TICK-001\nstatus: todo\nblocked_by: [TICK-000]\n---\n# TICK-001: Board\n\nBuild the Board.\n",
+    );
+
+    let list = e.review().list(now(), &[]);
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].added, list[0].removed), (1, 0));
+}

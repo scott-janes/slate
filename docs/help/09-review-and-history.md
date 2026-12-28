@@ -17,7 +17,8 @@ A Space that isn't a git repository is never committed: REVIEW offers
 ## REVIEW
 
 The sidebar's **Changed** list holds the Pages changed outside slate this
-week. The view shows a Page's diff, side by side or inline, against what
+week. A change that only moves a card (its `status:`, `stage:`, `done:`,
+`priority:` and the like) isn't listed. The view shows a Page's diff, side by side or inline, against what
 you last reviewed. The buttons above it, and a small float by the hunk in
 hand, show these keys:
 

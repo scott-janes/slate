@@ -9,6 +9,7 @@
 //! against its text before the earliest outside commit in the window (or
 //! the last commit, when its outside change isn't committed yet).
 
+use crate::format::Document;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -213,8 +214,23 @@ impl<'a> Review<'a> {
         changes
     }
 
-    /// The base a Page is diffed against, and its label.
-    fn base_of(&self, path: &str, change: &Change, record: Option<&Record>) -> (String, String) {
+    /// The base a Page is diffed against, and its label. It takes the
+    /// Page's current status bookkeeping (`BOOKKEEPING`), so a change to
+    /// those alone is nothing to review.
+    fn base_of(
+        &self,
+        path: &str,
+        change: &Change,
+        record: Option<&Record>,
+        current: &str,
+    ) -> (String, String) {
+        let (base, label) = self.raw_base(path, change, record);
+        (with_bookkeeping_of(&base, current), label)
+    }
+
+    /// The base before it takes the current bookkeeping: what you last
+    /// reviewed, else the Page before its first outside change.
+    fn raw_base(&self, path: &str, change: &Change, record: Option<&Record>) -> (String, String) {
         if let Some(r) = record {
             return (r.base.clone(), "last reviewed".to_string());
         }
@@ -248,7 +264,7 @@ impl<'a> Review<'a> {
         record: Option<&Record>,
     ) -> Option<(ReviewEntry, String, String)> {
         let current = self.current(path).ok()?;
-        let (base, label) = self.base_of(path, change, record);
+        let (base, label) = self.base_of(path, change, record, &current);
         let (added, removed) = diff::counts(&base, &current);
         let changed = added + removed > 0;
         let pending = record.is_none_or(|r| change.time > r.reviewed_at) && changed;
@@ -318,7 +334,7 @@ impl<'a> Review<'a> {
                 current,
             },
             None => {
-                let (base, base_label) = self.base_of(path, &change, None);
+                let (base, base_label) = self.base_of(path, &change, None, &current);
                 ReviewDiff {
                     entry: ReviewEntry {
                         path: path.to_string(),
@@ -489,4 +505,50 @@ fn who(by: By, author: &str) -> String {
         By::Outside if author.is_empty() => "outside slate".to_string(),
         By::Outside => author.to_string(),
     }
+}
+
+/// Frontmatter keys slate and the agents write as status bookkeeping: a
+/// change to these alone isn't a change to review.
+const BOOKKEEPING: [&str; 6] = [
+    "status",
+    "stage",
+    "done",
+    "priority",
+    "since",
+    "blocked_reason",
+];
+
+/// `base` with `current`'s bookkeeping keys: `current`'s frontmatter, in
+/// its order, with every other key put back as `base` has it (set, changed
+/// or removed), then `base`'s body. A change to the bookkeeping alone leaves
+/// nothing to review; any other change still shows.
+fn with_bookkeeping_of(base: &str, current: &str) -> String {
+    let old = Document::parse(base);
+    let mut doc = Document::parse(current);
+    if old.frontmatter().is_empty() || doc.frontmatter().is_empty() {
+        return base.to_string();
+    }
+    let keys: Vec<String> = old
+        .frontmatter()
+        .iter()
+        .chain(doc.frontmatter().iter())
+        .map(|(k, _)| k.to_string())
+        .filter(|k| !BOOKKEEPING.contains(&k.as_str()))
+        .collect();
+    for key in keys {
+        match (
+            old.get(&key).map(str::to_string),
+            doc.get(&key).map(str::to_string),
+        ) {
+            (a, b) if a == b => {}
+            (Some(value), _) => doc.set(&key, &value),
+            (None, Some(_)) => doc.remove(&key),
+            (None, None) => {}
+        }
+    }
+    let head = doc.body_start();
+    let mut text = doc.into_string();
+    text.truncate(head);
+    text.push_str(&base[old.body_start()..]);
+    text
 }
