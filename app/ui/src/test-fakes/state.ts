@@ -51,6 +51,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const reviewGate = new Set(options.reviewGate ?? []);
   const guards = options.guards ?? {};
   const ticketRuns = options.ticketRuns ?? {};
+  const runChoices = options.runChoices ?? {};
   const semantic = { enabled: options.semantic ?? false, downloaded: options.semantic ?? false };
   const semanticStatus = () => ({
     enabled: semantic.enabled,
@@ -326,6 +327,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     reviewGate,
     guards,
     ticketRuns,
+    runChoices,
     semantic,
     semanticStatus,
     STOP,

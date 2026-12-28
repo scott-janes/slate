@@ -28,13 +28,15 @@
     oncopy: () => void;
     /** Build in a worktree: the ticket beside the one building in the checkout. */
     onworktree?: () => void;
+    /** Run with options…: the ▾ item on a plan (SPC a o). */
+    onoptions?: () => void;
     /** On a plan, says what Run does when its Ticket Run Plan is parallel ("Run 3 in parallel"; `onrun` runs it, as SPC a a does). */
     plans?: boolean;
     /** The step read (null: none), so the palette says the same. */
     onstep?: (step: NextStep | null) => void;
   }
 
-  let { agents, space, path, revision, onrun, oncopy, onworktree, plans = false, onstep }: Props = $props();
+  let { agents, space, path, revision, onrun, oncopy, onworktree, onoptions, plans = false, onstep }: Props = $props();
 
   let step = $state<NextStep | null>(null);
   /** A plan's Ticket Run Plan: parallel → the main part runs it. */
@@ -103,6 +105,8 @@
           { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
           { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },
         ]),
+    // Run with options…: on a plan with tickets to run.
+    ...(ticketRun?.tickets.length && onoptions ? [{ id: "options", label: "Run with options…", detail: "SPC a o", run: onoptions, needsAgent: true }] : []),
     { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
     ...(held ? [] : [{ id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true }]),
   ]);
@@ -177,7 +181,7 @@
             role="menuitem"
             tabindex="-1"
             aria-label={item.label}
-            data-action={item.id === "anyway" ? "card-menu.anyway" : undefined}
+            data-action={item.id === "anyway" ? "card-menu.anyway" : item.id === "options" ? "agent-run-options" : undefined}
             class={["row w-full", i === at && "selected"]}
             disabled={item.needsAgent && disabled}
             title={item.needsAgent && disabled ? NOT_CONNECTED : undefined}

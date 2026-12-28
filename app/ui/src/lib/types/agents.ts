@@ -194,6 +194,23 @@ export interface TicketRun {
   label: string;
 }
 
+/** An open ticket in Run with options… (slate-core `RunChoice`): ready, waiting on open tickets, or in Blocked / Awaiting you (not pickable). */
+export interface RunChoice {
+  path: string;
+  id: string;
+  title: string;
+  column: "todo" | "doing" | "blocked" | "awaiting-you" | "done";
+  ready: boolean;
+  waits_on: string[];
+}
+
+/** Run with options…: the plan's best run, its open tickets, and Settings' max at once. */
+export interface RunOptions {
+  best: TicketRun;
+  tickets: RunChoice[];
+  max_default: number;
+}
+
 /** What an agent session is doing (slate-core `Activity`): mid-turn, or its turn ended with the session open. */
 export interface Activity {
   session: string;

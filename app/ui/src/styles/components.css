@@ -275,7 +275,9 @@
     border-radius: var(--radius);
     background: var(--chrome-bg);
   }
-  .segmented > button {
+  /* A button may sit in a span carrying its tooltip (a disabled one shows none). */
+  .segmented > button,
+  .segmented > span > button {
     height: 22px;
     white-space: nowrap;
     padding: 0 10px;
@@ -284,10 +286,16 @@
     font-size: var(--text-xs);
     font-weight: 500;
   }
-  .segmented > button:hover {
+  .segmented > button:hover,
+  .segmented > span > button:hover:not(:disabled) {
     color: var(--chrome-fg);
   }
-  .segmented > button[aria-pressed="true"] {
+  .segmented button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .segmented > button[aria-pressed="true"],
+  .segmented > span > button[aria-pressed="true"] {
     background: var(--surface-2);
     box-shadow: 0 0 0 1px var(--chrome-border), var(--shadow-card);
     color: var(--chrome-fg);

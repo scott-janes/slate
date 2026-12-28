@@ -39,6 +39,7 @@
   import { loadSettings } from "./lib/views";
   import FileToProject from "./lib/FileToProject.svelte";
   import RunProject from "./lib/agent/RunProject.svelte";
+  import RunOptions from "./lib/agent/RunOptions.svelte";
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import TitleBar from "./lib/TitleBar.svelte";
@@ -138,6 +139,17 @@
     report={(e) => w.toasts.error(e)}
     onsaved={() => answerRunProject(w, true)}
     onclose={() => answerRunProject(w, false)}
+  />
+{/if}
+
+{#if w.runOptions}
+  <RunOptions
+    options={w.runOptions.options}
+    onrun={(run) => w.agents.runOptions(w.runOptions?.space ?? "", run)}
+    onclose={() => {
+      w.runOptions = null;
+      w.focusMain();
+    }}
   />
 {/if}
 

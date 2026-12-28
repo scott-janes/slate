@@ -237,6 +237,20 @@ export class AgentStore {
     }
   }
 
+  /** Run with options…'s Run: the run picked (slate-core checks it); true once a ticket started. */
+  async runOptions(space: string, run: Omit<TicketRun, "label">): Promise<boolean> {
+    try {
+      const runs = await api.agentRunOptions(space, run);
+      for (const r of runs) this.started(r);
+      const order = run.mode === "parallel" ? "in parallel, each in its own worktree" : "in order: the rest follow at each Done";
+      this.host.notice(`Building ${run.tickets.length === 1 ? "1 ticket" : `${run.tickets.length} tickets`} ${order}`);
+      return true;
+    } catch (e) {
+      this.host.report(message(e));
+      return false;
+    }
+  }
+
   /** Build in a worktree: the ready ticket at `path` builds in its own worktree and terminal. */
   async runWorktree(space: string, path: string, agent?: AgentKind | null): Promise<AgentRun | null> {
     try {

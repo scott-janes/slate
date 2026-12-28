@@ -145,6 +145,19 @@ async function runPlan(w: AppWindow, agent: AgentKind | null, run: TicketRun) {
   await w.agents.runPlan(name, path, agent, run);
 }
 
+/** Run with options… (SPC a o, the Run button's ▾, WRITE's ⋯): on a plan, opens the modal at its best run. */
+export async function runOptions(w: AppWindow) {
+  const name = w.space?.name;
+  const path = w.session.page?.path;
+  if (!name || !path || !(path === "plan.md" || path.endsWith("/plan.md"))) return void w.toasts.error("Open a plan to run it with options");
+  await w.session.flush();
+  try {
+    w.runOptions = { space: name, path, options: await api.ticketRunOptions(name, path) };
+  } catch (e) {
+    w.toasts.error(message(e));
+  }
+}
+
 /** Build in a worktree (the Run button's ▾): the open ticket in its own worktree, terminal and session. */
 export async function runWorktree(w: AppWindow) {
   const name = w.space?.name;

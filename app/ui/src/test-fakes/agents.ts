@@ -77,6 +77,21 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       if (run.mode === "continuous") return [F.startRun(space, run.tickets[0], "claude", "terminal", `/sw:build "/Users/me/${space}/${run.tickets[0]}"`)];
       return run.tickets.map((t) => F.startRun(space, t, "claude", "terminal", `/sw:build "/Users/me/${space}/${t}"`));
     }
+    case "ticket_run_options": {
+      // Run with options…: the best run, and the plan's open tickets (the test's `runOptions`, else none).
+      const space = F.shown(args.space);
+      const plan = F.planOf(space, args.path as string) ?? (args.path as string);
+      const run = F.ticketRuns[plan] ?? { mode: "one", tickets: [], max_at_once: 1, agent: "claude", session: "plan", label: "" };
+      return { best: { plan, ...run }, tickets: F.runChoices[plan] ?? [], max_default: 3 };
+    }
+    case "agent_run_options": {
+      // slate-core checks the run; here it starts the first ticket (in order) or each (parallel).
+      const space = F.shown(args.space);
+      const run = args.run as { tickets: string[]; mode: string; agent: AgentKind; session: string };
+      if (run.mode === "parallel" && run.session === "plan") throw new Error("A parallel run gives each ticket a new session: the plan's session is for a run in order");
+      const starts = run.mode === "parallel" ? run.tickets : run.tickets.slice(0, 1);
+      return starts.map((t) => F.startRun(space, t, run.agent, "terminal", `/sw:build "/Users/me/${space}/${t}"`));
+    }
     case "agent_run_worktree": {
       // Build in a worktree: only a ready ticket whose plan is busy with another (slate-core's rule).
       const space = F.shown(args.space);

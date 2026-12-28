@@ -44,7 +44,7 @@ import { Toasts } from "../toasts.svelte";
 import { closeCompare, keepMyEdits, reloadFromDisk } from "./conflict";
 import { ReviewStore } from "../review/reviewStore.svelte";
 import { InsightsStore } from "../insights/insightsStore.svelte";
-import type { GlobalAction, NextStep, Project, RunPlace } from "../api";
+import type { GlobalAction, NextStep, Project, RunOptions, RunPlace } from "../api";
 import type { MenuItem } from "../actions";
 import { PageInfo } from "./pageInfo.svelte";
 import { createGlobalHandlers, createLeaderHandlers } from "./leaderHandlers";
@@ -89,6 +89,8 @@ export class AppWindow {
   settingsPane = $state<ReturnType<typeof Settings>>();
   /** Run's project and repo picker, while a run waits on it (`done` goes on, or not). */
   runProject = $state<{ space: string; path: string; place: RunPlace; done: (ok: boolean) => void } | null>(null);
+  /** Run with options… open on a plan: its Space, plan Page and options. */
+  runOptions = $state<{ space: string; path: string; options: RunOptions } | null>(null);
   /** The plan `f` is filing, and the projects it may go to (null while read). */
   filing = $state<{ plan: string; projects: Project[] | null } | null>(null);
   /** Bumped after each filing, so the views and sidebars read again. */
@@ -512,7 +514,7 @@ export class AppWindow {
   closePicker() {
     this.picker = null;
     void tick().then(() => {
-      if (!this.picker && !this.prompt && !this.harpoonOpen && !this.filing && !this.runProject) this.focusMain();
+      if (!this.picker && !this.prompt && !this.harpoonOpen && !this.filing && !this.runProject && !this.runOptions) this.focusMain();
     });
   }
 
@@ -526,7 +528,7 @@ export class AppWindow {
   closePrompt() {
     this.prompt = null;
     void tick().then(() => {
-      if (!this.picker && !this.prompt && !this.harpoonOpen && !this.filing && !this.runProject) this.focusMain();
+      if (!this.picker && !this.prompt && !this.harpoonOpen && !this.filing && !this.runProject && !this.runOptions) this.focusMain();
     });
   }
 
