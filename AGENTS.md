@@ -117,8 +117,8 @@ it in `make check`.
 - Test first, through public interfaces; expected values are literals or
   format-doc examples. Core tests build Spaces in temp dirs with
   `TempSpace` (`core/tests/support`).
-- Mock only the clock, UID randomness, the embedder, watcher timing, `gh`
-  and Tauri `invoke`. Never the core's own modules or the filesystem.
+- Mock only the clock, UID randomness, the embedder, watcher timing, `gh`,
+  `opencode`, the Trash (`cleanup::Trash`) and Tauri `invoke`. Never the core's own modules or the filesystem.
 - Tests never touch the real home, config, cache or data: set
   `SLATE_CONFIG_DIR`, `HOME` (and `SLATE_CACHE_DIR`/`SLATE_DATA_DIR`) to
   temp dirs. `SLATE_TODAY` fixes the clock.

@@ -14,7 +14,9 @@ The commands and seams are in AGENTS.md; this is the detail.
 - Mock only the clock, UID randomness (`UidSource`), the embedder
   (`FakeEmbedder`; `SLATE_EMBEDDER=fake` in a build with slate-core's
   `fake-embedder` feature, which the app's dev-dependency turns on), watcher
-  timing (`ManualTiming`), `gh`, and Tauri `invoke`. Never the core's own
+  timing (`ManualTiming`), `gh` and `opencode` (at the `CommandRunner`), the
+  Trash (`cleanup::Trash`: a fake that moves files into a temp folder), and
+  Tauri `invoke`. Never the core's own
   modules or the filesystem (use temp dirs). Tests run git for real in temp
   repos. No test loads or downloads the real embedding model.
 - Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp
