@@ -71,7 +71,7 @@ pub(crate) fn roll_up(cards: &[PageCard]) -> HashMap<String, Rollup> {
         .collect();
     let mut rollups: HashMap<String, Rollup> = HashMap::new();
     // Each plan's ticket cards, for its waves.
-    let mut raw: HashMap<String, Vec<&PageCard>> = HashMap::new();
+    let mut plan_cards: HashMap<String, Vec<&PageCard>> = HashMap::new();
     for (plan, card) in tickets {
         let r = rollups.entry(plan.clone()).or_default();
         r.total += 1;
@@ -103,19 +103,18 @@ pub(crate) fn roll_up(cards: &[PageCard]) -> HashMap<String, Rollup> {
             wave: None,
             wave_issue: None,
         });
-        raw.entry(plan.clone()).or_default().push(card);
+        plan_cards.entry(plan.clone()).or_default().push(card);
     }
     for (plan, r) in rollups.iter_mut() {
-        let cards = raw.get(plan).map(Vec::as_slice).unwrap_or_default();
+        let cards = plan_cards.get(plan).map(Vec::as_slice).unwrap_or_default();
         let found = waves(
             &cards
                 .iter()
-                .filter_map(|c| {
-                    Some(WaveTicket {
-                        id: c.ticket_id.as_deref()?,
-                        done: c.done(),
-                        blocked_by: &c.blocked_by,
-                    })
+                .map(|c| WaveTicket {
+                    // The id its row is listed by (its title without an `id:`).
+                    id: c.ticket_id.as_deref().unwrap_or(&c.title),
+                    done: c.done(),
+                    blocked_by: &c.blocked_by,
                 })
                 .collect::<Vec<_>>(),
         );

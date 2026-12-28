@@ -747,3 +747,21 @@ fn a_plan_cards_tickets_carry_the_same_waves_as_its_stack() {
     assert_eq!(rolled, stacked);
     assert_eq!(rolled[3], ("TICK-004".to_string(), Some(2), None));
 }
+
+#[test]
+fn a_ticket_without_an_id_still_has_a_wave_on_its_plan_card() {
+    let env = TempSpace::new();
+    env.put("plans/q/plan.md", "---\ntype: plan\n---\n# Q\n");
+    env.put(
+        "plans/q/tickets/loose.md",
+        "---\ntype: ticket\n---\n# Loose\n",
+    );
+
+    let b = board(&env, &BoardFilter::default());
+    let plan = pages(&b.todo)
+        .into_iter()
+        .find(|c| c.path == "plans/q/plan.md")
+        .expect("the plan's card");
+    let t = &plan.tickets.as_ref().unwrap().tickets[0];
+    assert_eq!((t.wave, t.wave_issue.clone()), (Some(1), None));
+}

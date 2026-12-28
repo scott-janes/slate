@@ -374,21 +374,24 @@ export function fakeWaves(tickets: { id: string; done: boolean; blocked_by: stri
     const at = path.indexOf(id);
     if (at >= 0) return { wave: null, wave_issue: { kind: "cycle", ids: path.slice(at).sort() } };
     const t = byId.get(id)!;
+    // As the core: a loop first, then a missing blocker, then waiting on a ticket with no wave.
     const missing = t.blocked_by.filter((b) => !byId.has(b));
-    let r: { wave: number | null; wave_issue: WaveIssue | null };
-    if (missing.length) r = { wave: null, wave_issue: { kind: "missing", ids: missing.sort() } };
-    else {
-      let high = 0;
-      const waits: string[] = [];
-      let cycle: WaveIssue | null = null;
-      for (const b of t.blocked_by.filter((b) => !byId.get(b)!.done)) {
-        const w = visit(b, [...path, id]);
-        if (w.wave !== null) high = Math.max(high, w.wave);
-        else if (w.wave_issue?.kind === "cycle" && w.wave_issue.ids.includes(id)) cycle = w.wave_issue;
-        else waits.push(b);
-      }
-      r = cycle ? { wave: null, wave_issue: cycle } : waits.length ? { wave: null, wave_issue: { kind: "waits", ids: waits.sort() } } : { wave: high + 1, wave_issue: null };
+    let high = 0;
+    const waits: string[] = [];
+    let cycle: WaveIssue | null = null;
+    for (const b of t.blocked_by.filter((b) => byId.has(b) && !byId.get(b)!.done)) {
+      const w = visit(b, [...path, id]);
+      if (w.wave !== null) high = Math.max(high, w.wave);
+      else if (w.wave_issue?.kind === "cycle" && w.wave_issue.ids.includes(id)) cycle = w.wave_issue;
+      else waits.push(b);
     }
+    const r: { wave: number | null; wave_issue: WaveIssue | null } = cycle
+      ? { wave: null, wave_issue: cycle }
+      : missing.length
+        ? { wave: null, wave_issue: { kind: "missing", ids: missing.sort() } }
+        : waits.length
+          ? { wave: null, wave_issue: { kind: "waits", ids: waits.sort() } }
+          : { wave: high + 1, wave_issue: null };
     if (!path.length || r.wave_issue?.kind !== "cycle") out.set(id, r);
     return r;
   };

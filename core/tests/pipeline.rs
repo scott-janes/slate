@@ -392,3 +392,51 @@ fn a_plan_without_tickets_counts_none() {
 
     assert_eq!(notes.pipeline("plans/q/plan.md").unwrap().tickets, None);
 }
+
+#[test]
+fn loops_of_any_size_have_no_wave_and_a_diamond_reaches_wave_three() {
+    let env = TempSpace::new();
+    env.put("plans/x/plan.md", "# X\n");
+    let tickets = [
+        // A diamond: 1 → 2, 1 → 3, 2 + 3 → 4.
+        ("TICK-001", "[]"),
+        ("TICK-002", "[TICK-001]"),
+        ("TICK-003", "[TICK-001]"),
+        ("TICK-004", "[TICK-002, TICK-003]"),
+        // A ticket waiting on itself.
+        ("TICK-005", "[TICK-005]"),
+        // A loop of three, one of them also naming a missing id.
+        ("TICK-006", "[TICK-008, TICK-099]"),
+        ("TICK-007", "[TICK-006]"),
+        ("TICK-008", "[TICK-007]"),
+    ];
+    for (id, blocked_by) in tickets {
+        env.put(
+            &format!("plans/x/tickets/{id}-t.md"),
+            &format!("---\ntype: ticket\nid: {id}\nblocked_by: {blocked_by}\n---\n# {id}\n"),
+        );
+    }
+    let space = env.spaces().default_space().clone();
+
+    let mut read: Vec<(String, String)> = space
+        .stack("plans/x/plan.md")
+        .unwrap()
+        .iter()
+        .map(|t| (t.id.clone(), wave_of(t)))
+        .collect();
+    read.sort();
+    let read: Vec<(&str, &str)> = read.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(
+        read,
+        vec![
+            ("TICK-001", "1"),
+            ("TICK-002", "2"),
+            ("TICK-003", "2"),
+            ("TICK-004", "3"),
+            ("TICK-005", "cycle: TICK-005"),
+            ("TICK-006", "cycle: TICK-006, TICK-007, TICK-008"),
+            ("TICK-007", "cycle: TICK-006, TICK-007, TICK-008"),
+            ("TICK-008", "cycle: TICK-006, TICK-007, TICK-008"),
+        ]
+    );
+}
