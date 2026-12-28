@@ -93,6 +93,13 @@ status), on the ticket's branch, and opens a terminal there titled with
 the ticket's id, in a session of its own. Building it there again (while it
 is still To do) reuses the worktree and resumes that session.
 
+With no such signal (OpenCode, which has no hooks, or an agent you started
+yourself) the badge says who wrote the Page through slate and when:
+**Claude · edited 2m ago**, fading a few minutes after the last write. The
+name is the agent slate started (`claude` or `opencode`); for an agent you
+started yourself it's the name the agent gives (Claude Code shows as
+`claude`), and `unknown-agent` when it gives none.
+
 ## Running a plan's tickets in parallel
 
 On a plan with two or more ready tickets, the Run button says what it
@@ -109,13 +116,6 @@ Settings → Agents → **Run mode**: **Auto** (the above) or **One ticket**
 (Run always builds the next ticket, in the main checkout and the plan's
 session); **Max at once**: how many of a plan's tickets build at the same
 time.
-
-With no such signal (OpenCode, which has no hooks, or an agent you started
-yourself) the badge says who wrote the Page through slate and when:
-**Claude · edited 2m ago**, fading a few minutes after the last write. The
-name is the agent slate started (`claude` or `opencode`); for an agent you
-started yourself it's the name the agent gives (Claude Code shows as
-`claude`), and `unknown-agent` when it gives none.
 
 ## Permissions
 

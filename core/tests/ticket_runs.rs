@@ -97,7 +97,7 @@ fn a_parallel_run_starts_ready_tickets_up_to_max_then_what_done_unblocks() {
         ..AgentsSettings::default()
     };
     let run = space.ticket_run_plan(PLAN, &settings).unwrap();
-    assert_eq!(run.label(&space).unwrap(), "Run 4 in parallel");
+    assert_eq!(run.label(&space).unwrap(), "Run 4 in parallel, 2 at once");
 
     let start = space.tickets_to_start(&run, &[]).unwrap();
     assert_eq!(start, vec![ticket_path(1), ticket_path(2)]);

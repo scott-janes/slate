@@ -31,36 +31,28 @@ pub type StartRun<'a> = dyn Fn(RunRequest) -> Result<RunRecord, String> + 'a;
 
 impl TicketRuns {
     /// Starts `run` on `space` (replacing an active run of the same plan):
-    /// every ticket it can start now. The first failure is returned once
-    /// nothing started; later ones go on for `advance` to retry.
+    /// every ticket it can start now, each start's record or why it
+    /// failed (a ticket that failed leaves the run: Build it from its
+    /// row). Nothing started → no run is kept.
     pub fn start(
         &self,
         space: &WindowSpace,
         run: TicketRunPlan,
         env: &AgentEnv,
         start: &StartRun,
-    ) -> CommandResult<Vec<RunRecord>> {
-        let mut active = self.active.locked();
-        active.retain(|a| !(a.space == space.space && a.run.plan == run.plan));
+    ) -> CommandResult<Vec<CommandResult<RunRecord>>> {
         let mut one = Active {
             space: space.space.to_string(),
             run,
             started: Vec::new(),
         };
         let results = start_due(&mut one, space, env, start)?;
-        active.push(one);
-        let mut started = Vec::new();
-        let mut failed = None;
-        for r in results {
-            match r {
-                Ok(record) => started.push(record),
-                Err(e) => failed = failed.or(Some(e)),
-            }
+        let mut active = self.active.locked();
+        active.retain(|a| !(a.space == space.space && a.run.plan == one.run.plan));
+        if !one.started.is_empty() {
+            active.push(one);
         }
-        match failed {
-            Some(e) if started.is_empty() => Err(e),
-            _ => Ok(started),
-        }
+        Ok(results)
     }
 
     /// After a change in `space`: each of its active runs starts what is
@@ -105,7 +97,7 @@ impl TicketRuns {
 }
 
 /// Starts each ticket core says is due for `a`, as Build in a worktree;
-/// each is noted as started, even one that failed (so it isn't retried
+/// one that failed leaves the run (so it holds no slot and isn't retried
 /// on every change: Build it from its row).
 fn start_due(
     a: &mut Active,
@@ -117,10 +109,14 @@ fn start_due(
     Ok(due
         .into_iter()
         .map(|ticket| {
-            a.started.push(ticket.clone());
-            let request =
-                space.prepare_run(&ticket, Some(a.run.agent), None, RunFor::Worktree, env)?;
-            start(request)
+            let result = space
+                .prepare_run(&ticket, Some(a.run.agent), None, RunFor::Worktree, env)
+                .and_then(start);
+            match &result {
+                Ok(_) => a.started.push(ticket),
+                Err(_) => a.run.tickets.retain(|t| *t != ticket),
+            }
+            result
         })
         .collect())
 }

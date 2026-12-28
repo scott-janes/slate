@@ -64,7 +64,8 @@ fn by_id(stack: &mut [StackTicket]) {
 
 impl TicketRunPlan {
     /// What Run says it will do: "Run 3 in parallel" (the tickets ready
-    /// now), "Build TICK-021".
+    /// now; "Run 4 in parallel, 2 at once" past max at once), "Build
+    /// TICK-021".
     pub fn label(&self, space: &Space) -> Result<String, PipelineError> {
         let stack = space.stack(&self.plan)?;
         Ok(match self.mode {
@@ -73,7 +74,12 @@ impl TicketRunPlan {
                     .iter()
                     .filter(|t| self.tickets.contains(&t.path) && ready(t, &stack))
                     .count();
-                format!("Run {n} in parallel")
+                let max = self.max_at_once as usize;
+                if n > max {
+                    format!("Run {n} in parallel, {max} at once")
+                } else {
+                    format!("Run {n} in parallel")
+                }
             }
             TicketRunMode::One => {
                 let id = self

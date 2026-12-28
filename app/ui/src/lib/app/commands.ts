@@ -126,18 +126,23 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
     w.toasts.error(held);
     return;
   }
+  // On a plan whose Ticket Run Plan is parallel, Run is its parallel run (as the Run button says).
+  if (!anyway && mode === null && (path === "plan.md" || path.endsWith("/plan.md"))) {
+    const run = await api.ticketRunPlan(name, path).catch(() => null);
+    if (run?.mode === "parallel") return runPlan(w, agent);
+  }
   // A first run gives the Page (or its plan) a `uid:`: through coreEdit, so
   // the open Page shows it in place instead of conflicting on the next save.
   await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode, anyway));
 }
 
-/** Run on a plan whose Ticket Run Plan is parallel (the Run button's "Run 3 in parallel"). */
-export async function runPlan(w: AppWindow) {
+/** Run on a plan whose Ticket Run Plan is parallel ("Run 3 in parallel"): what `runAgent` does there. */
+async function runPlan(w: AppWindow, agent: AgentKind | null) {
   const name = w.space?.name;
   const path = w.session.page?.path;
   if (!name || !path) return;
   await w.session.flush();
-  await w.agents.runPlan(name, path);
+  await w.agents.runPlan(name, path, agent);
 }
 
 /** Build in a worktree (the Run button's ▾): the open ticket in its own worktree, terminal and session. */

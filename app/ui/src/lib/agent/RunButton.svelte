@@ -28,13 +28,13 @@
     oncopy: () => void;
     /** Build in a worktree: the ticket beside the one building in the checkout. */
     onworktree?: () => void;
-    /** Runs the plan's parallel run (shown when its Ticket Run Plan is parallel: "Run 3 in parallel"). */
-    onrunplan?: () => void;
+    /** On a plan, says what Run does when its Ticket Run Plan is parallel ("Run 3 in parallel"; `onrun` runs it, as SPC a a does). */
+    plans?: boolean;
     /** The step read (null: none), so the palette says the same. */
     onstep?: (step: NextStep | null) => void;
   }
 
-  let { agents, space, path, revision, onrun, oncopy, onworktree, onrunplan, onstep }: Props = $props();
+  let { agents, space, path, revision, onrun, oncopy, onworktree, plans = false, onstep }: Props = $props();
 
   let step = $state<NextStep | null>(null);
   /** A plan's Ticket Run Plan: parallel → the main part runs it. */
@@ -53,14 +53,14 @@
     void activityKey;
     const current = reads.start();
     // Read now: the Page can close before the answers come back.
-    const [where, page, plans] = [space, path, !!onrunplan];
+    const [where, page, asks] = [space, path, plans];
     void api
       .nextStep(where, page)
       .catch(() => null)
       .then(async (next) => {
         // On a plan, Run may be a parallel run of its tickets.
         const isPlan = page === "plan.md" || page.endsWith("/plan.md");
-        const run = next && isPlan && plans && current() ? await api.ticketRunPlan(where, page).catch(() => null) : null;
+        const run = next && isPlan && asks && current() ? await api.ticketRunPlan(where, page).catch(() => null) : null;
         if (!current()) return;
         step = next;
         ticketRun = run;
@@ -75,7 +75,7 @@
   /** A parallel run is what the main part does: "Run 3 in parallel". */
   const parallel = $derived(!held && ticketRun?.mode === "parallel" ? ticketRun : null);
   const label = $derived(parallel?.label ?? step?.label ?? "");
-  const runMain = () => (parallel && onrunplan ? onrunplan() : onrun(null));
+  const runMain = () => onrun(null);
 
   interface Item {
     id: string;

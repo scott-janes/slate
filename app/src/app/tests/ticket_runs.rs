@@ -77,9 +77,12 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
         })
         .unwrap();
     assert_eq!(run.mode, TicketRunMode::Parallel);
-    let started = ticket_runs
+    let started: Vec<_> = ticket_runs
         .start(&notes(&config), run, &env, &start)
-        .unwrap();
+        .unwrap()
+        .into_iter()
+        .map(Result::unwrap)
+        .collect();
 
     let by_ticket: Vec<(Option<&str>, Option<&str>)> = started
         .iter()
@@ -144,4 +147,67 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
             .is_empty()
     );
     assert_eq!(ticket_runs.active("notes"), 0);
+}
+
+#[test]
+fn a_ticket_that_fails_to_start_leaves_the_run_holding_no_slot() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    setup(root.path());
+    let ticket_runs = TicketRuns::default();
+    let fail = |_| Err("no terminal".to_string());
+
+    let run = notes(&config)
+        .with(|s| {
+            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+                .map_err(message)
+        })
+        .unwrap();
+    let results = ticket_runs
+        .start(&notes(&config), run, &env, &fail)
+        .unwrap();
+    let failed = || Err("no terminal".to_string());
+    assert_eq!(results, vec![failed(), failed()]);
+    assert_eq!(
+        ticket_runs.active("notes"),
+        0,
+        "nothing started: no run kept"
+    );
+
+    // One of two starts fails: the run keeps the other, and ends once it's Done.
+    let fake = Arc::new(FakeRunner::default());
+    let runs = agent_runs(&fake);
+    let first_fails = |req: crate::agent::RunRequest| {
+        if req.page == T20 {
+            Err("no terminal".to_string())
+        } else {
+            runs.run(req)
+        }
+    };
+    let run = notes(&config)
+        .with(|s| {
+            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+                .map_err(message)
+        })
+        .unwrap();
+    let results = ticket_runs
+        .start(&notes(&config), run, &env, &first_fails)
+        .unwrap();
+    assert_eq!(results[0], Err("no terminal".to_string()));
+    assert_eq!(results[1].as_ref().unwrap().page, T21);
+    // TICK-021 Done frees its slot; TICK-020 left the run (no retry), and
+    // TICK-022 waits on it: nothing starts, but the run stays.
+    ticket(root.path(), 21, "status: done\n");
+    assert!(
+        ticket_runs
+            .advance(&notes(&config), &env, &first_fails)
+            .is_empty()
+    );
+    assert_eq!(ticket_runs.active("notes"), 1);
+    // TICK-020 built by hand to Done: the run starts TICK-022.
+    ticket(root.path(), 20, "status: done\n");
+    let next = ticket_runs.advance(&notes(&config), &env, &first_fails);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].as_ref().unwrap().page, T22);
 }

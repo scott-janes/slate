@@ -63,6 +63,15 @@ describe("Run on a plan with two or more ready tickets", () => {
     expect(backend.agentRuns.map((r) => r.page)).toEqual([T(1), T(2)]);
   });
 
+  it("SPC a a runs the same parallel run as the button", async () => {
+    const backend = await write(PLAN, { ticketRuns: { [PLAN]: { ...PARALLEL, tickets: [T(1), T(2)] } } });
+    await screen.findByRole("button", { name: "Run 2 in parallel" });
+
+    await userEvent.keyboard("{Escape} aa");
+    await waitFor(() => expect(backend.of("agent_run_plan").map((c) => c.args.path)).toEqual([PLAN]));
+    expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
   it("one ticket (or the One ticket setting) keeps Run as it was", async () => {
     const backend = await write(PLAN);
 

@@ -197,11 +197,30 @@ pub fn agent_run_plan(
         })
     })?;
     match run.mode {
-        TicketRunMode::Parallel => on_space(&window, &state, &space, |s| {
-            state
-                .ticket_runs
-                .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
-        }),
+        TicketRunMode::Parallel => {
+            let results = on_space(&window, &state, &space, |s| {
+                state
+                    .ticket_runs
+                    .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
+            })?;
+            let (runs, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+            let runs: Vec<_> = runs.into_iter().filter_map(Result::ok).collect();
+            let mut failed = failed.into_iter().filter_map(Result::err);
+            if runs.is_empty() {
+                return Err(failed
+                    .next()
+                    .unwrap_or_else(|| "no ticket is ready to start".to_string()));
+            }
+            // A ticket that couldn't start (it left the run) is a toast.
+            for text in failed {
+                use tauri::Emitter;
+                let _ = window.emit(
+                    AGENT_EVENT,
+                    crate::agent::AgentEvent::Notice { text, error: true },
+                );
+            }
+            Ok(runs)
+        }
         TicketRunMode::One => {
             let agent = Some(settings.default.name().to_string());
             start_run(
