@@ -164,6 +164,24 @@ pub fn ensure(
 }
 
 impl Space {
+    /// Writes `branch: <branch>` on the ticket at `path` when it has no
+    /// `branch:` (a worktree made by the convention), so its build works
+    /// on the branch its worktree is on; `None` when it had one.
+    pub fn record_branch(
+        &self,
+        path: &str,
+        branch: &str,
+        by: crate::pages::Author,
+    ) -> Result<Option<crate::pages::Written>, crate::pages::PageError> {
+        let page = self.read(path)?;
+        if page.document().value("branch").is_some() {
+            return Ok(None);
+        }
+        let mut doc = crate::format::Document::parse(page.text());
+        doc.set("branch", branch);
+        self.save(path, doc.as_str(), by).map(Some)
+    }
+
     /// The ticket at `path`'s worktree in its project's repo (`~/` as
     /// `home`): made, or reused (see the module doc).
     pub fn ticket_worktree(

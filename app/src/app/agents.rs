@@ -332,6 +332,13 @@ impl WindowSpace<'_> {
                 RunFor::Worktree => {
                     let runner = slate_core::runner::SystemRunner::new(env.extra.clone());
                     let made = space.ticket_worktree(path, &env.home, &runner)?;
+                    // Its build works on the branch the worktree is on.
+                    if let Some(written) = space
+                        .record_branch(path, &made.branch, Author::Slate)
+                        .map_err(message)?
+                    {
+                        self.wrote(&written);
+                    }
                     let id = space
                         .stack(path)
                         .ok()

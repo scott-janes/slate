@@ -208,3 +208,27 @@ fn only_a_ready_ticket_builds_in_a_worktree() {
     );
     assert!(!repo.join(".worktrees").exists());
 }
+
+#[test]
+fn the_branch_a_worktree_made_is_written_on_a_ticket_without_one_once() {
+    let (env, _) = setup("trunk");
+    let t = ticket(&env, 2, "parse", "status: todo\n");
+    let space = env.spaces().default_space().clone();
+    let wt = space
+        .ticket_worktree(&t, &env.home(), &SystemRunner::default())
+        .unwrap();
+
+    let written = space
+        .record_branch(&t, &wt.branch, slate_core::pages::Author::Slate)
+        .unwrap();
+    assert!(written.is_some());
+    let text = space.read(&t).unwrap().text().to_string();
+    assert!(
+        text.contains("branch: feat/csv-import-02-parse\n"),
+        "{text}"
+    );
+    let again = space
+        .record_branch(&t, "feat/other", slate_core::pages::Author::Slate)
+        .unwrap();
+    assert!(again.is_none(), "a ticket's own branch: is never replaced");
+}

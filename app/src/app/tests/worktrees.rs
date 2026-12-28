@@ -68,6 +68,11 @@ fn a_ready_ticket_builds_in_its_worktree_titled_in_a_session_of_its_own() {
 
     let dir = repo.join(".worktrees/v1-TICK-021");
     assert!(dir.join("readme").is_file(), "the worktree is made");
+    let text = std::fs::read_to_string(root.path().join("notes").join(ticket)).unwrap();
+    assert!(
+        text.contains("branch: feat/v1-21-t\n"),
+        "its branch is written for its build: {text}"
+    );
     assert_eq!(req.cwd, dir);
     assert_eq!(req.worktree.as_deref(), Some(dir.as_path()));
     assert_eq!(req.mode, RunMode::Terminal);
