@@ -376,6 +376,12 @@
     await ctx.openPage(card.path, card.page ? 1 : card.line);
   }
 
+  /** A card the review gate holds (its Review first, or R): REVIEW on what holds it. */
+  function reviewFirst(card: Card) {
+    if (card.page?.type === "plan") ctx.reviewPlan(card.path);
+    else ctx.reviewPage(card.path);
+  }
+
   async function add() {
     const title = adding?.trim() ?? "";
     adding = null;
@@ -618,7 +624,7 @@
     },
     run: () => {
       if (selected?.page?.run) runCard(selected);
-      else if (selected?.page?.blocked_run) ctx.report(selected.page.blocked_run);
+      else if (selected?.page?.blocked_run) reviewFirst(selected);
       else if (selected) ctx.report("This card has no next step to run");
     },
     menu: () => {
@@ -930,6 +936,7 @@
         ondragstart={(card) => (dragged = { card, from: column.id })}
         ondrop={() => drop(column.id)}
         onrun={runCard}
+        onreviewfirst={reviewFirst}
         onplan={makePlan}
         onopenticket={(path) => void ctx.openPage(path, 1)}
         onselectrow={(ri, at) => {

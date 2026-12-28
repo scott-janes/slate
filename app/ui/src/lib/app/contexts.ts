@@ -4,7 +4,7 @@ import { tick } from "svelte";
 import type { ModeContext } from "../modes";
 import { showShortcut } from "../shortcuts";
 import type { SidebarContext } from "../sidebar/types";
-import { reviewPage } from "./commands";
+import { reviewPage, reviewPlan } from "./commands";
 import { run } from "./leaderHandlers";
 import { leaderItem } from "./menus";
 import { fileToProject } from "./overlays";
@@ -92,6 +92,7 @@ export function modeContext(w: AppWindow): ModeContext {
     },
     review: w.review,
     reviewPage: (path) => void reviewPage(w, path),
+    reviewPlan: (path) => void reviewPlan(w, path),
     insights: w.insights,
     get boardColumn() {
       return w.boardColumn;

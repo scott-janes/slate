@@ -670,8 +670,8 @@ fn with_bookkeeping_of(base: &str, current: &str) -> String {
 }
 
 impl Space {
-    /// The review gate: the specs and tickets with a change REVIEW lists as
-    /// pending (as of `now`, with the watcher's `uncommitted` changes), in
+    /// The review gate: the specs and tickets not done with a change REVIEW
+    /// lists as pending (as of `now`, with the watcher's `uncommitted` changes), in
     /// projects whose `_config.md` row doesn't say `Review gate: off`, and
     /// the `plan.md` of each one's plan.
     /// Their next step waits until they are reviewed
@@ -692,7 +692,10 @@ impl Space {
             let kind = doc.value("type");
             let gated_kind = matches!(kind, Some("spec" | "ticket"))
                 || (kind.is_none() && (path.contains("/spec/") || path.contains("/tickets/")));
-            if !gated_kind {
+            // A done one is built: its code was reviewed in the build, and
+            // its Outcome waits in REVIEW without holding anything.
+            let done = crate::status::read(path, &doc).column == crate::page_cards::Column::Done;
+            if !gated_kind || done {
                 return false;
             }
             let project = path

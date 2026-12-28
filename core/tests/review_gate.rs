@@ -206,3 +206,24 @@ fn a_changed_page_that_is_neither_spec_nor_ticket_is_not_gated() {
 
     assert!(space.review_gate(&env.config(), now(), &[]).is_empty());
 }
+
+#[test]
+fn a_done_ticket_s_outcome_holds_nothing() {
+    // Build writes its Outcome and marks the ticket done: the code was
+    // reviewed in the build; the report waits in REVIEW without holding the
+    // plan's next Build.
+    let env = claude_wrote_the_ticket("");
+    env.put(
+        TICKET,
+        "---\ntype: ticket\nid: TICK-001\nstatus: done\n---\n# TICK-001: Board\n\n## Outcome\n\nShipped.\n",
+    );
+    let spaces = env.spaces();
+    let space = spaces.default_space();
+    space
+        .commit_pages(&[TICKET.to_string()], By::Claude)
+        .unwrap();
+
+    assert!(space.review_gate(&env.config(), now(), &[]).is_empty());
+    let listed = Review::of(&env.config(), space).unwrap().list(now(), &[]);
+    assert!(listed.iter().any(|e| e.path == TICKET), "still in REVIEW");
+}

@@ -276,20 +276,42 @@ describe("the Board card's run icon", () => {
     expect(within(cardOf("Plan v1")!).getByTestId("action")).toHaveTextContent("Review plan");
   });
 
-  it("a card the review gate holds shows its run disabled, saying why; R says it too", async () => {
-    const backend = await board({ reviewGate: [TICKET] });
+  // The held ticket's change, pending in REVIEW.
+  const held = () => ({ reviewGate: [TICKET], history: { review: { [TICKET]: { base: "---\ntype: ticket\n---\n", by: "claude" as const, who: "Claude", time: now() - 60 } } } });
 
-    const run = runIconOf("Board")!;
-    expect(run).toBeDisabled();
-    expect(run).toHaveAttribute("title", "Review first: open it in REVIEW and accept it");
+  it("a card the review gate holds says Review first, why in its tooltip; a click opens it in REVIEW", async () => {
+    const backend = await board(held());
+
+    const review = runIconOf("Board")!;
+    expect(review).toHaveAccessibleName("Review first: Board");
+    expect(review).toHaveAttribute("title", "Review first: open it in REVIEW and accept it");
+    await userEvent.click(review);
+
+    await waitFor(() => expect(backend.of("review_diff").map((c) => c.args.path)).toEqual([TICKET]));
+    expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument();
+    expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
+  it("R on a held card opens it in REVIEW too", async () => {
+    const backend = await board(held());
     // The Board card is the first in Doing, the third column: the first key
     // lands the selection on Awaiting you's first card, then l, l.
     await userEvent.keyboard("jll");
     expect(selectedTitle()).toBe("Board");
     await userEvent.keyboard("R");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Review first: open it in REVIEW and accept it");
+    await waitFor(() => expect(backend.of("review_diff").map((c) => c.args.path)).toEqual([TICKET]));
     expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
+  it("a held plan's Review first opens the plan's first pending change, not the plan", async () => {
+    const backend = await board(held());
+
+    const review = runIconOf("Plan v1")!;
+    expect(review).toHaveAccessibleName("Review first: Plan v1");
+    await userEvent.click(review);
+
+    await waitFor(() => expect(backend.of("review_diff").map((c) => c.args.path)).toEqual([TICKET]));
   });
 
   it("a click runs the card's next step with the default agent", async () => {

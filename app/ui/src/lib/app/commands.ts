@@ -71,6 +71,19 @@ export async function reviewPage(w: AppWindow, path: string) {
   await w.review.select(path);
 }
 
+/**
+ * A plan card's Review first: REVIEW on the first pending change of a spec
+ * or ticket in that plan (what the review gate holds it for), else on
+ * REVIEW's own first.
+ */
+export async function reviewPlan(w: AppWindow, plan: string) {
+  const space = w.space?.name;
+  const entries = space ? await api.reviewList(space).catch(() => []) : [];
+  const held = entries.find((e) => e.state === "pending" && e.plan === plan && e.path !== plan);
+  if (held) return reviewPage(w, held.path);
+  await w.setMode("review");
+}
+
 /** A pasted or dropped image: saved beside the open Page through the core; its link, or null (and why). */
 export async function saveImage(w: AppWindow, file: File): Promise<string | null> {
   const name = w.space?.name;

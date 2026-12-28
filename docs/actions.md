@@ -87,7 +87,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `u` | `board.unfiled` | no project | Filters checkbox | — (and its chip, TICK-035) |
 | `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
-| `R` | `card.run` | run | ▶ on the card, menu | the card's ▶ (final review: `SPC a a`/`⌘↩` in BOARD run it too) |
+| `R` | `card.run` | run | ▶ on the card, menu | the card's ▶ (final review: `SPC a a`/`⌘↩` in BOARD run it too); on a card the review gate holds, its **Review first** opens REVIEW |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |
 | `m h/l` | `card.move` | move | drag | → card menu "Move left / right" |

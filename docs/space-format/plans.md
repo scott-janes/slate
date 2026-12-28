@@ -481,11 +481,13 @@ folder that passes the repo rules and is a git repository (it holds a
 
 A column whose header contains `Review` (`Review gate`) holds the
 project's **review gate**: empty or `on` is on, `off` is off. While it is
-on, a spec or ticket with a change REVIEW still lists as pending can't run
+on, a spec or ticket not yet done with a change REVIEW still lists as
+pending can't run
 its next step (its Board card says "Review first", and Run and Copy for
 Claude refuse it) until that change is accepted; nor can its plan, whose
-card's Build or Make tickets would run it. A map slate makes has the
-column.
+card's Build or Make tickets would run it. A done one (a built ticket's
+Outcome) holds nothing: its change stays in REVIEW to read. A map slate
+makes has the column.
 
 #### Example: agent-run-folder
 

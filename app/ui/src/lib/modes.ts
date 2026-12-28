@@ -77,6 +77,8 @@ export interface ModeContext {
   readonly review: ReviewStore;
   /** Opens REVIEW on the Page at `path` (a ticket in review on the Board). */
   reviewPage(path: string): void;
+  /** Opens REVIEW on the first pending change in the plan at `path` (a held plan card's Review first). */
+  reviewPlan(path: string): void;
   /** INSIGHTS' state (shared with its sidebar). */
   readonly insights: InsightsStore;
   /** A Board column to select (the status bar's counts were clicked); the Board clears it once taken. */

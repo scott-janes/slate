@@ -35,6 +35,7 @@
     ondragstart,
     ondrop,
     onrun,
+    onreviewfirst,
     onplan,
     onopenticket,
     rows,
@@ -67,6 +68,8 @@
     ondragstart: (card: Card) => void;
     ondrop: () => void;
     onrun: (card: Card) => void;
+    /** A held card's Review first: REVIEW on what holds it. */
+    onreviewfirst: (card: Card) => void;
     /** A todo card's ▶ Plan it (what P does); left out, todo cards have none. */
     onplan?: (card: Card) => void;
     onopenticket: (path: string) => void;
@@ -149,8 +152,17 @@
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />{card.page.run}
             </button>
           {:else if card.page?.blocked_run && agents && !compact}
-            <!-- The review gate: the step waits for a review; the button says why. -->
-            <button type="button" tabindex="-1" class="card-run" data-testid="card-run" aria-label="Run: review first" title={card.page.blocked_run} disabled>
+            <!-- The review gate: the step waits for a review; the button opens it in REVIEW and says why. -->
+            <button
+              type="button"
+              tabindex="-1"
+              class="card-run"
+              data-testid="card-run"
+              data-action="card.run"
+              aria-label="Review first: {card.title}"
+              title={card.page.blocked_run}
+              onclick={() => onreviewfirst(card)}
+            >
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Review first
             </button>
           {/if}
