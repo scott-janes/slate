@@ -1,9 +1,12 @@
 //! The **Ticket Run Plan**: how a plan's Run builds its tickets. Its best
 //! defaults ([`Space::ticket_run_plan`]: a parallel run of the plan's open
-//! tickets when two or more are ready, else one ticket, as Settings →
-//! Agents allows) and, given the tickets now and the ones running, which
-//! to start ([`Space::tickets_to_start`]). Pure: no processes; the app
-//! starts what it says, each parallel ticket in its own worktree.
+//! tickets when two or more are ready, else a continuous run of them in
+//! blocker order, else one ticket, as Settings → Agents allows), which to
+//! start given the ones started ([`Space::tickets_to_start`]) and when a
+//! continuous run stops ([`Space::run_stopped`]: a ticket Blocked or
+//! Awaiting you). Pure: no processes; the app starts what it says, each
+//! parallel ticket in its own worktree, each continuous one in the main
+//! checkout.
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +23,10 @@ pub enum TicketRunMode {
     /// Every ready ticket at once (up to max), each in its own worktree,
     /// terminal and session; what one's Done unblocks starts next.
     Parallel,
+    /// The open tickets one after another in blocker order, in the main
+    /// checkout: the next starts at the last one's Done; a ticket going to
+    /// Blocked or Awaiting you stops the run.
+    Continuous,
     /// One ticket, in the main checkout with the plan's session (as Build
     /// always did).
     One,
@@ -62,6 +69,32 @@ fn by_id(stack: &mut [StackTicket]) {
     stack.sort_by(|a, b| id_key(&a.id).cmp(&id_key(&b.id)));
 }
 
+/// Blocker order: each ticket after what it waits on (depth), then by id.
+fn by_blockers(stack: &mut [StackTicket]) {
+    stack.sort_by(|a, b| (a.depth, id_key(&a.id)).cmp(&(b.depth, id_key(&b.id))));
+}
+
+/// Where a continuous run stopped: a ticket it started went to Blocked or
+/// Awaiting you. Displays as its toast.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunStop {
+    pub id: String,
+    pub column: Column,
+}
+
+impl std::fmt::Display for RunStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let column = match self.column {
+            Column::Blocked => "Blocked",
+            Column::AwaitingYou => "Awaiting you",
+            Column::Doing => "Doing",
+            Column::Todo => "To do",
+            Column::Done => "Done",
+        };
+        write!(f, "Run stopped: {} is {column}", self.id)
+    }
+}
+
 impl TicketRunPlan {
     /// What Run says it will do: "Run 3 in parallel" (the tickets ready
     /// now; "Run 4 in parallel, 2 at once" past max at once), "Build
@@ -81,6 +114,7 @@ impl TicketRunPlan {
                     format!("Run {n} in parallel")
                 }
             }
+            TicketRunMode::Continuous => format!("Run {} in order", self.tickets.len()),
             TicketRunMode::One => {
                 let id = self
                     .tickets
@@ -106,23 +140,40 @@ impl Space {
         let mut stack = self.stack(plan)?;
         by_id(&mut stack);
         let ready: Vec<&StackTicket> = stack.iter().filter(|t| ready(t, &stack)).collect();
-        let parallel = settings.run_mode == RunModeDefault::Auto && ready.len() >= 2;
-        let (mode, tickets, session) = if parallel {
-            let open = stack
+        let auto = settings.run_mode == RunModeDefault::Auto;
+        let open = |stack: &[StackTicket]| -> Vec<String> {
+            stack
                 .iter()
                 .filter(|t| t.column != Column::Done)
                 .map(|t| t.path.clone())
-                .collect();
-            (TicketRunMode::Parallel, open, SessionChoice::NewPerTicket)
+                .collect()
+        };
+        let (mode, tickets, session, max) = if auto && ready.len() >= 2 {
+            let max = settings.max_at_once.max(1);
+            (
+                TicketRunMode::Parallel,
+                open(&stack),
+                SessionChoice::NewPerTicket,
+                max,
+            )
+        } else if auto && !ready.is_empty() && open(&stack).len() >= 2 {
+            let mut chain = stack.clone();
+            by_blockers(&mut chain);
+            (
+                TicketRunMode::Continuous,
+                open(&chain),
+                SessionChoice::NewPerTicket,
+                1,
+            )
         } else {
             let first = ready.first().map(|t| t.path.clone()).into_iter().collect();
-            (TicketRunMode::One, first, SessionChoice::Plan)
+            (TicketRunMode::One, first, SessionChoice::Plan, 1)
         };
         Ok(TicketRunPlan {
             plan: plan.to_string(),
             mode,
             tickets,
-            max_at_once: settings.max_at_once.max(1),
+            max_at_once: max,
             agent: settings.default,
             session,
         })
@@ -138,7 +189,13 @@ impl Space {
         started: &[String],
     ) -> Result<Vec<String>, PipelineError> {
         let mut stack = self.stack(&run.plan)?;
-        by_id(&mut stack);
+        match run.mode {
+            TicketRunMode::Continuous => by_blockers(&mut stack),
+            _ => by_id(&mut stack),
+        }
+        if self.stopped_in(run, started, &stack).is_some() {
+            return Ok(Vec::new());
+        }
         let running = stack
             .iter()
             .filter(|t| started.contains(&t.path) && t.column != Column::Done)
@@ -151,5 +208,34 @@ impl Space {
             .take(room)
             .map(|t| t.path.clone())
             .collect())
+    }
+
+    /// Where a continuous run of `run` stopped: the first ticket it
+    /// `started` now in Blocked or Awaiting you (none for other modes).
+    pub fn run_stopped(
+        &self,
+        run: &TicketRunPlan,
+        started: &[String],
+    ) -> Result<Option<RunStop>, PipelineError> {
+        let stack = self.stack(&run.plan)?;
+        Ok(self.stopped_in(run, started, &stack))
+    }
+
+    fn stopped_in(
+        &self,
+        run: &TicketRunPlan,
+        started: &[String],
+        stack: &[StackTicket],
+    ) -> Option<RunStop> {
+        if run.mode != TicketRunMode::Continuous {
+            return None;
+        }
+        started.iter().find_map(|p| {
+            let t = stack.iter().find(|t| &t.path == p)?;
+            matches!(t.column, Column::Blocked | Column::AwaitingYou).then(|| RunStop {
+                id: t.id.clone(),
+                column: t.column,
+            })
+        })
     }
 }

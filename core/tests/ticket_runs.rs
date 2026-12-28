@@ -1,11 +1,12 @@
 //! The Ticket Run Plan: a plan's best defaults (parallel when two or more
-//! tickets are ready, else one ticket; Settings → Agents' run mode and max
-//! at once) and what to start now, given the tickets the run started.
+//! tickets are ready, else its open tickets in order, else one ticket;
+//! Settings → Agents' run mode and max at once) and what to start now, given the tickets the run started.
 
 mod support;
 
 use slate_core::agents::{AgentKind, AgentsSettings, RunModeDefault};
-use slate_core::ticket_runs::{SessionChoice, TicketRunMode, TicketRunPlan};
+use slate_core::page_cards::Column;
+use slate_core::ticket_runs::{RunStop, SessionChoice, TicketRunMode, TicketRunPlan};
 use support::TempSpace;
 
 const PLAN: &str = "plans/2026-12-28-csv-import/plan.md";
@@ -57,12 +58,11 @@ fn two_ready_tickets_make_a_parallel_run_of_the_plans_open_tickets() {
 }
 
 #[test]
-fn one_ready_ticket_or_the_one_ticket_setting_builds_one_ticket() {
+fn one_open_ticket_or_the_one_ticket_setting_builds_one_ticket() {
     let env = TempSpace::new();
     env.put(PLAN, "---\ntype: plan\n---\n# CSV import\n");
     ticket(&env, 1, "status: done\n");
     ticket(&env, 2, "status: todo\nblocked_by: [TICK-001]\n");
-    ticket(&env, 3, "status: todo\nblocked_by: [TICK-002]\n");
     let space = env.spaces().default_space().clone();
     let run = space
         .ticket_run_plan(PLAN, &AgentsSettings::default())
@@ -150,4 +150,89 @@ fn only_the_runs_own_tickets_start_and_none_already_in_doing() {
 
     ticket(&env, 2, "status: doing\n");
     assert!(space.tickets_to_start(&run, &[]).unwrap().is_empty());
+}
+
+/// A chain: TICK-001 done, TICK-002 ready, TICK-003 after it, TICK-004
+/// after TICK-003 (ids out of order with the chain: TICK-004 is first).
+fn chain() -> TempSpace {
+    let env = TempSpace::new();
+    env.put(PLAN, "---\ntype: plan\n---\n# CSV import\n");
+    ticket(&env, 1, "status: done\n");
+    ticket(&env, 2, "status: todo\nblocked_by: [TICK-004]\n");
+    ticket(&env, 3, "status: todo\nblocked_by: [TICK-002]\n");
+    ticket(&env, 4, "status: todo\nblocked_by: [TICK-001]\n");
+    env
+}
+
+#[test]
+fn fewer_than_two_ready_make_a_continuous_run_of_the_open_tickets_in_blocker_order() {
+    let env = chain();
+    let space = env.spaces().default_space().clone();
+    let run = space
+        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .unwrap();
+    assert_eq!(
+        run,
+        TicketRunPlan {
+            plan: PLAN.to_string(),
+            mode: TicketRunMode::Continuous,
+            tickets: vec![ticket_path(4), ticket_path(2), ticket_path(3)],
+            max_at_once: 1,
+            agent: AgentKind::Claude,
+            session: SessionChoice::NewPerTicket,
+        }
+    );
+    assert_eq!(run.label(&space).unwrap(), "Run 3 in order");
+}
+
+#[test]
+fn a_continuous_run_starts_one_ticket_at_a_time_and_the_next_at_its_done() {
+    let env = chain();
+    let space = env.spaces().default_space().clone();
+    let run = space
+        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .unwrap();
+
+    assert_eq!(
+        space.tickets_to_start(&run, &[]).unwrap(),
+        vec![ticket_path(4)]
+    );
+    ticket(&env, 4, "status: doing\nblocked_by: [TICK-001]\n");
+    let started = [ticket_path(4)];
+    assert!(space.tickets_to_start(&run, &started).unwrap().is_empty());
+    assert_eq!(space.run_stopped(&run, &started).unwrap(), None);
+
+    ticket(&env, 4, "status: done\nblocked_by: [TICK-001]\n");
+    assert_eq!(
+        space.tickets_to_start(&run, &started).unwrap(),
+        vec![ticket_path(2)]
+    );
+}
+
+#[test]
+fn a_continuous_run_stops_at_a_ticket_blocked_or_awaiting_you() {
+    let env = chain();
+    let space = env.spaces().default_space().clone();
+    let run = space
+        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .unwrap();
+    let started = [ticket_path(4)];
+
+    ticket(&env, 4, "status: awaiting-you\nblocked_by: [TICK-001]\n");
+    assert_eq!(
+        space.run_stopped(&run, &started).unwrap(),
+        Some(RunStop {
+            id: "TICK-004".to_string(),
+            column: Column::AwaitingYou,
+        })
+    );
+    ticket(&env, 4, "status: blocked\nblocked_by: [TICK-001]\n");
+    let stop = space.run_stopped(&run, &started).unwrap().unwrap();
+    assert_eq!(stop.column, Column::Blocked);
+    assert_eq!(stop.to_string(), "Run stopped: TICK-004 is Blocked");
+
+    // A parallel run never stops: a ticket Awaiting you only unblocks nothing.
+    let mut parallel = run.clone();
+    parallel.mode = TicketRunMode::Parallel;
+    assert_eq!(space.run_stopped(&parallel, &started).unwrap(), None);
 }
