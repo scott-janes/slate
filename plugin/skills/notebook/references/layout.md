@@ -138,7 +138,7 @@ plan: <plan-slug>
 id: TICK-001
 spec: SPEC-001          # parent spec, if any
 blocked_by: [TICK-001]  # same plan; [] if none
-branch: feat/ENG-142-01-schema   # its stacked-PR layer, set by `tickets` (none on trunk flow)
+branch: feat/ENG-142-01-schema   # set by `tickets` on every flow: its stacked-PR layer, or its worktree branch on trunk
 jira: ENG-150           # optional — Jira subtask key once created
 status: todo            # todo | doing | awaiting-you (to review) | blocked | done
 created: 2026-01-14

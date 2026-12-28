@@ -38,7 +38,9 @@ The first row that fits wins: a plan's folder outranks its stage.
 - **/sw:spec** writes up what was decided as `spec/SPEC-001-<topic>.md`,
   which waits as **Approve spec**.
 - **/sw:tickets** splits the spec into `tickets/TICK-NNN-<topic>.md`, each
-  one PR with its `blocked_by:` and `branch:`. You approve the order.
+  one PR with its `blocked_by:` and `branch:` (a branch on every flow, for
+  building it in a worktree). Tickets that edit the same files wait on one
+  another. You approve the order.
 - **/sw:build** builds the next ready ticket (or the one you name, or a
   small plan: the fast path) test-first, through `/sw:tdd`. It moves the
   card to Doing, never pushes unless asked, and writes `## Outcome` and
@@ -59,8 +61,12 @@ The first row that fits wins: a plan's folder outranks its stage.
 
 `_config.md` at the Space's root maps each project to its repo, base
 branch and flow. **Stacked** (the default) is one branch and PR per ticket;
-**trunk** commits straight onto the base branch. slate fills the row in
-the first time it runs on the project.
+**trunk** commits straight onto the base branch. A trunk ticket built in a
+worktree works on its own branch instead; when it's done, build rebases it
+onto the base and fast-forwards the main checkout to it. If the rebase
+conflicts or the main checkout isn't clean on the base branch, it merges
+nothing and the ticket waits in Awaiting you, with the reason on the
+ticket. slate fills the row in the first time it runs on the project.
 
 How a repo tests is written once, in `projects/<project>/TESTING.md`: its
 commands, rules and where tests go. The first build writes it and asks you

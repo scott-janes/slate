@@ -47,6 +47,12 @@ then make the easy change."
 Give each ticket its **blocking edges**: the tickets that must complete
 before it can start. No blockers → can start immediately.
 
+**Same files → a blocker.** Two tickets that will edit the same files get a
+`blocked_by` between them (the later one waits on the earlier), even when
+neither needs the other's behaviour: tickets with no edge between them may
+be built at once in separate worktrees, and two branches editing the same
+files would collide when they merge.
+
 **Wide refactors are the exception.** One mechanical change whose blast
 radius fans across the codebase (rename a column, retype a shared symbol)
 can't land green as a vertical slice. Sequence it as **expand–contract**:
@@ -58,15 +64,16 @@ ticket.
 
 ## 4. Map to a stack
 
-Flow `trunk` → skip the branches: order the tickets so each comes after its
-blockers; that order is the build order. Otherwise each ticket is one branch
-and one PR. Order them so every ticket sits above
-all of its blockers:
+Every ticket gets a **branch**, in every flow: a worktree build checks it
+out. Order the tickets so every ticket sits above all of its blockers; on
+flow `trunk` that order is the build order and each branch is short-lived,
+off the base branch and fast-forwarded back into it when the ticket is done
+(no PRs). Otherwise each ticket is one branch and one PR:
 
 - **Linear chain** → one stack, bottom = first ticket.
 - **Independent branches of the graph** (no edge between them) → separate
   stacks off the base branch; say so, they can ship in parallel.
-- Branch name: `<type>/<REF>-<NN>-<topic>` — `type` = `feat`, `fix` (bug
+- Branch name (every flow): `<type>/<REF>-<NN>-<topic>` — `type` = `feat`, `fix` (bug
   tickets) or `chore` (prefactors); `REF` = the plan's Jira key, else the
   plan slug's date-less topic; `NN` = ticket number. If a ticket later gets
   its own Jira subtask key, the branch keeps its name.
@@ -79,7 +86,7 @@ Present the breakdown as a numbered list, bottom of the stack first:
 
 - **Title**
 - **Blocked by**
-- **Branch** (and which stack, if more than one; none on trunk)
+- **Branch** (and which stack, if more than one, when stacked)
 - **What it delivers**: the end-to-end behaviour it makes work
 
 Ask: granularity right (too coarse / too fine)? Blocking edges right? Merge or
@@ -91,7 +98,7 @@ runs”).
 
 One page per ticket, `projects/<slug>/plans/<plan-slug>/tickets/TICK-NNN-<topic>.md`
 (numbers per plan, blockers get lower numbers), frontmatter per `layout.md`
-including `blocked_by`, `branch` (stacked only) and `status: todo`, then:
+including `blocked_by`, `branch` (every flow) and `status: todo`, then:
 
 <ticket-template>
 
@@ -102,7 +109,7 @@ not a layer-by-layer list.
 
 **Blocked by:** [[…/TICK-001-…]] or "None (can start immediately)".
 
-**Branch:** `feat/ENG-142-02-export` (stack: <name>, layer 2 of 4) ← stacked only
+**Branch:** `feat/ENG-142-02-export` (stacked: stack <name>, layer 2 of 4)
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
@@ -114,12 +121,13 @@ that encodes a decision (state machine, schema, type shape) more precisely
 than prose — trim to the decision, note it came from a prototype.
 
 Then append a `## Tickets` list to the parent spec/plan (`nb.edit`), in stack
-order, each line a link (+ branch when stacked). Don't touch the rest of
+order, each line a link + its branch. Don't touch the rest of
 that page.
 
-Don't create the branches yet: `build` creates each layer when it starts that
-ticket (with the `gh-stack` skill when it's available, plain `git` otherwise).
-On trunk there are none.
+Don't create the branches yet: `build` creates each one when it starts that
+ticket in a worktree, or, stacked, as its layer (with the `gh-stack` skill
+when it's available, plain `git` otherwise). A trunk ticket built in the
+main checkout commits straight onto the base and never uses its branch.
 
 ## 7. Board
 
