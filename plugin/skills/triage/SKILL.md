@@ -87,7 +87,7 @@ item. Let the user pick.
 
 4. **Grill (if needed).** If the request needs fleshing out, run
    `../grill/SKILL.md`: promote the Inbox item to its plan folder first (slug rules
-   in layout.md), then grill it round by round, sharpening domain terms and
+   in layout.md; **Promoting** below), then grill it round by round, sharpening domain terms and
    updating the glossary/ADRs inline as decisions land.
 
 5. **Apply the outcome** (frontmatter changes via `nb.edit`):
@@ -108,6 +108,21 @@ item. Let the user pick.
    - a confirmed `bug` with no `ticket:` → offer to raise it in Jira
      (**create** in `../jira/SKILL.md`: draft, confirm, then create). With a
      `ticket:` → **jira pull** it into the plan when promoting.
+
+## Promoting
+
+An Inbox item becomes `projects/<slug>/plans/<plan-slug>/plan.md`, and its
+question rounds go with it. For each round under `inbox/grill/<page-name>/`
+(`<page-name>` is the item's file name without `.md`):
+
+1. `nb.read` it, then `nb.write` it to the plan's `grill/` under the same
+   name (`inbox/grill/<page-name>/round-01.md` →
+   `projects/<slug>/plans/<plan-slug>/grill/round-01.md`), with its `page:`
+   changed to the plan's path; everything else, answers included, as it was.
+2. `nb.delete` the old round once the new one is written.
+
+No rounds → nothing to move. A name already taken in the plan's `grill/` →
+stop and ask; never overwrite a round.
 
 ## Quick stage override
 

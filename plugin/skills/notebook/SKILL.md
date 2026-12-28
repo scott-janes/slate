@@ -58,7 +58,7 @@ Space (`spaces` lists them).
 | `nb.tick(task)` | `set_task(done: true)` | Edit `[ ]` → `[x]`, append `[done: YYYY-MM-DD]` |
 | `nb.answer(round, Qn, text?)` | `answer_grill` (no text = accept suggestion) | tick the question, fill `answer:`; all ticked → `status: answered` + `done: <today>` |
 | `nb.wait_answers(round)` | `wait_for_answers(path)`: blocks until every question is answered or one asks for a rephrase, and returns the answers; on `outcome: timeout` call it again (no tokens spent while it waits) | none: end the turn and let the user say `next` |
-| `nb.delete(page)` | `rm` — only inbox pointers, only when a skill says so | same |
+| `nb.delete(page)` | `rm` — only inbox pointers and rounds a skill has moved, only when a skill says so | same |
 
 Safety rules:
 

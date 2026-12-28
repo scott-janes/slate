@@ -137,13 +137,18 @@ impl Space {
         debounce: Duration,
         timing: Arc<dyn Timing>,
     ) -> Result<WaitResult, GrillError> {
-        self.wait_for_answers_ready(path, until, timeout, debounce, timing, || {})
+        self.wait_for_answers_with(path, until, timeout, debounce, timing, || {}, |_| {})
     }
 
     /// [`Space::wait_for_answers`], calling `ready` once the watcher is
-    /// watching and the round has been looked at once: any change after
-    /// that is seen. (Tests move their clock only after it.)
-    pub fn wait_for_answers_ready(
+    /// watching and the round has been looked at once (any change after
+    /// that is seen), and `processed` each time a change to the round has
+    /// been looked at and the wait goes on, with what it found: the round,
+    /// or `None` when the file isn't one yet (a write caught half-way).
+    /// Tests move their clock only after `ready`, and wait on `processed`
+    /// instead of sleeping.
+    #[allow(clippy::too_many_arguments)]
+    pub fn wait_for_answers_with(
         &self,
         path: &str,
         until: WaitUntil,
@@ -151,6 +156,7 @@ impl Space {
         debounce: Duration,
         timing: Arc<dyn Timing>,
         ready: impl FnOnce(),
+        mut processed: impl FnMut(Option<&Round>),
     ) -> Result<WaitResult, GrillError> {
         let deadline = timing.now() + timeout;
         let read = || -> Result<(String, Round), GrillError> {
@@ -193,10 +199,14 @@ impl Space {
             // Real time only paces the looks; the deadline is on `timing`.
             match rx.recv_timeout(Duration::from_millis(20)) {
                 Ok(()) => {
-                    if let Some(now) = look() {
-                        if let Some(done) = check_round(&before, &now, until) {
-                            return Ok(done);
-                        }
+                    let now = look();
+                    if let Some(now) = &now
+                        && let Some(done) = check_round(&before, now, until)
+                    {
+                        return Ok(done);
+                    }
+                    processed(now.as_ref());
+                    if let Some(now) = now {
                         last = now;
                     }
                 }

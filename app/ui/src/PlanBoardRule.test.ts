@@ -50,6 +50,26 @@ describe("the Board rule", () => {
     expect(plan.querySelector(".meter > i")).toHaveStyle({ width: "25%" });
   });
 
+  it("a round about an Inbox Page (under inbox/grill/<page>/) is its own card in Awaiting you, with its open count", async () => {
+    fakeBackend(
+      {
+        ...rulePages(),
+        "inbox/pricing-idea.md": "---\ntype: plan\nstage: inbox\n---\n# Pricing idea\n",
+        "inbox/grill/pricing-idea/round-01.md":
+          "---\ntype: grill-round\nstatus: awaiting-you\npage: inbox/pricing-idea.md\nskill: triage\n---\n# Pricing idea: round 1\n\n" +
+          "* [x] **Q1 — Who pays?**\n  * answer: teams\n* [ ] **Q2 — How much?**\n  * answer:\n* [ ] **Q3 — When?**\n  * answer:\n",
+      },
+      { mode: "plan" },
+    );
+    render(App);
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(4));
+
+    expect(titles("Awaiting you")).toContain("Pricing idea: round 1");
+    const round = card("Pricing idea: round 1");
+    expect(within(round).getByTestId("progress")).toHaveTextContent("2 questions open");
+    expect(within(round).getByTestId("action")).toHaveTextContent("Answer 2 questions");
+  });
+
   it("each Awaiting you card shows its one action in plain words", async () => {
     await ruleBoard();
 

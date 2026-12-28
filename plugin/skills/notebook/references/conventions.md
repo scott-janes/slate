@@ -89,7 +89,9 @@ One Page per set of questions, always inside the plan folder:
   path>` plus the decisions; rounds live in its `grill/` like any other plan.
 - a Page outside any plan (an Inbox item, from triage) → next to it:
   `<folder>/grill/<page-name>/round-01.md`, e.g.
-  `inbox/grill/2026-12-25-skills-in-slate/round-01.md`.
+  `inbox/grill/2026-12-25-skills-in-slate/round-01.md`. When triage
+  promotes the item to a plan, its rounds move to the plan's `grill/`,
+  keeping their names (triage → “Promoting”).
 - a round asked by any skill other than grill (or outside a plan) also
   carries `page: <Space path of the Page the skill works on>` and `skill:
   <triage|spec|build|…>`: slate's Send answers runs that skill again on

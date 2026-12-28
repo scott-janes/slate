@@ -4,11 +4,12 @@
 
 mod support;
 
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use slate_core::grill::parse_round;
+use slate_core::grill::{QuestionState, parse_round};
 use slate_core::grill_wait::{WaitOutcome, WaitResult, WaitUntil, check_round};
 use slate_core::watcher::ManualTiming;
 use support::TempSpace;
@@ -42,18 +43,61 @@ fn start(
     timeout: Duration,
     timing: Arc<ManualTiming>,
 ) -> JoinHandle<WaitResult> {
+    start_seeing(space, until, timeout, timing).0
+}
+
+/// [`start`], also handing back what the wait saw each time it looked at
+/// the round after a change: `Some(open questions)`, or `None` when the
+/// file wasn't a round (half-written).
+fn start_seeing(
+    space: &TempSpace,
+    until: WaitUntil,
+    timeout: Duration,
+    timing: Arc<ManualTiming>,
+) -> (JoinHandle<WaitResult>, Receiver<Option<usize>>) {
     let s = space.spaces().default_space().clone();
     let (ready, is_ready) = std::sync::mpsc::channel();
+    let (seen, saw) = std::sync::mpsc::channel();
     let handle = std::thread::spawn(move || {
-        s.wait_for_answers_ready(ROUND, until, timeout, DEBOUNCE, timing, move || {
-            let _ = ready.send(());
-        })
+        s.wait_for_answers_with(
+            ROUND,
+            until,
+            timeout,
+            DEBOUNCE,
+            timing,
+            move || {
+                let _ = ready.send(());
+            },
+            move |round| {
+                let open = round.map(|r| {
+                    r.questions
+                        .iter()
+                        .filter(|q| q.state == QuestionState::Open)
+                        .count()
+                });
+                let _ = seen.send(open);
+            },
+        )
         .unwrap()
     });
     is_ready
         .recv_timeout(Duration::from_secs(30))
         .expect("the wait never got ready");
-    handle
+    (handle, saw)
+}
+
+/// Moves the clock past the debounce until the wait has looked at the round
+/// and seen `want` (file events can land late), at most for 10s of real time.
+fn until_seen(timing: &ManualTiming, saw: &Receiver<Option<usize>>, want: Option<usize>) {
+    for _ in 0..200 {
+        timing.advance(DEBOUNCE);
+        while let Ok(seen) = saw.recv_timeout(Duration::from_millis(50)) {
+            if seen == want {
+                return;
+            }
+        }
+    }
+    panic!("the wait never saw {want:?}");
 }
 
 /// Moves the clock past the debounce a few times while real file events land.
@@ -174,16 +218,17 @@ fn a_half_written_round_keeps_the_wait_waiting() {
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
-    let wait = start(
+    let (wait, saw) = start_seeing(
         &space,
         WaitUntil::All,
         Duration::from_secs(600),
         timing.clone(),
     );
 
-    // Another editor truncates the file before writing it again.
+    // Another editor truncates the file before writing it again: once the
+    // wait has looked at it (and found no round), it is still waiting.
     space.put(ROUND, "---\ntype: gri");
-    pass_debounce(&timing);
+    until_seen(&timing, &saw, None);
     assert!(!wait.is_finished(), "a half-written round isn't an error");
     space.put(
         ROUND,
