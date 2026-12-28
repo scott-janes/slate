@@ -8,6 +8,7 @@
   // stage and its action; its Jira badge. Compact, it is one line: kind
   // icon, priority, time in column, title, project, and one badge (the
   // action, else the repo status's most telling bit).
+  import { chipTip } from "../tips";
   import type { Card, RepoStatus } from "../api";
   import type { AgentStore } from "../agent/agents.svelte";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
@@ -132,6 +133,7 @@
       <span
         class={["pill pill-wrap", `chip-${pill.chip.shape}`, pill.tinted && "pill-tinted"]}
         data-key={pill.chip.key}
+        title={chipTip(pill.chip.key, pill.chip.label)}
         style:--pill={pill.chip.color}>{pill.chip.label}</span
       >
     {/if}

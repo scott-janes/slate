@@ -18,6 +18,7 @@ describe("Help topics", () => {
       ["reference-keys", "Reference: keys"],
       ["reference-settings-and-files", "Reference: settings and files"],
       ["reference-extras", "Reference: extras"],
+      ["words", "Words"],
     ]);
   });
 

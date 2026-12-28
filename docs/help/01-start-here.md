@@ -33,7 +33,8 @@ markdown files in one folder, a **Space**: `~/chalk` to begin with.
 
 ## Stuck?
 
-- Every button shows its key, and a right-click shows a menu.
+- Every button shows its key; a right-click shows a menu. Keys are Vim's:
+  read [NORMAL and INSERT](15-words.md#normal-and-insert), or turn **Vim keybindings** off in Settings.
 - `⌘P` finds a Page, `⌘⇧P` runs any command, `?` lists every key.
 - Rather stay in the terminal? `SPC c` copies the next `/sw:` command.
 - Each step in full: [Your first plan](02-your-first-plan.md).

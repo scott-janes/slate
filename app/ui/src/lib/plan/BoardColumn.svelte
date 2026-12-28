@@ -4,6 +4,7 @@
   // and, expanded, a plan's tickets; Done collapsed shows only its count.
   // Cards drag between columns; a click opens one, a right-click its menu.
   // Compact, each card is one line and has no Run button (its menu's `r`).
+  import { stepTip } from "../tips";
   import type { Card, RepoStatus } from "../api";
   import { type AgentStore, NOT_CONNECTED } from "../agent/agents.svelte";
   import type { ColumnId } from "./board";
@@ -141,7 +142,7 @@
               data-testid="card-run"
               data-action="card-menu.run card.run"
               aria-label="Run: {card.page.run}"
-              title={agents.connected === false ? NOT_CONNECTED : `Run: ${card.page.run} (R)`}
+              title={agents.connected === false ? NOT_CONNECTED : stepTip(card.page.run, "R")}
               disabled={agents.connected === false}
               onclick={() => onrun(card)}
             >

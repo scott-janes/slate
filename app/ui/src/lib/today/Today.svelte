@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chipTip, stepTip } from "../tips";
   import { TODAY_KEYS, type TodayViewAction as Action } from "./keys";
   // TODAY, the start screen (as ModeToday): one header line with today's
   // date from the app's clock and the counts, then two columns: this
@@ -377,11 +378,11 @@
     <span data-title class={["line-clamp-2", card.done && "text-chrome-muted line-through"]}>{card.title}</span>
     <!-- P1 only, as a compact Board card: lower priorities would crowd the row. -->
     {#each chipsOf(card).filter((c) => c.key !== "status" && (c.key !== "priority" || c.label === "P1")) as c (c.key)}
-      <span class="chip chip-{c.shape}" data-key={c.key} style="--chip-color: {c.color}">{c.label}</span>
+      <span class="chip chip-{c.shape}" data-key={c.key} title={chipTip(c.key, c.label)} style="--chip-color: {c.color}">{c.label}</span>
     {/each}
     {#if card.page?.action}
       <!-- The Board's action label: what <cr> on it is for. -->
-      <span class="row-meta" data-testid="action">{card.page.action.label}</span>
+      <span class="row-meta" data-testid="action" title="<cr>: {card.page.action.label}">{card.page.action.label}</span>
     {:else if progressOf(card)}
       <span class="row-meta font-mono tabular-nums" data-testid="progress">{progressOf(card)}</span>
     {/if}
@@ -529,7 +530,7 @@
                             class="btn btn-secondary btn-sm shrink-0"
                             data-action="today.run"
                             aria-label="Run: {card.page?.run}"
-                            title={ctx.agents.connected === false ? NOT_CONNECTED : `Run: ${card.page?.run} (R)`}
+                            title={ctx.agents.connected === false ? NOT_CONNECTED : stepTip(card.page?.run ?? "", "R")}
                             disabled={ctx.agents.connected === false}
                             onclick={() => runAt(indexOfCard(card))}
                           >

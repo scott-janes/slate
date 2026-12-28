@@ -518,7 +518,12 @@ is `space-format/` (start at its `index.md`).
   opens Reference: keys) over `docs/help/*.md`, bundled with `?raw`
   (`lib/help/topics.ts`: headings, search, `MOVED` for the topics that
   went). `lib/help/helpKeys.test.ts` checks every key Help names against
-  the action registry, and that each feature page names at most five.
+  the action registry, that each feature page names at most five, that
+  only ⌘ shortcuts use Mac glyphs, and that Words (`15-words.md`) defines
+  the glossary's terms and the key notation.
+- `lib/tips.ts` holds the pills' tooltips (`stepTip`: what a step does,
+  naming no agent; `chipTip`), used by the Board and TODAY;
+  `Tooltips.test.ts` checks every pill there and in WRITE's header has one.
 - `lib/FileToProject.svelte` is `f`'s project picker (PLAN sidebar, Board
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an

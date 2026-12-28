@@ -25,6 +25,8 @@ const NOT_SLATES: Record<string, string> = {
   "<tab>": "the picker: mark; capture: Todo or Note",
   "<c-q>": "the picker: the marked Pages as the Buffers list",
   "⌘V": "macOS: paste",
+  "<c-x>": "Words: how a Control key is written",
+  "⌘": "Words: the Command key",
 };
 
 /** Code spans that look like keys but aren't: a path, a wiki link's start, the GitHub CLI, a name's suffix. */
@@ -107,6 +109,16 @@ describe("the keys Help names", () => {
     expect(unknown.map(({ key, at }) => `${at} ${key}`)).toEqual([]);
   });
 
+  it("use Mac glyphs only for the global ⌘ shortcuts; every other key is in vim notation", () => {
+    const glyphs = TOPICS.flatMap((t) =>
+      spans(t.text).flatMap(({ span, line }) => (/[⌃⌥⇧↩⌫]/.test(span) && !span.startsWith("⌘") ? [`${t.file}:${line} ${span}`] : [])),
+    );
+    const words = TOPICS.flatMap((t) =>
+      t.text.split("\n").flatMap((l, i) => (/\b(Ctrl|Control-|Option-)|[⌃⌥]/.test(l) ? [`${t.file}:${i + 1}`] : [])),
+    );
+    expect([...glyphs, ...words]).toEqual([]);
+  });
+
   it("are written as the hints write them: <c-s>, never ctrl-s or <C-s>; ⌘↩, never ⌘↵", () => {
     const wrong = TOPICS.flatMap((t) =>
       spans(t.text).flatMap(({ span, line }) => (/ctrl[-+]|<C-|Ctrl|⌘↵/.test(span) ? [`${t.file}:${line} ${span}`] : [])),
@@ -146,6 +158,21 @@ describe("Help's links and words", () => {
       t.text.split("\n").flatMap((l, i) => (/git\/personal|\/Users\/scott/.test(l) ? [`${t.file}:${i + 1}`] : [])),
     );
     expect(personal).toEqual([]);
+  });
+
+  it("Words defines slate's terms and its key notation", () => {
+    const words = TOPICS.find((t) => t.id === "words")!;
+    const terms = ["Space", "Page", "card", "task", "checklist line", "status", "stage", "plan", "spec", "ticket", "grill", "grill round", "Inbox", "No project", "uid", "backlink", "unlinked mention", "sw skills", "session", "leader"];
+    const defined = (term: string) => new RegExp(`^\\*\\*${term}\\*\\*`, "im").test(words.text);
+    expect(terms.filter((t) => !defined(t))).toEqual([]);
+    for (const key of ["`<cr>`", "`<esc>`", "`<tab>`", "`<bs>`", "`SPC`", "`<c-x>`", "`⌘`", "NORMAL", "INSERT"]) expect(words.text).toContain(key);
+  });
+
+  it("Start here points at the Vim keybindings toggle, and Help says what NORMAL and INSERT are", () => {
+    expect(TOPICS[0].text).toContain("Vim keybindings");
+    expect(TOPICS[0].text).toContain("(15-words.md#normal-and-insert)");
+    const words = TOPICS.find((t) => t.id === "words")!;
+    expect(words.headings.map((h) => h.id)).toContain("normal-and-insert");
   });
 
   it("Start here fits on one screen of Help (the 1440×900 window: about 40 lines)", () => {
