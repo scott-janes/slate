@@ -20,9 +20,10 @@ fn link(target: &str, text: Option<&str>) -> WikiLink {
     }
 }
 
-fn backlink(path: &str, line: usize, text: &str) -> Backlink {
+fn backlink(path: &str, title: &str, line: usize, text: &str) -> Backlink {
     Backlink {
         path: path.to_string(),
+        title: title.to_string(),
         line,
         text: text.to_string(),
     }
@@ -89,10 +90,21 @@ fn backlinks_come_from_wiki_links_and_relative_markdown_links() {
     assert_eq!(
         graph.backlinks("plans/v1/plan.md"),
         [
-            backlink("Inbox/ideas.md", 1, "See [[plans/v1/plan|the v1 plan]]."),
-            backlink("Inbox/ideas.md", 2, "Also [[plans/v1/plan]] again."),
+            backlink(
+                "Inbox/ideas.md",
+                "ideas",
+                1,
+                "See [[plans/v1/plan|the v1 plan]]."
+            ),
+            backlink(
+                "Inbox/ideas.md",
+                "ideas",
+                2,
+                "Also [[plans/v1/plan]] again."
+            ),
             backlink(
                 "plans/v1/tickets/TICK-001.md",
+                "TICK-001",
                 3,
                 "Part of [the plan](../plan.md)."
             ),
@@ -166,7 +178,12 @@ fn the_graph_follows_the_watchers_batches() {
 
     assert_eq!(
         graph.backlinks("plans/v1/plan.md"),
-        [backlink("notes/new.md", 1, "Linking [[plans/v1/plan]].")]
+        [backlink(
+            "notes/new.md",
+            "new",
+            1,
+            "Linking [[plans/v1/plan]]."
+        )]
     );
 }
 

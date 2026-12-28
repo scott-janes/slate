@@ -24,6 +24,8 @@ export interface SidebarContext {
   open(path: string, line?: number): Promise<void>;
   /** The Pages linking to the open Page. */
   readonly backlinks: Backlink[];
+  /** Reads the open Page's backlinks again (after "link it"). */
+  refreshBacklinks(): void;
   /** This Space's Harpoon pins. */
   readonly harpoon: Harpoon;
   /**

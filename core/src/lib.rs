@@ -19,6 +19,7 @@ pub mod history;
 pub mod insights;
 pub mod lifecycle;
 pub mod links;
+pub mod mentions;
 pub mod minilm;
 pub mod notify;
 pub mod page_cards;

@@ -65,6 +65,17 @@ impl<'a> WindowSpace<'a> {
         }
     }
 
+    /// "link it": that one unlinked mention of the Page at `target` becomes a wiki link to it.
+    pub fn link_mention(&self, mention: &Mention, target: &str) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space
+                .link_mention(mention, target, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
     pub fn read_page(&self, path: &str) -> CommandResult<String> {
         self.with(|space| Ok(space.read(path).map_err(message)?.text().to_string()))
     }

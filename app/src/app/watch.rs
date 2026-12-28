@@ -200,18 +200,39 @@ impl SpaceSearch {
         query: &str,
         limit: usize,
     ) -> CommandResult<SearchResults> {
+        self.with_index(config, space, |index, _| {
+            index.search(query, limit).map_err(message)
+        })
+    }
+
+    /// The unlinked mentions of the Page at `path` in Space `space`.
+    pub fn unlinked_mentions(
+        &self,
+        config: &SpacesConfig,
+        space: &str,
+        path: &str,
+    ) -> CommandResult<UnlinkedMentions> {
+        self.with_index(config, space, |index, s| {
+            s.unlinked_mentions(index, path).map_err(message)
+        })
+    }
+
+    /// Runs `f` on Space `space`'s index, opening it (building or catching
+    /// it up) if it isn't open.
+    fn with_index<T>(
+        &self,
+        config: &SpacesConfig,
+        space: &str,
+        f: impl FnOnce(&SearchIndex, &Space) -> CommandResult<T>,
+    ) -> CommandResult<T> {
         let slot = self.slot(space);
         let mut index = slot.locked();
-        if index.is_none() {
-            *index = Some(with_space(config, space, |s| {
-                SearchIndex::open(config, s).map_err(message)
-            })?);
-        }
-        index
-            .as_ref()
-            .expect("opened above")
-            .search(query, limit)
-            .map_err(message)
+        with_space(config, space, |s| {
+            if index.is_none() {
+                *index = Some(SearchIndex::open(config, s).map_err(message)?);
+            }
+            f(index.as_ref().expect("opened above"), s)
+        })
     }
 
     /// Opens Space `space`'s index (building or catching it up) if it isn't open.

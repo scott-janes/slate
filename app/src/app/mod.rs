@@ -26,6 +26,7 @@ use slate_core::grill::Question;
 use slate_core::history::{AutoCommit, By, Commit, CommitDiff, LineBlame, LogEntry};
 use slate_core::insights::{DEFAULT_STALE_DAYS, Insights, InsightsQuery, WeeklyReview};
 use slate_core::links::{Link, RandomUids};
+use slate_core::mentions::{Mention, UnlinkedMentions};
 use slate_core::notify::{FinishedRun, Notification, Notifier};
 use slate_core::page_cards::{PageCard, PageEdit};
 use slate_core::pages::{Author, PageError};

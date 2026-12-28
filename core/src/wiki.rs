@@ -169,7 +169,7 @@ pub(crate) fn outside_code(text: &str) -> Vec<(usize, String)> {
 }
 
 /// `line` with each inline code span (between matching backtick runs) replaced by spaces.
-fn blank_inline_code(line: &str) -> String {
+pub(crate) fn blank_inline_code(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(start) = rest.find('`') {
@@ -192,11 +192,48 @@ fn blank_inline_code(line: &str) -> String {
     out
 }
 
+/// `line` with each wiki link (`[[…]]`) and markdown link (`[…](…)`)
+/// replaced by spaces, byte for byte (an unmatched bracket stays).
+pub(crate) fn blank_links(line: &str) -> String {
+    let mut out = line.to_string();
+    let blank = |from: usize, to: usize, out: &mut String| {
+        out.replace_range(from..to, &" ".repeat(to - from));
+    };
+    let mut at = 0;
+    while let Some(start) = out[at..].find("[[").map(|i| i + at) {
+        match out[start + 2..].find("]]") {
+            Some(end) => {
+                let to = start + 2 + end + 2;
+                blank(start, to, &mut out);
+                at = to;
+            }
+            None => break,
+        }
+    }
+    let mut at = 0;
+    while let Some(start) = out[at..].find('[').map(|i| i + at) {
+        let Some(close) = out[start..].find("](").map(|i| i + start) else {
+            break;
+        };
+        match out[close + 2..].find(')') {
+            Some(end) => {
+                let to = close + 2 + end + 1;
+                blank(start, to, &mut out);
+                at = to;
+            }
+            None => break,
+        }
+    }
+    out
+}
+
 /// A Page that links to another, and where.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Backlink {
     /// The linking Page's Space-relative path.
     pub path: String,
+    /// Its first `# ` heading, else its file name without `.md`.
+    pub title: String,
     /// The 1-based line the link is on.
     pub line: usize,
     /// That line, trimmed, for context.
@@ -210,6 +247,8 @@ pub struct Backlink {
 pub struct LinksGraph {
     /// By linking Page: (target path, line, line text).
     out: BTreeMap<String, Vec<(String, usize, String)>>,
+    /// Each linking Page's title.
+    titles: BTreeMap<String, String>,
 }
 
 impl LinksGraph {
@@ -229,6 +268,7 @@ impl LinksGraph {
             match change.kind {
                 ChangeKind::Removed => {
                     self.out.remove(&change.path);
+                    self.titles.remove(&change.path);
                 }
                 ChangeKind::Added | ChangeKind::Changed => self.read(space, &change.path),
             }
@@ -239,9 +279,12 @@ impl LinksGraph {
         match std::fs::read_to_string(space.path().join(path)) {
             Ok(text) => {
                 self.out.insert(path.to_string(), links_from(path, &text));
+                self.titles
+                    .insert(path.to_string(), crate::search::title(path, &text));
             }
             Err(_) => {
                 self.out.remove(path);
+                self.titles.remove(path);
             }
         }
     }
@@ -263,6 +306,7 @@ impl LinksGraph {
                     .filter(|(target, _, _)| *target == path)
                     .map(|(_, line, text)| Backlink {
                         path: from.clone(),
+                        title: self.titles.get(from).cloned().unwrap_or_default(),
                         line: *line,
                         text: text.clone(),
                     })

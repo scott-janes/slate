@@ -293,6 +293,8 @@ pub fn run(
             commands::pages::create_from_template,
             commands::pages::create_template,
             commands::search::backlinks,
+            commands::search::unlinked_mentions,
+            commands::search::link_mention,
             commands::pages::pins,
             commands::pages::pin_page,
             commands::pages::set_pins,

@@ -74,6 +74,12 @@ all, and `project:` is set.
 
 - `[[wiki links]]` name a Page by its path; type `[[` for suggestions. A
   link to a Page that isn't there yet shows dotted. `gd` follows a link.
+- The sidebar's **Backlinks** lists the Pages linking to the open one,
+  each with its title and the linking line. Below, **Unlinked mentions**
+  lists the lines in other Pages that name its title (its first
+  heading, in any case) without linking it; **link it** turns one into
+  `[[<path>|<the text as written>]]`, and it moves up to the backlinks.
+  Mentions in links, code and frontmatter don't count.
 - **Copy link** (`SPC y y`) copies the Page's `slate://` link. It names
   the Page by a `uid:` slate adds once, so it survives a rename or a move.
 - Paste or drop an image into a Page: slate saves it beside the Page in

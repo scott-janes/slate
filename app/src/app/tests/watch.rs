@@ -58,6 +58,7 @@ fn backlinks_follow_the_watchers_batches_including_the_apps_own_writes() {
         links.backlinks(&config, "notes", "b.md").unwrap(),
         vec![Backlink {
             path: "plans/a.md".to_string(),
+            title: "A".to_string(),
             // After the uid the save kept.
             line: 6,
             text: "See [[b]].".to_string(),
@@ -123,6 +124,7 @@ fn backlinks_follow_a_rename_of_the_linking_page() {
     let links = SpaceLinks::default();
     let from_c = |path: &str| Backlink {
         path: path.to_string(),
+        title: "C".to_string(),
         line: 3,
         text: "See [[b]].".to_string(),
     };
@@ -175,6 +177,7 @@ fn a_spaces_links_graph_is_rebuilt_once_its_watcher_is_started_again() {
         links.backlinks(&config, "notes", "b.md").unwrap(),
         vec![Backlink {
             path: "c.md".to_string(),
+            title: "c".to_string(),
             line: 1,
             text: "See [[b]].".to_string(),
         }]
@@ -288,4 +291,49 @@ fn the_boards_writes_are_the_apps_own_and_not_sent_back_as_outside_changes() {
     let mut windows = Windows::default();
     windows.open("main", "notes", None);
     assert_eq!(route(&windows, batch).showing, None);
+}
+
+#[test]
+fn link_it_writes_through_the_window_and_the_mention_becomes_a_backlink() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let notes = root.path().join("notes");
+    std::fs::write(notes.join("auth.md"), "# Login flow\n").unwrap();
+    std::fs::write(notes.join("a.md"), "# A\n\nThe login flow.\n").unwrap();
+    let (watcher, timing, rx) = watched(&config);
+    let search = SpaceSearch::default();
+    let links = SpaceLinks::default();
+
+    let found = search
+        .unlinked_mentions(&config, "notes", "auth.md")
+        .unwrap()
+        .mentions;
+    assert_eq!(
+        found
+            .iter()
+            .map(|m| (m.path.as_str(), m.line))
+            .collect::<Vec<_>>(),
+        [("a.md", 3)]
+    );
+    WindowSpace::new(&config, "notes", Some(&watcher))
+        .link_mention(&found[0], "auth.md")
+        .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(notes.join("a.md")).unwrap(),
+        "# A\n\nThe [[auth|login flow]].\n"
+    );
+    let batch = next_batch(&watcher, &timing, &rx, &["a.md"]);
+    assert!(batch.changes.iter().all(|c| c.origin == Origin::Own));
+    search.follow(&config, &batch);
+    links.follow(&config, &batch);
+    let after = search
+        .unlinked_mentions(&config, "notes", "auth.md")
+        .unwrap();
+    assert_eq!(after.title.as_deref(), Some("Login flow"));
+    assert_eq!(after.mentions, []);
+    assert_eq!(
+        links.backlinks(&config, "notes", "auth.md").unwrap()[0].line,
+        3
+    );
 }

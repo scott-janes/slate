@@ -28,6 +28,7 @@ export function sidebarContext(w: AppWindow): SidebarContext {
     get backlinks() {
       return w.info.backlinks;
     },
+    refreshBacklinks: () => w.info.loadBacklinks(),
     harpoon: w.harpoon,
     // From another mode's sidebar, a Page opens in WRITE (and <C-o> comes back).
     open: async (path, line) => {

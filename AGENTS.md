@@ -26,7 +26,8 @@ and MCP are thin layers over it.
 - Spaces and Pages: `spaces.rs` (config, `SpacesConfig`), `pages.rs`,
   `dirs.rs` (cache vs data roots), `session.rs`, `settings.rs` (settings,
   `Keys`, leader actions), `templates.rs`, `links.rs` (`slate://`, UIDs,
-  `locate`), `wiki.rs` (wiki links, `LinksGraph`), `pins.rs`, `assets.rs`
+  `locate`), `wiki.rs` (wiki links, `LinksGraph`), `mentions.rs` (unlinked
+  mentions, "link it"), `pins.rs`, `assets.rs`
   (images), `filing.rs`, `capture.rs`, `format.rs`.
 - Cards and boards (the UI and MCP say **task** for a line Card and
   **card** for a Page card): `cards.rs` (line Cards), `page_cards.rs` (Page cards,

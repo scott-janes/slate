@@ -15,6 +15,35 @@ pub fn backlinks(
     state.links.backlinks(&state.config, space, &path)
 }
 
+/// The other Pages naming the Page at `path`'s title without linking it.
+#[tauri::command]
+pub async fn unlinked_mentions(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<UnlinkedMentions> {
+    let space = {
+        let windows = state.windows.locked();
+        windows.space_checked(window.label(), &space)?.to_string()
+    };
+    state.search.unlinked_mentions(&state.config, &space, &path)
+}
+
+/// "link it": one unlinked mention becomes a wiki link to the Page at `target`.
+#[tauri::command]
+pub fn link_mention(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    mention: Mention,
+    target: String,
+) -> CommandResult<()> {
+    on_space(&window, &state, &space, |s| {
+        s.link_mention(&mention, &target)
+    })
+}
+
 /// Full-text search of the Space's Pages (see slate-core `search`).
 #[tauri::command]
 pub async fn search(

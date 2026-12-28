@@ -387,6 +387,48 @@ describe("backlinks", () => {
   });
 });
 
+describe("backlinks with titles, and unlinked mentions", () => {
+  const MENTIONS = { ...PAGES, "notes/day.md": "# Monday\n\nWe shipped the V1 plan today, `v1 plan` in code.\n" };
+
+  it("each backlink shows the linking Page's title, then where, then its line", async () => {
+    fakeBackend(MENTIONS);
+    render(App);
+    await openPage("plan");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
+    const row = await within(sidebar()).findByRole("button", { name: /Inbox\/ideas\.md:1/ });
+    expect(row.textContent).toMatch(/^ideas\s*Inbox\/ideas\.md:1\s*See \[\[plans\/v1\/plan\|the plan\]\]/);
+  });
+
+  it("lists where other Pages name the title without linking it, and link it makes one a backlink", async () => {
+    const backend = fakeBackend(MENTIONS);
+    render(App);
+    await openPage("plan");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
+    const mentions = () => within(sidebar()).getByRole("list", { name: "Unlinked mentions" });
+    await waitFor(() => expect(mentions()).toHaveTextContent("Monday notes/day.md:3"));
+    expect(mentions()).toHaveTextContent("We shipped the V1 plan today");
+    expect(within(mentions()).getAllByRole("button", { name: /link it/ })).toHaveLength(1);
+
+    await userEvent.click(within(mentions()).getByRole("button", { name: /link it/ }));
+
+    await waitFor(() =>
+      expect(backend.pages["notes/day.md"]).toBe("# Monday\n\nWe shipped the [[plans/v1/plan|V1 plan]] today, `v1 plan` in code.\n"),
+    );
+    const links = within(sidebar()).getByRole("list", { name: "Backlinks" });
+    await waitFor(() => expect(links).toHaveTextContent("notes/day.md:3"));
+    await waitFor(() => expect(mentions()).toHaveTextContent("No unlinked mentions of v1 plan."));
+  });
+
+  it("a Page with no title has no unlinked mentions", async () => {
+    fakeBackend(MENTIONS);
+    render(App);
+    await openPage("ideas");
+    await userEvent.click(within(sidebar()).getByRole("tab", { name: "Backlinks" }));
+    const mentions = () => within(sidebar()).getByRole("list", { name: "Unlinked mentions" });
+    await waitFor(() => expect(mentions()).toHaveTextContent("Inbox/ideas.md has no title"));
+  });
+});
+
 describe("templates", () => {
   it("SPC n t picks a template, asks for a title and opens the new Page from the Inbox", async () => {
     const backend = fakeBackend(PAGES);

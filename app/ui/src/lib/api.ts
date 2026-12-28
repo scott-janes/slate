@@ -8,7 +8,7 @@ import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSe
 import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
-import type { Backlink, McpAccess, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
+import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
 
 export * from "./types/settings";
@@ -208,6 +208,10 @@ export const api = {
   createTemplate: (space: string, name: string) => invoke<string>("create_template", { space, name }),
   /** The Pages linking to the Page at `path` (wiki links and relative `.md` links). */
   backlinks: (space: string, path: string) => invoke<Backlink[]>("backlinks", { space, path }),
+  /** The other Pages naming the Page at `path`'s title without linking it. */
+  unlinkedMentions: (space: string, path: string) => invoke<UnlinkedMentions>("unlinked_mentions", { space, path }),
+  /** "link it": that mention becomes `[[<target>|<text as written>]]`. */
+  linkMention: (space: string, mention: Mention, target: string) => invoke<null>("link_mention", { space, mention, target }),
   /** Full-text search of the Space's Pages (words, "phrases", -word, title:, path:; the last word as a prefix). */
   search: (space: string, query: string, limit?: number) => invoke<SearchResults>("search", { space, query, limit }),
   /** Semantic search: the Pages closest in meaning to `query` (an error while it is off). */

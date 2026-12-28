@@ -281,16 +281,55 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     case "backlinks": {
       const here = F.pagesOf(F.shown(args.space));
       const target = (args.path as string).replace(/(\.md)?$/, ".md");
-      const out: { path: string; line: number; text: string }[] = [];
+      const out: { path: string; title: string; line: number; text: string }[] = [];
       for (const [path, text] of Object.entries(here).sort(([a], [b]) => a.localeCompare(b))) {
         if (path === target) continue;
+        const title = headingOf(text) ?? path.replace(/^.*\//, "").replace(/\.md$/, "");
         text.split("\n").forEach((line, i) => {
           const wiki = [...line.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g)].map((m) => `${m[1].trim()}.md`);
           const rel = [...line.matchAll(/\]\(([^)]+)\)/g)].map((m) => resolveRelative(path, m[1]));
-          for (const t of [...wiki, ...rel]) if (t === target) out.push({ path, line: i + 1, text: line.trim() });
+          for (const t of [...wiki, ...rel]) if (t === target) out.push({ path, title, line: i + 1, text: line.trim() });
         });
       }
       return out;
+    }
+    case "unlinked_mentions": {
+      // A rough stand-in for slate-core's `mentions` (its rule is tested in
+      // Rust): the title, any case, on word boundaries, outside links,
+      // inline code, fences and frontmatter.
+      const here = F.pagesOf(F.shown(args.space));
+      const target = args.path as string;
+      const heading = headingOf(here[target] ?? "");
+      if (!heading) return { title: null, mentions: [] };
+      const wanted = new RegExp(`(?<![\\p{L}\\p{N}_])${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "giu");
+      const out: unknown[] = [];
+      for (const [path, text] of Object.entries(here).sort(([a], [b]) => a.localeCompare(b))) {
+        if (path === target) continue;
+        const title = headingOf(text) ?? path.replace(/^.*\//, "").replace(/\.md$/, "");
+        let fenced = false;
+        const lines = text.split("\n");
+        const fence = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+        lines.forEach((raw, i) => {
+          if (i <= fence) return;
+          if (/^\s{0,3}(```|~~~)/.test(raw)) return void (fenced = !fenced);
+          if (fenced) return;
+          const open = raw.replace(/\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|`[^`]*`/g, (m) => " ".repeat(m.length));
+          for (const m of open.matchAll(wanted))
+            out.push({ path, title, line: i + 1, text: raw.trim(), column: new TextEncoder().encode(raw.slice(0, m.index)).length, found: raw.slice(m.index, m.index + m[0].length) });
+        });
+      }
+      return { title: heading, mentions: out };
+    }
+    case "link_mention": {
+      const here = F.pagesOf(F.shown(args.space));
+      const m = args.mention as { path: string; line: number; text: string; column: number; found: string };
+      const lines = here[m.path].split("\n");
+      const raw = lines[m.line - 1];
+      const at = new TextDecoder().decode(new TextEncoder().encode(raw).slice(0, m.column)).length;
+      if (raw.slice(at, at + m.found.length) !== m.found) throw `\`${m.path}\` changed: line ${m.line} no longer says "${m.found}" there`;
+      lines[m.line - 1] = `${raw.slice(0, at)}[[${(args.target as string).replace(/\.md$/, "")}|${m.found}]]${raw.slice(at + m.found.length)}`;
+      here[m.path] = lines.join("\n");
+      return null;
     }
     case "pins":
       return F.pins[args.space as string] ?? [];
@@ -358,4 +397,9 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     default:
       return UNHANDLED;
   }
+}
+
+/** A Page's first `# ` heading, as slate-core reads its title. */
+function headingOf(text: string): string | null {
+  return /^# (.+)$/m.exec(text.replace(/^---\n[\s\S]*?\n---\n/, ""))?.[1].trim() ?? null;
 }

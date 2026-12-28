@@ -57,7 +57,17 @@ folder (`[the plan](../plan.md)`; a link with a scheme such as `https:` or
 `slate:`, or starting with `/`, isn't relative). Links in code don't count, nor
 do links that leave the Space. Each backlink is the linking Page and the
 1-based line the link is on, by path then line; a Page linking to itself
-isn't listed.
+isn't listed. Each carries the linking Page's title: its first `# `
+heading, else its file name without `.md`.
+
+### Unlinked mentions
+
+A Page's unlinked mentions are the places another Page names its title
+(its first `# ` heading; a Page without one has none) without linking it:
+the title in any case, on word boundaries (no letter, digit or `_` either
+side), outside wiki and markdown links, inline and fenced code, and the
+frontmatter. Every occurrence counts. "link it" rewrites one to
+`[[<path without .md>|<the text as written>]]`, so it becomes a backlink.
 
 #### Example: link-targets
 

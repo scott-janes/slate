@@ -3,7 +3,9 @@
   // WRITE's sidebar, neo-tree style, with six sources: Files (the
   // Space's tree), Buffers (Pages opened in this window), Git (the
   // uncommitted Pages), Pins (the Space's Harpoon pins, SPC h 1–4),
-  // Backlinks (the Pages linking to the open one, each at its line) and
+  // Backlinks (the Pages linking to the open one, each its title and line,
+  // then the unlinked mentions of its title, read while the source shows,
+  // each with "link it") and
   // Similar (the Pages most like the open one, by semantic search, each at
   // its closest paragraph; read while the source shows). While it has focus: j/k move between rows, Enter
   // opens, `/` filters, and on the focused row `a` adds a Page, `A` a
@@ -18,7 +20,7 @@
   import { rowNav } from "./rowNav";
   import { editingMap } from "../agent/agents.svelte";
   import type { SidebarProps } from "./types";
-  import { api, type SearchHit } from "../api";
+  import { api, type Mention, type SearchHit, type UnlinkedMentions } from "../api";
   import { latest } from "../latest";
   import { message } from "../pageSession.svelte";
 
@@ -81,6 +83,44 @@
     );
   });
   const semanticOff = $derived(similarProblem?.startsWith("semantic search is off") ?? false);
+
+  /** Backlinks: the open Page's unlinked mentions, read again as its backlinks change. */
+  let mentions = $state<(UnlinkedMentions & { page: string }) | null>(null);
+  const mentionReads = latest();
+  $effect(() => {
+    if (source !== "links") return;
+    const name = ctx.space?.name;
+    const page = ctx.current;
+    void ctx.backlinks;
+    const newest = mentionReads.start();
+    if (!name || !page) {
+      mentions = null;
+      return;
+    }
+    api.unlinkedMentions(name, page).then(
+      (m) => {
+        if (newest()) mentions = { ...m, page };
+      },
+      (e) => {
+        if (!newest()) return;
+        mentions = null;
+        ctx.report(message(e));
+      },
+    );
+  });
+
+  /** "link it": that mention becomes a link to the open Page, and so a backlink. */
+  async function linkIt(m: Mention) {
+    const name = ctx.space?.name;
+    const page = ctx.current;
+    if (!name || !page) return;
+    try {
+      await ctx.coreEdit([m.path], () => api.linkMention(name, m, page));
+      ctx.refreshBacklinks();
+    } catch (e) {
+      ctx.report(message(e));
+    }
+  }
 
   const STATUS_LETTER = { modified: "M", new: "N", deleted: "D", renamed: "R" } as const;
 
@@ -341,7 +381,7 @@
                 data-kind="backlink"
                 onclick={() => void ctx.open(link.path, link.line)}
               >
-                <span class="truncate">{link.path}<span class="text-chrome-muted">:{link.line}</span></span>
+                <span class="w-full truncate">{link.title} <span class="text-chrome-muted">{link.path}:{link.line}</span></span>
                 <span class="w-full truncate text-xs text-chrome-muted">{link.text}</span>
               </button>
             </li>
@@ -350,6 +390,33 @@
           {/each}
         {/if}
       </ul>
+      {#if ctx.current}
+        <h3 class="section-label mx-2 mt-3">Unlinked mentions</h3>
+        <ul class="text-sm" aria-label="Unlinked mentions">
+          {#if mentions && mentions.page === ctx.current}
+            {#each mentions.mentions as m (`${m.path}:${m.line}:${m.column}`)}
+              <li class="flex items-start gap-1 pr-2">
+                <button
+                  class="{rowClass} h-auto min-w-0 flex-1 flex-col items-start gap-0 py-1"
+                  data-path={m.path}
+                  data-kind="mention"
+                  onclick={() => void ctx.open(m.path, m.line)}
+                >
+                  <span class="w-full truncate">{m.title} <span class="text-chrome-muted">{m.path}:{m.line}</span></span>
+                  <span class="w-full truncate text-xs text-chrome-muted">{m.text}</span>
+                </button>
+                <button class="btn btn-secondary btn-sm mt-1 shrink-0" title="Make “{m.found}” a link to {ctx.current}" onclick={() => void linkIt(m)}
+                  >link it</button
+                >
+              </li>
+            {:else}
+              <li class="empty-state m-2">
+                {#if mentions.title}No unlinked mentions of {mentions.title}.{:else}{ctx.current} has no title (a <code># </code>heading), so nothing names it.{/if}
+              </li>
+            {/each}
+          {/if}
+        </ul>
+      {/if}
     {:else if source === "similar"}
       <ul class="text-sm" aria-label="Similar pages">
         {#if !ctx.current}

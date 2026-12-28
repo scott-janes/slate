@@ -59,7 +59,14 @@ is `space-format/` (start at its `index.md`).
   (backlinks from wiki links and relative `.md` links, kept current with
   `update` from watcher batches); `link_targets` is the one link-resolution
   rule, tested on the format doc's `link-targets` example, which the UI's
-  `lib/links.ts` is tested on too.
+  `lib/links.ts` is tested on too. Each backlink carries the linking
+  Page's title.
+- `mentions.rs` is unlinked mentions: `Space::unlinked_mentions` asks the
+  search index for the Page's title as a phrase, then holds each candidate
+  to the mention rule (word boundaries, outside links, code and
+  frontmatter); `Space::link_mention` ("link it") rewrites one, refusing a
+  line that has moved on. The app runs it through `SpaceSearch` and
+  `WindowSpace::link_mention`.
 - `pins.rs` is Harpoon pins (up to four Pages per Space in `pins.toml`
   beside the config, never in the Space or cache): they take a `&Space` and
   a Page address the core parses (it must be a Page of that Space);

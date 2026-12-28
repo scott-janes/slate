@@ -80,10 +80,35 @@ export interface SemanticStatus {
 export interface Backlink {
   /** The linking Page. */
   path: string;
+  /** Its first `# ` heading, else its file name without `.md`. */
+  title: string;
   /** The 1-based line the link is on. */
   line: number;
   /** That line, trimmed. */
   text: string;
+}
+
+/** Another Page naming a Page's title without linking it (slate-core `mentions::Mention`). */
+export interface Mention {
+  /** The mentioning Page. */
+  path: string;
+  /** Its first `# ` heading, else its file name without `.md`. */
+  title: string;
+  /** The 1-based line the mention is on. */
+  line: number;
+  /** That line, trimmed. */
+  text: string;
+  /** The mention's byte offset in the (untrimmed) line: the core finds it again by this. */
+  column: number;
+  /** The title as written there. */
+  found: string;
+}
+
+/** A Page's title and its unlinked mentions (slate-core `mentions::UnlinkedMentions`). */
+export interface UnlinkedMentions {
+  /** Its first `# ` heading; null, and nothing can mention it. */
+  title: string | null;
+  mentions: Mention[];
 }
 
 /** A template "New from template" offers (app `TemplateView`). */
