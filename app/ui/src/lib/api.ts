@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
+import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
@@ -269,6 +269,11 @@ export const api = {
   /** Runs the Page's next step; refused while the in-progress guard holds it, unless `anyway` (Build anyway). */
   agentRun: (space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null, anyway = false) =>
     invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null, anyway }),
+  /** What the plan of `path`'s Run does now: its best Ticket Run Plan and the label. */
+  ticketRunPlan: (space: string, path: string) => invoke<TicketRun>("ticket_run_plan", { space, path }),
+  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree), else one ticket's build. */
+  agentRunPlan: (space: string, path: string, agent?: AgentKind | null) =>
+    invoke<AgentRun[]>("agent_run_plan", { space, path, agent: agent ?? null }),
   /** Build in a worktree: the ready ticket in its own worktree, terminal and session, beside the one in progress. */
   agentRunWorktree: (space: string, path: string, agent?: AgentKind | null) =>
     invoke<AgentRun>("agent_run_worktree", { space, path, agent: agent ?? null }),

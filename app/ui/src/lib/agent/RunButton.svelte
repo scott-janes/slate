@@ -11,7 +11,7 @@
   // ticket in Doing with no agent heard).
   import { stepTip } from "../tips";
   import { tick } from "svelte";
-  import { type AgentKind, type NextStep, api } from "../api";
+  import { type AgentKind, type NextStep, type TicketRun, api } from "../api";
   import { latest } from "../latest";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
   import { ANYWAY_LABEL, WORKTREE_LABEL, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
@@ -28,13 +28,17 @@
     oncopy: () => void;
     /** Build in a worktree: the ticket beside the one building in the checkout. */
     onworktree?: () => void;
+    /** Runs the plan's parallel run (shown when its Ticket Run Plan is parallel: "Run 3 in parallel"). */
+    onrunplan?: () => void;
     /** The step read (null: none), so the palette says the same. */
     onstep?: (step: NextStep | null) => void;
   }
 
-  let { agents, space, path, revision, onrun, oncopy, onworktree, onstep }: Props = $props();
+  let { agents, space, path, revision, onrun, oncopy, onworktree, onrunplan, onstep }: Props = $props();
 
   let step = $state<NextStep | null>(null);
+  /** A plan's Ticket Run Plan: parallel → the main part runs it. */
+  let ticketRun = $state<TicketRun | null>(null);
   let open = $state(false);
   let at = $state(0);
   let menuEl = $state<HTMLElement>();
@@ -51,9 +55,13 @@
     void api
       .nextStep(space, path)
       .catch(() => null)
-      .then((next) => {
+      .then(async (next) => {
+        // On a plan, Run may be a parallel run of its tickets.
+        const isPlan = path === "plan.md" || path.endsWith("/plan.md");
+        const run = next && isPlan && onrunplan ? await api.ticketRunPlan(space, path).catch(() => null) : null;
         if (!current()) return;
         step = next;
+        ticketRun = run;
         onstep?.(next);
       });
   });
@@ -62,6 +70,10 @@
   const disabled = $derived(agents.connected === false);
   /** The in-progress guard holds the step: a ticket of the plan is building (or this one is). */
   const held = $derived(heldReason(step?.guard));
+  /** A parallel run is what the main part does: "Run 3 in parallel". */
+  const parallel = $derived(!held && ticketRun?.mode === "parallel" ? ticketRun : null);
+  const label = $derived(parallel?.label ?? step?.label ?? "");
+  const runMain = () => (parallel && onrunplan ? onrunplan() : onrun(null));
 
   interface Item {
     id: string;
@@ -124,10 +136,10 @@
       <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
     {:else}
       <!-- The tooltip is on the wrapper: a disabled button shows none. -->
-      <span class="flex" title={disabled ? NOT_CONNECTED : (held ?? stepTip(step.label, "SPC a a"))}>
-        <button class="btn btn-primary btn-sm run-main" data-action="agent-run" disabled={disabled || !!held} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
-          <span aria-hidden="true">Run ▸</span>
-          {step.label}
+      <span class="flex" title={disabled ? NOT_CONNECTED : (held ?? (parallel ? `${label}: each ticket in its own worktree, terminal and session` : stepTip(step.label, "SPC a a")))}>
+        <button class="btn btn-primary btn-sm run-main" data-action="agent-run" disabled={disabled || !!held} onclick={runMain} aria-label={parallel ? label : `Run ▸ ${label}`}>
+          {#if !parallel}<span aria-hidden="true">Run ▸</span>{/if}
+          {label}
         </button>
         <button
           bind:this={toggle}

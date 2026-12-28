@@ -131,6 +131,15 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
   await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode, anyway));
 }
 
+/** Run on a plan whose Ticket Run Plan is parallel (the Run button's "Run 3 in parallel"). */
+export async function runPlan(w: AppWindow) {
+  const name = w.space?.name;
+  const path = w.session.page?.path;
+  if (!name || !path) return;
+  await w.session.flush();
+  await w.agents.runPlan(name, path);
+}
+
 /** Build in a worktree (the Run button's ▾): the open ticket in its own worktree, terminal and session. */
 export async function runWorktree(w: AppWindow) {
   const name = w.space?.name;

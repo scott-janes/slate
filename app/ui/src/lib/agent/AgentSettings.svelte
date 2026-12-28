@@ -199,6 +199,29 @@
       />
       <span class="text-xs text-chrome-muted">minutes</span>
     </SettingRow>
+    <SettingRow label="Run mode" help="What a plan's Run does: Auto builds two or more ready tickets in parallel, each in its own worktree; One ticket builds the next ticket, as before." for="setting-run-mode">
+      <select
+        id="setting-run-mode"
+        class="field"
+        value={agentsSettings.run_mode ?? "auto"}
+        onchange={(e) => save((a) => (a.run_mode = e.currentTarget.value as AgentsSettings["run_mode"]))}
+      >
+        <option value="auto">Auto</option>
+        <option value="one">One ticket</option>
+      </select>
+    </SettingRow>
+    <SettingRow label="Max at once" help="A parallel run's most tickets building at the same time (that plan's)." for="setting-max-at-once">
+      <input
+        id="setting-max-at-once"
+        class="field w-20"
+        type="number"
+        min="1"
+        max="10"
+        value={agentsSettings.max_at_once ?? 3}
+        onchange={(e) => save((a) => (a.max_at_once = Math.min(10, Math.max(1, Math.round(e.currentTarget.valueAsNumber || 3)))))}
+      />
+      <span class="text-xs text-chrome-muted">tickets</span>
+    </SettingRow>
     {#if opencodeShown}<!-- The sw skills folder is OpenCode's: it shows with OpenCode. -->
     <SettingRow label="sw skills folder" help="OpenCode can't run /sw: commands, so its prompt names a skill's SKILL.md in this skills/ folder. It's optional: empty uses the skills slate ships; set it to try a working copy." for="setting-skills">
       <input

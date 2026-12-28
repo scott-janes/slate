@@ -145,6 +145,11 @@ export class AgentStore {
   }
 
   handle(event: AgentEvent) {
+    if (event.kind === "notice") {
+      if (event.error) this.host.report(event.text);
+      else this.host.notice(event.text);
+      return;
+    }
     if (event.kind === "output") {
       const lines = describe(event.line);
       if (!lines.length) return;
@@ -215,6 +220,19 @@ export class AgentStore {
     } catch (e) {
       this.host.report(message(e));
       return null;
+    }
+  }
+
+  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree and terminal), else one ticket's build. */
+  async runPlan(space: string, path: string, agent?: AgentKind | null): Promise<AgentRun[]> {
+    try {
+      const runs = await api.agentRunPlan(space, path, agent);
+      for (const run of runs) this.started(run);
+      if (runs.length > 1) this.host.notice(`Building ${runs.length} tickets in parallel, each in its own worktree`);
+      return runs;
+    } catch (e) {
+      this.host.report(message(e));
+      return [];
     }
   }
 

@@ -1,0 +1,104 @@
+// A parallel run in the UI (TICK-006): on a plan whose Ticket Run Plan is
+// parallel (slate-core `ticket_runs`, handed out by the fake backend), the
+// WRITE Run button says "Run 2 in parallel" and starts each ticket in a
+// terminal of its own; otherwise Run is unchanged. What a later Done starts
+// arrives as a notice toast. Settings → Agents edits the run mode and max
+// at once.
+import { EditorView } from "@codemirror/view";
+import { render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App.svelte";
+import { fakeBackend } from "./test-fakes";
+
+vi.mock("mermaid", () => ({
+  default: { render: async () => ({ svg: "<svg></svg>" }) },
+}));
+
+const V1 = "plans/v1";
+const PLAN = `${V1}/plan.md`;
+const T = (n: number) => `${V1}/tickets/TICK-00${n}.md`;
+const ticket = (n: number, front = "") => `---\ntype: ticket\nid: TICK-00${n}\nstatus: todo\n${front}---\n# TICK-00${n}\n`;
+
+const pages = (): Record<string, string> => ({
+  [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# CSV import\n",
+  [T(1)]: ticket(1),
+  [T(2)]: ticket(2),
+  [T(3)]: ticket(3, "blocked_by: [TICK-001]\n"),
+});
+
+const PARALLEL = {
+  mode: "parallel" as const,
+  tickets: [T(1), T(2), T(3)],
+  max_at_once: 3,
+  agent: "claude" as const,
+  session: "new-per-ticket" as const,
+  label: "Run 2 in parallel",
+};
+
+async function write(page: string, options: Parameters<typeof fakeBackend>[1] = {}) {
+  const backend = fakeBackend(pages(), { page, ...options });
+  render(App);
+  const content = await waitFor(() => {
+    const content = document.querySelector(".cm-content");
+    if (!content) throw new Error("no editor yet");
+    return content as HTMLElement;
+  });
+  await waitFor(() => expect(EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!.state.doc.length).toBeGreaterThan(0));
+  content.focus();
+  return backend;
+}
+
+describe("Run on a plan with two or more ready tickets", () => {
+  it("says Run 2 in parallel and starts the run: a terminal per ticket, and a toast", async () => {
+    const backend = await write(PLAN, { ticketRuns: { [PLAN]: { ...PARALLEL, tickets: [T(1), T(2)] } } });
+
+    const run = await screen.findByRole("button", { name: "Run 2 in parallel" });
+    expect(run.parentElement).toHaveAttribute("title", "Run 2 in parallel: each ticket in its own worktree, terminal and session");
+    await userEvent.click(run);
+
+    await waitFor(() => expect(backend.of("agent_run_plan").map((c) => c.args.path)).toEqual([PLAN]));
+    expect(backend.of("agent_run")).toHaveLength(0);
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("Building 2 tickets in parallel, each in its own worktree"));
+    expect(backend.agentRuns.map((r) => r.page)).toEqual([T(1), T(2)]);
+  });
+
+  it("one ticket (or the One ticket setting) keeps Run as it was", async () => {
+    const backend = await write(PLAN);
+
+    const run = await screen.findByRole("button", { name: /^Run ▸/ });
+    expect(screen.queryByRole("button", { name: /in parallel/ })).toBeNull();
+    await userEvent.click(run);
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.of("agent_run_plan")).toHaveLength(0);
+  });
+
+  it("a ticket a parallel run started later (or failed to) is a toast", async () => {
+    const backend = await write(PLAN, { ticketRuns: { [PLAN]: PARALLEL } });
+    await screen.findByRole("button", { name: "Run 2 in parallel" });
+
+    await backend.agentEvent({ kind: "notice", text: "Started plans/v1/tickets/TICK-003.md in its own worktree", error: false });
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("Started plans/v1/tickets/TICK-003.md in its own worktree"));
+    await backend.agentEvent({ kind: "notice", text: "TICK-003's project has no repo", error: true });
+    await waitFor(() => expect(document.querySelector("[data-toast=error]")).toHaveTextContent("TICK-003's project has no repo"));
+  });
+});
+
+describe("Settings → Agents: Run defaults", () => {
+  it("sets the run mode and max at once", async () => {
+    const backend = await write(PLAN);
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(await screen.findByRole("button", { name: "Agents" }));
+
+    expect(await screen.findByLabelText("Run mode")).toHaveDisplayValue("Auto");
+    await userEvent.selectOptions(screen.getByLabelText("Run mode"), "one");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { run_mode: "one" } } }));
+
+    const max = screen.getByLabelText("Max at once");
+    expect(max).toHaveValue(3);
+    await userEvent.clear(max);
+    await userEvent.type(max, "5");
+    max.blur();
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { max_at_once: 5 } } }));
+  });
+});

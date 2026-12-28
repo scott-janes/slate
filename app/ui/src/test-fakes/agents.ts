@@ -59,6 +59,22 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       if (owner) F.ensureUid(space, owner);
       return F.startRun(space, path, agent, mode, `/sw:${kind === "ticket" ? "build" : "grill"} "/Users/me/${space}/${path}"`);
     }
+    case "ticket_run_plan": {
+      const space = F.shown(args.space);
+      const plan = F.planOf(space, args.path as string) ?? (args.path as string);
+      const run = F.ticketRuns[plan];
+      if (run) return { plan, ...run };
+      return { plan, mode: "one", tickets: [], max_at_once: 3, agent: "claude", session: "plan", label: "" };
+    }
+    case "agent_run_plan": {
+      // A parallel run starts each of its tickets in a terminal of its own (slate-core picks the ready ones).
+      const space = F.shown(args.space);
+      const path = args.path as string;
+      const plan = F.planOf(space, path) ?? path;
+      const run = F.ticketRuns[plan];
+      if (run?.mode !== "parallel") return [F.startRun(space, path, "claude", "terminal", `/sw:build "/Users/me/${space}/${path}"`)];
+      return run.tickets.map((t) => F.startRun(space, t, "claude", "terminal", `/sw:build "/Users/me/${space}/${t}"`));
+    }
     case "agent_run_worktree": {
       // Build in a worktree: only a ready ticket whose plan is busy with another (slate-core's rule).
       const space = F.shown(args.space);

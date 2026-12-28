@@ -20,6 +20,10 @@ export interface AgentsSettings {
   terminal?: AgentTerminal | null;
   /** The sw plugin's `skills/` folder, for OpenCode (which can't run `/sw:` commands). */
   sw_skills: string;
+  /** What a plan's Run does by default: `auto` runs 2+ ready tickets in parallel; `one` builds one ticket. */
+  run_mode: "auto" | "one";
+  /** A parallel run's most tickets building at once. */
+  max_at_once: number;
   claude: { headless: string; interactive: string };
   opencode: { headless: string; interactive: string };
 }
@@ -170,7 +174,24 @@ export interface TranscriptTurn {
   at: string | null;
 }
 
-export type AgentEvent = { kind: "run"; run: AgentRun } | { kind: "output"; run: number; line: string };
+export type AgentEvent =
+  | { kind: "run"; run: AgentRun }
+  | { kind: "output"; run: number; line: string }
+  /** A toast: a parallel run started what a Done unblocked, or couldn't. */
+  | { kind: "notice"; text: string; error: boolean };
+
+/** What a plan's Run does now (slate-core `TicketRunPlan`), with the button's label. */
+export interface TicketRun {
+  plan: string;
+  mode: "parallel" | "one";
+  /** The tickets it builds (paths). */
+  tickets: string[];
+  max_at_once: number;
+  agent: AgentKind;
+  session: "new-per-ticket" | "plan";
+  /** "Run 3 in parallel", "Build TICK-021". */
+  label: string;
+}
 
 /** What an agent session is doing (slate-core `Activity`): mid-turn, or its turn ended with the session open. */
 export interface Activity {
