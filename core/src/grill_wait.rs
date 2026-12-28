@@ -144,7 +144,8 @@ impl Space {
     /// watching and the round has been looked at once (any change after
     /// that is seen), and `processed` each time a change to the round has
     /// been looked at and the wait goes on, with what it found: the round,
-    /// or `None` when the file isn't one yet (a write caught half-way).
+    /// or `None` when it couldn't be read as one (a write caught half-way,
+    /// a file gone mid-rename).
     /// Tests move their clock only after `ready`, and wait on `processed`
     /// instead of sleeping.
     #[allow(clippy::too_many_arguments)]

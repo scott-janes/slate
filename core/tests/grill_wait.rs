@@ -100,14 +100,6 @@ fn until_seen(timing: &ManualTiming, saw: &Receiver<Option<usize>>, want: Option
     panic!("the wait never saw {want:?}");
 }
 
-/// Moves the clock past the debounce a few times while real file events land.
-fn pass_debounce(timing: &ManualTiming) {
-    for _ in 0..20 {
-        std::thread::sleep(Duration::from_millis(50));
-        timing.advance(DEBOUNCE);
-    }
-}
-
 /// Moves the clock by `step` until the wait ends (file events can land
 /// late), at most for 10s of real time; returns how far it moved.
 fn until_done(timing: &ManualTiming, wait: &JoinHandle<WaitResult>, step: Duration) -> Duration {
@@ -129,15 +121,16 @@ fn the_wait_ends_when_the_last_question_is_answered_with_the_answers() {
     let space = TempSpace::new();
     space.put(ROUND, &round(OPEN.0, OPEN.1));
     let timing = Arc::new(ManualTiming::new());
-    let wait = start(
+    let (wait, saw) = start_seeing(
         &space,
         WaitUntil::All,
         Duration::from_secs(600),
         timing.clone(),
     );
 
+    // Once the wait has looked at the change (one question open), it waits on.
     space.put(ROUND, &round("x] **Q1 — Which database?**", OPEN.1));
-    pass_debounce(&timing);
+    until_seen(&timing, &saw, Some(1));
     assert!(!wait.is_finished(), "one question is still open");
     space.put(
         ROUND,

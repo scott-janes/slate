@@ -9,7 +9,10 @@ set of questions, at `…/plans/<plan-slug>/grill/round-NN.md`. A skill's
 questions about a Page outside any plan (triage on an Inbox item) go next
 to that Page, at `<folder>/grill/<page name>/round-NN.md`: the questions
 about `inbox/2026-12-25-idea.md` are
-`inbox/grill/2026-12-25-idea/round-01.md`. Triage skips `inbox/grill/`.
+`inbox/grill/2026-12-25-idea/round-01.md`; each is its own card on the
+Board. Triage skips `inbox/grill/`. When the Page is promoted to a plan,
+its rounds move to the plan's `grill/`, keeping their names, and become
+the plan's rounds (`plan:`, no `page:` or `skill:`).
 
 - Frontmatter: `type: grill-round`, `project`, `plan`, `round`, and `status:
   awaiting-you|answered`. `done:` is added by slate with `status: answered`.

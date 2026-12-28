@@ -54,9 +54,9 @@ describe("the Board rule", () => {
     fakeBackend(
       {
         ...rulePages(),
-        "inbox/pricing-idea.md": "---\ntype: plan\nstage: inbox\n---\n# Pricing idea\n",
-        "inbox/grill/pricing-idea/round-01.md":
-          "---\ntype: grill-round\nstatus: awaiting-you\npage: inbox/pricing-idea.md\nskill: triage\n---\n# Pricing idea: round 1\n\n" +
+        "inbox/seats.md": "---\ntype: plan\nstage: inbox\n---\n# Seats\n",
+        "inbox/grill/seats/round-01.md":
+          "---\ntype: grill-round\nstatus: awaiting-you\npage: inbox/seats.md\nskill: triage\n---\n# Seats: round 1\n\n" +
           "* [x] **Q1 — Who pays?**\n  * answer: teams\n* [ ] **Q2 — How much?**\n  * answer:\n* [ ] **Q3 — When?**\n  * answer:\n",
       },
       { mode: "plan" },
@@ -64,8 +64,8 @@ describe("the Board rule", () => {
     render(App);
     await waitFor(() => expect(titles("Awaiting you")).toHaveLength(4));
 
-    expect(titles("Awaiting you")).toContain("Pricing idea: round 1");
-    const round = card("Pricing idea: round 1");
+    expect(titles("Awaiting you")).toContain("Seats: round 1");
+    const round = card("Seats: round 1");
     expect(within(round).getByTestId("progress")).toHaveTextContent("2 questions open");
     expect(within(round).getByTestId("action")).toHaveTextContent("Answer 2 questions");
   });

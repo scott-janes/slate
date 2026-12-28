@@ -640,3 +640,31 @@ fn this_week_is_since_monday_for_todos_and_page_cards_alike() {
         .collect();
     assert_eq!(listed, ["notes/monday.md"]);
 }
+
+#[test]
+fn a_round_about_an_inbox_page_is_its_own_card_awaiting_you_with_its_open_count() {
+    let env = TempSpace::new();
+    env.put(
+        "inbox/pricing.md",
+        "---\ntype: plan\nstage: inbox\n---\n# Pricing\n",
+    );
+    env.put(
+        "inbox/grill/pricing/round-01.md",
+        "---\ntype: grill-round\nstatus: awaiting-you\npage: inbox/pricing.md\nskill: triage\n---\n# Pricing: round 1\n\n\
+         * [x] **Q1 — Who pays?**\n  * answer: teams\n* [ ] **Q2 — How much?**\n  * answer:\n* [ ] **Q3 — When?**\n  * answer:\n",
+    );
+
+    let b = board(&env, &BoardFilter::default());
+
+    let round: Vec<&PageCard> = pages(&b.awaiting)
+        .into_iter()
+        .filter(|c| c.path == "inbox/grill/pricing/round-01.md")
+        .collect();
+    assert_eq!(round.len(), 1, "the round is its own card in Awaiting you");
+    let round = round[0];
+    assert_eq!(round.title, "Pricing: round 1");
+    assert_eq!(round.plan, None);
+    assert!(!round.rolled_up);
+    assert_eq!((round.progress.open, round.progress.total), (2, 3));
+    assert_eq!(action(round), Some("Answer 2 questions"));
+}

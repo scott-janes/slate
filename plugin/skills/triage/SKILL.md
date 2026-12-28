@@ -92,7 +92,7 @@ item. Let the user pick.
 
 5. **Apply the outcome** (frontmatter changes via `nb.edit`):
    - `ready-for-plan` → promoted to `projects/<slug>/plans/<plan-slug>/plan.md`
-     (ask which project if the repo doesn't say) with `stage: draft` and
+     (**Promoting** below; ask which project if the repo doesn't say) with `stage: draft` and
      `status: awaiting-you` (its Board card shows in Awaiting you until
      grilled).
    - `ready-for-spec` → hand to `../spec/SKILL.md`.
@@ -117,8 +117,10 @@ question rounds go with it. For each round under `inbox/grill/<page-name>/`
 
 1. `nb.read` it, then `nb.write` it to the plan's `grill/` under the same
    name (`inbox/grill/<page-name>/round-01.md` →
-   `projects/<slug>/plans/<plan-slug>/grill/round-01.md`), with its `page:`
-   changed to the plan's path; everything else, answers included, as it was.
+   `projects/<slug>/plans/<plan-slug>/grill/round-01.md`). It is the plan's
+   round now: drop its `page:` and `skill:` and set `plan: <plan-slug>` and
+   `project: <slug>` (so Send answers grills the plan); everything else,
+   answers included, as it was.
 2. `nb.delete` the old round once the new one is written.
 
 No rounds → nothing to move. A name already taken in the plan's `grill/` →

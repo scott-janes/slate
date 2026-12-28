@@ -50,7 +50,9 @@ workflow (`grill`, `triage`) adopts an inbox page or plan as a project plan:
    so old links resolve; triage may `nb.delete` pointers older than 30 days).
    Keep its `uid:` off the pointer and on the new plan, so `slate://` links
    follow the plan
-4. everything else for the plan (rounds, spec, tickets, reviews) is created
+4. the item's question rounds (`inbox/grill/<page-name>/`) move into the
+   plan's `grill/`, keeping their names (triage → “Promoting”)
+5. everything else for the plan (rounds, spec, tickets, reviews) is created
    under the plan folder from then on
 
 Anything still in `inbox/` after a while is triage's input.
