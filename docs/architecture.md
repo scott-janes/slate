@@ -125,7 +125,11 @@ is `space-format/` (start at its `index.md`).
   `feat/<plan topic>-<NN>-<ticket topic>`), off the base on trunk or its
   blocker's branch on stacked, reused once made, for a ready ticket only;
   `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
-  reads `git worktree list`. Every git call goes through `CommandRunner`.
+  reads `git worktree list`; `Space::sweep_worktrees` removes each one
+  whose branch is merged into the base (`git branch --merged`) and whose
+  ticket is Done or gone, with its branch, keeping (and reporting,
+  `WorktreeSweep`) one with uncommitted changes. Every git call goes
+  through `CommandRunner`.
 - `ticket_runs.rs` is the **Ticket Run Plan** (pure, no processes):
   `Space::ticket_run_plan` gives a plan's best one (with Settings →
   Agents' `run_mode` `auto`: a parallel run of its open tickets, new
@@ -339,6 +343,10 @@ is `space-format/` (start at its `index.md`).
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
   - `spaces.rs` a window's Space view, the Space list, add/create.
+  - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
+    start, once a day on the idle timer's thread and after a change to a
+    ticket, off-thread and never two at once; what it kept for uncommitted
+    changes is one toast.
   - `ticket_runs.rs` `TicketRuns`, the plans' parallel and continuous
     runs under way (in `State`, lost on quit): `start` starts what core's
     `tickets_to_start` says (a parallel run's tickets as

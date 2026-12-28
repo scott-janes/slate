@@ -93,6 +93,12 @@ status), on the ticket's branch, and opens a terminal there titled with
 the ticket's id, in a session of its own. Building it there again (while it
 is still To do) reuses the worktree and resumes that session.
 
+A worktree goes, with its branch, once its branch is merged into the base
+and its ticket is Done: on trunk right after build fast-forwards it; on
+stacked once your pull request is merged (slate looks at start, once a
+day, and whenever a ticket changes). A worktree with uncommitted changes
+is never removed: a toast names it, so you can commit or clear it.
+
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:
 **Claude · edited 2m ago**, fading a few minutes after the last write. The

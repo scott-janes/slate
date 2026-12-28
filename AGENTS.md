@@ -62,6 +62,7 @@ and MCP are thin layers over it.
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
+  `sweep.rs` (merged worktrees removed),
   `setup.rs` (`run`), `tests/`.
 - `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`,
   `sw_install.rs`);
