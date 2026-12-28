@@ -421,3 +421,60 @@ fn two_indexes_over_one_cache_folder_see_each_others_writes() {
     let mcp = open(&env);
     assert_eq!(paths(&mcp, "heron"), ["Inbox/new.md"]);
 }
+
+#[test]
+fn frontmatter_matches_only_with_fm() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nstatus: blocked\n---\n# Auth\n\nLogin flow.\n",
+    );
+    env.put("notes/b.md", "# Why\n\nThe build was blocked on review.\n");
+    let index = open(&env);
+
+    assert_eq!(paths(&index, "blocked"), ["notes/b.md"]);
+    assert_eq!(paths(&index, "fm:blocked"), ["plans/a/plan.md"]);
+    let found = hit(&index, "fm:blocked");
+    assert_eq!((found.line, found.snippet.as_str()), (3, "status: blocked"));
+    assert_eq!(paths(&index, "plan"), ["plans/a/plan.md"]);
+    assert_eq!(paths(&index, "fm:plan login"), ["plans/a/plan.md"]);
+}
+
+#[test]
+fn a_title_match_outranks_a_body_saying_it_often() {
+    let env = TempSpace::new();
+    env.put(
+        "a.md",
+        "# Weekly notes\n\nRelease the release. Release notes for the release, release day.\n",
+    );
+    env.put("b.md", "# Release\n\nShip it.\n");
+    let index = open(&env);
+
+    assert_eq!(paths(&index, "release"), ["b.md", "a.md"]);
+}
+
+#[test]
+fn an_index_of_the_old_schema_rebuilds_itself() {
+    let env = TempSpace::new();
+    env.put("a.md", "---\nstatus: blocked\n---\n# A\n");
+    drop(open(&env));
+    let manifest = env.root().join("cache/notes/search/pages.json");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let old = text.replacen(
+        &format!(
+            "\"version\":{}",
+            text.split("\"version\":")
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .next()
+                .unwrap()
+        ),
+        "\"version\":1",
+        1,
+    );
+    std::fs::write(&manifest, old).unwrap();
+
+    let index = open(&env);
+    assert_eq!(paths(&index, "fm:blocked"), ["a.md"]);
+}

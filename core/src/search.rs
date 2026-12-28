@@ -13,8 +13,9 @@
 //! Query syntax ([`SearchIndex::search`]): words (every one must match, in
 //! any case), `"a phrase"`, a word with parts (`TICK-013`) as a phrase,
 //! `-word` or `-"a phrase"` to leave Pages out, `title:` and `path:` to look
-//! only there; the last word matches as a prefix while it is being typed
-//! (no space after it). A match in the title counts most, then the path.
+//! only there, `fm:` to look in the frontmatter (which plain words never
+//! match); the last word matches as a prefix while it is being typed (no
+//! space after it). A match in the title counts most, then the path.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -37,7 +38,7 @@ use crate::watcher::{Change, ChangeKind};
 
 /// Bumped when the schema or what is indexed changes: an index of another
 /// version is built again.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// The index's folder in the Space's cache folder.
 const FOLDER: &str = "search";
 const MANIFEST: &str = "pages.json";
@@ -106,7 +107,12 @@ struct Fields {
     /// The path's words.
     path: Field,
     title: Field,
+    /// The words after the frontmatter.
     body: Field,
+    /// The frontmatter's words (`fm:`).
+    frontmatter: Field,
+    /// The whole file, for the snippet.
+    text: Field,
 }
 
 /// One Space's full-text index.
@@ -131,7 +137,9 @@ fn schema() -> (Schema, Fields) {
         id: builder.add_text_field("id", STRING | STORED),
         path: builder.add_text_field("path", TEXT),
         title: builder.add_text_field("title", TEXT | STORED),
-        body: builder.add_text_field("body", TEXT | STORED),
+        body: builder.add_text_field("body", TEXT),
+        frontmatter: builder.add_text_field("frontmatter", TEXT),
+        text: builder.add_text_field("text", STORED),
     };
     (builder.build(), fields)
 }
@@ -319,7 +327,10 @@ impl SearchIndex {
         doc.add_text(self.fields.id, path);
         doc.add_text(self.fields.path, path);
         doc.add_text(self.fields.title, title(path, text));
-        doc.add_text(self.fields.body, text);
+        let start = Document::parse(text).body_start();
+        doc.add_text(self.fields.frontmatter, &text[..start]);
+        doc.add_text(self.fields.body, &text[start..]);
+        doc.add_text(self.fields.text, text);
         doc
     }
 
@@ -388,6 +399,7 @@ impl SearchIndex {
             let fields: Vec<(Field, f32)> = match part.field {
                 Some(Scope::Title) => vec![(self.fields.title, 1.0)],
                 Some(Scope::Path) => vec![(self.fields.path, 1.0)],
+                Some(Scope::Frontmatter) => vec![(self.fields.frontmatter, 1.0)],
                 None => vec![
                     (self.fields.title, TITLE_BOOST),
                     (self.fields.path, PATH_BOOST),
@@ -454,8 +466,8 @@ impl SearchIndex {
                     .to_string()
             };
             let path = text_of(self.fields.id);
-            let body = text_of(self.fields.body);
-            let (line, snippet, ranges) = snippet(&body, &words);
+            let text = text_of(self.fields.text);
+            let (line, snippet, ranges) = snippet(&text, &words);
             hits.push(SearchHit {
                 path,
                 title: text_of(self.fields.title),
@@ -510,6 +522,7 @@ pub(crate) fn title(path: &str, text: &str) -> String {
 enum Scope {
     Title,
     Path,
+    Frontmatter,
 }
 
 /// One part of a query: a word or a quoted phrase.
@@ -540,7 +553,11 @@ fn parse(query: &str) -> Vec<Part> {
             rest = after;
         }
         let mut field = None;
-        for (name, scope) in [("title:", Scope::Title), ("path:", Scope::Path)] {
+        for (name, scope) in [
+            ("title:", Scope::Title),
+            ("path:", Scope::Path),
+            ("fm:", Scope::Frontmatter),
+        ] {
             if rest
                 .get(..name.len())
                 .is_some_and(|start| start.eq_ignore_ascii_case(name))

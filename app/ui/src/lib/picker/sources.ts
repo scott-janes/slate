@@ -140,7 +140,7 @@ export function searchSource(spec: {
         ? "No Pages match."
         : modes?.current === 1
           ? "Type to find Pages by meaning: a question, or a few words"
-          : 'Type to search every Page: words, "a phrase", -word, title:, path:'),
+          : 'Type to search every Page: words, "a phrase", -word, title:, path:, fm:'),
     memory: { query: "", active: 0 },
     modes,
     async results(query) {
@@ -170,7 +170,7 @@ export function searchSource(spec: {
       );
       return {
         results: found.hits.map((h) => ({
-          item: { id: h.path, text: h.path, detail: `line ${h.line}`, snippet: { text: h.snippet, ranges: h.ranges } },
+          item: { id: h.path, title: h.title, text: h.path, detail: `line ${h.line}`, snippet: { text: h.snippet, ranges: h.ranges } },
           positions: [],
         })),
         total: found.total,

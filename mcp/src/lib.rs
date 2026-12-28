@@ -380,7 +380,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Search one Space's Pages. `mode: text` (the default) is full-text: every word must match, in any case; `\"a phrase\"`, `-word` to leave Pages out, `title:`/`path:` to look only there. `mode: semantic` finds Pages by meaning (a local embedding model, per paragraph; off until the user turns it on in slate's Settings, an error says so). Returns the best Pages first, each with its title and the line that best shows the match (number and text), and how many matched in all. Kept current as files change; read a hit with `read`."
+        description = "Search one Space's Pages. `mode: text` (the default) is full-text: every word must match, in any case; `\"a phrase\"`, `-word` to leave Pages out, `title:`/`path:` to look only there, `fm:` to search the frontmatter (plain words never match it). `mode: semantic` finds Pages by meaning (a local embedding model, per paragraph; off until the user turns it on in slate's Settings, an error says so). Returns the best Pages first, each with its title and the line that best shows the match (number and text), and how many matched in all. Kept current as files change; read a hit with `read`."
     )]
     async fn search(
         &self,

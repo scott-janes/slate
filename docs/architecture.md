@@ -142,8 +142,10 @@ is `space-format/` (start at its `index.md`).
   mtime), built again when missing, unreadable or of another `VERSION`,
   caught up with the disk on `open`, following watcher batches with
   `update`; no process holds tantivy's writer between changes (the app and
-  `slate mcp` share the index). Query syntax, ranking (title, then path,
-  then text) and line snippets (char ranges) are in its module docs.
+  `slate mcp` share the index). The frontmatter is a field of its own
+  (`fm:`), so plain words match only the title, path and body. Query
+  syntax, ranking (title, then path, then text) and line snippets (char
+  ranges) are in its module docs.
 - `semantic.rs` is semantic search: `SemanticIndex` (each Page `chunks`ed
   per paragraph, a heading with the paragraph under it, a code block whole;
   one vectors file per Space in its cache folder's `semantic/`, with each

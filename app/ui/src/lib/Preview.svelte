@@ -35,9 +35,11 @@
     onslate?: (link: string) => void;
     /** An http(s) or mailto link was clicked. */
     onexternal?: (url: string) => void;
+    /** Inside another scrolling pane (the picker's): it neither fills nor scrolls itself. */
+    embedded?: boolean;
   }
 
-  let { text, theme, font, ontoggle, path = null, space = null, pages, onopen, onslate, onexternal }: Props = $props();
+  let { text, theme, font, ontoggle, path = null, space = null, pages, onopen, onslate, onexternal, embedded = false }: Props = $props();
 
   let host: HTMLElement;
   const html = $derived(renderMarkdown(text, pages));
@@ -171,7 +173,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
-  class="preview h-full overflow-y-auto outline-none"
+  class={["preview outline-none", !embedded && "h-full overflow-y-auto"]}
   aria-label="Preview"
   tabindex="-1"
   data-testid="preview"

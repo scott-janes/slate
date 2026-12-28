@@ -9,6 +9,10 @@ import Picker from "./Picker.svelte";
 import type { PickerSource } from "./source";
 import { commandSource, pageSource, searchSource, templateSource } from "./sources";
 
+vi.mock("mermaid", () => ({
+  default: { initialize: () => {}, render: async () => ({ svg: '<svg data-testid="diagram"></svg>' }) },
+}));
+
 const PAGES = {
   "plans/2026-12-24-v1/plan.md": "---\nstate: active\n---\n# slate v1 plan\n",
   "Inbox/planning-notes.md": "# Notes\n",
@@ -299,6 +303,7 @@ describe("the picker over full-text search (SPC f g)", () => {
     "plans/v1/plan.md": "---\ntype: plan\n---\n# Search plan\n\nUse tantivy for full-text search.\n\nThe cat naps.\n",
     "Inbox/pets.md": "# Pets\n\nA garden for the cat.\n",
     "todo.md": "# Todo\n",
+    "notes/flow.md": "# Login flow\n\nThe egret path:\n\n```mermaid\ngraph TD; A-->B\n```\n",
   };
 
   function search(open = vi.fn(), openList = vi.fn()) {
@@ -334,6 +339,31 @@ describe("the picker over full-text search (SPC f g)", () => {
     const snippet = first.querySelector("[data-testid=result-snippet]")!;
     expect([...snippet.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["cat"]);
     expect(backend.of("search").at(-1)?.args).toEqual({ space: "notes", query: "cat", limit: undefined });
+  });
+
+  it("each hit shows the Page's title, then its path, then its line", async () => {
+    const { source } = search();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("garden");
+
+    const option = await waitFor(() => within(screen.getByRole("listbox", { name: "Results" })).getByRole("option"));
+    const title = option.querySelector("[data-testid=result-title]")!;
+    const path = option.querySelector("[data-testid=result-text]")!;
+    const line = option.querySelector("[data-testid=result-snippet]")!;
+    expect([title?.textContent, path.textContent, line.textContent]).toEqual(["Pets", "Inbox/pets.md", "A garden for the cat."]);
+    expect(title.compareDocumentPosition(path) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(path.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the preview renders as WRITE's does: a mermaid block is drawn", async () => {
+    const { source } = search();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("egret");
+
+    const preview = await screen.findByTestId("picker-preview");
+    expect(await within(preview).findByTestId("diagram")).toBeInTheDocument();
   });
 
   it("says when nothing matches", async () => {

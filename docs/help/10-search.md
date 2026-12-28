@@ -6,8 +6,8 @@ change. `SPC f r` resumes the last search.
 
 ## Search all Pages
 
-Type, and matching Pages list as you go, best first, each with its best
-line. The preview opens at that line, and `<cr>` opens the Page there.
+Type, and matching Pages list as you go, best first: each shows its
+title, then its path, then its best line. The preview opens at that line, and `<cr>` opens the Page there.
 
 | Type | Finds |
 |---|---|
@@ -17,8 +17,11 @@ line. The preview opens at that line, and `<cr>` opens the Page there.
 | `tantivy -garden` | leaves out Pages that say `garden` |
 | `title:ideas` | only titles |
 | `path:plans` | only paths |
+| `fm:blocked` | only the frontmatter |
 
-A match in the title counts most, then the path, then the text.
+A match in the title counts most, then the path, then the text. Plain
+words never match the frontmatter: use `fm:` for that. The preview draws
+the Page as WRITE's preview does, diagrams included.
 
 ## Semantic search
 

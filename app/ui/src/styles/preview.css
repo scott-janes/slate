@@ -20,23 +20,23 @@
   font-family: var(--font-mono);
   font-size: 13px;
 }
-/* The picker's preview: the same, smaller. */
-.preview.picker-preview {
+/* The picker's preview (WRITE's Preview, embedded): the same, smaller. */
+.picker-preview > .preview {
   background: transparent;
   font-size: 13px;
   line-height: 20px;
   padding: 16px 20px;
 }
-.preview.picker-preview :is(code, pre) {
+.picker-preview > .preview :is(code, pre) {
   font-size: 12px;
 }
 /* Full-text search's preview: the hit's block, and the matched words. */
-.preview.picker-preview .picker-preview-line {
+.picker-preview .picker-preview-line {
   background: var(--select);
   box-shadow: -8px 0 0 var(--select), 8px 0 0 var(--select);
   border-radius: 2px;
 }
-.preview.picker-preview mark.match {
+.picker-preview mark.match {
   background: color-mix(in srgb, var(--chrome-accent) 22%, transparent);
   color: inherit;
   border-radius: 2px;

@@ -87,7 +87,12 @@
 
 {#if w.picker}
   {#key w.picker}
-    <Picker source={w.picker} onclose={() => w.closePicker()} />
+    <Picker
+      source={w.picker}
+      onclose={() => w.closePicker()}
+      look={w.settings ? { theme: w.settings.settings.appearance.theme, font: w.settings.font } : undefined}
+      space={w.space?.name ?? null}
+    />
   {/key}
 {/if}
 

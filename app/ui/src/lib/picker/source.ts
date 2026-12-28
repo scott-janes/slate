@@ -9,6 +9,8 @@ export interface PickerItem {
   id: string;
   /** What is shown, and what the query matches. */
   text: string;
+  /** A name shown before `text` (a search hit's Page title; `text` is then its path). */
+  title?: string;
   /** Dim text after it (where it lives). */
   detail?: string;
   /** Its shortcuts, shown as keycaps on the right (a command's `SPC z`, `⌘P`). */

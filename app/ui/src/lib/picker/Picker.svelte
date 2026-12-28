@@ -22,7 +22,8 @@
   import { highlightParts } from "../fuzzy";
   import { pickerHistory } from "./history";
   import { latest } from "../latest";
-  import { renderMarkdown } from "../markdown";
+  import Preview from "../Preview.svelte";
+  import type { ThemeId } from "../api";
   import { clearMarks, markLine, markWords } from "./highlight";
   import type { OpenHow, PickerPreview, PickerResult, PickerSource } from "./source";
   import { rangeParts } from "./sources";
@@ -32,9 +33,13 @@
   interface Props {
     source: PickerSource;
     onclose: () => void;
+    /** The theme and font the preview draws with (WRITE's). */
+    look?: { theme: ThemeId; font: string };
+    /** The window's Space, for the preview's images. */
+    space?: string | null;
   }
 
-  let { source, onclose }: Props = $props();
+  let { source, onclose, look = { theme: "tokyo-night-moon", font: "" }, space = null }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let query = $state(source.memory?.query ?? "");
@@ -385,10 +390,18 @@
             {#if result.item.text.endsWith(".md")}<KindIcon kind={kindOf(result.item.text)} />{/if}
             <!-- The directory comes first in the text (it reads as the path) but shows after the name. -->
             <!-- On a row with a snippet (which wraps), the text shrinks so its line stays whole. -->
-            <span class={["flex min-w-0 items-baseline gap-2", result.item.snippet && "flex-1 basis-0"]} data-testid="result-text"
-              ><span class="order-2 truncate text-xs text-chrome-muted">{@render parts(segments(result).dir)}</span
-              ><span class="order-1 shrink-0">{@render parts(segments(result).name)}</span></span
-            >
+            {#if result.item.title}
+              <!-- A search hit: the Page's title, then its path. -->
+              <span class={["flex min-w-0 items-baseline gap-2", result.item.snippet && "flex-1 basis-0"]}
+                ><span class="shrink-0" data-testid="result-title">{result.item.title}</span
+                ><span class="truncate text-xs text-chrome-muted" data-testid="result-text">{result.item.text}</span></span
+              >
+            {:else}
+              <span class={["flex min-w-0 items-baseline gap-2", result.item.snippet && "flex-1 basis-0"]} data-testid="result-text"
+                ><span class="order-2 truncate text-xs text-chrome-muted">{@render parts(segments(result).dir)}</span
+                ><span class="order-1 shrink-0">{@render parts(segments(result).name)}</span></span
+              >
+            {/if}
             {#if result.item.detail}<span class="row-meta">{result.item.detail}</span>{/if}
             {#if result.item.keys?.length}
               <span class="ml-auto flex shrink-0 gap-1 pl-2">
@@ -413,7 +426,10 @@
             </header>
             <div class="min-h-0 flex-1 overflow-y-auto" data-testid="picker-preview-scroll" bind:this={previewPane}>
               {#if "markdown" in preview}
-                <div class="preview picker-preview" data-testid="picker-preview">{@html renderMarkdown(preview.markdown)}</div>
+                <!-- WRITE's preview, so mermaid is drawn and code highlighted as there. -->
+                <div class="picker-preview" data-testid="picker-preview">
+                  <Preview text={preview.markdown} theme={look.theme} font={look.font} ontoggle={() => {}} path={selected?.id ?? null} {space} embedded />
+                </div>
               {:else}
                 <pre class="px-5 py-4 font-mono text-xs whitespace-pre-wrap" data-testid="picker-preview">{preview.text}</pre>
               {/if}

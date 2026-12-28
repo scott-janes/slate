@@ -150,9 +150,14 @@ impl Document {
         self.text.replace_range(range, new);
     }
 
+    /// The byte where the body starts: just after the frontmatter, 0 without one.
+    pub(crate) fn body_start(&self) -> usize {
+        self.fences().map_or(0, |(_, close)| close.next)
+    }
+
     /// Every line after the frontmatter, marking those in fenced code blocks.
     pub(crate) fn body_lines(&self) -> Vec<BodyLine> {
-        let body_start = self.fences().map_or(0, |(_, close)| close.next);
+        let body_start = self.body_start();
         let mut fence: Option<(char, usize)> = None;
         let mut out = Vec::new();
         for (i, line) in self.lines().enumerate() {
