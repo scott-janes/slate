@@ -84,6 +84,7 @@ export const defaultAgents = (): AgentsSettings => ({
   idle_minutes: 30,
   run_mode: "auto",
   max_at_once: 3,
+  cleanup_days: 7,
   terminal: null,
   sw_skills: "",
   claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },

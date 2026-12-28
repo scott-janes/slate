@@ -123,6 +123,9 @@ pub struct AgentsSettings {
     pub run_mode: RunModeDefault,
     /// A parallel run's most tickets building at once (that plan's).
     pub max_at_once: u32,
+    /// A plan Done more than this many days has its sessions cleaned up
+    /// (`crate::cleanup`); 0 never.
+    pub cleanup_days: u32,
     pub claude: AgentCommands,
     pub opencode: AgentCommands,
 }
@@ -146,6 +149,7 @@ impl Default for AgentsSettings {
             sw_skills: String::new(),
             run_mode: RunModeDefault::Auto,
             max_at_once: 3,
+            cleanup_days: 7,
             claude: AgentCommands {
                 headless: "claude -p <prompt>".to_string(),
                 interactive: "claude <prompt>".to_string(),

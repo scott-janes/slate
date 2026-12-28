@@ -222,6 +222,18 @@
       />
       <span class="text-xs text-chrome-muted">tickets</span>
     </SettingRow>
+    <SettingRow label="Clean up sessions after" help="A plan Done longer than this has its Claude sessions moved to the Trash, its OpenCode sessions removed and slate's run logs deleted, once a day. Its Pages stay. 0 never cleans up." for="setting-cleanup-days">
+      <input
+        id="setting-cleanup-days"
+        class="field w-20"
+        type="number"
+        min="0"
+        max="365"
+        value={agentsSettings.cleanup_days ?? 7}
+        onchange={(e) => save((a) => (a.cleanup_days = Math.min(365, Math.max(0, Math.round(Number.isNaN(e.currentTarget.valueAsNumber) ? 7 : e.currentTarget.valueAsNumber)))))}
+      />
+      <span class="text-xs text-chrome-muted">days</span>
+    </SettingRow>
     {#if opencodeShown}<!-- The sw skills folder is OpenCode's: it shows with OpenCode. -->
     <SettingRow label="sw skills folder" help="OpenCode can't run /sw: commands, so its prompt names a skill's SKILL.md in this skills/ folder. It's optional: empty uses the skills slate ships; set it to try a working copy." for="setting-skills">
       <input

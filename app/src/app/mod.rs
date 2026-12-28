@@ -46,6 +46,7 @@ use slate_core::wiki::{Backlink, LinksGraph};
 mod agents;
 mod board;
 mod capture;
+mod cleanup;
 mod commands;
 mod history;
 mod links;

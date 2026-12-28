@@ -24,6 +24,8 @@ export interface AgentsSettings {
   run_mode: "auto" | "one";
   /** A parallel run's most tickets building at once. */
   max_at_once: number;
+  /** A plan Done more than this many days has its sessions cleaned up; 0 never. */
+  cleanup_days: number;
   claude: { headless: string; interactive: string };
   opencode: { headless: string; interactive: string };
 }

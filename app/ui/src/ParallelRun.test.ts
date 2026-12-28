@@ -131,4 +131,17 @@ describe("Settings → Agents: Run defaults", () => {
     max.blur();
     await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { max_at_once: 5 } } }));
   });
+
+  it("sets the days after which a done plan's sessions are cleaned up (0 never)", async () => {
+    const backend = await write(PLAN);
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(await screen.findByRole("button", { name: "Agents" }));
+
+    const days = await screen.findByLabelText("Clean up sessions after");
+    expect(days).toHaveValue(7);
+    await userEvent.clear(days);
+    await userEvent.type(days, "0");
+    days.blur();
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { cleanup_days: 0 } } }));
+  });
 });
