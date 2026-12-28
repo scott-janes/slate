@@ -242,6 +242,15 @@ impl WindowSpace<'_> {
             .unwrap_or_default()
     }
 
+    /// What agent sessions are doing (`slate_core::activity`), from the
+    /// presence folder: the in-progress guard reads it.
+    pub fn activity(&self) -> Vec<slate_core::activity::Activity> {
+        slate_core::activity::read(
+            &self.config.presence_dir(),
+            slate_core::presence::now_seconds(),
+        )
+    }
+
     /// Saves a pasted or dropped image (`data`, base64) of kind `ext` beside
     /// the Page at `path` (`slate_core::assets`); returns its link from the
     /// Page, `assets/<page-slug>-<n>.<ext>`.

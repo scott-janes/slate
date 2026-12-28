@@ -543,7 +543,15 @@ impl WindowSpace<'_> {
             None => self.config.load_settings().map_err(message)?.agents.default,
         };
         let gated = self.review_gate();
-        self.with(|space| space.next_step_gated(path, agent, &gated).map_err(message))
+        let activity = self.activity();
+        self.with(|space| {
+            let mut step = space
+                .next_step_gated(path, agent, &gated)
+                .map_err(message)?;
+            step.guard = space.guard_of(path, &activity);
+            step.guard_reason = step.guard.as_ref().and_then(|g| g.reason());
+            Ok(step)
+        })
     }
 
     /// Where a run on the Page at `path` starts, or what Run must ask

@@ -364,3 +364,65 @@ fn a_board_filter_and_card_change_read_from_the_uis_json() {
     assert_eq!(change.priority, Some(2));
     assert_eq!(change.status, Some(CardStatus::InProgress));
 }
+
+/// The Board and the next step read agent activity from the presence
+/// folder: a ticket an agent works on holds back its plan's others.
+#[test]
+fn agent_activity_guards_the_board_and_the_next_step() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let dir = root.path().join("notes/plans/v1");
+    std::fs::create_dir_all(dir.join("tickets")).unwrap();
+    std::fs::write(
+        dir.join("plan.md"),
+        "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# V1\n",
+    )
+    .unwrap();
+    for n in [1, 2] {
+        std::fs::write(
+            dir.join(format!("tickets/TICK-00{n}.md")),
+            format!("---\ntype: ticket\nid: TICK-00{n}\nstatus: todo\n---\n# TICK-00{n}: T\n"),
+        )
+        .unwrap();
+    }
+    let notes = notes(&config);
+    let today: Date = "2026-12-24".parse().unwrap();
+    let ticket2 = "plans/v1/tickets/TICK-002.md";
+    assert_eq!(
+        notes
+            .next_step(ticket2, Some(AgentKind::Claude))
+            .unwrap()
+            .guard,
+        None
+    );
+
+    slate_core::activity::record(
+        &config.presence_dir(),
+        &slate_core::activity::Activity {
+            session: "s1".into(),
+            agent: AgentKind::Claude,
+            space: "notes".into(),
+            page: "plans/v1/tickets/TICK-001.md".into(),
+            state: slate_core::activity::ActivityState::Working,
+            at: slate_core::presence::now_seconds(),
+        },
+    )
+    .unwrap();
+
+    let busy = slate_core::in_progress::Guard::Busy {
+        id: "TICK-001".into(),
+    };
+    let board = notes.board(&BoardFilter::default(), today).unwrap();
+    let plan = board
+        .todo
+        .iter()
+        .chain(&board.in_progress)
+        .find_map(|c| match c {
+            slate_core::board::BoardCard::Page(p) if p.path == "plans/v1/plan.md" => Some(p),
+            _ => None,
+        })
+        .expect("the plan's card");
+    assert_eq!((plan.run, plan.guard.as_deref()), (None, Some(&busy)));
+    let step = notes.next_step(ticket2, Some(AgentKind::Claude)).unwrap();
+    assert_eq!(step.guard, Some(busy));
+}

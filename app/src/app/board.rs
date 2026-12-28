@@ -9,9 +9,10 @@ impl WindowSpace<'_> {
     /// both (All) matching `filter`, in columns.
     pub fn board(&self, filter: &BoardFilter, today: Date) -> CommandResult<PageBoard> {
         let gated = self.review_gate();
+        let activity = self.activity();
         self.with(|space| {
             space
-                .page_board_gated(filter, today, &gated)
+                .page_board_guarded(filter, today, &gated, &activity)
                 .map_err(message)
         })
     }
