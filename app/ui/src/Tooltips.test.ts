@@ -24,7 +24,9 @@ const pages = (): Record<string, string> => ({
 
 /** The pills, chips, badges and step buttons inside `root` that have no tooltip of their own. */
 function untitled(root: ParentNode): string[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(".pill, .chip, .badge, [data-testid=card-run], [data-action='today.run']"))
+  return Array.from(root.querySelectorAll<HTMLElement>(
+    ".pill, .chip, .badge, .count, [data-testid=board-count], [data-testid=card-run], [data-action='today.run'], [data-action=agent-run]",
+  ))
     .filter((el) => !el.title && !el.querySelector("[title]"))
     .map((el) => el.outerHTML.slice(0, 120));
 }
@@ -55,8 +57,13 @@ describe("tooltips on every pill", () => {
     await waitFor(() => expect(today.querySelector(".chip")).toBeTruthy());
 
     expect(untitled(today)).toEqual([]);
-    const run = today.querySelector<HTMLElement>("[data-action='today.run']");
-    if (run) expect(run.title).toBe(`${GRILL_TIP} (R)`);
+    // Plan v1 is Doing and its next step is Grill.
+    const run = await waitFor(() => {
+      const found = today.querySelector<HTMLElement>("[data-action='today.run']");
+      if (!found) throw new Error("no run button yet");
+      return found;
+    });
+    expect(run.title).toBe(`${GRILL_TIP} (R)`);
   });
 
   it("in WRITE's header", async () => {
@@ -69,5 +76,13 @@ describe("tooltips on every pill", () => {
     });
 
     expect(untitled(header)).toEqual([]);
+    // The Run button's tooltip says what Grill does, naming no agent.
+    const run = await waitFor(() => {
+      const found = header.querySelector<HTMLElement>("[data-action=agent-run]");
+      if (!found) throw new Error("no run button yet");
+      return found;
+    });
+    // On its wrapper, as a disabled button shows no tooltip.
+    expect(run.parentElement!.title).toBe(`${GRILL_TIP} (SPC a a)`);
   });
 });

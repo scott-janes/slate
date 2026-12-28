@@ -80,7 +80,7 @@
   {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
   {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{#if reason}<span class="blocked-reason min-w-0 truncate" data-testid="blocked-reason" title="Blocked: {reason}">: {reason}</span>{/if}{/if}
   <span class="min-w-[35%] flex-1 truncate font-medium" data-card-title>{card.title}</span>
-  {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project">{card.project}</span>{/if}
+  {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project" title="Project: {card.project}">{card.project}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
   {#if card.page?.action}
     <!-- Compact: the action's verb, never cut; the whole label is the tooltip. -->
@@ -138,7 +138,7 @@
       >
     {/if}
     {#if stage}
-      <span class="pill pill-wrap chip-kind" data-testid="stage" title="stage: {stage}" style:--pill="var(--chips-fg)">{stage}</span>
+      <span class="pill pill-wrap chip-kind" data-testid="stage" title={chipTip("stage", stage)} style:--pill="var(--chips-fg)">{stage}</span>
     {/if}
     {#if card.page?.action}
       <!-- What <cr> does here: a badge, since the column already says it waits. -->

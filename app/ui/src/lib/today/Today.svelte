@@ -384,7 +384,7 @@
       <!-- The Board's action label: what <cr> on it is for. -->
       <span class="row-meta" data-testid="action" title="<cr>: {card.page.action.label}">{card.page.action.label}</span>
     {:else if progressOf(card)}
-      <span class="row-meta font-mono tabular-nums" data-testid="progress">{progressOf(card)}</span>
+      <span class="row-meta font-mono tabular-nums" data-testid="progress" title="Tasks done of all">{progressOf(card)}</span>
     {/if}
   </button>
 {/snippet}
@@ -508,7 +508,7 @@
         <section aria-label={p.label} class={panel}>
           <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
             <span class="dot" style:--dot="var(--chips-{p.dot})"></span>{p.label}
-            <span class="count ml-auto">{countOf(p.parts)}</span>
+            <span class="count ml-auto" title="{countOf(p.parts)} in {p.label}">{countOf(p.parts)}</span>
           </h2>
           {#each groups as group (group.space)}
             <section aria-label={group.space} class="mt-2">
@@ -551,7 +551,7 @@
         {#if ctx.agents?.presence.length}
           <section aria-label="Agent sessions" class={panel}>
             <h2 class="mb-2 flex items-center gap-2 text-[13px] font-semibold">
-              Agents at work <span class="count ml-auto">{ctx.agents.presence.length}</span>
+              Agents at work <span class="count ml-auto" title="{ctx.agents.presence.length} agent {ctx.agents.presence.length === 1 ? 'session' : 'sessions'} at work">{ctx.agents.presence.length}</span>
             </h2>
             <ul role="list">
               {#each ctx.agents.presence as p (p.id)}

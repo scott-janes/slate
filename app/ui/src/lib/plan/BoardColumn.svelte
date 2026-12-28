@@ -97,7 +97,7 @@
     <h2 class="column-head">
       <span class="dot" style:--dot={`var(--chips-${column.token})`} aria-hidden="true"></span>
       <span>{column.id === "done" ? "Done" : column.label}</span>
-      <span class="font-normal text-chrome-muted">{cards.length}</span>
+      <span class="font-normal text-chrome-muted" title="{cards.length} {cards.length === 1 ? 'card' : 'cards'}">{cards.length}</span>
     </h2>
     {#if collapsed}
       <!-- Done as its count: <cr>, l into it or a click shows its cards. -->

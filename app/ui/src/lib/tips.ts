@@ -11,7 +11,7 @@ const STEPS: [string, string][] = [
   ["Write spec", "Write the spec: what to build and how to test it, from the plan's decisions"],
   ["Make tickets", "Split the spec into tickets, one change each"],
   ["Build", "Build it test-first, then review it"],
-  ["Pick up", "Pick up from the latest handoff"],
+  ["Pick up", "Pick up from this handoff"],
   ["Triage", "Sort this out: what it is and what happens next"],
 ];
 
@@ -26,5 +26,6 @@ export function chipTip(key: string, label: string): string {
   if (key === "priority") return `Priority ${label.replace(/^P/, "")}`;
   if (key === "status") return `Status: ${label}`;
   if (key === "kind") return `Type: ${label}`;
+  if (key === "stage") return `Stage: ${label}`;
   return `${key}: ${label}`;
 }

@@ -213,7 +213,7 @@
   <header class="mx-auto mb-5 flex max-w-[720px] flex-wrap items-center gap-3">
     <FlameIcon size={14} strokeWidth={1.5} class="text-[var(--chips-priority-2)]" aria-hidden="true" />
     <h2 class="pane-title">{name}</h2>
-    <span class="pill" data-testid="grill-status">
+    <span class="pill" data-testid="grill-status" title="The round's status">
       <span class="dot" style:--dot={view.status === "answered" ? "var(--chips-done)" : "var(--chips-awaiting-you)"}></span>{view.status === "answered" ? "Answered" : columnWord(view.status)}
     </span>
     <span class="grill-progress" aria-hidden="true"><span style:width="{round.questions.length ? ((round.questions.length - round.open) / round.questions.length) * 100 : 0}%"></span></span>

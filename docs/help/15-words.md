@@ -16,7 +16,8 @@ everywhere on the Mac, which keep their Mac symbols.
 - One letter, such as `a` or `P`, is that key alone (a capital means with
   Shift). Two, such as `gd`, are pressed one after the other.
 
-Every button shows its key, and `?` lists them all.
+Every button shows its key. `?` lists them all, outside the editor (F1
+anywhere).
 
 ## NORMAL and INSERT
 
@@ -34,7 +35,7 @@ and no leader. `⌘P`, `⌘⇧P` and the buttons still reach everything.
 ## Terms
 
 **Space**: a folder of markdown files slate opens; each window shows one.
-`~/chalk` is the first.
+`~/chalk` is the default.
 
 **Page**: one markdown file in the Space, named by its path without `.md`.
 

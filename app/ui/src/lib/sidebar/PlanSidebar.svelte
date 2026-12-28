@@ -345,7 +345,7 @@
   {#if unfiledShown.length}
     <section aria-label="No project" class="mb-2 px-1">
       <h3 class="section-label flex items-center gap-2 px-2 pt-1 pb-1">
-        No project <span class="count">{unfiled.length}</span>
+        No project <span class="count" title="{unfiled.length} Inbox {unfiled.length === 1 ? 'Page' : 'Pages'} no project holds yet">{unfiled.length}</span>
         <span class="ml-auto flex items-center gap-1 normal-case tracking-normal"><kbd>f</kbd> file</span>
       </h3>
       <ul class="text-sm">
@@ -371,7 +371,7 @@
       </ul>
     </section>
     {#if source === "plans"}
-      <h3 class="section-label flex items-center gap-2 px-3 pb-1">Plans <span class="count">{plans.length}</span></h3>
+      <h3 class="section-label flex items-center gap-2 px-3 pb-1">Plans <span class="count" title="{plans.length} {plans.length === 1 ? 'plan' : 'plans'}">{plans.length}</span></h3>
     {/if}
   {/if}
   <ul class="min-h-0 flex-1 overflow-y-auto px-1 pb-2 text-sm" aria-label={source === "grill" ? "Grill rounds" : source === "tickets" ? "Tickets" : "Plans"}>

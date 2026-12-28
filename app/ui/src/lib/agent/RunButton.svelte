@@ -7,6 +7,7 @@
   // Page has no next step (and, by App, on a grill round with open
   // questions: "Answer N questions" stands there); "Running…" with Stop while a run on its plan is
   // live; disabled with a tooltip when no agent is set up.
+  import { stepTip } from "../tips";
   import { tick } from "svelte";
   import { type AgentKind, type NextStep, api } from "../api";
   import { latest } from "../latest";
@@ -100,10 +101,11 @@
 {#if step}
   <div class="run-split relative flex items-center" data-testid="run-button">
     {#if running}
-      <span class="badge presence" aria-live="polite">Running…</span>
+      <span class="badge presence" aria-live="polite" title="The agent is working on this Page">Running…</span>
       <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
     {:else}
-      <span class="flex" title={disabled ? NOT_CONNECTED : `${step.copy} (SPC a a)`}>
+      <!-- The tooltip is on the wrapper: a disabled button shows none. -->
+      <span class="flex" title={disabled ? NOT_CONNECTED : stepTip(step.label, "SPC a a")}>
         <button class="btn btn-primary btn-sm run-main" data-action="agent-run" {disabled} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
           <span aria-hidden="true">Run ▸</span>
           {step.label}

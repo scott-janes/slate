@@ -70,7 +70,7 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" bind:this={host}>
-  <h3 class="section-label flex items-center gap-2 px-3 pb-1">Agents at work <span class="count">{sessions?.length ?? 0}</span></h3>
+  <h3 class="section-label flex items-center gap-2 px-3 pb-1">Agents at work <span class="count" title="{sessions?.length ?? 0} agent {(sessions?.length ?? 0) === 1 ? 'session' : 'sessions'} at work">{sessions?.length ?? 0}</span></h3>
   <ul class="min-h-0 flex-1 overflow-y-auto px-1 pb-2 text-sm" aria-label="Agents">
     {#each sessions ?? [] as s (s.id)}
       <li>

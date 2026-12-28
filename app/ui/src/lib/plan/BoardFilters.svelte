@@ -84,7 +84,7 @@
     data-action="board.filter board.close"
     onclick={() => (open = !open)}
   >
-    <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if set}<span class="count">{set}</span>{/if}
+    <FilterIcon size={14} strokeWidth={1.5} aria-hidden="true" />Filters{#if set}<span class="count" title="{set} {set === 1 ? 'filter' : 'filters'} set">{set}</span>{/if}
   </button>
   <div id="board-filters" role="dialog" aria-label="Board filters" class="dialog absolute top-9 right-0 z-20 w-72 space-y-3 p-3" hidden={!open}>
     {#snippet row(label: string)}<span class="text-xs text-chrome-muted">{label}</span>{/snippet}

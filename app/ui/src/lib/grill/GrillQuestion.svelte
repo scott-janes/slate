@@ -126,7 +126,7 @@
             <kbd aria-hidden="true">{i + 1}</kbd>
             <span class="flex-1 text-left">{option}</span>
             {#if recommended(option)}
-              <span class="pill"><span class="dot" style:--dot="var(--chips-agent)"></span>Claude recommends</span>
+              <span class="pill" title="The answer the grill suggests"><span class="dot" style:--dot="var(--chips-agent)"></span>Claude recommends</span>
             {/if}
           </button>
         </li>
