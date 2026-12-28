@@ -271,7 +271,7 @@ export const api = {
     invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null, anyway }),
   /** What the plan of `path`'s Run does now: its best Ticket Run Plan and the label. */
   ticketRunPlan: (space: string, path: string) => invoke<TicketRun>("ticket_run_plan", { space, path }),
-  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree), else one ticket's build. */
+  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree), a continuous run in order, else one ticket's build. */
   agentRunPlan: (space: string, path: string, agent?: AgentKind | null) =>
     invoke<AgentRun[]>("agent_run_plan", { space, path, agent: agent ?? null }),
   /** Build in a worktree: the ready ticket in its own worktree, terminal and session, beside the one in progress. */

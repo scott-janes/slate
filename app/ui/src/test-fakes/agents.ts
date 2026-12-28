@@ -72,7 +72,9 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const path = args.path as string;
       const plan = F.planOf(space, path) ?? path;
       const run = F.ticketRuns[plan];
-      if (run?.mode !== "parallel") return [F.startRun(space, path, "claude", "terminal", `/sw:build "/Users/me/${space}/${path}"`)];
+      if (!run || run.mode === "one") return [F.startRun(space, path, "claude", "terminal", `/sw:build "/Users/me/${space}/${path}"`)];
+      // A continuous run starts its first ticket; the rest follow at each Done.
+      if (run.mode === "continuous") return [F.startRun(space, run.tickets[0], "claude", "terminal", `/sw:build "/Users/me/${space}/${run.tickets[0]}"`)];
       return run.tickets.map((t) => F.startRun(space, t, "claude", "terminal", `/sw:build "/Users/me/${space}/${t}"`));
     }
     case "agent_run_worktree": {

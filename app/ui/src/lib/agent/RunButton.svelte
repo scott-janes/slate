@@ -72,9 +72,14 @@
   const disabled = $derived(agents.connected === false);
   /** The in-progress guard holds the step: a ticket of the plan is building (or this one is). */
   const held = $derived(heldReason(step?.guard));
-  /** A parallel run is what the main part does: "Run 3 in parallel". */
-  const parallel = $derived(!held && ticketRun?.mode === "parallel" ? ticketRun : null);
+  /** A plan's parallel or continuous run is what the main part does: "Run 3 in parallel", "Run 4 in order". */
+  const parallel = $derived(!held && ticketRun && ticketRun.mode !== "one" ? ticketRun : null);
   const label = $derived(parallel?.label ?? step?.label ?? "");
+  const planTip = $derived(
+    parallel?.mode === "continuous"
+      ? `${label}: one ticket after another in this checkout, stopping at one Blocked or Awaiting you`
+      : `${label}: each ticket in its own worktree, terminal and session`,
+  );
   const runMain = () => onrun(null);
 
   interface Item {
@@ -138,7 +143,7 @@
       <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
     {:else}
       <!-- The tooltip is on the wrapper: a disabled button shows none. -->
-      <span class="flex" title={disabled ? NOT_CONNECTED : (held ?? (parallel ? `${label}: each ticket in its own worktree, terminal and session` : stepTip(step.label, "SPC a a")))}>
+      <span class="flex" title={disabled ? NOT_CONNECTED : (held ?? (parallel ? planTip : stepTip(step.label, "SPC a a")))}>
         <button class="btn btn-primary btn-sm run-main" data-action="agent-run" disabled={disabled || !!held} onclick={runMain} aria-label={parallel ? label : `Run ▸ ${label}`}>
           {#if !parallel}<span aria-hidden="true">Run ▸</span>{/if}
           {label}

@@ -183,13 +183,14 @@ export type AgentEvent =
 /** What a plan's Run does now (slate-core `TicketRunPlan`), with the button's label. */
 export interface TicketRun {
   plan: string;
-  mode: "parallel" | "one";
+  /** Parallel: the ready tickets at once, each in a worktree; continuous: in blocker order in the main checkout; one: a ticket's build. */
+  mode: "parallel" | "continuous" | "one";
   /** The tickets it builds (paths). */
   tickets: string[];
   max_at_once: number;
   agent: AgentKind;
   session: "new-per-ticket" | "plan";
-  /** "Run 3 in parallel", "Build TICK-021". */
+  /** "Run 3 in parallel", "Run 4 in order", "Build TICK-021". */
   label: string;
 }
 

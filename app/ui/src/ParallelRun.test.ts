@@ -1,7 +1,8 @@
-// A parallel run in the UI (TICK-006): on a plan whose Ticket Run Plan is
-// parallel (slate-core `ticket_runs`, handed out by the fake backend), the
-// WRITE Run button says "Run 2 in parallel" and starts each ticket in a
-// terminal of its own; otherwise Run is unchanged. What a later Done starts
+// A plan's runs in the UI (TICK-006, TICK-007): on a plan whose Ticket Run
+// Plan is parallel (slate-core `ticket_runs`, handed out by the fake
+// backend), the WRITE Run button says "Run 2 in parallel" and starts each
+// ticket in a terminal of its own; continuous, "Run 2 in order" and its
+// first ticket; otherwise Run is unchanged. What a later Done starts
 // arrives as a notice toast. Settings → Agents edits the run mode and max
 // at once.
 import { EditorView } from "@codemirror/view";
@@ -90,6 +91,26 @@ describe("Run on a plan with two or more ready tickets", () => {
     await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent("Started plans/v1/tickets/TICK-003.md in its own worktree"));
     await backend.agentEvent({ kind: "notice", text: "TICK-003's project has no repo", error: true });
     await waitFor(() => expect(document.querySelector("[data-toast=error]")).toHaveTextContent("TICK-003's project has no repo"));
+  });
+});
+
+describe("Run on a plan with one ready ticket and more after it", () => {
+  const CONTINUOUS = { ...PARALLEL, mode: "continuous" as const, tickets: [T(1), T(3)], max_at_once: 1, label: "Run 2 in order" };
+
+  it("says Run 2 in order and starts its first ticket; the rest follow (or it stops) with a toast", async () => {
+    const backend = await write(PLAN, { ticketRuns: { [PLAN]: CONTINUOUS } });
+
+    const run = await screen.findByRole("button", { name: "Run 2 in order" });
+    expect(run.parentElement).toHaveAttribute("title", "Run 2 in order: one ticket after another in this checkout, stopping at one Blocked or Awaiting you");
+    await userEvent.click(run);
+
+    await waitFor(() => expect(backend.of("agent_run_plan").map((c) => c.args.path)).toEqual([PLAN]));
+    expect(backend.agentRuns.map((r) => r.page)).toEqual([T(1)]);
+    await waitFor(() => expect(document.querySelector("[data-toast=info]")).toHaveTextContent(`Building ${T(1)}; the plan's other tickets follow in order`));
+
+    await backend.agentEvent({ kind: "notice", text: "Run stopped: TICK-003 is Awaiting you", error: false });
+    const toasts = () => Array.from(document.querySelectorAll("[data-toast=info]"), (t) => t.textContent ?? "");
+    await waitFor(() => expect(toasts().some((t) => t.includes("Run stopped: TICK-003 is Awaiting you"))).toBe(true));
   });
 });
 

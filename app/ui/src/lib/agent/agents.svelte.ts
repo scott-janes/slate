@@ -223,12 +223,13 @@ export class AgentStore {
     }
   }
 
-  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree and terminal), else one ticket's build. */
+  /** Run on a plan: a parallel run of its ready tickets (each in its own worktree and terminal), a continuous run in order, else one ticket's build. */
   async runPlan(space: string, path: string, agent?: AgentKind | null): Promise<AgentRun[]> {
     try {
       const runs = await api.agentRunPlan(space, path, agent);
       for (const run of runs) this.started(run);
       if (runs.length > 1) this.host.notice(`Building ${runs.length} tickets in parallel, each in its own worktree`);
+      else if (runs.length === 1 && runs[0].page !== path) this.host.notice(`Building ${runs[0].page}; the plan's other tickets follow in order`);
       return runs;
     } catch (e) {
       this.host.report(message(e));
