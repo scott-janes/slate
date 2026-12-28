@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { heldReason } from "./guard";
   // One Board column (`Board.svelte` holds the selection and acts): its
   // head and count, then its cards (`BoardCard`), each with its Run button
   // and, expanded, a plan's tickets; Done collapsed shows only its count.
@@ -165,10 +166,10 @@
             >
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Review first
             </button>
-          {:else if card.page?.guard?.reason && agents && !compact}
-            <!-- The in-progress guard: another ticket of the plan is building; held, saying why (on the wrapper: a disabled button shows no tooltip). -->
-            <span class="flex" title={card.page.guard.reason} data-testid="card-held">
-              <button type="button" tabindex="-1" class="card-run" aria-label="Build: {card.page.guard.reason}" disabled>
+          {:else if card.page?.guard && agents && !compact}
+            <!-- The in-progress guard: held, saying why (another ticket building, or this one in progress); on the wrapper: a disabled button shows no tooltip. -->
+            <span class="flex" title={heldReason(card.page.guard)} data-testid="card-held">
+              <button type="button" tabindex="-1" class="card-run" aria-label="Build: {heldReason(card.page.guard)}" disabled>
                 <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build
               </button>
             </span>

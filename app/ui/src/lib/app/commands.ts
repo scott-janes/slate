@@ -128,7 +128,7 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
   }
   // A first run gives the Page (or its plan) a `uid:`: through coreEdit, so
   // the open Page shows it in place instead of conflicting on the next save.
-  await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode));
+  await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode, anyway));
 }
 
 /** SPC a s: pick the agent (a Telescope list), then run. */

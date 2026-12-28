@@ -122,16 +122,15 @@ pub fn agent_run(
     path: String,
     agent: Option<String>,
     mode: Option<RunMode>,
+    anyway: Option<bool>,
 ) -> CommandResult<crate::agent::RunRecord> {
-    start_run(
-        &window,
-        &state,
-        &space,
-        &path,
-        agent,
-        mode,
-        RunFor::NextStep,
-    )
+    // Build anyway runs past the in-progress guard; anything else is held by it.
+    let purpose = if anyway == Some(true) {
+        RunFor::BuildAnyway
+    } else {
+        RunFor::NextStep
+    };
+    start_run(&window, &state, &space, &path, agent, mode, purpose)
 }
 
 /// "Send answers" on a grill round: the grill skill again on its plan,

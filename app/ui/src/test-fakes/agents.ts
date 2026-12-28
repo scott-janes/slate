@@ -48,6 +48,9 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const path = args.path as string;
       const agent = (args.agent as AgentKind | null) ?? F.settings.agents?.default ?? "claude";
       if (!F.agentPaths[agent]) throw `${agent === "claude" ? "Claude Code" : "OpenCode"} isn't installed`;
+      // slate-core's in-progress guard refuses, unless Build anyway.
+      const guard = F.guards[path];
+      if (guard && !args.anyway) throw guard.reason ?? `${guard.id} is in progress: Build anyway runs it again`;
       const text = F.pagesOf(space)[path] ?? "";
       const kind = front(text, "type");
       const mode = (args.mode as RunMode | null) ?? (kind === "ticket" ? "terminal" : "headless");

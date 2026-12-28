@@ -39,8 +39,12 @@
   let toggle = $state<HTMLButtonElement>();
   const reads = latest();
 
+  // What agents are doing, as a key: the in-progress guard can move with it.
+  const activityKey = $derived(agents.activity.map((a) => `${a.space}/${a.page}:${a.state}`).join());
+
   $effect(() => {
     void revision;
+    void activityKey;
     const current = reads.start();
     void api
       .nextStep(space, path)

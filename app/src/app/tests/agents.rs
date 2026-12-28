@@ -846,3 +846,50 @@ fn a_live_process_on_a_page_outside_a_plan_lists_that_page() {
         (None, ["inbox/idea.md".to_string()].as_slice())
     );
 }
+
+/// The in-progress guard holds runs whatever starts them (the Board, the
+/// plan sidebar, TODAY): a ticket in Doing refuses a second build of its
+/// plan, and itself runs again only as Build anyway.
+#[test]
+fn a_run_the_in_progress_guard_holds_is_refused_unless_built_anyway() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let space = put_plan(root.path());
+    std::fs::write(
+        space.join("plans/v1/tickets/TICK-020.md"),
+        "---\ntype: ticket\nid: TICK-020\nstatus: doing\n---\n# T\n",
+    )
+    .unwrap();
+
+    let busy = notes(&config)
+        .prepare_run(
+            "plans/v1/tickets/TICK-021.md",
+            None,
+            None,
+            RunFor::NextStep,
+            &env,
+        )
+        .unwrap_err();
+    assert_eq!(busy, "TICK-020 is building in this checkout");
+    let doing = notes(&config)
+        .prepare_run(
+            "plans/v1/tickets/TICK-020.md",
+            None,
+            None,
+            RunFor::NextStep,
+            &env,
+        )
+        .unwrap_err();
+    assert_eq!(doing, "TICK-020 is in progress: Build anyway runs it again");
+    let anyway = notes(&config)
+        .prepare_run(
+            "plans/v1/tickets/TICK-020.md",
+            None,
+            None,
+            RunFor::BuildAnyway,
+            &env,
+        )
+        .unwrap();
+    assert_eq!(anyway.page, "plans/v1/tickets/TICK-020.md");
+}

@@ -102,6 +102,7 @@ describe("the Board while a ticket is in progress", () => {
     expect(anyway).toHaveAttribute("data-action", "card-menu.anyway");
     await userEvent.click(anyway);
     await waitFor(() => expect(backend.of("agent_run").map((c) => c.args.path)).toEqual(["inbox/stuck.md"]));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ anyway: true });
   });
 
   it("no Build anyway while an agent works on it", async () => {
@@ -151,6 +152,6 @@ describe("the WRITE Run button while a ticket is in progress", () => {
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Build anyway" }));
     await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
-    expect(backend.of("agent_run")[0].args).toMatchObject({ path: "inbox/stuck.md", agent: null });
+    expect(backend.of("agent_run")[0].args).toMatchObject({ path: "inbox/stuck.md", agent: null, anyway: true });
   });
 });

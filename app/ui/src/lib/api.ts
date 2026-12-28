@@ -266,8 +266,9 @@ export const api = {
   /** What slate says once on start about its sw plugin; later windows get none. */
   swPluginNotices: () => invoke<StartNotice[]>("sw_plugin_notices"),
   /** Runs the Page's next sw step with `agent` (else the default), headless or in a terminal (else the step's default). */
-  agentRun: (space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null) =>
-    invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null }),
+  /** Runs the Page's next step; refused while the in-progress guard holds it, unless `anyway` (Build anyway). */
+  agentRun: (space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null, anyway = false) =>
+    invoke<AgentRun>("agent_run", { space, path, agent: agent ?? null, mode: mode ?? null, anyway }),
   /** "Send answers": the grill skill again on the round's plan, in its session. */
   agentSendAnswers: (space: string, path: string) => invoke<AgentRun>("agent_send_answers", { space, path }),
   /** Stop: ends the plan's process; its session is kept for the next run. */

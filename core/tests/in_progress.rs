@@ -72,7 +72,13 @@ fn a_doing_ticket_holds_back_the_rest_of_its_plan() {
     assert_eq!(
         guards.into_iter().collect::<Vec<_>>(),
         [
-            (path(1), Guard::InProgress { activity: None }),
+            (
+                path(1),
+                Guard::InProgress {
+                    id: "TICK-001".into(),
+                    activity: None
+                }
+            ),
             (path(2), waits("TICK-001")),
             (path(3), waits("TICK-001")),
             (path(4), busy("TICK-001")),
@@ -96,6 +102,7 @@ fn agent_activity_makes_a_ticket_in_progress_whatever_its_column() {
     assert_eq!(
         guards.get(&path(4)),
         Some(&Guard::InProgress {
+            id: "TICK-004".into(),
             activity: Some(ActivityState::Waiting)
         })
     );
@@ -119,7 +126,14 @@ fn guards_say_why_in_words() {
         busy("TICK-001").reason(),
         Some("TICK-001 is building in this checkout".into())
     );
-    assert_eq!(Guard::InProgress { activity: None }.reason(), None);
+    assert_eq!(
+        Guard::InProgress {
+            id: "TICK-001".into(),
+            activity: None
+        }
+        .reason(),
+        None
+    );
 }
 
 #[test]
@@ -190,6 +204,7 @@ fn the_board_offers_no_build_while_a_ticket_is_in_progress_and_says_why() {
             (
                 "TICK-004".to_string(),
                 Some(Guard::InProgress {
+                    id: "TICK-004".into(),
                     activity: Some(ActivityState::Working)
                 })
             ),
@@ -208,7 +223,10 @@ fn a_doing_ticket_shown_on_its_own_has_no_build_but_its_guard() {
     assert_eq!(doing.run, None);
     assert_eq!(
         doing.guard.as_deref(),
-        Some(&Guard::InProgress { activity: None })
+        Some(&Guard::InProgress {
+            id: "TICK-001".into(),
+            activity: None
+        })
     );
 }
 
@@ -220,9 +238,37 @@ fn a_guard_serializes_with_its_reason() {
     );
     assert_eq!(
         serde_json::to_value(Guard::InProgress {
+            id: "TICK-004".into(),
             activity: Some(ActivityState::Working)
         })
         .unwrap(),
-        serde_json::json!({ "kind": "in-progress", "activity": "working", "reason": null })
+        serde_json::json!({ "kind": "in-progress", "activity": "working", "id": "TICK-004", "reason": null })
     );
+}
+
+#[test]
+fn an_agent_on_the_plan_builds_its_next_ticket() {
+    // A build started from the plan card works on plan.md: until its skill
+    // moves a ticket to Doing, the plan's next ticket is the one in progress.
+    let env = TempSpace::new();
+    plan(&env, "todo");
+    let space = env.spaces().default_space().clone();
+    let on_plan = Activity {
+        page: PLAN.into(),
+        ..working(&env, 1, ActivityState::Working)
+    };
+
+    let guards = space
+        .plan_guards(PLAN, std::slice::from_ref(&on_plan))
+        .unwrap();
+    assert_eq!(
+        guards.get(&path(1)),
+        Some(&Guard::InProgress {
+            id: "TICK-001".into(),
+            activity: Some(ActivityState::Working)
+        })
+    );
+    assert_eq!(guards.get(&path(2)), Some(&waits("TICK-001")));
+    assert_eq!(guards.get(&path(4)), Some(&busy("TICK-001")));
+    assert_eq!(space.guard_of(PLAN, &[on_plan]), Some(busy("TICK-001")));
 }

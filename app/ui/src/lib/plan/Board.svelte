@@ -242,7 +242,11 @@
   const rowHandlers: KeyHandlers<"build" | "open" | "done"> = {
     build: () => {
       // A row it can't build takes R too, so R never falls through to the plan.
-      if (!buildable(selectedRow)) return void (rowGuard(selectedRow) && ctx.report(heldReason(rowGuard(selectedRow))!));
+      if (!buildable(selectedRow)) {
+        const held = heldReason(rowGuard(selectedRow));
+        if (held) ctx.report(held);
+        return;
+      }
       runPath(selected!.space, selectedRow.ticket.path);
     },
     open: () => {
@@ -483,7 +487,7 @@
       run: () => press(host ?? document.body, keys.replace(/\s+/g, "")),
       ...more,
     });
-    const common = menuItems(card).filter((i) => i.id !== "run" && i.id !== "sessions");
+    const common = menuItems(card).filter((i) => i.id !== "run" && i.id !== "anyway" && i.id !== "sessions");
     // Board keys show as keys; the rest are the menu's own accelerators.
     const boardKey: Record<string, string> = { open: "<cr>", tick: "x", p1: "p 1", p2: "p 2", p3: "p 3" };
     /** The Board key an item is the click place of too. */
@@ -496,7 +500,7 @@
       separator,
       run: () => pick(i, card),
     });
-    const extra = menuItems(card).filter((i) => i.id === "run" || i.id === "sessions");
+    const extra = menuItems(card).filter((i) => i.id === "run" || i.id === "anyway" || i.id === "sessions");
     const items: MenuItem[] = [
       item(common[0]),
       onBoard("card.next", ">", { label: "Next state", keys: ">" }),
@@ -531,9 +535,9 @@
    * SPC a a/s): `path`'s next step with `agent`, else the default, which
    * must be set up (a picked agent's own errors come from slate-core).
    */
-  function runPath(space: string, path: string, agent: AgentKind | null = null) {
+  function runPath(space: string, path: string, agent: AgentKind | null = null, anyway = false) {
     if (!agent && ctx.agents?.connected === false) return ctx.report(`No agent to run: ${NOT_CONNECTED}`);
-    void ctx.agents?.run(space, path, agent);
+    void ctx.agents?.run(space, path, agent, null, anyway);
   }
 
   /** The card's run icon (and its menu's Run): the next step. */
@@ -544,7 +548,8 @@
 
   function pick(item: BoardMenuItem, card: Card) {
     closeMenu();
-    if (item.id === "run" || item.id === "anyway") runCard(card);
+    if (item.id === "run") runCard(card);
+    else if (item.id === "anyway") runPath(card.space, card.path, null, true);
     else if (item.id === "sessions") ctx.agents?.openSessions(card.space, planOfCard(card));
     else if (item.id === "open") void openCard(card);
     else if (item.id === "tick") void change(card, { done: !card.done });

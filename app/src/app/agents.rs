@@ -242,8 +242,12 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
 /// What a run is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunFor {
-    /// The Page's next sw step (Copy for Claude's command).
+    /// The Page's next sw step (Copy for Claude's command), refused while
+    /// the in-progress guard holds it.
     NextStep,
+    /// Build anyway: the next step past the in-progress guard (a ticket in
+    /// Doing with no agent heard).
+    BuildAnyway,
     /// "Send answers" on a grill round: the grill skill again on its plan.
     SendAnswers,
 }
@@ -280,12 +284,18 @@ impl WindowSpace<'_> {
                 .join(" ");
         }
         let gated = self.review_gate();
+        let activity = self.activity();
         self.with(|space| {
+            if purpose == RunFor::NextStep
+                && let Some(guard) = space.guard_of(path, &activity)
+            {
+                return Err(guard.refusal());
+            }
             // Send answers runs the round's skill on the Page it asked about
             // (else the grill on its plan), from that Page: same folder,
             // session and live process as the run that asked.
             let (next, page) = match purpose {
-                RunFor::NextStep => (
+                RunFor::NextStep | RunFor::BuildAnyway => (
                     space.for_claude_gated(path, &gated).map_err(message)?,
                     path.to_string(),
                 ),

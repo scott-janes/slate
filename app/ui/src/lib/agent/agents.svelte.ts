@@ -201,10 +201,10 @@ export class AgentStore {
   }
 
   /** Runs the Page's next sw step with `agent` (else the default), asking for its project and repo first when it has none. */
-  async run(space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null): Promise<AgentRun | null> {
+  async run(space: string, path: string, agent?: AgentKind | null, mode?: RunMode | null, anyway = false): Promise<AgentRun | null> {
     if (!(await this.placed(space, path))) return null;
     try {
-      const run = await api.agentRun(space, path, agent, mode);
+      const run = await api.agentRun(space, path, agent, mode, anyway);
       this.started(run);
       this.host.notice(
         run.mode === "terminal"
