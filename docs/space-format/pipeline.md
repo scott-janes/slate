@@ -25,7 +25,7 @@ A plan's Pages fall into seven stages, in this order:
 | `spec` | its specs, with their stage (else status) |
 | `tickets` | tickets not started: in To do or Blocked (or with no `status:`) |
 | `build` | tickets being built or reviewed: in Doing or Awaiting you |
-| `check` | its reviews (`type: review`, or no `type` in a `reviews/` folder), each with its open task lines (the fixes still to do) |
+| `check` | its reviews (`type: review`, or no `type` in a `reviews/` folder), each with its open task lines (the fixes still to do); the last is usually the plan's fulfilment review (`reviews/YYYY-MM-DD-plan-fulfilment.md`: each decision met, partly or missed) |
 | `done` | tickets in `done` |
 
 A stage's **state** is one of:

@@ -139,8 +139,32 @@ saying so: a plan that keeps taking on tickets never finishes.
   note`, `stage: inbox`, linking back) instead. Nothing loose →
   `## Follow-up` says none.
   Then `nb.status` the ticket → `done` (fast path: the plan → `done`, so it
-  leaves Doing and offers no Build); spec/plan fully delivered → `done` too. Append
-  the activity line.
+  leaves Doing and offers no Build); a spec fully delivered → `done` too.
+  Append the activity line. When that was the plan's last open ticket (or
+  the fast path just finished), don't mark the plan `done` yet: run the
+  fulfilment check below first.
+- **Plan finished: fulfilment check.** Before the plan goes to `done`,
+  check that it did what was decided:
+  1. `nb.read` the plan's `## Decisions` (and `## Ticket` acceptance
+     criteria, if any) and its grill rounds (`grill/round-NN.md`: the
+     answers behind each decision). With tickets, `nb.read` each one's
+     `## Outcome`; look at the diff since the plan's first commit.
+  2. Judge each decision on its own: **met** (shipped as decided),
+     **partly** (shipped, but short of what was decided) or **missed**
+     (not shipped, or shipped differently without the user agreeing). A
+     decision the user changed later (a later round, a spec's "Differs from
+     Decisions", a review fix they asked for) is judged against the change.
+  3. `nb.write` `reviews/YYYY-MM-DD-plan-fulfilment.md` in the plan folder:
+     frontmatter `type: review`, `project`, `plan: <plan-slug>`, `created`;
+     `# Plan fulfilment: <plan title>`; one line per decision,
+     `- **met** — <decision, short> · <where it shipped: ticket or commit>`
+     (or **partly** / **missed** with the reason); then a one-line
+     summary (`N met, N partly, N missed`).
+  4. Anything **partly** or **missed** → the review gets `status:
+     awaiting-you` and a `## Fixes` checklist (one `- [ ] <what's
+     missing>` per line); the plan stays `doing` and the report says what
+     is missing. All **met** → the review `status: done` (with `done:`),
+     then `nb.status` the plan → `done`.
 - **Report**: a short version of `## Outcome` and `## Follow-up`, plus
   anything deliberately left and the next ticket (in the stack, or in order
   on trunk).

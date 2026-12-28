@@ -162,7 +162,11 @@ awaiting-you` while it waits on the user (needs-info).
 
 Retro / handoff / review: `type: retro|handoff|review`, `project`, `created`
 (reviews also `spec:` or `plan:`); `status: awaiting-you` while something in
-it waits on the user, `status: done` + `done:` once handled.
+it waits on the user, `status: done` + `done:` once handled. A plan's
+**fulfilment review** (`reviews/YYYY-MM-DD-plan-fulfilment.md`, written by
+`build` when the plan's last ticket is done) is one of these: one line per
+decision (met / partly / missed); the plan goes to `done` only when all are
+met.
 
 Any Page may carry `uid:` (slate adds it on Copy link) and `priority:
 1|2|3`. Never remove or change a `uid:`.
