@@ -344,7 +344,7 @@ The Board shows work that needs the user or is moving, not every Page:
 > A Page is a card if it has frontmatter `status:`, or its `type` is
 > `plan`, `spec`, `grill-round` or `ticket`, or it has no `type` and is
 > directly in a plan's `tickets/` folder (a ticket; with no `status:` it is
-> in To do). A ticket is shown as its own
+> in To do). A ticket, or a spec with a plan, is shown as its own
 > card only when its column is Awaiting you, Doing or Blocked;
 > otherwise it is counted on its plan's card and listed when the plan card
 > is expanded. A card in Done is shown while its `done:` date is this
@@ -359,9 +359,11 @@ The Board shows work that needs the user or is moving, not every Page:
   plan's tickets everywhere: its card's count, its pipeline's stages and
   done/total, and its stack. A Page with no `type` in a `tickets/` folder
   that no plan holds is not a card.
-- **Make tickets is offered once**: a plan whose spec has its own open
-  card (Awaiting you or To do) has no run button; the spec's card carries
-  Make tickets (and has none while it waits for approval).
+- **An approved spec rolls up into its plan**: a spec with a plan, in To
+  do or Done, is counted on its plan's card as a ticket in To do is, so a
+  plan in To do is one card; the plan card carries Make tickets. A spec
+  shown as its own card (waiting for approval, Doing or Blocked) leaves
+  its plan with no run button.
 - **A plan card's Build names the ticket it runs**: the lowest-numbered
   of its tickets in To do waiting on nothing open ("Build TICK-036"), as
   the build takes them in order.

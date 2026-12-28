@@ -112,7 +112,7 @@ describe("the Board rule", () => {
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(rulePages()[`${V2}/tickets/TICK-012-export.md`]));
   });
 
-  it("<cr> on a spec opens it with Approve, which sets status: todo and stage: ready and moves it to To do", async () => {
+  it("<cr> on a spec opens it with Approve, which sets status: todo and stage: ready and rolls it up into its plan's card", async () => {
     const backend = await ruleBoard();
     await userEvent.keyboard("j");
     expect(selectedTitle()).toBe("SPEC-002 — CSV");
@@ -122,10 +122,11 @@ describe("the Board rule", () => {
     const view = await screen.findByRole("region", { name: "Approve spec" });
     await waitFor(() => expect(within(view).getByTestId("spec-text")).toHaveTextContent("Parse it."));
     await userEvent.keyboard("a");
-    await waitFor(() => expect(titles("To do")).toContain("SPEC-002 — CSV"));
+    // Approved, it rolls up into its plan's card (CSV import, in Doing) instead of a card of its own.
+    await waitFor(() => expect(titles("Awaiting you")).not.toContain("SPEC-002 — CSV"));
+    expect(titles("To do")).not.toContain("SPEC-002 — CSV");
     expect(backend.of("approve_spec").map((c) => c.args)).toEqual([{ space: "notes", path: `${V2}/spec/SPEC-002.md` }]);
     expect(backend.pages[`${V2}/spec/SPEC-002.md`]).toBe("---\ntype: spec\nstatus: todo\nstage: ready\n---\n# SPEC-002 — CSV\n\nParse it.\n");
-    expect(titles("Awaiting you")).not.toContain("SPEC-002 — CSV");
   });
 
   it("<cr> on a grill round answers it full screen; on a ticket in review it opens REVIEW on the ticket", async () => {

@@ -428,8 +428,8 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
       c.title = `Grill: ${plan.title} #${n ? Number(n) : seen[plan.path]}`;
       c.page!.rolled_up = c.done && plan.done;
     }
+    if (c.kind === "ticket" || c.kind === "spec") c.page!.rolled_up = c.page!.column === "todo" || c.page!.column === "done";
     if (c.kind === "ticket") {
-      c.page!.rolled_up = c.page!.column === "todo" || c.page!.column === "done";
       const r = (plan.page!.tickets ??= { open: 0, total: 0, tickets: [] });
       r.total++;
       if (!c.done) r.open++;
@@ -476,9 +476,9 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
     }
     if (c.kind === "spec") c.page!.run = null;
   }
-  // Make tickets is offered once (slate-core's linked_page_cards): a plan whose spec has an open card leaves it to the spec.
+  // slate-core's linked_page_cards: a plan whose spec is its own card (not rolled up) has no step yet.
   for (const plan of plans) {
-    if (plan.page!.run === "Make tickets" && cards.some((c) => c.kind === "spec" && !c.done && c.page!.plan === plan.path)) plan.page!.run = null;
+    if (plan.page!.run === "Make tickets" && cards.some((c) => c.kind === "spec" && !c.page!.rolled_up && c.page!.plan === plan.path)) plan.page!.run = null;
   }
   return cards;
 }

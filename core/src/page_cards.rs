@@ -414,7 +414,9 @@ fn link(cards: &mut [PageCard]) {
             card.title = format!("Grill: {plan_title} #{n}");
         }
         card.rolled_up = match kind {
-            Some("ticket") => matches!(card.column, Column::Todo | Column::Done),
+            // An approved spec says no more than its plan card does: the
+            // plan carries Make tickets until the tickets skill sends it to Done.
+            Some("ticket" | "spec") => matches!(card.column, Column::Todo | Column::Done),
             Some("grill") => card.done() && plan_column == Column::Done,
             _ => false,
         };
@@ -640,11 +642,11 @@ impl Space {
                 card.run = self.for_claude(&card.path).ok().map(|next| next.command);
             }
         }
-        // Make tickets is offered once: a plan whose spec has its own open
-        // card (Awaiting you or To do) leaves it to the spec's card.
+        // A plan whose spec is shown as its own card (waiting for approval,
+        // or Doing or Blocked) has no step: the spec's own comes first.
         let open_specs: std::collections::HashSet<String> = cards
             .iter()
-            .filter(|c| c.kind.as_deref() == Some("spec") && c.column != Column::Done)
+            .filter(|c| c.kind.as_deref() == Some("spec") && !c.rolled_up)
             .filter_map(|c| c.plan.clone())
             .collect();
         for card in &mut cards {
