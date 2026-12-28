@@ -126,6 +126,13 @@ is `space-format/` (start at its `index.md`).
   blocker's branch on stacked, reused once made, for a ready ticket only;
   `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
   reads `git worktree list`. Every git call goes through `CommandRunner`.
+- `ticket_runs.rs` is the **Ticket Run Plan** (pure, no processes):
+  `Space::ticket_run_plan` gives a plan's best one (a parallel run of its
+  open tickets, new sessions, when two or more are ready and Settings →
+  Agents' `run_mode` is `auto`; else its first ready ticket alone in the
+  plan's session; `max_at_once` from Settings) and `TicketRunPlan::label`
+  the Run button's words; `Space::tickets_to_start` which tickets to start
+  now (ready, not started, room beside the started ones not yet Done).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for
@@ -323,6 +330,14 @@ is `space-format/` (start at its `index.md`).
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
   - `spaces.rs` a window's Space view, the Space list, add/create.
+  - `ticket_runs.rs` `TicketRuns`, the plans' parallel runs under way (in
+    `State`, lost on quit): `start` starts what core's
+    `tickets_to_start` says, each ticket as `RunFor::Worktree`; the
+    watcher calls `advance` on each change in the Space (off its thread),
+    so a ticket's Done starts what it unblocked (an `AgentEvent::Notice`
+    toast each); a run ends once none of its tickets is open. The
+    commands are `ticket_run_plan` (what Run will do) and
+    `agent_run_plan`.
   - `watch.rs` one watcher per configured, existing Space (`SpaceWatchers`,
     kept in step with the config and windows by `sync_watchers`; dropped
     when the Space leaves the config or its folder goes; a Space whose

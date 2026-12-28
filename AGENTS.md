@@ -41,7 +41,8 @@ and MCP are thin layers over it.
   `runner.rs` (every program runs through `CommandRunner`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `minilm.rs` (the real embedder).
-- Agents: `agents.rs` (the runner's rules, no processes), `worktrees.rs`
+- Agents: `agents.rs` (the runner's rules, no processes), `ticket_runs.rs`
+  (the Ticket Run Plan: a plan's parallel run, what to start), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
   (where a run starts, or asking for the project and repo), `runs.rs` (run
@@ -60,7 +61,8 @@ and MCP are thin layers over it.
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
-  `agents.rs`, `setup.rs` (`run`), `tests/`.
+  `agents.rs`, `ticket_runs.rs` (plans' parallel runs under way),
+  `setup.rs` (`run`), `tests/`.
 - `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`,
   `sw_install.rs`);
   `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.

@@ -52,13 +52,15 @@
     void revision;
     void activityKey;
     const current = reads.start();
+    // Read now: the Page can close before the answers come back.
+    const [where, page, plans] = [space, path, !!onrunplan];
     void api
-      .nextStep(space, path)
+      .nextStep(where, page)
       .catch(() => null)
       .then(async (next) => {
         // On a plan, Run may be a parallel run of its tickets.
-        const isPlan = path === "plan.md" || path.endsWith("/plan.md");
-        const run = next && isPlan && onrunplan ? await api.ticketRunPlan(space, path).catch(() => null) : null;
+        const isPlan = page === "plan.md" || page.endsWith("/plan.md");
+        const run = next && isPlan && plans && current() ? await api.ticketRunPlan(where, page).catch(() => null) : null;
         if (!current()) return;
         step = next;
         ticketRun = run;

@@ -93,6 +93,23 @@ status), on the ticket's branch, and opens a terminal there titled with
 the ticket's id, in a session of its own. Building it there again (while it
 is still To do) reuses the worktree and resumes that session.
 
+## Running a plan's tickets in parallel
+
+On a plan with two or more ready tickets, the Run button says what it
+will do: **Run 3 in parallel**. Clicking it starts every ready ticket at
+once, up to **Max at once** (3), each as Build in a worktree: its own
+worktree, terminal and session. As each ticket reaches Done, slate
+starts the tickets it unblocked (a toast names each), until every
+ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
+nothing and keeps its slot. With one ready ticket, Run builds it as
+before. The run lives while slate is open: after a restart, Run again
+picks up from the Board.
+
+Settings → Agents → **Run mode**: **Auto** (the above) or **One ticket**
+(Run always builds the next ticket, in the main checkout and the plan's
+session); **Max at once**: how many of a plan's tickets build at the same
+time.
+
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:
 **Claude · edited 2m ago**, fading a few minutes after the last write. The
