@@ -269,14 +269,15 @@ pub fn ticket_run_options(
                     label,
                 },
                 tickets: options.tickets,
-                max_default: settings.max_at_once.max(1),
+                max_default: settings.max_at_once.clamp(1, 10),
             })
         })
     })
 }
 
 /// Run with options…'s Run: the run picked, checked by core (a run of one
-/// ticket is a run in order of it), started as Run starts the best one.
+/// ticket is a run in order of it), started as Run starts the best one
+/// (replacing an active run of the same plan, as Run does).
 #[tauri::command]
 pub fn agent_run_options(
     window: WebviewWindow,

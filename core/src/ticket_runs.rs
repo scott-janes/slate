@@ -358,8 +358,8 @@ impl Space {
         Ok(RunOptions { best, tickets })
     }
 
-    /// The run picked in Run with options…, checked: its tickets open
-    /// tickets of its plan, none in Blocked or Awaiting you; the plan's
+    /// The run picked in Run with options…, checked: its tickets To do
+    /// tickets of its plan, none in Doing, Blocked or Awaiting you; the plan's
     /// session only for a run in order. Put in order (blocker order and one
     /// at a time in order, else id order with 1–10 at once), or why not.
     pub fn checked_run(&self, mut run: TicketRunPlan) -> Result<TicketRunPlan, String> {
@@ -384,7 +384,9 @@ impl Space {
                 Column::AwaitingYou => {
                     return Err(format!("{} is Awaiting you: answer it first", t.id));
                 }
-                Column::Todo | Column::Doing => {}
+                // A run starts tickets To do; one building is its own run.
+                Column::Doing => return Err(format!("{} is building already", t.id)),
+                Column::Todo => {}
             }
         }
         match run.mode {

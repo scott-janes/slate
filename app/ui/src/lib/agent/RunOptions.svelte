@@ -25,9 +25,13 @@
   const PLAN_SESSION_OFF = "A parallel run gives each ticket a new session";
   const MAX_OFF = "A run in order builds one ticket at a time";
 
-  /** A ticket in Blocked or Awaiting you can't be picked: why. */
-  const offWhy = (t: RunChoice) =>
-    t.column === "blocked" ? "Blocked: unblock it first" : t.column === "awaiting-you" ? "Awaiting you: answer it first" : null;
+  /** A ticket building, Blocked or Awaiting you can't be picked: why. */
+  const OFF: Partial<Record<RunChoice["column"], [string, string]>> = {
+    doing: ["Building already", "building"],
+    blocked: ["Blocked: unblock it first", "Blocked"],
+    "awaiting-you": ["Awaiting you: answer it first", "Awaiting you"],
+  };
+  const offWhy = (t: RunChoice) => OFF[t.column]?.[0] ?? null;
 
   // The best run's choices, once (svelte: read on purpose at start).
   // svelte-ignore state_referenced_locally
@@ -42,9 +46,10 @@
 
   const label = $derived(`Run ${picked.length} ${mode === "parallel" ? "in parallel" : "in order"}`);
 
+  /** Parallel always gives new sessions; back in order, the plan's best session again. */
   function setMode(m: Mode) {
     mode = m;
-    if (m === "parallel") session = "new-per-ticket";
+    session = m === "parallel" || best.mode === "parallel" ? "new-per-ticket" : best.session;
   }
 
   function toggle(path: string) {
@@ -58,7 +63,7 @@
 
   /** Why a ticket can't be picked (null: it can), and what its row says. */
   const why = (t: RunChoice) => offWhy(t) ?? (t.ready ? "Ready" : `Starts once ${t.waits_on.join(", ")} ${t.waits_on.length > 1 ? "are" : "is"} Done`);
-  const shownState = (t: RunChoice) => (t.column === "blocked" ? "Blocked" : t.column === "awaiting-you" ? "Awaiting you" : t.ready ? "ready" : `after ${t.waits_on.join(", ")}`);
+  const shownState = (t: RunChoice) => OFF[t.column]?.[1] ?? (t.ready ? "ready" : `after ${t.waits_on.join(", ")}`);
 
   async function run() {
     if (starting || picked.length === 0) return;
@@ -79,6 +84,9 @@
   const handlers: KeyHandlers<RunOptionsAction> = { run: () => void run(), cancel: () => onclose() };
 
   function key(e: KeyboardEvent) {
+    // Enter on a focused button, checkbox or select is that control's own.
+    const on = e.target as HTMLElement;
+    if (e.key === "Enter" && (on.tagName === "BUTTON" || on.tagName === "SELECT" || (on as HTMLInputElement).type === "checkbox")) return;
     if (dispatchKey(RUN_OPTIONS_KEYS, handlers, e)) {
       e.preventDefault();
       e.stopPropagation();

@@ -51,12 +51,21 @@ fn the_options_are_the_best_run_and_the_open_tickets_to_pick_from() {
     let space = env.spaces().default_space().clone();
     let options = space.run_options(PLAN, &AgentsSettings::default()).unwrap();
 
-    assert_eq!(options.best.mode, TicketRunMode::Parallel);
     assert_eq!(
         options.best,
-        space
-            .ticket_run_plan(PLAN, &AgentsSettings::default())
-            .unwrap()
+        TicketRunPlan {
+            plan: PLAN.to_string(),
+            mode: TicketRunMode::Parallel,
+            tickets: vec![
+                ticket_path(2),
+                ticket_path(3),
+                ticket_path(4),
+                ticket_path(5)
+            ],
+            max_at_once: 3,
+            agent: AgentKind::Claude,
+            session: SessionChoice::NewPerTicket,
+        }
     );
     assert_eq!(
         options.tickets,
@@ -147,6 +156,16 @@ fn a_picked_run_is_refused_with_why() {
             SessionChoice::NewPerTicket
         )),
         "TICK-001 is Done already"
+    );
+    ticket(&env, 3, "status: doing\n");
+    assert_eq!(
+        refused(picked(
+            TicketRunMode::Continuous,
+            &[3, 4],
+            1,
+            SessionChoice::NewPerTicket
+        )),
+        "TICK-003 is building already"
     );
     assert_eq!(
         refused(picked(

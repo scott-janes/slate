@@ -133,6 +133,36 @@ describe("Run with options…", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Run with options" })).toBeNull());
   });
 
+  it("from a best run in order: the plan's session, Settings' max at once; a building ticket can't be picked", async () => {
+    const backend = await write({
+      ticketRuns: { [PLAN]: { mode: "continuous", tickets: [T(1), T(3)], max_at_once: 1, agent: "claude", session: "plan", label: "Run 2 in order" } },
+      runChoices: { [PLAN]: [choice(1, true), choice(2, false, { column: "doing" }), choice(3, false, { waits_on: ["TICK-001"] })] },
+    });
+    await screen.findByRole("button", { name: "Run 2 in order" });
+    await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Run with options…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Run with options" });
+
+    expect(within(dialog).getByRole("button", { name: "One after another" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByRole("button", { name: "The plan's" })).toHaveAttribute("aria-pressed", "true");
+    const building = within(dialog).getByRole("checkbox", { name: "TICK-002: Step 2" });
+    expect(building).toBeDisabled();
+    expect(building.closest("label")).toHaveAttribute("title", "Building already");
+
+    // Parallel: new sessions and Settings' max at once; back in order, the plan's session again.
+    await userEvent.click(within(dialog).getByRole("button", { name: "In parallel" }));
+    expect(within(dialog).getByRole("spinbutton", { name: "Max at once" })).toHaveValue(3);
+    expect(within(dialog).getByRole("button", { name: "New per ticket" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(dialog).getByRole("button", { name: "One after another" }));
+    expect(within(dialog).getByRole("button", { name: "The plan's" })).toHaveAttribute("aria-pressed", "true");
+
+    // Enter on a focused Cancel cancels: it doesn't run.
+    within(dialog).getByRole("button", { name: /^Cancel/ }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Run with options" })).toBeNull());
+    expect(backend.of("agent_run_options")).toEqual([]);
+  });
+
   it("a run slate-core refuses is a toast and the modal stays open", async () => {
     const backend = await write();
     backend.fail("agent_run_options", "TICK-002 is Blocked: unblock it first");
