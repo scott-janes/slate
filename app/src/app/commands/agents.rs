@@ -198,28 +198,7 @@ pub fn agent_run_plan(
     })?;
     match run.mode {
         TicketRunMode::Parallel | TicketRunMode::Continuous => {
-            let results = on_space(&window, &state, &space, |s| {
-                state
-                    .ticket_runs
-                    .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
-            })?;
-            let (runs, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
-            let runs: Vec<_> = runs.into_iter().filter_map(Result::ok).collect();
-            let mut failed = failed.into_iter().filter_map(Result::err);
-            if runs.is_empty() {
-                return Err(failed
-                    .next()
-                    .unwrap_or_else(|| "no ticket is ready to start".to_string()));
-            }
-            // A ticket that couldn't start (it left the run) is a toast.
-            for text in failed {
-                use tauri::Emitter;
-                let _ = window.emit(
-                    AGENT_EVENT,
-                    crate::agent::AgentEvent::Notice { text, error: true },
-                );
-            }
-            Ok(runs)
+            start_ticket_run(&window, &state, &space, run)
         }
         TicketRunMode::One => {
             let agent = Some(settings.default.name().to_string());
@@ -235,6 +214,95 @@ pub fn agent_run_plan(
             .map(|r| vec![r])
         }
     }
+}
+
+/// Starts a parallel or continuous run: what is ready now (a toast for
+/// each ticket that couldn't start), or why nothing started.
+fn start_ticket_run(
+    window: &WebviewWindow,
+    state: &State,
+    space: &str,
+    run: slate_core::ticket_runs::TicketRunPlan,
+) -> CommandResult<Vec<crate::agent::RunRecord>> {
+    let results = on_space(window, state, space, |s| {
+        state
+            .ticket_runs
+            .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
+    })?;
+    let (runs, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+    let runs: Vec<_> = runs.into_iter().filter_map(Result::ok).collect();
+    let mut failed = failed.into_iter().filter_map(Result::err);
+    if runs.is_empty() {
+        return Err(failed
+            .next()
+            .unwrap_or_else(|| "no ticket is ready to start".to_string()));
+    }
+    // A ticket that couldn't start (it left the run) is a toast.
+    for text in failed {
+        use tauri::Emitter;
+        let _ = window.emit(
+            AGENT_EVENT,
+            crate::agent::AgentEvent::Notice { text, error: true },
+        );
+    }
+    Ok(runs)
+}
+
+/// Run with options… on the plan of the Page at `path`: its best run (and
+/// its label) and its open tickets to pick from.
+#[tauri::command]
+pub fn ticket_run_options(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<RunOptionsView> {
+    let settings = state.config.load_settings().map_err(message)?.agents;
+    on_space(&window, &state, &space, |s| {
+        s.with(|sp| {
+            let plan = sp.plan_of(&path).unwrap_or(path.clone());
+            let options = sp.run_options(&plan, &settings).map_err(message)?;
+            let label = options.best.label(sp).map_err(message)?;
+            Ok(RunOptionsView {
+                best: TicketRunView {
+                    run: options.best,
+                    label,
+                },
+                tickets: options.tickets,
+                max_default: settings.max_at_once.max(1),
+            })
+        })
+    })
+}
+
+/// Run with options…'s Run: the run picked, checked by core (a run of one
+/// ticket is a run in order of it), started as Run starts the best one.
+#[tauri::command]
+pub fn agent_run_options(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    run: slate_core::ticket_runs::TicketRunPlan,
+) -> CommandResult<Vec<crate::agent::RunRecord>> {
+    let run = on_space(&window, &state, &space, |s| {
+        s.with(|sp| {
+            let mut run = sp.checked_run(run)?;
+            if run.mode == TicketRunMode::One {
+                run.mode = TicketRunMode::Continuous;
+            }
+            Ok(run)
+        })
+    })?;
+    start_ticket_run(&window, &state, &space, run)
+}
+
+/// Run with options…: the best run as the button shows it, and the tickets.
+#[derive(serde::Serialize)]
+pub struct RunOptionsView {
+    best: TicketRunView,
+    tickets: Vec<slate_core::ticket_runs::RunChoice>,
+    /// Settings → Agents' max at once: a switch to parallel starts there.
+    max_default: u32,
 }
 
 /// A plan's Run as the button shows it.

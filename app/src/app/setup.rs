@@ -316,6 +316,8 @@ pub fn run(
             commands::agents::agent_run_worktree,
             commands::agents::ticket_run_plan,
             commands::agents::agent_run_plan,
+            commands::agents::ticket_run_options,
+            commands::agents::agent_run_options,
             commands::agents::agent_send_answers,
             commands::agents::agent_stop,
             commands::agents::agent_new_session,
