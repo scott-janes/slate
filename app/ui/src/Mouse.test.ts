@@ -97,7 +97,8 @@ describe("the status bar", () => {
     await userEvent.click(await screen.findByRole("button", { name: /branch main/ }));
     await userEvent.click(within(menu("History")).getByRole("menuitem", { name: /^History/ }));
     await waitFor(() => expect(appMode()).toHaveTextContent("REVIEW"));
-    expect(screen.getByRole("tab", { name: "History", selected: true })).toBeInTheDocument();
+    // REVIEW loads the first time it opens, then History shows.
+    expect(await screen.findByRole("tab", { name: "History", selected: true })).toBeInTheDocument();
   });
 });
 

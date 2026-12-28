@@ -356,6 +356,10 @@ is `space-format/` (start at its `index.md`).
   (`lib/Preview.svelte`) renders with markdown-it (`lib/markdown.ts`); Shiki
   (`lib/highlight.ts`) and Mermaid (`lib/diagrams.ts`) are dynamic imports,
   loaded only when a Page has such a block: keep them out of the main chunk.
+  Settings, Help, REVIEW and INSIGHTS load the first time they open
+  (`lib/views.ts`, one dynamic import each, a failed load a toast and
+  tried again next time): REVIEW and INSIGHTS are a mode's `load`
+  (`lib/modes.ts`), Settings and Help `{#await}`ed where they show.
   Card chips (`lib/chips.ts`) show in the preview and, as CodeMirror
   decorations (`lib/decorations.ts`, with the changed-line flash), in the
   editor. The user's Neovim setup (`~/dotfiles/nvim`) is the model for the

@@ -392,6 +392,9 @@ export class AppWindow {
     this.mode = next;
     // Only for the next session: nothing to show if it isn't recorded.
     api.setMode(next).catch(() => {});
+    // REVIEW and INSIGHTS load the first time they open (`views.ts`).
+    const view = modeOf(next).load;
+    if (view) await view().catch((e: unknown) => this.toasts.error(`${modeOf(next).label} didn't load: ${message(e)}`));
     await tick();
     if (next === "write" && this.session.page) this.editorPane?.focus();
     else if (next !== "write") this.viewHost?.focus();
@@ -538,7 +541,13 @@ export class AppWindow {
     this.settingsSection = section;
     this.settingsOpen = true;
     // Settings loads the first time it opens (`views.ts`).
-    await loadSettings();
+    try {
+      await loadSettings();
+    } catch (e) {
+      this.settingsOpen = false;
+      this.toasts.error(`Settings didn't load: ${message(e)}`);
+      return;
+    }
     await tick();
     await this.settingsPane?.show(section, topic);
     this.settingsPane?.focus();

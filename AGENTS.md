@@ -73,7 +73,8 @@ Vim)**:
   (`AppWindow`, the window's state), `keyRouting.ts`, `leaderHandlers.ts`,
   `pageInfo.svelte.ts`, `menus.ts`, `commands.ts`, `overlays.ts`, `mount.ts`.
 - `lib/api.ts` is the only place that calls `invoke`; types in `lib/types/`.
-- `lib/pageSession.svelte.ts` the open Page (autosave, conflicts);
+- `lib/views.ts` the views loaded the first time they open;
+  `lib/pageSession.svelte.ts` the open Page (autosave, conflicts);
   `lib/keys.ts` + `lib/keymap.ts` key routing and key tables;
   `lib/actions.ts` the action registry; `lib/modes.ts` the app modes.
 - Per area: `lib/picker/`, `lib/sidebar/`, `lib/plan/` (PLAN's Board),
@@ -123,7 +124,8 @@ it in `make check`.
   fixtures only, each with a reason.
 - No `unwrap()` on locks or IO outside tests: return the error, or
   `locked()` (`slate_core::sync`) for a `Mutex`.
-- Shiki and Mermaid stay dynamic imports, out of the main chunk. Start-up
+- Shiki and Mermaid stay dynamic imports, out of the main chunk; Settings,
+  Help, REVIEW and INSIGHTS load only through `lib/views.ts`. Start-up
   vendors get chunks of their own (`app/ui/src/lib/chunks.ts`), so the
   build has no 500 kB warning; list only packages loaded at start-up.
 - Every keyed action is also a button running the same function

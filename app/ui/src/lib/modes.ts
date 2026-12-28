@@ -112,8 +112,9 @@ export interface Mode {
   label: string;
   action: LeaderAction;
   /**
-   * The view: `"editor"` for WRITE, a component once built, or null for
-   * the empty state naming `ticket`.
+   * The view: `"editor"` for WRITE, a component once built, or null: then
+   * `load` brings it in, or without one the window shows the empty state
+   * naming `ticket`.
    */
   view: "editor" | Component<ModeViewProps, ModeViewExports> | null;
   /** Instead of `view`: loads it the first time the mode opens (`views.ts`). */

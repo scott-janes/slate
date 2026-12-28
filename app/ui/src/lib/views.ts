@@ -2,10 +2,21 @@
 // REVIEW and INSIGHTS load the first time they open, each a chunk of its
 // own, so the start-up chunk stays under Vite's 500 kB warning. Each
 // loader imports once; later calls get the same promise.
-/** A loader that imports `load` the first time it is called, then hands back the same component. */
-function once<T>(load: () => Promise<{ default: T }>): () => Promise<T> {
+/**
+ * A loader that imports `load` the first time it is called, then hands
+ * back the same component. A load that fails isn't kept: the next call
+ * tries again.
+ */
+export function once<T>(load: () => Promise<{ default: T }>): () => Promise<T> {
   let loaded: Promise<T> | undefined;
-  return () => (loaded ??= load().then((m) => m.default));
+  return () =>
+    (loaded ??= load().then(
+      (m) => m.default,
+      (e: unknown) => {
+        loaded = undefined;
+        throw e;
+      },
+    ));
 }
 
 export const loadSettings = once(() => import("./Settings.svelte"));

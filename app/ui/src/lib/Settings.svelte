@@ -132,6 +132,11 @@
   let nav = $state<HTMLElement>();
   let help = $state<ReturnType<typeof Help>>();
 
+  // Help loads the first time its section shows (`views.ts`); a failed load is a toast.
+  $effect(() => {
+    if (section === "help") loadHelp().catch((e: unknown) => report(`Help didn't load: ${e instanceof Error ? e.message : String(e)}`));
+  });
+
   // The section asked for when it opens (and when asked for again).
   $effect.pre(() => {
     if (initial) section = initial;
@@ -142,7 +147,7 @@
     section = next;
     onsection?.(next);
     query = "";
-    if (next === "help") await loadHelp();
+    if (next === "help") await loadHelp().catch(() => {});
     await tick();
     if (topicId) void help?.open(topicId);
   }

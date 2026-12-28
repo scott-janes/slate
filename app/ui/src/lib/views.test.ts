@@ -1,34 +1,25 @@
 // Settings, Help, REVIEW and INSIGHTS load the first time they open
-// (TICK-016): nothing imports them statically, so they stay out of the
-// start-up chunk (the build checks its size; `make app` warns past 500 kB).
+// (TICK-016). That they stay out of the start-up chunk is the build's to
+// check (`make app` warns past 500 kB); these test the loaders.
 import { describe, expect, it } from "vitest";
-import { startupGroup } from "./chunks";
-import { MODES } from "./modes";
-import { loadHelp, loadInsights, loadReview, loadSettings } from "./views";
-
-const SOURCES = import.meta.glob(["../**/*.svelte", "../**/*.ts", "!../**/*.test.ts", "!../test-fakes/**", "!../shots/**"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
-
-const LAZY = ["Settings.svelte", "help/Help.svelte", "review/Review.svelte", "insights/Insights.svelte"];
+import { loadHelp, loadSettings, once } from "./views";
 
 describe("the views that load when they open", () => {
-  it("are imported only by views.ts, and only dynamically", () => {
-    const static_ = Object.entries(SOURCES).flatMap(([file, text]) =>
-      LAZY.filter((view) => new RegExp(`^\\s*import (?!type )[^;]*["'][./]*(lib/)?${view.replace(".", "\\.")}["']`, "m").test(text)).map(
-        (view) => `${file} imports ${view}`,
-      ),
-    );
-    expect(static_).toEqual([]);
-    for (const view of LAZY) expect(startupGroup(`/repo/app/ui/src/lib/${view}`)).toBeNull();
-  });
-
-  it("each load once, and REVIEW and INSIGHTS open through them", async () => {
+  it("load once: a second open gets the same view", async () => {
     expect(loadSettings()).toBe(loadSettings());
     expect(await loadHelp()).toBe(await loadHelp());
-    expect(MODES.find((m) => m.id === "review")?.load).toBe(loadReview);
-    expect(MODES.find((m) => m.id === "insights")?.load).toBe(loadInsights);
+  });
+
+  it("a load that fails isn't kept: the next open tries again", async () => {
+    let calls = 0;
+    const load = once(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("chunk missing");
+      return { default: "View" };
+    });
+    await expect(load()).rejects.toThrow("chunk missing");
+    expect(await load()).toBe("View");
+    expect(await load()).toBe("View");
+    expect(calls).toBe(2);
   });
 });

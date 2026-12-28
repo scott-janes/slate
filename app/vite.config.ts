@@ -23,7 +23,8 @@ export default defineConfig({
     emptyOutDir: true,
     target: "safari16",
     // Start-up vendor chunks, so no chunk passes the 500 kB warning (see
-    // ui/src/lib/chunks.ts); Mermaid and Shiki stay dynamic imports.
+    // ui/src/lib/chunks.ts); Mermaid, Shiki and the views in
+    // ui/src/lib/views.ts stay dynamic imports.
     rolldownOptions: { output: { codeSplitting: { groups: STARTUP_GROUPS } } },
   },
   test: {

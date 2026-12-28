@@ -3,7 +3,8 @@
 // warning. The editor (CodeMirror and its Vim mode), Svelte and markdown-it
 // are needed at start-up, so they can't be lazy: they get chunks of their
 // own beside the app's. Mermaid and Shiki stay dynamic imports, loaded the
-// first time a diagram or code block shows.
+// first time a diagram or code block shows; Settings, Help, REVIEW and
+// INSIGHTS load the first time they open (`views.ts`).
 
 /** A test for files of these `node_modules` packages (regex alternatives). */
 const packages = (...names: string[]) => new RegExp(`[\\\\/]node_modules[\\\\/](${names.join("|")})[\\\\/]`);
