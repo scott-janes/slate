@@ -187,6 +187,26 @@ describe("full-text search", () => {
     expect(picker).not.toHaveTextContent("Indexing…");
   });
 
+  it("in Semantic mode, a failed search is a toast and Indexing… asks about the vectors", async () => {
+    const backend = fakeBackend(TEXTS, { semantic: true });
+    render(App);
+    await openPage("todo");
+    backend.indexing(true);
+    const release = backend.hold("semantic_search");
+
+    await userEvent.keyboard(" fg");
+    const picker = await screen.findByRole("dialog", { name: "Search all Pages" });
+    await userEvent.keyboard("{Control>}s{/Control}pond");
+    await waitFor(() => expect(picker).toHaveTextContent("Indexing… the first search of a Space builds its index"));
+    expect(backend.of("search_indexing").at(-1)?.args).toMatchObject({ space: "notes", semantic: true });
+    backend.indexing(false);
+    backend.fail("semantic_search", "the model file is damaged");
+    release();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't search: the model file is damaged");
+    expect(picker).toHaveTextContent("Couldn't search: the model file is damaged");
+  });
+
   it("opens a hit from another mode in WRITE, at its line", async () => {
     const backend = fakeBackend(TEXTS, { mode: "plan" });
     render(App);

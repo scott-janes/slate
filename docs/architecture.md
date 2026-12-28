@@ -289,7 +289,8 @@ is `space-format/` (start at its `index.md`).
     from that Space's watcher batches); one search index per Space
     (`SpaceSearch`: warmed when its watcher starts, followed from its
     batches, the `search` command; `indexing` says, without waiting,
-    whether a search would wait for it to be built: `search_indexing`).
+    whether a search would wait for it to be built, i.e. it isn't open
+    yet: `search_indexing`).
   - `history.rs` history and REVIEW calls, and the app's own `AutoCommit`:
     it takes the watcher batches (`note_changes`: an outside write is
     Claude's when presence shows an MCP session wrote it), ticks every
@@ -325,7 +326,9 @@ is `space-format/` (start at its `index.md`).
 - `app/src/semantic.rs` is `SpaceSemantic` (the embedder loaded once on,
   each Space's vectors warmed and followed like `SpaceSearch` while on;
   `enable` downloads the model with `semantic-progress` events and only
-  then saves `[semantic] enabled`, `disable`; the `semantic_search`,
+  then saves `[semantic] enabled`, `disable`; `indexing` says, without
+  waiting, whether a semantic search would wait for the vectors to be
+  embedded (`search_indexing` with `semantic`); the `semantic_search`,
   `similar_pages`, `semantic_status`, `enable_semantic`,
   `disable_semantic` commands).
 - `app/src/repo.rs` is `RepoStatusCache` (a ticket's repo status, async,
@@ -388,7 +391,7 @@ is `space-format/` (start at its `index.md`).
   g`; slate-core matches; with `semantic` it has `modes` (Text / Semantic:
   `<c-s>` or the prompt's toggle, both `chooseMode` in Picker.svelte; a
   source's `PickerModes`), semantic hits open at their closest paragraph and
-  say how to turn it on while off; a failed search is a toast and says why
+  say how to turn it on while off; any other failed search is a toast and says why
   in the list; while a search runs the list says "Searching…", or
   "Indexing…" when `search_indexing` says the index is being built (a
   source's `pending`); a hit's line shows as the row's `snippet`

@@ -168,6 +168,11 @@ export function searchSource(spec: {
           found = await semantic(query);
         } catch (e) {
           problem = semanticProblem(e);
+          // Being off isn't a failure: the list says how to turn it on.
+          if (!errorText(e).startsWith("semantic search is off")) {
+            problem = `Couldn't search: ${errorText(e)}`;
+            spec.report?.(problem);
+          }
           shown = new Map();
           return { results: [], total: 0 };
         }

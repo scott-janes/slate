@@ -67,7 +67,9 @@ The commands and seams are in AGENTS.md; this is the detail.
   shortcuts (`fakeCatalog`).
 - `backend.hold(cmd)` keeps a command in flight and `backend.fail(cmd,
   error)` makes it fail (null stops). Quick capture: `backend.quickCapture()`.
-  Semantic: `options.semantic`, `backend.semantic`, `SEMANTIC_OFF`. Repo
+  Semantic: `options.semantic`, `backend.semantic`, `SEMANTIC_OFF`.
+  Search's "Indexing…": `backend.indexing(on)` (what `search_indexing`
+  answers). Repo
   status: `options.repo`. Insights: `options.insights` (else
   `emptyInsights`); the fake writes `weekly_review`'s page itself.
 - Drive the editor as a user would (keyboard, or `view.dispatch` for typed

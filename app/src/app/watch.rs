@@ -181,11 +181,17 @@ impl SpaceLinks {
 /// Pages) holds up only that Space, and a batch arriving meanwhile waits
 /// for it rather than being lost.
 #[derive(Default)]
-pub struct SpaceSearch(Mutex<HashMap<String, Arc<Mutex<Option<SearchIndex>>>>>);
+pub struct SpaceSearch {
+    slots: Mutex<HashMap<String, Slot>>,
+    /// The Spaces whose index is open (built and caught up): see `indexing`.
+    open: Mutex<std::collections::HashSet<String>>,
+}
+
+type Slot = Arc<Mutex<Option<SearchIndex>>>;
 
 impl SpaceSearch {
-    pub(super) fn slot(&self, space: &str) -> Arc<Mutex<Option<SearchIndex>>> {
-        self.0
+    pub(super) fn slot(&self, space: &str) -> Slot {
+        self.slots
             .locked()
             .entry(space.to_string())
             .or_default()
@@ -230,6 +236,15 @@ impl SpaceSearch {
             SearchIndex::open(config, s).map_err(message)
         })?;
         *index = Some(open.clone());
+        // Unless it was forgotten meanwhile: the next search opens it again.
+        if self
+            .slots
+            .locked()
+            .get(space)
+            .is_some_and(|s| Arc::ptr_eq(s, &slot))
+        {
+            self.open.locked().insert(space.to_string());
+        }
         Ok(open)
     }
 
@@ -239,27 +254,22 @@ impl SpaceSearch {
     }
 
     /// Whether a search of Space `space` would wait for its index to be
-    /// built or caught up: it isn't open yet, or it is being opened now.
-    /// Never waits itself.
+    /// built or caught up: it isn't open yet (or is being opened now).
+    /// Never waits itself, and a search or batch over an open index isn't
+    /// indexing.
     pub fn indexing(&self, space: &str) -> bool {
-        let Some(slot) = self.0.locked().get(space).cloned() else {
-            return true;
-        };
-        match slot.try_lock() {
-            Ok(index) => index.is_none(),
-            Err(std::sync::TryLockError::WouldBlock) => true,
-            Err(std::sync::TryLockError::Poisoned(_)) => false,
-        }
+        !self.open.locked().contains(space)
     }
 
     /// Closes Space `space`'s index; the next search opens it again.
     pub fn forget(&self, space: &str) {
-        self.0.locked().remove(space);
+        self.slots.locked().remove(space);
+        self.open.locked().remove(space);
     }
 
     /// Follows a batch of changes in one Space (nothing until its index is open).
     pub fn follow(&self, config: &SpacesConfig, batch: &PageChanges) {
-        let Some(slot) = self.0.locked().get(&batch.space).cloned() else {
+        let Some(slot) = self.slots.locked().get(&batch.space).cloned() else {
             return;
         };
         let mut index = slot.locked();

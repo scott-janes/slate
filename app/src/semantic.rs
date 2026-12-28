@@ -5,7 +5,7 @@
 //! model's download, with progress) and off. `[semantic] enabled` is set
 //! only here: `save_settings` keeps whatever is saved.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use slate_core::sync::Locked;
@@ -42,6 +42,8 @@ pub struct SpaceSemantic {
     fake: bool,
     embedder: Mutex<Option<Arc<dyn Embedder>>>,
     indexes: Mutex<HashMap<String, Slot>>,
+    /// The Spaces whose vectors are open (embedded and caught up): see `indexing`.
+    open: Mutex<HashSet<String>>,
     downloading: Mutex<Option<u64>>,
 }
 
@@ -51,6 +53,7 @@ impl SpaceSemantic {
             fake,
             embedder: Mutex::new(None),
             indexes: Mutex::new(HashMap::new()),
+            open: Mutex::new(HashSet::new()),
             downloading: Mutex::new(None),
         }
     }
@@ -108,6 +111,15 @@ impl SpaceSemantic {
             let spaces = config.load().map_err(|e| e.to_string())?;
             let s: &Space = spaces.get(Some(space)).map_err(|e| e.to_string())?;
             *index = Some(SemanticIndex::open(config, s, embedder).map_err(|e| e.to_string())?);
+            // Unless they were forgotten meanwhile: the next use opens them again.
+            if self
+                .indexes
+                .locked()
+                .get(space)
+                .is_some_and(|s| Arc::ptr_eq(s, &slot))
+            {
+                self.open.locked().insert(space.to_string());
+            }
         }
         f(index.as_ref().expect("opened above"))
     }
@@ -151,29 +163,21 @@ impl SpaceSemantic {
     }
 
     /// Whether a semantic search of Space `space` would wait for its
-    /// vectors to be built or caught up: semantic search is on and they
-    /// aren't open yet, or are being opened now. Never waits itself.
+    /// vectors to be embedded or caught up: semantic search is on and they
+    /// aren't open yet (or are being opened now). Never waits itself, and a
+    /// search or batch over open vectors isn't indexing.
     pub fn indexing(&self, config: &SpacesConfig, space: &str) -> bool {
         let on = config
             .load_settings()
             .map(|s| s.semantic.enabled)
             .unwrap_or(false);
-        if !on {
-            return false;
-        }
-        let Some(slot) = self.indexes.locked().get(space).cloned() else {
-            return true;
-        };
-        match slot.try_lock() {
-            Ok(index) => index.is_none(),
-            Err(std::sync::TryLockError::WouldBlock) => true,
-            Err(std::sync::TryLockError::Poisoned(_)) => false,
-        }
+        on && !self.open.locked().contains(space)
     }
 
     /// Closes Space `space`'s vectors; the next use opens them again.
     pub fn forget(&self, space: &str) {
         self.indexes.locked().remove(space);
+        self.open.locked().remove(space);
     }
 
     /// Follows a batch of changes in Space `space` (nothing until its vectors are open).
@@ -229,6 +233,7 @@ impl SpaceSemantic {
         config.save_settings(&settings).map_err(|e| e.to_string())?;
         *self.embedder.locked() = None;
         self.indexes.locked().clear();
+        self.open.locked().clear();
         Ok(self.status(config))
     }
 }
@@ -307,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn indexing_while_the_vectors_are_not_open_or_being_built() {
+    fn indexing_until_the_vectors_are_open() {
         let root = tempfile::tempdir().unwrap();
         let config = config(root.path());
         let semantic = SpaceSemantic::new(true);
@@ -324,9 +329,13 @@ mod tests {
         semantic.warm(&config, "notes").unwrap();
         assert!(!semantic.indexing(&config, "notes"));
 
-        let slot = semantic.slot("notes");
-        let _building = slot.locked();
-        assert!(semantic.indexing(&config, "notes"));
+        semantic.forget("notes");
+        assert!(
+            semantic.indexing(&config, "notes"),
+            "forgotten: the next search catches them up"
+        );
+        semantic.search(&config, "notes", "otter", 10).unwrap();
+        assert!(!semantic.indexing(&config, "notes"));
     }
 
     #[test]

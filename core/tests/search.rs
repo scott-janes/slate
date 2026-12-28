@@ -430,14 +430,23 @@ fn an_open_index_sees_what_another_process_indexed_since() {
     let env = notes();
     let app = open(&env);
     env.put(
+        "projects/slate/plans/2026-12-28-x/plan.md",
+        "---\ntype: plan\n---\n# Slate improvements\n\nWhich slate ticket runs first.\n",
+    );
+    env.put(
         "projects/slate/plans/2026-12-28-x/tickets/TICK-001-search.md",
         "# TICK-001: search\n\nSearch finds every slate ticket.\n",
     );
     drop(open(&env));
 
+    let mut found = paths(&app, "slate ticket");
+    found.sort();
     assert_eq!(
-        paths(&app, "slate ticket"),
-        ["projects/slate/plans/2026-12-28-x/tickets/TICK-001-search.md"]
+        found,
+        [
+            "projects/slate/plans/2026-12-28-x/plan.md",
+            "projects/slate/plans/2026-12-28-x/tickets/TICK-001-search.md"
+        ]
     );
 }
 
