@@ -252,6 +252,10 @@ pub enum RunFor {
     /// Build in a worktree: a ready ticket's build beside the one in
     /// progress, in its own worktree, terminal and session.
     Worktree,
+    /// A continuous run's ticket: its build in the main checkout, in a
+    /// terminal titled with its id, in a session of its own (held by the
+    /// in-progress guard as the next step is).
+    TicketSession,
     /// "Send answers" on a grill round: the grill skill again on its plan.
     SendAnswers,
 }
@@ -297,14 +301,17 @@ impl WindowSpace<'_> {
                     RunFor::Worktree,
                     Some(g @ (Guard::WaitsFor { .. } | Guard::InProgress { .. })),
                 ) => return Err(g.refusal()),
-                (RunFor::NextStep, Some(g)) => return Err(g.refusal()),
+                (RunFor::NextStep | RunFor::TicketSession, Some(g)) => return Err(g.refusal()),
                 _ => {}
             }
             // Send answers runs the round's skill on the Page it asked about
             // (else the grill on its plan), from that Page: same folder,
             // session and live process as the run that asked.
             let (next, page) = match purpose {
-                RunFor::NextStep | RunFor::BuildAnyway | RunFor::Worktree => (
+                RunFor::NextStep
+                | RunFor::BuildAnyway
+                | RunFor::Worktree
+                | RunFor::TicketSession => (
                     space.for_claude_gated(path, &gated).map_err(message)?,
                     path.to_string(),
                 ),
@@ -327,8 +334,18 @@ impl WindowSpace<'_> {
                     ));
                 }
             };
-            // A worktree build: its folder (made, or reused) and its id.
-            let worktree = match purpose {
+            // The ticket's id, for its terminal's title.
+            let id_of = |path: &str| {
+                space
+                    .stack(path)
+                    .ok()
+                    .and_then(|s| s.into_iter().find(|t| t.path == path))
+                    .map(|t| t.id)
+            };
+            // A run in the ticket's own session: its worktree (made, or
+            // reused; none for a continuous run's main checkout) and its id.
+            let own = match purpose {
+                RunFor::TicketSession => Some((None, id_of(path))),
                 RunFor::Worktree => {
                     let runner = slate_core::runner::SystemRunner::new(env.extra.clone());
                     let made = space.ticket_worktree(path, &env.home, &runner)?;
@@ -339,17 +356,15 @@ impl WindowSpace<'_> {
                     {
                         self.wrote(&written);
                     }
-                    let id = space
-                        .stack(path)
-                        .ok()
-                        .and_then(|s| s.into_iter().find(|t| t.path == path))
-                        .map(|t| t.id);
-                    Some((made.path, id))
+                    Some((Some(made.path), id_of(path)))
                 }
                 _ => None,
             };
-            let cwd = worktree.as_ref().map_or(cwd, |(dir, _)| dir.clone());
-            let mode = match worktree {
+            let cwd = match &own {
+                Some((Some(dir), _)) => dir.clone(),
+                _ => cwd,
+            };
+            let mode = match own {
                 Some(_) => RunMode::Terminal,
                 None => mode.unwrap_or(next.command.default_mode(agent)),
             };
@@ -383,9 +398,9 @@ impl WindowSpace<'_> {
                 None => None,
             };
             // The plan's session, or a lone Page's own (kept the same way);
-            // a worktree build's is its ticket's own.
+            // a worktree or continuous run's is its ticket's own.
             let log = self.run_log();
-            if let Some((dir, id)) = worktree {
+            if let Some((dir, id)) = own {
                 let ensured = space
                     .ensure_uid(path, &mut RandomUids, Author::Slate)
                     .map_err(message)?;
@@ -415,7 +430,7 @@ impl WindowSpace<'_> {
                     settings: settings.clone(),
                     path: env.child_path(),
                     ticket: Some(page),
-                    worktree: Some(dir),
+                    worktree: dir,
                     title: id,
                 });
             }

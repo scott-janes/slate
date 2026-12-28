@@ -1,13 +1,15 @@
 //! Active Ticket Run Plans (`slate_core::ticket_runs`): a plan's parallel
-//! run, kept in app state (lost on quit; Run picks up from the Board). It
-//! starts what core says to start, each ticket as Build in a worktree (its
-//! own worktree, titled terminal and session), and again whenever the
+//! or continuous run, kept in app state (lost on quit; Run picks up from
+//! the Board). It starts what core says to start (a parallel run's tickets
+//! as Build in a worktree; a continuous run's in the main checkout, in a
+//! session of each ticket's own or the plan's), and again whenever the
 //! Space changes (`advance`, from the watcher), so a ticket's Done starts
-//! what it unblocks. A run ends once none of its tickets is open.
+//! the next. A continuous run stops at a ticket Blocked or Awaiting you; a
+//! run ends once none of its tickets is open.
 
 use slate_core::page_cards::Column;
 use slate_core::sync::Locked;
-use slate_core::ticket_runs::TicketRunPlan;
+use slate_core::ticket_runs::{SessionChoice, TicketRunMode, TicketRunPlan};
 use std::sync::Mutex;
 
 use super::{AgentEnv, CommandResult, RunFor, WindowSpace, message};
@@ -24,6 +26,26 @@ struct Active {
 #[derive(Default)]
 pub struct TicketRuns {
     active: Mutex<Vec<Active>>,
+}
+
+/// What `advance` did for a run: started a ticket, failed to, or stopped
+/// the run (its toast: "Run stopped: TICK-004 is Awaiting you").
+#[derive(Debug, Clone, PartialEq)]
+pub enum Advanced {
+    Started(Box<RunRecord>),
+    Failed(String),
+    Stopped(String),
+}
+
+impl Advanced {
+    /// The run it started, if it did.
+    #[cfg(test)]
+    pub fn started(&self) -> Option<&RunRecord> {
+        match self {
+            Advanced::Started(run) => Some(run),
+            _ => None,
+        }
+    }
 }
 
 /// Starts one run request (the app's `AgentRuns::run`).
@@ -56,23 +78,27 @@ impl TicketRuns {
     }
 
     /// After a change in `space`: each of its active runs starts what is
-    /// due now (a Done ticket freed a slot or unblocked one); a run with no
-    /// open ticket left ends. Each start's record, or why it failed.
-    pub fn advance(
-        &self,
-        space: &WindowSpace,
-        env: &AgentEnv,
-        start: &StartRun,
-    ) -> Vec<CommandResult<RunRecord>> {
+    /// due now (a Done ticket freed a slot or unblocked one); a continuous
+    /// run whose ticket went to Blocked or Awaiting you stops; a run with
+    /// no open ticket left ends. What each did, for its toasts.
+    pub fn advance(&self, space: &WindowSpace, env: &AgentEnv, start: &StartRun) -> Vec<Advanced> {
         let mut active = self.active.locked();
         let mut out = Vec::new();
         active.retain_mut(|a| {
             if a.space != space.space {
                 return true;
             }
+            let stop = space.with(|s| s.run_stopped(&a.run, &a.started).map_err(message));
+            if let Ok(Some(stop)) = stop {
+                out.push(Advanced::Stopped(stop.to_string()));
+                return false;
+            }
             match start_due(a, space, env, start) {
-                Ok(results) => out.extend(results),
-                Err(e) => out.push(Err(e)),
+                Ok(results) => out.extend(results.into_iter().map(|r| match r {
+                    Ok(run) => Advanced::Started(Box::new(run)),
+                    Err(e) => Advanced::Failed(e),
+                })),
+                Err(e) => out.push(Advanced::Failed(e)),
             }
             space
                 .with(|s| {
@@ -96,8 +122,9 @@ impl TicketRuns {
     }
 }
 
-/// Starts each ticket core says is due for `a`, as Build in a worktree;
-/// one that failed leaves the run (so it holds no slot and isn't retried
+/// Starts each ticket core says is due for `a`: a parallel run's as Build
+/// in a worktree, a continuous run's in the main checkout (its own session,
+/// or the plan's as Build always used). One that failed leaves the run (so it holds no slot and isn't retried
 /// on every change: Build it from its row).
 fn start_due(
     a: &mut Active,
@@ -106,11 +133,16 @@ fn start_due(
     start: &StartRun,
 ) -> CommandResult<Vec<CommandResult<RunRecord>>> {
     let due = space.with(|s| s.tickets_to_start(&a.run, &a.started).map_err(message))?;
+    let purpose = match (a.run.mode, a.run.session) {
+        (TicketRunMode::Continuous, SessionChoice::NewPerTicket) => RunFor::TicketSession,
+        (TicketRunMode::Continuous, SessionChoice::Plan) => RunFor::NextStep,
+        _ => RunFor::Worktree,
+    };
     Ok(due
         .into_iter()
         .map(|ticket| {
             let result = space
-                .prepare_run(&ticket, Some(a.run.agent), None, RunFor::Worktree, env)
+                .prepare_run(&ticket, Some(a.run.agent), None, purpose, env)
                 .and_then(start);
             match &result {
                 Ok(_) => a.started.push(ticket),

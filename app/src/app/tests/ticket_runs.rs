@@ -134,7 +134,7 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
     ticket(root.path(), 20, "status: done\n");
     let next = ticket_runs.advance(&notes(&config), &env, &start);
     assert_eq!(next.len(), 1);
-    let next = next.into_iter().next().unwrap().unwrap();
+    let next = next[0].started().unwrap().clone();
     assert_eq!(next.ticket.as_deref(), Some(T22));
     assert_eq!(next.worktree, Some(wt("TICK-022")));
 
@@ -209,5 +209,135 @@ fn a_ticket_that_fails_to_start_leaves_the_run_holding_no_slot() {
     ticket(root.path(), 20, "status: done\n");
     let next = ticket_runs.advance(&notes(&config), &env, &first_fails);
     assert_eq!(next.len(), 1);
-    assert_eq!(next[0].as_ref().unwrap().page, T22);
+    assert_eq!(next[0].started().unwrap().page, T22);
+}
+
+/// Plan v2 in project `p`: a chain TICK-030 → TICK-031 → TICK-032 (one
+/// ready at a time: a continuous run).
+fn chain(root: &std::path::Path) {
+    std::fs::create_dir_all(root.join("notes/plans/v2/tickets")).unwrap();
+    std::fs::write(
+        root.join("notes/plans/v2/plan.md"),
+        "---\ntype: plan\nproject: p\n---\n# V2\n",
+    )
+    .unwrap();
+    for (n, front) in [
+        (30, "status: todo\n"),
+        (31, "status: todo\nblocked_by: [TICK-030]\n"),
+        (32, "status: todo\nblocked_by: [TICK-031]\n"),
+    ] {
+        link(root, n, front);
+    }
+}
+
+fn link(root: &std::path::Path, n: u32, front: &str) {
+    std::fs::write(
+        root.join(format!("notes/plans/v2/tickets/TICK-0{n}-t.md")),
+        format!("---\ntype: ticket\nid: TICK-0{n}\n{front}---\n# TICK-0{n}: T\n"),
+    )
+    .unwrap();
+}
+
+const V2: &str = "plans/v2/plan.md";
+const C: fn(u32) -> String = |n| format!("plans/v2/tickets/TICK-0{n}-t.md");
+
+#[test]
+fn a_continuous_run_builds_in_order_in_the_main_checkout_and_stops_at_blocked() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let repo = give_repo(root.path());
+    chain(root.path());
+    let fake = Arc::new(FakeRunner::default());
+    let runs = agent_runs(&fake);
+    let ticket_runs = TicketRuns::default();
+    let start = |req| runs.run(req);
+
+    let run = notes(&config)
+        .with(|s| {
+            s.ticket_run_plan(V2, &AgentsSettings::default())
+                .map_err(message)
+        })
+        .unwrap();
+    assert_eq!(run.mode, TicketRunMode::Continuous);
+    let first: Vec<_> = ticket_runs
+        .start(&notes(&config), run, &env, &start)
+        .unwrap()
+        .into_iter()
+        .map(Result::unwrap)
+        .collect();
+    // TICK-030 alone, in the repo itself (no worktree), in a session of its own.
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].page, C(30));
+    assert_eq!(first[0].ticket.as_deref(), Some(C(30).as_str()));
+    assert_eq!(first[0].worktree, None);
+    let opened = fake
+        .outputs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        opened.contains(&repo.display().to_string()) && opened.contains("TICK-030"),
+        "{opened}"
+    );
+    assert!(!repo.join(".worktrees").exists());
+
+    // Its Done starts TICK-031, in a new session.
+    link(root.path(), 30, "status: done\n");
+    let next = ticket_runs.advance(&notes(&config), &env, &start);
+    let second = next[0].started().unwrap().clone();
+    assert_eq!(second.page, C(31));
+    assert_ne!(second.session, first[0].session);
+
+    // TICK-031 Blocked: the run stops, naming it; TICK-032 never starts.
+    link(root.path(), 31, "status: blocked\nblocked_by: [TICK-030]\n");
+    let stopped = ticket_runs.advance(&notes(&config), &env, &start);
+    assert_eq!(
+        stopped,
+        vec![Advanced::Stopped(
+            "Run stopped: TICK-031 is Blocked".to_string()
+        )]
+    );
+    assert_eq!(ticket_runs.active("notes"), 0);
+}
+
+#[test]
+fn a_continuous_run_on_the_plans_session_reuses_it_for_each_ticket() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    give_repo(root.path());
+    chain(root.path());
+    let fake = Arc::new(FakeRunner::default());
+    let runs = agent_runs(&fake);
+    let ticket_runs = TicketRuns::default();
+    let start = |req| runs.run(req);
+
+    let mut run = notes(&config)
+        .with(|s| {
+            s.ticket_run_plan(V2, &AgentsSettings::default())
+                .map_err(message)
+        })
+        .unwrap();
+    run.session = slate_core::ticket_runs::SessionChoice::Plan;
+    let first = ticket_runs
+        .start(&notes(&config), run, &env, &start)
+        .unwrap();
+    let first = first[0].as_ref().unwrap().clone();
+    assert_eq!(
+        first.ticket, None,
+        "the plan's session, not the ticket's own"
+    );
+
+    link(root.path(), 30, "status: done\n");
+    let next = ticket_runs.advance(&notes(&config), &env, &start);
+    let second = next[0].started().unwrap();
+    assert_eq!(second.page, C(31));
+    assert_eq!(
+        second.session, first.session,
+        "the plan's one session, resumed"
+    );
 }

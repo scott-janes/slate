@@ -197,7 +197,7 @@ pub fn agent_run_plan(
         })
     })?;
     match run.mode {
-        TicketRunMode::Parallel => {
+        TicketRunMode::Parallel | TicketRunMode::Continuous => {
             let results = on_space(&window, &state, &space, |s| {
                 state
                     .ticket_runs

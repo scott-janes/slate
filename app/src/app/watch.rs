@@ -352,9 +352,9 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     );
 }
 
-/// After a change in `space`, its active parallel runs start what is due
-/// (a ticket's Done frees a slot or unblocks one), off the watcher's
-/// thread; each start or failure is a toast.
+/// After a change in `space`, its active runs start what is due (a
+/// ticket's Done frees a slot or unblocks one) or stop, off the watcher's
+/// thread; each start, stop or failure is a toast.
 fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &str) {
     use tauri::{Emitter, Manager};
     if handle.state::<State>().ticket_runs.active(space) == 0 {
@@ -371,16 +371,13 @@ fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &
                 .advance(&ws, &state.agent_env, &|req| state.agents.run(req))
         };
         for result in results {
-            let event = match result {
-                Ok(run) => crate::agent::AgentEvent::Notice {
-                    text: format!(
-                        "Started {} in its own worktree",
-                        run.ticket.as_deref().unwrap_or(&run.page)
-                    ),
-                    error: false,
-                },
-                Err(text) => crate::agent::AgentEvent::Notice { text, error: true },
+            use super::Advanced;
+            let (text, error) = match result {
+                Advanced::Started(run) => (format!("Started {}", run.page), false),
+                Advanced::Stopped(text) => (text, false),
+                Advanced::Failed(text) => (text, true),
             };
+            let event = crate::agent::AgentEvent::Notice { text, error };
             let _ = handle.emit(AGENT_EVENT, event);
         }
     });
