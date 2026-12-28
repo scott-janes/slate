@@ -50,6 +50,8 @@ fn ticket_run(session: &str) -> RunRecord {
         exit_code: Some(0),
         pages: Vec::new(),
         running: false,
+        ticket: None,
+        worktree: None,
     }
 }
 

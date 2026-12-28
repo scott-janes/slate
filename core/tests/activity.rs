@@ -25,6 +25,8 @@ fn run(id: u64, session: &str, page: &str, started: i64) -> RunRecord {
         exit_code: Some(0),
         pages: Vec::new(),
         running: false,
+        ticket: None,
+        worktree: None,
     }
 }
 

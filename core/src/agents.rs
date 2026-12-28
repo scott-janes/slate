@@ -620,8 +620,22 @@ pub fn wezterm_start(wezterm: &Path, command: &CommandLine) -> CommandLine {
 /// through AppleScript, WezTerm as a tab in the running one: see
 /// [`wezterm_spawn`] and [`wezterm_start`] for the app's choice).
 pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLine {
+    terminal_command_titled(terminal, command, None)
+}
+
+/// [`terminal_command`] with the window titled `title` (a ticket's id):
+/// Ghostty's `--title`; Terminal and iTerm by the title escape printed
+/// first. (WezTerm's tab is titled after it opens: the app's job.)
+pub fn terminal_command_titled(
+    terminal: Terminal,
+    command: &CommandLine,
+    title: Option<&str>,
+) -> CommandLine {
+    let titled = title
+        .map(|t| format!("printf '\\033]0;%s\\007' {}; ", shell_quote(t)))
+        .unwrap_or_default();
     let line = format!(
-        "cd {} && {}",
+        "{titled}cd {} && {}",
         shell_quote(&command.cwd.display().to_string()),
         words_with_env(command)
             .iter()
@@ -638,10 +652,13 @@ pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLin
                 "Ghostty",
                 "--args",
                 &format!("--working-directory={}", command.cwd.display()),
-                "-e",
             ]
             .map(str::to_string)
             .to_vec();
+            if let Some(t) = title {
+                args.push(format!("--title={t}"));
+            }
+            args.push("-e".to_string());
             args.extend(words_with_env(command));
             ("open".to_string(), args)
         }

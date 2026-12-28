@@ -31,6 +31,8 @@ fn run(id: u64, session: &str, started: i64) -> RunRecord {
         exit_code: None,
         pages: Vec::new(),
         running: true,
+        ticket: None,
+        worktree: None,
     }
 }
 
@@ -327,4 +329,50 @@ fn a_transcripts_tool_calls_carry_their_target_as_the_live_panel_shows_it() {
             None
         ]
     );
+}
+
+#[test]
+fn a_ticket_keeps_its_own_session_beside_its_plans() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = RunLog::new(dir.path());
+    let plan = AgentSession {
+        agent: AgentKind::Claude,
+        id: "plan-s".into(),
+    };
+    let ticket = AgentSession {
+        agent: AgentKind::Claude,
+        id: "ticket-s".into(),
+    };
+
+    log.set_current("planuid1", Some(&plan)).unwrap();
+    log.set_current("tickuid2", Some(&ticket)).unwrap();
+
+    assert_eq!(log.current("planuid1"), Some(plan));
+    assert_eq!(log.current("tickuid2"), Some(ticket));
+    assert!(dir.path().join("tickuid2.session").is_file());
+}
+
+#[test]
+fn a_run_notes_its_ticket_and_worktree_and_older_lines_without_them_still_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = RunLog::new(dir.path());
+    let mut r = run(1, "s1", 10);
+    r.ticket = Some("plans/v1/tickets/TICK-002.md".into());
+    r.worktree = Some("/repo/.worktrees/v1-TICK-002".into());
+    log.append(&r).unwrap();
+    let old = serde_json::to_string(&run(2, "s1", 20))
+        .unwrap()
+        .replace(",\"ticket\":null,\"worktree\":null", "");
+    std::fs::write(
+        dir.path().join("abc123.jsonl"),
+        std::fs::read_to_string(dir.path().join("abc123.jsonl")).unwrap() + &old + "\n",
+    )
+    .unwrap();
+
+    let runs = log.runs("abc123");
+    assert_eq!(
+        runs[0].worktree.as_deref(),
+        Some("/repo/.worktrees/v1-TICK-002")
+    );
+    assert_eq!((runs[1].id, runs[1].ticket.clone()), (2, None));
 }

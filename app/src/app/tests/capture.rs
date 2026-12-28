@@ -78,6 +78,8 @@ fn a_run_is_told_to_the_notifier_once_it_has_ended() {
         exit_code: None,
         pages: Vec::new(),
         running: true,
+        ticket: None,
+        worktree: None,
     };
     assert!(finished_run(&run).is_none());
     run.running = false;

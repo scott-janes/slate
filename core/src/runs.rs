@@ -43,6 +43,12 @@ pub struct RunRecord {
     pub pages: Vec<String>,
     /// True while its process is working on it.
     pub running: bool,
+    /// The ticket a run in its own session is for (a worktree run).
+    #[serde(default)]
+    pub ticket: Option<String>,
+    /// The worktree it ran in.
+    #[serde(default)]
+    pub worktree: Option<String>,
 }
 
 /// The run logs in one folder.

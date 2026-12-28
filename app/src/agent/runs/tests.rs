@@ -47,6 +47,9 @@ fn request(agent: AgentKind, mode: RunMode, prompt: &str, session: SessionUse) -
         session: Some(session),
         settings: AgentsSettings::default(),
         path: "/usr/bin:/opt/homebrew/bin".into(),
+        ticket: None,
+        worktree: None,
+        title: None,
     }
 }
 
@@ -733,4 +736,120 @@ fn a_terminal_run_without_a_session_records_the_one_it_opens() {
     let run = r.runs.run(req).unwrap();
     let session = run.session.expect("the run keeps its session");
     assert!(run.command.contains(&session), "{}", run.command);
+}
+
+/// A ticket's run in its worktree: the plan's run is the plan's key.
+fn ticket_request(mode: RunMode, terminal: Terminal) -> RunRequest {
+    let mut req = request(
+        AgentKind::Claude,
+        mode,
+        "/sw:build \"/s/t.md\"",
+        SessionUse::New("t1".into()),
+    );
+    req.page = "plans/v1/tickets/TICK-002.md".into();
+    req.ticket = Some("plans/v1/tickets/TICK-002.md".into());
+    req.worktree = Some(PathBuf::from("/repo/.worktrees/v1-TICK-002"));
+    req.cwd = PathBuf::from("/repo/.worktrees/v1-TICK-002");
+    req.title = Some("TICK-002".into());
+    req.terminal = terminal;
+    req
+}
+
+#[test]
+fn a_tickets_worktree_run_opens_a_titled_terminal_there_and_leaves_the_plans_process_alone() {
+    let r = rig();
+    r.runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "/sw:build",
+            SessionUse::New("p".into()),
+        ))
+        .unwrap();
+
+    let run = r
+        .runs
+        .run(ticket_request(RunMode::Terminal, Terminal::Ghostty))
+        .unwrap();
+
+    let opened = r.fake.outputs.lock().unwrap()[0].to_string();
+    assert_eq!(
+        opened,
+        "open -na Ghostty --args --working-directory=/repo/.worktrees/v1-TICK-002 --title=TICK-002 -e env PATH=/usr/bin:/opt/homebrew/bin SLATE_AGENT_SESSION=t1 SLATE_AGENT=claude claude --session-id t1 '/sw:build \"/s/t.md\"'"
+    );
+    assert_eq!(run.ticket.as_deref(), Some("plans/v1/tickets/TICK-002.md"));
+    assert_eq!(
+        run.worktree.as_deref(),
+        Some("/repo/.worktrees/v1-TICK-002")
+    );
+    assert_eq!(run.session.as_deref(), Some("t1"));
+    assert!(
+        r.runs.is_live("chalk", "plans/v1/plan.md"),
+        "the plan's process runs on"
+    );
+}
+
+#[test]
+fn two_tickets_of_one_plan_run_at_once_each_live_by_its_ticket() {
+    let r = rig();
+    r.runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "/sw:build",
+            SessionUse::New("p".into()),
+        ))
+        .unwrap();
+    r.runs
+        .run(ticket_request(RunMode::Headless, Terminal::Terminal))
+        .unwrap();
+
+    assert!(r.runs.is_live("chalk", "plans/v1/plan.md"));
+    assert!(r.runs.is_live("chalk", "plans/v1/tickets/TICK-002.md"));
+    assert_eq!(r.fake.spawned().len(), 2);
+}
+
+#[test]
+fn a_titled_run_in_terminal_app_names_its_window_and_in_wezterm_its_tab() {
+    let r = rig();
+    r.runs
+        .run(ticket_request(RunMode::Terminal, Terminal::Terminal))
+        .unwrap();
+    // AppleScript's string doubles the backslashes; the shell gets `\033`.
+    let script = r.fake.outputs.lock().unwrap()[0].args[5].clone();
+    assert!(
+        script.starts_with(
+            r#"do script "printf '\\033]0;%s\\007' TICK-002; cd /repo/.worktrees/v1-TICK-002 && "#
+        ),
+        "{script}"
+    );
+
+    let r = rig();
+    // The fake answers by how a command line ends: the spawn ends with the prompt.
+    let answers = [
+        ("cli list --format json", "[]"),
+        ("'/sw:build \"/s/t.md\"'", "42\n"),
+    ];
+    for (args, out) in answers {
+        r.fake
+            .answers
+            .lock()
+            .unwrap()
+            .insert(args.into(), (0, out.into()));
+    }
+    let mut req = ticket_request(RunMode::Terminal, Terminal::WezTerm);
+    req.wezterm = Some(PathBuf::from("/opt/homebrew/bin/wezterm"));
+    r.runs.run(req).unwrap();
+    let ran: Vec<String> = r
+        .fake
+        .outputs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    assert_eq!(
+        ran.last().unwrap(),
+        "/opt/homebrew/bin/wezterm cli set-tab-title --pane-id 42 TICK-002"
+    );
 }

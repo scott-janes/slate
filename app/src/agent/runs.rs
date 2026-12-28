@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use slate_core::agents::{
     AgentKind, AgentSession, AgentsSettings, CommandLine, RunMode, SessionUse, Terminal,
-    headless_command, interactive_command, stream_user_message, terminal_command, wezterm_list,
-    wezterm_spawn, wezterm_start,
+    headless_command, interactive_command, stream_user_message, terminal_command_titled,
+    wezterm_list, wezterm_spawn, wezterm_start,
 };
 use slate_core::runs::RunLog;
 
@@ -47,6 +47,26 @@ pub struct RunRequest {
     pub settings: AgentsSettings,
     /// `PATH` for the child.
     pub path: String,
+    /// The ticket a run with its own session is for (a worktree run): its
+    /// live process is the ticket's, so it runs beside its plan's.
+    pub ticket: Option<String>,
+    /// The ticket's worktree the run works in.
+    pub worktree: Option<PathBuf>,
+    /// A terminal run's window or tab title (the ticket's id).
+    pub title: Option<String>,
+}
+
+impl RunRequest {
+    /// Its live process's key: the ticket's (its own session), else the
+    /// plan's, else the lone Page's.
+    fn live_key(&self) -> String {
+        let owner = self
+            .ticket
+            .as_deref()
+            .or(self.plan.as_deref())
+            .unwrap_or(&self.page);
+        key(&self.space, owner)
+    }
 }
 
 /// Whether a run continues the plan's stored session or starts a new one
@@ -237,6 +257,7 @@ impl AgentRuns {
         terminal: Terminal,
         wezterm: Option<&Path>,
         line: &CommandLine,
+        title: Option<&str>,
     ) -> Result<(), String> {
         let opener = match terminal {
             Terminal::WezTerm => {
@@ -248,9 +269,22 @@ impl AgentRuns {
                     let start = wezterm_start(wezterm, line);
                     return self.runner.spawn(&start, Box::new(|_| {})).map(|_| ());
                 }
-                wezterm_spawn(wezterm, line)
+                let spawn = wezterm_spawn(wezterm, line);
+                let (code, out) = self.runner.output(&spawn)?;
+                if code != 0 {
+                    return Err(format!("the terminal didn't open: {}", out.trim()));
+                }
+                // `cli spawn` prints the new pane's id: its tab takes the title.
+                if let Some(title) = title {
+                    let mut set = wezterm_list(wezterm);
+                    set.args = ["cli", "set-tab-title", "--pane-id", out.trim(), title]
+                        .map(str::to_string)
+                        .to_vec();
+                    let _ = self.runner.output(&set);
+                }
+                return Ok(());
             }
-            other => terminal_command(other, line),
+            other => terminal_command_titled(other, line, title),
         };
         let (code, out) = self.runner.output(&opener)?;
         if code != 0 {
@@ -302,6 +336,8 @@ impl AgentRuns {
             exit_code: None,
             pages: Vec::new(),
             running: false,
+            ticket: req.ticket.clone(),
+            worktree: req.worktree.as_ref().map(|w| w.display().to_string()),
         }
     }
 
@@ -322,9 +358,19 @@ impl AgentRuns {
         .map_err(|e| e.to_string())?;
         line.env = env_for(&req.path, session.id(), req.agent);
         // One process per session: the terminal takes it over.
-        self.stop(&req.space, req.plan.as_deref().unwrap_or(&req.page));
+        let owner = req
+            .ticket
+            .as_deref()
+            .or(req.plan.as_deref())
+            .unwrap_or(&req.page);
+        self.stop(&req.space, owner);
         let mut run = self.record(&req, line.to_string());
-        let opened = self.open_terminal(req.terminal, req.wezterm.as_deref(), &line);
+        let opened = self.open_terminal(
+            req.terminal,
+            req.wezterm.as_deref(),
+            &line,
+            req.title.as_deref(),
+        );
         run.ended = Some((self.now)());
         run.exit_code = Some(if opened.is_ok() { 0 } else { 1 });
         self.push(run.clone());
@@ -335,7 +381,7 @@ impl AgentRuns {
     /// the run's assignment all happen under one lock, so the process's
     /// events (its exit above all) land before or after, never between.
     fn run_headless(&self, req: RunRequest) -> Result<RunRecord, String> {
-        let k = key(&req.space, req.plan.as_deref().unwrap_or(&req.page));
+        let k = req.live_key();
         let session = req
             .session
             .clone()

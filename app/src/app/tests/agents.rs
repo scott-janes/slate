@@ -324,6 +324,8 @@ fn logged(config: &SpacesConfig, uid: &str, id: u64, session: &str) {
             exit_code: Some(0),
             pages: vec!["plans/v1/plan.md".into()],
             running: false,
+            ticket: None,
+            worktree: None,
         })
         .unwrap();
 }
@@ -793,6 +795,8 @@ fn a_run_on_a_page_outside_a_plan_is_logged_under_its_own_uid_and_lists_its_sess
             exit_code: Some(0),
             pages: vec![],
             running: false,
+            ticket: None,
+            worktree: None,
         })
         .unwrap();
 

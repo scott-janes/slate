@@ -263,6 +263,8 @@ fn run() -> RunRecord {
         exit_code: None,
         pages: Vec::new(),
         running: true,
+        ticket: None,
+        worktree: None,
     }
 }
 

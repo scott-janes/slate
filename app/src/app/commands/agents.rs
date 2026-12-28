@@ -233,9 +233,12 @@ pub fn agent_open_terminal(
     )
     .map_err(message)?;
     line.env = crate::agent::env_for(&env.child_path(), &session.id, session.agent);
-    state
-        .agents
-        .open_terminal(env.terminal(&settings), env.wezterm().as_deref(), &line)?;
+    state.agents.open_terminal(
+        env.terminal(&settings),
+        env.wezterm().as_deref(),
+        &line,
+        None,
+    )?;
     Ok(crate::agent::RunRecord {
         id: 0,
         space,
@@ -252,6 +255,8 @@ pub fn agent_open_terminal(
         exit_code: Some(0),
         pages: Vec::new(),
         running: false,
+        ticket: None,
+        worktree: None,
     })
 }
 

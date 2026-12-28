@@ -381,6 +381,9 @@ impl WindowSpace<'_> {
                 session,
                 settings: settings.clone(),
                 path: env.child_path(),
+                ticket: None,
+                worktree: None,
+                title: None,
             })
         })
     }
