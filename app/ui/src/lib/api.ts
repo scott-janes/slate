@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
+import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
@@ -305,6 +305,7 @@ export const api = {
   agentHistory: () => invoke<AgentRun[]>("agent_history"),
   /** The agent sessions writing Pages lately. */
   presence: () => invoke<Presence[]>("presence"),
+  agentActivity: () => invoke<Activity[]>("agent_activity"),
   onAgentEvent: (handler: (event: AgentEvent) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<AgentEvent>(AGENT_EVENT, (e) => handler(e.payload)),
 

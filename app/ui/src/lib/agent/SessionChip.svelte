@@ -1,7 +1,8 @@
 <script lang="ts">
   // The sessions of a Page's plan (else of the Page) in one chip,
   // "Claude · 3 runs · 12m ago", on its header: a click opens its Sessions
-  // view. Hidden until it has a session.
+  // view. Its latest session's agent activity, when it has some, replaces
+  // the age ("Claude · 3 runs · working"). Hidden until it has a session.
   import { type PlanSessions, api } from "../api";
   import { latest } from "../latest";
   import { ago } from "../time";
@@ -33,13 +34,14 @@
   });
 
   const latestSession = $derived(view?.sessions[0] ?? null);
+  const doing = $derived(latestSession ? (agents.activity.find((a) => a.session === latestSession.id)?.state ?? null) : null);
   const runs = $derived(view?.sessions.reduce((n, s) => n + s.run_count, 0) ?? 0);
   const text = $derived(
     latestSession
       ? [
           agentShort(latestSession.agent),
           `${runs} ${runs === 1 ? "run" : "runs"}`,
-          latestSession.live ? "live" : latestSession.last_active ? `${ago(latestSession.last_active)} ago` : "",
+          doing ?? (latestSession.live ? "live" : latestSession.last_active ? `${ago(latestSession.last_active)} ago` : ""),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -49,7 +51,8 @@
 
 {#if latestSession}
   <button
-    class={["badge hover:bg-chrome-hover", latestSession.live && "presence"]}
+    class={["badge hover:bg-chrome-hover", (doing === "working" || (!doing && latestSession.live)) && "presence"]}
+    data-state={doing}
     data-testid="session-chip"
     title="Agent sessions"
     onclick={() => agents.openSessions(space, path)}>{text}</button

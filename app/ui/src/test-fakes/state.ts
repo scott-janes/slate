@@ -1,6 +1,6 @@
 // The fake backend's state (one per `fakeBackend`): every Space's Pages,
 // the settings, history, REVIEW, agents, pins, and the helpers over them.
-import { type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
+import { type Activity, type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
 import { type Call, type FakeHistory, type FakeOptions, type Kept, FAKE_MODEL_BYTES, defaultSettings, fakeCatalog, spaceInfo } from "./defaults";
 
@@ -41,6 +41,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const agentRuns: AgentRun[] = [];
   let runPlace: RunPlace | null = options.runPlace ?? null;
   let presence: Presence[] = options.presence ?? [];
+  let activity: Activity[] = options.activity ?? [];
   const sessions: Record<string, Omit<AgentSessionInfo, "current">[]> = structuredClone(options.sessions ?? {});
   const transcripts = options.transcripts ?? {};
   const currentSessions: Record<string, string> = { ...(options.currentSessions ?? {}) };
@@ -307,6 +308,12 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     },
     set presence(v) {
       presence = v;
+    },
+    get activity() {
+      return activity;
+    },
+    set activity(v) {
+      activity = v;
     },
     sessions,
     currentSessions,

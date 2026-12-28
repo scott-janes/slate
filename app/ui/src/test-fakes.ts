@@ -12,7 +12,7 @@ import { historyCommands } from "./test-fakes/history";
 import { pagesCommands } from "./test-fakes/pages";
 import { type FakeOptions } from "./test-fakes/defaults";
 import { UNHANDLED, fakeState } from "./test-fakes/state";
-import { AGENT_EVENT, type AgentEvent, type GitState, HISTORY_EVENT, PAGE_CHANGES_EVENT, type PageChange, type Presence, QUICK_CAPTURE_EVENT, SPACE_CHANGES_EVENT } from "./lib/api";
+import { AGENT_EVENT, type Activity, type AgentEvent, type GitState, HISTORY_EVENT, PAGE_CHANGES_EVENT, type PageChange, type Presence, QUICK_CAPTURE_EVENT, SPACE_CHANGES_EVENT } from "./lib/api";
 import { emit } from "@tauri-apps/api/event";
 
 export * from "./test-fakes/defaults";
@@ -117,6 +117,10 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     /** Replaces the agent sessions `presence` lists. */
     setPresence(next: Presence[]) {
       F.presence = next;
+    },
+    /** Replaces what `agent_activity` lists. */
+    setActivity(next: Activity[]) {
+      F.activity = next;
     },
   };
 }

@@ -45,8 +45,9 @@ export function mountWindow(w: AppWindow): () => void {
   const stopAgents = agents.start();
   // The system-wide quick-capture shortcut brought this window forward.
   const unlistenCapture = api.onQuickCapture(() => openCapture(w));
-  // Presence fades on its own: look again now and then.
-  const presenceTimer = window.setInterval(() => void agents.refreshPresence(), 15_000);
+  // Presence fades on its own, and Claude's hooks change agent activity
+  // from outside: look again every few seconds.
+  const presenceTimer = window.setInterval(() => void agents.refreshPresence(), 5_000);
   // A slate:// link for this Space was followed elsewhere: open its Page here.
   const unlistenLinks = api.onOpenLink((path) => void w.openFollowed(path));
   // The links graph follows every change in the Space, slate's own too.

@@ -223,12 +223,14 @@ describe("the grill loop", () => {
 });
 
 describe("presence", () => {
-  const editing = (path: string) => [{ id: "s1", client: "claude-code", last_seen: 10, pages: [{ space: "notes", path, at: 10 }] }];
+  const twoMinutesAgo = () => Math.floor(Date.now() / 1000) - 120;
+  const editing = (path: string) => [{ id: "s1", client: "claude-code", last_seen: twoMinutesAgo(), pages: [{ space: "notes", path, at: twoMinutesAgo() }] }];
+  const activity = (path: string, state: "working" | "waiting") => [{ session: "s1", agent: "claude" as const, space: "notes", page: path, state, at: twoMinutesAgo() }];
 
-  it("shows Claude · editing on the open Page's header and its tree row, and TODAY lists the session", async () => {
+  it("shows who edited the open Page lately on its header and its tree row, and TODAY lists the session", async () => {
     await start(PLAN, { presence: editing(PLAN) });
 
-    await waitFor(() => expect(document.querySelector(`header [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · editing"));
+    await waitFor(() => expect(document.querySelector(`header [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · edited 2m ago"));
     const row = await waitFor(() => {
       const row = document.querySelector(`[aria-label=Sidebar] [data-kind=page][data-path="${PLAN}"]`);
       if (!row) throw new Error("no tree row");
@@ -248,7 +250,7 @@ describe("presence", () => {
 
     backend.setPresence(editing("idea.md"));
     await backend.outside({ "idea.md": "# Idea\n\nmore\n" });
-    await waitFor(() => expect(document.querySelector('header [data-presence="idea.md"]')).toHaveTextContent("Claude · editing"));
+    await waitFor(() => expect(document.querySelector('header [data-presence="idea.md"]')).toHaveTextContent("Claude · edited 2m ago"));
 
     backend.setPresence([]);
     await backend.outside({ "idea.md": "# Idea\n\nmore again\n" });
@@ -258,7 +260,25 @@ describe("presence", () => {
   it("marks the Board card an agent is writing", async () => {
     await start(PLAN, { presence: editing(PLAN) });
     await userEvent.keyboard(" 2");
-    await waitFor(() => expect(document.querySelector(`[data-card] [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · editing"));
+    await waitFor(() => expect(document.querySelector(`[data-card] [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · edited 2m ago"));
+  });
+
+  it("agent activity wins over presence: working mid-turn, waiting once the turn ended, nothing once the session closed", async () => {
+    const backend = await start(PLAN, { presence: editing(PLAN), activity: activity(PLAN, "working") });
+    await waitFor(() => expect(document.querySelector(`header [data-presence="${PLAN}"]`)).toHaveTextContent("Claude · working"));
+    await userEvent.keyboard(" 2");
+    const card = () => document.querySelector(`[data-card] [data-presence="${PLAN}"]`);
+    await waitFor(() => expect(card()).toHaveTextContent("Claude · working"));
+    expect(card()).toHaveAttribute("data-state", "working");
+
+    backend.setActivity(activity(PLAN, "waiting"));
+    await backend.outside({ "idea.md": "# Idea\n\nmore\n" });
+    await waitFor(() => expect(card()).toHaveTextContent("Claude · waiting"));
+
+    backend.setActivity([]);
+    backend.setPresence([]);
+    await backend.outside({ "idea.md": "# Idea\n\nmore again\n" });
+    await waitFor(() => expect(card()).toBeNull());
   });
 });
 

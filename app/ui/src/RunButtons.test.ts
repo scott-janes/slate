@@ -345,6 +345,15 @@ async function openSessions() {
   return { backend, view };
 }
 
+describe("the session chip and agent activity", () => {
+  it("says what its latest session is doing instead of how long ago it ran", async () => {
+    await write(PLAN, { activity: [{ session: "s2", agent: "claude", space: "notes", page: PLAN, state: "waiting", at: now() - 30 }] });
+    const chip = await screen.findByTestId("session-chip");
+    await waitFor(() => expect(chip).toHaveTextContent("Claude · 3 runs · waiting"));
+    expect(chip).toHaveAttribute("data-state", "waiting");
+  });
+});
+
 describe("Sessions on a Page outside a plan", () => {
   it("its chip lists the Page's own sessions, and Open in terminal resumes the one picked", async () => {
     const IDEA = "inbox/idea.md";

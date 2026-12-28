@@ -140,6 +140,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       return F.live;
     case "presence":
       return F.presence;
+    case "agent_activity":
+      return F.activity;
     default:
       return UNHANDLED;
   }

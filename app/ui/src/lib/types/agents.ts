@@ -168,6 +168,18 @@ export interface TranscriptTurn {
 
 export type AgentEvent = { kind: "run"; run: AgentRun } | { kind: "output"; run: number; line: string };
 
+/** What an agent session is doing (slate-core `Activity`): mid-turn, or its turn ended with the session open. */
+export interface Activity {
+  session: string;
+  agent: AgentKind;
+  space: string;
+  /** The Page its run is for. */
+  page: string;
+  state: "working" | "waiting";
+  /** Unix seconds: since when. */
+  at: number;
+}
+
 /** An agent session writing Pages lately (slate-core `SessionPresence`). */
 export interface Presence {
   id: string;

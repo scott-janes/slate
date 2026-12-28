@@ -3,8 +3,9 @@
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
 // alternative to Copy for Claude, never a replacement: both work.
-import { type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, api } from "../api";
+import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, api } from "../api";
 import { message } from "../pageSession.svelte";
+import { ago } from "../time";
 import { type OutputLine, describe } from "./stream";
 
 /** At most this many output lines are kept per run. */
@@ -22,6 +23,37 @@ export interface AgentHost {
 /** The agent sessions writing `path` in `space` lately. */
 export function editingSessions(presence: Presence[], space: string, path: string): Presence[] {
   return presence.filter((p) => p.pages.some((t) => t.space === space && t.path === path));
+}
+
+/** A Page's agent badge: what a session on it is doing (`working`, `waiting`), else who wrote it lately (`edited`). */
+export interface PageBadge {
+  state: "working" | "waiting" | "edited";
+  /** `Claude · working`, `Claude · edited 2m ago`. */
+  text: string;
+  title: string;
+}
+
+/**
+ * The badge for `path` in `space`: its agent activity wins (working over
+ * waiting); with none, presence says who edited it and how long ago
+ * (OpenCode, or Claude without the sw plugin's hooks). Null: no badge.
+ */
+export function pageBadge(activity: Activity[], presence: Presence[], space: string, path: string, now = Date.now() / 1000): PageBadge | null {
+  const on = activity.filter((a) => a.space === space && a.page === path);
+  const working = on.filter((a) => a.state === "working");
+  const shown = working.length ? working : on;
+  if (shown.length) {
+    const who = [...new Set(shown.map((a) => agentShort(a.agent)))].join(", ");
+    return working.length
+      ? { state: "working", text: `${who} · working`, title: `${who} is working on this Page` }
+      : { state: "waiting", text: `${who} · waiting`, title: `${who} finished its turn: the session waits for you` };
+  }
+  const wrote = presence.flatMap((p) => p.pages.filter((t) => t.space === space && t.path === path).map((t) => ({ who: agentLabel(p.client), at: t.at })));
+  if (!wrote.length) return null;
+  const who = [...new Set(wrote.map((w) => w.who))].join(", ");
+  const at = Math.max(...wrote.map((w) => w.at));
+  const age = ago(at, now);
+  return { state: "edited", text: `${who} · edited ${age} ago`, title: `${who} edited this Page ${age} ago` };
 }
 
 /** Each Page of `space` agent sessions are writing, with who: `{ "plans/v1/plan.md": "Claude" }`. */
@@ -60,6 +92,8 @@ export class AgentStore {
   /** Each run's output, as the panel shows it. */
   output = $state<Record<number, OutputLine[]>>({});
   presence = $state<Presence[]>([]);
+  /** What agent sessions are doing: working, or waiting once the turn ended. */
+  activity = $state<Activity[]>([]);
   /** The Agent panel is showing. */
   open = $state(false);
   /** The run the panel shows (the latest when null). */
@@ -124,6 +158,8 @@ export class AgentStore {
       return;
     }
     const run = event.run;
+    // A headless run's start or end changes its session's activity.
+    void this.refreshActivity();
     const i = this.runs.findIndex((r) => r.id === run.id);
     const before = i >= 0 ? this.runs[i].pages : [];
     if (i >= 0) this.runs[i] = run;
@@ -132,11 +168,21 @@ export class AgentStore {
     if (added.length) this.host.wrote?.(run, added);
   }
 
+  /** Reads presence and agent activity again. */
   async refreshPresence() {
     try {
       this.presence = await api.presence();
     } catch {
       this.presence = [];
+    }
+    await this.refreshActivity();
+  }
+
+  async refreshActivity() {
+    try {
+      this.activity = await api.agentActivity();
+    } catch {
+      this.activity = [];
     }
   }
 

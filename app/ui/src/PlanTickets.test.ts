@@ -28,8 +28,8 @@ const planPages = (): Record<string, string> => ({
   [T(15, "docs")]: ticket(15, "Docs", "status: todo\n"),
 });
 
-async function expanded(extra: Record<string, string> = {}) {
-  const backend = fakeBackend({ ...planPages(), ...extra }, { mode: "plan" });
+async function expanded(extra: Record<string, string> = {}, options: Parameters<typeof fakeBackend>[1] = {}) {
+  const backend = fakeBackend({ ...planPages(), ...extra }, { mode: "plan", ...options });
   render(App);
   await waitFor(() => expect(card("CSV import")).toBeTruthy());
   // Awaiting you, To do, then Doing: the plan; l expands it.
@@ -144,6 +144,21 @@ describe("an expanded plan card", () => {
     const blocked = list.querySelector<HTMLElement>(`[data-ticket="${T(14, "import")}"]`)!;
     expect(within(blocked).getByTestId("row-slot")).toBeInTheDocument();
     expect(within(blocked).getByTestId("row-slot").contains(within(blocked).getByTestId("waits-on"))).toBe(false);
+  });
+
+  it("a ticket an agent is on shows its badge under its title: working, waiting, else edited Nm ago", async () => {
+    const at = Math.floor(Date.now() / 1000) - 120;
+    const { list } = await expanded(
+      {},
+      {
+        activity: [{ session: "s1", agent: "claude", space: "notes", page: T(10, "parse"), state: "working", at }],
+        presence: [{ id: "o1", client: "opencode", last_seen: at, pages: [{ space: "notes", path: T(11, "themes"), at }] }],
+      },
+    );
+    const badge = (n: number, slug: string) => list.querySelector(`[data-ticket="${T(n, slug)}"] [data-presence]`);
+    await waitFor(() => expect(badge(10, "parse")).toHaveTextContent("Claude · working"));
+    expect(badge(11, "themes")).toHaveTextContent("OpenCode · edited 2m ago");
+    expect(badge(12, "export")).toBeNull();
   });
 
   it("a click on a row's title opens its ticket in WRITE", async () => {

@@ -176,6 +176,8 @@
               onopen={onopenticket}
               {ongoto}
               ontoggledone={() => ontoggledone(card)}
+              presence={agents?.presence}
+              activity={agents?.activity}
             />
           {/if}
         </li>

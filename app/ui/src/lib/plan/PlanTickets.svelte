@@ -10,9 +10,12 @@
   // hovered or selected, so nothing covers the title. The title itself is
   // Open (<cr>): a click opens the ticket (on a blocked row too; its
   // `waits on` button goes to what it waits on, as <cr> does there). Build
-  // presses R on the Board, so a click runs what the key runs. The Board
+  // presses R on the Board, so a click runs what the key runs. A ticket an
+  // agent is on shows its badge (Claude · working / waiting, else edited
+  // Nm ago) under its title. The Board
   // (`Board.svelte`) holds the selection (`sub`).
-  import type { Card } from "../api";
+  import type { Activity, Card, Presence } from "../api";
+  import PresenceBadge from "../agent/PresenceBadge.svelte";
   import { press } from "../press";
   import { GROUP_LABELS, type PlanRow, buildable, dotToken, ticketTitle } from "./planTickets";
   import WavePill from "./WavePill.svelte";
@@ -27,6 +30,8 @@
     onopen,
     ongoto,
     ontoggledone,
+    presence = [],
+    activity = [],
   }: {
     card: Card;
     rows: PlanRow[];
@@ -37,6 +42,9 @@
     /** Selects the ticket a blocked row waits on. */
     ongoto: (id: string) => void;
     ontoggledone: () => void;
+    /** Who is on each ticket: its agent badge. */
+    presence?: Presence[];
+    activity?: Activity[];
   } = $props();
 
   const open = $derived(card.page?.tickets?.open ?? 0);
@@ -95,6 +103,7 @@
           </span>
         </span>
         </div>
+        <PresenceBadge {presence} {activity} space={card.space} path={row.ticket.path} />
         {#if row.ticket.blocked_by.length}
           <button
             type="button"

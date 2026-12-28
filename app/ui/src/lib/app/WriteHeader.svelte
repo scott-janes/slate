@@ -72,7 +72,7 @@
     {/each}
   </span>
   <FrontmatterPills {w} {path} />
-  <PresenceBadge presence={w.agents.presence} space={space?.name ?? null} {path} />
+  <PresenceBadge presence={w.agents.presence} activity={w.agents.activity} space={space?.name ?? null} {path} />
   {#if space}
     <SessionChip agents={w.agents} space={space.name} {path} />
   {/if}

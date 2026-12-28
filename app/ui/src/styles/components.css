@@ -442,7 +442,8 @@
     border-radius: 2px;
     background: var(--meter, var(--chrome-accent));
   }
-  /* "Claude · editing": an agent session is writing this Page (presence). */
+  /* A Page's agent badge: "Claude · working" pulses; "· waiting" (its turn
+     ended) and "· edited 2m ago" (presence only) hold still and muted. */
   .presence {
     display: inline-flex;
     align-items: center;
@@ -463,6 +464,14 @@
     border-radius: 50%;
     background: currentColor;
     animation: presence-pulse 1.6s ease-in-out infinite;
+  }
+  .presence[data-state="waiting"]::before,
+  .presence[data-state="edited"]::before {
+    animation: none;
+  }
+  .presence[data-state="edited"] {
+    background: color-mix(in srgb, var(--chrome-muted) 12%, transparent);
+    color: var(--chrome-muted);
   }
   @keyframes presence-pulse {
     50% {

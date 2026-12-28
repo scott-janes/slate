@@ -81,7 +81,7 @@
   {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{#if reason}<span class="blocked-reason min-w-0 truncate" data-testid="blocked-reason" title="Blocked: {reason}">: {reason}</span>{/if}{/if}
   <span class="min-w-[35%] flex-1 truncate font-medium" data-card-title>{card.title}</span>
   {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project" title="Project: {card.project}">{card.project}</span>{/if}
-  {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
+  {#if agents}<PresenceBadge presence={agents.presence} activity={agents.activity} space={card.space} path={card.path} />{/if}
   {#if card.page?.action}
     <!-- Compact: the action's verb, never cut; the whole label is the tooltip. -->
     <span class="badge ml-auto shrink-0" data-testid="action" title="<cr>: {card.page.action.label}">{card.page.action.label.split(" ")[0]}</span>
@@ -98,7 +98,7 @@
   {card.page ? KIND_LABELS[kind] : card.personal ? (card.group ?? pageName(card.path)) : pageName(card.path)}
   {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
   {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{#if reason}<span class="blocked-reason min-w-0 truncate" data-testid="blocked-reason" title="Blocked: {reason}">: {reason}</span>{/if}{/if}
-  {#if agents}<PresenceBadge presence={agents.presence} space={card.space} path={card.path} />{/if}
+  {#if agents}<PresenceBadge presence={agents.presence} activity={agents.activity} space={card.space} path={card.path} />{/if}
   {#if progressOf(card)}
     <span class="ml-auto flex shrink-0 items-center gap-2 font-mono whitespace-nowrap tabular-nums" data-testid="progress" title={progressOf(card)}>
       <span class="meter" aria-hidden="true"><i style:width="{doneShare(card)}%"></i></span>
