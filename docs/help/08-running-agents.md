@@ -22,9 +22,14 @@ the same work: the command it runs is the one Copy for Claude copies.
 
 A run starts in the project's repo, from `_config.md`. When a plan has no
 project, or its project has no repo yet, slate asks first: pick a project
-(or type a name for **New project**), then give the repo's folder (`~/` is
-your home). slate writes `project:` on the plan and the row in
-`_config.md`, then runs. A plan never runs in your notes folder.
+(or type a name for **New project**), then give the repo's folder:
+**Browse…** picks it in Finder, or type it (`~/` is your home). slate
+writes `project:` on the plan and the row in `_config.md`, then runs. A
+plan never runs in your notes folder.
+
+Settings → Agents lists every project with its repo: **Browse…** sets one
+(it must be a git repository outside your notes), **Clear** empties it.
+OpenCode's settings show once OpenCode is installed, or one of them is set.
 
 ## Questions in the Agent panel
 

@@ -230,6 +230,7 @@ describe("adding a Space", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Add space…" }));
 
     await waitFor(() => expect(backend.of("pick_folder")).toHaveLength(1));
+    expect(backend.of("pick_folder")[0].args).toEqual({ title: "Add a folder as a Space" });
     expect(within(dialog).queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     expect(backend.of("add_space")).toEqual([]);
   });

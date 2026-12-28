@@ -7,9 +7,11 @@
   // fails has a fix: its exact command (or a config file's diff) shown
   // first, run only once you confirm (the sw skills' Install among them);
   // a fix slate can't run is shown to copy. A failed fix is a toast, then
-  // Connect looks again. Detection only reads.
+  // Connect looks again. Detection only reads. Projects: each project of
+  // the window's Space with its repo (`_config.md`), Browse… (Finder) and
+  // Clear. OpenCode's settings show only when it is found or one is set.
   import { onMount } from "svelte";
-  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type Settings, api } from "../api";
+  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ProjectRepo, type Settings, api } from "../api";
   import { message } from "../pageSession.svelte";
   import SettingRow from "../SettingRow.svelte";
 
@@ -19,9 +21,36 @@
     onsave: (settings: Settings) => void;
     /** Shows an error as a toast (a fix that failed). */
     report: (error: string) => void;
+    /** The window's Space, whose projects Connect lists. */
+    space?: string | null;
   }
 
-  let { settings, defaults, onsave, report }: Props = $props();
+  let { settings, defaults, onsave, report, space = null }: Props = $props();
+
+  /** Connect's Projects: the Space's projects, each with its repo. */
+  let projects = $state<ProjectRepo[]>([]);
+  async function loadProjects() {
+    if (!space) return;
+    try {
+      projects = await api.projectRepos(space);
+    } catch (e) {
+      report(message(e));
+    }
+  }
+
+  /** Browse… (a folder picked in Finder) or Clear (null) a project's repo. */
+  async function setRepo(project: string, browse: boolean) {
+    if (!space) return;
+    try {
+      const repo = browse ? await api.pickFolder(`Choose the repo for ${project}`) : null;
+      if (browse && !repo) return;
+      await api.setProjectRepo(space, project, repo);
+      await loadProjects();
+    } catch (e) {
+      report(message(e));
+    }
+  }
+
 
   const agentsSettings = $derived(settings.agents ?? defaults);
   let view = $state<AgentsView | null>(null);
@@ -31,6 +60,13 @@
   /** The fix waiting for confirmation: agent and check id. */
   let confirming = $state<{ agent: AgentKind; check: string } | null>(null);
   let error = $state<string | null>(null);
+
+  /** OpenCode's settings matter once it is found, or one of them is set. */
+  const opencodeShown = $derived(
+    !!view?.agents.find((a) => a.name === "opencode")?.path ||
+      agentsSettings.default === "opencode" ||
+      agentsSettings.sw_skills !== defaults.sw_skills,
+  );
 
   async function load() {
     try {
@@ -84,6 +120,7 @@
   }
 
   onMount(() => {
+    void loadProjects();
     void load().then(() => {
       for (const a of view?.agents ?? []) void check(a.name);
     });
@@ -143,6 +180,7 @@
       />
       <span class="text-xs text-chrome-muted">minutes</span>
     </SettingRow>
+    {#if opencodeShown}
     <SettingRow label="sw skills folder" help="OpenCode can't run /sw: commands, so its prompt names a skill's SKILL.md in this skills/ folder. It's optional: empty uses the skills slate ships; set it to try a working copy." for="setting-skills">
       <input
         id="setting-skills"
@@ -152,10 +190,30 @@
         onchange={(e) => save((a) => (a.sw_skills = e.currentTarget.value.trim()))}
       />
     </SettingRow>
+    {/if}
   </div>
 </fieldset>
 
-{#each view?.agents ?? [] as agent (agent.name)}
+{#if space}
+  <fieldset>
+    <legend class="mb-2 text-[13px] font-semibold">Projects</legend>
+    <p class="mb-2 text-xs text-chrome-muted">An agent runs in its project's repo. Each project of {space} with its repo, kept in _config.md.</p>
+    <ul class="panel" aria-label="Projects">
+      {#each projects as p (p.name)}
+        <li class="flex items-center gap-2 px-4 py-2 text-sm">
+          <span class="font-medium">{p.name}</span>
+          <span class="min-w-0 flex-1 truncate font-mono text-xs text-chrome-muted" title={p.repo ?? undefined}>{p.repo ?? "no repo"}</span>
+          <button class="btn btn-secondary btn-sm" onclick={() => void setRepo(p.name, true)}>Browse…</button>
+          <button class="btn btn-quiet btn-sm" disabled={!p.repo} onclick={() => void setRepo(p.name, false)}>Clear</button>
+        </li>
+      {:else}
+        <li class="px-4 py-2.5 text-xs text-chrome-muted">No projects yet: a folder in projects/ or a row in _config.md is one.</li>
+      {/each}
+    </ul>
+  </fieldset>
+{/if}
+
+{#each (view?.agents ?? []).filter((a) => a.name !== "opencode" || opencodeShown) as agent (agent.name)}
   <fieldset data-agent={agent.name}>
     <legend class="mb-2 flex w-full items-center gap-2 text-[13px] font-semibold">
       {agent.label}

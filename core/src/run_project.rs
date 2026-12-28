@@ -70,6 +70,8 @@ pub enum RunProjectError {
     HoldsSpace { repo: String },
     #[error("`{repo}` can't hold a `|` or a line break: it goes in a table row")]
     BadRepo { repo: String },
+    #[error("`{repo}` isn't a git repository (it has no .git)")]
+    NotARepo { repo: String },
 }
 
 /// The project map's file.
@@ -118,15 +120,7 @@ impl Space {
         let plan = self.plan_of(path).ok_or_else(|| RunProjectError::NoPlan {
             page: path.to_string(),
         })?;
-        let bad = project.is_empty()
-            || project.trim() != project
-            || project.starts_with('.')
-            || project.contains(['/', '\\', '|', '\n', '\r']);
-        if bad {
-            return Err(RunProjectError::BadName {
-                project: project.to_string(),
-            });
-        }
+        check_name(project)?;
         if let Some(has) = filed_in(&plan).filter(|has| *has != project) {
             return Err(RunProjectError::Filed {
                 has: has.to_string(),
@@ -160,6 +154,33 @@ impl Space {
         Ok(written)
     }
 
+    /// Settings → Agents → Connect's Browse… and Clear: `project`'s repo in
+    /// its `_config.md` row (added, or its repo cell replaced; the map made
+    /// when there is none). A repo must be a git repository (`.git`)
+    /// outside the Space's folder; `None` empties the cell. Nothing is
+    /// written when it is refused.
+    pub fn set_project_repo(
+        &self,
+        project: &str,
+        repo: Option<&str>,
+        home: &Path,
+        by: Author,
+    ) -> Result<Written, RunProjectError> {
+        check_name(project)?;
+        let repo = repo.map(str::trim).filter(|r| !r.is_empty());
+        if let Some(repo) = repo {
+            let dir = self.check_repo(repo, home)?;
+            if !dir.join(".git").exists() {
+                return Err(RunProjectError::NotARepo {
+                    repo: repo.to_string(),
+                });
+            }
+        }
+        let map = std::fs::read_to_string(self.path().join(CONFIG)).ok();
+        let text = with_repo(map.as_deref(), project, repo.unwrap_or(""));
+        Ok(self.write(CONFIG, &text, by)?)
+    }
+
     /// `project`'s repo folder from the map, when it passes
     /// `check_repo` (a hand-written row too).
     fn repo_dir(&self, project: &str, home: &Path) -> Option<PathBuf> {
@@ -191,8 +212,9 @@ impl Space {
         Ok(dir)
     }
 
-    /// The `projects/` folders and the map's rows, by name.
-    fn project_repos(&self) -> Vec<ProjectRepo> {
+    /// The `projects/` folders and the map's rows, by name, each with its
+    /// repo as the map writes it (an empty cell: none).
+    pub fn project_repos(&self) -> Vec<ProjectRepo> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
         let mut names: Vec<String> = self
             .projects()
@@ -204,11 +226,28 @@ impl Space {
         names
             .into_iter()
             .map(|name| ProjectRepo {
-                repo: project_row(&map, &name).map(|r| r.repo),
+                repo: project_row(&map, &name)
+                    .map(|r| r.repo)
+                    .filter(|r| !r.is_empty()),
                 name,
             })
             .collect()
     }
+}
+
+/// A project is one plain name: no `/`, `\\`, `|` or line break, not
+/// starting with `.`, nothing around it.
+fn check_name(project: &str) -> Result<(), RunProjectError> {
+    let bad = project.is_empty()
+        || project.trim() != project
+        || project.starts_with('.')
+        || project.contains(['/', '\\', '|', '\n', '\r']);
+    if bad {
+        return Err(RunProjectError::BadName {
+            project: project.to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// The project a plan's path files it in: `projects/<p>/…`.

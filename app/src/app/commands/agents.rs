@@ -283,6 +283,30 @@ pub fn set_run_project(
     })
 }
 
+/// Settings → Agents → Connect's Projects list.
+#[tauri::command]
+pub fn project_repos(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+) -> CommandResult<Vec<slate_core::run_project::ProjectRepo>> {
+    on_space(&window, &state, &space, |s| s.project_repos())
+}
+
+/// Connect's Browse… and Clear: a project's repo in `_config.md`.
+#[tauri::command]
+pub fn set_project_repo(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    project: String,
+    repo: Option<String>,
+) -> CommandResult<()> {
+    on_space(&window, &state, &space, |s| {
+        s.set_project_repo(&project, repo.as_deref(), &state.agent_env)
+    })
+}
+
 /// The Sessions view: the sessions of the plan holding `path`.
 #[tauri::command]
 pub fn plan_sessions(

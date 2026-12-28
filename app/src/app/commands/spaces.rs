@@ -96,15 +96,16 @@ pub fn set_mcp_access(
     super::set_mcp_access(&state.config, &name, access)
 }
 
-/// Asks for a folder with the system dialog; `None` if cancelled.
+/// Asks for a folder with the system dialog titled `title` ("Add a folder
+/// as a Space", "Choose the repo for <project>"); `None` if cancelled.
 #[tauri::command]
-pub async fn pick_folder(window: WebviewWindow) -> CommandResult<Option<String>> {
+pub async fn pick_folder(window: WebviewWindow, title: String) -> CommandResult<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
     let picked = window
         .dialog()
         .file()
         .set_parent(&window)
-        .set_title("Add a folder as a Space")
+        .set_title(title)
         .blocking_pick_folder();
     picked
         .map(|p| p.into_path().map(|p| p.display().to_string()))

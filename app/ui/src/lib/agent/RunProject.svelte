@@ -62,6 +62,16 @@
     repo = p.repo ?? "";
   }
 
+  /** Browse…: the repo picked in Finder fills the field. */
+  async function browse(name: string) {
+    try {
+      const picked = await api.pickFolder(`Choose the repo for ${name}`);
+      if (picked) repo = picked;
+    } catch (e) {
+      report(message(e));
+    }
+  }
+
   function newProject() {
     const name = query.trim();
     if (!name) return void report("Type the new project's name in the filter, then New project (<c-n>)");
@@ -174,14 +184,17 @@
     {:else}
       <label class="block px-4 pb-4">
         <span class="mb-1 block text-xs text-chrome-muted">Repo folder (~/ is your home)</span>
-        <input
-          class="field w-full font-mono"
-          aria-label="Repo folder"
-          placeholder="~/git/{project}"
-          bind:value={repo}
-          onkeydown={key}
-          {@attach (n) => n.focus()}
-        />
+        <span class="flex gap-2">
+          <input
+            class="field min-w-0 flex-1 font-mono"
+            aria-label="Repo folder"
+            placeholder="~/git/{project}"
+            bind:value={repo}
+            onkeydown={key}
+            {@attach (n) => n.focus()}
+          />
+          <button class="btn btn-secondary shrink-0" onclick={() => void browse(project ?? "")}>Browse…</button>
+        </span>
       </label>
     {/if}
     <footer class="flex items-center gap-2 border-t border-chrome-border px-4 py-3">

@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
+import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
@@ -51,7 +51,8 @@ export const api = {
   addSpace: (name: string, path: string) => invoke<SpaceInfo[]>("add_space", { name, path }),
   setMcpAccess: (name: string, access: McpAccess) => invoke<SpaceInfo[]>("set_mcp_access", { name, access }),
   /** The system folder picker; null if cancelled. */
-  pickFolder: () => invoke<string | null>("pick_folder"),
+  /** The system folder picker titled `title`; null if cancelled. */
+  pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
   /** Records the Page open in this window, for the next session. */
   setOpenPage: (path: string | null) => invoke<void>("set_open_page", { path }),
   /** Records this window's app mode, for the next session. */
@@ -276,6 +277,10 @@ export const api = {
     invoke<NextStep>("next_step", { space, path, agent: agent ?? null }),
   /** Where a run on the Page starts, or what Run must ask first (its plan's project, the project's repo). */
   runPlace: (space: string, path: string) => invoke<RunPlace>("run_place", { space, path }),
+  /** Settings → Agents → Connect's Projects, each with its repo. */
+  projectRepos: (space: string) => invoke<ProjectRepo[]>("project_repos", { space }),
+  /** Connect's Browse… (a repo) and Clear (null) on a project's `_config.md` row. */
+  setProjectRepo: (space: string, project: string, repo: string | null) => invoke<null>("set_project_repo", { space, project, repo }),
   /** Run's picker: the plan's `project:` and (given) the project's repo row in `_config.md`. */
   setRunProject: (space: string, path: string, project: string, repo: string | null) =>
     invoke<RunPlace>("set_run_project", { space, path, project, repo }),

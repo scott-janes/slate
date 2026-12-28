@@ -219,6 +219,8 @@ export interface FakeOptions {
   ages?: Record<string, number>;
   /** What a run must ask first (`run_place`), until `set_run_project` answers it; absent: every run is placed. */
   runPlace?: RunPlace;
+  /** Connect's Projects (`project_repos`), each with its repo. */
+  projectRepos?: { name: string; repo: string | null }[];
   /** The agent CLIs found (default: claude only). */
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Connect's checks that pass, per agent, over the default (a found CLI; Claude's sw skills; no MCP). */

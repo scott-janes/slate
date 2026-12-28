@@ -63,7 +63,7 @@
   async function pick() {
     error = null;
     try {
-      const path = await api.pickFolder();
+      const path = await api.pickFolder("Add a folder as a Space");
       if (path) adding = { path, name: suggestName(path) };
     } catch (e) {
       error = message(e);

@@ -546,6 +546,27 @@ impl WindowSpace<'_> {
         })
     }
 
+    /// Settings → Agents → Connect's Projects: each project with its repo.
+    pub fn project_repos(&self) -> CommandResult<Vec<slate_core::run_project::ProjectRepo>> {
+        self.with(|space| Ok(space.project_repos()))
+    }
+
+    /// Connect's Browse… (a repo) and Clear (`None`) on a project's `_config.md` row.
+    pub fn set_project_repo(
+        &self,
+        project: &str,
+        repo: Option<&str>,
+        env: &AgentEnv,
+    ) -> CommandResult<()> {
+        self.with(|space| {
+            let written = space
+                .set_project_repo(project, repo, &env.home, Author::User)
+                .map_err(message)?;
+            self.wrote(&written);
+            Ok(())
+        })
+    }
+
     /// The plan of the Page at `path`: its `plan.md` and title.
     pub(super) fn plan_and_title(space: &Space, path: &str) -> Option<(String, String)> {
         let plan = space.plan_of(path)?;

@@ -110,7 +110,9 @@ is `space-format/` (start at its `index.md`).
   `RunNeed::Project` / `RunNeed::Repo`) and the answer's write
   (`Space::set_run_project`: the plan's `project:` and the project map
   row). The UI asks through `lib/agent/RunProject.svelte` before every run
-  (`AgentStore.run`, Send answers).
+  (`AgentStore.run`, Send answers). Settings → Agents' Projects list is
+  `Space::project_repos` and `Space::set_project_repo` (Browse… needs a git
+  repository; Clear empties the cell).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for

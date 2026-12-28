@@ -43,6 +43,19 @@ async function runFromBoard(runPlace: RunPlace) {
 }
 
 describe("Run's project and repo picker", () => {
+  it("Browse… beside the repo field picks the folder in Finder", async () => {
+    const backend = fakeBackend(pages(), { mode: "plan", runPlace: noProject, picked: "/Users/me/git/slate" });
+    render(App);
+    await waitFor(() => expect(runButtonOf("CSV import")).toBeTruthy());
+    await userEvent.click(runButtonOf("CSV import")!);
+    const dialog = await screen.findByRole("dialog", { name: "Project and repo" });
+    await userEvent.click(within(dialog).getByRole("option", { name: /slate/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Browse…" }));
+
+    await waitFor(() => expect(within(dialog).getByLabelText("Repo folder")).toHaveValue("/Users/me/git/slate"));
+    expect(backend.of("pick_folder")[0].args).toEqual({ title: "Choose the repo for slate" });
+  });
+
   it("asks first, and a project that has a repo runs straight away", async () => {
     const { backend, dialog } = await runFromBoard(noProject);
     expect(within(dialog).getByRole("heading")).toHaveTextContent("Which project?");

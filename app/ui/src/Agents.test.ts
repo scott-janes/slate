@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import type { AgentRun } from "./lib/api";
-import { fakeBackend } from "./test-fakes";
+import { defaultAgents, defaultSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -345,6 +345,56 @@ describe("Settings → Agents", () => {
     expect(connection.querySelector("[data-check=skills]")).toHaveAttribute("data-ok", "false");
     // Install can stop partway: Connect looks again.
     await waitFor(() => expect(backend.of("agent_connect").length).toBeGreaterThan(connects));
+  });
+
+  it("Connect lists each project with its repo: Browse… picks one in Finder, Clear empties it, a refusal is a toast", async () => {
+    const backend = await openAgents({
+      projectRepos: [
+        { name: "aeris", repo: null },
+        { name: "slate", repo: "~/git/slate" },
+      ],
+      picked: "/Users/me/git/aeris",
+    });
+    const list = await screen.findByRole("list", { name: "Projects" });
+    const row = (name: string) => within(list).getByText(name).closest("li") as HTMLElement;
+    await waitFor(() => expect(row("aeris")).toHaveTextContent("no repo"));
+    expect(row("slate")).toHaveTextContent("~/git/slate");
+
+    await userEvent.click(within(row("aeris")).getByRole("button", { name: "Browse…" }));
+
+    await waitFor(() => expect(row("aeris")).toHaveTextContent("/Users/me/git/aeris"));
+    expect(backend.of("pick_folder")[0].args).toEqual({ title: "Choose the repo for aeris" });
+    expect(backend.of("set_project_repo")[0].args).toEqual({ space: "notes", project: "aeris", repo: "/Users/me/git/aeris" });
+
+    await userEvent.click(within(row("slate")).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(row("slate")).toHaveTextContent("no repo"));
+    expect(backend.of("set_project_repo")[1].args).toEqual({ space: "notes", project: "slate", repo: null });
+
+    backend.fail("set_project_repo", "`/Users/me/git/aeris` isn't a git repository (it has no .git)");
+    await userEvent.click(within(row("slate")).getByRole("button", { name: "Browse…" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn't a git repository");
+    expect(row("slate")).toHaveTextContent("no repo");
+  });
+
+  it("OpenCode's settings show only when it is installed or one of them is set", async () => {
+    await openAgents();
+    await waitFor(() => expect(fieldset("claude")).not.toBeNull());
+    expect(fieldset("opencode")).toBeNull();
+    expect(document.querySelector('[data-setting="sw skills folder"]')).toBeNull();
+  });
+
+  it("OpenCode's settings show when it is found on the PATH", async () => {
+    await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode" } });
+    await waitFor(() => expect(fieldset("opencode")).not.toBeNull());
+    expect(document.querySelector('[data-setting="sw skills folder"]')).not.toBeNull();
+  });
+
+  it("OpenCode's settings show while its skills folder is set, though it isn't installed", async () => {
+    const settings = defaultSettings();
+    settings.agents = { ...defaultAgents(), sw_skills: "~/work/skills" };
+    await openAgents({ settings });
+    await waitFor(() => expect(document.querySelector('[data-setting="sw skills folder"]')).not.toBeNull());
+    expect(fieldset("opencode")).not.toBeNull();
   });
 
   it("OpenCode's MCP fix shows its config change before anything runs", async () => {

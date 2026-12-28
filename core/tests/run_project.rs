@@ -427,3 +427,111 @@ fn a_repo_with_a_bar_or_a_line_break_or_holding_the_space_is_refused() {
     assert_eq!(space.contents("_config.md"), MAP, "nothing written");
     assert_eq!(space.contents("plans/x/plan.md"), "# X\n");
 }
+
+/// Connect's Projects list: `Space::project_repos` and `Space::set_project_repo`.
+fn git_repo(space: &TempSpace, rel: &str) -> std::path::PathBuf {
+    let dir = repo(space, rel);
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    dir
+}
+
+#[test]
+fn connect_lists_the_project_folders_and_map_rows_each_with_its_repo() {
+    let space = TempSpace::new();
+    space.put("_config.md", &format!("{MAP}|  | aeris |  |  |  |\n"));
+    space.put("projects/notes/plans/a/plan.md", "# A\n");
+    space.put("projects/slate/README.md", "# slate\n");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    assert_eq!(
+        s.project_repos(),
+        [
+            ProjectRepo {
+                name: "aeris".into(),
+                repo: None
+            },
+            ProjectRepo {
+                name: "notes".into(),
+                repo: None
+            },
+            ProjectRepo {
+                name: "slate".into(),
+                repo: Some("~/git/slate".into())
+            },
+        ]
+    );
+}
+
+#[test]
+fn browse_writes_the_repo_to_the_projects_row_and_clear_empties_it() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    space.put("projects/notes/README.md", "# notes\n");
+    let slate = git_repo(&space, "git/slate2");
+    let notes = git_repo(&space, "git/notes");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+
+    s.set_project_repo("slate", Some(slate.to_str().unwrap()), &home, Author::User)
+        .unwrap();
+    s.set_project_repo("notes", Some(notes.to_str().unwrap()), &home, Author::User)
+        .unwrap();
+    let map = std::fs::read_to_string(space.dir().join("_config.md")).unwrap();
+    assert!(
+        map.contains(&format!(
+            "| {} | slate | main | trunk | local only |",
+            slate.display()
+        )),
+        "{map}"
+    );
+    assert!(
+        map.contains(&format!("| {} | notes |  |  |  |", notes.display())),
+        "{map}"
+    );
+
+    s.set_project_repo("slate", None, &home, Author::User)
+        .unwrap();
+    assert!(
+        std::fs::read_to_string(space.dir().join("_config.md"))
+            .unwrap()
+            .contains("|  | slate | main | trunk | local only |")
+    );
+    let repos = s.project_repos();
+    assert_eq!(repos.iter().find(|p| p.name == "slate").unwrap().repo, None);
+}
+
+#[test]
+fn browse_refuses_a_folder_that_is_not_a_git_repo_or_is_in_the_space() {
+    let space = TempSpace::new();
+    space.put("_config.md", MAP);
+    let plain = repo(&space, "git/plain");
+    let spaces = space.spaces();
+    let s = spaces.default_space();
+    let home = space.home();
+    let inside = space.dir().join("projects");
+    std::fs::create_dir_all(inside.join(".git")).unwrap();
+
+    let err = s
+        .set_project_repo("slate", Some(plain.to_str().unwrap()), &home, Author::User)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "`{}` isn't a git repository (it has no .git)",
+            plain.display()
+        )
+    );
+    assert!(
+        s.set_project_repo("slate", Some(inside.to_str().unwrap()), &home, Author::User)
+            .is_err()
+    );
+    assert!(
+        s.set_project_repo("a/b", None, &home, Author::User)
+            .is_err()
+    );
+    assert_eq!(
+        std::fs::read_to_string(space.dir().join("_config.md")).unwrap(),
+        MAP
+    );
+}

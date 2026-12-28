@@ -204,6 +204,7 @@
           onsection={(next) => (w.settingsSection = next)}
           view={w.settings}
           spaces={w.spaces}
+          space={w.space?.name ?? null}
           onsave={(next) => void w.saveSettings(next)}
           onsavekeys={(keys) => {
             if (!w.settings) return Promise.resolve(null);
