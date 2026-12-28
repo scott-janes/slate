@@ -125,6 +125,9 @@ pub enum LeaderAction {
     AgentRun,
     /// Pick the agent, then run (`SPC a s`).
     AgentPick,
+    /// Run with options… on a plan: pick its tickets, mode, agent and
+    /// session (`SPC a o`).
+    AgentRunOptions,
     /// Show or hide the Agent panel (`SPC a p`).
     AgentPanel,
     /// REVIEW's diff side by side or inline (`SPC g d`).
@@ -136,7 +139,7 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -170,6 +173,7 @@ impl LeaderAction {
         Self::Help,
         Self::AgentRun,
         Self::AgentPick,
+        Self::AgentRunOptions,
         Self::AgentPanel,
         Self::DiffInline,
         Self::WeeklyReview,
@@ -212,6 +216,7 @@ impl LeaderAction {
             Self::Help => "help",
             Self::AgentRun => "agent-run",
             Self::AgentPick => "agent-pick",
+            Self::AgentRunOptions => "agent-run-options",
             Self::AgentPanel => "agent-panel",
             Self::DiffInline => "diff-inline",
             Self::WeeklyReview => "weekly-review",
@@ -255,6 +260,7 @@ impl LeaderAction {
             Self::Help => "?",
             Self::AgentRun => "aa",
             Self::AgentPick => "as",
+            Self::AgentRunOptions => "ao",
             Self::AgentPanel => "ap",
             Self::DiffInline => "gd",
             Self::WeeklyReview => "tw",
@@ -301,6 +307,7 @@ impl LeaderAction {
             Self::Help => "Help",
             Self::AgentRun => "Run with the default agent",
             Self::AgentPick => "Run with an agent…",
+            Self::AgentRunOptions => "Run with options…",
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
             Self::WeeklyReview => "Weekly review",

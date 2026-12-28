@@ -25,6 +25,7 @@ import { HARPOON_KEYS } from "./harpoonKeys";
 import { AGENT_PANEL_KEYS } from "./agent/panelKeys";
 import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
+import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
@@ -102,6 +103,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   help: ["palette", "which-key", "title-bar", "footer"],
   "agent-run": ["palette", "which-key", "write-header", "card-menu"],
   "agent-pick": ["palette", "which-key", "write-header"],
+  "agent-run-options": ["palette", "which-key", "write-header"],
   "agent-panel": ["palette", "which-key", "write-header", "status-bar"],
   "diff-inline": ["palette", "which-key", "button"],
   "weekly-review": ["palette", "which-key", "button", "row"],
@@ -351,6 +353,11 @@ export const SCOPES: Scope[] = [
     id: "run-project",
     rows: fromBindings(RUN_PROJECT_KEYS),
     places: { move: ["row"], choose: ["button", "row"], new: ["row"], cancel: ["button"] },
+  },
+  {
+    id: "run-options",
+    rows: fromBindings(RUN_OPTIONS_KEYS),
+    places: { run: ["button"], cancel: ["button"] },
   },
   {
     id: "review",

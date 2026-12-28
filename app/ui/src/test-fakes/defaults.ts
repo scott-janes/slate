@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 
 function splice(text: string, start: number, len: number, put: string[]): string {
@@ -61,6 +61,7 @@ export const defaultSettings = (): Settings => ({
       help: "?",
       "agent-run": "aa",
       "agent-pick": "as",
+      "agent-run-options": "ao",
       "agent-panel": "ap",
       "diff-inline": "gd",
       "weekly-review": "tw",
@@ -124,6 +125,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   help: "Help",
   "agent-run": "Run with the default agent",
   "agent-pick": "Run with an agent…",
+  "agent-run-options": "Run with options…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
   "weekly-review": "Weekly review",
@@ -203,6 +205,8 @@ export interface FakeOptions {
   guards?: Record<string, Guard>;
   /** A plan's Ticket Run Plan by plan path (slate-core `ticket_runs`); absent: one ticket, as Run always did. */
   ticketRuns?: Record<string, Omit<TicketRun, "plan">>;
+  /** Run with options…'s tickets by plan path (slate-core `run_options`). */
+  runChoices?: Record<string, RunChoice[]>;
   settings?: Settings;
   fonts?: string[];
   /** The configured Spaces; the first is this window's. Default: `notes`. */

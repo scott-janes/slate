@@ -60,6 +60,7 @@ export const moreItems = (w: AppWindow): MenuItem[] => [
   leaderItem(w, "harpoon-add"),
   leaderItem(w, "harpoon-menu"),
   leaderItem(w, "agent-pick", { separator: true }),
+  leaderItem(w, "agent-run-options"),
   leaderItem(w, "agent-panel"),
   leaderItem(w, "new-from-template", { separator: true }),
   leaderItem(w, "close-page", { separator: true }),
