@@ -163,7 +163,21 @@ describe("the Agent panel's controls", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Agent panel" })).toBeNull());
   });
 
-  it("SPC a p toggles the panel; with no run it says how to start one", async () => {
+  it("a run on a Page outside a plan has New session, Open in terminal and Sessions too, on that Page", async () => {
+    const backend = fakeBackend({ ...pages(), "inbox/idea.md": "# Idea\n" }, { page: "inbox/idea.md" });
+    render(App);
+    await focusEditor();
+    await userEvent.keyboard(" aa");
+    await screen.findByRole("region", { name: "Agent panel" });
+    for (const name of [/^New session/, /^Open in terminal/, /^Sessions/]) {
+      expect(within(panel()).getByRole("button", { name })).toBeEnabled();
+    }
+    await userEvent.click(within(panel()).getByRole("button", { name: /^Sessions/ }));
+    await screen.findByRole("dialog", { name: "Sessions" });
+    expect(backend.of("plan_sessions").at(-1)!.args).toMatchObject({ path: "inbox/idea.md" });
+  });
+
+    it("SPC a p toggles the panel; with no run it says how to start one", async () => {
     await start(PLAN);
     await userEvent.keyboard(" ap");
     expect(await screen.findByRole("region", { name: "Agent panel" })).toHaveTextContent("No runs yet");

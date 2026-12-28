@@ -815,11 +815,34 @@ fn a_run_on_a_page_outside_a_plan_is_logged_under_its_own_uid_and_lists_its_sess
         })
         .collect();
     assert_eq!(rows, [(id.as_str(), 1, true)]);
-    let (page, session, _) = notes(&config)
+    let stored = notes(&config)
         .plan_session_of("inbox/idea.md", &env)
         .unwrap();
     assert_eq!(
-        (page.as_str(), session.id.as_str()),
-        ("inbox/idea.md", id.as_str())
+        (
+            stored.page.as_str(),
+            stored.plan,
+            stored.session.id.as_str()
+        ),
+        ("inbox/idea.md", None, id.as_str())
+    );
+}
+
+#[test]
+fn a_live_process_on_a_page_outside_a_plan_lists_that_page() {
+    let live = vec![crate::agent::LiveProcess {
+        space: "notes".into(),
+        plan: "inbox/idea.md".into(),
+        session: "t1".into(),
+        agent: AgentKind::Claude,
+        last_active: 700,
+    }];
+
+    let rows = live_sessions("notes", &live, &[], |_| None);
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].plan.as_deref(), rows[0].pages.as_slice()),
+        (None, ["inbox/idea.md".to_string()].as_slice())
     );
 }

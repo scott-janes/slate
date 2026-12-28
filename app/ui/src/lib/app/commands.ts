@@ -84,8 +84,9 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
     w.toasts.error("Open a Page to run an agent on it");
     return;
   }
-  await w.session.flush();
-  await w.agents.run(name, path, agent, mode);
+  // A first run gives the Page (or its plan) a `uid:`: through coreEdit, so
+  // the open Page shows it in place instead of conflicting on the next save.
+  await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode));
 }
 
 /** SPC a s: pick the agent (a Telescope list), then run. */

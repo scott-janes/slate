@@ -252,7 +252,7 @@
           </li>
         {:else}
           <li class="px-3 py-6 text-center text-sm text-chrome-muted">
-            {view ? "No agent sessions for this plan yet: Run ▸ in its header (or SPC a a) starts one." : "Reading sessions…"}
+            {view ? "No agent sessions here yet: Run ▸ in the header (or SPC a a) starts one." : "Reading sessions…"}
           </li>
         {/each}
       </ul>

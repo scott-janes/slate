@@ -3,11 +3,11 @@
   // The Agent panel (bottom, SPC a p): the shown run's streamed output on
   // the left, this session's run history on the right (agent, command,
   // start and end, exit code, Pages touched), and the session's controls:
-  // Stop (<c-c>: the process ends, the plan's session is kept for the next
-  // run), New session (N: the plan's current session goes), Open in terminal
-  // (T: take the session over interactively), Sessions (S: the plan's
-  // Sessions view). j/k pick a run, q or <esc> closes. The history is the
-  // plans' run logs, so it survives a restart.
+  // Stop (<c-c>: the process ends, the session is kept for the next run),
+  // New session (N: the current session goes), Open in terminal (T: take
+  // the session over interactively), Sessions (S: the Sessions view), each
+  // for the run's plan, else its Page. j/k pick a run, q or <esc> closes.
+  // The history is the run logs, so it survives a restart.
   import KeyHints from "../KeyHints.svelte";
   import { type KeyHandlers, dispatchKey, keyHints, keysOf } from "../keymap";
   import { tick } from "svelte";
@@ -68,9 +68,9 @@
     return r.exit_code === 0 ? "done" : `exit ${r.exit_code}`;
   }
 
-  /** The shown run's plan's Sessions view. */
+  /** The Sessions view of the shown run's plan, else of its Page. */
   function openSessions() {
-    if (run?.plan) agents.openSessions(run.space, run.plan);
+    if (run) agents.openSessions(run.space, run.plan ?? run.page);
   }
 
   const agentName = (r: AgentRun) => (r.agent === "claude" ? "Claude" : "OpenCode");
@@ -100,9 +100,9 @@
     {/if}
     <div class="ml-auto flex items-center gap-1.5">
       <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>{keysOf(AGENT_PANEL_KEYS, "stop")}</kbd></button>
-      <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
-      <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={() => void agents.openInTerminal()}>Open in terminal <kbd>T</kbd></button>
-      <button class="btn btn-quiet btn-sm" disabled={!run?.plan} onclick={openSessions}>Sessions <kbd>S</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.openInTerminal()}>Open in terminal <kbd>T</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={openSessions}>Sessions <kbd>S</kbd></button>
       <button class="btn btn-quiet btn-sm" aria-label="Close the Agent panel" onclick={onclose}>×</button>
     </div>
   </header>
@@ -156,7 +156,7 @@
             {/if}
           </li>
         {:else}
-          <li class="px-3 py-2 text-xs text-chrome-muted">Runs show here, kept per plan across restarts.</li>
+          <li class="px-3 py-2 text-xs text-chrome-muted">Runs show here, kept across restarts.</li>
         {/each}
       </ul>
     </aside>

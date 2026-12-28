@@ -274,15 +274,15 @@ export const MENU_ITEMS: MenuItem[] = [
 
 /**
  * A card's menu: the common items, then (an agent's next step) "Run:
- * <step>" (r), and (a plan, or a Page in one) its Sessions (S).
+ * <step>" (r), and (a Page card) its Sessions (S): its plan's, else its own.
  */
 export function menuItems(card: Card): MenuItem[] {
   const items = [...MENU_ITEMS];
   if (card.page?.run) items.push({ ...RUN_ITEM, label: `Run: ${card.page.run}` });
-  if (card.page && (card.kind === "plan" || card.page.plan)) items.push(SESSIONS_ITEM);
+  if (card.page) items.push(SESSIONS_ITEM);
   return items;
 }
 
-/** The menu's Run (an agent's next step) and Sessions (a plan's), on the cards that have them. */
+/** The menu's Run (an agent's next step) and Sessions (its plan's, else its Page's), on the cards that have them. */
 export const RUN_ITEM: MenuItem = { id: "run", key: "r", label: "Run" };
 export const SESSIONS_ITEM: MenuItem = { id: "sessions", key: "S", label: "Sessions…" };

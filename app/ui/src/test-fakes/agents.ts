@@ -51,6 +51,9 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const text = F.pagesOf(space)[path] ?? "";
       const kind = front(text, "type");
       const mode = (args.mode as RunMode | null) ?? (kind === "ticket" ? "terminal" : "headless");
+      // The run log is the session Page's: it gets a uid first (prepare_run).
+      const owner = F.sessionPage(space, path);
+      if (owner) F.ensureUid(space, owner);
       return F.startRun(space, path, agent, mode, `/sw:${kind === "ticket" ? "build" : "grill"} "/Users/me/${space}/${path}"`);
     }
     case "agent_send_answers": {
@@ -107,8 +110,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     }
     case "plan_sessions": {
       const space = F.shown(args.space);
-      const plan = F.planOf(space, args.path as string) ?? (args.path as string);
-      if (F.pagesOf(space)[plan] === undefined) throw `no Page \`${args.path}\`, so it has no sessions`;
+      const plan = F.sessionPage(space, args.path as string);
+      if (!plan) throw `no Page \`${args.path}\`, so it has no sessions`;
       const text = F.pagesOf(space)[plan] ?? "";
       const current = F.currentSessions[plan]?.split(":")[1] ?? null;
       const title = text.split("\n").find((l) => l.startsWith("# "))?.slice(2) ?? plan;
@@ -117,7 +120,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     case "session_make_current":
     case "session_forget": {
       const space = F.shown(args.space);
-      const plan = F.planOf(space, args.path as string) ?? (args.path as string);
+      const plan = F.sessionPage(space, args.path as string);
+      if (!plan) throw `no Page \`${args.path}\``;
       const id = (args.session as string).split(":")[1];
       if (cmd === "session_make_current") F.currentSessions[plan] = args.session as string;
       else {

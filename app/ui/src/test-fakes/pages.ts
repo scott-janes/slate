@@ -128,14 +128,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
       const here = F.pagesOf(space);
       const path = args.path as string;
       if (!(path in here)) throw `no Page \`${path}\` in Space \`${space}\``;
-      let uid = front(here[path], "uid");
-      if (!uid) {
-        uid = `fake${String(++F.uids).padStart(4, "0")}`;
-        here[path] = here[path].startsWith("---\n")
-          ? here[path].replace(/\n---\n/, `\nuid: ${uid}\n---\n`)
-          : `---\nuid: ${uid}\n---\n${here[path]}`;
-      }
-      return `slate://${space}/page/${uid}`;
+      return `slate://${space}/page/${F.ensureUid(space, path)}`;
     }
     case "for_claude": {
       const space = F.shown(args.space);

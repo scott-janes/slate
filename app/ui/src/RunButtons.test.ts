@@ -100,6 +100,7 @@ async function write(page: string, options: Parameters<typeof fakeBackend>[1] = 
   return backend;
 }
 
+const docText = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!.state.doc.toString();
 const runButton = () => screen.findByRole("button", { name: /^Run ▸/ });
 
 describe("the WRITE header's run button", () => {
@@ -344,6 +345,21 @@ describe("Sessions on a Page outside a plan", () => {
     await userEvent.click(within(sessionRow(view, "t1")).getByRole("button", { name: /Open in terminal/ }));
     await waitFor(() => expect(backend.of("agent_open_terminal")).toHaveLength(1));
     expect(backend.of("agent_open_terminal")[0].args).toMatchObject({ path: IDEA, session: "claude:t1" });
+  });
+});
+
+describe("a first run on a Page with no uid", () => {
+  it("gives the open Page its uid in place, so the next save isn't a conflict", async () => {
+    const IDEA = "inbox/idea.md";
+    const backend = fakeBackend({ ...pages(), [IDEA]: "# Idea\n" }, { page: IDEA });
+    render(App);
+    await focusEditor();
+
+    await userEvent.click(await runButton());
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.pages[IDEA]).toBe("---\nuid: fake0001\n---\n# Idea\n");
+    await waitFor(() => expect(docText()).toBe("---\nuid: fake0001\n---\n# Idea\n"));
+    expect(document.querySelector("[data-toast=error]")).toBeNull();
   });
 });
 

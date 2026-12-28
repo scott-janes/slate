@@ -219,13 +219,13 @@ export class AgentStore {
     }
   }
 
-  /** New session: the plan's next run starts afresh. */
+  /** New session: the next run (of the plan, else the Page) starts afresh. */
   async newSession() {
     const t = this.target();
     if (!t) return;
     try {
       await api.agentNewSession(t.space, t.path);
-      this.host.notice("New session: the plan's next run starts a fresh one");
+      this.host.notice("New session: the next run starts a fresh one");
     } catch (e) {
       this.host.report(message(e));
     }

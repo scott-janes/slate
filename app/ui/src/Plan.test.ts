@@ -384,6 +384,8 @@ describe("the Board", () => {
       "Blocked b",
       "To do t",
       "Tick x",
+      // Any Page card: its plan's sessions, else its own.
+      "Sessions… S",
       "Copy link y",
       "Copy for Claude c",
     ]);

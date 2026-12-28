@@ -161,6 +161,24 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     }
     return null;
   };
+  /** The Page whose sessions `path` shares, as `Space::session_page`: a grill
+   * round's `page:` (else the Page), then its plan, else itself; null when missing. */
+  const sessionPage = (space: string, path: string): string | null => {
+    const text = pagesOf(space)[path];
+    const about = text?.match(/^type: grill-round$/m) ? text.match(/^page: (.+)$/m)?.[1] : undefined;
+    const subject = about ?? path;
+    return planOf(space, subject) ?? (pagesOf(space)[subject] === undefined ? null : subject);
+  };
+  /** The Page's `uid:`, given one first when it has none (`fake0001`, …), as `Space::ensure_uid`. */
+  const ensureUid = (space: string, path: string): string => {
+    const here = pagesOf(space);
+    let uid = here[path].match(/^uid: (.+)$/m)?.[1];
+    if (!uid) {
+      uid = `fake${String(++uids).padStart(4, "0")}`;
+      here[path] = here[path].startsWith("---\n") ? here[path].replace(/\n---\n/, `\nuid: ${uid}\n---\n`) : `---\nuid: ${uid}\n---\n${here[path]}`;
+    }
+    return uid;
+  };
   const startRun = (space: string, path: string, agent: AgentKind, mode: RunMode, prompt: string): AgentRun => {
     const run: AgentRun = {
       id: agentRuns.length + 1,
@@ -303,6 +321,8 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     connected,
     connectStatus,
     planOf,
+    sessionPage,
+    ensureUid,
     startRun,
     view,
     spaceView,

@@ -143,7 +143,8 @@ is `space-format/` (start at its `index.md`).
   `sessions` (its sessions from it); `transcript.rs` reads Claude Code's
   own session transcript (`~/.claude/projects/<cwd, non-alphanumerics as
   ->/<id>.jsonl`) read-only, each tool call with its target
-  (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs` is which Pages an MCP session wrote lately,
+  (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs`
+  is which Pages an MCP session wrote lately,
   published as small files in the cache root's `.presence/` (never in a
   Space); `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
   faked in tests).

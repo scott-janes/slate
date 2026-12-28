@@ -136,7 +136,7 @@ pub fn agent_send_answers(
     let agent = on_space(&window, &state, &space, |s| {
         Ok(s.plan_session_of(&path, &state.agent_env)
             .ok()
-            .map(|(_, a, _)| a.agent))
+            .map(|s| s.session.agent))
     })?;
     start_run(
         &window,
@@ -188,7 +188,12 @@ pub fn agent_open_terminal(
     session: Option<String>,
 ) -> CommandResult<crate::agent::RunRecord> {
     let env = &state.agent_env;
-    let (plan, stored, cwd) = on_space(&window, &state, &space, |s| s.plan_session_of(&path, env))?;
+    let super::StoredSession {
+        page: plan,
+        plan: in_plan,
+        session: stored,
+        cwd,
+    } = on_space(&window, &state, &space, |s| s.plan_session_of(&path, env))?;
     let session = match session {
         Some(s) => {
             AgentSession::parse(&s).ok_or_else(|| format!("no session `{s}`: <agent>:<id>"))?
@@ -226,7 +231,7 @@ pub fn agent_open_terminal(
         id: 0,
         space,
         page: path,
-        plan: Some(plan),
+        plan: in_plan,
         plan_uid: None,
         agent: session.agent,
         mode: RunMode::Terminal,

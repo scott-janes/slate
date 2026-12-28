@@ -371,20 +371,22 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// The plan's stored session and its folder, for Open in terminal.
-    pub fn plan_session_of(
-        &self,
-        path: &str,
-        env: &AgentEnv,
-    ) -> CommandResult<(String, AgentSession, PathBuf)> {
+    /// The stored session of the Page's plan (else of the Page) and its
+    /// folder, for Open in terminal.
+    pub fn plan_session_of(&self, path: &str, env: &AgentEnv) -> CommandResult<StoredSession> {
         self.with(|space| {
-            let plan = space
+            let page = space
                 .session_page(path)
                 .ok_or_else(|| format!("no Page `{path}`, so it has no agent session"))?;
             let session = space.agent_session(path, &self.run_log()).ok_or_else(|| {
-                format!("`{plan}` has no agent session yet: run an agent on it first (SPC a a)")
+                format!("`{page}` has no agent session yet: run an agent on it first (SPC a a)")
             })?;
-            Ok((plan.clone(), session, space.agent_cwd(&plan, &env.home)))
+            Ok(StoredSession {
+                plan: space.plan_of(&page),
+                cwd: space.agent_cwd(&page, &env.home),
+                page,
+                session,
+            })
         })
     }
 
@@ -413,6 +415,18 @@ impl WindowSpace<'_> {
             self.wrote(w);
         }
     }
+}
+
+/// The session a Page shares ([`WindowSpace::plan_session_of`]).
+#[derive(Debug, Clone)]
+pub struct StoredSession {
+    /// Its plan's `plan.md`, else the Page itself: the session's key.
+    pub page: String,
+    /// The plan, when it is one.
+    pub plan: Option<String>,
+    pub session: AgentSession,
+    /// Where it runs.
+    pub cwd: PathBuf,
 }
 
 /// A plan's agent sessions, as its Sessions view shows them.
@@ -494,12 +508,17 @@ pub fn live_sessions(
             continue;
         }
         let plan = plan_of(&l.plan);
+        // A process on a Page outside any plan is keyed by that Page.
+        let pages = match plan {
+            Some(_) => Vec::new(),
+            None => vec![l.plan.clone()],
+        };
         rows.push(LiveSession {
             id: l.session.clone(),
             agent: l.agent.short().to_string(),
             plan_title: plan.as_ref().map(|(_, t)| t.clone()),
             plan: plan.map(|(p, _)| p),
-            pages: Vec::new(),
+            pages,
             last_seen: l.last_active,
         });
     }
@@ -573,25 +592,28 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// The plan of the Page at `path`: its `plan.md` and title.
     /// The Page whose sessions `path` shares (its plan, else itself, see
     /// `Space::session_page`) and that Page's title.
     fn session_page_and_title(space: &Space, path: &str) -> Option<(String, String)> {
         let owner = space.session_page(path)?;
-        let page = space.read(&owner).ok()?;
-        let title = slate_core::page_cards::PageCard::read(space.name(), &owner, page.text())
-            .map(|c| c.title)
-            .unwrap_or_else(|| slate_core::search::title(&owner, page.text()));
-        Some((owner, title))
+        Some((owner.clone(), Self::title_of(space, &owner)?))
     }
 
+    /// The plan of the Page at `path`: its `plan.md` and title.
     pub(super) fn plan_and_title(space: &Space, path: &str) -> Option<(String, String)> {
         let plan = space.plan_of(path)?;
-        let page = space.read(&plan).ok()?;
-        let title = slate_core::page_cards::PageCard::read(space.name(), &plan, page.text())
-            .map(|c| c.title)
-            .unwrap_or_else(|| plan.clone());
-        Some((plan, title))
+        Some((plan.clone(), Self::title_of(space, &plan)?))
+    }
+
+    /// A plan's or Page's title: its card's, else its first `# ` heading,
+    /// else its file name. None when it can't be read.
+    fn title_of(space: &Space, path: &str) -> Option<String> {
+        let page = space.read(path).ok()?;
+        Some(
+            slate_core::page_cards::PageCard::read(space.name(), path, page.text())
+                .map(|c| c.title)
+                .unwrap_or_else(|| slate_core::search::title(path, page.text())),
+        )
     }
 
     /// The sessions of the plan holding the Page at `path` (else of the
