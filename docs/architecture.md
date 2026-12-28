@@ -183,7 +183,9 @@ is `space-format/` (start at its `index.md`).
   its Claude transcripts (and each one's folder) to the Trash through
   `Trash` (`SystemTrash` runs macOS `trash`), its OpenCode sessions with
   `opencode session delete`, its and its tickets' run logs and `.session`
-  files deleted, never a Page; `Cleanup` is the report; `transcript.rs` reads Claude Code's
+  files deleted (kept when something was skipped, to retry), never a Page;
+  a plan with a run under way waits, a session another log uses
+  (`RunLog::sessions_elsewhere`) stays; `Cleanup` is the report; `transcript.rs` reads Claude Code's
   own session transcript (`~/.claude/projects/<cwd, non-alphanumerics as
   ->/<id>.jsonl`) read-only, each tool call with its target
   (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs`

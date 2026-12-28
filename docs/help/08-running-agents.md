@@ -56,9 +56,12 @@ tool call with what it touched, as the Agent panel shows it).
 
 Once a plan has been Done for more than 7 days, slate cleans up after it
 (once a day): its Claude sessions, and its tickets', go to the Trash (Put
-Back undoes it), its OpenCode sessions are removed (skipped, with a
-toast, when `opencode` isn't there), and slate's run logs for it are
-deleted. Its Pages are never touched. One toast says what went. Settings
+Back undoes it), its OpenCode sessions are removed, and slate's run logs
+for it are deleted. Its Pages are never touched. One toast says what
+went. What can't go (`opencode` isn't there, say) is a toast, and slate
+tries again the next day. A plan with a run under way waits, a session
+another plan or Page still uses stays, and a plan with no `done:` date is
+never cleaned up. Settings
 → Agents → **Clean up sessions after** sets the days; 0 never cleans up.
 
 ## The Agent panel

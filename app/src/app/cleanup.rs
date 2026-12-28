@@ -47,22 +47,56 @@ pub fn cleaned_notice(done: &Cleanup, days: u32) -> Option<String> {
     ))
 }
 
-/// The toast for what a cleanup couldn't remove, or none.
+/// The toast for what a cleanup couldn't remove (the first three, then how
+/// many more), or none.
 pub fn skipped_notice(done: &Cleanup) -> Option<String> {
-    (!done.skipped.is_empty()).then(|| format!("Not cleaned up: {}", done.skipped.join("; ")))
+    let n = done.skipped.len();
+    (n > 0).then(|| {
+        let shown = done.skipped[..n.min(3)].join("; ");
+        match n {
+            0..=3 => format!("Not cleaned up (tried again tomorrow): {shown}"),
+            _ => format!(
+                "Not cleaned up (tried again tomorrow): {shown}; and {} more",
+                n - 3
+            ),
+        }
+    })
+}
+
+/// Set while a cleanup runs: one at a time.
+static CLEANING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Clears `CLEANING` however the cleanup ends (a panic too).
+struct Cleaning;
+
+impl Drop for Cleaning {
+    fn drop(&mut self) {
+        CLEANING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// Cleans up every Space's done plans off this thread; its toasts.
 pub fn clean_up_soon<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
     use tauri::{Emitter, Manager};
+    if CLEANING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let handle = handle.clone();
     std::thread::spawn(move || {
+        let _cleaning = Cleaning;
         let state = handle.state::<State>();
-        let days = state
-            .config
-            .load_settings()
-            .map(|s| s.agents.cleanup_days)
-            .unwrap_or(7);
+        // Settings that don't read: no cleanup (they may say never).
+        let days = match state.config.load_settings() {
+            Ok(s) => s.agents.cleanup_days,
+            Err(e) => {
+                let text = format!("Sessions not cleaned up: can't read Settings: {e}");
+                let _ = handle.emit(
+                    AGENT_EVENT,
+                    crate::agent::AgentEvent::Notice { text, error: true },
+                );
+                return;
+            }
+        };
         let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
         let trash = slate_core::cleanup::SystemTrash(&runner);
         let log = slate_core::runs::RunLog::new(state.config.runs_dir());
@@ -146,7 +180,17 @@ mod tests {
         };
         assert_eq!(
             skipped_notice(&done).as_deref(),
-            Some("Not cleaned up: OpenCode session oc-1 not removed: opencode isn't installed")
+            Some(
+                "Not cleaned up (tried again tomorrow): OpenCode session oc-1 not removed: opencode isn't installed"
+            )
+        );
+        let many = Cleanup {
+            skipped: (1..=5).map(|n| format!("s{n}")).collect(),
+            ..Cleanup::default()
+        };
+        assert_eq!(
+            skipped_notice(&many).as_deref(),
+            Some("Not cleaned up (tried again tomorrow): s1; s2; s3; and 2 more")
         );
     }
 }

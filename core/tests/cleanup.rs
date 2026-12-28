@@ -265,7 +265,120 @@ fn opencode_missing_skips_its_sessions_and_says_so_the_rest_still_go() {
         done.trashed,
         vec![w.a.clone(), w.a_dir.clone(), w.b.clone()]
     );
-    assert_eq!(done.logs, 3);
+    // Something skipped: the plan's logs stay, so tomorrow tries again.
+    assert_eq!(done.plans, vec![OLD.to_string()]);
+    assert_eq!(done.logs, 0);
+    assert_eq!(w.log.runs("plan-old").len(), 3);
+
+    let installed = FakeOpenCode::new(true);
+    let again = space.clean_up_sessions(7, today(), &w.log, &w.env.home(), &installed, &trash);
+    assert_eq!(again.opencode, vec!["oc-1".to_string()]);
+    assert_eq!(again.logs, 3);
+}
+
+#[test]
+fn opencode_failing_is_skipped_with_what_it_said() {
+    let w = world();
+    let space = w.env.spaces().default_space().clone();
+    struct Failing;
+    impl CommandRunner for Failing {
+        fn run(&self, _: &str, _: &[&str], _: &Path) -> Result<Ran, String> {
+            Ok(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "no such session\n".into(),
+            })
+        }
+    }
+
+    let done = space.clean_up_sessions(
+        7,
+        today(),
+        &w.log,
+        &w.env.home(),
+        &Failing,
+        &FakeTrash::new(),
+    );
+
+    assert_eq!(
+        done.skipped,
+        vec!["OpenCode session oc-1 not removed: no such session".to_string()]
+    );
+}
+
+#[test]
+fn a_session_another_plan_or_page_still_uses_is_left_alone() {
+    let w = world();
+    let space = w.env.spaces().default_space().clone();
+    // sess-a is now also an Inbox Page's current session, and sess-b ran
+    // for the open plan too.
+    w.log
+        .set_current("inbox-page", Some(&claude("sess-a")))
+        .unwrap();
+    w.log
+        .append(&run(5, "plan-open", AgentKind::Claude, "sess-b", None))
+        .unwrap();
+    let trash = FakeTrash::new();
+
+    let done = space.clean_up_sessions(
+        7,
+        today(),
+        &w.log,
+        &w.env.home(),
+        &FakeOpenCode::new(true),
+        &trash,
+    );
+
+    assert_eq!(done.trashed, Vec::<PathBuf>::new());
+    assert_eq!(done.opencode, vec!["oc-1".to_string()]);
+    assert!(w.a.exists() && w.b.exists());
+}
+
+#[test]
+fn a_plan_with_a_run_under_way_waits() {
+    let w = world();
+    let space = w.env.spaces().default_space().clone();
+    let mut live = run(6, "plan-old", AgentKind::Claude, "sess-a", None);
+    live.running = true;
+    w.log.append(&live).unwrap();
+
+    let done = space.clean_up_sessions(
+        7,
+        today(),
+        &w.log,
+        &w.env.home(),
+        &FakeOpenCode::new(true),
+        &FakeTrash::new(),
+    );
+
+    assert_eq!(done, Cleanup::default());
+    assert!(w.a.exists());
+}
+
+#[test]
+fn done_exactly_7_days_ago_or_without_a_done_date_stays() {
+    let w = world();
+    let space = w.env.spaces().default_space().clone();
+    w.env.put(
+        OLD,
+        "---\ntype: plan\nuid: plan-old\nstatus: done\ndone: 2026-12-21\n---\n# Old\n",
+    );
+    let opencode = FakeOpenCode::new(true);
+    let trash = FakeTrash::new();
+    assert_eq!(
+        space.clean_up_sessions(7, today(), &w.log, &w.env.home(), &opencode, &trash),
+        Cleanup::default()
+    );
+
+    w.env.put(
+        OLD,
+        "---\ntype: plan\nuid: plan-old\nstatus: done\n---\n# Old\n",
+    );
+    assert_eq!(
+        space.clean_up_sessions(7, today(), &w.log, &w.env.home(), &opencode, &trash),
+        Cleanup::default()
+    );
+    assert_eq!(w.log.runs("plan-old").len(), 3);
 }
 
 #[test]

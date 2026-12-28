@@ -4,8 +4,10 @@
 //! Trash through an injected [`Trash`], its OpenCode sessions are deleted
 //! with `opencode session delete` through `CommandRunner` (missing or
 //! failing: skipped and reported), and its run log and `.session` files
-//! (the plan's and its tickets', `crate::runs`) are deleted. Pages and
-//! worktrees are never touched. [`Cleanup`] is what went, for one toast.
+//! (the plan's and its tickets', `crate::runs`) are deleted, unless
+//! something was skipped (kept, so the next cleanup retries). A plan with a
+//! run under way waits; a session another plan or Page uses stays. Pages
+//! and worktrees are never touched. [`Cleanup`] is what went, for one toast.
 
 use std::path::{Path, PathBuf};
 
@@ -142,11 +144,19 @@ impl Space {
                 owners.push((uid, ticket.path));
             }
         }
+        let uids: Vec<String> = owners.iter().map(|(u, _)| u.clone()).collect();
+        // A run under way: the plan waits for another day.
+        if uids.iter().any(|u| log.runs(u).iter().any(|r| r.running)) {
+            return;
+        }
+        // A session another plan or Page still uses stays.
+        let elsewhere = log.sessions_elsewhere(&uids);
         // Every session: each owner's current one, then each run's (in the
         // folder it ran in), once each.
         let mut sessions: Vec<(AgentSession, PathBuf)> = Vec::new();
         let mut add = |session: AgentSession, cwd: PathBuf| {
-            if !sessions.iter().any(|(s, _)| s.id == session.id) {
+            if !elsewhere.contains(&session.id) && !sessions.iter().any(|(s, _)| s.id == session.id)
+            {
                 sessions.push((session, cwd));
             }
         };
@@ -169,6 +179,7 @@ impl Space {
                 );
             }
         }
+        let skipped_before = done.skipped.len();
         for (session, cwd) in sessions {
             match session.agent {
                 AgentKind::Claude => {
@@ -201,7 +212,11 @@ impl Space {
                 }
             }
         }
-        for (uid, _) in &owners {
+        // Something couldn't go: the logs stay, so the next cleanup retries.
+        if done.skipped.len() > skipped_before {
+            return;
+        }
+        for uid in &uids {
             match log.remove(uid) {
                 Ok(n) => done.logs += n,
                 Err(e) => done.skipped.push(format!("run log {uid} not deleted: {e}")),

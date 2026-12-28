@@ -180,9 +180,11 @@ impl RunLog {
         }
     }
 
-    /// Deletes the plan's (or ticket's) run log and `.session` file (and
-    /// its lock); returns how many of the two there were.
+    /// Deletes the plan's (or ticket's) run log and `.session` file, under
+    /// its log lock (left in place, as `forget` leaves it); returns how
+    /// many of the two there were.
     pub fn remove(&self, uid: &str) -> std::io::Result<usize> {
+        let _lock = self.lock(uid)?;
         let mut removed = 0;
         for file in [self.file(uid), self.session_file(uid)] {
             match std::fs::remove_file(file) {
@@ -191,8 +193,33 @@ impl RunLog {
                 Err(e) => return Err(e),
             }
         }
-        let _ = std::fs::remove_file(self.dir.join(format!(".{}.lock", file_name(uid))));
         Ok(removed)
+    }
+
+    /// The session ids any log or `.session` file other than `uids`' uses.
+    pub fn sessions_elsewhere(&self, uids: &[String]) -> std::collections::HashSet<String> {
+        let mine: Vec<String> = uids.iter().map(|u| file_name(u)).collect();
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Default::default();
+        };
+        let mut ids = std::collections::HashSet::new();
+        for path in entries.flatten().map(|e| e.path()) {
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if stem.starts_with('.') || mine.iter().any(|m| m == stem) {
+                continue;
+            }
+            match path.extension().and_then(|e| e.to_str()) {
+                Some("jsonl") => ids.extend(read_file(&path).into_iter().filter_map(|r| r.session)),
+                Some("session") => {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    ids.extend(AgentSession::parse(&text).map(|s| s.id));
+                }
+                _ => {}
+            }
+        }
+        ids
     }
 
     /// Drops session `session`'s runs from the plan's log (the rest kept,
