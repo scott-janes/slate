@@ -127,12 +127,16 @@ is `space-format/` (start at its `index.md`).
   `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
   reads `git worktree list`. Every git call goes through `CommandRunner`.
 - `ticket_runs.rs` is the **Ticket Run Plan** (pure, no processes):
-  `Space::ticket_run_plan` gives a plan's best one (a parallel run of its
-  open tickets, new sessions, when two or more are ready and Settings →
-  Agents' `run_mode` is `auto`; else its first ready ticket alone in the
-  plan's session; `max_at_once` from Settings) and `TicketRunPlan::label`
-  the Run button's words; `Space::tickets_to_start` which tickets to start
-  now (ready, not started, room beside the started ones not yet Done).
+  `Space::ticket_run_plan` gives a plan's best one (with Settings →
+  Agents' `run_mode` `auto`: a parallel run of its open tickets, new
+  sessions, when two or more are ready; else a continuous run of them in
+  blocker order, one at a time, when two or more are open; else its first
+  ready ticket alone in the plan's session; `max_at_once` from Settings)
+  and `TicketRunPlan::label` the Run button's words;
+  `Space::tickets_to_start` which tickets to start now (ready, not
+  started, room beside the started ones not yet Done); `run_stopped`
+  where a continuous run stops (a ticket it started in Blocked or Awaiting
+  you, `RunStop`).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for
@@ -330,12 +334,16 @@ is `space-format/` (start at its `index.md`).
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
   - `spaces.rs` a window's Space view, the Space list, add/create.
-  - `ticket_runs.rs` `TicketRuns`, the plans' parallel runs under way (in
-    `State`, lost on quit): `start` starts what core's
-    `tickets_to_start` says, each ticket as `RunFor::Worktree`; the
-    watcher calls `advance` on each change in the Space (off its thread),
-    so a ticket's Done starts what it unblocked (an `AgentEvent::Notice`
-    toast each); a run ends once none of its tickets is open. The
+  - `ticket_runs.rs` `TicketRuns`, the plans' parallel and continuous
+    runs under way (in `State`, lost on quit): `start` starts what core's
+    `tickets_to_start` says (a parallel run's tickets as
+    `RunFor::Worktree`; a continuous run's in the main checkout as
+    `RunFor::TicketSession`, a session of each ticket's own, or
+    `RunFor::NextStep`, the plan's); the watcher calls `advance` on each
+    change in the Space (off its thread), so a ticket's Done starts the
+    next and a continuous run's ticket in Blocked or Awaiting you stops it
+    (an `AgentEvent::Notice` toast each, `Advanced`); a run ends once none
+    of its tickets is open. The
     commands are `ticket_run_plan` (what Run will do) and
     `agent_run_plan`.
   - `watch.rs` one watcher per configured, existing Space (`SpaceWatchers`,

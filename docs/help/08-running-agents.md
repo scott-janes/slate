@@ -108,11 +108,20 @@ once, up to **Max at once** (3), each as Build in a worktree: its own
 worktree, terminal and session. As each ticket reaches Done, slate
 starts the tickets it unblocked (a toast names each), until every
 ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
-nothing and keeps its slot. With one ready ticket, Run builds it as
-before. The run lives while slate is open: after a restart, Run again
-picks up from the Board.
+nothing and keeps its slot.
 
-Settings → Agents → **Run mode**: **Auto** (the above) or **One ticket**
+With one ready ticket and more after it, Run says **Run 4 in order**: it
+builds the plan's open tickets one after another in blocker order, in
+the repo itself (no worktrees), each in a new terminal titled with its
+id. The next starts when the last reaches Done. The run stops with a
+toast as soon as a ticket goes to Blocked or Awaiting you; Run again
+picks up from there. Each ticket gets a new session. With a single ticket left,
+Run builds it as before.
+
+A run lives while slate is open: after a restart, Run again picks up from
+the Board.
+
+Settings → Agents → **Run mode**: **Auto** (parallel or in order, as above) or **One ticket**
 (Run always builds the next ticket, in the main checkout and the plan's
 session); **Max at once**: how many of a plan's tickets build at the same
 time.
