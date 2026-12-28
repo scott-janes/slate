@@ -243,6 +243,8 @@ export class AppWindow {
   readonly pickers: ReturnType<typeof createPickers>;
   readonly keys: AppKeys;
 
+  /** The theme and font the previews draw with; undefined until the settings are read. */
+  readonly look = $derived(this.settings ? { theme: this.settings.settings.appearance.theme, font: this.settings.font } : undefined);
   readonly layout = $derived(this.settings?.settings.preview.layout ?? "side-by-side");
   /** The preview shows beside (or instead of) the editor; zen hides it. */
   readonly showPreview = $derived(this.layout !== "hidden" && !this.zen);

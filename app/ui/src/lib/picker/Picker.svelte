@@ -24,6 +24,7 @@
   import { latest } from "../latest";
   import Preview from "../Preview.svelte";
   import type { ThemeId } from "../api";
+  import { THEMES } from "../themes";
   import { clearMarks, markLine, markWords } from "./highlight";
   import type { OpenHow, PickerPreview, PickerResult, PickerSource } from "./source";
   import { rangeParts } from "./sources";
@@ -39,7 +40,7 @@
     space?: string | null;
   }
 
-  let { source, onclose, look = { theme: "tokyo-night-moon", font: "" }, space = null }: Props = $props();
+  let { source, onclose, look = { theme: THEMES[0].id, font: "" }, space = null }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let query = $state(source.memory?.query ?? "");
@@ -122,18 +123,21 @@
     list?.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" });
   });
 
+  /** Marks a search hit's line and words in the preview; `scroll` brings the line into view. */
+  function markHit(p: PickerPreview, scroll: boolean) {
+    if (!("markdown" in p) || (!p.line && !p.words?.length)) return;
+    const root = previewPane?.querySelector<HTMLElement>("[data-testid=picker-preview]");
+    if (!root || preview !== p) return;
+    clearMarks(root);
+    markWords(root, p.words ?? []);
+    const block = p.line ? markLine(root, p.line) : null;
+    if (scroll) block?.scrollIntoView?.({ block: "center" });
+  }
+
   /** A search hit's preview: its line marked and in view, its words marked. */
   $effect(() => {
     const p = preview;
-    if (!p || !("markdown" in p) || (!p.line && !p.words?.length)) return;
-    void tick().then(() => {
-      const root = previewPane?.querySelector<HTMLElement>("[data-testid=picker-preview]");
-      if (!root || preview !== p) return;
-      clearMarks(root);
-      markWords(root, p.words ?? []);
-      const block = p.line ? markLine(root, p.line) : null;
-      block?.scrollIntoView?.({ block: "center" });
-    });
+    if (p) void tick().then(() => markHit(p, true));
   });
 
   function move(by: number) {
@@ -428,7 +432,17 @@
               {#if "markdown" in preview}
                 <!-- WRITE's preview, so mermaid is drawn and code highlighted as there. -->
                 <div class="picker-preview" data-testid="picker-preview">
-                  <Preview text={preview.markdown} theme={look.theme} font={look.font} ontoggle={() => {}} path={selected?.id ?? null} {space} embedded />
+                  <!-- Read-only: links and task boxes do nothing here. A highlighted block or drawn diagram is marked again. -->
+                  <Preview
+                    text={preview.markdown}
+                    theme={look.theme}
+                    font={look.font}
+                    ontoggle={() => {}}
+                    path={selected?.id ?? null}
+                    {space}
+                    embedded
+                    onredraw={() => preview && markHit(preview, false)}
+                  />
                 </div>
               {:else}
                 <pre class="px-5 py-4 font-mono text-xs whitespace-pre-wrap" data-testid="picker-preview">{preview.text}</pre>

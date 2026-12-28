@@ -456,25 +456,44 @@ fn a_title_match_outranks_a_body_saying_it_often() {
 #[test]
 fn an_index_of_the_old_schema_rebuilds_itself() {
     let env = TempSpace::new();
-    env.put("a.md", "---\nstatus: blocked\n---\n# A\n");
+    env.put("a.md", "# A\n\nheron\n");
     drop(open(&env));
+    // Changed with its size and modified time kept: catching up can't see it, only a rebuild.
+    let file = env.root().join("notes/a.md");
+    let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+    std::fs::write(&file, "# A\n\negret\n").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
     let manifest = env.root().join("cache/notes/search/pages.json");
-    let text = std::fs::read_to_string(&manifest).unwrap();
-    let old = text.replacen(
-        &format!(
-            "\"version\":{}",
-            text.split("\"version\":")
-                .nth(1)
-                .unwrap()
-                .split(',')
-                .next()
-                .unwrap()
-        ),
-        "\"version\":1",
-        1,
-    );
-    std::fs::write(&manifest, old).unwrap();
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest).unwrap()).unwrap();
+    json["version"] = serde_json::json!(1);
+    std::fs::write(&manifest, json.to_string()).unwrap();
 
     let index = open(&env);
-    assert_eq!(paths(&index, "fm:blocked"), ["a.md"]);
+    assert_eq!(paths(&index, "egret"), ["a.md"]);
+    assert!(paths(&index, "heron").is_empty());
+}
+
+#[test]
+fn the_snippet_follows_the_querys_scope() {
+    let env = TempSpace::new();
+    env.put(
+        "plans/a/plan.md",
+        "---\ntype: plan\nstatus: blocked\n---\n# Auth\n\nLogin was blocked twice.\n",
+    );
+    let index = open(&env);
+
+    // Matched by its path only: the first line of text, never the frontmatter.
+    let by_path = hit(&index, "plan");
+    assert_eq!((by_path.line, by_path.snippet.as_str()), (5, "# Auth"));
+    // fm: shows the frontmatter line, though the body says it too.
+    let by_fm = hit(&index, "fm:blocked");
+    assert_eq!((by_fm.line, by_fm.snippet.as_str()), (3, "status: blocked"));
+    let plain = hit(&index, "blocked");
+    assert_eq!(plain.line, 7);
 }

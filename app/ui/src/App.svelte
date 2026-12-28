@@ -90,7 +90,7 @@
     <Picker
       source={w.picker}
       onclose={() => w.closePicker()}
-      look={w.settings ? { theme: w.settings.settings.appearance.theme, font: w.settings.font } : undefined}
+      look={w.look}
       space={w.space?.name ?? null}
     />
   {/key}

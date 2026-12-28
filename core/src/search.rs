@@ -390,7 +390,9 @@ impl SearchIndex {
             .expect("tantivy has a default tokenizer");
         let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
         let mut excluded: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+        // The words to show in the snippet: the body's, and `fm:`'s.
         let mut words: Vec<(String, bool)> = Vec::new();
+        let mut fm_words: Vec<(String, bool)> = Vec::new();
         for part in &parts {
             let tokens = tokens(&mut analyzer, &part.text);
             if tokens.is_empty() {
@@ -412,7 +414,12 @@ impl SearchIndex {
                 clauses.push((Occur::Must, any_field(&fields, &tokens, part.prefix)));
                 if part.field != Some(Scope::Path) {
                     let last = tokens.len() - 1;
-                    words.extend(
+                    let into = if part.field == Some(Scope::Frontmatter) {
+                        &mut fm_words
+                    } else {
+                        &mut words
+                    };
+                    into.extend(
                         tokens
                             .into_iter()
                             .enumerate()
@@ -467,7 +474,7 @@ impl SearchIndex {
             };
             let path = text_of(self.fields.id);
             let text = text_of(self.fields.text);
-            let (line, snippet, ranges) = snippet(&text, &words);
+            let (line, snippet, ranges) = snippet(&text, &words, &fm_words);
             hits.push(SearchHit {
                 path,
                 title: text_of(self.fields.title),
@@ -643,23 +650,38 @@ fn any_field(fields: &[(Field, f32)], tokens: &[String], prefix: bool) -> Box<dy
     Box::new(BooleanQuery::new(per_field))
 }
 
-/// The line of `text` that best shows `words` (token, matches as a
-/// prefix): the one with the most of them, the first of those; else the
-/// first line of text after the frontmatter. Returns its 1-based number,
-/// the trimmed (and, if long, cut) line, and where the words are in it.
-fn snippet(text: &str, words: &[(String, bool)]) -> (usize, String, Vec<[usize; 2]>) {
+/// The line that best shows the match: for `fm:` words alone, the
+/// frontmatter line with the most of them; else the body line with the
+/// most of the query's words (the first of those); else the first line of
+/// text after the frontmatter, which plain words never show. Returns its
+/// 1-based number, the trimmed (and, if long, cut) line, and where the
+/// words are in it.
+fn snippet(
+    text: &str,
+    words: &[(String, bool)],
+    fm_words: &[(String, bool)],
+) -> (usize, String, Vec<[usize; 2]>) {
     let doc = Document::parse(text);
     let body: Vec<(usize, &str)> = doc
         .body_lines()
         .into_iter()
         .map(|l| (l.number, doc.line_text(l.line)))
         .collect();
-    let all: Vec<(usize, &str)> = text.lines().enumerate().map(|(i, l)| (i + 1, l)).collect();
-    let (number, line) = best_line(&body, words)
-        .or_else(|| best_line(&all, words))
+    let start = doc.body_start();
+    let frontmatter: Vec<(usize, &str)> = text[..start]
+        .lines()
+        .enumerate()
+        .map(|(i, l)| (i + 1, l))
+        .collect();
+    let (shown, found) = if words.is_empty() {
+        (fm_words, best_line(&frontmatter, fm_words))
+    } else {
+        (words, best_line(&body, words))
+    };
+    let (number, line) = found
         .or_else(|| body.iter().find(|(_, l)| !l.trim().is_empty()).copied())
         .unwrap_or((1, ""));
-    let (snippet, ranges) = cut(line, words);
+    let (snippet, ranges) = cut(line, shown);
     (number, snippet, ranges)
 }
 

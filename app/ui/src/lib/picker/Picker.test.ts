@@ -304,6 +304,7 @@ describe("the picker over full-text search (SPC f g)", () => {
     "Inbox/pets.md": "# Pets\n\nA garden for the cat.\n",
     "todo.md": "# Todo\n",
     "notes/flow.md": "# Login flow\n\nThe egret path:\n\n```mermaid\ngraph TD; A-->B\n```\n",
+    "notes/code.md": "# Code\n\nSee below:\n\n```js\nconst kestrel = 1;\n```\n",
   };
 
   function search(open = vi.fn(), openList = vi.fn()) {
@@ -364,6 +365,18 @@ describe("the picker over full-text search (SPC f g)", () => {
 
     const preview = await screen.findByTestId("picker-preview");
     expect(await within(preview).findByTestId("diagram")).toBeInTheDocument();
+  });
+
+  it("a matched word in a code block stays marked once the code is highlighted", async () => {
+    const { source } = search();
+    render(Picker, { source, onclose: vi.fn() });
+
+    await userEvent.keyboard("kestrel");
+
+    const preview = await screen.findByTestId("picker-preview");
+    // Highlighting redraws the block; the marks come back over it.
+    await waitFor(() => expect(preview.querySelector("pre.code-block code span")).not.toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect([...preview.querySelectorAll("mark.match")].map((m) => m.textContent)).toEqual(["kestrel"]));
   });
 
   it("says when nothing matches", async () => {

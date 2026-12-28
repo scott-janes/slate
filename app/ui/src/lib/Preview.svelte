@@ -37,9 +37,11 @@
     onexternal?: (url: string) => void;
     /** Inside another scrolling pane (the picker's): it neither fills nor scrolls itself. */
     embedded?: boolean;
+    /** A code block or diagram was redrawn (what a host marked in it is gone). */
+    onredraw?: () => void;
   }
 
-  let { text, theme, font, ontoggle, path = null, space = null, pages, onopen, onslate, onexternal, embedded = false }: Props = $props();
+  let { text, theme, font, ontoggle, path = null, space = null, pages, onopen, onslate, onexternal, embedded = false, onredraw }: Props = $props();
 
   let host: HTMLElement;
   const html = $derived(renderMarkdown(text, pages));
@@ -105,6 +107,7 @@
     if (result != null && code.isConnected) {
       code.innerHTML = result;
       pre.dataset.highlighted = "";
+      onredraw?.();
     }
   }
 
@@ -126,6 +129,7 @@
     if (done.svg) {
       block.innerHTML = done.svg;
       block.dataset.rendered = "";
+      onredraw?.();
     } else {
       const note = document.createElement("p");
       note.className = "mermaid-error";

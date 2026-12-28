@@ -209,7 +209,8 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     case "search": {
       // A rough stand-in for slate-core's index (its rules are tested in
       // Rust): every word must be in the Page (any case, the last as a
-      // prefix); the hit's line is the first with the most of them.
+      // prefix) outside its frontmatter, which plain words never match
+      // (`fm:` isn't faked); the hit's line is the first with the most of them.
       const here = F.pagesOf(F.shown(args.space));
       const query = (args.query as string).toLowerCase();
       const words = query.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -222,8 +223,10 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
           const is = (token: string, w: number) =>
             token === words[w] || (typing && w === words.length - 1 && token.startsWith(words[w]));
           const lines = text.split("\n");
+          const fence = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+          if (fence > 0) lines.fill("", 0, fence + 1);
           const found = (line: string) => new Set(tokens(line.toLowerCase()).flatMap((t) => words.flatMap((_, w) => (is(t[0], w) ? [w] : []))));
-          const all = found(`${path} ${text}`);
+          const all = found(`${path} ${lines.join("\n")}`);
           if (all.size < words.length) return [];
           let best = -1;
           lines.forEach((line, i) => {
