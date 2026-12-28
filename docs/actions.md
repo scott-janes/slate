@@ -99,6 +99,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `i` | `card.pipeline` | pipeline | — | → header Pipeline button, card menu |
 | `s` | `card.stack` | stack | — | → header Stack button, card menu |
 | menu `r` | `card-menu.run` | Run: step | ▶ on the card | the card's labelled "▶ <step>" button, always shown (TICK-031) |
+| menu `B` | `card-menu.anyway` | Build anyway | — (TICK-004) | the card's menu and the WRITE Run button's ▾, on a ticket in Doing with no agent heard (the in-progress guard) |
 | menu `S` | `card.sessions` | Sessions… | menu | — |
 | menu `y` | `card.copy-link` | Copy link | — | new in the card menu |
 | menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |
@@ -251,6 +252,9 @@ From the registry (`allActions`, counted after TICK-028):
   `.reload` and `.keep` (`gd` `gR` `gK`), and Conflict Compare's
   `review.conflict-reload` and `review.conflict-keep` (`gR` `gK`), each a
   button with its key.
+- **TICK-004 (parallel ticket runs) adds 1**: `card-menu.anyway` (menu
+  `B`), Build anyway past the in-progress guard, clicked in the card's menu
+  and the WRITE Run button's ▾.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

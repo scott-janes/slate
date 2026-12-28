@@ -13,6 +13,8 @@ file. Its five columns are **Awaiting you**, **To do**, **Doing**,
   `plan:`. A ticket is a card of its own only while it is Awaiting you,
   Doing or Blocked; it names its plan and sits right after the plan's card.
 - A plan card's **▶ Build** names the ticket it will run ("Build TICK-036").
+  While one of its tickets is building, it shows a greyed **Build** saying
+  why (see [One ticket at a time](08-running-agents.md#one-ticket-at-a-time)).
 - The header counts the Board: "12 open · 3 done".
 - **Done** shows what was done this week (since Monday).
 - A Page in the Inbox reads **No project · `f` to move**: **Move to

@@ -23,7 +23,12 @@ is `space-format/` (start at its `index.md`).
   by `plan:` else folder, grill rounds titled `Grill: <plan> #n`, a plan's
   tickets counted in `tickets` (`Rollup`, from `rollup.rs`: grouped Doing, Awaiting you, Next, Blocked, Done, each ticket's open `blocked_by` and wave), `rolled_up` tickets left off the
   Board, Done while `done:` is this week (since Monday); `page_board` and `Spaces::today`
-  read it), each Awaiting you card's `action` (`ActionKind`: answer,
+  read it; `page_board_guarded` adds the in-progress guard from
+  `in_progress.rs`: a ticket is in progress while Doing or its agent is
+  working or waiting (`activity.rs`), and meanwhile the plan's other open
+  tickets wait for it (depending on it) or find the checkout busy; a
+  guarded card loses its `run` and carries `guard`, with its reason,
+  and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, open, from type and stage, with its label), `approve_spec`
   (`status: todo`, `stage: ready`), `set_page` (moves one in its
   frontmatter `status:`, an old `state:` line rewritten first; `done:` on Done;

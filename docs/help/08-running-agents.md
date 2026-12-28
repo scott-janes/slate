@@ -73,6 +73,18 @@ Settings → Agents → Connect → **sw skills available** → **Reinstall**, t
 restart Claude sessions) and background runs alike, for sessions
 slate started.
 
+## One ticket at a time
+
+A ticket is **in progress** while it is in Doing or Claude is working or
+waiting on it. Meanwhile nothing else of its plan starts in the same
+checkout: the plan card, the other tickets' rows and the Run button show
+a greyed **Build** instead, and hovering says why: "waits for TICK-004
+(building)" for a ticket that depends on it, "TICK-004 is building in
+this checkout" for the rest. Running it by key says the same and starts
+nothing. A ticket left in Doing with no session heard (a build that
+stopped) offers **Build anyway** in its card's menu and in the Run
+button's **▾**.
+
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:
 **Claude · edited 2m ago**, fading a few minutes after the last write. The
