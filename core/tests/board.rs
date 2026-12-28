@@ -349,7 +349,7 @@ fn plans_fixture(env: &TempSpace) {
     );
     env.put(
         "Projects/slate/plans/2026-12-10-sw-plugin/plan.md",
-        "---\ntype: plan\nstate: done\n---\n",
+        "---\ntype: plan\nstatus: done\ndone: 2026-12-12\n---\n",
     );
     env.put("notes/plan-ideas.md", "# Not a plan folder\n");
 }
@@ -381,6 +381,50 @@ fn plans_are_folders_holding_a_plan_md_anywhere_newest_first() {
         (plans[0].column, plans[1].column),
         (Column::Todo, Column::Done)
     );
+    // Its done date, for the sidebar's done window (none while open).
+    assert_eq!(
+        (plans[0].done_date, plans[1].done_date),
+        (None, Some("2026-12-12".parse().unwrap()))
+    );
+}
+
+#[test]
+fn a_plan_is_on_the_board_while_open_or_done_inside_its_done_window() {
+    use slate_core::board::DoneWindow;
+    let env = TempSpace::new();
+    plans_fixture(&env);
+    env.put(
+        "Projects/slate/plans/2026-12-27-search/plan.md",
+        "---\ntype: plan\nstatus: done\ndone: 2026-12-27\n---\n# Search\n",
+    );
+    let notes = env.spaces().get(None).unwrap().clone();
+    // A Tuesday: this week starts on Monday 2026-12-28.
+    let today: jiff::civil::Date = "2026-12-29".parse().unwrap();
+    let on = |window| -> Vec<(String, bool)> {
+        notes
+            .plans_on_board(window, today)
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.title, p.on_board))
+            .collect()
+    };
+
+    assert_eq!(
+        on(DoneWindow::ThisWeek),
+        [
+            ("Search".to_string(), false),
+            ("Plan — slate v1".to_string(), true),
+            ("2026-12-10-sw-plugin".to_string(), false),
+        ]
+    );
+    assert_eq!(
+        on(DoneWindow::LastWeek)
+            .iter()
+            .map(|(_, b)| *b)
+            .collect::<Vec<_>>(),
+        [true, true, false]
+    );
+    assert!(on(DoneWindow::All).iter().all(|(_, b)| *b));
 }
 
 #[test]

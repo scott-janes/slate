@@ -151,7 +151,7 @@ fn the_boards_commands_move_tick_and_prioritise_cards_and_answer_grill_rounds() 
         notes.read_page("inbox/cards.md").unwrap(),
         "* [ ] Call the bank [status: awaiting-you]\n"
     );
-    let plans = notes.plans().unwrap();
+    let plans = notes.plans_on_board(DoneWindow::ThisWeek, today).unwrap();
     assert!(plans.is_empty());
     let today_all = today_fn(&config, today);
     assert_eq!(today_all[0].space, "notes");
@@ -321,7 +321,7 @@ fn the_plan_sidebars_commands_add_a_ticket_and_a_grill_round_and_cycle_a_state()
     assert_eq!(round, "plans/v1/grill/round-01.md");
     assert_eq!(state, "doing");
     assert!(refused.contains("no status to cycle"), "{refused}");
-    let plans = notes.plans().unwrap();
+    let plans = notes.plans_on_board(DoneWindow::ThisWeek, today).unwrap();
     assert_eq!(plans[0].tickets[0].state.as_deref(), Some("doing"));
     assert_eq!(plans[0].rounds.len(), 1);
 }

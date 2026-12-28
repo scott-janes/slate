@@ -69,9 +69,10 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// The plans tree: every folder holding a `plan.md`.
-    pub fn plans(&self) -> CommandResult<Vec<Plan>> {
-        self.with(|space| space.plans().map_err(message))
+    /// The plans tree (every folder holding a `plan.md`), each saying whether it is still on the Board with
+    /// Done window `done` as of `today`.
+    pub fn plans_on_board(&self, done: DoneWindow, today: Date) -> CommandResult<Vec<Plan>> {
+        self.with(|space| space.plans_on_board(done, today).map_err(message))
     }
 
     /// The pipeline of the plan holding the Page at `path`.

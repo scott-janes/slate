@@ -5,8 +5,9 @@ Part of [the Space format](index.md).
 ## Plans
 
 A **plan** is a folder holding a `plan.md`, anywhere in the Space (the
-Space's root too). BOARD mode's sidebar lists them; the Board adds Page
-cards to the Inbox.
+Space's root too). BOARD mode's sidebar lists them: those still on the
+Board (not done, or done inside the Board's Done window), then the rest,
+folded, under "Older plans". The Board adds Page cards to the Inbox.
 
 - The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
   name; its **state** (the word shown beside it) is `plan.md`'s stage,

@@ -266,6 +266,10 @@ export interface Plan {
   state: string | null;
   /** Its plan.md's Board column. */
   column: PageColumn;
+  /** Its plan.md's `done:` date (YYYY-MM-DD), if any. */
+  done_date: string | null;
+  /** Whether it still has a card on the Board: open, or done inside the Done window asked for. */
+  on_board: boolean;
   specs: { path: string; title: string }[];
   rounds: { path: string; title: string; status: string; open: number; total: number }[];
   tickets: { path: string; id: string; title: string; state: string | null; column: PageColumn }[];

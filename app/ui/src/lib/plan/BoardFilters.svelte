@@ -103,7 +103,7 @@
         {#each facets?.projects ?? [] as p (p)}<option value={p}>{p}</option>{/each}
       </select>
     </label>
-    <label class="grid grid-cols-[76px_1fr] items-center gap-2" title="Which Done cards show: This week is each until 7 days after its done: date (D cycles them)">
+    <label class="grid grid-cols-[76px_1fr] items-center gap-2" title="Which Done cards show, by their done: date: This week is since Monday, Last week the week before it, All every one (D cycles them). BOARD's sidebar lists the plans done outside it under Older plans">
       {@render row("Done")}
       <select class="field" aria-label="Done" data-action="board.done" value={filter.done} onchange={(e) => (filter.done = e.currentTarget.value as BoardFilter["done"])}>
         {#each DONE_WINDOWS as w (w.id)}<option value={w.id}>{w.label}</option>{/each}

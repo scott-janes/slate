@@ -1,6 +1,6 @@
 // The fake backend's commands for the Board, plans, Cards,
 // grill rounds, todos, Today and INSIGHTS.
-import { type Board, type BoardFilter, type Card, type CardEdit, type PageEdit, type Plan } from "../lib/api";
+import { type Board, type BoardFilter, type Card, type CardEdit, type DoneWindow, type PageEdit, type Plan } from "../lib/api";
 import { attributesOf } from "../lib/chips";
 import { emptyInsights, FAKE_TODAY } from "./defaults";
 import { fakeQuestions, FAKE_TOMORROW, fakeCards, fakePageCard, fakePipeline, fakeStack, fakeLinkedCards, front, byPriority, DONE_SINCE, setFront, removeFront, setAttr, fakeMigrate, fakeStatus, fakeLabel } from "./rules";
@@ -24,12 +24,7 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       const pageCards = view === "personal" ? [] : fakeLinkedCards(space, here).filter((c) => !c.page!.rolled_up);
       const todos = lines.filter((c) => c.personal && facet(c));
       const pagesIn = pageCards.filter(facet);
-      const inWindow = (c: Card) =>
-        filter.done === "all"
-          ? true
-          : filter.done === "this-week"
-            ? !!c.done_date && c.done_date >= DONE_SINCE
-            : !!c.done_date && c.done_date >= "2026-12-14" && c.done_date < "2026-12-21";
+      const inWindow = (c: Card) => fakeInDoneWindow(filter.done, c.done_date);
       const newest = (a: Card, b: Card) => (b.done_date ?? "").localeCompare(a.done_date ?? "");
       const column = (col: string) => pagesIn.filter((c) => c.page!.column === col).sort(byPriority);
       const uniq = (v: (string | null)[]) => [...new Set(v.filter((x): x is string => !!x))].sort();
@@ -104,6 +99,9 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
             title: heading(here[path]) ?? folder.slice(folder.lastIndexOf("/") + 1),
             state: fakeLabel(path, here[path]),
             column: fakeStatus(path, here[path]).column,
+            done_date: front(here[path], "done"),
+            // slate-core's plans_on_board: open, or done inside the Board's Done window.
+            on_board: fakeStatus(path, here[path]).column !== "done" || fakeInDoneWindow((args.done as DoneWindow | undefined) ?? "this-week", front(here[path], "done")),
             specs: inside
               .filter((p) => front(here[p], "type") === "spec")
               .map((p) => ({ path: p, title: heading(here[p]) ?? name(p) })),
@@ -500,4 +498,11 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
     default:
       return UNHANDLED;
   }
+}
+
+/** slate-core's DoneRange::includes for something done on `date`, as of FAKE_TODAY (a Thursday; its week from Monday 2026-12-21). */
+function fakeInDoneWindow(window: DoneWindow, date: string | null): boolean {
+  if (window === "all") return true;
+  if (!date) return false;
+  return window === "this-week" ? date >= DONE_SINCE : date >= "2026-12-14" && date < DONE_SINCE;
 }

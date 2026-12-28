@@ -33,7 +33,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { api, type AgentKind, type Board, type BoardFilter, type Card, type CardEdit, type Density, type RepoStatus } from "../api";
   import { type KeyHandlers, dispatchKey, footerHints, keyHints } from "../keymap";
-  import type { ModeViewProps } from "../modes";
+  import type { BoardViewState, ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { TODO_PAGE, planMade } from "../todos";
   import {
@@ -75,7 +75,9 @@
   let { ctx }: ModeViewProps = $props();
 
   let board = $state<Board | null>(null);
-  let filter = $state<BoardFilter>({ ...DEFAULT_FILTER });
+  // Opens on the window's Done window (kept across leaving BOARD): read once, then the Board owns it.
+  // svelte-ignore state_referenced_locally
+  let filter = $state<BoardFilter>({ ...DEFAULT_FILTER, done: ctx.boardView?.done ?? DEFAULT_FILTER.done });
   /** Comfortable or compact cards (`z`): this window's, from the session. */
   let density = $state<Density>("comfortable");
   /** Recently modified: hidden until `r` (the Board is work, not files). */
@@ -88,9 +90,13 @@
   let sub = $state<number | null>(null);
   /** The plan cards whose done tickets show, by path. */
   // Kept by the window (`ctx.boardView`) so it lasts until the app quits; else its own.
-  const ownView = $state({ doneShown: [] as string[] });
+  const ownView = $state<BoardViewState>({ doneShown: [], done: DEFAULT_FILTER.done });
   // svelte-ignore state_referenced_locally
   const view = ctx.boardView ?? ownView;
+  // The Done window is the window's, so BOARD's sidebar lists what the Board shows.
+  $effect(() => {
+    view.done = filter.done;
+  });
   /** The spec open for approval. */
   let approving = $state<Card | null>(null);
   let approveView = $state<ReturnType<typeof SpecApprove>>();

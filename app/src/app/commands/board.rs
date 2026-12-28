@@ -119,13 +119,19 @@ pub async fn repo_status(
     })
 }
 
+/// The plans tree, each plan saying whether it is still on the Board with
+/// Done window `done` (BOARD's sidebar lists the others apart).
 #[tauri::command]
 pub fn plans(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
+    done: Option<DoneWindow>,
 ) -> CommandResult<Vec<Plan>> {
-    on_space(&window, &state, &space, |s| s.plans())
+    let today = state.clock.today();
+    on_space(&window, &state, &space, |s| {
+        s.plans_on_board(done.unwrap_or_default(), today)
+    })
 }
 
 #[tauri::command]

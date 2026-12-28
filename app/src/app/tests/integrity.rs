@@ -99,7 +99,7 @@ fn opening_a_space_as_the_app_does_changes_no_byte_adds_no_folder_and_commits_no
     let board = notes.board(&BoardFilter::default(), today).unwrap();
     assert!(!board.awaiting.is_empty() && !board.in_progress.is_empty());
     crate::app::today(&config, today).unwrap();
-    notes.plans().unwrap();
+    notes.plans_on_board(DoneWindow::ThisWeek, today).unwrap();
     notes.templates().unwrap();
     notes.recent_pages(10).unwrap();
     notes.pins().unwrap();

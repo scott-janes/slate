@@ -15,7 +15,7 @@
 // screen (`today/Today.svelte`). REVIEW and INSIGHTS give a `load` instead
 // of a `view`: they load the first time they open (`views.ts`).
 import type { Component } from "svelte";
-import type { AgentKind, AppMode, GlobalAction, LeaderAction } from "./api";
+import type { AgentKind, AppMode, DoneWindow, GlobalAction, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
 import type { Harpoon } from "./harpoon.svelte";
 import type { ToastAction } from "./toasts.svelte";
@@ -90,6 +90,8 @@ export interface ModeContext {
 export interface BoardViewState {
   /** The plans (their `plan.md`) whose done lists are open. */
   doneShown: string[];
+  /** The Board's Done window (`D`), which BOARD's sidebar follows too. */
+  done: DoneWindow;
 }
 
 export interface ModeViewProps {

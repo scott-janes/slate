@@ -53,6 +53,7 @@ export function sidebarContext(w: AppWindow): SidebarContext {
     },
     review: w.review,
     insights: w.insights,
+    boardView: w.boardView,
   };
 }
 

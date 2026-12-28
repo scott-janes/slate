@@ -38,6 +38,8 @@
   let filtering = $state(false);
   let filterInput = $state<HTMLInputElement>();
   const folded = new SvelteSet<string>();
+  /** "Older plans" (those off the Board) unfolded: they start folded. */
+  let olderOpen = $state(false);
   /** What a key asks for: a new ticket's title (for a plan folder) or a Page's new name. */
   let prompt = $state<{ kind: "ticket" | "rename"; label: string; value: string; target: string } | null>(null);
   let promptInput = $state<HTMLInputElement>();
@@ -54,30 +56,34 @@
     tone?: string;
     /** A Page to open, or a plan folder to fold. */
     path?: string;
-    kind: "page" | "folder" | "group";
+    /** `older`: the "Older plans" heading, folding the plans off the Board. */
+    kind: "page" | "folder" | "group" | "older";
   }
 
   const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
   const roundCount = (r: Plan["rounds"][number]) => (r.open ? `${r.open} open` : `${r.total}/${r.total}`);
 
+  /** Plans off the Board (done outside its Done window), listed apart in the plans source. */
+  const older = $derived(source === "plans" ? plans.filter((p) => !p.on_board) : []);
+
   const rows = $derived.by(() => {
     const out: Row[] = [];
     const match = (text: string) => !filter || text.toLowerCase().includes(filter.toLowerCase());
-    for (const plan of plans) {
+    const pushPlan = (plan: Plan) => {
       const planName = name(plan.folder);
       if (source === "grill") {
         for (const r of plan.rounds) {
           if (match(r.path))
             out.push({ id: r.path, depth: 0, label: `${planName}/${name(r.path)}`, right: roundCount(r), tone: r.open ? "awaiting-you" : "done", path: r.path, kind: "page" });
         }
-        continue;
+        return;
       }
       if (source === "tickets") {
         for (const t of plan.tickets) {
           if (match(`${t.id} ${t.title}`))
             out.push({ id: t.path, depth: 0, label: t.id, right: columnWord(t.column), tone: columnToken(t.column), path: t.path, kind: "page" });
         }
-        continue;
+        return;
       }
       const inside: Row[] = [{ id: plan.path, depth: 1, label: "plan.md", path: plan.path, kind: "page" }];
       for (const s of plan.specs) inside.push({ id: s.path, depth: 1, label: `${name(s.path)}.md`, path: s.path, kind: "page" });
@@ -92,9 +98,15 @@
           inside.push({ id: t.path, depth: 2, label: t.id, right: columnWord(t.column), tone: columnToken(t.column), path: t.path, kind: "page" });
       }
       const shown = filter ? inside.filter((r) => r.kind === "group" || match(r.path ?? "")) : inside;
-      if (filter && !match(plan.folder) && !shown.some((r) => r.kind === "page")) continue;
+      if (filter && !match(plan.folder) && !shown.some((r) => r.kind === "page")) return;
       out.push({ id: plan.folder, depth: 0, label: planName, right: columnWord(plan.column), tone: columnToken(plan.column), path: plan.folder, kind: "folder" });
       if (!folded.has(plan.folder) || filter) out.push(...shown);
+    };
+    for (const plan of source === "plans" ? plans.filter((p) => p.on_board) : plans) pushPlan(plan);
+    if (older.length) {
+      // A filter looks through them too; otherwise they wait, folded, under their heading.
+      out.push({ id: "#older", depth: 0, label: `Older plans (${older.length})`, path: "#older", kind: "older" });
+      if (olderOpen || filter) for (const plan of older) pushPlan(plan);
     }
     return out;
   });
@@ -106,7 +118,7 @@
     if (!space || !ctx.space?.exists) return;
     const newest = reads.start();
     try {
-      const [next, inbox] = await Promise.all([api.plans(space), api.noProject(space)]);
+      const [next, inbox] = await Promise.all([api.plans(space, ctx.boardView?.done), api.noProject(space)]);
       if (ctx.space?.name === space && newest()) {
         plans = next;
         unfiled = inbox;
@@ -118,6 +130,7 @@
 
   $effect(() => {
     void ctx.filed;
+    void ctx.boardView?.done;
     if (ctx.space?.name) void load();
   });
 
@@ -151,7 +164,9 @@
   }
 
   function activate(row: Row) {
-    if (row.kind === "folder" && row.path) {
+    if (row.kind === "older") {
+      olderOpen = !olderOpen;
+    } else if (row.kind === "folder" && row.path) {
       if (folded.has(row.path)) folded.delete(row.path);
       else folded.add(row.path);
     } else if (row.kind === "page" && row.path) {
@@ -390,16 +405,18 @@
             data-row={row.id}
             data-path={row.path}
             data-kind={row.kind}
-            aria-expanded={row.kind === "folder" ? !folded.has(row.path ?? "") : undefined}
+            aria-expanded={row.kind === "folder" ? !folded.has(row.path ?? "") : row.kind === "older" ? olderOpen || !!filter : undefined}
             onclick={() => activate(row)}
           >
             {@render guides(row.depth)}
             <span class="tree-chevron" aria-hidden="true">
               {#if row.kind === "folder"}
                 {#if folded.has(row.path ?? "")}<ChevronRight size={12} strokeWidth={1.5} />{:else}<ChevronDown size={12} strokeWidth={1.5} />{/if}
+              {:else if row.kind === "older"}
+                {#if olderOpen || filter}<ChevronDown size={12} strokeWidth={1.5} />{:else}<ChevronRight size={12} strokeWidth={1.5} />{/if}
               {/if}
             </span>
-            <KindIcon kind={row.kind === "folder" ? "plan" : kindOf(row.path ?? "")} />
+            {#if row.kind !== "older"}<KindIcon kind={row.kind === "folder" ? "plan" : kindOf(row.path ?? "")} />{/if}
             <span class="truncate">{row.label}</span>
             {#if row.right}
               <span class="row-meta flex items-center gap-1.5">

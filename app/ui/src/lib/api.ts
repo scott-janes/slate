@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunPlace, StartNotice, TranscriptTurn } from "./types/agents";
-import type { Board, BoardFilter, Card, CardEdit, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
+import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
@@ -142,7 +142,8 @@ export const api = {
   /** The Board: the Space's cards and todos matching `filter`, in columns. */
   board: (space: string, filter: BoardFilter) => invoke<Board>("board", { space, filter }),
   /** The plans tree: every folder holding a plan.md. */
-  plans: (space: string) => invoke<Plan[]>("plans", { space }),
+  /** The plans tree, each saying whether it is still on the Board with Done window `done`. */
+  plans: (space: string, done: DoneWindow = "this-week") => invoke<Plan[]>("plans", { space, done }),
   /** No project: the Inbox's plans and notes no project holds yet. */
   noProject: (space: string) => invoke<NoProjectPage[]>("no_project", { space }),
   /** The folders in `projects/`, with their plan counts. */

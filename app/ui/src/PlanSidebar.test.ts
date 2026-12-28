@@ -1,9 +1,11 @@
 // BOARD: the plans sidebar (plans, grill rounds, tickets; add, cycle state,
 // rename, delete) and its live updates.
-import { screen, waitFor, within } from "@testing-library/svelte";
+import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { PLAN, ROUND, TICKET, pages, appMode, board, editorView } from "./Plan.fixture";
+import App from "./App.svelte";
+import { PLAN, ROUND, TICKET, pages, appMode, board, editorView, openFilters } from "./Plan.fixture";
+import { fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -21,6 +23,38 @@ describe("the plans sidebar", () => {
       .map((li) => li.textContent?.replace(/\s+/g, " ").trim());
     expect(rows).toEqual(["v1 Doing", "plan.md", "grill rounds", "round-02 2 open", "tickets", "TICK-001 Doing"]);
     expect(within(plans).getByRole("button", { name: /v1/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("lists the plans still on the Board; one done before this week waits, folded, under Older plans", async () => {
+    const OLD = "Projects/slate/plans/2026-11-02-old/plan.md";
+    const backend = fakeBackend({ ...pages(), [OLD]: "---\ntype: plan\nstatus: done\ndone: 2026-11-20\n---\n# Old\n" }, { mode: "plan" });
+    render(App);
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const plans = await within(sidebar).findByRole("list", { name: "Plans" });
+    const older = await within(plans).findByRole("button", { name: "Older plans (1)" });
+    expect(older).toHaveAttribute("aria-expanded", "false");
+    expect(within(plans).queryByRole("button", { name: /2026-11-02-old/ })).toBeNull();
+    expect(within(plans).getByRole("button", { name: /v1/ })).toBeInTheDocument();
+    expect(backend.of("plans").at(-1)?.args).toMatchObject({ done: "this-week" });
+
+    await userEvent.click(older);
+    expect(within(plans).getByRole("button", { name: /2026-11-02-old/ })).toBeInTheDocument();
+  });
+
+  it("follows the Board's Done window: with All, a plan done long ago is back in the list", async () => {
+    const OLD = "Projects/slate/plans/2026-11-02-old/plan.md";
+    const backend = fakeBackend({ ...pages(), [OLD]: "---\ntype: plan\nstatus: done\ndone: 2026-11-20\n---\n# Old\n" }, { mode: "plan" });
+    render(App);
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const plans = await within(sidebar).findByRole("list", { name: "Plans" });
+    await within(plans).findByRole("button", { name: "Older plans (1)" });
+
+    await openFilters();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Done" }), "all");
+
+    await waitFor(() => expect(within(plans).getByRole("button", { name: /2026-11-02-old/ })).toBeInTheDocument());
+    expect(within(plans).queryByRole("button", { name: /Older plans/ })).toBeNull();
+    expect(backend.of("plans").at(-1)?.args).toMatchObject({ done: "all" });
   });
 
   it("opens a Page in WRITE from the tree; <C-o> comes back to BOARD", async () => {

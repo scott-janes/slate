@@ -16,7 +16,7 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentSession, AgentsSettings, RunMode, SessionUse};
-use slate_core::board::{BoardFilter, PageBoard, Plan, RecentPage, SpaceToday};
+use slate_core::board::{BoardFilter, DoneWindow, PageBoard, Plan, RecentPage, SpaceToday};
 use slate_core::capture::Capture;
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;

@@ -10,7 +10,8 @@ is `space-format/` (start at its `index.md`).
   (`board`: columns, filters, Done windows, Recently modified by file mtime,
   facets) and the Board the app shows (`page_board`: Page cards in the Agent
   view, todos in Personal, both in All), its plans (folders holding a
-  `plan.md`, anywhere), `Spaces::today` across Spaces (agent Cards only),
+  `plan.md`, anywhere; `plans_on_board` says which are still on the Board
+  for a Done window), `Spaces::today` across Spaces (agent Cards only),
   recent Pages, and `add_card`; the Board has three views (`BoardView`:
   Agent, Personal, All) and a `todo` column.
 - `page_cards.rs` is Page cards (the agent Board's one card per Page: plans,
@@ -486,7 +487,9 @@ is `space-format/` (start at its `index.md`).
   `registry.ts` maps a mode to a `SidebarSpec` (its sources, switched with
   `<` `>`; a component taking `SidebarProps` and exporting `SidebarExports`
   `key`/`focus`; footer hints). BOARD's is `PlanSidebar.svelte` (Plans /
-  Grill / Tickets from the `plans` command; `a` ticket, `g` grill round, `s`
+  Grill / Tickets from the `plans` command with the Board's Done window,
+  shared through `BoardViewState.done`; plans off the Board wait, folded,
+  under "Older plans (N)"; `a` ticket, `g` grill round, `s`
   state, `r` rename, `d` delete). Rows move with `lib/sidebar/rowNav.ts`; a
   sidebar takes its keys before `<` `>` switch sources. TODAY's is
   `TodaySidebar.svelte` (Lists: every Space's `todo.md` with today's done

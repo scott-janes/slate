@@ -8,6 +8,7 @@ import type { AgentStore } from "../agent/agents.svelte";
 import type { ReviewStore } from "../review/reviewStore.svelte";
 import type { SettingsSection } from "../Settings.svelte";
 import type { InsightsStore } from "../insights/insightsStore.svelte";
+import type { BoardViewState } from "../modes";
 
 /** The window's state and actions a sidebar works with. */
 export interface SidebarContext {
@@ -66,6 +67,8 @@ export interface SidebarContext {
   openSettings?(section: SettingsSection): void;
   /** INSIGHTS' state: range, Spaces, dashboard (shared with the view). */
   readonly insights: InsightsStore;
+  /** The Board's view state, whose Done window decides which plans BOARD's sidebar lists as still on it. */
+  readonly boardView?: BoardViewState;
 }
 
 export interface SidebarProps {

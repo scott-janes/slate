@@ -140,12 +140,27 @@ pub struct Plan {
     pub state: Option<String>,
     /// `plan.md`'s Board column, from its `status:` (or an old `state:`).
     pub column: Column,
+    /// `plan.md`'s `done:` date: with the Board's done window, whether the
+    /// plan is still on the Board (BOARD's sidebar lists the others apart).
+    #[serde(serialize_with = "date_text")]
+    pub done_date: Option<Date>,
+    /// Whether it still has a card on the Board: open, or done inside the
+    /// Board's done window (`plans_on_board`; `plans` leaves it true).
+    pub on_board: bool,
     /// Pages with `type: spec`, or in a `spec/` folder.
     pub specs: Vec<PlanPage>,
     /// Grill rounds (`type: grill-round`).
     pub rounds: Vec<PlanRound>,
     /// Pages with `type: ticket`, or in a `tickets/` folder.
     pub tickets: Vec<PlanTicket>,
+}
+
+/// A date as `YYYY-MM-DD` (or null), as the UI reads frontmatter dates.
+fn date_text<S: serde::Serializer>(date: &Option<Date>, s: S) -> Result<S::Ok, S::Error> {
+    match date {
+        Some(d) => s.serialize_some(&d.to_string()),
+        None => s.serialize_none(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -515,6 +530,17 @@ impl Space {
         Ok(pages)
     }
 
+    /// `plans`, each saying whether it is still on the Board: open, or done
+    /// inside `window` (the Board's Done window) as of `today`.
+    pub fn plans_on_board(&self, window: DoneWindow, today: Date) -> Result<Vec<Plan>, CardError> {
+        let mut plans = self.plans()?;
+        for plan in &mut plans {
+            plan.on_board = plan.column != Column::Done
+                || DoneRange::from(window).includes(true, plan.done_date, today);
+        }
+        Ok(plans)
+    }
+
     /// The plans in this Space: every folder holding a `plan.md`, sorted by
     /// the folder they are in, newest (by name, which starts with a date)
     /// first. A Page belongs to the deepest plan folder above it.
@@ -550,6 +576,11 @@ impl Space {
                     column: doc
                         .as_ref()
                         .map_or(Column::Todo, |d| crate::status::read(&path, d).column),
+                    done_date: doc
+                        .as_ref()
+                        .and_then(|d| d.value("done"))
+                        .and_then(|d| d.parse().ok()),
+                    on_board: true,
                     path,
                     specs: Vec::new(),
                     rounds: Vec::new(),

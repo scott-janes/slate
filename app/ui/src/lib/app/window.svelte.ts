@@ -100,7 +100,7 @@ export class AppWindow {
   /** A Board column the Board selects when it next shows (the status bar's counts), then clears. */
   boardColumn = $state<"awaiting-you" | "doing" | null>(null);
   /** The Board's view state kept while the app runs (never on disk): the plans whose done lists are open. */
-  boardView = $state<BoardViewState>({ doneShown: [] });
+  boardView = $state<BoardViewState>({ doneShown: [], done: "this-week" });
   /** The sidebar expanded (else its rail). */
   sidebarOpen = $state(true);
   /** Zen: the sidebar down to its rail and the buffer centred, alone. */
