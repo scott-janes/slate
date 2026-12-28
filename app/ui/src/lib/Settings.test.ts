@@ -265,8 +265,8 @@ describe("Settings: Spaces and startup", () => {
     const start = screen.getByRole("combobox", { name: "Start in" });
 
     expect(start).toHaveDisplayValue("TODAY");
-    expect(optionTexts("Start in")).toEqual(["WRITE", "PLAN", "REVIEW", "INSIGHTS", "TODAY"]);
-    await userEvent.selectOptions(start, "PLAN");
+    expect(optionTexts("Start in")).toEqual(["WRITE", "BOARD", "REVIEW", "INSIGHTS", "TODAY"]);
+    await userEvent.selectOptions(start, "BOARD");
 
     expect(onsave.mock.lastCall![0].startup).toEqual({ restore_session: true, mode: "plan" });
   });

@@ -446,7 +446,7 @@ pub struct SessionView {
     pub transcript: bool,
 }
 
-/// An agent session at work now, for the PLAN sidebar's Agents tab.
+/// An agent session at work now, for the BOARD sidebar's Agents tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LiveSession {
     pub id: String,

@@ -41,7 +41,7 @@ export interface InsightsDeps {
   report(error: string | null): void;
   /** Opens an item's Page in WRITE (at its line), in its own Space's window if not this one's. */
   openItem(item: InsightItem): void;
-  /** PLAN (the Board), for `gp`. */
+  /** BOARD, the Board, for `gp`. */
   toPlan(): void;
   /** SPC t w: writes this week's review page (or opens the one there). */
   weeklyReview(): void;

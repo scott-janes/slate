@@ -1,4 +1,4 @@
-// PLAN: an expanded plan card's ticket list (TICK-038): open work first in
+// BOARD: an expanded plan card's ticket list (TICK-038): open work first in
 // groups (Doing, Awaiting you, Next, Blocked), the first Next marked
 // next, a blocked row's `waits on`, titles without their id, row actions
 // (r builds, <cr> opens), the 8-row cap pointing at the Pipeline and the
@@ -78,7 +78,7 @@ describe("an expanded plan card", () => {
     expect(hints()).toContain("<cr> go to TICK-012");
     await userEvent.keyboard("{Enter}");
     expect(selectedRow()).toBe("TICK-012");
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
 
     await userEvent.keyboard("jj");
     await userEvent.click(within(blocked).getByTestId("waits-on"));
@@ -177,7 +177,7 @@ describe("an expanded plan card", () => {
     expect(rowsOf(list).at(-1)).toBe("1 done");
   });
 
-  it("a done list opened stays open until the app quits, across leaving PLAN and coming back", async () => {
+  it("a done list opened stays open until the app quits, across leaving BOARD and coming back", async () => {
     await expanded();
     await userEvent.click(screen.getByRole("button", { name: /^1 done/ }));
     expect(rowsOf(screen.getByRole("list", { name: "Tickets of CSV import" })).at(-1)).toBe("TICK-013");

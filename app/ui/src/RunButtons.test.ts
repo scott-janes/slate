@@ -4,7 +4,7 @@
 // disabled state when no agent is set up; the Board card's run icon and
 // menu; Send answers always offered; a plan's Sessions view (chip, list,
 // runs, Resume here / Open in terminal / Make current / Forget / View
-// conversation, each a button and a key); the PLAN sidebar's Agents tab;
+// conversation, each a button and a key); the BOARD sidebar's Agents tab;
 // WezTerm in Settings → Agents. The runner and the CLIs are faked at
 // `invoke` (their logic is tested in Rust).
 import { EditorView } from "@codemirror/view";
@@ -483,7 +483,7 @@ describe("the Agent panel", () => {
   });
 });
 
-describe("PLAN's Agents tab", () => {
+describe("BOARD's Agents tab", () => {
   it("lists the live sessions across plans; a row opens its plan's Sessions view", async () => {
     const backend = await board({
       live: [

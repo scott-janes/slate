@@ -1,6 +1,6 @@
-// PLAN: running from the keyboard. R on a selected card runs its next step
+// BOARD: running from the keyboard. R on a selected card runs its next step
 // (as its run icon does); SPC a a, ⌘↵, SPC a s and the palette's Run in
-// PLAN run the selected card (or ticket row), not the Page last open in WRITE. While a plan's ticket row is selected, the
+// BOARD run the selected card (or ticket row), not the Page last open in WRITE. While a plan's ticket row is selected, the
 // card keys that aren't row keys leave the plan alone.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -69,7 +69,7 @@ describe("running from the Board's keys", () => {
   });
 });
 
-describe("SPC a s and the palette's Run in PLAN", () => {
+describe("SPC a s and the palette's Run in BOARD", () => {
   it("SPC a s runs the selected card with the picked agent, not the Page last open in WRITE", async () => {
     const backend = await planSelected({ page: PLAIN });
 
@@ -110,7 +110,7 @@ describe("SPC a s and the palette's Run in PLAN", () => {
   });
 });
 
-describe("the palette's Run and SPC a a in PLAN, edge cases", () => {
+describe("the palette's Run and SPC a a in BOARD, edge cases", () => {
   it("with nothing selected offers no Run", async () => {
     fakeBackend({ "plans/v3/plan.md": "---\ntype: plan\nstatus: todo\nstage: grilled\n---\n# Search\n" }, { mode: "plan" });
     render(App);

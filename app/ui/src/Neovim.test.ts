@@ -54,7 +54,7 @@ describe("the leader", () => {
       "t → +Insights",
       "y → +Copy",
       "1 → WRITE",
-      "2 → PLAN",
+      "2 → BOARD",
       "3 → REVIEW",
       "4 → TODAY",
       ", → Settings",

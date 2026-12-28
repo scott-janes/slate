@@ -1,4 +1,4 @@
-// App modes: what a window shows. WRITE is the editor; PLAN, REVIEW,
+// App modes: what a window shows. WRITE is the editor; BOARD, REVIEW,
 // INSIGHTS and TODAY are views that later tickets build. Each mode is
 // switched to with its leader action (`mode-*`: SPC 1-4 for the four with
 // a tab, `MODE_TABS`; INSIGHTS has none, and opens with SPC t i, the
@@ -9,7 +9,7 @@
 // To build a mode's view: give its entry a `view` (a component taking
 // `ModeViewProps` and exporting `ModeViewExports`); until then the window
 // shows an empty state naming `ticket`. Its sidebar is registered
-// separately (`sidebar/registry.ts`). PLAN is the Board (`plan/Board.svelte`),
+// separately (`sidebar/registry.ts`). BOARD shows the Board (`plan/Board.svelte`),
 // REVIEW the diff of what changed outside slate (`review/Review.svelte`),
 // INSIGHTS the dashboards (`insights/Insights.svelte`), TODAY the start
 // screen (`today/Today.svelte`). REVIEW and INSIGHTS give a `load` instead
@@ -86,7 +86,7 @@ export interface ModeContext {
   readonly boardView?: BoardViewState;
 }
 
-/** What the Board keeps across leaving PLAN and coming back (never written to disk). */
+/** What the Board keeps across leaving BOARD and coming back (never written to disk). */
 export interface BoardViewState {
   /** The plans (their `plan.md`) whose done lists are open. */
   doneShown: string[];
@@ -134,7 +134,7 @@ export const MODES: Mode[] = [
   { id: "write", label: "WRITE", action: "mode-write", view: "editor", ticket: "TICK-009", about: "Write Pages.", tab: true },
   {
     id: "plan",
-    label: "PLAN",
+    label: "BOARD",
     action: "mode-plan",
     view: Board,
     ticket: "TICK-009",

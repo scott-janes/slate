@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PIPELINE_KEYS, STACK_KEYS, type PlanViewAction as Action } from "./viewKeys";
   // A plan's pipeline and its stack, opened from the Board (`i` and `s` on
-  // a plan card or any card of the plan) and filling PLAN's main area like
+  // a plan card or any card of the plan) and filling BOARD's main area like
   // a grill round. The pipeline is slate-core's seven stages (idea, grill,
   // spec, tickets, build, check, done), each a narrow column with its state
   // and the Pages it holds; h/l and j/k walk them, <cr> opens one in WRITE.

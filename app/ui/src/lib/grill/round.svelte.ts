@@ -1,5 +1,5 @@
 // One grill round's questions and what can be done to them, shared by
-// PLAN's answer split and WRITE's grill form: the question in hand, a draft
+// BOARD's answer split and WRITE's grill form: the question in hand, a draft
 // answer per question, and accept / save / reopen / rephrase, each through
 // slate-core (`answer_grill`, `reopen_grill`, `rephrase_grill`) as a core
 // edit of the round's Page, so the open Page shows the write in place.

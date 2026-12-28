@@ -1,4 +1,4 @@
-// What the grill keys do in a view of a round, one wiring for PLAN's answer
+// What the grill keys do in a view of a round, one wiring for BOARD's answer
 // split and WRITE's grill form: the actions over a `GrillRound` (move,
 // save, accept, rephrase, reopen, Copy next), each ending in a view hook
 // (where focus goes, what the notice says), and the grill keys over them

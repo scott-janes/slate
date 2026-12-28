@@ -3,7 +3,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
-  // PLAN's sidebar: the plans tree (each folder holding a plan.md: its
+  // BOARD's sidebar: the plans tree (each folder holding a plan.md: its
   // plan.md, spec, grill rounds with "6/6" or "3 open", and tickets with
   // their state), or every grill round, or every ticket (sources switched
   // with < >). While it has focus (keys in `PLAN_KEYS`): j/k move, h/l fold

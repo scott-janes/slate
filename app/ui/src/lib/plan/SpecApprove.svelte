@@ -2,7 +2,7 @@
   import { SPEC_KEYS } from "./viewKeys";
   import { dispatchKey } from "../keymap";
   // A spec in Awaiting you, opened from the Board (Enter on its card): it
-  // fills PLAN's main area with the spec as it reads, and its one action,
+  // fills BOARD's main area with the spec as it reads, and its one action,
   // Approve (`a`), which sets `status: todo` and `stage: ready` through slate-core
   // (`approve_spec`) and goes back to the Board. `e` opens it in WRITE to
   // change it instead; <esc> goes back.

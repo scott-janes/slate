@@ -1,4 +1,4 @@
-//! Changing plans from PLAN's sidebar (see "Plans" in
+//! Changing plans from BOARD's sidebar (see "Plans" in
 //! `docs/space-format/plans.md`): a plan's next ticket and grill round from the
 //! built-in (or the Space's) templates, and the next `status:` of a plan or
 //! a ticket. Finding plans is [`Space::plans`](crate::spaces::Space::plans).

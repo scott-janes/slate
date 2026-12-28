@@ -1,9 +1,9 @@
-// PLAN: the Board (one Page card per Page in the Agent view; columns,
+// BOARD: the Board (one Page card per Page in the Agent view; columns,
 // filters, the Done window, chips), moving cards by drag and by keyboard
 // (a Page card's frontmatter), priority, ticking, <cr> into WRITE and
 // <C-o> back, adding a card, the card menu, and live updates from the
 // watcher. Every change goes through the slate-core commands (faked here;
-// their effect on files is tested in Rust). The rest of PLAN's tests are
+// their effect on files is tested in Rust). The rest of BOARD's tests are
 // the other `Plan*.test.ts` files; what they share is `Plan.fixture.ts`.
 import { fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -306,7 +306,7 @@ describe("the Board", () => {
     expect(backend.of("set_page")).toEqual([]);
   });
 
-  it("<cr> opens the Page card's Page at the top in WRITE, and <C-o> comes back to PLAN", async () => {
+  it("<cr> opens the Page card's Page at the top in WRITE, and <C-o> comes back to BOARD", async () => {
     await board();
     await userEvent.keyboard("llj");
     expect(selectedTitle()).toBe("TICK-001: Board");
@@ -321,7 +321,7 @@ describe("the Board", () => {
 
     await userEvent.keyboard("{Control>}o{/Control}");
 
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
     expect(await screen.findByRole("list", { name: "Awaiting you" })).toBeInTheDocument();
     // Nothing more to go back to: <C-o> is Vim's again.
     await userEvent.keyboard(" 1");

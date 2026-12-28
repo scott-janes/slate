@@ -41,7 +41,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC f r` | `resume-search` | Resume last search | palette | → title bar search menu |
 | `SPC g g` | `history` | History | palette | → status bar branch menu |
 | `SPC q` | `close-page` | Close Page | palette | → WRITE header ×, editor menu |
-| `SPC b b` | `board` | Board | palette, PLAN tab | — (mode tab) |
+| `SPC b b` | `board` | Board | palette, BOARD tab | — (mode tab) |
 | `SPC b t` | `today` | Today | palette, TODAY tab | — |
 | `SPC p` / ⌘\ | `toggle-preview` | Toggle preview | layout buttons | — (Editor / Split / Preview) |
 | `SPC c` | `copy-for-claude` | Copy for Claude | Run menu, palette | → WRITE header copy menu, card menu |
@@ -66,7 +66,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
 | ⌘⇧O | `switch-space` | Switch Space | title bar Space | — |
-| `<C-o>` | `jump-back` | Back to the mode a view opened the Page from | — | → WRITE header "‹ PLAN" back button |
+| `<C-o>` | `jump-back` | Back to the mode a view opened the Page from | — | → WRITE header "‹ BOARD" back button |
 | `<C-h/j/k/l>` | `focus-pane` | Focus the pane left/below/above/right | `pane` | — (clicking a pane focuses it) |
 | `?` (views, sidebars) | `help` | Help (every key) | — | → `? more` footer hint is clickable |
 | `<` `>` (sidebar) | `sidebar.source` | Previous / next source | tabs (overflowed off-screen) | Similar unreachable → icon tabs with tooltips, all visible |
@@ -86,7 +86,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `u` | `board.unfiled` | no project | Filters checkbox | — (and its chip, TICK-035) |
 | `z` | `board.density` | compact cards | — | → the header's "Compact" toggle (TICK-033) |
 | `<cr>` | `card.open` | open | card click, menu | — |
-| `R` | `card.run` | run | ▶ on the card, menu | the card's ▶ (final review: `SPC a a`/`⌘↩` in PLAN run it too) |
+| `R` | `card.run` | run | ▶ on the card, menu | the card's ▶ (final review: `SPC a a`/`⌘↩` in BOARD run it too) |
 | `.` | `card.menu` | menu | right-click | menu now opens at the pointer, shared component |
 | `>` | `card.next` | next state | — | → card menu "Next state" |
 | `m h/l` | `card.move` | move | drag | → card menu "Move left / right" |
@@ -120,7 +120,7 @@ refresh, `<esc>` Board. Before: rows, the segmented switch. Gap: footer, `o`,
 Spec approval: `a` approve, `e` edit, `<esc>` back. Before: buttons for `a`
 and `e`. Gap: `<esc>` → "Back to the Board" button.
 
-## Grill (`GRILL_KEYS`: PLAN's full-view round and WRITE's grill form)
+## Grill (`GRILL_KEYS`: BOARD's full-view round and WRITE's grill form)
 
 | Key | Action | Label | Click before | Gap → closed by |
 |---|---|---|---|---|
@@ -165,7 +165,7 @@ slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`
 ## INSIGHTS (`OVERVIEW_KEYS`, `DRILL_KEYS`, `SIDEBAR_KEYS`)
 
 Every action already had a click (TICK-020: tiles, items, range buttons,
-Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
+Refresh, Weekly review, Back, to BOARD). Gap: the footer hints → clickable.
 
 ## TODAY (`TODAY_KEYS`, items, `TODAY_SIDEBAR_KEYS`)
 
@@ -193,7 +193,7 @@ Refresh, Weekly review, Back, to PLAN). Gap: the footer hints → clickable.
 | `f` | `write-sidebar.file` | move to project | No project badge | → tree menu |
 | `/` `<esc>` | `write-sidebar.filter` / `.clear` | filter | — | → footer |
 
-PLAN sidebar (`PLAN_KEYS`: `a` ticket, `g` round, `s` state, `<cr>` open,
+BOARD sidebar (`PLAN_KEYS`: `a` ticket, `g` round, `s` state, `<cr>` open,
 `h l` fold, `/` filter, `r` rename, `d` delete, `f` file, `R` run next
 step): rows click
 open/fold; the rest only keys → footer hints clickable and the tree menu on
@@ -234,7 +234,7 @@ From the registry (`allActions`, counted after TICK-028):
 - **195 keyed actions**: 36 leader, 1 global (quick capture; the other four
   global shortcuts run leader actions), 10 window keys, and 148 in the
   views' tables (Board 9, card 11, card menu 11, Pipeline 5, Stack 6, spec 3,
-  grill 11, WRITE sidebar 9, PLAN sidebar 11, TODAY sidebar 6, TODAY 8,
+  grill 11, WRITE sidebar 9, BOARD sidebar 11, TODAY sidebar 6, TODAY 8,
   Harpoon 7, agent panel 6, Sessions 9, REVIEW 11, Changed 5, History 3,
   INSIGHTS 5, drill-down 7, INSIGHTS sidebar 4, editor 1).
 - **TICK-031 adds 6**: `today.run` and `plan-sidebar.run` (`R`), and Run's

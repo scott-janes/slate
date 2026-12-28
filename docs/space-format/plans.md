@@ -5,7 +5,7 @@ Part of [the Space format](index.md).
 ## Plans
 
 A **plan** is a folder holding a `plan.md`, anywhere in the Space (the
-Space's root too). PLAN mode's sidebar lists them; the Board adds Page
+Space's root too). BOARD mode's sidebar lists them; the Board adds Page
 cards to the Inbox.
 
 - The plan's **title** is `plan.md`'s first `# ` heading, else the folder's
@@ -109,7 +109,7 @@ plans:
 ### Pages with no project and moving a plan
 
 A Page under the Inbox (`inbox/` or `Inbox/`) has **No project**: an Inbox
-plan or note no project holds yet (PLAN's sidebar lists them above the
+plan or note no project holds yet (BOARD's sidebar lists them above the
 projects; the Inbox's `cards.md` isn't one). A plan folder in the Inbox (a
 folder holding a `plan.md`) is its `plan.md` alone. Its kind is `plan` for
 a `plan.md` or `type: plan`, else `note`.
@@ -178,7 +178,7 @@ After (add `Review TICK-008`):
 
 ### Adding a ticket to a plan
 
-`a` in PLAN's sidebar adds a ticket to the plan of the row it is on: a Page
+`a` in BOARD's sidebar adds a ticket to the plan of the row it is on: a Page
 from the Ticket template (see [Templates](templates.md#templates)) at
 `<plan>/tickets/TICK-<NNN>-<slug>.md`.
 
@@ -242,7 +242,7 @@ created: 2026-01-16
 
 ### Adding a grill round to a plan
 
-`g` in PLAN's sidebar adds the plan's next grill round: a Page from the
+`g` in BOARD's sidebar adds the plan's next grill round: a Page from the
 Grill round template at `<plan>/grill/round-<NN>.md`, `NN` one more than the
 highest `round-<digits>.md` in the plan's `grill/` folder (`01` when there
 is none), at least two digits. It is titled with the plan's title and gets
@@ -292,7 +292,7 @@ Answer here: tick to accept the suggestion, or type your own on the
 
 ### Plan and ticket states
 
-`s` in PLAN's sidebar sets the next `status:` of a plan (its `plan.md`) or
+`s` in BOARD's sidebar sets the next `status:` of a plan (its `plan.md`) or
 a ticket (added as the last key when missing; only that line changes, and
 an old `state:` line is rewritten as [Migrating `state:`](cards.md#migrating-state)
 says first):

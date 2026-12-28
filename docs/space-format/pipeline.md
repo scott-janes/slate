@@ -4,7 +4,7 @@ Part of [the Space format](index.md).
 
 ## Pipeline, stack and repo status
 
-PLAN shows a plan as a **pipeline** (`i` on a plan card, or on any Page
+BOARD shows a plan as a **pipeline** (`i` on a plan card, or on any Page
 card of the plan) and its tickets as a **stack** (`s`). Both are read from
 the plan's folder, except its tickets: those are the plan's tickets by the
 Board rule (see [The Board rule](cards.md#the-board-rule): in its

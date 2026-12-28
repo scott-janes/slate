@@ -1,11 +1,11 @@
 <script lang="ts">
-  // One grill question, as PLAN's answer split and WRITE's grill form show
+  // One grill question, as BOARD's answer split and WRITE's grill form show
   // it: its text, suggestion and notes, "rephrase requested" while its
   // `rephrase:` line is there, then either the answer box (open) with
   // Accept, Save and Rephrase on one line, or its answer (ticked) with
   // Reopen. The suggestion shows under "Claude suggests" with its `why:`
   // beneath, no raw labels. 1–9 on an empty answer box pick an option
-  // (`pick`, also what PLAN's split calls off the box). Other keys on the
+  // (`pick`, also what BOARD's split calls off the box). Other keys on the
   // answer box go to `onlinekey` (the grill keys, `keys.ts`).
   import { tick } from "svelte";
   import CheckIcon from "@lucide/svelte/icons/check";
@@ -25,7 +25,7 @@
     onsave: () => void;
     onreopen: () => void;
     onrephrase: () => void;
-    /** Moves on without answering (PLAN's split). */
+    /** Moves on without answering (BOARD's split). */
     onskip?: () => void;
     /** How many questions the round has, for "Q3 of 7". */
     total?: number;

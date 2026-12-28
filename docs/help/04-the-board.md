@@ -1,6 +1,6 @@
 # The Board
 
-PLAN (`SPC 2`) is the Board: work that needs you or is moving, not every
+BOARD (`SPC 2`) is the Board: work that needs you or is moving, not every
 file. Its five columns are **Awaiting you**, **To do**, **Doing**,
 **Blocked** and **Done**, each the Page's `status:`.
 

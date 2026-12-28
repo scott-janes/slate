@@ -1,4 +1,4 @@
-// PLAN: the Board's header (TICK-035). Quiet by default: the title, the
+// BOARD: the Board's header (TICK-035). Quiet by default: the title, the
 // count, Add, Compact and one Filters button. Filters opens a popover with
 // the view, project, Done window, kind, agent, Recently modified and No
 // project; each filter that is set shows as a removable chip by the title.

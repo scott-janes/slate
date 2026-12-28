@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A grill round opened from the Board: it fills PLAN's main area (the
+  // A grill round opened from the Board: it fills BOARD's main area (the
   // Board hidden until <esc> goes back), one question of the round at a
   // time with its suggestion and notes, and an answer box. The keys are the grill keys
   // (`../grill/keys.ts`), shared with WRITE's grill form: on the answer box

@@ -145,7 +145,7 @@ describe("every declared click place is on screen", () => {
     expect(missing(root, "write-header").filter((a) => a !== "jump-back")).toEqual([]);
   });
 
-  it("PLAN: the Board's footer and buttons, a card's menu; WRITE's Back after opening a card", async () => {
+  it("BOARD: the Board's footer and buttons, a card's menu; WRITE's Back after opening a card", async () => {
     fakeBackend(pages(), { mode: "plan" });
     render(App);
     const card = await cardOf("Ideas");
@@ -177,7 +177,7 @@ describe("every declared click place is on screen", () => {
     await waitFor(() => expect(document.querySelector('[data-action~="jump-back"]')).not.toBeNull());
   });
 
-  it("PLAN: an expanded plan card's rows, their buttons and the hint line", async () => {
+  it("BOARD: an expanded plan card's rows, their buttons and the hint line", async () => {
     fakeBackend(
       {
         [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Plan v1\n",

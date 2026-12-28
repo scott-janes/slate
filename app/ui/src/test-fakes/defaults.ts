@@ -103,7 +103,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "copy-file-ref": "Copy file:line reference",
   "copy-code": "Copy selection as code block",
   "mode-write": "WRITE",
-  "mode-plan": "PLAN",
+  "mode-plan": "BOARD",
   "mode-review": "REVIEW",
   "mode-insights": "Insights",
   "mode-today": "TODAY",

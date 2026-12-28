@@ -1,4 +1,4 @@
-//! Changing plans from PLAN's sidebar: a new ticket, a new grill round and
+//! Changing plans from BOARD's sidebar: a new ticket, a new grill round and
 //! the next state of a plan or ticket ("Plans" in `docs/space-format/plans.md`),
 //! through slate-core's public API on temp dirs with a fixed `today`.
 

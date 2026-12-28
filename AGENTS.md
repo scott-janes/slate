@@ -77,7 +77,7 @@ Vim)**:
   `lib/pageSession.svelte.ts` the open Page (autosave, conflicts);
   `lib/keys.ts` + `lib/keymap.ts` key routing and key tables;
   `lib/actions.ts` the action registry; `lib/modes.ts` the app modes.
-- Per area: `lib/picker/`, `lib/sidebar/`, `lib/plan/` (PLAN's Board),
+- Per area: `lib/picker/`, `lib/sidebar/`, `lib/plan/` (the Board, BOARD mode),
   `lib/today/`, `lib/grill/`, `lib/review/`, `lib/insights/`, `lib/agent/`,
   `lib/help/`; `lib/themes.ts` and `app.css` (which imports
   `styles/`: tokens, base, components, preview, areas) are the look.

@@ -6,7 +6,7 @@ is `space-format/` (start at its `index.md`).
 
 ## core/ (slate-core)
 
-- `board.rs` is what PLAN and TODAY read: a Space's line-Card Board
+- `board.rs` is what BOARD and TODAY read: a Space's line-Card Board
   (`board`: columns, filters, Done windows, Recently modified by file mtime,
   facets) and the Board the app shows (`page_board`: Page cards in the Agent
   view, todos in Personal, both in All), its plans (folders holding a
@@ -46,7 +46,7 @@ is `space-format/` (start at its `index.md`).
   `add_todo` (the call quick capture makes), `delete_todo` (only its line)
   and `make_plan` (an Inbox Plan from a todo; the todo ticked, its text a
   link; the plan removed again if the todo can't be written).
-- `plans.rs` is the PLAN sidebar's writes: `add_ticket`, `add_grill_round`
+- `plans.rs` is the BOARD sidebar's writes: `add_ticket`, `add_grill_round`
   (from their templates) and `cycle_state` (a plan's or ticket's next `status:`; see
   "Plans" in the format doc).
 - `cards.rs` has `CardStatus` (the four statuses, kebab-case on the wire;
@@ -296,7 +296,7 @@ is `space-format/` (start at its `index.md`).
     Claude's when presence shows an MCP session wrote it), ticks every
     second (`commit_due`, `history-changed` to the windows) and flushes on
     exit.
-  - `board.rs` PLAN and TODAY's calls (Board, plans, Cards, grill rounds,
+  - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's
     clock (`SLATE_TODAY` fixes it).
   - `links.rs` `slate://` links: `route_link` decides where one opens (the
@@ -426,7 +426,7 @@ is `space-format/` (start at its `index.md`).
   `claudeComments()` in `lib/decorations.ts`. Harpoon is
   `lib/harpoon.svelte.ts` (`ctx.harpoon`) and `lib/HarpoonMenu.svelte` (`SPC
   h h`: `J`/`K` reorder, `d` removes).
-- **App modes** (WRITE / PLAN / REVIEW / TODAY on `SPC 1`–`4`, the mode
+- **App modes** (WRITE / BOARD / REVIEW / TODAY on `SPC 1`–`4`, the mode
   tabs (`MODE_TABS`); INSIGHTS, a mode with no tab, on `SPC t i`; kept
   per window in the session through `set_mode`; a fresh window starts in
   `[startup] mode`, TODAY by default) are a registry in `lib/modes.ts`: a
@@ -436,7 +436,7 @@ is `space-format/` (start at its `index.md`).
   it after the leader and `<C-h/j/k/l>`), or null for the empty state naming
   its ticket; `openPage` from a view goes to WRITE at the line
   (`Editor.goToLine`) and pushes the mode on a small jump list that `<C-o>`
-  in WRITE pops. PLAN is `lib/plan/Board.svelte` (columns, filters, keys,
+  in WRITE pops. BOARD is `lib/plan/Board.svelte` (columns, filters, keys,
   drag; a plan card with tickets expands in place (`<cr>`/`l`, `h` folds,
   `j`/`k` walk its tickets); `<cr>` on an Awaiting you card does its
   `action` (a spec opens `SpecApprove.svelte`, `a` approves); Done shows its
@@ -458,7 +458,7 @@ is `space-format/` (start at its `index.md`).
   and their hints: `]q` `[q` `i` `o` `gn` `<c-s>` `<c-y>` `<c-c>`),
   `next.ts` (Copy next: `/sw:grill "<plan.md>"` when the round's plan is
   known, else `next`), `controls.ts` (the actions, Copy next and the key
-  wiring over a `GrillRound`, one for both views and the palette); PLAN's
+  wiring over a `GrillRound`, one for both views and the palette); BOARD's
   full-view round and WRITE's `GrillForm.svelte` (the preview of a grill
   round Page, filling WRITE with the editor hidden until the Raw markdown
   toggle, read from the text as typed through the `grill_round` command;
@@ -484,7 +484,7 @@ is `space-format/` (start at its `index.md`).
 - **The sidebar** (`lib/sidebar/`) is a 44px rail or, with `SPC e`, 300px;
   `registry.ts` maps a mode to a `SidebarSpec` (its sources, switched with
   `<` `>`; a component taking `SidebarProps` and exporting `SidebarExports`
-  `key`/`focus`; footer hints). PLAN's is `PlanSidebar.svelte` (Plans /
+  `key`/`focus`; footer hints). BOARD's is `PlanSidebar.svelte` (Plans /
   Grill / Tickets from the `plans` command; `a` ticket, `g` grill round, `s`
   state, `r` rename, `d` delete). Rows move with `lib/sidebar/rowNav.ts`; a
   sidebar takes its keys before `<` `>` switch sources. TODAY's is
@@ -536,7 +536,7 @@ is `space-format/` (start at its `index.md`).
 - `lib/tips.ts` holds the pills' tooltips (`stepTip`: what a step does,
   naming no agent; `chipTip`), used by the Board and TODAY;
   `Tooltips.test.ts` checks every pill there and in WRITE's header has one.
-- `lib/FileToProject.svelte` is `f`'s project picker (PLAN sidebar, Board
+- `lib/FileToProject.svelte` is `f`'s project picker (BOARD sidebar, Board
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an
   alternative to Copy for Claude, which stays): `agents.svelte.ts`
@@ -548,7 +548,7 @@ is `space-format/` (start at its `index.md`).
   (WRITE header's "Run ▸ <step>" split button and menu, from `next_step`),
   `SessionChip.svelte` and `Sessions.svelte` (a plan's sessions: Resume
   here, Open in terminal, Make current, Forget, View conversation; every
-  action a button and a key), and `lib/sidebar/AgentsList.svelte` (PLAN
+  action a button and a key), and `lib/sidebar/AgentsList.svelte` (BOARD
   sidebar's Agents tab, `live_sessions`). Every shortcut added must also be
   a button running the same function. Send answers is the grill action
   `send-answers` (`<c-cr>`).
@@ -606,14 +606,14 @@ is `space-format/` (start at its `index.md`).
 - `lib/api.ts` keeps `invoke`, the event names and the `api` object; the
   command types are in `lib/types/` by area (settings, agents, pages,
   history, board, insights), re-exported from `api.ts`.
-- PLAN's Board is `lib/plan/Board.svelte` with `BoardColumn.svelte`,
+- The Board is `lib/plan/Board.svelte` with `BoardColumn.svelte`,
   `BoardCard.svelte` and `BoardFilters.svelte`.
 - UI test fakes: `app/ui/src/test-fakes.ts` is the entry (`fakeBackend`
   and re-exports) over `test-fakes/`: `defaults.ts` (settings, catalog,
   `FakeOptions`, insights, semantic), `rules.ts` (stand-ins for the core's
   rules: `fakeCards`, `fakePageCard`, `fakeQuestions`, frontmatter edits),
   `state.ts` (one backend's state), and `pages.ts`, `history.ts`,
-  `board.ts`, `agents.ts` (each area's commands). PLAN's tests share
+  `board.ts`, `agents.ts` (each area's commands). BOARD's tests share
   `Plan.fixture.ts`.
 
 ## The action registry (`app/ui/src/lib/actions.ts`)

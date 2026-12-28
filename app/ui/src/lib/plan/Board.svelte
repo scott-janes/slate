@@ -1,5 +1,5 @@
 <script lang="ts">
-  // PLAN's main view: the Board for this window's Space, in three views
+  // BOARD's main view: the Board for this window's Space, in three views
   // (`v` cycles them): Agent, one Page card per Page (plans, specs,
   // tickets, grill rounds, any Page with a `status:`; see "Page cards" in
   // the format doc) in Awaiting you (priority order), To do, Doing,
@@ -685,7 +685,7 @@
   ) as KeyHandlers<BoardAction>;
 
   /**
-   * SPC a a, ⌘↵ and SPC a s in PLAN (`ModeViewExports.runSelected`): R on
+   * SPC a a, ⌘↵ and SPC a s in BOARD (`ModeViewExports.runSelected`): R on
    * what is selected, a row's ticket or the card, with `agent` (else the
    * default); false when nothing is selected.
    */
@@ -702,7 +702,7 @@
   }
 
   /**
-   * The palette's Run in PLAN (`ModeViewExports.selectedRun`): the selected
+   * The palette's Run in BOARD (`ModeViewExports.selectedRun`): the selected
    * row's or card's step, naming the card when the step doesn't ("Write
    * spec · CSV import"); null when nothing would run.
    */

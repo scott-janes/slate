@@ -1,4 +1,4 @@
-//! PLAN and TODAY: the Board, grill rounds, todos, plans, filing, INSIGHTS.
+//! BOARD and TODAY: the Board, grill rounds, todos, plans, filing, INSIGHTS.
 
 use super::*;
 

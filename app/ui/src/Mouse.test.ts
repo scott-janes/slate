@@ -43,7 +43,7 @@ describe("the title bar", () => {
     await openPage("a");
 
     await userEvent.keyboard(" 2");
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
     await userEvent.click(screen.getByRole("tab", { name: /Today/ }));
     expect(appMode()).toHaveTextContent("TODAY");
   });
@@ -143,8 +143,8 @@ describe("WRITE's header", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Ask me/ }));
     await waitFor(() => expect(appMode()).toHaveTextContent("WRITE"));
 
-    await userEvent.click(screen.getByRole("button", { name: /PLAN/, description: undefined }));
-    await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
+    await userEvent.click(screen.getByRole("button", { name: /BOARD/, description: undefined }));
+    await waitFor(() => expect(appMode()).toHaveTextContent("BOARD"));
     expect(screen.queryByTitle(/<C-o>/)).toBeNull();
   });
 });

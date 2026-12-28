@@ -389,7 +389,7 @@ pub fn session_transcript(
     })
 }
 
-/// The PLAN sidebar's Agents tab: the sessions at work in this Space.
+/// The BOARD sidebar's Agents tab: the sessions at work in this Space.
 #[tauri::command]
 pub fn live_sessions(
     window: WebviewWindow,

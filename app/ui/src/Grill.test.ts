@@ -2,7 +2,7 @@
 // answer, reopen, the all-answered transition, Copy next, rephrase;
 // folding is `GrillFold.test.ts`), the
 // raw markdown stays a layout toggle away, and the keys are the grill keys
-// shared with PLAN's answer split. Every write goes through the slate-core
+// shared with BOARD's answer split. Every write goes through the slate-core
 // commands (faked here; their effect on files is tested in Rust).
 import { EditorView } from "@codemirror/view";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";

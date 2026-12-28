@@ -1,4 +1,4 @@
-// PLAN: the Board rule (work, not files: plans count their tickets,
+// BOARD: the Board rule (work, not files: plans count their tickets,
 // Awaiting you's actions, specs, grill rounds, Done) and Board edits to
 // the Page open in WRITE.
 import { render, screen, waitFor, within } from "@testing-library/svelte";

@@ -1,4 +1,4 @@
-// PLAN: the plans sidebar (plans, grill rounds, tickets; add, cycle state,
+// BOARD: the plans sidebar (plans, grill rounds, tickets; add, cycle state,
 // rename, delete) and its live updates.
 import { screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -23,7 +23,7 @@ describe("the plans sidebar", () => {
     expect(within(plans).getByRole("button", { name: /v1/ })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("opens a Page in WRITE from the tree; <C-o> comes back to PLAN", async () => {
+  it("opens a Page in WRITE from the tree; <C-o> comes back to BOARD", async () => {
     await board();
     const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
     const round = await within(sidebar).findByRole("button", { name: /round-02/ });
@@ -34,7 +34,7 @@ describe("the plans sidebar", () => {
     await waitFor(() => expect(editorView().state.doc.toString()).toBe(pages()[ROUND]));
     editorView().focus();
     await userEvent.keyboard("{Control>}o{/Control}");
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
   });
 
   /** The plans sidebar with the row matching `name` focused. */

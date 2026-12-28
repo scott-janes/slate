@@ -298,7 +298,7 @@ export const api = {
   /** View conversation: the agent's own transcript, read-only. */
   sessionTranscript: (space: string, path: string, session: string) =>
     invoke<TranscriptTurn[]>("session_transcript", { space, path, session }),
-  /** The PLAN sidebar's Agents tab: the sessions at work in `space`. */
+  /** The BOARD sidebar's Agents tab: the sessions at work in `space`. */
   liveSessions: (space: string) => invoke<LiveSession[]>("live_sessions", { space }),
   /** This slate's runs, oldest first. */
   agentHistory: () => invoke<AgentRun[]>("agent_history"),

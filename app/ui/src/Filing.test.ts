@@ -1,4 +1,4 @@
-// TICK-022: Unfiled Pages (the Inbox's plans and notes) in PLAN's sidebar
+// TICK-022: Unfiled Pages (the Inbox's plans and notes) in BOARD's sidebar
 // and on the Board, filing a plan to a project with `f` (the sidebar, a
 // Board card, WRITE's Files list and the palette), and the keys that open
 // Settings and Help. The core's filing rules are tested in Rust; `invoke`
@@ -47,7 +47,7 @@ async function selectCard(title: string) {
 }
 
 describe("No project", () => {
-  it("PLAN's sidebar lists the Inbox's plans and notes, with a count, above the plans", async () => {
+  it("BOARD's sidebar lists the Inbox's plans and notes, with a count, above the plans", async () => {
     await plan();
 
     const unfiled = await within(sidebar()).findByRole("region", { name: "No project" });
@@ -126,7 +126,7 @@ describe("Move to project", () => {
     expect(backend.of("file_plan")).toEqual([]);
   });
 
-  it("f in PLAN's sidebar files the Unfiled Page or the plan of the row", async () => {
+  it("f in BOARD's sidebar files the Unfiled Page or the plan of the row", async () => {
     const backend = await plan();
     (await within(sidebar()).findByRole("button", { name: /reading-list/ })).focus();
 

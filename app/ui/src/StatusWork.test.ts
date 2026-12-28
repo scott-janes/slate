@@ -24,7 +24,7 @@ describe("the status bar's work counts", () => {
 
     await waitFor(() => expect(work()).toHaveTextContent("2 awaiting · 2 doing"));
     expect(within(bar()).queryByTestId("status-hint")).toBeNull();
-    for (const [keys, mode] of [[" 2", "PLAN"], [" 3", "REVIEW"], [" ti", "INSIGHTS"], [" 1", "WRITE"]]) {
+    for (const [keys, mode] of [[" 2", "BOARD"], [" 3", "REVIEW"], [" ti", "INSIGHTS"], [" 1", "WRITE"]]) {
       await userEvent.keyboard(keys);
       await waitFor(() => expect(appMode()).toHaveTextContent(mode));
       expect(work()).toHaveTextContent("2 awaiting · 2 doing");
@@ -41,7 +41,7 @@ describe("the status bar's work counts", () => {
     expect(doing).toHaveAttribute("title", "The Board's Doing column (SPC 2)");
     await userEvent.click(doing);
 
-    await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
+    await waitFor(() => expect(appMode()).toHaveTextContent("BOARD"));
     await waitFor(() => expect(selectedTitle()).toBe("Plan — v1"));
     await userEvent.click(within(work()).getByRole("button", { name: "2 awaiting" }));
     await waitFor(() => expect(selectedTitle()).toBe("SPEC-001 — Board"));

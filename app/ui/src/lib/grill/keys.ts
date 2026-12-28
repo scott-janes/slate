@@ -1,4 +1,4 @@
-// The grill keys, one table for PLAN's answer split and WRITE's grill form
+// The grill keys, one table for BOARD's answer split and WRITE's grill form
 // so the two can't drift apart. Off the answer box (normal): `]q` `[q`
 // move between questions, `i`/`a`/Enter go to the answer box, `l` opens up
 // a folded (answered) question, `o` reopens a ticked question, `gn` copies

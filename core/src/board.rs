@@ -1,4 +1,4 @@
-//! What PLAN and TODAY show: one Space's Board (its Cards in status
+//! What BOARD and TODAY show: one Space's Board (its Cards in status
 //! columns, filtered), its plans (folders holding a `plan.md`), Today
 //! across every Space, the most recently modified Pages, and adding a Card.
 //! Nothing here changes a file except [`Space::add_card`].

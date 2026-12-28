@@ -1,4 +1,4 @@
-// PLAN: a grill round opened from the Board, full screen.
+// BOARD: a grill round opened from the Board, full screen.
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -34,7 +34,7 @@ describe("a grill round opened from the Board", () => {
     expect(split).toHaveAttribute("data-full", "true");
     expect(screen.queryByRole("list", { name: "Awaiting you" })).toBeNull();
     expect(screen.queryByLabelText("Filters")).toBeNull();
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
   });
 
   it("the actions sit on one line and the footer doesn't repeat them", async () => {

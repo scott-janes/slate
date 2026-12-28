@@ -1,4 +1,4 @@
-// PLAN's pipeline and stack views (TICK-017), the repo status on ticket
+// BOARD's pipeline and stack views (TICK-017), the repo status on ticket
 // cards and the Jira badge on plan cards. slate-core's commands are faked
 // (`plan_pipeline`, `plan_stack`, `repo_status`: git and gh never run here;
 // their rules are tested in Rust).

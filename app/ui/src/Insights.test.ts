@@ -157,19 +157,19 @@ describe("INSIGHTS", () => {
     expect(backend.of("open_link").at(-1)?.args).toEqual({ link: "slate://work/open/t/TICK-009.md" });
   });
 
-  it("gp (or the to PLAN button) goes to the Board from a drilled tile", async () => {
+  it("gp (or the to BOARD button) goes to the Board from a drilled tile", async () => {
     await insights();
     view().focus();
     press("Enter");
     await screen.findByRole("region", { name: "Behind Done per day" });
     press("g");
     press("p");
-    await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
+    await waitFor(() => expect(appMode()).toHaveTextContent("BOARD"));
 
     await userEvent.keyboard(" ti");
     await screen.findByRole("region", { name: "Behind Done per day" });
-    await userEvent.click(screen.getByRole("button", { name: /^to PLAN/ }));
-    await waitFor(() => expect(appMode()).toHaveTextContent("PLAN"));
+    await userEvent.click(screen.getByRole("button", { name: /^to BOARD/ }));
+    await waitFor(() => expect(appMode()).toHaveTextContent("BOARD"));
   });
 
   it("[ ] and the range buttons change the range, R and Refresh read again", async () => {

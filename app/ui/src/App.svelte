@@ -1,6 +1,6 @@
 <script lang="ts">
   // The app shell, one per window. The window is in an app mode (WRITE,
-  // PLAN, REVIEW, INSIGHTS or TODAY: `lib/modes.ts`), switched with SPC 1-4
+  // BOARD, REVIEW, INSIGHTS or TODAY: `lib/modes.ts`), switched with SPC 1-4
   // and kept in the session; WRITE is the editor on the open Page (saving
   // as you type) with its preview, the others are their views (an empty
   // state naming their ticket until built). The open Page and its editor

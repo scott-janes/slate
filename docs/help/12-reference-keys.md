@@ -11,7 +11,7 @@ Keybindings.
 
 | Keys | Does |
 |---|---|
-| `SPC 1` `SPC 2` `SPC 3` `SPC 4` | WRITE, PLAN, REVIEW, TODAY |
+| `SPC 1` `SPC 2` `SPC 3` `SPC 4` | WRITE, BOARD, REVIEW, TODAY |
 | `SPC t i` | INSIGHTS (no tab: also the palette and Settings → Insights) |
 | `SPC t w` | this week's review Page |
 | `SPC b b` `SPC b t` | the Board, TODAY |
@@ -31,7 +31,7 @@ Keybindings.
 | `SPC h a` `SPC h h` | pin the Page; the pins menu |
 | `SPC h 1` `SPC h 2` `SPC h 3` `SPC h 4` | open a pin |
 | `SPC n t` `SPC n T` | new Page from a template; new template |
-| `SPC a a` or `⌘↩` | run the Page's next step with the default agent (in PLAN: the selected card's, as `R`) |
+| `SPC a a` or `⌘↩` | run the Page's next step with the default agent (in BOARD: the selected card's, as `R`) |
 | `SPC a s` | choose the agent, then run |
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
@@ -61,7 +61,7 @@ The sidebar (Files): `j` `k` move, `<cr>` opens, `a` new Page, `A` new
 folder, `r` rename, `m` move, `f` move to project, `d` delete, `/` filter,
 `<esc>` clears it.
 
-## PLAN: the Board
+## BOARD: the Board
 
 | Keys | Does |
 |---|---|
@@ -151,7 +151,7 @@ The sidebar: `j` `k`, `<cr>`, `a` add, `x` tick, `T` tomorrow, `d` delete.
 
 ## INSIGHTS
 
-`1` `2` `3` `4` `5` `6` pick a tile, `<cr>` drills in, `j` `k` move, `gp` to PLAN,
+`1` `2` `3` `4` `5` `6` pick a tile, `<cr>` drills in, `j` `k` move, `gp` to BOARD,
 `[` `]` shorter or longer range, `R` refresh, `W` weekly review, `<esc>`
 back to the overview.
 

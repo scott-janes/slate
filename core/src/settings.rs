@@ -278,7 +278,7 @@ impl LeaderAction {
             Self::CopyFileRef => "Copy file:line reference",
             Self::CopyCode => "Copy selection as code block",
             Self::ModeWrite => "WRITE",
-            Self::ModePlan => "PLAN",
+            Self::ModePlan => "BOARD",
             Self::ModeReview => "REVIEW",
             Self::ModeInsights => "Insights",
             Self::ModeToday => "TODAY",

@@ -20,7 +20,7 @@ export const OVERVIEW_KEYS: KeyBinding<InsightsAction>[] = [
 export const DRILL_KEYS: KeyBinding<InsightsAction>[] = [
   { keys: ["j", "k"], action: "item", label: "move" },
   { keys: ["Enter"], action: "open", label: "open" },
-  { keys: ["g"], action: "plan", label: "to PLAN", show: "gp" },
+  { keys: ["g"], action: "plan", label: "to BOARD", show: "gp" },
   { keys: TILE_KEYS, action: "tile", label: "tile", show: "1-6" },
   { keys: ["[", "]"], action: "range", label: "range", show: "[ ]" },
   { keys: ["R"], action: "refresh", label: "refresh" },

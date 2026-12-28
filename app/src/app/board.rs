@@ -1,4 +1,4 @@
-//! PLAN and TODAY: the Board, plans, Cards, grill rounds, todos, the
+//! BOARD and TODAY: the Board, plans, Cards, grill rounds, todos, the
 //! plan sidebar's writes, Today and INSIGHTS across Spaces.
 
 use super::*;
@@ -255,7 +255,7 @@ impl WindowSpace<'_> {
 }
 
 impl WindowSpace<'_> {
-    /// PLAN's sidebar `a`: a ticket titled `title` in the plan in `plan`
+    /// BOARD's sidebar `a`: a ticket titled `title` in the plan in `plan`
     /// (its folder), from the Ticket template; returns its path.
     pub fn add_ticket(&self, plan: &str, title: &str, today: Date) -> CommandResult<String> {
         self.with(|space| {
@@ -267,7 +267,7 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// PLAN's sidebar `g`: the plan's next grill round; returns its path.
+    /// BOARD's sidebar `g`: the plan's next grill round; returns its path.
     pub fn add_grill_round(&self, plan: &str, today: Date) -> CommandResult<String> {
         self.with(|space| {
             let written = space
@@ -278,7 +278,7 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// PLAN's sidebar `s`: the next state of the plan or ticket at `path`;
+    /// BOARD's sidebar `s`: the next state of the plan or ticket at `path`;
     /// returns the state.
     pub fn cycle_state(&self, path: &str, today: Date) -> CommandResult<String> {
         self.with(|space| {

@@ -42,7 +42,7 @@ pub enum Density {
     Compact,
 }
 
-/// What a window shows: the editor (WRITE), plans and the Board (PLAN),
+/// What a window shows: the editor (WRITE), plans and the Board (BOARD),
 /// reviews (REVIEW), dashboards (INSIGHTS) or the start screen (TODAY).
 /// Switched with the leader bindings `mode-*`; the open Page stays open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

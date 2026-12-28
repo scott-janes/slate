@@ -1,4 +1,4 @@
-// PLAN: the Board's Agent, Personal and All views: todos as line Cards,
+// BOARD: the Board's Agent, Personal and All views: todos as line Cards,
 // adding one, making a plan from one, Grill with Claude.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";

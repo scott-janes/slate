@@ -3,7 +3,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import PlayIcon from "@lucide/svelte/icons/play";
   // WRITE's preview for a grill round Page: the round as a form. Each
-  // question is a card (`GrillQuestion`, shared with PLAN's answer split)
+  // question is a card (`GrillQuestion`, shared with BOARD's answer split)
   // with its suggestion, Accept, an answer box and Save. An answered
   // question folds to one line ("Qn <title> · accepted" / "· your answer:
   // …"), in hand or not: a click on the line, `l` or <cr> opens it up (its

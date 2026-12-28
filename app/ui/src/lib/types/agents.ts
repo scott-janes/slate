@@ -147,7 +147,7 @@ export interface PlanSessions {
   sessions: AgentSessionInfo[];
 }
 
-/** An agent session at work now (the PLAN sidebar's Agents tab). */
+/** An agent session at work now (the BOARD sidebar's Agents tab). */
 export interface LiveSession {
   id: string;
   agent: string;

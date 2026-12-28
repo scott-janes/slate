@@ -1,4 +1,4 @@
-// PLAN's Board cards: every priority as a mark (P1–P3), and how long a
+// The Board's cards: every priority as a mark (P1–P3), and how long a
 // Doing or Blocked card has been in its column (its `since:`, counted by
 // slate-core: tested in Rust), amber from 7 days and red from 14.
 import { render, screen, waitFor, within } from "@testing-library/svelte";

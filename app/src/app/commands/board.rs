@@ -1,4 +1,4 @@
-//! Commands behind PLAN and TODAY: the Board, plans, Cards, grill
+//! Commands behind BOARD and TODAY: the Board, plans, Cards, grill
 //! rounds, todos, the pipeline and stack, repo status and INSIGHTS.
 
 use super::*;

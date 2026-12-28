@@ -227,6 +227,9 @@ fn the_app_modes_and_zen_can_be_remapped_like_any_action() {
     let keys = env.config().load_settings().unwrap().keys;
 
     assert_eq!(binding(&keys, LeaderAction::ModePlan), "mp");
+    // Still `mode-plan` in config.toml since the mode became BOARD.
+    assert_eq!(LeaderAction::ModePlan.name(), "mode-plan");
+    assert_eq!(LeaderAction::ModePlan.label(), "BOARD");
     assert_eq!(binding(&keys, LeaderAction::Zen), "Z");
     assert_eq!(binding(&keys, LeaderAction::ModeWrite), "1");
 }

@@ -5,7 +5,7 @@
   // slate-core's (`insights`); this only draws them, each chart with a
   // text equivalent. 1-6 picks a tile, <cr> (or a click) drills into it:
   // the tile with the Cards or Pages behind it, j/k and <cr> (or a click)
-  // to open one in WRITE, gp for PLAN, <esc> back. [ ] (or the range
+  // to open one in WRITE, gp for BOARD, <esc> back. [ ] (or the range
   // buttons) change the range, R (or Refresh) reads again, W (or Weekly
   // review, as SPC t w) writes this week's review page.
   import KeyHints from "../KeyHints.svelte";
@@ -27,7 +27,7 @@
   const data = $derived(store.data);
 
   let host = $state<HTMLElement>();
-  /** `g` pressed in a drilled tile: `p` goes to PLAN. */
+  /** `g` pressed in a drilled tile: `p` goes to BOARD. */
   let pendingG = false;
 
   onMount(() => {
@@ -295,7 +295,7 @@
       <section class="panel mt-4 p-2" aria-label="Behind {TILE_TITLES[id]}">
         <header class="flex items-center px-2 pt-1 pb-2">
           <h3 class="section-label">{items.length} {items.length === 1 ? "item" : "items"} behind it</h3>
-          <button class="btn btn-quiet btn-sm ml-auto" onclick={() => store.toPlan()} title="The Board (gp)">to PLAN <kbd class="kbd">gp</kbd></button>
+          <button class="btn btn-quiet btn-sm ml-auto" onclick={() => store.toPlan()} title="The Board (gp)">to BOARD <kbd class="kbd">gp</kbd></button>
         </header>
         {#if items.length === 0}
           <p class="px-2 pb-2 text-[12px] text-chrome-muted">Nothing behind this tile for the range.</p>

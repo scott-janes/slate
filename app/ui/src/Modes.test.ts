@@ -1,4 +1,4 @@
-// App modes: SPC 1-4 switch what the window shows (WRITE, PLAN, REVIEW,
+// App modes: SPC 1-4 switch what the window shows (WRITE, BOARD, REVIEW,
 // TODAY; INSIGHTS is a mode with no tab: SPC t i, the palette, Settings), lualine's first block
 // names the mode in its theme colour, modes not built yet name their
 // ticket, the open Page and its editor survive a switch, and each window's
@@ -45,7 +45,7 @@ describe("app modes", () => {
     expect(blocks.slice(0, 2).map((b) => b.getAttribute("data-testid"))).toEqual(["status-app-mode", "status-mode"]);
     // The mode tabs in the title bar: the active one selected.
     const tabs = screen.getByRole("tablist", { name: "Modes" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1Write", "2Plan", "3Review", "4Today"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["1Write", "2Board", "3Review", "4Today"]);
     expect(within(tabs).getByRole("tab", { selected: true })).toHaveTextContent("Write");
   });
 
@@ -61,16 +61,16 @@ describe("app modes", () => {
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "today" }]);
   });
 
-  it("SPC 2 switches to PLAN, the Board, and records the mode", async () => {
+  it("SPC 2 switches to BOARD (the Board) and records the mode", async () => {
     const backend = fakeBackend({ "a.md": "hello\n" });
     render(App);
     await openPage("a");
 
     await userEvent.keyboard(" 2");
 
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
     expect(appMode().style.background).toBe("var(--modes-plan)");
-    expect(view()).toHaveAccessibleName("PLAN");
+    expect(view()).toHaveAccessibleName("BOARD");
     expect(await screen.findByRole("list", { name: "Awaiting you" })).toBeInTheDocument();
     expect(screen.getByTestId("editor-pane")).not.toBeVisible();
     expect(backend.of("set_mode").map((c) => c.args)).toEqual([{ mode: "plan" }]);
@@ -140,13 +140,13 @@ describe("app modes", () => {
     await waitFor(() => expect(backend.pages["a.md"]).toBe("hello\norld\n"));
   });
 
-  it("SPC b b opens the Board (PLAN) and SPC b t opens TODAY", async () => {
+  it("SPC b b opens the Board (BOARD mode) and SPC b t opens TODAY", async () => {
     fakeBackend({ "a.md": "hello\n" });
     render(App);
     await screen.findByRole("button", { name: "a" });
 
     await userEvent.keyboard(" bb");
-    expect(appMode()).toHaveTextContent("PLAN");
+    expect(appMode()).toHaveTextContent("BOARD");
     await userEvent.keyboard(" bt");
     expect(appMode()).toHaveTextContent("TODAY");
   });
@@ -167,7 +167,7 @@ describe("app modes", () => {
     await userEvent.keyboard(" ");
     const panel = await screen.findByRole("dialog", { name: "Leader keys" }, { timeout: 1000 });
 
-    for (const label of ["WRITE", "PLAN", "REVIEW", "TODAY"]) {
+    for (const label of ["WRITE", "BOARD", "REVIEW", "TODAY"]) {
       const item = Array.from(panel.querySelectorAll("li")).find((li) => li.textContent?.includes(label))!;
       expect(item, label).toBeDefined();
       expect(item).not.toHaveTextContent("not yet");
@@ -183,7 +183,7 @@ describe("app modes", () => {
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
 
     const accents = await screen.findByTestId("mode-accents");
-    expect(Array.from(accents.querySelectorAll("[data-mode]")).map((m) => m.textContent?.trim())).toEqual(["Write", "Plan", "Review", "Today"]);
+    expect(Array.from(accents.querySelectorAll("[data-mode]")).map((m) => m.textContent?.trim())).toEqual(["Write", "Board", "Review", "Today"]);
     expect(within(accents).getByTestId("accent-insights")).toHaveTextContent("Insights (no tab)");
   });
 });

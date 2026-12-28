@@ -1,5 +1,5 @@
 <script lang="ts">
-  // PLAN sidebar's Agents tab: the agent sessions at work in this Space now
+  // BOARD sidebar's Agents tab: the agent sessions at work in this Space now
   // (slate's own live processes and MCP sessions writing Pages lately:
   // presence), newest first, each with its plan. A row is a button: a click
   // or <cr> opens its plan's Sessions view; j/k move.

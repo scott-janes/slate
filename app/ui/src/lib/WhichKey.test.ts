@@ -13,7 +13,7 @@ const option = (key: string, label: string, more: Partial<LeaderOption> = {}): L
 
 const OPTIONS: LeaderOption[] = [
   option("1", "WRITE", { action: "mode-write" }),
-  option("2", "PLAN", { action: "mode-plan" }),
+  option("2", "BOARD", { action: "mode-plan" }),
   option("b", "Board", { group: true }),
   option("c", "Copy for Claude", { action: "copy-for-claude", ready: false }),
   option("e", "Sidebar", { action: "toggle-tree" }),
@@ -35,7 +35,7 @@ describe("the which-key panel", () => {
       "b → +Board",
       "f → +Find",
       "1 → WRITE",
-      "2 → PLAN",
+      "2 → BOARD",
       "c → Copy for Claude not yet",
       "e → Sidebar",
       "z → Zen",
@@ -51,7 +51,7 @@ describe("the which-key panel", () => {
     const label = (text: string) => screen.getByText(text);
     expect(label("WRITE")).toHaveClass("text-chrome-fg");
     expect(label("WRITE").style.color).toBe("");
-    expect(label("PLAN")).toHaveClass("text-chrome-fg");
+    expect(label("BOARD")).toHaveClass("text-chrome-fg");
     expect(label("+Board")).toHaveClass("text-chrome-accent");
     expect(label("Sidebar")).toHaveClass("text-chrome-fg");
   });

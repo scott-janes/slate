@@ -1,4 +1,4 @@
-// What the PLAN tests share (`Plan*.test.ts`): a Space with a plan, a grill
+// What the BOARD tests share (`Plan*.test.ts`): a Space with a plan, a grill
 // round, a ticket, a spec and notes, the Board opened over the fake
 // backend, and ways to read its columns and cards.
 import { EditorView } from "@codemirror/view";
