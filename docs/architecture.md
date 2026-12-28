@@ -481,8 +481,12 @@ is `space-format/` (start at its `index.md`).
   The open Page (open, autosave, outside changes, conflicts, ticks) is
   `lib/pageSession.svelte.ts`: a save carries the text it was based on and
   the core refuses it if the disk changed (shown as a conflict); either
-  conflict button first keeps the side it drops in the Space's data folder
-  (`conflicts/`).
+  conflict choice first keeps the side it drops in the Space's data folder
+  (`conflicts/`). The banner's Compare `gd`, Reload `gR` and Keep `gK`
+  (keys only while it shows, through the editor's `conflictKey` facet) are
+  `lib/app/conflict.ts`: Compare puts the disk's text against the editor's
+  (`diff_texts`, slate-core's line diff) in `ReviewStore.comparing`, which
+  REVIEW shows in place of the review until you choose or leave.
 - **Look**: `app.css` imports `styles/` in order: `tokens.css` is the one
   token layer (Inter, bundled through
   `@fontsource-variable/inter`, for the chrome at 12/13/14/16/20 px; the
@@ -564,7 +568,8 @@ is `space-format/` (start at its `index.md`).
   `keyRouting.ts` (`keydown` through `routeKey`, panes), `menus.ts`
   (`leaderKeysOf`, the menus), `commands.ts` (agent runs, the palette's
   extra commands, weekly review, history, images), `overlays.ts` (quick
-  capture, move to project, Harpoon menu, switcher), `spaces.ts`
+  capture, move to project, Harpoon menu, switcher), `conflict.ts` (the
+  conflict banner's Compare, Reload and Keep), `spaces.ts`
   (choosing, adding, creating Spaces), `contexts.ts` (the `ctx` sidebars
   and mode views get), `mount.ts` (start-up reads and event listeners),
   `WriteHeader.svelte` and `MissingSpace.svelte`.

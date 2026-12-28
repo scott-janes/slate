@@ -246,7 +246,7 @@ From the registry (`allActions`, counted after TICK-028):
   the row's ▶ Build and Open buttons and `N done ▸`.
 - **The final review adds 1**: `card.run` (`R`), clicked as the card's ▶
   and its menu's Run.
-- **v1.2 TICK-010 adds 5**: the conflict banner's `conflict.compare`,
+- **TICK-010 (v1.2) adds 5**: the conflict banner's `conflict.compare`,
   `.reload` and `.keep` (`gd` `gR` `gK`), and Conflict Compare's
   `review.conflict-reload` and `review.conflict-keep` (`gR` `gK`), each a
   button with its key.

@@ -142,11 +142,11 @@
           return;
         case "conflict-reload":
           if (!review.comparing) return false;
-          review.comparing.reload();
+          review.chooseInConflict("reload");
           return;
         case "conflict-keep":
           if (!review.comparing) return false;
-          review.comparing.keep();
+          review.chooseInConflict("keep");
           return;
       }
       return false;

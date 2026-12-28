@@ -21,16 +21,12 @@ import { frontmatterEnd } from "../frontmatter";
 import { latest } from "../latest";
 import { message } from "../pageSession.svelte";
 
-/** Conflict Compare: the open Page's text on disk against the editor's, with the banner's choices. */
+/** Conflict Compare: the open Page's text on disk against the editor's. */
 export interface Compare {
   path: string;
   disk: string;
   mine: string;
   hunks: Hunk[];
-  reload(): void;
-  keep(): void;
-  /** Back to WRITE, the conflict still waiting. */
-  close(): void;
 }
 
 export interface ReviewDeps {
@@ -38,6 +34,8 @@ export interface ReviewDeps {
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   report(error: string | null): void;
   notice(text: string): void;
+  /** Conflict Compare's choices (`lib/app/conflict.ts`): Reload from disk, Keep my edits, back to WRITE. */
+  conflict: { reload(): void; keep(): void; close(): void };
 }
 
 export class ReviewStore {
@@ -108,6 +106,7 @@ export class ReviewStore {
 
   /** Selects a Page (any Page: one not in the list diffs against its last commit). */
   async select(path: string | null, keepHunk = false): Promise<void> {
+    this.comparing = null;
     const space = this.deps.space();
     this.showing = null;
     this.selected = path;
@@ -209,6 +208,7 @@ export class ReviewStore {
 
   /** History's <cr>: shows what commit `hash` changed in `path` (the selected Page by default). */
   async showCommit(hash: string, path = this.selected): Promise<void> {
+    this.comparing = null;
     const space = this.deps.space();
     if (!space || !path) return;
     try {
@@ -219,12 +219,15 @@ export class ReviewStore {
     }
   }
 
-  /** Back from a shown commit to the review. */
+  /** Conflict Compare's Reload from disk or Keep my edits. */
+  chooseInConflict(choice: "reload" | "keep"): void {
+    if (this.comparing) this.deps.conflict[choice]();
+  }
+
+  /** Back from a shown commit (or Conflict Compare) to the review. */
   back(): boolean {
-    const comparing = this.comparing;
-    if (comparing) {
-      this.comparing = null;
-      comparing.close();
+    if (this.comparing) {
+      this.deps.conflict.close();
       return true;
     }
     if (!this.showing) return false;

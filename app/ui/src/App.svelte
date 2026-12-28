@@ -221,7 +221,7 @@
     <div class="flex min-h-0 flex-1 flex-col" hidden={w.mode !== "write"}>
     {#if session.page && w.settings}
       <WriteHeader {w} path={session.page.path} />
-      {#if session.conflict?.path === session.page.path}
+      {#if session.conflictShown}
         <div
           role="region"
           aria-label="Changed outside slate"

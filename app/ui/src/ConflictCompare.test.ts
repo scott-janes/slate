@@ -125,3 +125,58 @@ describe("Compare", () => {
     expect(banner()).toBeInTheDocument();
   });
 });
+
+describe("a comparison that no longer holds", () => {
+  it("leaving REVIEW another way drops it: back in REVIEW, the review shows", async () => {
+    await conflicted();
+    await press("gd");
+    await screen.findByRole("region", { name: "Review" });
+
+    await userEvent.click(screen.getByRole("tab", { name: "4Today" }));
+    await userEvent.click(screen.getByRole("tab", { name: /Review/ }));
+
+    const review = await screen.findByRole("region", { name: "Review" });
+    expect(within(review).queryByText(/the disk against your edits/)).toBeNull();
+  });
+
+  it("Keep after the disk changed again writes nothing: the diff shows the new text", async () => {
+    const backend = await conflicted();
+    await press("gd");
+    const review = await screen.findByRole("region", { name: "Review" });
+    await backend.outside({ "a.md": "one\nnewer\n" });
+
+    await userEvent.click(within(review).getByRole("button", { name: /Keep my edits/ }));
+
+    await waitFor(() => expect(within(review).getByRole("group", { name: "Before" })).toHaveTextContent("newer"));
+    expect(backend.of("save_page")).toEqual([]);
+    expect(backend.pages["a.md"]).toBe("one\nnewer\n");
+    expect(await screen.findByText("a.md changed on disk again: the comparison shows it now")).toBeInTheDocument();
+  });
+
+  it("a conflict that went away closes the comparison when you choose", async () => {
+    const backend = await conflicted();
+    await press("gd");
+    const review = await screen.findByRole("region", { name: "Review" });
+    // The disk now holds what the editor does: nothing left to choose.
+    await backend.outside({ "a.md": "one\ntwo\nmine\n" });
+
+    await userEvent.click(within(review).getByRole("button", { name: /Reload from disk/ }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Review" })).toBeNull());
+    expect(screen.queryByRole("region", { name: "Changed outside slate" })).toBeNull();
+    expect(backend.kept).toEqual([]);
+  });
+
+  it("REVIEW's hunk keys don't act on a comparison", async () => {
+    const backend = await conflicted();
+    await press("gd");
+    const review = await screen.findByRole("region", { name: "Review" });
+    review.focus();
+
+    await userEvent.keyboard("gagrgA");
+
+    expect(backend.of("review_accept")).toEqual([]);
+    expect(backend.of("review_revert")).toEqual([]);
+    expect(within(review).getByTestId("review-byline")).toHaveTextContent("the disk against your edits");
+  });
+});

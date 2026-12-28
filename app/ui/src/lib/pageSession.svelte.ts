@@ -61,6 +61,16 @@ export class PageSession {
     );
   }
 
+  /** The open Page has a conflict waiting: the banner shows. */
+  get conflictShown(): boolean {
+    return !!this.page && this.conflict?.path === this.page.path;
+  }
+
+  /** The editor's text now (what Keep my edits would save). */
+  get bufferText(): string {
+    return this.#host.editor()?.text() ?? this.liveText;
+  }
+
   /** True, with a reminder shown, while the conflict notice waits for a choice. */
   blockedByConflict(): boolean {
     if (!this.conflict) return false;

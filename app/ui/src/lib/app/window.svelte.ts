@@ -40,6 +40,7 @@ import { PageSession, message } from "../pageSession.svelte";
 import { applyFont, applyTheme } from "../themes";
 import { AgentStore } from "../agent/agents.svelte";
 import { Toasts } from "../toasts.svelte";
+import { closeCompare, keepMyEdits, reloadFromDisk } from "./conflict";
 import { ReviewStore } from "../review/reviewStore.svelte";
 import { InsightsStore } from "../insights/insightsStore.svelte";
 import type { GlobalAction, NextStep, Project, RunPlace } from "../api";
@@ -168,6 +169,11 @@ export class AppWindow {
     coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),
+    conflict: {
+      reload: () => void reloadFromDisk(this),
+      keep: () => void keepMyEdits(this),
+      close: () => void closeCompare(this),
+    },
   });
 
   /** INSIGHTS' range, Space and tile, shared by its view and sidebar. */
@@ -378,6 +384,8 @@ export class AppWindow {
   /** Shows `next` in this window, keeping the open Page, and records it for the session. */
   async setMode(next: AppMode) {
     if (next === this.mode) return;
+    // A comparison shows only until you leave REVIEW.
+    if (this.mode === "review") this.review.comparing = null;
     this.mode = next;
     // Only for the next session: nothing to show if it isn't recorded.
     api.setMode(next).catch(() => {});
