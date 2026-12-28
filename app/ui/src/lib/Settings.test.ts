@@ -441,12 +441,13 @@ describe("Settings: sections, search and reset", () => {
 
     await openSection("Help");
 
-    expect(screen.getByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
+    // Help loads the first time it opens.
+    expect(await screen.findByRole("navigation", { name: "Help topics" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Start here" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset to defaults" })).toBeNull();
   });
 
-  it("opens at the section and Help topic asked for", () => {
+  it("opens at the section and Help topic asked for", async () => {
     const view: SettingsView = {
       settings: defaultSettings(),
       fonts: [],
@@ -457,7 +458,7 @@ describe("Settings: sections, search and reset", () => {
     };
     render(Settings, { view, spaces: [], onsave: vi.fn(), onmcp: vi.fn(), report: vi.fn(), onclose: vi.fn(), section: "help", topic: "grill-rounds" });
 
-    expect(screen.getByRole("article", { name: "Grill rounds" })).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: "Grill rounds" })).toBeInTheDocument();
   });
 });
 

@@ -120,7 +120,7 @@ describe("the Board rule", () => {
     expect(selectedTitle()).toBe("TICK-011: Themes");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(appMode()).toHaveTextContent("REVIEW"));
-    const review = screen.getByRole("region", { name: "Review" });
+    const review = await screen.findByRole("region", { name: "Review" });
     await waitFor(() => expect(within(review).getByTitle(`${V2}/tickets/TICK-011-themes.md`)).toHaveTextContent("TICK-011-themes.md"));
     expect(backend.of("review_diff").map((c) => c.args.path)).toContain(`${V2}/tickets/TICK-011-themes.md`);
   });

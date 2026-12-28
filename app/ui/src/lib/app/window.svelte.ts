@@ -23,6 +23,7 @@ import type Editor from "../Editor.svelte";
 import type Preview from "../Preview.svelte";
 import type GrillForm from "../grill/GrillForm.svelte";
 import type Settings from "../Settings.svelte";
+import { loadSettings } from "../views";
 import type { SettingsSection } from "../Settings.svelte";
 import type Sidebar from "../sidebar/Sidebar.svelte";
 import type AgentPanel from "../agent/AgentPanel.svelte";
@@ -536,6 +537,8 @@ export class AppWindow {
     this.keys.cancel();
     this.settingsSection = section;
     this.settingsOpen = true;
+    // Settings loads the first time it opens (`views.ts`).
+    await loadSettings();
     await tick();
     await this.settingsPane?.show(section, topic);
     this.settingsPane?.focus();

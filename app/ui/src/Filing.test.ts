@@ -192,7 +192,8 @@ describe("Settings and Help keys", () => {
 
     await userEvent.keyboard(" ,");
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveFocus();
+    // Settings loads the first time it opens, then takes focus.
+    await waitFor(() => expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveFocus());
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull());

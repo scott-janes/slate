@@ -12,7 +12,8 @@
 // separately (`sidebar/registry.ts`). PLAN is the Board (`plan/Board.svelte`),
 // REVIEW the diff of what changed outside slate (`review/Review.svelte`),
 // INSIGHTS the dashboards (`insights/Insights.svelte`), TODAY the start
-// screen (`today/Today.svelte`).
+// screen (`today/Today.svelte`). REVIEW and INSIGHTS give a `load` instead
+// of a `view`: they load the first time they open (`views.ts`).
 import type { Component } from "svelte";
 import type { AgentKind, AppMode, GlobalAction, LeaderAction } from "./api";
 import Board from "./plan/Board.svelte";
@@ -21,10 +22,9 @@ import type { ToastAction } from "./toasts.svelte";
 import type { TodoStore } from "./todoStore.svelte";
 import type { AgentStore } from "./agent/agents.svelte";
 import Today from "./today/Today.svelte";
-import Review from "./review/Review.svelte";
 import type { ReviewStore } from "./review/reviewStore.svelte";
-import Insights from "./insights/Insights.svelte";
 import type { InsightsStore } from "./insights/insightsStore.svelte";
+import { loadInsights, loadReview } from "./views";
 
 /** What a mode's view gets from the window. */
 export interface ModeContext {
@@ -116,6 +116,8 @@ export interface Mode {
    * the empty state naming `ticket`.
    */
   view: "editor" | Component<ModeViewProps, ModeViewExports> | null;
+  /** Instead of `view`: loads it the first time the mode opens (`views.ts`). */
+  load?: () => Promise<Component<ModeViewProps, ModeViewExports>>;
   /** The ticket that builds this mode. */
   ticket: string;
   /** The ticket that builds its sidebar, when that isn't `ticket`. */
@@ -142,7 +144,8 @@ export const MODES: Mode[] = [
     id: "review",
     label: "REVIEW",
     action: "mode-review",
-    view: Review,
+    view: null,
+    load: loadReview,
     ticket: "TICK-015",
     about: "Review what changed outside slate, hunk by hunk, and each Page's history.",
     tab: true,
@@ -151,7 +154,8 @@ export const MODES: Mode[] = [
     id: "insights",
     label: "INSIGHTS",
     action: "mode-insights",
-    view: Insights,
+    view: null,
+    load: loadInsights,
     ticket: "TICK-020",
     about: "Dashboards over your Spaces: work done, cycle time, grill rounds, blocked by reason, stale work, projects.",
     tab: false,

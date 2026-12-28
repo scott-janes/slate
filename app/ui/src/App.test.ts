@@ -193,7 +193,7 @@ describe("App", () => {
     await openPage("a");
 
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Theme" }), "Tokyo Night Day");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Theme" }), "Tokyo Night Day");
     await userEvent.click(within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", { name: "Editor" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Vim keybindings" }));
 

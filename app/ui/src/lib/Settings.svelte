@@ -67,7 +67,8 @@
     type SpaceInfo,
     type ThemeId,
   } from "./api";
-  import Help from "./help/Help.svelte";
+  import type Help from "./help/Help.svelte";
+  import { loadHelp } from "./views";
   import Keybindings from "./Keybindings.svelte";
   import AgentSettings from "./agent/AgentSettings.svelte";
   import AgentsIcon from "@lucide/svelte/icons/bot";
@@ -141,6 +142,7 @@
     section = next;
     onsection?.(next);
     query = "";
+    if (next === "help") await loadHelp();
     await tick();
     if (topicId) void help?.open(topicId);
   }
@@ -293,7 +295,8 @@
         <h2 class="pane-title">Help</h2>
         <span class="ml-auto flex items-center gap-2 text-[11px] text-chrome-muted"><kbd>/</kbd> search <kbd>[</kbd> <kbd>]</kbd> topics <kbd>&lt;esc&gt;</kbd> close</span>
       </header>
-      <Help bind:this={help} {topic} />
+      <!-- Help loads the first time it opens (`views.ts`). -->
+      {#await loadHelp() then HelpView}<HelpView bind:this={help} {topic} />{/await}
     {:else}
       <header class="flex h-12 shrink-0 items-center border-b border-chrome-border px-6">
         <h2 class="pane-title">{words.length ? `Search: ${query.trim()}` : sectionLabel}</h2>

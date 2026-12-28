@@ -36,7 +36,7 @@
   import { message } from "./lib/pageSession.svelte";
   import GrillForm from "./lib/grill/GrillForm.svelte";
   import Preview from "./lib/Preview.svelte";
-  import Settings from "./lib/Settings.svelte";
+  import { loadSettings } from "./lib/views";
   import FileToProject from "./lib/FileToProject.svelte";
   import RunProject from "./lib/agent/RunProject.svelte";
   import Sidebar from "./lib/sidebar/Sidebar.svelte";
@@ -198,6 +198,7 @@
 
     {#if w.settingsOpen && w.settings}
       <div class="min-h-0 flex-1">
+        {#await loadSettings() then Settings}
         <Settings
           bind:this={w.settingsPane}
           section={w.settingsSection}
@@ -220,6 +221,7 @@
             void run(w, id);
           }}
         />
+        {/await}
       </div>
     {:else if w.space && !w.space.exists}
       <MissingSpace {w} name={w.space.name} path={w.space.path} />
@@ -316,6 +318,10 @@
       <section class="flex min-h-0 flex-1 flex-col focus:outline-none" tabindex="-1" data-pane="view" bind:this={w.viewHost}>
         {#if current.view && current.view !== "editor"}
           <current.view bind:this={w.modeView} ctx={modeCtx} />
+        {:else if current.load}
+          {#await current.load() then View}
+            <View bind:this={w.modeView} ctx={modeCtx} />
+          {/await}
         {:else}
           <div class="m-auto max-w-md space-y-2 text-center">
             <p>

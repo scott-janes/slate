@@ -84,7 +84,8 @@ describe("app modes", () => {
     await userEvent.keyboard(" 3");
     expect(appMode()).toHaveTextContent("REVIEW");
     expect(view()).toHaveAccessibleName("REVIEW");
-    expect(within(view()).getByRole("region", { name: "Review" })).toBeInTheDocument();
+    // REVIEW loads the first time it opens.
+    expect(await within(view()).findByRole("region", { name: "Review" })).toBeInTheDocument();
     await userEvent.keyboard(" 4");
     expect(appMode()).toHaveTextContent("TODAY");
     expect(screen.getByTestId("today-header")).toBeInTheDocument();
