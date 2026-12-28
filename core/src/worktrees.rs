@@ -5,12 +5,15 @@
 //! (Done, its branch still there locally), and reused once made. Only a ready
 //! ticket (its blockers all Done) gets one. `.worktrees/` is hidden through the
 //! repo's `info/exclude` (written once), so the main checkout stays clean.
-//! Every git call goes through [`CommandRunner`].
+//! A worktree goes once its branch is merged into the base and its ticket
+//! is Done (or gone), with its branch, unless it has uncommitted changes
+//! ([`Space::sweep_worktrees`]). Every git call goes through [`CommandRunner`].
 
 use std::path::{Path, PathBuf};
 
 use crate::page_cards::{Column, ticket_id};
-use crate::repo_status::{Flow, Git, default_base};
+use crate::project_map::slugs;
+use crate::repo_status::{Flow, Git, default_base, project_row};
 use crate::runner::CommandRunner;
 use crate::spaces::Space;
 
@@ -24,6 +27,14 @@ pub struct Worktree {
     pub branch: String,
     /// Made by this call (false: it was there already).
     pub created: bool,
+}
+
+/// What a sweep of merged worktrees did: the worktrees it removed (with
+/// their branches) and those it kept for their uncommitted changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct WorktreeSweep {
+    pub removed: Vec<PathBuf>,
+    pub dirty: Vec<PathBuf>,
 }
 
 /// The branch a ticket without `branch:` gets (the tickets skill's
@@ -279,5 +290,92 @@ impl Space {
         };
         let dir = repo.join(FOLDER).join(format!("{plan_slug}-{}", me.id));
         ensure(runner, &repo, &dir, &branch_of(me), &from)
+    }
+
+    /// Removes every slate worktree (in each `_config.md` project's repo,
+    /// `~/` as `home`) whose branch is merged into the base and whose
+    /// ticket is Done or gone, and its branch; one with uncommitted changes
+    /// is kept and reported. A ticket still open keeps its worktree (a new
+    /// one's branch sits on the base, "merged", before its first commit).
+    pub fn sweep_worktrees(
+        &self,
+        home: &Path,
+        runner: &dyn CommandRunner,
+    ) -> Result<WorktreeSweep, String> {
+        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let mut swept = WorktreeSweep::default();
+        for slug in slugs(&map) {
+            let Some(row) = project_row(&map, &slug) else {
+                continue;
+            };
+            let repo = crate::spaces::expand(&row.repo, home);
+            if !repo.join(FOLDER).is_dir() {
+                continue;
+            }
+            let git = Git {
+                runner,
+                repo: &repo,
+            };
+            let base = match row.base {
+                Some(b) => b,
+                None => {
+                    let current = git
+                        .ok(&["rev-parse", "--abbrev-ref", "HEAD"])
+                        .map_err(git_err)?;
+                    default_base(&git, current.trim())
+                }
+            };
+            let merged = git
+                .ok(&["branch", "--merged", &base, "--format=%(refname:short)"])
+                .map_err(git_err)?;
+            let merged: Vec<&str> = merged.lines().map(str::trim).collect();
+            for wt in list(runner, &repo)? {
+                if wt.branch == base
+                    || !merged.contains(&wt.branch.as_str())
+                    || self.worktree_ticket_open(&slug, &wt.path)
+                {
+                    continue;
+                }
+                let status = Git {
+                    runner,
+                    repo: &wt.path,
+                }
+                .ok(&["status", "--porcelain"])
+                .map_err(git_err)?;
+                if !status.trim().is_empty() {
+                    swept.dirty.push(wt.path);
+                    continue;
+                }
+                let at = wt.path.display().to_string();
+                git.ok(&["worktree", "remove", &at]).map_err(git_err)?;
+                // Merged into the base (checked above): -D, as the main
+                // checkout may be on another branch than the base.
+                git.ok(&["branch", "-D", &wt.branch]).map_err(git_err)?;
+                swept.removed.push(wt.path);
+            }
+        }
+        Ok(swept)
+    }
+
+    /// Whether the ticket a worktree is for is still open: its folder is
+    /// `<plan slug>-<ticket id>`, a plan of project `slug`.
+    fn worktree_ticket_open(&self, slug: &str, dir: &Path) -> bool {
+        let name = dir
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let plans = format!("projects/{slug}/plans");
+        let Ok(entries) = std::fs::read_dir(self.path().join(&plans)) else {
+            return false;
+        };
+        entries.flatten().any(|e| {
+            let plan_slug = e.file_name().to_string_lossy().into_owned();
+            let Some(id) = name.strip_prefix(&format!("{plan_slug}-")) else {
+                return false;
+            };
+            self.stack(&format!("{plans}/{plan_slug}/plan.md"))
+                .map(|stack| stack.iter().any(|t| t.id == id && t.column != Column::Done))
+                .unwrap_or(false)
+        })
     }
 }
