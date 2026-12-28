@@ -35,29 +35,22 @@
     if (!review.loaded) void review.load();
   });
 
-  const DAY = 24 * 60 * 60;
-  const startOfDay = (t: number) => {
-    const d = new Date(t * 1000);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime() / 1000;
-  };
-
-  /** The Changed list in groups: Today (with its pending count), Yesterday, Earlier. */
+  /**
+   * The Changed list in groups: one per plan (its title, with its pending
+   * count), the plan with the newest change first, then Other for Pages in
+   * no plan. Within a group, newest first (as slate-core lists them).
+   */
   const groups = $derived.by(() => {
-    const today = startOfDay(Date.now() / 1000);
-    const out: { label: string; entries: ReviewEntry[] }[] = [];
-    const put = (label: string, e: ReviewEntry) => {
-      const g = out.find((g) => g.label.startsWith(label)) ?? out[out.push({ label, entries: [] }) - 1];
-      g.entries.push(e);
-    };
+    const out: { key: string; label: string; entries: ReviewEntry[] }[] = [];
     for (const e of review.entries) {
-      if (e.time >= today) put("Today", e);
-      else if (e.time >= today - DAY) put("Yesterday", e);
-      else put("Earlier", e);
+      const key = e.plan ?? "";
+      const g = out.find((g) => g.key === key) ?? out[out.push({ key, label: e.plan ? (e.plan_title ?? e.plan) : "Other", entries: [] }) - 1];
+      g.entries.push(e);
     }
+    out.sort((a, b) => Number(a.key === "") - Number(b.key === ""));
     for (const g of out) {
       const pending = g.entries.filter((e) => e.state === "pending").length;
-      if (g.label === "Today" && pending) g.label = `Today · ${pending} pending`;
+      if (pending) g.label = `${g.label} · ${pending} pending`;
     }
     return out;
   });
@@ -168,7 +161,7 @@
       {/each}
     </ul>
   {:else}
-    {#each groups as g (g.label)}
+    {#each groups as g (g.key)}
       <p class={heading} aria-hidden="true">{g.label}</p>
       <ul aria-label={g.label}>
         {#each g.entries as e (e.path)}

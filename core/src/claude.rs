@@ -187,7 +187,7 @@ impl Space {
 
     /// The `plan.md` of the plan folder holding the Page at `path`: the
     /// nearest folder above it with one.
-    pub(crate) fn plan_md_of(&self, path: &str) -> Option<String> {
+    pub fn plan_md_of(&self, path: &str) -> Option<String> {
         let mut folder = path;
         while let Some((up, _)) = folder.rsplit_once('/') {
             folder = up;

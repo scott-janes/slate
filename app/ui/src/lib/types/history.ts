@@ -72,6 +72,10 @@ export interface ReviewEntry {
   added: number;
   removed: number;
   state: ReviewState;
+  /** The `plan.md` of the plan the Page sits in (REVIEW groups by it), or null. */
+  plan: string | null;
+  /** That plan's title: its first heading, else its folder's name. */
+  plan_title: string | null;
 }
 
 /** A Page's change to review: what you last reviewed (`base`), the text now and the hunks between. */

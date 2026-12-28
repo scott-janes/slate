@@ -200,7 +200,10 @@ is `space-format/` (start at its `index.md`).
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
   `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
-  change with a real edit shows only the edit.
+  change with a real edit shows only the edit. Each entry carries its plan
+  (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
+  groups, and `list` leaves out Pages under a plan done more than
+  `FINISHED_DAYS` (7) ago.
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
   (`Space::stack`: tickets after their `blocked_by`, with depth and missing

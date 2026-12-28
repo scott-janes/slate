@@ -62,6 +62,8 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
         .filter((p) => p in F.pagesOf(F.current))
         .map((p) => F.reviewDiff(p).entry)
         .filter((e) => e.state !== "pending" || e.added + e.removed > 0)
+        // slate-core's Review::list: Pages under a plan done more than 7 days ago drop out.
+        .filter((e) => !fakeFinished(F.pagesOf(F.current)[e.plan ?? ""]))
         .sort((a, b) => b.time - a.time || a.path.localeCompare(b.path)) satisfies ReviewEntry[];
     }
     case "diff_texts":
@@ -92,4 +94,14 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
     default:
       return UNHANDLED;
   }
+}
+
+/** Whether a plan.md's text says done, with a `done:` date more than 7 days before today. */
+function fakeFinished(plan: string | undefined): boolean {
+  if (!plan || !/^status:\s*done\s*$/m.test(plan)) return false;
+  const done = /^done:\s*(\d{4}-\d{2}-\d{2})\s*$/m.exec(plan)?.[1];
+  if (!done) return false;
+  const week = new Date();
+  week.setDate(week.getDate() - 7);
+  return done < week.toISOString().slice(0, 10);
 }

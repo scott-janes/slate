@@ -47,6 +47,11 @@ pub struct ReviewEntry {
     pub added: usize,
     pub removed: usize,
     pub state: ReviewState,
+    /// The `plan.md` of the plan folder the Page sits in (REVIEW groups by
+    /// it), or none.
+    pub plan: Option<String>,
+    /// That plan's title: its first `# ` heading, else its folder's name.
+    pub plan_title: Option<String>,
 }
 
 /// A Page's change to review: the text you last reviewed, the text now, and
@@ -214,6 +219,39 @@ impl<'a> Review<'a> {
         changes
     }
 
+    /// The title of the plan whose `plan.md` is `plan`: its first `# `
+    /// heading, else its folder's name (as the Board names it).
+    fn plan_title(&self, plan: &str) -> String {
+        let text = std::fs::read_to_string(self.space.path().join(plan)).unwrap_or_default();
+        let body = &text[Document::parse(text.as_str()).body_start()..];
+        body.lines()
+            .find_map(|l| l.strip_prefix("# ").map(|h| h.trim().to_string()))
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| {
+                let folder = plan.strip_suffix("/plan.md").unwrap_or("");
+                folder
+                    .rsplit('/')
+                    .next()
+                    .filter(|f| !f.is_empty())
+                    .unwrap_or("plan")
+                    .to_string()
+            })
+    }
+
+    /// Whether the plan whose `plan.md` is `plan` is done, with a `done:`
+    /// date more than `FINISHED_DAYS` before `today`.
+    fn finished(&self, plan: &str, today: Option<jiff::civil::Date>) -> bool {
+        let Some(today) = today else { return false };
+        let text = std::fs::read_to_string(self.space.path().join(plan)).unwrap_or_default();
+        let doc = Document::parse(text.as_str());
+        if crate::status::read(plan, &doc).column != crate::page_cards::Column::Done {
+            return false;
+        }
+        doc.value("done")
+            .and_then(|d| d.parse::<jiff::civil::Date>().ok())
+            .is_some_and(|done| done < today.saturating_sub(jiff::Span::new().days(FINISHED_DAYS)))
+    }
+
     /// The base a Page is diffed against, and its label. It takes the
     /// Page's current status bookkeeping (`BOOKKEEPING`), so a change to
     /// those alone is nothing to review.
@@ -265,6 +303,7 @@ impl<'a> Review<'a> {
     ) -> Option<(ReviewEntry, String, String)> {
         let current = self.current(path).ok()?;
         let (base, label) = self.base_of(path, change, record, &current);
+        let plan = self.space.plan_md_of(path);
         let (added, removed) = diff::counts(&base, &current);
         let changed = added + removed > 0;
         let pending = record.is_none_or(|r| change.time > r.reviewed_at) && changed;
@@ -283,6 +322,8 @@ impl<'a> Review<'a> {
                 added,
                 removed,
                 state,
+                plan: plan.clone(),
+                plan_title: plan.as_deref().map(|p| self.plan_title(p)),
             },
             base,
             label,
@@ -291,13 +332,20 @@ impl<'a> Review<'a> {
 
     /// The Pages changed outside slate in the week before `now`, newest
     /// first: pending ones, and those you reviewed since.
+    /// Pages under a plan done more than `FINISHED_DAYS` ago are left out.
     pub fn list(&self, now: i64, uncommitted: &[Uncommitted]) -> Vec<ReviewEntry> {
         let store = self.load();
         let changes = self.changes(now - WINDOW_SECONDS, uncommitted);
+        let today = crate::clock::date_of(now, &jiff::tz::TimeZone::system());
         let mut entries: Vec<ReviewEntry> = changes
             .iter()
             .filter_map(|(path, change)| self.entry(path, change, store.pages.get(path)))
             .map(|(e, _, _)| e)
+            .filter(|e| {
+                !e.plan
+                    .as_deref()
+                    .is_some_and(|plan| self.finished(plan, today))
+            })
             .collect();
         entries.sort_by(|a, b| b.time.cmp(&a.time).then(a.path.cmp(&b.path)));
         entries
@@ -344,6 +392,8 @@ impl<'a> Review<'a> {
                         added: 0,
                         removed: 0,
                         state: ReviewState::Accepted,
+                        plan: self.space.plan_md_of(path),
+                        plan_title: self.space.plan_md_of(path).map(|p| self.plan_title(&p)),
                     },
                     hunks: diff::diff(&base, &current),
                     base_label,
@@ -506,6 +556,9 @@ fn who(by: By, author: &str) -> String {
         By::Outside => author.to_string(),
     }
 }
+
+/// How many days after its plan is done a Page's change stays in REVIEW.
+const FINISHED_DAYS: i64 = 7;
 
 /// Frontmatter keys slate and the agents write as status bookkeeping: a
 /// change to these alone isn't a change to review.

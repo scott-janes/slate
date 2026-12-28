@@ -105,6 +105,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
         added: state === "pending" ? added : (done?.added ?? 0),
         removed: state === "pending" ? removed : (done?.removed ?? 0),
         state,
+        ...fakePlanOf(pagesOf(current), path),
       },
       base_label: done ? "last reviewed" : "HEAD a5bed79",
       base,
@@ -339,3 +340,16 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
 
 /** The fake backend's state and helpers, as the command handlers see them. */
 export type FakeState = ReturnType<typeof fakeState>;
+
+/** slate-core's plan of a Page for REVIEW: the nearest folder above it holding a plan.md, titled by its heading, else its folder. */
+function fakePlanOf(here: Record<string, string>, path: string): { plan: string | null; plan_title: string | null } {
+  const parts = path.split("/");
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const plan = [...parts.slice(0, i), "plan.md"].join("/");
+    if (plan in here) {
+      const heading = here[plan].replace(/^---\n[\s\S]*?\n---\n/, "").split("\n").find((l) => l.startsWith("# "))?.slice(2).trim();
+      return { plan, plan_title: heading || (parts.slice(0, i).at(-1) ?? "plan") };
+    }
+  }
+  return { plan: null, plan_title: null };
+}

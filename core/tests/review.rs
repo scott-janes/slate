@@ -388,3 +388,93 @@ fn a_change_to_any_other_frontmatter_key_is_still_reviewed() {
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].added, list[0].removed), (1, 0));
 }
+
+// --- Grouped by plan; finished plans drop out (TICK-007) -------------------
+
+/// A repo with two plans, `old` done `old_days` days ago and `new` open,
+/// then Claude's change to a ticket in each and to a Page in no plan.
+fn changes_in_two_plans(old_days: i64) -> Env {
+    let env = TempSpace::new();
+    git(&env.dir(), &["init", "--quiet"]);
+    let done = jiff::ZonedDateTime::now()
+        .date()
+        .saturating_sub(jiff::Span::new().days(old_days));
+    env.put(
+        "plans/old/plan.md",
+        &format!("---\ntype: plan\nstatus: done\ndone: {done}\n---\n# Old plan\n"),
+    );
+    env.put("plans/old/tickets/TICK-001.md", "# TICK-001\n\nOne.\n");
+    env.put(
+        "plans/new/plan.md",
+        "---\ntype: plan\nstatus: doing\n---\nNo heading.\n",
+    );
+    env.put("plans/new/tickets/TICK-001.md", "# TICK-001\n\nOne.\n");
+    env.put("notes/idea.md", "# Idea\n\nOne.\n");
+    git(&env.dir(), &["add", "-A"]);
+    git(&env.dir(), &["commit", "--quiet", "-m", "Start"]);
+    let space = env.spaces().default_space().clone();
+    let changed = [
+        "plans/old/tickets/TICK-001.md",
+        "plans/new/tickets/TICK-001.md",
+        "notes/idea.md",
+    ];
+    for path in changed {
+        env.put(path, "# Changed\n\nTwo.\n");
+    }
+    space
+        .commit_pages(&changed.map(str::to_string), By::Claude)
+        .unwrap();
+    Env { env, space }
+}
+
+#[test]
+fn each_entry_carries_its_plan_and_its_title_or_none() {
+    let e = changes_in_two_plans(3);
+
+    let mut plans: Vec<(String, Option<String>, Option<String>)> = e
+        .review()
+        .list(now(), &[])
+        .into_iter()
+        .map(|x| (x.path, x.plan, x.plan_title))
+        .collect();
+    plans.sort();
+
+    assert_eq!(
+        plans,
+        [
+            ("notes/idea.md".to_string(), None, None),
+            (
+                "plans/new/tickets/TICK-001.md".to_string(),
+                Some("plans/new/plan.md".to_string()),
+                Some("new".to_string())
+            ),
+            (
+                "plans/old/tickets/TICK-001.md".to_string(),
+                Some("plans/old/plan.md".to_string()),
+                Some("Old plan".to_string())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_plan_done_more_than_seven_days_ago_drops_out_of_review() {
+    let paths = |days| -> Vec<String> {
+        let e = changes_in_two_plans(days);
+        let mut p: Vec<String> = e
+            .review()
+            .list(now(), &[])
+            .into_iter()
+            .map(|x| x.path)
+            .collect();
+        p.sort();
+        p
+    };
+
+    assert_eq!(
+        paths(8),
+        ["notes/idea.md", "plans/new/tickets/TICK-001.md"],
+        "done 8 days ago: gone"
+    );
+    assert_eq!(paths(6).len(), 3, "done 6 days ago: still listed");
+}

@@ -77,6 +77,27 @@ async function ready() {
 }
 
 describe("REVIEW", () => {
+  it("groups the Changed list by plan, then Other for Pages in no plan", async () => {
+    setup({
+      history: {
+        heads: { [PLAN]: BEFORE, "notes.md": "mine\n" },
+        review: {
+          [PLAN]: { base: BEFORE, by: "claude", who: "Claude", time: now - 120 },
+          "notes.md": { base: "old\n", by: "outside", who: "outside slate", time: now - 60 },
+          [TICKET]: { base: "# TICK-009\n", by: "claude", who: "Claude", time: now - 14 * 60 },
+        },
+      },
+    });
+    await waitFor(() => expect(changed()).toHaveLength(3));
+
+    const lists = within(screen.getByRole("complementary", { name: "Sidebar" })).getAllByRole("list");
+    const grouped = lists.map((l) => [l.getAttribute("aria-label"), Array.from(l.querySelectorAll<HTMLElement>("[data-kind=changed]")).map((r) => r.dataset.path)]);
+    expect(grouped.filter(([, paths]) => (paths as string[]).length)).toEqual([
+      ["v1 · 2 pending", [PLAN, TICKET]],
+      ["Other · 1 pending", ["notes.md"]],
+    ]);
+  });
+
   it("lists the Pages changed outside slate with their age, +/- and state, and shows the newest side by side", async () => {
     setup();
     await ready();
@@ -85,7 +106,7 @@ describe("REVIEW", () => {
       [PLAN, "pending", "plan.md 2m +3 -2"],
       [TICKET, "pending", "TICK-009.md 14m +2 -0"],
     ]);
-    expect(screen.getByText("Today · 2 pending")).toBeInTheDocument();
+    expect(screen.getByText("v1 · 2 pending")).toBeInTheDocument();
     expect(within(review()).getByTestId("review-byline")).toHaveTextContent("Claude via MCP · 2m ago");
     expect(within(review()).getByTestId("review-counts")).toHaveTextContent("+3 -2");
     expect(diff()).toHaveAttribute("data-layout", "side-by-side");
@@ -307,7 +328,8 @@ describe("REVIEW", () => {
 
     await backend.outside({ "notes.md": "mine\nby vim\n" });
 
-    await waitFor(() => expect(changed()[0]).toEqual(["notes.md", "pending", "notes.md 0m +1 -0"]));
+    // A Page in no plan lists under Other, after the plans.
+    await waitFor(() => expect(changed().at(-1)).toEqual(["notes.md", "pending", "notes.md 0m +1 -0"]));
   });
 });
 
