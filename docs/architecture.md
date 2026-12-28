@@ -138,7 +138,10 @@ is `space-format/` (start at its `index.md`).
   started, room beside the started ones not yet Done); `run_stopped`
   where a continuous run stops (`RunStop`: a ticket it started in Blocked
   or Awaiting you, or nothing open it started and its next ticket waiting
-  on another, `StopWhy`).
+  on another, `StopWhy`). Run with options…: `run_options` (the best run
+  and the open tickets to pick from, `RunChoice`: ready, waiting on, or
+  Blocked) and `checked_run` (a picked run checked and put in order, or
+  why not).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
   slug columns, other tables skipped; `slugs`, `with_repo`), for
@@ -634,6 +637,9 @@ is `space-format/` (start at its `index.md`).
   else "· edited 2m ago", on cards, ticket rows, the Page header;
   TODAY lists sessions), `RunButton.svelte`
   (WRITE header's "Run ▸ <step>" split button and menu, from `next_step`),
+  `RunOptions.svelte` (Run with options…, `SPC a o`: a plan's tickets,
+  mode, max at once, agent and session, each at its best, keys
+  `runOptionsKeys.ts`; `ticket_run_options` / `agent_run_options`),
   `SessionChip.svelte` and `Sessions.svelte` (a plan's sessions: Resume
   here, Open in terminal, Make current, Forget, View conversation; every
   action a button and a key), and `lib/sidebar/AgentsList.svelte` (BOARD

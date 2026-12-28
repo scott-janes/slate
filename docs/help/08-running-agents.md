@@ -128,6 +128,25 @@ Settings → Agents → **Run mode**: **Auto** (parallel or in order, as above) 
 session); **Max at once**: how many of a plan's tickets build at the same
 time.
 
+### Run with options…
+
+For one run done differently, **Run with options…** (the Run
+button's ▾ on a plan, or WRITE's ⋯) opens a dialog where each option
+starts at the plan's best:
+
+- **Tickets**: tick the ones to build (**All**, or **Ready now**). A
+  ticket waiting on another starts once that one is Done; one in Blocked
+  or Awaiting you can't be picked.
+- **Run**: **In parallel** (each ticket in its own worktree) or **One
+  after another** (in this checkout, stopping at one Blocked or Awaiting
+  you).
+- **Max at once** (parallel only), **Agent** (Claude Code or OpenCode) and
+  **Session**: **New per ticket**, or **The plan's** one session reused
+  for each ticket in turn (one after another only).
+
+`Enter` runs it, `Esc` cancels. A run slate can't start says why in a
+toast, and the dialog stays open to change it.
+
 ## Permissions
 
 slate never skips the agent's permission checks. A background Claude run

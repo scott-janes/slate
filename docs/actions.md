@@ -61,6 +61,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC ?` / F1 | `help` | Help | — | → title bar Help button |
 | `SPC a a` / ⌘↵ | `agent-run` | Run with the default agent | Run button, card ▶ | — |
 | `SPC a s` | `agent-pick` | Run with an agent… | Run menu | — |
+| `SPC a o` | `agent-run-options` | Run with options… | Run button's ▾ on a plan, WRITE's ⋯ | — (TICK-008, parallel ticket runs) |
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
 | `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
@@ -258,6 +259,10 @@ From the registry (`allActions`, counted after TICK-028):
 - **TICK-004 (parallel ticket runs) adds 1**: `card-menu.anyway` (menu
   `B`), Build anyway past the in-progress guard, clicked in the card's menu
   and the WRITE Run button's ▾.
+- **TICK-008 (parallel ticket runs) adds 3**: the leader action
+  `agent-run-options` (`SPC a o`, Run with options…, clicked in the Run
+  button's ▾ on a plan and WRITE's ⋯), and its dialog's `run-options.run`
+  (`<cr>`) and `run-options.cancel` (`<esc>`), each its button.
 - **Gaps the audit found** (actions whose only place was a key): the footer
   hints, which-key entries, the card menu's move and copy items, the tree
   rows' rename/move/delete/file/pin/copy link, REVIEW's hunk keys and

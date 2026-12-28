@@ -34,6 +34,7 @@ Keybindings.
 | `SPC n t` `SPC n T` | new Page from a template; new template |
 | `SPC a a` or `⌘↩` | run the Page's next step with the default agent (in BOARD: the selected card's, as `R`) |
 | `SPC a s` | choose the agent, then run |
+| `SPC a o` | Run with options… on a plan |
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
 | `SPC g d` | REVIEW's diff inline or side by side |
