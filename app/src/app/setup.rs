@@ -111,17 +111,25 @@ pub fn run(
                 crate::repo::REPO_STATUS_TTL,
             ),
             ticket_runs: TicketRuns::default(),
+            sweeping: AtomicBool::new(false),
         })
         .setup(move |app| {
             use tauri::Manager;
             let _ = handle.set(app.handle().clone());
             let handle = app.handle().clone();
             {
-                // Idle agent sessions end after `[agents] idle_minutes`.
+                // Idle agent sessions end after `[agents] idle_minutes`;
+                // merged worktrees go at start and once a day.
                 let handle = handle.clone();
                 std::thread::spawn(move || {
+                    super::sweep::sweep_soon(&handle);
+                    let mut swept = std::time::Instant::now();
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(60));
+                        if swept.elapsed() >= super::sweep::SWEEP_EVERY {
+                            swept = std::time::Instant::now();
+                            super::sweep::sweep_soon(&handle);
+                        }
                         let state = handle.state::<State>();
                         let idle = state
                             .config

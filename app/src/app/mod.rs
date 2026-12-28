@@ -52,6 +52,7 @@ mod links;
 mod settings;
 mod setup;
 mod spaces;
+mod sweep;
 mod ticket_runs;
 mod watch;
 mod window_space;
@@ -134,6 +135,8 @@ struct State {
     repo_status: crate::repo::RepoStatusCache,
     /// Plans' parallel runs under way (see `TicketRuns`).
     ticket_runs: TicketRuns,
+    /// Set while merged worktrees are being swept (see `sweep`).
+    sweeping: AtomicBool,
 }
 
 impl State {
