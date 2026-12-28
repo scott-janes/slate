@@ -54,6 +54,13 @@ Click it for the **Sessions**: each session's runs, **Resume here**,
 conversation** (what Claude said, read from Claude Code's own files, each
 tool call with what it touched, as the Agent panel shows it).
 
+Once a plan has been Done for more than 7 days, slate cleans up after it
+(once a day): its Claude sessions, and its tickets', go to the Trash (Put
+Back undoes it), its OpenCode sessions are removed (skipped, with a
+toast, when `opencode` isn't there), and slate's run logs for it are
+deleted. Its Pages are never touched. One toast says what went. Settings
+→ Agents → **Clean up sessions after** sets the days; 0 never cleans up.
+
 ## The Agent panel
 
 `SPC a p` shows what the agent is doing: its text, the tools it calls and

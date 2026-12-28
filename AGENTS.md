@@ -46,7 +46,7 @@ and MCP are thin layers over it.
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
   (where a run starts, or asking for the project and repo), `runs.rs` (run
-  log), `transcript.rs`, `presence.rs`, `activity.rs` (agent activity:
+  log), `cleanup.rs` (a done plan's sessions cleaned up, `Trash`), `transcript.rs`, `presence.rs`, `activity.rs` (agent activity:
   working / waiting, set by `slate hook` and headless runs).
 - Also: `insights/` (INSIGHTS and the weekly review), `notify.rs`,
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).
@@ -62,7 +62,8 @@ and MCP are thin layers over it.
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
-  `sweep.rs` (merged worktrees removed),
+  `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
+  sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
 - `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`,
   `sw_install.rs`);

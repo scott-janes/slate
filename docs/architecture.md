@@ -177,8 +177,13 @@ is `space-format/` (start at its `index.md`).
   root>/runs/<uid>.jsonl`, a line per change, never in a Space; a run
   notes its `ticket` and `worktree` when it ran in one; `<uid>.session`
   is the current session of any Page by its uid: a plan's, or a ticket's
-  own for a worktree build) and
-  `sessions` (its sessions from it); `transcript.rs` reads Claude Code's
+  own for a worktree build; `RunLog::remove` deletes both) and
+  `sessions` (its sessions from it); `cleanup.rs` cleans up after a plan
+  Done more than `[agents] cleanup_days` (`Space::clean_up_sessions`):
+  its Claude transcripts (and each one's folder) to the Trash through
+  `Trash` (`SystemTrash` runs macOS `trash`), its OpenCode sessions with
+  `opencode session delete`, its and its tickets' run logs and `.session`
+  files deleted, never a Page; `Cleanup` is the report; `transcript.rs` reads Claude Code's
   own session transcript (`~/.claude/projects/<cwd, non-alphanumerics as
   ->/<id>.jsonl`) read-only, each tool call with its target
   (`tool_target`, the Agent panel's rule in `stream.ts`); `presence.rs`
@@ -344,6 +349,9 @@ is `space-format/` (start at its `index.md`).
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
   - `spaces.rs` a window's Space view, the Space list, add/create.
+  - `cleanup.rs` cleans up done plans' sessions (core's
+    `clean_up_sessions`) at start and once a day on the idle timer's
+    thread, off it; what went is one toast, what couldn't an error toast.
   - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
