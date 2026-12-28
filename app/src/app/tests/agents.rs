@@ -4,7 +4,7 @@
 use super::*;
 
 /// An `AgentEnv` whose PATH holds only `claude` (a stub, never run).
-fn agent_env(root: &std::path::Path) -> AgentEnv {
+pub(super) fn agent_env(root: &std::path::Path) -> AgentEnv {
     use std::os::unix::fs::PermissionsExt;
     let bin = root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -22,7 +22,7 @@ fn agent_env(root: &std::path::Path) -> AgentEnv {
 
 /// A repo folder for project `p` in the Space's `_config.md`; plans that
 /// say `project: p` run there.
-fn give_repo(root: &std::path::Path) -> std::path::PathBuf {
+pub(super) fn give_repo(root: &std::path::Path) -> std::path::PathBuf {
     let repo = root.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(

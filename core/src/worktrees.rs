@@ -177,10 +177,16 @@ impl Space {
             .iter()
             .find(|t| t.path == path)
             .ok_or_else(not_ticket)?;
-        let (row, repo) = self.project_repo(path, home).ok_or_else(|| {
-            format!("`{path}`'s project has no repo in _config.md: pick its project and repo first")
-        })?;
         let plan = self.plan_of(path).ok_or_else(not_ticket)?;
+        // Its project's repo, else its plan's (as a run finds it).
+        let (row, repo) = self
+            .project_repo(path, home)
+            .or_else(|| self.project_repo(&plan, home))
+            .ok_or_else(|| {
+                format!(
+                    "`{path}`'s project has no repo in _config.md: pick its project and repo first"
+                )
+            })?;
         let plan_slug = Path::new(&plan)
             .parent()
             .and_then(Path::file_name)

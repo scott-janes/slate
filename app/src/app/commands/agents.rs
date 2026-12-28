@@ -133,6 +133,19 @@ pub fn agent_run(
     start_run(&window, &state, &space, &path, agent, mode, purpose)
 }
 
+/// Build in a worktree: the ready ticket at `path` builds in its own
+/// worktree, terminal and session, beside its plan's ticket in progress.
+#[tauri::command]
+pub fn agent_run_worktree(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    agent: Option<String>,
+) -> CommandResult<crate::agent::RunRecord> {
+    start_run(&window, &state, &space, &path, agent, None, RunFor::Worktree)
+}
+
 /// "Send answers" on a grill round: the grill skill again on its plan,
 /// in the plan's session, with the agent of that session.
 #[tauri::command]

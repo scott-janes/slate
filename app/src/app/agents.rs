@@ -3,6 +3,7 @@
 //! and a plan's sessions.
 
 use super::*;
+use slate_core::in_progress::Guard;
 use std::path::Path;
 
 /// Where agent CLIs are looked for: the app's `PATH` and the usual folders
@@ -248,6 +249,9 @@ pub enum RunFor {
     /// Build anyway: the next step past the in-progress guard (a ticket in
     /// Doing with no agent heard).
     BuildAnyway,
+    /// Build in a worktree: a ready ticket's build beside the one in
+    /// progress, in its own worktree, terminal and session.
+    Worktree,
     /// "Send answers" on a grill round: the grill skill again on its plan.
     SendAnswers,
 }
@@ -286,16 +290,21 @@ impl WindowSpace<'_> {
         let gated = self.review_gate();
         let activity = self.activity();
         self.with(|space| {
-            if purpose == RunFor::NextStep
-                && let Some(guard) = space.guard_of(path, &activity)
-            {
-                return Err(guard.refusal());
+            match (purpose, space.guard_of(path, &activity)) {
+                // A worktree is its own checkout: only depending on the
+                // ticket in progress (or being it) holds it.
+                (
+                    RunFor::Worktree,
+                    Some(g @ (Guard::WaitsFor { .. } | Guard::InProgress { .. })),
+                ) => return Err(g.refusal()),
+                (RunFor::NextStep, Some(g)) => return Err(g.refusal()),
+                _ => {}
             }
             // Send answers runs the round's skill on the Page it asked about
             // (else the grill on its plan), from that Page: same folder,
             // session and live process as the run that asked.
             let (next, page) = match purpose {
-                RunFor::NextStep | RunFor::BuildAnyway => (
+                RunFor::NextStep | RunFor::BuildAnyway | RunFor::Worktree => (
                     space.for_claude_gated(path, &gated).map_err(message)?,
                     path.to_string(),
                 ),
@@ -318,7 +327,25 @@ impl WindowSpace<'_> {
                     ));
                 }
             };
-            let mode = mode.unwrap_or(next.command.default_mode(agent));
+            // A worktree build: its folder (made, or reused) and its id.
+            let worktree = match purpose {
+                RunFor::Worktree => {
+                    let runner = slate_core::runner::SystemRunner::new(env.extra.clone());
+                    let made = space.ticket_worktree(path, &env.home, &runner)?;
+                    let id = space
+                        .stack(path)
+                        .ok()
+                        .and_then(|s| s.into_iter().find(|t| t.path == path))
+                        .map(|t| t.id);
+                    Some((made.path, id))
+                }
+                _ => None,
+            };
+            let cwd = worktree.as_ref().map_or(cwd, |(dir, _)| dir.clone());
+            let mode = match worktree {
+                Some(_) => RunMode::Terminal,
+                None => mode.unwrap_or(next.command.default_mode(agent)),
+            };
             let prompt = slate_core::agents::prompt_for(
                 agent,
                 &next,
@@ -348,8 +375,43 @@ impl WindowSpace<'_> {
                 }
                 None => None,
             };
-            // The plan's session, or a lone Page's own (kept the same way).
+            // The plan's session, or a lone Page's own (kept the same way);
+            // a worktree build's is its ticket's own.
             let log = self.run_log();
+            if let Some((dir, id)) = worktree {
+                let ensured = space
+                    .ensure_uid(path, &mut RandomUids, Author::Slate)
+                    .map_err(message)?;
+                if let Some(written) = &ensured.written {
+                    self.wrote(written);
+                }
+                let (session, store) = crate::agent::plan_session(
+                    log.current(&ensured.uid).as_ref(),
+                    agent,
+                    slate_core::agents::new_session_id,
+                );
+                if let Some(store) = store {
+                    log.set_current(&ensured.uid, Some(&store)).map_err(message)?;
+                }
+                return Ok(crate::agent::RunRequest {
+                    space: space.name().to_string(),
+                    page: page.clone(),
+                    plan,
+                    plan_uid,
+                    agent,
+                    mode,
+                    prompt,
+                    cwd,
+                    terminal: env.terminal(&settings),
+                    wezterm: env.wezterm(),
+                    session: Some(session),
+                    settings: settings.clone(),
+                    path: env.child_path(),
+                    ticket: Some(page),
+                    worktree: Some(dir),
+                    title: id,
+                });
+            }
             // An older plan's `agent_session:` line moves to the store first.
             let moved = space
                 .migrate_agent_session(path, &log, &mut RandomUids, Author::Slate)
@@ -423,7 +485,7 @@ impl WindowSpace<'_> {
     }
 
     /// Where the plans' runs and agent sessions are kept (the data dir).
-    fn run_log(&self) -> slate_core::runs::RunLog {
+    pub(super) fn run_log(&self) -> slate_core::runs::RunLog {
         slate_core::runs::RunLog::new(self.config.runs_dir())
     }
 
