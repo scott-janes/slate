@@ -220,8 +220,6 @@ pub struct NextStep {
     /// app from agent activity: the button is held, or (in progress, no
     /// activity) offers Build anyway.
     pub guard: Option<crate::in_progress::Guard>,
-    /// The guard's reason in words, when it holds the step.
-    pub guard_reason: Option<String>,
 }
 
 impl Space {
@@ -263,7 +261,6 @@ impl Space {
             copy: next.to_string(),
             mode: next.command.default_mode(agent),
             guard: None,
-            guard_reason: None,
         })
     }
 }

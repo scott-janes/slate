@@ -17,7 +17,7 @@
   import type { Activity, Card, Presence } from "../api";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
   import { press } from "../press";
-  import { GROUP_LABELS, type PlanRow, buildable, dotToken, ticketTitle } from "./planTickets";
+  import { GROUP_LABELS, type PlanRow, buildable, dotToken, rowGuard, ticketTitle } from "./planTickets";
   import WavePill from "./WavePill.svelte";
   import { waveChip } from "./waves";
   import PlayIcon from "@lucide/svelte/icons/play";
@@ -99,6 +99,13 @@
                 data-action="plan-row.build"
                 onclick={(e) => pressOn(e, i, "R")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" /><kbd>R</kbd></button
               >
+            {:else if rowGuard(row)?.reason}
+              <!-- The in-progress guard: held, saying why (the tooltip is on the wrapper: a disabled button shows none). -->
+              <span class="flex" title={rowGuard(row)?.reason} data-testid="row-held">
+                <button type="button" tabindex="-1" class="btn btn-secondary btn-sm" aria-label="Build: {rowGuard(row)?.reason}" disabled
+                  ><PlayIcon size={11} strokeWidth={2} aria-hidden="true" /><kbd>R</kbd></button
+                >
+              </span>
             {/if}
           </span>
         </span>

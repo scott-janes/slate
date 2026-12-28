@@ -165,6 +165,13 @@
             >
               <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Review first
             </button>
+          {:else if card.page?.guard?.reason && agents && !compact}
+            <!-- The in-progress guard: another ticket of the plan is building; held, saying why (on the wrapper: a disabled button shows no tooltip). -->
+            <span class="flex" title={card.page.guard.reason} data-testid="card-held">
+              <button type="button" tabindex="-1" class="card-run" aria-label="Build: {card.page.guard.reason}" disabled>
+                <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build
+              </button>
+            </span>
           {/if}
           {#if onplan && card.personal && !card.done && !card.round && !planOf(card) && !compact}
             <button

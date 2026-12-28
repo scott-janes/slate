@@ -142,7 +142,8 @@ describe("every declared click place is on screen", () => {
     root.append(document.body.cloneNode(true), ...menus);
     expect(missing(root, "title-bar")).toEqual([]);
     // Back shows only after a Page is opened from a view: the Board test opens one.
-    expect(missing(root, "write-header").filter((a) => a !== "jump-back")).toEqual([]);
+    // Build anyway shows only on a ticket in Doing with no agent heard (RunButton.test.ts).
+    expect(missing(root, "write-header").filter((a) => a !== "jump-back" && a !== "card-menu.anyway")).toEqual([]);
   });
 
   it("BOARD: the Board's footer and buttons, a card's menu; WRITE's Back after opening a card", async () => {
@@ -170,7 +171,8 @@ describe("every declared click place is on screen", () => {
     await userEvent.keyboard("v");
     await menuOn("Buy milk");
     await userEvent.keyboard("vv");
-    expect(missing(menus, "card-menu", ["card", "card-menu"])).toEqual([]);
+    // Build anyway: only on a ticket in Doing with no agent heard (Board.test.ts covers it).
+    expect(missing(menus, "card-menu", ["card", "card-menu"]).filter((a) => a !== "card-menu.anyway")).toEqual([]);
 
     await userEvent.click(card);
     await userEvent.keyboard("{Enter}");

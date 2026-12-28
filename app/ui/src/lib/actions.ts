@@ -16,7 +16,7 @@
 // `actions.test.ts` fails when an action with a key has no click place, and
 // when a click place in the UI (`data-action`) names no action here.
 import type { GlobalAction, Settings } from "./api";
-import { CARD_KEYS, BOARD_KEYS, MENU_ITEMS, RUN_ITEM, SESSIONS_ITEM } from "./plan/board";
+import { CARD_KEYS, BOARD_KEYS, MENU_ITEMS, RUN_ITEM, SESSIONS_ITEM, ANYWAY_ITEM } from "./plan/board";
 import { PIPELINE_KEYS, SPEC_KEYS, STACK_KEYS } from "./plan/viewKeys";
 import { PLAN_ROW_KEYS } from "./plan/planTickets";
 import { PLAN_KEYS, TODAY_SIDEBAR_KEYS, WRITE_KEYS } from "./sidebar/keys";
@@ -198,8 +198,14 @@ export const SCOPES: Scope[] = [
   },
   {
     id: "card-menu",
-    rows: [...MENU_ITEMS, RUN_ITEM, SESSIONS_ITEM].map((i) => ({ keys: i.key === "Enter" ? "<cr>" : i.key, action: i.id, label: i.label })),
-    places: { ...Object.fromEntries(MENU_ITEMS.map((i) => [i.id, ["card-menu"] as Place[]])), run: ["card-menu", "row"], sessions: ["card-menu"] },
+    rows: [...MENU_ITEMS, RUN_ITEM, ANYWAY_ITEM, SESSIONS_ITEM].map((i) => ({ keys: i.key === "Enter" ? "<cr>" : i.key, action: i.id, label: i.label })),
+    places: {
+      ...Object.fromEntries(MENU_ITEMS.map((i) => [i.id, ["card-menu"] as Place[]])),
+      run: ["card-menu", "row"],
+      // Build anyway: the card's menu and the WRITE Run button's ▾ (TICK-004).
+      anyway: ["card-menu", "write-header"],
+      sessions: ["card-menu"],
+    },
   },
   {
     id: "pipeline",

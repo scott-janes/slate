@@ -549,7 +549,6 @@ impl WindowSpace<'_> {
                 .next_step_gated(path, agent, &gated)
                 .map_err(message)?;
             step.guard = space.guard_of(path, &activity);
-            step.guard_reason = step.guard.as_ref().and_then(|g| g.reason());
             Ok(step)
         })
     }

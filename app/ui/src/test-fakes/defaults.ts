@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 
 function splice(text: string, start: number, len: number, put: string[]): string {
@@ -197,6 +197,8 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
 export interface FakeOptions {
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */
   reviewGate?: string[];
+  /** The in-progress guard by path (slate-core `in_progress`, from agent activity): a guarded card or ticket row offers no step; `next_step` carries it. */
+  guards?: Record<string, Guard>;
   settings?: Settings;
   fonts?: string[];
   /** The configured Spaces; the first is this window's. Default: `notes`. */

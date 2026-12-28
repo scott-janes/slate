@@ -211,3 +211,18 @@ fn a_doing_ticket_shown_on_its_own_has_no_build_but_its_guard() {
         Some(&Guard::InProgress { activity: None })
     );
 }
+
+#[test]
+fn a_guard_serializes_with_its_reason() {
+    assert_eq!(
+        serde_json::to_value(waits("TICK-001")).unwrap(),
+        serde_json::json!({ "kind": "waits-for", "id": "TICK-001", "reason": "waits for TICK-001 (building)" })
+    );
+    assert_eq!(
+        serde_json::to_value(Guard::InProgress {
+            activity: Some(ActivityState::Working)
+        })
+        .unwrap(),
+        serde_json::json!({ "kind": "in-progress", "activity": "working", "reason": null })
+    );
+}

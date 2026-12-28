@@ -6,12 +6,15 @@
   // Code or OpenCode, Copy for Claude, Open in terminal. Hidden when the
   // Page has no next step (and, by App, on a grill round with open
   // questions: "Answer N questions" stands there); "Running…" with Stop while a run on its plan is
-  // live; disabled with a tooltip when no agent is set up.
+  // live; disabled with a tooltip when no agent is set up, or while the
+  // in-progress guard holds it (saying why; ▾ offers Build anyway on a
+  // ticket in Doing with no agent heard).
   import { stepTip } from "../tips";
   import { tick } from "svelte";
   import { type AgentKind, type NextStep, api } from "../api";
   import { latest } from "../latest";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
+  import { ANYWAY_LABEL, heldReason, offersAnyway } from "../plan/guard";
 
   interface Props {
     agents: AgentStore;
@@ -19,8 +22,8 @@
     path: string;
     /** Changes when the Page's frontmatter does, so the step is read again. */
     revision: string;
-    /** Runs the step (the open Page saved first): the same as SPC a a / SPC a s. */
-    onrun: (agent: AgentKind | null, mode?: "terminal") => void;
+    /** Runs the step (the open Page saved first): the same as SPC a a / SPC a s; `anyway` past the in-progress guard (Build anyway). */
+    onrun: (agent: AgentKind | null, mode?: "terminal", anyway?: boolean) => void;
     /** Copy for Claude, as SPC c does. */
     oncopy: () => void;
     /** The step read (null: none), so the palette says the same. */
@@ -51,6 +54,8 @@
 
   const running = $derived(agents.runningFor(space, path));
   const disabled = $derived(agents.connected === false);
+  /** The in-progress guard holds the step: a ticket of the plan is building (or this one is). */
+  const held = $derived(heldReason(step?.guard));
 
   interface Item {
     id: string;
@@ -63,10 +68,16 @@
   /** SPC a a runs the default agent; SPC a s asks which, so it names the other. */
   const keyFor = (agent: AgentKind) => ((agents.defaultAgent ?? "claude") === agent ? "SPC a a" : "SPC a s");
   const items: Item[] = $derived([
-    { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
-    { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },
+    ...(held
+      ? offersAnyway(step?.guard)
+        ? [{ id: "anyway", label: ANYWAY_LABEL, run: () => onrun(null, undefined, true), needsAgent: true }]
+        : []
+      : [
+          { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
+          { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },
+        ]),
     { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
-    { id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true },
+    ...(held ? [] : [{ id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true }]),
   ]);
 
   async function show() {
@@ -105,8 +116,8 @@
       <button class="btn btn-secondary btn-sm" onclick={() => void agents.stopFor(space, path)} title="Stop the run (the session is kept)">Stop</button>
     {:else}
       <!-- The tooltip is on the wrapper: a disabled button shows none. -->
-      <span class="flex" title={disabled ? NOT_CONNECTED : stepTip(step.label, "SPC a a")}>
-        <button class="btn btn-primary btn-sm run-main" data-action="agent-run" {disabled} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
+      <span class="flex" title={disabled ? NOT_CONNECTED : (held ?? stepTip(step.label, "SPC a a"))}>
+        <button class="btn btn-primary btn-sm run-main" data-action="agent-run" disabled={disabled || !!held} onclick={() => onrun(null)} aria-label="Run ▸ {step.label}">
           <span aria-hidden="true">Run ▸</span>
           {step.label}
         </button>
@@ -139,6 +150,7 @@
             role="menuitem"
             tabindex="-1"
             aria-label={item.label}
+            data-action={item.id === "anyway" ? "card-menu.anyway" : undefined}
             class={["row w-full", i === at && "selected"]}
             disabled={item.needsAgent && disabled}
             title={item.needsAgent && disabled ? NOT_CONNECTED : undefined}

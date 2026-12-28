@@ -2,6 +2,8 @@
 // `presence`): agents, runs, sessions and their events.
 // Types only, as the app's commands send them; `lib/api.ts` re-exports them.
 
+import type { Guard } from "./board";
+
 /** An agent CLI slate can run (slate-core `AgentKind`). */
 export type AgentKind = "claude" | "opencode";
 
@@ -102,6 +104,8 @@ export interface NextStep {
   /** What Copy for Claude copies. */
   copy: string;
   mode: RunMode;
+  /** The in-progress guard on the Page: the step is held, or offers Build anyway. */
+  guard?: Guard | null;
 }
 
 /** What Run must ask before a run on a plan (slate-core `RunNeed`). */

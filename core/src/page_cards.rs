@@ -492,8 +492,6 @@ impl Serialize for PageCard {
             run: Option<&'a str>,
             blocked_run: Option<&'a str>,
             guard: Option<&'a crate::in_progress::Guard>,
-            /// The guard's reason in words, when it can't build.
-            guard_reason: Option<String>,
             since: Option<String>,
             age_days: Option<i32>,
             blocked_reason: Option<&'a str>,
@@ -553,7 +551,6 @@ impl Serialize for PageCard {
                 run: run.as_deref(),
                 blocked_run: self.blocked_run(),
                 guard: self.guard.as_deref(),
-                guard_reason: self.guard.as_ref().and_then(|g| g.reason()),
                 since: self.since.map(|d| d.to_string()),
                 age_days: self.age_days,
                 blocked_reason: self.blocked_reason.as_deref(),

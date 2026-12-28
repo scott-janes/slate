@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { type Chip, chip } from "../chips";
 import type { KeyBinding } from "../keymap";
+import { ANYWAY_LABEL, offersAnyway } from "./guard";
 
 /** A status column (its Cards have that status; a task's `in-progress` is Doing), Done or Recently modified. */
 export type ColumnId = "awaiting-you" | "todo" | "doing" | "blocked" | "done" | "recent";
@@ -279,6 +280,7 @@ export const MENU_ITEMS: MenuItem[] = [
 export function menuItems(card: Card): MenuItem[] {
   const items = [...MENU_ITEMS];
   if (card.page?.run) items.push({ ...RUN_ITEM, label: `Run: ${card.page.run}` });
+  else if (offersAnyway(card.page?.guard)) items.push(ANYWAY_ITEM);
   if (card.page) items.push(SESSIONS_ITEM);
   return items;
 }
@@ -286,3 +288,5 @@ export function menuItems(card: Card): MenuItem[] {
 /** The menu's Run (an agent's next step) and Sessions (its plan's, else its Page's), on the cards that have them. */
 export const RUN_ITEM: MenuItem = { id: "run", key: "r", label: "Run" };
 export const SESSIONS_ITEM: MenuItem = { id: "sessions", key: "S", label: "Sessions…" };
+/** A ticket in progress (Doing) with no agent heard: build it again anyway (the in-progress guard). */
+export const ANYWAY_ITEM: MenuItem = { id: "anyway", key: "B", label: ANYWAY_LABEL };

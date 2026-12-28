@@ -106,7 +106,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const root = F.spaces.find((s) => s.name === space)!.path;
       const step = fakeNextStep(root, path, F.pagesOf(space)[path] ?? "", agent);
       if (!step) throw `Copy for Claude has no \`/sw:\` command for \`${path}\``;
-      return step;
+      return { ...step, guard: F.guards[path] ?? null };
     }
     case "plan_sessions": {
       const space = F.shown(args.space);

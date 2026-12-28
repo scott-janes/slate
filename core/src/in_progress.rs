@@ -16,9 +16,9 @@ use crate::rollup::id_key;
 use crate::spaces::Space;
 
 /// What a ticket (or a plan) may do while one of its plan's tickets is in
-/// progress.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
+/// progress. Serialized as `{kind, activity?, id?, reason}` (`kind`:
+/// `in-progress`, `waits-for`, `busy`; `reason`: [`Guard::reason`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
     /// It is in progress: its agent's activity, or none (Doing, nothing
     /// heard: Build anyway is offered).
@@ -38,6 +38,32 @@ impl Guard {
             Guard::WaitsFor { id } => Some(format!("waits for {id} (building)")),
             Guard::Busy { id } => Some(format!("{id} is building in this checkout")),
         }
+    }
+}
+
+impl Serialize for Guard {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Out<'a> {
+            kind: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            activity: Option<ActivityState>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            id: Option<&'a str>,
+            reason: Option<String>,
+        }
+        let (kind, activity, id) = match self {
+            Guard::InProgress { activity } => ("in-progress", *activity, None),
+            Guard::WaitsFor { id } => ("waits-for", None, Some(id.as_str())),
+            Guard::Busy { id } => ("busy", None, Some(id.as_str())),
+        };
+        Out {
+            kind,
+            activity,
+            id,
+            reason: self.reason(),
+        }
+        .serialize(serializer)
     }
 }
 

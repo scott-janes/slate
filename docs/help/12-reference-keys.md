@@ -92,8 +92,8 @@ keys that act on the plan (`x` `m` `p` `>` `.` `f`) wait until you fold it
 with `h`.
 
 The card's menu, while it is open: `<cr>` open, `1` `2` `3` priority, `a`
-Awaiting you, `t` To do, `i` Doing, `b` Blocked, `x` tick, `r` run, `S`
-sessions.
+Awaiting you, `t` To do, `i` Doing, `b` Blocked, `x` tick, `r` run, `B`
+Build anyway (a ticket in Doing with no agent heard), `S` sessions.
 
 Pipeline: `h` `l` stage, `j` `k` Page, `<cr>` open, `s` stack, `<esc>` the
 Board. Stack: `j` `k`, `<cr>` open, `o` open its PR, `r` refresh, `i`

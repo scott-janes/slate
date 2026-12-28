@@ -63,7 +63,8 @@
   import BoardColumn from "./BoardColumn.svelte";
   import BoardHeader from "./BoardHeader.svelte";
   import { isTicket, planOf } from "./repo";
-  import { PLAN_ROW_KEYS, type PlanRow, buildable, planRows } from "./planTickets";
+  import { PLAN_ROW_KEYS, type PlanRow, buildable, planRows, rowGuard } from "./planTickets";
+  import { heldReason } from "./guard";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
   import { latest } from "../latest";
@@ -241,7 +242,7 @@
   const rowHandlers: KeyHandlers<"build" | "open" | "done"> = {
     build: () => {
       // A row it can't build takes R too, so R never falls through to the plan.
-      if (!buildable(selectedRow)) return;
+      if (!buildable(selectedRow)) return void (rowGuard(selectedRow) && ctx.report(heldReason(rowGuard(selectedRow))!));
       runPath(selected!.space, selectedRow.ticket.path);
     },
     open: () => {
@@ -275,10 +276,14 @@
     sub = null;
   }
 
-  // Reads the Board when the Space or the filter changes, after a filing (and on mount).
+  // What agents are doing, as a key: a change can move the in-progress guard.
+  const activityKey = $derived((ctx.agents?.activity ?? []).map((a) => `${a.space}/${a.page}:${a.state}`).join());
+
+  // Reads the Board when the Space, the filter or agent activity changes, after a filing (and on mount).
   $effect(() => {
     void ctx.space;
     void ctx.filed;
+    void activityKey;
     void $state.snapshot(filter);
     untrack(() => void load());
   });
@@ -539,7 +544,7 @@
 
   function pick(item: BoardMenuItem, card: Card) {
     closeMenu();
-    if (item.id === "run") runCard(card);
+    if (item.id === "run" || item.id === "anyway") runCard(card);
     else if (item.id === "sessions") ctx.agents?.openSessions(card.space, planOfCard(card));
     else if (item.id === "open") void openCard(card);
     else if (item.id === "tick") void change(card, { done: !card.done });
@@ -625,7 +630,7 @@
     run: () => {
       if (selected?.page?.run) runCard(selected);
       else if (selected?.page?.blocked_run) reviewFirst(selected);
-      else if (selected) ctx.report("This card has no next step to run");
+      else if (selected) ctx.report(heldReason(selected.page?.guard) ?? "This card has no next step to run");
     },
     menu: () => {
       if (selected) void openMenu(selected);
@@ -704,7 +709,8 @@
    */
   export function runSelected(agent: AgentKind | null = null): boolean {
     if (selectedRow) {
-      if (!buildable(selectedRow)) ctx.report("This row can't be built from here: R builds a Doing or Next ticket");
+      if (!buildable(selectedRow))
+        ctx.report(heldReason(rowGuard(selectedRow)) ?? "This row can't be built from here: R builds a Doing or Next ticket");
       else runPath(selected!.space, selectedRow.ticket.path, agent);
       return true;
     }

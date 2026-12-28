@@ -73,6 +73,8 @@ export interface PageInfo {
   run?: string | null;
   /** Why its next step can't run yet (the review gate: "Review first: …"); set instead of `run`. */
   blocked_run?: string | null;
+  /** The in-progress guard: a ticket of its plan is in progress (set instead of `run`). */
+  guard?: Guard | null;
   /** Frontmatter `since:`: the day it entered its column. */
   since?: string | null;
   /** Whole days in its column (from `since:`, else its file's last change), counted by slate-core. */
@@ -142,6 +144,21 @@ export interface StackTicket {
   wave: number | null;
   /** Why an open ticket has no wave. */
   wave_issue: WaveIssue | null;
+}
+
+/**
+ * The in-progress guard (slate-core `in_progress::Guard`): while a ticket of
+ * a plan is in progress (Doing, or its agent working or waiting), the rest
+ * of the plan waits for it (depends on it) or finds the checkout busy.
+ */
+export interface Guard {
+  kind: "in-progress" | "waits-for" | "busy";
+  /** In progress: its agent's activity; none for Doing with nothing heard (Build anyway). */
+  activity?: "working" | "waiting";
+  /** Waits for / busy: the ticket in progress. */
+  id?: string;
+  /** Why it can't build, in words ("waits for TICK-004 (building)"); null in progress. */
+  reason: string | null;
 }
 
 /** Why an open ticket has no wave (slate-core `waves::WaveIssue`): the ids behind it. */
@@ -217,6 +234,8 @@ export interface RolledTicket {
   wave: number | null;
   /** Why an open ticket has no wave. */
   wave_issue: WaveIssue | null;
+  /** Its in-progress guard while a ticket of the plan is in progress. */
+  guard?: Guard | null;
 }
 
 /** A change to a Page card (slate-core `page_cards::PageEdit`), written to its frontmatter. */

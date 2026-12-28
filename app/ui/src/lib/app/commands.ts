@@ -12,6 +12,7 @@ import type { Command } from "../picker/sources";
 import { leaderKeysOf } from "./menus";
 import { fileToProject, openSwitcher } from "./overlays";
 import type { AppWindow } from "./window.svelte";
+import { heldReason } from "../plan/guard";
 
 /**
  * SPC t w (and INSIGHTS' Weekly review): writes this week's review page
@@ -101,8 +102,13 @@ export async function saveImage(w: AppWindow, file: File): Promise<string | null
   }
 }
 
-/** Runs the open Page's next sw step with `agent` (else the default), in `mode` (else the step's): SPC a a, ⌘↵, SPC a s, the header's Run button. */
-export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunMode | null = null) {
+/**
+ * Runs the open Page's next sw step with `agent` (else the default), in
+ * `mode` (else the step's): SPC a a, ⌘↵, SPC a s, the header's Run button.
+ * Refused (saying why) while the in-progress guard holds it, unless
+ * `anyway` (Build anyway).
+ */
+export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunMode | null = null, anyway = false) {
   // In BOARD, SPC a a, ⌘↵ and SPC a s run the Board's selected card (R), not the Page last open in WRITE.
   if (w.mode === "plan" && mode === null) {
     if (w.modeView?.runSelected?.(agent)) return;
@@ -113,6 +119,11 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
   const path = w.session.page?.path;
   if (!name || !path) {
     w.toasts.error("Open a Page to run an agent on it");
+    return;
+  }
+  const held = anyway ? null : heldReason(w.openStep?.guard);
+  if (held) {
+    w.toasts.error(held);
     return;
   }
   // A first run gives the Page (or its plan) a `uid:`: through coreEdit, so

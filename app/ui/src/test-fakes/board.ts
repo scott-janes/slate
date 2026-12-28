@@ -30,6 +30,12 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
         else if (c.kind === "plan" && heldPlans.has(c.path))
           Object.assign(c.page!, { run: null, blocked_run: "Review first: a ticket or spec of this plan has a change nobody reviewed; accept it in REVIEW" });
       }
+      // slate-core's in-progress guard: a guarded card loses its step; a plan card's rows carry theirs.
+      for (const c of pageCards) {
+        for (const t of c.page!.tickets?.tickets ?? []) t.guard = F.guards[t.path] ?? null;
+        const guard = F.guards[c.path];
+        if (guard) Object.assign(c.page!, { run: null, guard });
+      }
       const todos = lines.filter((c) => c.personal && facet(c));
       const pagesIn = pageCards.filter(facet);
       const inWindow = (c: Card) => fakeInDoneWindow(filter.done, c.done_date);

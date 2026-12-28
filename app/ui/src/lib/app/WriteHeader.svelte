@@ -94,7 +94,7 @@
         space={space.name}
         {path}
         revision={frontmatterOf(w.session.liveText)}
-        onrun={(agent, mode) => void runAgent(w, agent, mode ?? null)}
+        onrun={(agent, mode, anyway) => void runAgent(w, agent, mode ?? null, anyway)}
         oncopy={() => void w.copy.copyForClaude()}
         onstep={(step) => (w.openStep = step)}
       />

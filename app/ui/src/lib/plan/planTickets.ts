@@ -6,7 +6,7 @@
 // on a selected row are `PLAN_ROW_KEYS`; `sub` on the Board is an index
 // into these rows.
 import type { KeyBinding } from "../keymap";
-import type { RolledTicket, Rollup, TicketGroup } from "../api";
+import type { Guard, RolledTicket, Rollup, TicketGroup } from "../api";
 
 /** The open rows an expanded plan card shows before "+N more". */
 export const PLAN_CAP = 8;
@@ -54,9 +54,16 @@ export function planRows(rollup: Rollup, doneOpen: boolean): PlanRow[] {
 export const ticketTitle = (t: RolledTicket) =>
   t.title.replace(new RegExp(`^${t.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:\\s—–-]*`), "") || t.title;
 
-/** Whether a row's ticket can be built from the list: in progress or next, never blocked, awaiting you or done. */
+/**
+ * Whether a row's ticket can be built from the list: in progress or next,
+ * never blocked, awaiting you or done, and never while the in-progress guard
+ * holds it (another ticket of the plan building, or itself in progress).
+ */
 export const buildable = (row: PlanRow | null): row is Extract<PlanRow, { kind: "ticket" }> =>
-  row?.kind === "ticket" && (row.ticket.group === "doing" || row.ticket.group === "next");
+  row?.kind === "ticket" && (row.ticket.group === "doing" || row.ticket.group === "next") && !row.ticket.guard;
+
+/** A row's in-progress guard (a ticket row's), if any. */
+export const rowGuard = (row: PlanRow | null): Guard | null => (row?.kind === "ticket" ? (row.ticket.guard ?? null) : null);
 
 /** What the keys on a selected row do. */
 export type PlanRowAction = "build" | "open" | "done";
