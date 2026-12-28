@@ -1,0 +1,233 @@
+//! A ticket's own git worktree, so it can build beside one in progress in
+//! the main checkout: `<repo>/.worktrees/<plan slug>-TICK-NNN`, on the
+//! ticket's branch (its `branch:`, else [`branch_for`]'s convention), made
+//! off the base branch on trunk flow or its open blocker's branch on
+//! stacked, and reused once made. `.worktrees/` is hidden through the
+//! repo's `info/exclude` (written once), so the main checkout stays clean.
+//! Every git call goes through [`CommandRunner`].
+
+use std::path::{Path, PathBuf};
+
+use crate::page_cards::{Column, ticket_id};
+use crate::repo_status::{Flow, Git, default_base};
+use crate::runner::CommandRunner;
+use crate::spaces::Space;
+
+/// The folder in a repo that holds slate's worktrees.
+pub const FOLDER: &str = ".worktrees";
+
+/// One of slate's worktrees.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Worktree {
+    pub path: PathBuf,
+    pub branch: String,
+    /// Made by this call (false: it was there already).
+    pub created: bool,
+}
+
+/// The branch a ticket without `branch:` gets (the tickets skill's
+/// convention): `feat/<plan topic>-<NN>-<ticket topic>`, the plan slug
+/// without its date, the ticket's number (two digits at least) and its
+/// file name's topic.
+pub fn branch_for(plan_slug: &str, id: &str, stem: &str) -> String {
+    let topic = dateless(plan_slug);
+    let digits: String = id.chars().filter(char::is_ascii_digit).collect();
+    let number = digits
+        .parse::<u64>()
+        .map_or_else(|_| id.to_string(), |n| format!("{n:02}"));
+    let rest = stem
+        .strip_prefix(id)
+        .unwrap_or("")
+        .trim_start_matches(['-', '_', ' ']);
+    if rest.is_empty() {
+        format!("feat/{topic}-{number}")
+    } else {
+        format!("feat/{topic}-{number}-{rest}")
+    }
+}
+
+/// A plan slug without its leading `YYYY-MM-DD-`.
+fn dateless(slug: &str) -> &str {
+    let b = slug.as_bytes();
+    let dated = b.len() > 11
+        && b[..10].iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+        && b[10] == b'-';
+    if dated { &slug[11..] } else { slug }
+}
+
+fn git_err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/// Adds `.worktrees/` to the repo's `info/exclude` unless a line already
+/// says it; true when it wrote it.
+pub fn exclude(runner: &dyn CommandRunner, repo: &Path) -> Result<bool, String> {
+    let git = Git { runner, repo };
+    let common = git
+        .ok(&["rev-parse", "--git-common-dir"])
+        .map_err(git_err)?;
+    let common = repo.join(common.trim());
+    let file = common.join("info/exclude");
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let line = format!("{FOLDER}/");
+    if text
+        .lines()
+        .any(|l| l.trim() == line || l.trim() == format!("/{line}"))
+    {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(common.join("info")).map_err(|e| e.to_string())?;
+    let sep = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    std::fs::write(&file, format!("{text}{sep}{line}\n")).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// slate's worktrees of `repo` (those in its `.worktrees/`), from `git
+/// worktree list`; each `created: false`.
+pub fn list(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Worktree>, String> {
+    let git = Git { runner, repo };
+    let out = git
+        .ok(&["worktree", "list", "--porcelain"])
+        .map_err(git_err)?;
+    let folder = canonical(&repo.join(FOLDER));
+    let mut found = Vec::new();
+    for entry in out.split("\n\n") {
+        let path = entry.lines().find_map(|l| l.strip_prefix("worktree "));
+        let branch = entry
+            .lines()
+            .find_map(|l| l.strip_prefix("branch refs/heads/"));
+        if let (Some(path), Some(branch)) = (path, branch)
+            && canonical(Path::new(path)).starts_with(&folder)
+        {
+            // Under `repo` as given (git names it with links resolved).
+            let name = Path::new(path).file_name().unwrap_or_default();
+            found.push(Worktree {
+                path: repo.join(FOLDER).join(name),
+                branch: branch.to_string(),
+                created: false,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// `path` with links resolved (macOS's `/var` is `/private/var`), else as given.
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The worktree at `path` on `branch`: reused when `git worktree list`
+/// has it, else added (on `branch` when it exists, else a new `branch`
+/// off `from`). Hides `.worktrees/` first.
+pub fn ensure(
+    runner: &dyn CommandRunner,
+    repo: &Path,
+    path: &Path,
+    branch: &str,
+    from: &str,
+) -> Result<Worktree, String> {
+    exclude(runner, repo)?;
+    let want = canonical(path);
+    if let Some(found) = list(runner, repo)?
+        .into_iter()
+        .find(|w| canonical(&w.path) == want)
+    {
+        return Ok(Worktree {
+            path: path.to_path_buf(),
+            ..found
+        });
+    }
+    let git = Git { runner, repo };
+    let at = path.display().to_string();
+    let args: Vec<&str> = if git.has(&format!("refs/heads/{branch}")) {
+        vec!["worktree", "add", "--quiet", &at, branch]
+    } else {
+        vec!["worktree", "add", "--quiet", "-b", branch, &at, from]
+    };
+    git.ok(&args).map_err(git_err)?;
+    Ok(Worktree {
+        path: path.to_path_buf(),
+        branch: branch.to_string(),
+        created: true,
+    })
+}
+
+impl Space {
+    /// The ticket at `path`'s worktree in its project's repo (`~/` as
+    /// `home`): made, or reused (see the module doc).
+    pub fn ticket_worktree(
+        &self,
+        path: &str,
+        home: &Path,
+        runner: &dyn CommandRunner,
+    ) -> Result<Worktree, String> {
+        let not_ticket = || format!("`{path}` isn't a ticket: only a ticket builds in a worktree");
+        let stack = self.stack(path).map_err(|_| not_ticket())?;
+        let me = stack
+            .iter()
+            .find(|t| t.path == path)
+            .ok_or_else(not_ticket)?;
+        let (row, repo) = self.project_repo(path, home).ok_or_else(|| {
+            format!("`{path}`'s project has no repo in _config.md: pick its project and repo first")
+        })?;
+        let plan = self.plan_of(path).ok_or_else(not_ticket)?;
+        let plan_slug = Path::new(&plan)
+            .parent()
+            .and_then(Path::file_name)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let branch_of = |t: &crate::pipeline::StackTicket| {
+            t.branch.clone().unwrap_or_else(|| {
+                let stem = Path::new(&t.path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let id = ticket_id(&stem).unwrap_or_else(|| t.id.clone());
+                branch_for(&plan_slug, &id, &stem)
+            })
+        };
+        let base = match row.base {
+            Some(b) => b,
+            None => {
+                let git = Git {
+                    runner,
+                    repo: &repo,
+                };
+                let current = git
+                    .ok(&["rev-parse", "--abbrev-ref", "HEAD"])
+                    .map_err(git_err)?;
+                default_base(&git, current.trim())
+            }
+        };
+        // Stacked: on top of its first open blocker's branch, when made.
+        let from = match row.flow {
+            Flow::Trunk => base,
+            Flow::Stacked => me
+                .blocked_by
+                .iter()
+                .filter_map(|id| stack.iter().find(|t| &t.id == id))
+                .find(|t| t.column != Column::Done)
+                .map(branch_of)
+                .filter(|b| {
+                    Git {
+                        runner,
+                        repo: &repo,
+                    }
+                    .has(&format!("refs/heads/{b}"))
+                })
+                .unwrap_or(base),
+        };
+        let dir = repo.join(FOLDER).join(format!("{plan_slug}-{}", me.id));
+        ensure(runner, &repo, &dir, &branch_of(me), &from)
+    }
+}

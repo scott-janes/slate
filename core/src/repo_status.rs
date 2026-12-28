@@ -140,9 +140,9 @@ pub enum RepoError {
 /// The most commits of a trunk ticket listed.
 const MAX_COMMITS: usize = 30;
 
-struct Git<'a> {
-    runner: &'a dyn CommandRunner,
-    repo: &'a Path,
+pub(crate) struct Git<'a> {
+    pub(crate) runner: &'a dyn CommandRunner,
+    pub(crate) repo: &'a Path,
 }
 
 impl Git<'_> {
@@ -154,7 +154,7 @@ impl Git<'_> {
             .map_err(|problem| self.error(args, problem))
     }
 
-    fn ok(&self, args: &[&str]) -> Result<String, RepoError> {
+    pub(crate) fn ok(&self, args: &[&str]) -> Result<String, RepoError> {
         let out = self.run(args)?;
         if !out.ok() {
             return Err(self.error(args, out.stderr.trim().to_string()));
@@ -171,7 +171,7 @@ impl Git<'_> {
     }
 
     /// Whether `rev` names a commit.
-    fn has(&self, rev: &str) -> bool {
+    pub(crate) fn has(&self, rev: &str) -> bool {
         self.run(&[
             "rev-parse",
             "--verify",
@@ -426,7 +426,7 @@ impl Space {
 /// An empty base branch: `develop` when `origin/develop` exists, else the
 /// remote's default branch, else `main` (or `master`, else the branch
 /// checked out) when it exists.
-fn default_base(git: &Git, current: &str) -> String {
+pub(crate) fn default_base(git: &Git, current: &str) -> String {
     if git.has("refs/remotes/origin/develop") {
         return "develop".to_string();
     }

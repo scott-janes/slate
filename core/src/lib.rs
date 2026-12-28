@@ -51,3 +51,4 @@ pub mod transcript;
 pub mod watcher;
 pub mod waves;
 pub mod wiki;
+pub mod worktrees;
