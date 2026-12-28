@@ -7,6 +7,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
+import { selectCard } from "./Plan.fixture";
 import { fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -34,17 +35,6 @@ async function plan() {
 }
 
 /** Focuses the Board and selects the card titled `title` by clicking its column then j/k. */
-async function selectCard(title: string) {
-  const view = document.querySelector<HTMLElement>("[data-pane=view]")!;
-  view.focus();
-  const target = cardOf(title)!;
-  const column = target.closest<HTMLElement>("section[data-column]")!;
-  const columns = Array.from(document.querySelectorAll("section[data-column]"));
-  for (let i = 0; i < columns.length; i++) await userEvent.keyboard("h");
-  for (let i = 0; i < columns.indexOf(column); i++) await userEvent.keyboard("l");
-  const cards = Array.from(column.querySelectorAll("[data-card]"));
-  for (let i = 0; i < cards.indexOf(target); i++) await userEvent.keyboard("j");
-}
 
 describe("No project", () => {
   it("BOARD's sidebar lists the Inbox's plans and notes, with a count, above the plans", async () => {

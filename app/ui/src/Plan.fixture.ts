@@ -54,6 +54,20 @@ export const openFilters = async () => {
     await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
 };
 
+/** Selects the Board card titled `title` with the keyboard (a click opens it): h to the first column, l to its column, j to it. */
+export async function selectCard(title: string) {
+  const view = document.querySelector<HTMLElement>("[data-pane=view]")!;
+  // Focus the view unless the Board inside it already has the focus.
+  if (!view.contains(document.activeElement)) view.focus();
+  const target = card(title);
+  const column = target.closest<HTMLElement>("section[data-column]")!;
+  const columns = Array.from(document.querySelectorAll("section[data-column]"));
+  for (let i = 0; i < columns.length; i++) await userEvent.keyboard("h");
+  for (let i = 0; i < columns.indexOf(column); i++) await userEvent.keyboard("l");
+  const cards = Array.from(column.querySelectorAll("[data-card]"));
+  for (let i = 0; i < cards.indexOf(target); i++) await userEvent.keyboard("j");
+}
+
 export async function board(options: Parameters<typeof fakeBackend>[1] = {}) {
   const backend = fakeBackend(pages(), { mode: "plan", ...options });
   render(App);

@@ -127,14 +127,21 @@ pub enum HistoryError {
 /// Runs git in `dir`, never taking the index lock from under the user's
 /// own git and never running a repository's fsmonitor. Paths after `--`
 /// are literal (a Page named `*.md` is that Page, not a glob).
-fn git(dir: &Path, args: &[&str]) -> Result<Output, HistoryError> {
-    Command::new("git")
-        .args(["-c", "core.fsmonitor=false"])
-        .args(args)
+/// A `git` command in `dir` with slate's settings (no fsmonitor, no
+/// optional locks or prompts, literal pathspecs), not yet run.
+fn git_cmd(dir: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.fsmonitor=false"])
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_LITERAL_PATHSPECS", "1")
+        .env("GIT_LITERAL_PATHSPECS", "1");
+    cmd
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<Output, HistoryError> {
+    git_cmd(dir)
+        .args(args)
         .output()
         .map_err(|e| HistoryError::Git {
             args: args.join(" "),
@@ -418,63 +425,71 @@ impl Space {
             return Ok(Vec::new());
         }
         let dir = self.repo()?;
+        // `<rev>:<path>` is from the repository's root: the Space may be a
+        // folder inside it, so its paths take the Space's prefix.
+        let prefix = git_ok(dir, &["rev-parse", "--show-prefix"])?;
+        let prefix = prefix.trim();
         let mut specs = String::new();
         for (path, rev) in wanted {
             let path = PagePath::parse(path)?;
-            specs.push_str(&format!("{rev}:{}\n", path.as_str()));
+            specs.push_str(&format!("{rev}:{prefix}{}\n", path.as_str()));
         }
         let failed = |problem: String| HistoryError::Git {
             args: "cat-file --batch".to_string(),
             problem,
         };
-        let mut child = Command::new("git")
-            .args(["-c", "core.fsmonitor=false", "cat-file", "--batch"])
-            .current_dir(dir)
-            .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("GIT_TERMINAL_PROMPT", "0")
+        let mut child = git_cmd(dir)
+            .args(["cat-file", "--batch"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| failed(e.to_string()))?;
-        let mut stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| failed("no stdin".to_string()))?;
-        let writer = std::thread::spawn(move || stdin.write_all(specs.as_bytes()));
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| failed("no stdout".to_string()))?;
-        let mut out = std::io::BufReader::new(stdout);
-        let mut texts = Vec::with_capacity(wanted.len());
-        for _ in wanted {
-            let mut header = String::new();
-            out.read_line(&mut header)
-                .map_err(|e| failed(e.to_string()))?;
-            let fields: Vec<&str> = header.split_whitespace().collect();
-            match fields.as_slice() {
-                [_, "blob", size] => {
-                    let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
-                    let mut body = vec![0; size + 1];
-                    out.read_exact(&mut body)
-                        .map_err(|e| failed(e.to_string()))?;
-                    body.truncate(size);
-                    texts.push(Some(String::from_utf8_lossy(&body).into_owned()));
+        let stdin = child.stdin.take();
+        let writer = std::thread::spawn(move || stdin.map(|mut s| s.write_all(specs.as_bytes())));
+        let read = (|| -> Result<Vec<Option<String>>, HistoryError> {
+            let stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| failed("git cat-file gave no output".to_string()))?;
+            let mut out = std::io::BufReader::new(stdout);
+            let mut texts = Vec::with_capacity(wanted.len());
+            for _ in wanted {
+                let mut header = String::new();
+                if out
+                    .read_line(&mut header)
+                    .map_err(|e| failed(e.to_string()))?
+                    == 0
+                {
+                    return Err(failed("git cat-file stopped answering".to_string()));
                 }
-                [_, _, size] => {
-                    // Not a blob (a folder): skip its bytes, no Page there.
-                    let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
-                    let mut body = vec![0; size + 1];
-                    out.read_exact(&mut body)
-                        .map_err(|e| failed(e.to_string()))?;
-                    texts.push(None);
+                let fields: Vec<&str> = header.split_whitespace().collect();
+                match fields.as_slice() {
+                    [_, kind, size] => {
+                        let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
+                        // Its bytes, then a newline.
+                        let mut body = vec![0; size + 1];
+                        out.read_exact(&mut body)
+                            .map_err(|e| failed(e.to_string()))?;
+                        body.truncate(size);
+                        // A folder (a tree) holds no Page.
+                        texts.push(
+                            (*kind == "blob").then(|| String::from_utf8_lossy(&body).into_owned()),
+                        );
+                    }
+                    // `<spec> missing`: no Page there at that revision.
+                    _ => texts.push(None),
                 }
-                _ => texts.push(None),
             }
-        }
+            Ok(texts)
+        })();
+        // Close our ends and reap git, whatever happened above.
         let _ = writer.join();
-        let _ = child.wait();
+        let status = child.wait().map_err(|e| failed(e.to_string()))?;
+        let texts = read?;
+        if !status.success() {
+            return Err(failed(format!("git cat-file exited with {status}")));
+        }
         Ok(texts)
     }
 

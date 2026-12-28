@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import type { AgentRun, AgentSessionInfo } from "./lib/api";
+import { selectedTitle } from "./Plan.fixture";
 import { fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
@@ -281,10 +282,10 @@ describe("the Board card's run icon", () => {
     const run = runIconOf("Board")!;
     expect(run).toBeDisabled();
     expect(run).toHaveAttribute("title", "Review first: open it in REVIEW and accept it");
-    // Select the card with the keyboard (a click opens it), then R.
-    const selected = () => document.querySelector("[aria-current=true] [data-card] [data-card-title]")?.textContent?.trim();
-    for (let i = 0; i < 12 && selected() !== "Board"; i++) await userEvent.keyboard(i % 4 === 3 ? "l" : "j");
-    expect(selected()).toBe("Board");
+    // The Board card is the first in Doing, the third column: the first key
+    // lands the selection on Awaiting you's first card, then l, l.
+    await userEvent.keyboard("jll");
+    expect(selectedTitle()).toBe("Board");
     await userEvent.keyboard("R");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Review first: open it in REVIEW and accept it");

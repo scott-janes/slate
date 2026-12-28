@@ -209,7 +209,10 @@ pub fn for_claude(
     space: String,
     path: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.for_claude(&path))
+    let held = uncommitted(&state, &space);
+    on_space(&window, &state, &space, |s| {
+        s.with_uncommitted(held).for_claude(&path)
+    })
 }
 
 #[tauri::command]

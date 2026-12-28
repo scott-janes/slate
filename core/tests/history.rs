@@ -436,3 +436,22 @@ fn pages_at_reads_many_pages_at_their_revisions_in_one_go() {
     );
     assert_eq!(space.pages_at(&[]).unwrap(), Vec::<Option<String>>::new());
 }
+
+#[test]
+fn pages_at_reads_a_space_inside_a_bigger_repository() {
+    // The repository is the Space's parent folder: paths are the Space's.
+    let env = TempSpace::new();
+    let parent = env.dir().parent().unwrap().to_path_buf();
+    git(&parent, &["init", "--quiet", "--initial-branch=main"]);
+    env.put("plan.md", "one\n");
+    git(&parent, &["add", "-A"]);
+    git(&parent, &["commit", "--quiet", "-m", "Start"]);
+    let space = env.spaces().default_space().clone();
+
+    assert_eq!(
+        space
+            .pages_at(&[("plan.md".to_string(), "HEAD".to_string())])
+            .unwrap(),
+        [Some("one\n".to_string())]
+    );
+}

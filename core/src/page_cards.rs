@@ -33,6 +33,10 @@ pub enum Column {
 /// A gated card's blocked-run reason.
 pub const REVIEW_FIRST: &str = "Review first: open it in REVIEW and accept it";
 
+/// A gated plan card's: one of its tickets or specs is what waits.
+pub const REVIEW_FIRST_PLAN: &str =
+    "Review first: a ticket or spec of this plan has a change nobody reviewed; accept it in REVIEW";
+
 impl Column {
     /// Left to right.
     pub const ALL: [Column; 5] = [
@@ -169,7 +173,12 @@ impl PageCard {
     /// Why its next step can't run yet, if it can't: the review gate's
     /// "Review first: …".
     pub fn blocked_run(&self) -> Option<&'static str> {
-        self.review_first.then_some(REVIEW_FIRST)
+        let plan = self.kind.as_deref() == Some("plan");
+        self.review_first.then_some(if plan {
+            REVIEW_FIRST_PLAN
+        } else {
+            REVIEW_FIRST
+        })
     }
 
     /// Its run button's label: the step, with the ticket it builds on a

@@ -44,6 +44,9 @@ pub struct WindowSpace<'a> {
     pub(super) config: &'a SpacesConfig,
     pub(super) space: &'a str,
     pub(super) watcher: Option<&'a Watcher>,
+    /// The watcher's outside changes not yet committed (see
+    /// `with_uncommitted`), for the review gate; empty unless given.
+    pub(super) uncommitted: Vec<Uncommitted>,
 }
 
 impl<'a> WindowSpace<'a> {
@@ -52,7 +55,16 @@ impl<'a> WindowSpace<'a> {
             config,
             space,
             watcher,
+            uncommitted: Vec::new(),
         }
+    }
+
+    /// The same, knowing the outside changes not committed yet (agents'
+    /// writes wait up to two minutes for the auto-commit), so the review
+    /// gate holds a Page as soon as REVIEW lists it.
+    pub fn with_uncommitted(mut self, uncommitted: Vec<Uncommitted>) -> Self {
+        self.uncommitted = uncommitted;
+        self
     }
 
     pub(super) fn with<T>(&self, f: impl FnOnce(&Space) -> CommandResult<T>) -> CommandResult<T> {
@@ -219,12 +231,14 @@ impl WindowSpace<'_> {
     }
 
     /// The review gate (slate-core `Space::review_gate`): the specs and
-    /// tickets whose next step waits for a review, from REVIEW's committed
-    /// changes (agents' writes are committed within a second). The Board,
-    /// Run, the run buttons' label and Copy for Claude all use it.
+    /// tickets (and their plans) whose next step waits for a review, from
+    /// what REVIEW lists, uncommitted changes included when given. The
+    /// Board, Run, the run buttons' label and Copy for Claude all use it.
+    /// A Space that can't be read gates nothing: the command itself then
+    /// fails with why.
     pub fn review_gate(&self) -> std::collections::BTreeSet<String> {
         let now = slate_core::presence::now_seconds();
-        self.with(|space| Ok(space.review_gate(self.config, now, &[])))
+        self.with(|space| Ok(space.review_gate(self.config, now, &self.uncommitted)))
             .unwrap_or_default()
     }
 

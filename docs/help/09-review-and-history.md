@@ -22,9 +22,9 @@ week. A change that only moves a card (its `status:`, `stage:`, `done:`,
 **Other** for Pages in no plan; a plan done more than a week ago drops
 out.
 
-A spec or ticket an agent changed waits for you here: until you accept
-its change, its Board card says **Review first** and it can't be built or
-ticketed. A project turns this off with `off` in its `Review gate` column
+A spec or ticket that changed outside slate (an agent, another editor, a
+commit) waits for you here: until you accept its change, its Board card
+(and its plan's) says **Review first** and it can't be built or ticketed. A project turns this off with `off` in its `Review gate` column
 in `_config.md`. The view shows a Page's diff, side by side or inline, against what
 you last reviewed. The buttons above it, and a small float by the hunk in
 hand, show these keys:

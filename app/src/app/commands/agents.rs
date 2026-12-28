@@ -256,7 +256,10 @@ pub fn next_step(
     agent: Option<String>,
 ) -> CommandResult<slate_core::agents::NextStep> {
     let agent = agent.as_deref().map(agent_named).transpose()?;
-    on_space(&window, &state, &space, |s| s.next_step(&path, agent))
+    let held = uncommitted(&state, &space);
+    on_space(&window, &state, &space, |s| {
+        s.with_uncommitted(held).next_step(&path, agent)
+    })
 }
 
 /// Where a run on the Page starts, or what Run must ask first.
@@ -455,8 +458,10 @@ fn start_run(
     purpose: RunFor,
 ) -> CommandResult<crate::agent::RunRecord> {
     let agent = agent.as_deref().map(agent_named).transpose()?;
+    let held = uncommitted(state, space);
     let request = on_space(window, state, space, |s| {
-        s.prepare_run(path, agent, mode, purpose, &state.agent_env)
+        s.with_uncommitted(held)
+            .prepare_run(path, agent, mode, purpose, &state.agent_env)
     })?;
     state.agents.run(request)
 }

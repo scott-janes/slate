@@ -204,9 +204,13 @@ is `space-format/` (start at its `index.md`).
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
   groups, and `list` leaves out Pages under a plan done more than
   `FINISHED_DAYS` (7) ago. `Space::review_gate` is the review gate: the
-  specs and tickets with a pending change, in projects whose `_config.md`
-  row doesn't say `Review gate: off` (`ProjectRow::review_gate`). The
-  app's `WindowSpace::review_gate` works it out (committed changes) for the
+  specs and tickets with a pending change (only those candidates are
+  diffed, their bases read in one `git cat-file --batch`,
+  `Space::pages_at`), in projects whose `_config.md` row doesn't say
+  `Review gate: off` (`ProjectRow::review_gate`), and each one's plan.md
+  (its plan card's Build or Make tickets would run it). The app's
+  `WindowSpace::review_gate` works it out (with the watcher's uncommitted
+  changes, `with_uncommitted`) for the
   Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
   `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
   buttons' label (`next_step_gated`) and Copy for Claude

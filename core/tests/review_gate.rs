@@ -15,7 +15,7 @@ use slate_core::page_cards::PageCard;
 use slate_core::review::Review;
 use support::TempSpace;
 
-/// Runs git in `dir` as the tester, its commits dated a month ago.
+/// Runs git in `dir` as the tester, its commits dated 2001 (long before REVIEW's week).
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .env("GIT_AUTHOR_DATE", "@1000000000 +0000")
@@ -131,10 +131,78 @@ fn the_decision_table_refuses_a_gated_page_too() {
     let err = space.for_claude_gated(TICKET, &gated).unwrap_err();
     assert!(matches!(err, ForClaudeError::ReviewFirst { .. }), "{err:?}");
     assert!(err.to_string().contains("REVIEW"), "{err}");
-    // A Page that isn't gated goes by the table as before.
+    // With nothing gated, the table goes as before.
     assert!(
         space
-            .for_claude_gated("projects/app/plans/p/plan.md", &gated)
+            .for_claude_gated(TICKET, &std::collections::BTreeSet::new())
             .is_ok()
     );
+}
+
+/// The plan's card: its run step and its blocked-run reason.
+fn plan_card(env: &TempSpace) -> (Option<String>, Option<String>) {
+    let spaces = env.spaces();
+    let space = spaces.default_space();
+    let gated = space.review_gate(&env.config(), now(), &[]);
+    let card: PageCard = space
+        .linked_page_cards_gated(&gated)
+        .unwrap()
+        .into_iter()
+        .find(|c| c.path == "projects/app/plans/p/plan.md")
+        .unwrap();
+    (
+        card.run.map(|r| r.label().to_string()),
+        card.blocked_run().map(str::to_string),
+    )
+}
+
+#[test]
+fn the_plan_card_that_carries_a_gated_ticket_waits_too() {
+    // A To do ticket is counted on its plan's card, whose Build would run it.
+    let env = claude_wrote_the_ticket("");
+
+    assert_eq!(
+        plan_card(&env),
+        (
+            None,
+            Some(
+                "Review first: a ticket or spec of this plan has a change nobody reviewed; accept it in REVIEW"
+                    .to_string()
+            )
+        )
+    );
+    let spaces = env.spaces();
+    let space = spaces.default_space();
+    let gated = space.review_gate(&env.config(), now(), &[]);
+    assert!(matches!(
+        space.for_claude_gated("projects/app/plans/p/plan.md", &gated),
+        Err(ForClaudeError::ReviewFirst { .. })
+    ));
+    assert!(matches!(
+        space.next_step_gated(
+            "projects/app/plans/p/plan.md",
+            slate_core::agents::AgentKind::Claude,
+            &gated
+        ),
+        Err(ForClaudeError::ReviewFirst { .. })
+    ));
+
+    Review::of(&env.config(), space)
+        .unwrap()
+        .accept_file(TICKET, now(), &[])
+        .unwrap();
+    assert_eq!(plan_card(&env).0.as_deref(), Some("Build"));
+}
+
+#[test]
+fn a_changed_page_that_is_neither_spec_nor_ticket_is_not_gated() {
+    let env = claude_wrote_the_ticket("off");
+    env.put("notes/idea.md", "# Idea\n\nClaude's.\n");
+    let spaces = env.spaces();
+    let space = spaces.default_space();
+    space
+        .commit_pages(&["notes/idea.md".to_string()], By::Claude)
+        .unwrap();
+
+    assert!(space.review_gate(&env.config(), now(), &[]).is_empty());
 }

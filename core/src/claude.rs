@@ -94,12 +94,26 @@ pub enum ForClaudeError {
     #[error("`{page}` isn't in a plan and says no `page:`: Send answers has nothing to continue")]
     NothingToContinue { page: String },
     #[error(
-        "`{page}` has a change nobody reviewed yet: review it first (open it in REVIEW and accept it)"
+        "`{page}` waits for a review: a change to it (or, for a plan, to one of its tickets or specs) nobody reviewed yet; accept it in REVIEW first"
     )]
     ReviewFirst { page: String },
 }
 
 impl Space {
+    /// [`Space::for_claude`], refusing a Page the review gate holds (one in
+    /// `gated`, from [`Space::review_gate`]) with `ReviewFirst`.
+    pub fn for_claude_gated(
+        &self,
+        address: &str,
+        gated: &std::collections::BTreeSet<String>,
+    ) -> Result<ForClaude, ForClaudeError> {
+        let path = self.read(address)?.path().to_string();
+        if gated.contains(&path) {
+            return Err(ForClaudeError::ReviewFirst { page: path });
+        }
+        self.for_claude(address)
+    }
+
     /// The `/sw:` command for the Page at `address`.
     /// A plan goes by its `status:` and `stage:` (an old `state:` read
     /// through the table in `status.rs`):
@@ -122,20 +136,6 @@ impl Space {
     /// | `type: ticket` | `build` |
     /// | `type: handoff` | `pickup` |
     /// | any other Page in the Inbox (`inbox/` or `Inbox/`) | `triage` |
-    /// [`Space::for_claude`], refusing a Page the review gate holds (one in
-    /// `gated`, from [`Space::review_gate`]) with `ReviewFirst`.
-    pub fn for_claude_gated(
-        &self,
-        address: &str,
-        gated: &std::collections::BTreeSet<String>,
-    ) -> Result<ForClaude, ForClaudeError> {
-        let path = self.read(address)?.path().to_string();
-        if gated.contains(&path) {
-            return Err(ForClaudeError::ReviewFirst { page: path });
-        }
-        self.for_claude(address)
-    }
-
     pub fn for_claude(&self, address: &str) -> Result<ForClaude, ForClaudeError> {
         let page = self.read(address)?;
         let path = page.path().to_string();

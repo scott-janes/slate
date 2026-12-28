@@ -11,7 +11,10 @@ pub fn board(
     filter: BoardFilter,
 ) -> CommandResult<PageBoard> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.board(&filter, today))
+    let held = uncommitted(&state, &space);
+    on_space(&window, &state, &space, |s| {
+        s.with_uncommitted(held).board(&filter, today)
+    })
 }
 
 #[tauri::command]
