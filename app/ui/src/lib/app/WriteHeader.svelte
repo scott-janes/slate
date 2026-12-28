@@ -11,7 +11,7 @@
   import SessionChip from "../agent/SessionChip.svelte";
   import { frontmatterEnd } from "../frontmatter";
   import { modeOf } from "../modes";
-  import { runAgent } from "./commands";
+  import { runAgent, runWorktree } from "./commands";
   import { run } from "./leaderHandlers";
   import { copyItems, leaderKeysOf, moreItems, showMenu } from "./menus";
   import FrontmatterPills from "./FrontmatterPills.svelte";
@@ -95,6 +95,7 @@
         {path}
         revision={frontmatterOf(w.session.liveText)}
         onrun={(agent, mode, anyway) => void runAgent(w, agent, mode ?? null, anyway)}
+        onworktree={() => void runWorktree(w)}
         oncopy={() => void w.copy.copyForClaude()}
         onstep={(step) => (w.openStep = step)}
       />

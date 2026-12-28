@@ -218,6 +218,19 @@ export class AgentStore {
     }
   }
 
+  /** Build in a worktree: the ready ticket at `path` builds in its own worktree and terminal. */
+  async runWorktree(space: string, path: string, agent?: AgentKind | null): Promise<AgentRun | null> {
+    try {
+      const run = await api.agentRunWorktree(space, path, agent);
+      this.started(run);
+      this.host.notice(`Building ${path} in its own worktree, in a terminal`);
+      return run;
+    } catch (e) {
+      this.host.report(message(e));
+      return null;
+    }
+  }
+
   /** "Send answers": the round's plan continues in its session. */
   async sendAnswers(space: string, path: string): Promise<AgentRun | null> {
     if (!(await this.placed(space, path))) return null;

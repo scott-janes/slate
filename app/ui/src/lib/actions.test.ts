@@ -194,7 +194,8 @@ describe("every declared click place is on screen", () => {
     await userEvent.keyboard("ll");
     await userEvent.keyboard("l");
     const list = await screen.findByRole("list", { name: "Tickets of Plan v1" });
-    expect(missing(list, "button", ["plan-row"])).toEqual([]);
+    // Build in a worktree shows only on a ready row while another ticket builds (InProgress.test.ts).
+    expect(missing(list, "button", ["plan-row"]).filter((a) => a !== "plan-row.worktree")).toEqual([]);
     expect(missing(list, "row", ["plan-row"])).toEqual([]);
     // Each row's keys in the hint line: a ticket to build, a blocked one, "1 done".
     const footers = document.createElement("div");
@@ -202,7 +203,7 @@ describe("every declared click place is on screen", () => {
       await userEvent.keyboard("j");
       footers.append(document.querySelector("[aria-label='Card keys']")!.cloneNode(true));
     }
-    expect(missing(footers, "footer", ["plan-row"])).toEqual([]);
+    expect(missing(footers, "footer", ["plan-row"]).filter((a) => a !== "plan-row.worktree")).toEqual([]);
   });
 
   it("TODAY: its footer and buttons, a row's menu", async () => {

@@ -194,7 +194,7 @@ export const SCOPES: Scope[] = [
     // A selected row of an expanded plan card's tickets (TICK-038).
     id: "plan-row",
     rows: fromBindings(PLAN_ROW_KEYS),
-    places: { build: ["footer", "button"], open: ["footer", "button", "row"], done: ["footer", "row"] },
+    places: { build: ["footer", "button"], worktree: ["footer", "button"], open: ["footer", "button", "row"], done: ["footer", "row"] },
   },
   {
     id: "card-menu",

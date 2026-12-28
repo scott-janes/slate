@@ -74,20 +74,38 @@ describe("the Board while a ticket is in progress", () => {
     expect(backend.of("agent_run")).toHaveLength(0);
   });
 
-  it("each other ticket row is held, saying why; the one in progress shows no Build; R on a held row starts nothing", async () => {
+  it("a row waiting on it is held, saying why; a ready one offers Build in a worktree; the one in progress shows no Build; R starts nothing", async () => {
     const { backend, list } = await expanded();
 
     const row = (n: number) => list.querySelector<HTMLElement>(`[data-ticket="${T(n)}"]`)!;
     expect(within(row(10)).queryByRole("button", { name: /^Build/ })).toBeNull();
-    expect(within(row(11)).getByTestId("row-held")).toHaveAttribute("title", "TICK-010 is building in this checkout");
     expect(within(row(12)).getByTestId("row-held")).toHaveAttribute("title", "waits for TICK-010 (building)");
     expect(within(row(11)).queryByRole("button", { name: "Build TICK-011" })).toBeNull();
+    const worktree = within(row(11)).getByRole("button", { name: "Build TICK-011 in a worktree" });
+    expect(worktree).toHaveAttribute("data-action", "plan-row.worktree");
+    expect(worktree).toHaveAttribute("title", "TICK-010 is building in this checkout: build TICK-011 in its own worktree (W)");
 
     // Rows: TICK-010 (Doing), TICK-011 (Next), TICK-012 (Blocked).
     await userEvent.keyboard("jj");
     await userEvent.keyboard("R");
     await waitFor(() => expect(errorToast()).toHaveTextContent("TICK-010 is building in this checkout"));
     expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
+  it("W on a ready row (or its button) builds it in its own worktree; W on a waiting row starts nothing", async () => {
+    const { backend } = await expanded();
+
+    // Rows: TICK-010 (Doing), TICK-011 (Next), TICK-012 (Blocked).
+    await userEvent.keyboard("jj");
+    expect(screen.getByRole("note", { name: "Card keys" })).toHaveTextContent("build TICK-011 in a worktree");
+    await userEvent.keyboard("W");
+    await waitFor(() => expect(backend.of("agent_run_worktree").map((c) => c.args.path)).toEqual([T(11)]));
+    expect(backend.of("agent_run")).toHaveLength(0);
+
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("W");
+    await waitFor(() => expect(errorToast()).toHaveTextContent("W builds a ready ticket in its own worktree"));
+    expect(backend.of("agent_run_worktree")).toHaveLength(1);
   });
 
   it("a ticket in Doing with no agent heard offers Build anyway in its menu, which builds it", async () => {
@@ -128,6 +146,18 @@ async function write(page: string, pageGuards: Record<string, Guard>) {
 }
 
 describe("the WRITE Run button while a ticket is in progress", () => {
+  it("on a ready ticket the checkout is busy for, ▾ offers Build in a worktree, which starts it there", async () => {
+    const backend = await write(T(11), { [T(11)]: BUSY });
+
+    const main = await screen.findByRole("button", { name: /^Run ▸/ });
+    await waitFor(() => expect(main).toBeDisabled());
+    expect(main.parentElement).toHaveAttribute("title", "TICK-010 is building in this checkout");
+    await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
+    await userEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Build in a worktree" }));
+    await waitFor(() => expect(backend.of("agent_run_worktree").map((c) => c.args.path)).toEqual([T(11)]));
+    expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
   it("is held, saying why; SPC a a says it too and starts nothing", async () => {
     const backend = await write(T(12), { [T(12)]: WAITS });
 

@@ -62,15 +62,30 @@ export const ticketTitle = (t: RolledTicket) =>
 export const buildable = (row: PlanRow | null): row is Extract<PlanRow, { kind: "ticket" }> =>
   row?.kind === "ticket" && (row.ticket.group === "doing" || row.ticket.group === "next") && !row.ticket.guard;
 
+/** Whether a row offers Build in a worktree: a ready (Next) ticket while another of its plan is building in the checkout. */
+export const worktreeable = (row: PlanRow | null): boolean =>
+  row?.kind === "ticket" && row.ticket.group === "next" && row.ticket.guard?.kind === "busy";
+
+/** A selected row's key hints: R builds, W builds in a worktree, <cr> opens or goes to its blocker. */
+export function rowHints(row: PlanRow): [string, string][] {
+  if (row.kind === "more") return [["<cr>", "pipeline"], ["h", "fold"]];
+  if (row.kind === "done") return [[row.open ? "h" : "l", row.open ? "fold done" : "show done"], ["<cr>", row.open ? "fold done" : "show done"]];
+  const t = row.ticket;
+  if (t.group !== "done" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
+  const run: [string, string][] = buildable(row) ? [["R", `build ${t.id}`]] : worktreeable(row) ? [["W", `build ${t.id} in a worktree`]] : [];
+  return [...run, ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
+}
+
 /** A row's in-progress guard (a ticket row's), if any. */
 export const rowGuard = (row: PlanRow | null): Guard | null => (row?.kind === "ticket" ? (row.ticket.guard ?? null) : null);
 
 /** What the keys on a selected row do. */
-export type PlanRowAction = "build" | "open" | "done";
+export type PlanRowAction = "build" | "worktree" | "open" | "done";
 
 /** The keys on a selected row of an expanded plan card (before the Board's own). */
 export const PLAN_ROW_KEYS: KeyBinding<PlanRowAction>[] = [
   { keys: ["R"], action: "build", label: "build" },
+  { keys: ["W"], action: "worktree", label: "build in a worktree" },
   { keys: ["Enter"], action: "open", label: "open" },
   { keys: ["l", "h"], action: "done", label: "show or fold done" },
 ];

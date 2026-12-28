@@ -16,5 +16,11 @@ export function heldReason(guard: Guard | null | undefined): string | null {
   return "In progress (Doing), no agent heard: Build anyway is in its menu";
 }
 
+/** Build in a worktree is offered: the checkout is busy with another ticket of the plan (the app checks the ticket is ready). */
+export const offersWorktree = (guard: Guard | null | undefined): boolean => guard?.kind === "busy";
+
+/** The label of Build in a worktree, the same everywhere it is offered. */
+export const WORKTREE_LABEL = "Build in a worktree";
+
 /** The menu's Build anyway, the same everywhere it is offered. */
 export const ANYWAY_LABEL = "Build anyway";

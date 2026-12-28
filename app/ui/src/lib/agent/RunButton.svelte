@@ -14,7 +14,7 @@
   import { type AgentKind, type NextStep, api } from "../api";
   import { latest } from "../latest";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
-  import { ANYWAY_LABEL, heldReason, offersAnyway } from "../plan/guard";
+  import { ANYWAY_LABEL, WORKTREE_LABEL, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
 
   interface Props {
     agents: AgentStore;
@@ -26,11 +26,13 @@
     onrun: (agent: AgentKind | null, mode?: "terminal", anyway?: boolean) => void;
     /** Copy for Claude, as SPC c does. */
     oncopy: () => void;
+    /** Build in a worktree: the ticket beside the one building in the checkout. */
+    onworktree?: () => void;
     /** The step read (null: none), so the palette says the same. */
     onstep?: (step: NextStep | null) => void;
   }
 
-  let { agents, space, path, revision, onrun, oncopy, onstep }: Props = $props();
+  let { agents, space, path, revision, onrun, oncopy, onworktree, onstep }: Props = $props();
 
   let step = $state<NextStep | null>(null);
   let open = $state(false);
@@ -75,7 +77,9 @@
     ...(held
       ? offersAnyway(step?.guard)
         ? [{ id: "anyway", label: ANYWAY_LABEL, run: () => onrun(null, undefined, true), needsAgent: true }]
-        : []
+        : offersWorktree(step?.guard) && onworktree
+          ? [{ id: "worktree", label: WORKTREE_LABEL, run: onworktree, needsAgent: true }]
+          : []
       : [
           { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
           { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },

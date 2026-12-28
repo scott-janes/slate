@@ -63,7 +63,7 @@
   import BoardColumn from "./BoardColumn.svelte";
   import BoardHeader from "./BoardHeader.svelte";
   import { isTicket, planOf } from "./repo";
-  import { PLAN_ROW_KEYS, type PlanRow, buildable, planRows, rowGuard } from "./planTickets";
+  import { PLAN_ROW_KEYS, type PlanRow, buildable, planRows, rowGuard, rowHints, worktreeable } from "./planTickets";
   import { heldReason } from "./guard";
   import { NOT_CONNECTED } from "../agent/agents.svelte";
   import SpecApprove from "./SpecApprove.svelte";
@@ -239,7 +239,7 @@
   }
 
   /** The keys on a selected row of an expanded plan card; false lets the Board's own have it. */
-  const rowHandlers: KeyHandlers<"build" | "open" | "done"> = {
+  const rowHandlers: KeyHandlers<"build" | "worktree" | "open" | "done"> = {
     build: () => {
       // A row it can't build takes R too, so R never falls through to the plan.
       if (!buildable(selectedRow)) {
@@ -248,6 +248,11 @@
         return;
       }
       runPath(selected!.space, selectedRow.ticket.path);
+    },
+    worktree: () => {
+      const row = selectedRow;
+      if (worktreeable(row) && row?.kind === "ticket") void ctx.agents?.runWorktree(selected!.space, row.ticket.path);
+      else ctx.report("W builds a ready ticket in its own worktree while another of its plan is building");
     },
     open: () => {
       const row = selectedRow;
@@ -738,14 +743,6 @@
   }
 
   /** A selected row's hints: its own keys, then folding the plan. */
-  const rowHints = (row: PlanRow): [string, string][] => {
-    if (row.kind === "more") return [["<cr>", "pipeline"], ["h", "fold"]];
-    if (row.kind === "done") return [[row.open ? "h" : "l", row.open ? "fold done" : "show done"], ["<cr>", row.open ? "fold done" : "show done"]];
-    const t = row.ticket;
-    if (t.group !== "done" && t.blocked_by.length) return [["<cr>", `go to ${t.blocked_by[0]}`], ["h", "fold"]];
-    return [...(buildable(row) ? [["R", `build ${t.id}`] as [string, string]] : []), ["<cr>", "open"], ["h", t.group === "done" ? "fold done" : "fold"]];
-  };
-
   /** The selected card's hints: its action first; a grill round only answers; P and G are for todos. */
   const cardHints = (card: Card): [string, string][] =>
     selectedRow

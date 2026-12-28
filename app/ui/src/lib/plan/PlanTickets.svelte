@@ -17,7 +17,7 @@
   import type { Activity, Card, Presence } from "../api";
   import PresenceBadge from "../agent/PresenceBadge.svelte";
   import { press } from "../press";
-  import { GROUP_LABELS, type PlanRow, buildable, dotToken, rowGuard, ticketTitle } from "./planTickets";
+  import { GROUP_LABELS, type PlanRow, buildable, dotToken, rowGuard, ticketTitle, worktreeable } from "./planTickets";
   import WavePill from "./WavePill.svelte";
   import { waveChip } from "./waves";
   import PlayIcon from "@lucide/svelte/icons/play";
@@ -51,6 +51,9 @@
   const label = (row: PlanRow) => (row.kind === "ticket" ? row.ticket.id : row.kind === "more" ? `+${row.count} more` : `${row.count} done`);
 
   /** Selects row `i`, then presses `key` from the clicked button, as typing it would. */
+  /** `buildable` without its narrowing, so the branches after it keep the ticket row's type. */
+  const canBuild = (row: PlanRow): boolean => buildable(row);
+
   function pressOn(e: MouseEvent, i: number, key: string) {
     e.stopPropagation();
     onselect(i);
@@ -89,7 +92,7 @@
           <WavePill chip={waveChip(row.ticket.wave, row.ticket.wave_issue)} />
           {#if row.next}<span class="plan-next" data-testid="next">next</span>{/if}
           <span class="plan-row-actions">
-            {#if buildable(row)}
+            {#if canBuild(row)}
               <button
                 type="button"
                 tabindex="-1"
@@ -98,6 +101,17 @@
                 title="Build {row.ticket.id} (R)"
                 data-action="plan-row.build"
                 onclick={(e) => pressOn(e, i, "R")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" /><kbd>R</kbd></button
+              >
+            {:else if worktreeable(row)}
+              <!-- The checkout is busy with another ticket: this one can build beside it in its own worktree. -->
+              <button
+                type="button"
+                tabindex="-1"
+                class="btn btn-secondary btn-sm"
+                aria-label="Build {row.ticket.id} in a worktree"
+                title="{rowGuard(row)?.reason}: build {row.ticket.id} in its own worktree (W)"
+                data-action="plan-row.worktree"
+                onclick={(e) => pressOn(e, i, "W")}><PlayIcon size={11} strokeWidth={2} aria-hidden="true" /><kbd>W</kbd></button
               >
             {:else if rowGuard(row)?.reason}
               <!-- The in-progress guard: held, saying why (the tooltip is on the wrapper: a disabled button shows none). -->

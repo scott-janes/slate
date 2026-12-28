@@ -143,7 +143,15 @@ pub fn agent_run_worktree(
     path: String,
     agent: Option<String>,
 ) -> CommandResult<crate::agent::RunRecord> {
-    start_run(&window, &state, &space, &path, agent, None, RunFor::Worktree)
+    start_run(
+        &window,
+        &state,
+        &space,
+        &path,
+        agent,
+        None,
+        RunFor::Worktree,
+    )
 }
 
 /// "Send answers" on a grill round: the grill skill again on its plan,

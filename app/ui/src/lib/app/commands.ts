@@ -131,6 +131,15 @@ export async function runAgent(w: AppWindow, agent: AgentKind | null, mode: RunM
   await w.session.coreEdit([path], () => w.agents.run(name, path, agent, mode, anyway));
 }
 
+/** Build in a worktree (the Run button's ▾): the open ticket in its own worktree, terminal and session. */
+export async function runWorktree(w: AppWindow) {
+  const name = w.space?.name;
+  const path = w.session.page?.path;
+  if (!name || !path) return void w.toasts.error("Open a ticket to build it in a worktree");
+  // The ticket gets a `uid:` for its own session: through coreEdit, as a run's plan does.
+  await w.session.coreEdit([path], () => w.agents.runWorktree(name, path));
+}
+
 /** SPC a s: pick the agent (a Telescope list), then run. */
 export function pickAgent(w: AppWindow) {
   w.showPicker(

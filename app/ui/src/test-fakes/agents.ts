@@ -59,6 +59,15 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       if (owner) F.ensureUid(space, owner);
       return F.startRun(space, path, agent, mode, `/sw:${kind === "ticket" ? "build" : "grill"} "/Users/me/${space}/${path}"`);
     }
+    case "agent_run_worktree": {
+      // Build in a worktree: only a ready ticket whose plan is busy with another (slate-core's rule).
+      const space = F.shown(args.space);
+      const path = args.path as string;
+      const guard = F.guards[path];
+      if (guard && guard.kind !== "busy") throw guard.reason ?? `${guard.id} is in progress: Build anyway runs it again`;
+      F.ensureUid(space, path);
+      return F.startRun(space, path, "claude", "terminal", `/sw:build "/Users/me/${space}/${path}"`);
+    }
     case "agent_send_answers": {
       const space = F.shown(args.space);
       const path = args.path as string;
