@@ -118,7 +118,7 @@ frontmatter: {}
 | `plan` | grill-round, spec, ticket | the plan folder's slug. |
 | `spec` | ticket | the parent spec's `id`. |
 | `blocked_by` | ticket | list of ticket `id`s in the same plan, `[]` if none. |
-| `branch` | ticket | the ticket's branch (`main` on trunk projects). |
+| `branch` | ticket | the ticket's branch, on every flow (on trunk, the short-lived branch a worktree build uses; a build in the main checkout commits onto the base). |
 | `jira` | ticket | a Jira subtask key. |
 | `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
 | `source` | plan | absolute path of an external plan file. |

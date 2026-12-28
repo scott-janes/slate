@@ -54,8 +54,9 @@ looks → open the Page's `assets/` images and check against them.
 - **Flow `trunk`, in a worktree** (slate started this build in
   `<repo>/.worktrees/…`: `git rev-parse --git-dir` differs from
   `--git-common-dir`): work on the ticket's `branch:` there (slate checked
-  it out off the base; create it off the base if it's missing), never on the
-  base branch. Finishing merges it back (§5). The rest of this section is
+  it out off the base; create it off the base if it's missing; a fast-path
+  plan or spec uses the branch the worktree is on), never on the base
+  branch. Finishing merges it back (§5). The rest of this section is
   for `stacked`.
 - **Fast path / spec**: `<type>/<REF>-<topic>` (`feat`, `fix` for bugs,
   `chore`), `REF` = the plan's Jira key, else omitted. Already on a matching
@@ -96,18 +97,21 @@ push or open PRs unless the user asks; then for a stack, submit it with
 Only for a trunk ticket built in a worktree (§2), once review fixes are
 committed and before the ticket goes to `done`:
 
-1. In the worktree: `git rebase <base>` (the base branch as the main
-   checkout has it). A conflict → `git rebase --abort`, merge nothing.
+1. In the worktree: `git rebase <base>` (the local base branch, not
+   `origin/<base>`). A conflict → `git rebase --abort`, merge nothing.
 2. In the main checkout (`git worktree list`: the first entry), check it is
    on the base branch with a clean tree (`git status --porcelain` empty).
    Dirty, or on another branch → merge nothing.
 3. There: `git merge --ff-only <branch>`. Not a fast-forward (the base
-   moved since step 1) → rebase again once, then give up.
-4. Merged → the ticket can go to `done`. slate removes the worktree and
-   the merged branch; don't remove them yourself.
+   moved since step 1) → steps 1–3 once more, then give up (`base kept
+   moving`).
+4. Merged → the ticket can go to `done`; its `## Outcome` lists the
+   commits as they landed on the base (the rebase changed their shas).
+   slate removes the worktree and the merged branch; don't remove them
+   yourself.
 
 Anything that merged nothing → leave the commits on the branch, don't
-touch the main checkout, `nb.edit` a `## Merge-back` section onto the
+touch the main checkout, `nb.append` a `## Merge-back` section to the
 ticket with the reason in one line (`rebase conflict in <files>`, `main
 checkout dirty`, `main checkout on <branch>`) and what to do (merge it by
 hand, or clean the main checkout and run build again), then
@@ -167,9 +171,9 @@ saying so: a plan that keeps taking on tickets never finishes.
   bigger than a line → an inbox note (`inbox/<date>-<topic>.md`, `type:
   note`, `stage: inbox`, linking back) instead. Nothing loose →
   `## Follow-up` says none.
-  On a trunk worktree build, only once §5 merged it (else it is
-  `awaiting-you` with the reason on the ticket).
-  Then `nb.status` the ticket → `done` (fast path: the plan → `done`, so it
+  Then (on a trunk worktree build, only once §5 merged it; else it stays
+  `awaiting-you` with the reason on the ticket) `nb.status` the ticket →
+  `done` (fast path: the plan → `done`, so it
   leaves Doing and offers no Build); a spec fully delivered → `done` too.
   Append the activity line. When that was the plan's last open ticket (or
   the fast path just finished), don't mark the plan `done` yet: run the

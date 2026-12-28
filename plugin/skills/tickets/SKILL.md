@@ -1,6 +1,6 @@
 ---
 name: tickets
-description: "Break a spec, plan or the current conversation into tracer-bullet tickets with blocking edges, one notebook page each, each mapped to one layer of a stacked PR (or built in order on a trunk-flow project). Offers Jira subtasks when the plan's ticket is a Story."
+description: "Break a spec, plan or the current conversation into tracer-bullet tickets with blocking edges, one notebook page each, each with a branch: one layer of a stacked PR, or on a trunk-flow project a short-lived branch for a worktree build (built in order). Offers Jira subtasks when the plan's ticket is a Story."
 argument-hint: "[plan slug | SPEC-NNN | ENG-123 | slate:// link]"
 disable-model-invocation: true
 ---
@@ -11,8 +11,9 @@ disable-model-invocation: true
 
 Break a plan, spec, or conversation into **tickets**: tracer-bullet vertical
 slices, each declaring the tickets that **block** it, each shipped as **one
-PR in a stack** (flow `stacked`, the default) or as commits straight onto the
-base branch, in blocker order (flow `trunk`, from `_config.md`).
+PR in a stack** (flow `stacked`, the default) or as commits onto the base
+branch, in blocker order (flow `trunk`, from `_config.md`; built in a
+worktree, on the ticket's own branch, fast-forwarded back).
 
 Load `../notebook/SKILL.md` (and its references) first.
 
@@ -73,7 +74,7 @@ off the base branch and fast-forwarded back into it when the ticket is done
 - **Linear chain** → one stack, bottom = first ticket.
 - **Independent branches of the graph** (no edge between them) → separate
   stacks off the base branch; say so, they can ship in parallel.
-- Branch name (every flow): `<type>/<REF>-<NN>-<topic>` — `type` = `feat`, `fix` (bug
+- Branch name, every flow: `<type>/<REF>-<NN>-<topic>` — `type` = `feat`, `fix` (bug
   tickets) or `chore` (prefactors); `REF` = the plan's Jira key, else the
   plan slug's date-less topic; `NN` = ticket number. If a ticket later gets
   its own Jira subtask key, the branch keeps its name.
@@ -124,8 +125,9 @@ Then append a `## Tickets` list to the parent spec/plan (`nb.edit`), in stack
 order, each line a link + its branch. Don't touch the rest of
 that page.
 
-Don't create the branches yet: `build` creates each one when it starts that
-ticket in a worktree, or, stacked, as its layer (with the `gh-stack` skill
+Don't create the branches yet: on trunk, slate checks each out when it
+starts the ticket in a worktree (`build` creates it if it's missing);
+stacked, `build` creates each layer when it starts that ticket (with the `gh-stack` skill
 when it's available, plain `git` otherwise). A trunk ticket built in the
 main checkout commits straight onto the base and never uses its branch.
 
