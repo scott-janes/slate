@@ -51,7 +51,8 @@ pub fn run(
         },
         Arc::new(slate_core::presence::now_seconds),
     )
-    .with_log(slate_core::runs::RunLog::new(config.runs_dir()));
+    .with_log(slate_core::runs::RunLog::new(config.runs_dir()))
+    .with_activity(config.presence_dir());
     let mut agent_env = AgentEnv::from_config(&config);
     // Agents are given slate's copy of the sw plugin, at this slate's
     // version. A failed copy doesn't stop slate: Connect's skills row says
@@ -327,6 +328,7 @@ pub fn run(
             commands::agents::session_transcript,
             commands::agents::live_sessions,
             commands::agents::presence,
+            commands::agents::agent_activity,
             commands::settings::capture_target,
             commands::settings::capture,
             commands::board::plan_pipeline,

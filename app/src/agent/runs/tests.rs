@@ -642,3 +642,78 @@ fn a_turn_ending_is_error_while_the_process_runs_on_logs_its_failure() {
         (false, Some(1), Some(1000))
     );
 }
+
+/// A headless run is its session's agent activity: working while on a
+/// run, waiting once Claude's `result` ends the turn, gone once the
+/// process exits or is stopped.
+#[test]
+fn a_headless_run_sets_its_sessions_activity_working_then_waiting_then_gone() {
+    use slate_core::activity::{Activity, ActivityState, read};
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut r = rig();
+    r.runs = r.runs.with_activity(dir.path().to_path_buf());
+    let now = |r: &Rig| r.clock.load(Ordering::SeqCst);
+    let activity = |page: &str, state, at| Activity {
+        session: "u1".into(),
+        agent: AgentKind::Claude,
+        space: "chalk".into(),
+        page: page.into(),
+        state,
+        at,
+    };
+
+    r.runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "a",
+            SessionUse::New("u1".into()),
+        ))
+        .unwrap();
+    assert_eq!(
+        read(dir.path(), now(&r)),
+        [activity("plans/v1/plan.md", ActivityState::Working, 1000)]
+    );
+
+    r.clock.store(1010, Ordering::SeqCst);
+    r.fake.play(0, ProcessEvent::Line(RESULT.into()));
+    assert_eq!(
+        read(dir.path(), now(&r)),
+        [activity("plans/v1/plan.md", ActivityState::Waiting, 1010)]
+    );
+
+    // The next prompt to the live process is for a ticket of the plan.
+    r.clock.store(1020, Ordering::SeqCst);
+    let mut next = request(
+        AgentKind::Claude,
+        RunMode::Headless,
+        "b",
+        SessionUse::Resume("u1".into()),
+    );
+    next.page = "plans/v1/tickets/TICK-001-a.md".into();
+    r.runs.run(next).unwrap();
+    assert_eq!(
+        read(dir.path(), now(&r)),
+        [activity(
+            "plans/v1/tickets/TICK-001-a.md",
+            ActivityState::Working,
+            1020
+        )]
+    );
+
+    r.fake.play(0, ProcessEvent::Exit(Some(0)));
+    assert_eq!(read(dir.path(), now(&r)), []);
+
+    // Stopped: gone too.
+    r.runs
+        .run(request(
+            AgentKind::Claude,
+            RunMode::Headless,
+            "c",
+            SessionUse::Resume("u1".into()),
+        ))
+        .unwrap();
+    assert_eq!(read(dir.path(), now(&r)).len(), 1);
+    assert!(r.runs.stop("chalk", "plans/v1/plan.md"));
+    assert_eq!(read(dir.path(), now(&r)), []);
+}

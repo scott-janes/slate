@@ -434,6 +434,16 @@ pub fn presence(state: tauri::State<'_, State>) -> Vec<slate_core::presence::Ses
     )
 }
 
+/// What agent sessions are doing (agent activity): working mid-turn, or
+/// waiting once the turn ended.
+#[tauri::command]
+pub fn agent_activity(state: tauri::State<'_, State>) -> Vec<slate_core::activity::Activity> {
+    slate_core::activity::read(
+        &state.config.presence_dir(),
+        slate_core::presence::now_seconds(),
+    )
+}
+
 fn agent_named(name: &str) -> CommandResult<AgentKind> {
     AgentKind::parse(name).ok_or_else(|| format!("no agent `{name}`: claude or opencode"))
 }

@@ -83,6 +83,9 @@ struct Live {
     process: Box<dyn Process>,
     agent: AgentKind,
     session: String,
+    /// The Space and Page of its latest run: where its activity shows.
+    space: String,
+    page: String,
     last_active: i64,
     /// The run its process is working on.
     run: Option<u64>,
@@ -109,6 +112,34 @@ pub struct AgentRuns {
     emit: Arc<dyn Fn(AgentEvent) + Send + Sync>,
     now: Arc<dyn Fn() -> i64 + Send + Sync>,
     inner: Arc<Mutex<Inner>>,
+    /// Where the headless runs' agent activity goes (the presence
+    /// folder); `None`: nowhere.
+    activity: Option<PathBuf>,
+}
+
+/// Sets (or with `None` clears) a live process's agent activity in `dir`.
+/// A failed write only costs the badge.
+fn set_activity(
+    dir: Option<&Path>,
+    live: &Live,
+    state: Option<slate_core::activity::ActivityState>,
+    now: i64,
+) {
+    let Some(dir) = dir else { return };
+    let _ = match state {
+        Some(state) => slate_core::activity::record(
+            dir,
+            &slate_core::activity::Activity {
+                session: live.session.clone(),
+                agent: live.agent,
+                space: live.space.clone(),
+                page: live.page.clone(),
+                state,
+                at: now,
+            },
+        ),
+        None => slate_core::activity::clear(dir, &live.session),
+    };
 }
 
 /// The key of a plan's (or a lone Page's) session.
@@ -127,7 +158,17 @@ impl AgentRuns {
             emit,
             now,
             inner: Arc::new(Mutex::new(Inner::default())),
+            activity: None,
         }
+    }
+
+    /// Keeps each headless run's agent activity in `dir` (the presence
+    /// folder): working on a run, waiting once Claude's turn ends, gone
+    /// when the process ends. (Terminal runs get theirs from Claude
+    /// Code's hooks, `slate hook`.)
+    pub fn with_activity(mut self, dir: PathBuf) -> Self {
+        self.activity = Some(dir);
+        self
     }
 
     /// Keeps every run in its plan's log in `log` (each change appended),
@@ -323,6 +364,13 @@ impl AgentRuns {
                 live.process.write_line(&stream_user_message(&req.prompt))?;
                 live.run = Some(run.id);
                 live.last_active = now;
+                live.page = req.page.clone();
+                set_activity(
+                    self.activity.as_deref(),
+                    live,
+                    Some(slate_core::activity::ActivityState::Working),
+                    now,
+                );
                 run.running = true;
                 inner.history.push(run.clone());
                 drop(inner);
@@ -334,6 +382,7 @@ impl AgentRuns {
             // Another agent or session: this one ends first.
             if let Some(mut old) = inner.live.remove(&k) {
                 old.process.kill();
+                set_activity(self.activity.as_deref(), &old, None, (self.now)());
             }
         }
         let mut line = headless_command(&req.settings, req.agent, &req.prompt, &session, &req.cwd)
@@ -352,18 +401,24 @@ impl AgentRuns {
             process.kill();
             return Err(e);
         }
-        inner.live.insert(
-            k,
-            Live {
-                process,
-                agent: req.agent,
-                session: session.id().to_string(),
-                last_active: (self.now)(),
-                run: Some(run.id),
-                generation,
-                log: Default::default(),
-            },
+        let live = Live {
+            process,
+            agent: req.agent,
+            session: session.id().to_string(),
+            space: req.space.clone(),
+            page: req.page.clone(),
+            last_active: (self.now)(),
+            run: Some(run.id),
+            generation,
+            log: Default::default(),
+        };
+        set_activity(
+            self.activity.as_deref(),
+            &live,
+            Some(slate_core::activity::ActivityState::Working),
+            live.last_active,
         );
+        inner.live.insert(k, live);
         inner.history.push(run.clone());
         drop(inner);
         (self.emit)(AgentEvent::Run {
@@ -379,6 +434,7 @@ impl AgentRuns {
         let inner = self.inner.clone();
         let emit = self.emit.clone();
         let now = self.now.clone();
+        let activity = self.activity.clone();
         Box::new(move |event| {
             let mut guard = inner.locked();
             let Some(live) = guard
@@ -397,6 +453,12 @@ impl AgentRuns {
                         .flatten();
                     if result.is_some() {
                         live.run = None;
+                        set_activity(
+                            activity.as_deref(),
+                            live,
+                            Some(slate_core::activity::ActivityState::Waiting),
+                            now(),
+                        );
                     }
                     let ended = result.and_then(|ok| {
                         let run = run?;
@@ -419,7 +481,14 @@ impl AgentRuns {
                     live.log.push_back(line);
                 }
                 ProcessEvent::Exit(code) => {
-                    let log = guard.live.remove(&k).map(|l| l.log).unwrap_or_default();
+                    let log = guard
+                        .live
+                        .remove(&k)
+                        .map(|l| {
+                            set_activity(activity.as_deref(), &l, None, now());
+                            l.log
+                        })
+                        .unwrap_or_default();
                     let ended = run.and_then(|run| finish(&mut guard, run, code, now()));
                     drop(guard);
                     // A failure shows why: the agent's last log lines.
@@ -451,6 +520,7 @@ impl AgentRuns {
             return false;
         };
         live.process.kill();
+        set_activity(self.activity.as_deref(), &live, None, (self.now)());
         let ended = live
             .run
             .and_then(|run| finish(&mut inner, run, None, (self.now)()));
