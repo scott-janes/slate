@@ -3,6 +3,10 @@
 //! - `slate` starts the desktop app (Tauri v2, see `app`).
 //! - `slate mcp` starts the MCP stdio server (see the `slate-mcp` crate),
 //!   with no window.
+//! - `slate hook <event>` is run by Claude Code's hooks (the sw plugin's
+//!   `hooks/hooks.json`): it records the session's activity (see
+//!   `slate_core::activity`). It never fails and prints nothing, so it
+//!   can't get in Claude's way.
 //! - `slate migrate-status <space> [--dry-run]` rewrites a Space's old
 //!   `state:` lines to `status:`/`stage:` (see `slate_core::status`).
 //! - `slate migrate-sessions <space> [--dry-run]` moves plans'
@@ -18,13 +22,14 @@ use std::process::ExitCode;
 
 use slate_core::spaces::{SpacesConfig, SpacesError};
 
-const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
+const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate hook <event>  record a Claude Code hook (UserPromptSubmit, Stop, SessionEnd)\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         None => run_app(Vec::new()),
         Some("mcp") => run_mcp(),
+        Some("hook") => run_hook(args.get(1).map(String::as_str)),
         Some("migrate-status") => run_migrate_status(&args[1..]),
         Some("migrate-sessions") => run_migrate_sessions(&args[1..]),
         Some(link) if link.starts_with("slate://") => run_app(args),
@@ -86,6 +91,29 @@ fn run_mcp() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `slate hook <event>`: Claude Code's hook payload on stdin sets the
+/// session's activity. Whatever goes wrong (an unknown event, a session
+/// slate never ran, no config) it does nothing and exits 0: a hook must
+/// never stop Claude.
+fn run_hook(event: Option<&str>) -> ExitCode {
+    use std::io::Read;
+    let mut payload = String::new();
+    let _ = std::io::stdin().read_to_string(&mut payload);
+    let Some(event) = event.and_then(slate_core::activity::HookEvent::parse) else {
+        return ExitCode::SUCCESS;
+    };
+    if let Ok(config) = SpacesConfig::from_env() {
+        let _ = slate_core::activity::hook(
+            event,
+            &payload,
+            &slate_core::runs::RunLog::new(config.runs_dir()),
+            &config.presence_dir(),
+            slate_core::presence::now_seconds(),
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 /// `slate migrate-status <space> [--dry-run]`: lists each Page it rewrites
