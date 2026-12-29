@@ -1,8 +1,10 @@
 # slate
 
 Local macOS markdown app over a Space (a folder of markdown files) with a
-`slate mcp` stdio server for Claude. Commit straight to `main`; the remote
-is `origin` (github.com/scott-janes/slate, private): push only when asked.
+`slate mcp` stdio server for Claude. The remote is `origin`
+(github.com/scott-janes/slate, private). Never commit to `main`: each ticket
+is its own branch (stacked on its blocker's), merged into `main` by pull
+request. Push and open PRs only when asked; never merge one yourself.
 
 ## Read first
 
@@ -145,4 +147,6 @@ it in `make check`.
 - A workflow skill never edits `plugin/` unless the plan it is building is
   about the skills. `plugin/.claude-plugin/plugin.json`'s `version` is
   slate's workspace version (`app/tests/plugin_bundle.rs` checks it).
-- Commits: `TICK-NNN: <what>`.
+- Commits: `TICK-NNN: <what>`. Branches: the ticket's `branch:`, else
+  `feat/<plan>-NN-<topic>` (`fix/` for a bug). Work outside a ticket gets a
+  short branch of its own (`chore/<what>`).
