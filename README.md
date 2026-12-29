@@ -1,150 +1,222 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="96" height="96" alt="slate">
+
 # slate
 
-A local macOS markdown app over a **Space** (a folder of markdown files, kept
-in git), with a Board for agent work and an MCP server (`slate mcp`) so
-Claude can read and edit the same files.
+**Plan with Claude. Build with Claude. Keep every word as markdown you own.**
 
-One binary does both jobs: `slate` opens the desktop app (Tauri v2, Svelte 5
-UI), and `slate mcp` runs the MCP stdio server with no window.
+A keyboard-first macOS notes app where your ideas turn into grilled plans,
+specs, tickets and shipped code, with Claude doing the work and you
+holding the pen.
+
+![macOS](https://img.shields.io/badge/macOS-only-000000?logo=apple&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?logo=tauri&logoColor=white)
+![Svelte](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-server-7c3aed)
+
+[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Claude integration](#claude-integration) · [Contributing](CONTRIBUTING.md)
+
+</div>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/board-light.png">
   <img alt="The Board: plans, specs, tickets and grill rounds in Awaiting you, To do, Doing, Blocked and Done columns, each card with its branch, PR and a Build button" src="docs/images/board-dark.png">
 </picture>
 
+## Why slate?
+
+Working with coding agents produces a lot of words: plans, decisions,
+specs, tickets, reviews. They usually end up scattered across chat
+history and terminal scrollback. slate keeps all of it in one folder of
+plain markdown, in git, and gives you a proper app over it:
+
+- **Your files, always.** A Space is a folder of `.md` files. Open it in any
+  editor, grep it, sync it. Nothing is locked inside slate.
+- **One place to see what's going on.** The Board shows every plan, spec,
+  ticket and question, and which ones are waiting on you.
+- **Claude works in the same files.** slate is also an MCP server, so Claude
+  reads and edits your notes directly, and the app updates live.
+- **You stay in control.** Every outside change shows up in Review, where
+  you keep or undo it one hunk at a time.
+
+## Features
+
 <table>
   <tr>
-    <td width="33%"><img alt="Write: the file tree, a plan in the Vim editor and its rendered preview side by side" src="docs/images/write.jpg"></td>
-    <td width="33%"><img alt="A grill round: Claude's question, its suggested answer and the options to pick from" src="docs/images/grill.jpg"></td>
-    <td width="33%"><img alt="Today: the day's todos beside what is awaiting you and what is being built" src="docs/images/today.jpg"></td>
+    <td width="50%" valign="top">
+      <h3>🗂️ The Board</h3>
+      Every plan, spec, ticket and grill round as a card, in columns from
+      their frontmatter: <b>Awaiting you</b>, To do, Doing, Blocked, Done.
+      Cards show the ticket's branch, its PR and CI, criteria progress, and
+      a <b>▶</b> button that runs the next step.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔥 Grill rounds</h3>
+      Before anything is built, Claude interviews you about the plan. Its
+      questions open as a form in slate, each with a suggested answer:
+      accept it with <code>⌃Y</code> or write your own. Claude carries on
+      by itself once the last one is answered.
+    </td>
   </tr>
   <tr>
-    <td align="center"><b>Write</b>: markdown with Vim keys and a live preview</td>
-    <td align="center"><b>Grill</b>: answer Claude's questions about a plan</td>
-    <td align="center"><b>Today</b>: your todos and what's waiting on you</td>
+    <td><img alt="A grill round: Claude's question, its suggested answer and the options to pick from" src="docs/images/grill.jpg"></td>
+    <td><img alt="Write: the file tree, a plan in the Vim editor and its rendered preview side by side" src="docs/images/write.jpg"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔍 Review</h3>
+      Anything changed outside slate (Claude, another editor, a
+      <code>git pull</code>) lands here as a diff. Accept or revert it hunk
+      by hunk, side by side or inline, with the file's git history
+      underneath. slate auto-commits your own edits.
+    </td>
+    <td width="50%" valign="top">
+      <h3>✍️ Write</h3>
+      CodeMirror 6 with real Vim keys, a live preview with Mermaid diagrams
+      and Shiki highlighting, wiki links, backlinks and unlinked mentions,
+      pinned Pages, and status pills you can click. Everything works from
+      the keyboard, and from the mouse too.
+    </td>
+  </tr>
+  <tr>
+    <td><img alt="Review: a Page Claude changed, as a side-by-side diff with Accept and Revert for each hunk" src="docs/images/review.jpg"></td>
+    <td><img alt="Today: the day's todos beside what is awaiting you and what is being built" src="docs/images/today.jpg"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🤖 Agents that run themselves</h3>
+      One click runs Claude Code (or OpenCode) on the next step: grilling
+      and reviews in the background, builds in your terminal. Build a
+      ticket in its own git worktree, or run a whole plan's tickets in
+      parallel or in order. Read any session's transcript from inside slate.
+    </td>
+    <td width="50%" valign="top">
+      <h3>☀️ Today</h3>
+      Your todos for the day next to everything awaiting you and everything
+      being built, across all your Spaces. <code>⌘⇧Space</code> captures
+      an idea from any app, and <b>Plan it</b> turns a todo into a plan.
+    </td>
   </tr>
 </table>
 
-The screenshots come from `make shots`, which renders the UI over the test
-fakes.
+**And more:** full-text search (tantivy) with optional on-device semantic
+search, a window per Space, Tokyo Night, Catppuccin and slate's own themes
+in dark and light, a command palette, which-key hints for leader keys,
+weekly Insights, notifications, and `slate://` links that open a Page from
+anywhere.
 
-## Repository layout
+## How it works
 
-| Path | What it is |
-| --- | --- |
-| `core/` | `slate-core`: all the logic (Spaces, Pages, cards, the Board, search, git history, agents). Knows nothing of Tauri or MCP. |
-| `mcp/` | `slate-mcp`: a thin rmcp server over the core, one function per tool. |
-| `app/` | The `slate` binary: Tauri commands in `app/src/`, the Svelte UI in `app/ui/src/`, MCP stdio tests in `app/tests/`. |
-| `plugin/` | The `sw` Claude Code plugin (workflow skills) that the app bundle ships. |
-| `docs/` | Developer docs (below) and the in-app Help (`docs/help/`). |
-| `scripts/` | Checks and helpers that `make` runs. |
+slate ships a Claude Code plugin, **`sw`**, whose workflow skills take an
+idea all the way to merged code. Every step writes a markdown Page, and
+every Page is a card on the Board.
 
-## Prerequisites
+```mermaid
+flowchart LR
+    idea([💡 Idea]) --> plan[Plan]
+    plan --> grill[🔥 Grill]
+    grill --> spec[Spec]
+    spec --> tickets[Tickets]
+    tickets --> build[▶ Build<br/>test-first]
+    build --> check[Check<br/>review]
+    check -->|fixes| build
+    check --> done([✅ Done])
+```
 
-- macOS (the app targets macOS only).
-- Rust, edition 2024 (1.85 or newer). Developed on 1.94.
-- Node 22 or newer, and pnpm 10 or newer. The Tauri CLI is a dev dependency
-  in `app/`, so there is no global install: run it as `pnpm tauri …`.
-- Xcode Command Line Tools (`xcode-select --install`).
-- git, which tests run for real in temp repos.
+| Step | In slate | In Claude Code | Writes |
+| --- | --- | --- | --- |
+| Idea | **Add todo** in Today, or `⌘⇧Space` anywhere | | a line in `todo.md` |
+| Plan | **Plan it** on the todo | | `inbox/<idea>.md` |
+| Grill | **▶ Grill** | `/sw:grill` | `grill/round-01.md` |
+| Spec | **▶ Write spec** | `/sw:spec` | `spec/SPEC-001-<topic>.md` |
+| Tickets | **▶ Make tickets** | `/sw:tickets` | `tickets/TICK-NNN-<topic>.md` |
+| Build | **▶ Build** | `/sw:build` | the code, test-first, one branch per ticket |
+| Check | runs after Build | `/sw:check` | `reviews/<date>-<topic>.md` |
 
-## Getting started
+Drive it from the app, from the terminal, or both: `SPC c` copies the next
+`/sw:` command for any card.
+
+## Quick start
+
+You'll need macOS, Rust (edition 2024), Node 22+ and
+[pnpm](https://pnpm.io).
 
 ```sh
 git clone https://github.com/scott-janes/slate.git
 cd slate
-make check   # installs app/node_modules on first run, then runs everything
-make dev     # the app with hot reload (Vite on :1420)
+make install    # builds a release into /Applications, links `slate` into ~/.local/bin
 ```
 
-## Everyday commands
+Open slate. It offers to create your first Space, `~/chalk`, as a git repo.
+Then connect Claude in **Settings (`⌘,`) → Agents → Connect**: slate adds
+its MCP server and installs the `sw` skills into Claude Code for you. Or
+add the server by hand:
 
-| Command | What it does |
+```sh
+claude mcp add --scope user slate -- slate mcp
+```
+
+The in-app Help (`SPC ?`) starts with a five-minute walkthrough, and `?`
+lists every key.
+
+<details>
+<summary>Install options</summary>
+
+`APP_DIR` and `BIN_DIR` choose where things go:
+
+```sh
+make install APP_DIR=~/Applications BIN_DIR=/usr/local/bin
+make uninstall APP_DIR=~/Applications BIN_DIR=/usr/local/bin
+```
+
+Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
+`slate.app` that isn't slate's (bundle id `dev.slate.app`). Make sure
+`BIN_DIR` is on your `PATH`.
+
+</details>
+
+## Claude integration
+
+`slate mcp` is a stdio MCP server over your Spaces. Edits touch only their
+own lines, and a Space can be made read-only for Claude.
+
+| Tool | What it does |
 | --- | --- |
-| `make check` | File sizes, the plugin check, `cargo fmt --check`, clippy with `-D warnings`, all Rust tests, `svelte-check` and the UI tests. **Must pass before every commit.** |
-| `make test` | Rust and UI tests only. |
-| `make dev` | Runs the app with hot reload. |
-| `make app` | Debug build of `target/debug/bundle/macos/slate.app`. |
-| `make release` | Release build of `target/release/bundle/macos/slate.app`. |
-| `make bench` | Timings on a generated 10k-Page Space against the budgets in `docs/bench.md`. |
-| `make shots` | Screenshots of every screen in dark and light themes into `target/shots/`. |
-| `make fmt` | `cargo fmt`. |
-| `make tidy` | Deletes stray `.o` files that killed builds leave behind. They make the watcher tests very slow. |
+| `spaces` | lists your Spaces |
+| `read` · `write` · `edit` | read a Page, write a whole one, or replace one exact piece |
+| `search` | full-text or semantic search |
+| `resolve` | finds a Page and its `slate://` link |
+| `cards` · `set_page` | the Board's cards; move one, set its priority, mark it done |
+| `tasks` · `set_task` | todos and task lines across Spaces |
+| `answer_grill` · `wait_for_answers` | answer a grill question, or wait while you answer in slate |
+| `templates` · `create_from_template` | make a Page from a template |
 
-Running one test:
+The `sw` skills: `grill`, `spec`, `tickets`, `build`, `check`, `triage`,
+`pickup`, `handoff`, `retro` and `jira`. See [`plugin/README.md`](plugin/README.md).
 
-```sh
-cargo test -p slate-core <name>             # one core test
-cargo test -p slate --test mcp_stdio        # the MCP stdio tests
-cd app && pnpm vitest run ui/src/App.test.ts  # one UI test file
-```
+## Built with
 
-## Read before changing things
+[Rust](https://www.rust-lang.org) ·
+[Tauri v2](https://tauri.app) ·
+[Svelte 5](https://svelte.dev) ·
+[CodeMirror 6](https://codemirror.net) ·
+[Tailwind v4](https://tailwindcss.com) ·
+[tantivy](https://github.com/quickwit-oss/tantivy) ·
+[rmcp](https://github.com/modelcontextprotocol/rust-sdk) ·
+[fastembed](https://github.com/Anush008/fastembed-rs) ·
+[Mermaid](https://mermaid.js.org) ·
+[Shiki](https://shiki.style)
 
-- [`AGENTS.md`](AGENTS.md): the module map and the house rules. It applies to
-  people as much as to agents.
-- [`docs/space-format/index.md`](docs/space-format/index.md): the contract for
-  every file in a Space. Its `#### Example:` blocks are test fixtures.
-- [`docs/architecture.md`](docs/architecture.md): each module in detail.
-- [`docs/testing.md`](docs/testing.md): test seams, the UI fake backend and
-  jsdom caveats.
-- [`docs/actions.md`](docs/actions.md): every keyed action and where it is
-  clicked.
-- The `//!` doc comment at the top of each Rust file says what that file owns.
+## Contributing
 
-## Rules in short
-
-The full list is in `AGENTS.md`. The ones that catch people out:
-
-- **Write the test first**, through public interfaces. Mock only the clock,
-  UID randomness, the embedder, watcher timing, `gh`, `opencode`, the Trash
-  and Tauri `invoke`. Never mock the filesystem: use temp dirs (`TempSpace`
-  in `core/tests/support`).
-- **Tests never touch your real home or config.** Set `SLATE_CONFIG_DIR`,
-  `HOME`, `SLATE_CACHE_DIR` and `SLATE_DATA_DIR` to temp dirs.
-  `SLATE_TODAY=YYYY-MM-DD` fixes the clock.
-- **No source file over 1,000 lines** (aim for 800). `make check` enforces
-  this.
-- **No `unwrap()` on locks or IO** outside tests. Return the error, or use
-  `slate_core::sync::locked()`.
-- Every keyed action is also a button. A new Tauri command goes in its area's
-  `app/src/app/commands/` file and in `setup.rs`'s `generate_handler!`.
-- Every app write goes through `WindowSpace`, so the file watcher knows the
-  change came from slate.
-
-## Branches, commits and pull requests
-
-Nothing is committed to `main` directly. Each ticket gets its own branch,
-named `feat/<plan>-NN-<topic>` (`fix/…` for a bug). A ticket that depends on
-another is branched from that ticket's branch, so the PRs form a stack
-(`gh stack` manages it). Work outside a ticket gets a short branch such as
-`chore/<what>`.
-
-1. Branch from `main` (or from the ticket below it in the stack).
-2. Commit with messages like `TICK-NNN: <what>`. `make check` must pass
-   before every commit.
-3. Push and open a pull request against `main` (a stack: `gh stack submit`).
-4. Merge it on GitHub. The branch is deleted on merge.
-
-## Installing locally
+[**CONTRIBUTING.md**](CONTRIBUTING.md) covers the layout, setup, commands,
+house rules and how branches and PRs work. In short:
 
 ```sh
-make install
+make check   # everything: fmt, clippy, Rust tests, svelte-check, UI tests
+make dev     # the app with hot reload
 ```
 
-This builds a release, copies `slate.app` to `/Applications` and links
-`slate` (the binary inside the app) into `~/.local/bin`. Both are variables:
-`make install APP_DIR=~/Applications BIN_DIR=/usr/local/bin`. `make uninstall`
-with the same variables removes both. Neither touches a `slate` in `BIN_DIR`
-that isn't its own link, or a `slate.app` that isn't slate's (bundle id
-`dev.slate.app`). `make test-install` tries both on temp dirs.
-
-With `BIN_DIR` on your `PATH`, in a new shell:
-
-```sh
-slate                                            # opens the app
-claude mcp add --scope user slate -- slate mcp   # gives Claude Code slate's tools
-```
-
-`slate slate://<space>/page/<uid>`, or clicking any `slate://` link, opens
-that Page in the running app.
+<sub>Screenshots come from `make shots`, which renders the UI over the test fakes.</sub>
