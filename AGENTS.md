@@ -1,8 +1,8 @@
 # slate
 
 Local macOS markdown app over a Space (a folder of markdown files) with a
-`slate mcp` stdio server for Claude. Local-only repo: commit straight to
-`main`, never push.
+`slate mcp` stdio server for Claude. Commit straight to `main`; the remote
+is `origin` (github.com/scott-janes/slate, private): push only when asked.
 
 ## Read first
 

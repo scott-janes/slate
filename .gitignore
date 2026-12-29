@@ -1,5 +1,42 @@
-/target
-/app/node_modules
-/app/dist
-/app/gen
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# UI and Tauri build output
 node_modules/
+/app/dist/
+/app/gen/
+.vite/
+.svelte-kit/
+coverage/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+
+# Claude Code: personal settings stay local (shared .claude/settings.json is fine)
+.claude/settings.local.json
+.claude/worktrees/
+
+# Ticket worktrees slate makes for Build in a worktree
+/.worktrees/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
