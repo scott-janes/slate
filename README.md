@@ -7,6 +7,27 @@ Claude can read and edit the same files.
 One binary does both jobs: `slate` opens the desktop app (Tauri v2, Svelte 5
 UI), and `slate mcp` runs the MCP stdio server with no window.
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/board-light.png">
+  <img alt="The Board: plans, specs, tickets and grill rounds in Awaiting you, To do, Doing, Blocked and Done columns, each card with its branch, PR and a Build button" src="docs/images/board-dark.png">
+</picture>
+
+<table>
+  <tr>
+    <td width="33%"><img alt="Write: the file tree, a plan in the Vim editor and its rendered preview side by side" src="docs/images/write.jpg"></td>
+    <td width="33%"><img alt="A grill round: Claude's question, its suggested answer and the options to pick from" src="docs/images/grill.jpg"></td>
+    <td width="33%"><img alt="Today: the day's todos beside what is awaiting you and what is being built" src="docs/images/today.jpg"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Write</b>: markdown with Vim keys and a live preview</td>
+    <td align="center"><b>Grill</b>: answer Claude's questions about a plan</td>
+    <td align="center"><b>Today</b>: your todos and what's waiting on you</td>
+  </tr>
+</table>
+
+The screenshots come from `make shots`, which renders the UI over the test
+fakes.
+
 ## Repository layout
 
 | Path | What it is |
