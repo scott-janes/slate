@@ -91,10 +91,19 @@ The full list is in `AGENTS.md`. The ones that catch people out:
 - Every app write goes through `WindowSpace`, so the file watcher knows the
   change came from slate.
 
-## Commits
+## Branches, commits and pull requests
 
-Work goes straight onto `main`. Messages look like `TICK-NNN: <what>`.
-`make check` must be green first.
+Nothing is committed to `main` directly. Each ticket gets its own branch,
+named `feat/<plan>-NN-<topic>` (`fix/…` for a bug). A ticket that depends on
+another is branched from that ticket's branch, so the PRs form a stack
+(`gh stack` manages it). Work outside a ticket gets a short branch such as
+`chore/<what>`.
+
+1. Branch from `main` (or from the ticket below it in the stack).
+2. Commit with messages like `TICK-NNN: <what>`. `make check` must pass
+   before every commit.
+3. Push and open a pull request against `main` (a stack: `gh stack submit`).
+4. Merge it on GitHub. The branch is deleted on merge.
 
 ## Installing locally
 
