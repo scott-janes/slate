@@ -16,7 +16,7 @@ holding the pen.
 ![Svelte](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server-7c3aed)
 
-[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Claude integration](#claude-integration) · [Contributing](CONTRIBUTING.md)
+[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Claude integration](#claude-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -195,6 +195,62 @@ own lines, and a Space can be made read-only for Claude.
 
 The `sw` skills: `grill`, `spec`, `tickets`, `build`, `check`, `triage`,
 `pickup`, `handoff`, `retro` and `jira`. See [`plugin/README.md`](plugin/README.md).
+
+## Roadmap
+
+slate is planned in slate: every item below is a plan on its own Board,
+grilled with Claude before it's built. As of December 2026:
+
+### 🚧 Up next
+
+Grilled and ready to build.
+
+- **👀 Code review in slate.** A code review screen inside Review for each
+  ticket once it's built: an inline or split diff with syntax highlighting,
+  viewed by file or by commit. Leave comments on lines, then **Approve** or
+  **Request changes**. Request changes sends the comments back to the
+  ticket's agent session, which fixes each one and ticks it, or replies when
+  it disagrees. Comments starting `NBD:` are suggestions. `/sw:check`'s
+  findings show up as comments you keep or dismiss, and LSP gives hover and
+  go-to-definition. Off by default, switched on per project. *11 tickets.*
+- **📈 Deeper Insights.** How long each card has waited on you, how often
+  Claude's grill suggestions get accepted (per plan, over time), snooze and
+  due dates on cards, a funnel of plans by stage with the stuck ones called
+  out, a work-in-progress limit, and more in the weekly review.
+
+### 🧭 Being planned
+
+Drafts waiting for their grill round.
+
+- **Plan overview page.** One page per plan: a pipeline across the top
+  (Grill → Spec → Tickets → Shipped) with a Run button for the next step,
+  and every round, spec, ticket and review in the plan with its status,
+  age and blocker.
+- **New wizard and plan types.** One **New** button that asks what you're
+  making (a plan, a todo, a project) and walks you through it: the project,
+  a Jira ticket, a template, and a type such as bug, feature, epic or a
+  document-only discussion that needs a grill but no code.
+- **Hardening from persona reviews.** Six personas went over slate and came
+  back with 31 suggestions. First on the list is keeping your notes safe:
+  MCP writes that refuse to overwrite a Page changed since Claude read it,
+  fsync before every rename, and auto-commit failures shown as toasts.
+  Then a smoother first run, less friction in the pipeline, and better
+  views across plans.
+- **Follow-ups.** The loose ends from recent plans, bundled to be built
+  together: getting the Board build back under its 200 ms budget on a 10k-Page
+  Space, every notice as a toast, and the review gate and ticket waves
+  in MCP `cards`.
+
+### ✅ Recently shipped
+
+- **Parallel ticket runs:** run a plan's tickets in parallel or in order,
+  each in its own git worktree, with live agent activity on every card and
+  merged worktrees and old sessions cleaned up.
+- **Review gate and fulfilment checks:** a spec or ticket an agent changed
+  can't be built until you've accepted the change in Review, and
+  `/sw:build` ends each plan by checking the work against what it asked for.
+- **v1.2 polish:** title and frontmatter search, backlinks and unlinked
+  mentions, pill pickers in the header, and sessions on any Page.
 
 ## Built with
 
