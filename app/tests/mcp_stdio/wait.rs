@@ -102,7 +102,9 @@ fn a_session_publishes_the_pages_it_writes_outside_the_space() {
         json!({ "path": "plans/v1/grill/round-01.md", "question": "Q1" }),
     );
 
-    let file = dirs.home.join("Library/Caches/slate/.presence/run-7.json");
+    let file = slate_core::dirs::Dirs::under_home(&dirs.home)
+        .presence_dir()
+        .join("run-7.json");
     let presence: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(presence["id"], "run-7");
     assert_eq!(presence["client"], "slate-tests");

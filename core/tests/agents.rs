@@ -274,6 +274,9 @@ fn a_template_set_in_settings_is_used() {
     );
 }
 
+/// macOS's terminals: `open -na` and AppleScript. Windows refuses them
+/// (see the test below); this builds what every other platform builds.
+#[cfg(not(windows))]
 #[test]
 fn terminal_runs_open_the_configured_terminal() {
     let settings = AgentsSettings::default();
@@ -287,9 +290,9 @@ fn terminal_runs_open_the_configured_terminal() {
     )
     .unwrap();
 
-    let ghostty = terminal_command(Terminal::Ghostty, &line);
-    let terminal = terminal_command(Terminal::Terminal, &line);
-    let iterm = terminal_command(Terminal::ITerm, &line);
+    let ghostty = terminal_command(Terminal::Ghostty, &line).unwrap();
+    let terminal = terminal_command(Terminal::Terminal, &line).unwrap();
+    let iterm = terminal_command(Terminal::ITerm, &line).unwrap();
 
     assert_eq!(
         ghostty.to_string(),
@@ -320,6 +323,7 @@ fn terminal_runs_open_the_configured_terminal() {
     );
 }
 
+#[cfg(not(windows))]
 #[test]
 fn wezterm_opens_a_tab_in_the_running_wezterm_or_starts_it() {
     let settings = AgentsSettings::default();
@@ -353,13 +357,43 @@ fn wezterm_opens_a_tab_in_the_running_wezterm_or_starts_it() {
     );
     assert_eq!(spawn.cwd, PathBuf::from("/work/my repo"));
     assert_eq!(
-        terminal_command(Terminal::WezTerm, &line).to_string(),
+        terminal_command(Terminal::WezTerm, &line)
+            .unwrap()
+            .to_string(),
         "wezterm cli spawn --cwd '/work/my repo' -- claude --resume u1 '/sw:build \"/s/t.md\"'"
     );
 }
 
+/// Windows has none of these terminals yet, so a terminal run is refused
+/// with a clear error rather than a command that can't work. Headless
+/// runs don't come through here at all.
+#[cfg(windows)]
+#[test]
+fn a_terminal_run_is_refused_on_windows_with_a_clear_error() {
+    let settings = AgentsSettings::default();
+    let line = interactive_command(
+        &settings,
+        AgentKind::Claude,
+        None,
+        &SessionUse::Resume("u1".into()),
+        Path::new("/work"),
+    )
+    .unwrap();
+
+    for terminal in [Terminal::Terminal, Terminal::Ghostty, Terminal::ITerm] {
+        let refused = terminal_command(terminal, &line).unwrap_err();
+        assert!(refused.to_string().contains("headless"), "{refused}");
+        let refused = slate_core::agents::terminal_command_titled(terminal, &line, Some("TICK-1"))
+            .unwrap_err();
+        assert!(refused.to_string().contains("headless"), "{refused}");
+    }
+    // WezTerm works on Windows too: it builds its own command.
+    assert!(terminal_command(Terminal::WezTerm, &line).is_ok());
+}
+
 /// A terminal starts the command in its own environment, not slate's, so
 /// the session id and `PATH` go on the command line itself.
+#[cfg(not(windows))]
 #[test]
 fn every_terminal_run_carries_its_environment_on_the_command_line() {
     let settings = AgentsSettings::default();
@@ -388,11 +422,13 @@ fn every_terminal_run_carries_its_environment_on_the_command_line() {
         format!("wezterm start --cwd /work -- {env}")
     );
     assert_eq!(
-        terminal_command(Terminal::Ghostty, &line).to_string(),
+        terminal_command(Terminal::Ghostty, &line)
+            .unwrap()
+            .to_string(),
         format!("open -na Ghostty --args --working-directory=/work -e {env}")
     );
     for terminal in [Terminal::Terminal, Terminal::ITerm] {
-        let script = terminal_command(terminal, &line).args.join(" ");
+        let script = terminal_command(terminal, &line).unwrap().args.join(" ");
         assert!(script.contains(&format!("cd /work && {env}")), "{script}");
     }
 }

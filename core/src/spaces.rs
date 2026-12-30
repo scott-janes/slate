@@ -23,8 +23,9 @@ pub struct SpacesConfig {
 }
 
 impl SpacesConfig {
-    /// Caches under `~/Library/Caches/slate`, data under
-    /// `~/Library/Application Support/slate` (see `with_cache_root`,
+    /// Caches and data under the platform's own folders of `home` (see
+    /// [`Dirs::under_home`]: macOS's `~/Library/Caches/slate` and
+    /// `~/Library/Application Support/slate`; see `with_cache_root`,
     /// `with_data_root`).
     pub fn new(dir: impl Into<PathBuf>, home: impl Into<PathBuf>) -> Self {
         let home = home.into();
@@ -53,10 +54,11 @@ impl SpacesConfig {
     }
 
     /// The config the binary uses: `$SLATE_CONFIG_DIR` if set, otherwise
-    /// `~/.config/slate`, with `~` from `$HOME`; caches and data where
+    /// `~/.config/slate`, with `~` from `$HOME` (and `$USERPROFILE` on
+    /// Windows, where no shell need set `$HOME`); caches and data where
     /// [`Dirs::from_env`] says (`$SLATE_CACHE_DIR`, `$SLATE_DATA_DIR`).
     pub fn from_env() -> Result<Self, SpacesError> {
-        let home = std::env::var_os("HOME").ok_or(SpacesError::NoHome)?;
+        let home = home_dir().ok_or(SpacesError::NoHome)?;
         let home = PathBuf::from(home);
         let dir = match std::env::var_os("SLATE_CONFIG_DIR") {
             Some(dir) => PathBuf::from(dir),
@@ -663,7 +665,9 @@ pub enum SpacesError {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("$HOME isn't set, so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)")]
+    #[error(
+        "$HOME isn't set (on Windows: $USERPROFILE), so slate can't find ~/.config/slate (or set $SLATE_CONFIG_DIR)"
+    )]
     NoHome,
 }
 
@@ -674,4 +678,50 @@ fn created(dir: PathBuf) -> Result<PathBuf, SpacesError> {
         source,
     })?;
     Ok(dir)
+}
+
+/// The home folder slate works from: `$HOME`, and on Windows
+/// `$USERPROFILE` when no shell has set a `$HOME`.
+fn home_dir() -> Option<std::ffi::OsString> {
+    home_from(|key| std::env::var_os(key), cfg!(windows))
+}
+
+/// [`home_dir`] from any environment lookup and platform, so a test can
+/// give both: `$HOME` first, `$USERPROFILE` the Windows fallback.
+fn home_from(
+    get: impl Fn(&str) -> Option<std::ffi::OsString>,
+    windows: bool,
+) -> Option<std::ffi::OsString> {
+    if windows {
+        get("HOME").or_else(|| get("USERPROFILE"))
+    } else {
+        get("HOME")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::home_from;
+
+    /// `$HOME` everywhere; on Windows `$USERPROFILE` when there is none
+    /// (cmd and PowerShell don't set `$HOME`), and `$HOME` still wins.
+    #[test]
+    fn home_is_home_and_on_windows_userprofile_too() {
+        let both = |key: &str| -> Option<OsString> {
+            match key {
+                "HOME" => Some("/me".into()),
+                "USERPROFILE" => Some("C:\\me".into()),
+                _ => None,
+            }
+        };
+        let profile_only = |key: &str| (key == "USERPROFILE").then(|| OsString::from("C:\\me"));
+
+        assert_eq!(home_from(both, false), Some("/me".into()));
+        assert_eq!(home_from(both, true), Some("/me".into()), "$HOME first");
+        assert_eq!(home_from(profile_only, true), Some("C:\\me".into()));
+        assert_eq!(home_from(profile_only, false), None, "no $HOME, no home");
+        assert_eq!(home_from(|_| None, true), None);
+    }
 }

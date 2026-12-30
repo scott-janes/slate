@@ -285,6 +285,10 @@ pub enum AgentError {
         "T3 Code runs the model {model} only with its provider: set T3 Code's provider in Settings → Agents"
     )]
     T3NoProvider { model: String },
+    #[error(
+        "slate can't open a {terminal} window on this platform yet: run the agent headless instead"
+    )]
+    TerminalUnsupported { terminal: &'static str },
 }
 
 /// A T3 Code run's model needs T3's provider (t3 takes `--provider` and
@@ -628,7 +632,13 @@ pub fn wezterm_start(wezterm: &Path, command: &CommandLine) -> CommandLine {
 /// running `command` (Ghostty through `open -na`, iTerm and Terminal
 /// through AppleScript, WezTerm as a tab in the running one: see
 /// [`wezterm_spawn`] and [`wezterm_start`] for the app's choice).
-pub fn terminal_command(terminal: Terminal, command: &CommandLine) -> CommandLine {
+///
+/// Err ([`AgentError::TerminalUnsupported`]) when this platform can't open
+/// one at all yet (Windows: headless runs never come through here).
+pub fn terminal_command(
+    terminal: Terminal,
+    command: &CommandLine,
+) -> Result<CommandLine, AgentError> {
     terminal_command_titled(terminal, command, None)
 }
 
@@ -639,7 +649,10 @@ pub fn terminal_command_titled(
     terminal: Terminal,
     command: &CommandLine,
     title: Option<&str>,
-) -> CommandLine {
+) -> Result<CommandLine, AgentError> {
+    if let Some(problem) = launch_error(terminal) {
+        return Err(problem);
+    }
     let titled = title
         .map(|t| format!("printf '\\033]0;%s\\007' {}; ", shell_quote(t)))
         .unwrap_or_default();
@@ -654,7 +667,7 @@ pub fn terminal_command_titled(
     );
     let applescript = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let (program, args) = match terminal {
-        Terminal::WezTerm => return wezterm_spawn(Path::new("wezterm"), command),
+        Terminal::WezTerm => return Ok(wezterm_spawn(Path::new("wezterm"), command)),
         Terminal::Ghostty => {
             let mut args: Vec<String> = [
                 "-na",
@@ -703,13 +716,36 @@ pub fn terminal_command_titled(
             ],
         ),
     };
-    CommandLine {
+    Ok(CommandLine {
         program,
         args,
         cwd: command.cwd.clone(),
         env: command.env.clone(),
         stdin: None,
+    })
+}
+
+/// Why a terminal run can't be started here, when it can't: Windows has
+/// no `open` or AppleScript for Ghostty, Terminal and iTerm yet, so slate
+/// refuses those runs with this instead of running a command that can't
+/// work (WezTerm works everywhere; headless runs never come through here).
+#[cfg(windows)]
+fn launch_error(terminal: Terminal) -> Option<AgentError> {
+    match terminal {
+        Terminal::WezTerm => None,
+        Terminal::Terminal | Terminal::Ghostty | Terminal::ITerm => {
+            Some(AgentError::TerminalUnsupported {
+                terminal: terminal.label(),
+            })
+        }
     }
+}
+
+/// See [`launch_error`]: on macOS and Linux every terminal is built as it
+/// always was.
+#[cfg(not(windows))]
+fn launch_error(_terminal: Terminal) -> Option<AgentError> {
+    None
 }
 
 /// Folders GUI apps on macOS don't have on their `PATH` but CLIs live in.
@@ -726,10 +762,7 @@ pub fn extra_bin_dirs(home: &Path) -> Vec<PathBuf> {
 /// The executable `program` in the `PATH`-style list `path`, then in
 /// `extra`. A `program` with a `/` is taken as a path.
 pub fn find_program(program: &str, path: &str, extra: &[PathBuf]) -> Option<PathBuf> {
-    let executable = |file: &Path| {
-        use std::os::unix::fs::PermissionsExt;
-        file.is_file() && std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-    };
+    let executable = |file: &Path| file.is_file() && executable_bit(file);
     if program.contains('/') {
         let file = PathBuf::from(program);
         return executable(&file).then_some(file);
@@ -738,6 +771,21 @@ pub fn find_program(program: &str, path: &str, extra: &[PathBuf]) -> Option<Path
         .chain(extra.iter().cloned())
         .map(|dir| dir.join(program))
         .find(|file| executable(file))
+}
+
+/// Whether the file may be run: its executable bit on Unix. Windows has
+/// no such bit, so any file there counts (finding `claude.exe` for a
+/// `claude` is the port's own work).
+#[cfg(unix)]
+fn executable_bit(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+}
+
+/// See [`executable_bit`]: Windows has no executable bit to read.
+#[cfg(not(unix))]
+fn executable_bit(_file: &Path) -> bool {
+    true
 }
 
 /// `PATH` for a child process: `path` with `extra` after it (without

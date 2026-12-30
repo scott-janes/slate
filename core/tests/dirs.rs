@@ -16,20 +16,34 @@ use slate_core::semantic::{Embedder, FakeEmbedder, SemanticIndex};
 use support::TempSpace;
 
 #[test]
-fn rebuildable_things_go_in_caches_and_durable_ones_in_application_support() {
+fn rebuildable_things_go_in_the_cache_root_and_durable_ones_in_the_data_root() {
     let env = TempSpace::new();
     let config = env.config();
     let spaces = config.load().unwrap();
     let space = spaces.default_space();
-    let caches = env.home().join("Library/Caches/slate");
-    let support = env.home().join("Library/Application Support/slate");
+    let caches = support::cache_root(&env.home());
+    let data = support::data_root(&env.home());
 
     assert_eq!(config.cache_dir(space).unwrap(), caches.join("notes"));
     assert_eq!(config.models_dir(), caches.join(".models"));
     assert_eq!(config.presence_dir(), caches.join(".presence"));
-    assert_eq!(config.data_dir(space).unwrap(), support.join("notes"));
-    assert_eq!(config.runs_dir(), support.join("runs"));
-    assert!(support.join("notes").is_dir(), "created on asking");
+    assert_eq!(config.data_dir(space).unwrap(), data.join("notes"));
+    assert_eq!(config.runs_dir(), data.join("runs"));
+    assert!(data.join("notes").is_dir(), "created on asking");
+}
+
+/// `under_home` gives the platform's own folders under the home it is
+/// given, and reads no environment: [`Dirs::from_env`] applies XDG,
+/// `%LOCALAPPDATA%`/`%APPDATA%` and slate's own variables after it.
+#[test]
+fn under_home_is_the_platforms_places_under_that_home() {
+    let home = Path::new("/home/someone");
+    let dirs = Dirs::under_home(home);
+
+    assert_eq!(dirs.cache_root(), support::cache_root(home));
+    assert_eq!(dirs.data_root(), support::data_root(home));
+    assert!(dirs.cache_root().starts_with(home));
+    assert!(dirs.data_root().starts_with(home));
 }
 
 #[test]
@@ -273,12 +287,12 @@ fn run() -> RunRecord {
 #[test]
 fn help_names_the_folder_the_run_logs_are_in() {
     let help = include_str!("../../docs/help/13-reference-settings-and-files.md");
-    let home = Path::new("~");
-    let runs = Dirs::under_home(home).runs_dir();
-
+    // The doc spells the macOS paths out and names the Windows and Linux
+    // roots beside them; runs are under the data root whatever the system.
     assert!(
-        help.contains(&format!("`{}/<plan uid>.jsonl`", runs.display())),
+        help.contains("`~/Library/Application Support/slate/runs/<plan uid>.jsonl`"),
         "{help}"
     );
+    assert!(help.contains("`~/.local/share/slate`"), "{help}");
     assert!(!help.contains("Caches/slate/runs"), "{help}");
 }

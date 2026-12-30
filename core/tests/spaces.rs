@@ -454,7 +454,7 @@ fn each_space_has_its_own_cache_folder_created_on_asking() {
 
     let cache = config.cache_dir(spaces.default_space()).unwrap();
 
-    assert_eq!(cache, env.home().join("Library/Caches/slate/chalk"));
+    assert_eq!(cache, support::cache_root(&env.home()).join("chalk"));
     assert!(cache.is_dir());
 }
 

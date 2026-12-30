@@ -17,9 +17,9 @@ fn notes_space(dirs: &Dirs) {
 }
 
 fn presence(dirs: &Dirs, session: &str) -> Value {
-    let file = dirs
-        .home
-        .join(format!("Library/Caches/slate/.presence/{session}.json"));
+    let file = slate_core::dirs::Dirs::under_home(&dirs.home)
+        .presence_dir()
+        .join(format!("{session}.json"));
     serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap()
 }
 

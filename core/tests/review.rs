@@ -269,7 +269,7 @@ fn what_you_reviewed_is_kept_in_the_data_folder_not_the_space() {
     let e = claude_changed_the_plan();
     e.review().accept_file("plan.md", now(), &[]).unwrap();
 
-    let data = e.env.home().join("Library/Application Support/slate/notes");
+    let data = support::data_root(&e.env.home()).join("notes");
     assert!(data.join("review.json").is_file());
     assert!(!e.env.dir().join("review.json").exists());
 }
