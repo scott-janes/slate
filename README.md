@@ -4,19 +4,19 @@
 
 # slate
 
-**Plan with Claude. Build with Claude. Keep every word as markdown you own.**
+**Plan with an agent. Build with an agent. Keep every word as markdown you own.**
 
 A keyboard-first macOS notes app where your ideas turn into grilled plans,
-specs, tickets and shipped code, with Claude doing the work and you
-holding the pen.
+specs, tickets and shipped code, with Claude Code, OpenCode or T3 Code doing
+the work and you holding the pen.
 
 ![macOS](https://img.shields.io/badge/macOS-only-000000?logo=apple&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-edition%202024-b7410e?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?logo=tauri&logoColor=white)
 ![Svelte](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server-7c3aed)
 
-[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Claude integration](#claude-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
+[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Agent and MCP integration](#agent-and-mcp-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -36,8 +36,9 @@ plain markdown, in git, and gives you a proper app over it:
   editor, grep it, sync it. Nothing is locked inside slate.
 - **One place to see what's going on.** The Board shows every plan, spec,
   ticket and question, and which ones are waiting on you.
-- **Claude works in the same files.** slate is also an MCP server, so Claude
-  reads and edits your notes directly, and the app updates live.
+- **Agents work in the same files.** slate is also an MCP server, so
+  Claude Code, OpenCode or T3 Code reads and edits your notes directly, and
+  the app updates live.
 - **You stay in control.** Every outside change shows up in Review, where
   you keep or undo it one hunk at a time.
 
@@ -54,9 +55,9 @@ plain markdown, in git, and gives you a proper app over it:
     </td>
     <td width="50%" valign="top">
       <h3>🔥 Grill rounds</h3>
-      Before anything is built, Claude interviews you about the plan. Its
+      Before anything is built, the agent interviews you about the plan. Its
       questions open as a form in slate, each with a suggested answer:
-      accept it with <code>⌃Y</code> or write your own. Claude carries on
+      accept it with <code>⌃Y</code> or write your own. The agent carries on
       by itself once the last one is answered.
     </td>
   </tr>
@@ -67,7 +68,7 @@ plain markdown, in git, and gives you a proper app over it:
   <tr>
     <td width="50%" valign="top">
       <h3>🔍 Review</h3>
-      Anything changed outside slate (Claude, another editor, a
+      Anything changed outside slate (an agent, another editor, a
       <code>git pull</code>) lands here as a diff. Accept or revert it hunk
       by hunk, side by side or inline, with the file's git history
       underneath. slate auto-commits your own edits.
@@ -87,10 +88,12 @@ plain markdown, in git, and gives you a proper app over it:
   <tr>
     <td width="50%" valign="top">
       <h3>🤖 Agents that run themselves</h3>
-      One click runs Claude Code (or OpenCode) on the next step: grilling
-      and reviews in the background, builds in your terminal. Build a
-      ticket in its own git worktree, or run a whole plan's tickets in
-      parallel or in order. Read any session's transcript from inside slate.
+      One click runs an agent on the next step: Claude Code, OpenCode or
+      T3 Code, with a different agent and model per step of the flow.
+      Grilling and reviews run in the background, builds in your terminal;
+      T3 Code runs every step in the background. Build a ticket in its own
+      git worktree, or run a whole plan's tickets in parallel or in order.
+      Read any session's transcript from inside slate.
     </td>
     <td width="50%" valign="top">
       <h3>☀️ Today</h3>
@@ -102,16 +105,19 @@ plain markdown, in git, and gives you a proper app over it:
 </table>
 
 **And more:** full-text search (tantivy) with optional on-device semantic
-search, a window per Space, Tokyo Night, Catppuccin and slate's own themes
-in dark and light, a command palette, which-key hints for leader keys,
+search (six embedder models to pick from), a window per Space, Tokyo Night,
+Catppuccin and slate's own themes in dark and light, a command palette, which-key hints for leader keys,
 weekly Insights, notifications, and `slate://` links that open a Page from
 anywhere.
 
 ## How it works
 
-slate ships a Claude Code plugin, **`sw`**, whose workflow skills take an
-idea all the way to merged code. Every step writes a markdown Page, and
-every Page is a card on the Board.
+slate ships the workflow skills **`sw`** (a Claude Code plugin, and usable
+from OpenCode and T3 Code too), which take an idea all the way to merged
+code. Every step writes a markdown Page, and every Page is a card on the
+Board.
+
+Idea → Plan → Grill → Spec → Tickets → Build → Check.
 
 ```mermaid
 flowchart LR
@@ -125,7 +131,7 @@ flowchart LR
     check --> done([✅ Done])
 ```
 
-| Step | In slate | In Claude Code | Writes |
+| Step | In slate | In a terminal (agent skill) | Writes |
 | --- | --- | --- | --- |
 | Idea | **Add todo** in Today, or `⌘⇧Space` anywhere | | a line in `todo.md` |
 | Plan | **Plan it** on the todo | | `inbox/<idea>.md` |
@@ -150,9 +156,9 @@ make install    # builds a release into /Applications, links `slate` into ~/.loc
 ```
 
 Open slate. It offers to create your first Space, `~/chalk`, as a git repo.
-Then connect Claude in **Settings (`⌘,`) → Agents → Connect**: slate adds
-its MCP server and installs the `sw` skills into Claude Code for you. Or
-add the server by hand:
+Then connect an agent in **Settings (`⌘,`) → Agents → Connect**: slate
+adds its MCP server and installs the `sw` skills for you. Or add the server
+by hand:
 
 ```sh
 claude mcp add --scope user slate -- slate mcp
@@ -177,10 +183,11 @@ Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
 
 </details>
 
-## Claude integration
+## Agent and MCP integration
 
-`slate mcp` is a stdio MCP server over your Spaces. Edits touch only their
-own lines, and a Space can be made read-only for Claude.
+`slate mcp` is a stdio MCP server over your Spaces: it works with any MCP
+client, and slate runs Claude Code, OpenCode and T3 Code itself. Edits touch
+only their own lines, and a Space can be made read-only for agents.
 
 | Tool | What it does |
 | --- | --- |
@@ -193,13 +200,14 @@ own lines, and a Space can be made read-only for Claude.
 | `answer_grill` · `wait_for_answers` | answer a grill question, or wait while you answer in slate |
 | `templates` · `create_from_template` | make a Page from a template |
 
-The `sw` skills: `grill`, `spec`, `tickets`, `build`, `check`, `triage`,
-`pickup`, `handoff`, `retro` and `jira`. See [`plugin/README.md`](plugin/README.md).
+The `sw` skills: `pickup`, `triage`, `grill`, `spec`, `tickets`, `build`,
+`tdd`, `check`, `retro`, `handoff`, `jira` and the `notebook` storage
+adapter. See [`plugin/README.md`](plugin/README.md).
 
 ## Roadmap
 
 slate is planned in slate: every item below is a plan on its own Board,
-grilled with Claude before it's built. As of December 2026:
+grilled with an agent before it's built. As of December 2026:
 
 ### 🚧 Up next
 
@@ -214,7 +222,7 @@ Grilled and ready to build.
   findings show up as comments you keep or dismiss, and LSP gives hover and
   go-to-definition. Off by default, switched on per project. *11 tickets.*
 - **📈 Deeper Insights.** How long each card has waited on you, how often
-  Claude's grill suggestions get accepted (per plan, over time), snooze and
+  the grill suggestions get accepted (per plan, over time), snooze and
   due dates on cards, a funnel of plans by stage with the stuck ones called
   out, a work-in-progress limit, and more in the weekly review.
 
@@ -232,7 +240,7 @@ Drafts waiting for their grill round.
   document-only discussion that needs a grill but no code.
 - **Hardening from persona reviews.** Six personas went over slate and came
   back with 31 suggestions. First on the list is keeping your notes safe:
-  MCP writes that refuse to overwrite a Page changed since Claude read it,
+  MCP writes that refuse to overwrite a Page changed since an agent read it,
   fsync before every rename, and auto-commit failures shown as toasts.
   Then a smoother first run, less friction in the pipeline, and better
   views across plans.
@@ -251,6 +259,10 @@ Drafts waiting for their grill round.
   `/sw:build` ends each plan by checking the work against what it asked for.
 - **v1.2 polish:** title and frontmatter search, backlinks and unlinked
   mentions, pill pickers in the header, and sessions on any Page.
+- **T3 Code, per-step agents and models, embedder catalog:** a third agent
+  kind with live/final output modes, a different agent and model per step
+  of the flow, and six semantic-search embedder models to download and
+  delete.
 
 ## Built with
 

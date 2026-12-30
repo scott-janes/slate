@@ -1,6 +1,7 @@
 # sw: the workflow skills slate ships
 
-The Claude Code plugin **`sw`**: workflow skills (forks of
+The Claude Code plugin **`sw`** (also usable from OpenCode and T3 Code):
+workflow skills (forks of
 [mattpocock/skills](https://github.com/mattpocock/skills)) that grill, spec,
 ticket, build and review work, keeping every plan, grill round, spec, ticket
 and review as markdown in a notebook.

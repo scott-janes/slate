@@ -17,7 +17,7 @@ Everything you need to build, test and change slate. The house rules in
 ## Prerequisites
 
 - macOS (the app targets macOS only).
-- Rust, edition 2024 (1.85 or newer). Developed on 1.94.
+- Rust, edition 2024 (1.85 or newer; developed on 1.101).
 - Node 22 or newer, and pnpm 10 or newer. The Tauri CLI is a dev dependency
   in `app/`, so there is no global install: run it as `pnpm tauri …`.
 - Xcode Command Line Tools (`xcode-select --install`).
