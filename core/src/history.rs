@@ -4,7 +4,8 @@
 //! `slate (outside): …` for changes the app saw come from elsewhere), with
 //! the paths in the body. Per Page: its history ([`Space::page_history`]),
 //! its text at a commit, a commit's diff, a restore, and who last changed
-//! each line ([`Space::page_blame`]). Plus the Space's remote and push.
+//! each line ([`Space::page_blame`]). Plus the Space's remote, push and
+//! sync: [`Space::fetch`], [`Space::ahead_behind`] and [`Space::pull`].
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -102,6 +103,20 @@ pub struct CommitDiff {
     pub hunks: Vec<Hunk>,
 }
 
+/// What [`Space::pull`] did: whether it fast-forwarded remote commits
+/// down, and how far the branch and its upstream had got apart when it
+/// ran (a pull that fast-forwarded leaves both at 0 again — these are the
+/// counts it found).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PullOutcome {
+    /// True when the pull brought remote commits down.
+    pub pulled: bool,
+    /// Commits only on the branch (its own, not on the remote).
+    pub ahead: u32,
+    /// Commits only on the upstream (on the remote, not here yet).
+    pub behind: u32,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
     #[error("`{}` isn't in a git repository", .0.display())]
@@ -120,6 +135,14 @@ pub enum HistoryError {
     NoHunk(usize),
     #[error("can't keep what you reviewed in {}: {problem}", file.display())]
     Store { file: PathBuf, problem: String },
+    #[error(
+        "the branch has no upstream on a remote: add a remote and push, or clone the Space, first"
+    )]
+    NoUpstream,
+    #[error(
+        "local and remote both changed: this branch is {ahead} commit(s) ahead and {behind} behind; merge or rebase them, then pull again"
+    )]
+    Diverged { ahead: u32, behind: u32 },
     #[error(transparent)]
     Page(#[from] PageError),
 }
@@ -573,6 +596,95 @@ impl Space {
             git_ok(dir, &["push", "--quiet", "--set-upstream", &remote, "HEAD"])?;
         }
         Ok(())
+    }
+
+    /// Whether the branch tracks a remote (its upstream), so
+    /// [`Self::ahead_behind`] and [`Self::pull`] have something to compare
+    /// against.
+    pub fn has_upstream(&self) -> bool {
+        self.repo().is_ok_and(|dir| {
+            git(
+                dir,
+                &[
+                    "rev-parse",
+                    "--abbrev-ref",
+                    "--symbolic-full-name",
+                    "@{upstream}",
+                ],
+            )
+            .is_ok_and(|out| out.status.success())
+        })
+    }
+
+    /// Fetches from the remote, changing no local branch or Page: the next
+    /// [`Self::ahead_behind`] or [`Self::pull`] sees what the remote has.
+    /// A repository with no remote has nothing to fetch — that is `Ok`, not
+    /// an error (no remote set up yet, or offline with nothing new).
+    pub fn fetch(&self) -> Result<(), HistoryError> {
+        if !self.has_remote() {
+            return Ok(());
+        }
+        git_ok(self.repo()?, &["fetch", "--quiet"])?;
+        Ok(())
+    }
+
+    /// How far the branch is from its upstream: `(ahead, behind)` — commits
+    /// only here, and only there. Without an upstream there is nothing to
+    /// compare against ([`HistoryError::NoUpstream`]); doesn't fetch, so
+    /// the counts are as last fetched.
+    pub fn ahead_behind(&self) -> Result<(u32, u32), HistoryError> {
+        let dir = self.repo()?;
+        if !self.has_upstream() {
+            return Err(HistoryError::NoUpstream);
+        }
+        // Left of `...` is only on the upstream (behind), right only here (ahead).
+        let args = ["rev-list", "--left-right", "--count", "@{upstream}...HEAD"];
+        let out = git_ok(dir, &args)?;
+        let bad = |out: &str| HistoryError::Git {
+            args: args.join(" "),
+            problem: format!("couldn't read the counts from {out}"),
+        };
+        let mut counts = out.split_whitespace();
+        let behind = counts
+            .next()
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| bad(out.trim()))?;
+        let ahead = counts
+            .next()
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| bad(out.trim()))?;
+        Ok((ahead, behind))
+    }
+
+    /// Fetches, then fast-forwards the branch to its upstream when only the
+    /// remote has moved (see [`PullOutcome`]). With nothing to pull it
+    /// changes nothing and says so; when both sides have moved it refuses
+    /// with [`HistoryError::Diverged`] rather than merging by itself.
+    pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
+        self.fetch()?;
+        if !self.has_upstream() {
+            return Err(HistoryError::NoUpstream);
+        }
+        let (ahead, behind) = self.ahead_behind()?;
+        if behind == 0 {
+            return Ok(PullOutcome {
+                pulled: false,
+                ahead,
+                behind,
+            });
+        }
+        if ahead > 0 {
+            return Err(HistoryError::Diverged { ahead, behind });
+        }
+        git_locking(
+            self.repo()?,
+            &["merge", "--ff-only", "--quiet", "@{upstream}"],
+        )?;
+        Ok(PullOutcome {
+            pulled: true,
+            ahead,
+            behind,
+        })
     }
 }
 
