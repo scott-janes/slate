@@ -3,11 +3,11 @@
 
 mod support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use slate_core::history::{AutoCommit, By};
+use slate_core::history::{AutoCommit, By, HistoryError, PullOutcome};
 use slate_core::spaces::Space;
 use support::TempSpace;
 
@@ -454,4 +454,182 @@ fn pages_at_reads_a_space_inside_a_bigger_repository() {
             .unwrap(),
         [Some("one\n".to_string())]
     );
+}
+
+/// A bare `remote.git` in `env`'s root holding what `space` pushed to it.
+fn bare_remote(env: &TempSpace, space: &Space) -> PathBuf {
+    let remote = env.root().join("remote.git");
+    git(
+        env.root(),
+        &[
+            "init",
+            "--quiet",
+            "--bare",
+            "--initial-branch=main",
+            remote.to_str().unwrap(),
+        ],
+    );
+    git(
+        &env.dir(),
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    space.push().unwrap();
+    remote
+}
+
+/// A second clone of `remote` as its own Space: the other machine.
+fn clone_of(remote: &Path) -> (TempSpace, Space) {
+    let env = TempSpace::new();
+    git(
+        env.root(),
+        &[
+            "clone",
+            "--quiet",
+            remote.to_str().unwrap(),
+            env.dir().to_str().unwrap(),
+        ],
+    );
+    let space = env.spaces().default_space().clone();
+    (env, space)
+}
+
+/// Commits the Space's changed `path` and pushes it, as the other machine
+/// would.
+fn push_change(env: &TempSpace, space: &Space, path: &str, text: &str) {
+    env.put(path, text);
+    space
+        .commit_pages(&[path.to_string()], By::You)
+        .unwrap()
+        .unwrap();
+    space.push().unwrap();
+}
+
+#[test]
+fn fetch_and_ahead_behind_follow_the_remote() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = bare_remote(&env, &space);
+    let (env2, space2) = clone_of(&remote);
+
+    assert!(space2.has_remote());
+    assert!(space2.has_upstream());
+    assert_eq!(space2.ahead_behind().unwrap(), (0, 0));
+
+    push_change(&env, &space, "a.md", "a2\n");
+    // Nothing fetched yet: the clone still sees the remote as it was.
+    assert_eq!(space2.ahead_behind().unwrap(), (0, 0));
+
+    space2.fetch().unwrap();
+    assert_eq!(space2.ahead_behind().unwrap(), (0, 1), "behind by one");
+
+    // A commit of its own: ahead as well as behind.
+    env2.put("b.md", "b\n");
+    space2
+        .commit_pages(&["b.md".to_string()], By::You)
+        .unwrap()
+        .unwrap();
+    assert_eq!(space2.ahead_behind().unwrap(), (1, 1));
+}
+
+#[test]
+fn pull_fast_forwards_only_when_the_remote_moved_and_keeps_local_commits() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = bare_remote(&env, &space);
+    let (env2, space2) = clone_of(&remote);
+
+    // Nothing on the remote yet: nothing to pull, nothing changed.
+    let outcome = space2.pull().unwrap();
+    assert_eq!(
+        outcome,
+        PullOutcome {
+            pulled: false,
+            ahead: 0,
+            behind: 0
+        }
+    );
+
+    // The other machine pushes: pull brings the commit down.
+    push_change(&env, &space, "a.md", "a2\n");
+    let outcome = space2.pull().unwrap();
+    assert_eq!(
+        outcome,
+        PullOutcome {
+            pulled: true,
+            ahead: 0,
+            behind: 1
+        }
+    );
+    assert_eq!(env2.contents("a.md"), "a2\n");
+    assert_eq!(space2.ahead_behind().unwrap(), (0, 0));
+
+    // A commit of its own is kept and reported, never pulled over.
+    env2.put("b.md", "b\n");
+    space2
+        .commit_pages(&["b.md".to_string()], By::You)
+        .unwrap()
+        .unwrap();
+    let outcome = space2.pull().unwrap();
+    assert_eq!(
+        outcome,
+        PullOutcome {
+            pulled: false,
+            ahead: 1,
+            behind: 0
+        }
+    );
+    assert_eq!(env2.contents("b.md"), "b\n");
+}
+
+#[test]
+fn a_pull_both_sides_changed_on_refuses_saying_so_and_merges_nothing() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = bare_remote(&env, &space);
+    let (env2, space2) = clone_of(&remote);
+
+    push_change(&env, &space, "a.md", "theirs\n");
+    env2.put("a.md", "mine\n");
+    space2
+        .commit_pages(&["a.md".to_string()], By::You)
+        .unwrap()
+        .unwrap();
+
+    let err = space2.pull().unwrap_err();
+    assert!(matches!(
+        err,
+        HistoryError::Diverged {
+            ahead: 1,
+            behind: 1
+        }
+    ));
+    assert!(
+        err.to_string().contains("local and remote both changed"),
+        "{err}"
+    );
+    assert_eq!(env2.contents("a.md"), "mine\n", "nothing was merged");
+    assert_eq!(space2.ahead_behind().unwrap(), (1, 1));
+}
+
+#[test]
+fn fetch_without_a_remote_is_quiet_and_a_branch_with_no_upstream_says_so() {
+    let (_env, space) = repo(&[("a.md", "a\n")]);
+    assert!(!space.has_remote());
+    assert!(!space.has_upstream());
+    space.fetch().unwrap();
+    assert!(matches!(
+        space.ahead_behind().unwrap_err(),
+        HistoryError::NoUpstream
+    ));
+    assert!(matches!(
+        space.pull().unwrap_err(),
+        HistoryError::NoUpstream
+    ));
+
+    // A folder that isn't a repository at all: fetch has nothing to do,
+    // the counts say what's wrong.
+    let plain = TempSpace::new();
+    let plain_space = plain.spaces().default_space().clone();
+    plain_space.fetch().unwrap();
+    assert!(matches!(
+        plain_space.ahead_behind().unwrap_err(),
+        HistoryError::NotARepo(_)
+    ));
 }
