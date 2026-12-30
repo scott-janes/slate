@@ -7,11 +7,12 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use slate_core::agents::{
-    AgentKind, AgentSession, AgentsSettings, PANEL_NOTE, RunMode, SessionUse, Terminal,
-    find_program, headless_command, interactive_command, panel_prompt, project_repo, prompt_for,
-    stream_user_message, terminal_command, wezterm_list, wezterm_spawn, wezterm_start,
+    AgentKind, AgentSession, AgentsSettings, PANEL_NOTE, RunMode, SessionUse, StepChoice, T3Output,
+    Terminal, find_program, headless_command, interactive_command, panel_prompt, project_repo,
+    prompt_for, stream_user_message, terminal_command, wezterm_list, wezterm_spawn, wezterm_start,
 };
 use slate_core::claude::{ForClaude, SwCommand};
+use slate_core::settings::Settings;
 use support::TempSpace;
 
 fn cwd() -> PathBuf {
@@ -28,6 +29,7 @@ fn claude_runs_headless_as_one_stream_json_process_with_an_allow_list() {
         "/sw:grill \"/s/plan.md\"",
         &SessionUse::New("11111111-2222-4333-8444-555555555555".into()),
         &cwd(),
+        None,
     )
     .unwrap();
     let later = headless_command(
@@ -36,6 +38,7 @@ fn claude_runs_headless_as_one_stream_json_process_with_an_allow_list() {
         "x",
         &SessionUse::Resume("abc".into()),
         &cwd(),
+        None,
     )
     .unwrap();
 
@@ -68,6 +71,7 @@ fn opencode_runs_headless_one_run_per_message_in_the_plans_session() {
         "do it",
         &SessionUse::New("ses-1".into()),
         &cwd(),
+        None,
     )
     .unwrap();
 
@@ -80,10 +84,125 @@ fn opencode_runs_headless_one_run_per_message_in_the_plans_session() {
 }
 
 #[test]
+fn t3_starts_a_thread_and_sends_to_it_in_its_session() {
+    let settings = AgentsSettings {
+        t3_provider: "claudeAgent".into(),
+        ..AgentsSettings::default()
+    };
+
+    let first = headless_command(
+        &settings,
+        AgentKind::T3,
+        "do it",
+        &SessionUse::New("th-1".into()),
+        &cwd(),
+        Some("claude-haiku-5-5"),
+    )
+    .unwrap();
+    let later = headless_command(
+        &settings,
+        AgentKind::T3,
+        "again",
+        &SessionUse::Resume("th-1".into()),
+        &cwd(),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(
+        first.to_string(),
+        "t3 thread start . --provider claudeAgent --model claude-haiku-5-5 'do it' --json",
+        "the first run starts the thread with the provider and model"
+    );
+    assert_eq!(
+        first.stdin, None,
+        "t3 takes no stdin: the prompt is an argument"
+    );
+    assert_eq!(first.cwd, cwd());
+    assert_eq!(
+        later.to_string(),
+        "t3 thread send th-1 again --json",
+        "a resumed run messages the thread the server minted"
+    );
+}
+
+#[test]
+fn t3_gets_provider_and_model_only_when_the_provider_is_set() {
+    let modelled = headless_command(
+        &AgentsSettings::default(),
+        AgentKind::T3,
+        "x",
+        &SessionUse::New("th-1".into()),
+        &cwd(),
+        Some("m"),
+    )
+    .unwrap();
+    assert_eq!(
+        modelled.to_string(),
+        "t3 thread start . x --json",
+        "t3 needs --provider with --model: without one the project's model runs"
+    );
+
+    let settings = AgentsSettings {
+        t3_provider: "codex".into(),
+        ..AgentsSettings::default()
+    };
+    let unmodelled = headless_command(
+        &settings,
+        AgentKind::T3,
+        "x",
+        &SessionUse::New("th-1".into()),
+        &cwd(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(unmodelled.to_string(), "t3 thread start . x --json");
+}
+
+#[test]
+fn the_model_goes_on_each_agents_headless_command() {
+    let settings = AgentsSettings {
+        t3_provider: "claudeAgent".into(),
+        ..AgentsSettings::default()
+    };
+    let run = |agent, model| {
+        headless_command(
+            &settings,
+            agent,
+            "do it",
+            &SessionUse::New("s1".into()),
+            &cwd(),
+            model,
+        )
+        .unwrap()
+        .to_string()
+    };
+
+    assert!(
+        run(AgentKind::Claude, Some("sonnet"))
+            .ends_with("--permission-prompts none --model sonnet"),
+        "Claude appends --model"
+    );
+    assert_eq!(
+        run(AgentKind::Claude, None),
+        run(AgentKind::Claude, Some("")),
+        "an empty model is no model"
+    );
+    assert_eq!(
+        run(AgentKind::OpenCode, Some("anthropic/claude-sonnet-4")),
+        "opencode run --session s1 --format json --model anthropic/claude-sonnet-4 'do it'"
+    );
+    assert_eq!(
+        run(AgentKind::T3, Some("claude-sonnet-5-6")),
+        "t3 thread start . --provider claudeAgent --model claude-sonnet-5-6 'do it' --json"
+    );
+}
+
+#[test]
 fn the_interactive_command_takes_the_session_and_the_prompt_or_none() {
     let settings = AgentsSettings::default();
     let line = |agent, prompt, session| {
-        interactive_command(&settings, agent, prompt, &session, &cwd())
+        interactive_command(&settings, agent, prompt, &session, &cwd(), None)
             .unwrap()
             .to_string()
     };
@@ -112,6 +231,16 @@ fn the_interactive_command_takes_the_session_and_the_prompt_or_none() {
         line(AgentKind::OpenCode, None, SessionUse::Resume("s1".into())),
         "opencode --session s1"
     );
+    assert_eq!(
+        line(AgentKind::T3, Some("go"), SessionUse::Resume("th-1".into())),
+        "t3 thread start . go --json",
+        "t3 has no session flag: it has no interactive REPL"
+    );
+    assert_eq!(
+        line(AgentKind::T3, None, SessionUse::Resume("th-1".into())),
+        "t3 thread start . --json",
+        "without a prompt the prompt word goes"
+    );
 }
 
 #[test]
@@ -126,6 +255,7 @@ fn a_template_set_in_settings_is_used() {
         "x",
         &SessionUse::Resume("a".into()),
         &cwd(),
+        None,
     )
     .unwrap();
     let none = interactive_command(
@@ -134,6 +264,7 @@ fn a_template_set_in_settings_is_used() {
         None,
         &SessionUse::Resume("a".into()),
         &cwd(),
+        None,
     );
 
     assert_eq!(run.program, "/opt/bin/claude");
@@ -153,6 +284,7 @@ fn terminal_runs_open_the_configured_terminal() {
         None,
         &SessionUse::Resume("u1".into()),
         Path::new("/work/my repo"),
+        None,
     )
     .unwrap();
 
@@ -198,6 +330,7 @@ fn wezterm_opens_a_tab_in_the_running_wezterm_or_starts_it() {
         Some("/sw:build \"/s/t.md\""),
         &SessionUse::Resume("u1".into()),
         Path::new("/work/my repo"),
+        None,
     )
     .unwrap();
     let wezterm = Path::new("/opt/homebrew/bin/wezterm");
@@ -237,6 +370,7 @@ fn every_terminal_run_carries_its_environment_on_the_command_line() {
         None,
         &SessionUse::Resume("u1".into()),
         Path::new("/work"),
+        None,
     )
     .unwrap();
     line.env = vec![
@@ -309,6 +443,11 @@ fn build_and_pickup_open_a_terminal_and_the_rest_run_headless() {
             RunMode::Terminal,
             "{c:?}"
         );
+        assert_eq!(
+            c.default_mode(AgentKind::T3),
+            RunMode::Headless,
+            "T3 has no interactive REPL: {c:?}"
+        );
     }
 }
 
@@ -328,6 +467,9 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
     let shipped = prompt_for(AgentKind::OpenCode, &next, &settings, home, Some(bundled)).unwrap();
     settings.sw_skills = "~/git/sw-dev/skills".into();
     let opencode = prompt_for(AgentKind::OpenCode, &next, &settings, home, Some(bundled)).unwrap();
+    settings.sw_skills = String::new();
+    let t3 = prompt_for(AgentKind::T3, &next, &settings, home, Some(bundled)).unwrap();
+    let t3_no_skills = prompt_for(AgentKind::T3, &next, &settings, home, None);
     let panel = panel_prompt(&claude);
 
     assert_eq!(claude, "/sw:grill \"/s/plans/v1/plan.md\"");
@@ -348,6 +490,17 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
         "Read the skill at /Users/me/git/sw-dev/skills/grill/SKILL.md and follow it, \
          with the argument \"/s/plans/v1/plan.md\".",
         "a filled-in sw skills folder wins"
+    );
+    assert_eq!(
+        t3, shipped,
+        "T3 names the SKILL.md too: t3 passes /sw: commands through as plain text"
+    );
+    assert!(
+        t3_no_skills
+            .unwrap_err()
+            .to_string()
+            .starts_with("T3 Code can't find the sw skills"),
+        "the error names the agent"
     );
     assert_eq!(
         panel,
@@ -376,6 +529,14 @@ fn a_session_value_names_its_agent() {
             agent: AgentKind::OpenCode,
             id: "ses_9".into()
         })
+    );
+    assert_eq!(
+        AgentSession::parse("t3:th-1"),
+        Some(AgentSession {
+            agent: AgentKind::T3,
+            id: "th-1".into()
+        }),
+        "a t3 thread id is a session"
     );
     assert_eq!(AgentSession::parse("vim:1"), None);
     assert_eq!(AgentSession::parse("claude:"), None);
@@ -495,6 +656,8 @@ fn agents_settings_default_to_claude_and_read_from_config() {
     assert_eq!(defaults.claude.interactive, "claude <prompt>");
     assert_eq!(defaults.opencode.headless, "opencode run <prompt>");
     assert_eq!(defaults.opencode.interactive, "opencode --prompt <prompt>");
+    assert_eq!(defaults.t3.headless, "t3 thread start . <prompt> --json");
+    assert_eq!(defaults.t3.interactive, "t3 thread start . <prompt> --json");
     assert_eq!(defaults.idle_minutes, 30);
 
     let file = space.config_dir().join("config.toml");
@@ -558,4 +721,175 @@ fn opencodes_settings_matter_once_it_is_found_or_one_of_them_is_set() {
     for set in [default, skills, commands] {
         assert!(set.shows(AgentKind::OpenCode, false), "{set:?}");
     }
+}
+
+#[test]
+fn t3_settings_show_once_it_is_found_or_one_of_them_is_set() {
+    let plain = AgentsSettings::default();
+    assert!(!plain.shows(AgentKind::T3, false), "nothing set: hidden");
+    assert!(plain.shows(AgentKind::T3, true));
+    assert!(
+        plain.shows(AgentKind::Claude, false),
+        "Claude is always shown"
+    );
+
+    let default = AgentsSettings {
+        default: AgentKind::T3,
+        ..AgentsSettings::default()
+    };
+    let mut commands = AgentsSettings::default();
+    commands.t3.headless.push_str(" --wait");
+    let provider = AgentsSettings {
+        t3_provider: "claudeAgent".to_string(),
+        ..AgentsSettings::default()
+    };
+    let model = AgentsSettings {
+        t3_model: "claude-haiku-5-5".to_string(),
+        ..AgentsSettings::default()
+    };
+    let output = AgentsSettings {
+        t3_output: T3Output::Final,
+        ..AgentsSettings::default()
+    };
+    let poll = AgentsSettings {
+        t3_poll_secs: 5,
+        ..AgentsSettings::default()
+    };
+    for set in [default, commands, provider, model, output, poll] {
+        assert!(set.shows(AgentKind::T3, false), "{set:?}");
+    }
+}
+
+#[test]
+fn each_step_picks_its_agent_and_model() {
+    let mut settings = AgentsSettings {
+        default: AgentKind::OpenCode,
+        claude_model: "sonnet".into(),
+        t3_model: "claude-haiku-5-5".into(),
+        ..AgentsSettings::default()
+    };
+
+    assert_eq!(settings.step_choice("grill"), None, "no row: no override");
+    assert_eq!(
+        settings.agent_for_step("grill"),
+        AgentKind::OpenCode,
+        "a step without a row runs the default agent"
+    );
+    assert_eq!(
+        settings.model_for_step("grill"),
+        None,
+        "OpenCode has no default model set"
+    );
+
+    settings.steps.insert(
+        "grill".to_string(),
+        StepChoice {
+            agent: AgentKind::T3,
+            model: "claude-sonnet-5-6".to_string(),
+        },
+    );
+    settings.steps.insert(
+        "build".to_string(),
+        StepChoice {
+            agent: AgentKind::Claude,
+            model: String::new(),
+        },
+    );
+    assert_eq!(settings.step_choice("grill").unwrap().agent, AgentKind::T3);
+    assert_eq!(settings.agent_for_step("grill"), AgentKind::T3);
+    assert_eq!(
+        settings.model_for_step("grill"),
+        Some("claude-sonnet-5-6"),
+        "the step's own model wins"
+    );
+    assert_eq!(settings.agent_for_step("build"), AgentKind::Claude);
+    assert_eq!(
+        settings.model_for_step("build"),
+        Some("sonnet"),
+        "a step's empty model falls back to its agent's default"
+    );
+    assert_eq!(
+        settings.model_for_step("spec"),
+        None,
+        "a step with no row takes the default agent's (unset) model"
+    );
+    assert_eq!(settings.model_for(AgentKind::T3), Some("claude-haiku-5-5"));
+}
+
+#[test]
+fn the_new_agents_settings_round_trip_and_old_configs_still_parse() {
+    let space = TempSpace::new();
+    let config = space.config();
+    let file = space.config_dir().join("config.toml");
+
+    // An old config: `[agents]` without the new fields.
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("\n[agents]\ndefault = \"t3\"\nidle_minutes = 10\n");
+    std::fs::write(&file, text).unwrap();
+    let old = config.load_settings().unwrap().agents;
+    assert_eq!(old.default, AgentKind::T3);
+    assert_eq!(old.t3.headless, "t3 thread start . <prompt> --json");
+    assert_eq!(old.t3_output, T3Output::Live);
+    assert_eq!(old.t3_poll_secs, 1);
+    assert!(old.steps.is_empty());
+
+    let mut settings = AgentsSettings {
+        claude_model: "sonnet".into(),
+        opencode_model: "anthropic/claude-sonnet-4".into(),
+        t3_provider: "claudeAgent".into(),
+        t3_model: "claude-haiku-5-5".into(),
+        t3_output: T3Output::Final,
+        t3_poll_secs: 3,
+        ..AgentsSettings::default()
+    };
+    settings.steps.insert(
+        "grill".to_string(),
+        StepChoice {
+            agent: AgentKind::T3,
+            model: "claude-sonnet-5-6".to_string(),
+        },
+    );
+    let full = Settings {
+        agents: settings.clone(),
+        ..Settings::default()
+    };
+    config.save_settings(&full).unwrap();
+
+    assert_eq!(config.load_settings().unwrap().agents, settings);
+}
+
+#[test]
+fn a_terminal_runs_model_is_an_interactive_flag_for_claude_and_opencode() {
+    let settings = AgentsSettings::default();
+    let line = |agent, model| {
+        interactive_command(
+            &settings,
+            agent,
+            Some("do it"),
+            &SessionUse::New("s1".into()),
+            &cwd(),
+            model,
+        )
+        .unwrap()
+        .to_string()
+    };
+
+    assert_eq!(
+        line(AgentKind::Claude, Some("opus")),
+        "claude --session-id s1 --model opus 'do it'"
+    );
+    assert_eq!(
+        line(AgentKind::OpenCode, Some("anthropic/claude-sonnet-4")),
+        "opencode --session s1 --model anthropic/claude-sonnet-4 --prompt 'do it'"
+    );
+    assert_eq!(
+        line(AgentKind::T3, Some("claude-haiku-5-5")),
+        "t3 thread start . 'do it' --json",
+        "T3 Code's model is the thread's: never a flag here"
+    );
+    assert_eq!(
+        line(AgentKind::Claude, Some("  ")),
+        "claude --session-id s1 'do it'",
+        "a blank model is no flag"
+    );
 }

@@ -2,7 +2,8 @@
 //! more than N days ago has its Claude transcripts moved to the Trash (a
 //! fake that moves them into a temp folder and records each), its OpenCode
 //! sessions deleted through `opencode` (a fake runner: missing → skipped and
-//! reported), and its run log and `.session` files (the plan's and its
+//! reported), its T3 Code threads left in T3 Code (its CLI can't delete
+//! them), and its run log and `.session` files (the plan's and its
 //! tickets') deleted. Pages, worktrees and a plan Done 6 days ago stay.
 
 mod support;
@@ -394,4 +395,37 @@ fn a_longer_window_or_zero_days_cleans_nothing() {
     }
     assert!(w.a.exists());
     assert_eq!(w.log.runs("plan-old").len(), 3);
+}
+
+#[test]
+fn a_t3_thread_stays_in_t3_and_never_blocks_the_cleanup() {
+    let w = world();
+    w.log
+        .append(&run(5, "plan-old", AgentKind::T3, "th-1", None))
+        .unwrap();
+    let space = w.env.spaces().default_space().clone();
+    let trash = FakeTrash::new();
+    let opencode = FakeOpenCode::new(true);
+
+    let done = space.clean_up_sessions(7, today(), &w.log, &w.env.home(), &opencode, &trash);
+
+    assert_eq!(
+        done.opencode,
+        vec!["oc-1".to_string()],
+        "OpenCode's session is still deleted"
+    );
+    assert!(
+        done.skipped.is_empty(),
+        "t3's CLI has no thread delete, so nothing is skipped and the logs still go"
+    );
+    assert!(w.log.runs("plan-old").is_empty());
+    assert!(
+        !opencode
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.contains("th-1")),
+        "no CLI is asked about the thread"
+    );
 }

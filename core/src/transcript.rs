@@ -3,8 +3,8 @@
 //! JSON lines at `~/.claude/projects/<project>/<session id>.jsonl`, where
 //! `<project>` is the folder it ran in with every character that isn't a
 //! letter or digit turned into `-` (`/Users/me/.config` →
-//! `-Users-me--config`). OpenCode keeps no such file slate can read, so it
-//! has none here.
+//! `-Users-me--config`). OpenCode and T3 Code keep no such file slate
+//! can read, so they have none here.
 
 use std::path::{Path, PathBuf};
 
@@ -52,7 +52,7 @@ pub fn find_claude_transcript(home: &Path, cwd: &Path, id: &str) -> Option<PathB
 pub fn transcript_of(home: &Path, cwd: &Path, agent: AgentKind, id: &str) -> Option<PathBuf> {
     match agent {
         AgentKind::Claude => find_claude_transcript(home, cwd, id),
-        AgentKind::OpenCode => None,
+        AgentKind::OpenCode | AgentKind::T3 => None,
     }
 }
 

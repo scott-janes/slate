@@ -47,7 +47,10 @@ fn custom() -> Settings {
         agents: Default::default(),
         notifications: Default::default(),
         history: Default::default(),
-        semantic: SemanticSettings { enabled: true },
+        semantic: SemanticSettings {
+            enabled: true,
+            ..SemanticSettings::default()
+        },
     }
 }
 
@@ -86,7 +89,10 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             notifications: Default::default(),
             history: Default::default(),
             // Semantic search is off until it is turned on (the model downloads then).
-            semantic: SemanticSettings { enabled: false },
+            semantic: SemanticSettings {
+                enabled: false,
+                ..SemanticSettings::default()
+            },
         }
     );
     assert!(
@@ -351,7 +357,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
             "history": { "quiet_seconds": 60, "off": [] },
-            "semantic": { "enabled": true }
+            "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" }
         })
     );
     json["keys"] = keys;
