@@ -24,7 +24,9 @@ runs with for good. With T3 Code every step runs in the background (it
 has no terminal), a worktree build too: approvals happen in the T3 Code
 app, where the thread shows too (**Open in T3 Code** in the Agent panel
 goes there, and the panel says when T3 Code is waiting on you), and
-**Stop** in slate only stops waiting — the turn keeps going there. A
+**Stop** in slate only stops waiting — the turn keeps going there (T3
+Code's CLI can't stop one), so slate says so and gives the **Open in T3
+Code** link to stop it in T3 Code. A
 worktree build adds its worktree to T3 Code as a project of its own, so
 its thread works in the worktree; T3 Code keeps that project, and its
 threads, after slate removes the merged worktree.

@@ -53,8 +53,8 @@ struct Seen {
     started: bool,
     /// T3 Code was asking the user something at the last poll.
     waiting: bool,
-    /// The thread's link in T3 Code has been shown.
-    linked: bool,
+    /// The thread's link in T3 Code, once a poll gave it (and shown).
+    link: Option<String>,
 }
 
 impl Poller {
@@ -121,6 +121,9 @@ impl Poller {
         };
         let now = (self.now)();
         live.last_active = now;
+        if live.t3_link.is_none() {
+            live.t3_link = seen.link.clone();
+        }
         let run = live.run;
         match outcome {
             Outcome::Working { waiting } => {
@@ -203,11 +206,11 @@ fn parse(
     };
     let thread = &v["thread"];
     // The thread's page in T3 Code, once: where to watch or answer it.
-    if !seen.linked
+    if seen.link.is_none()
         && let Some(link) = thread["link"].as_str()
     {
         new_lines.push(format!("{T3_THREAD} {link}"));
-        seen.linked = true;
+        seen.link = Some(link.to_string());
     }
     let ours = |key: &str| thread[key].as_str() == Some(run_id);
     let active = ours("activeRunId");

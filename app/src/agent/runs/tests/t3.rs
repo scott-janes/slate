@@ -327,7 +327,7 @@ fn stopping_a_live_t3_run_ends_the_poller() {
         "thread show mcp:9 --messages 200 --json".into(),
         (
             0,
-            r#"{"thread":{"status":"running","activeRunId":"r1","latestRunId":"r1"},"messages":[]}"#.into(),
+            r#"{"thread":{"status":"running","activeRunId":"r1","latestRunId":"r1","link":"https://app.t3.codes/threads/e/mcp%3A9"},"messages":[]}"#.into(),
         ),
     );
     r.fake.play(
@@ -353,6 +353,72 @@ fn stopping_a_live_t3_run_ends_the_poller() {
     );
     let record = ended(&r, run.id).unwrap();
     assert_eq!(record.exit_code, None, "{record:?}");
+    // Slate can't stop the thread: the panel says so, with the way there.
+    let link = "Open in T3 Code: https://app.t3.codes/threads/e/mcp%3A9".to_string();
+    assert_eq!(
+        outputs(&r),
+        [
+            link.clone(),
+            "Stopped following: the turn keeps running in T3 Code, stop it there".to_string(),
+            link,
+        ]
+    );
+    assert!(notices(&r).contains(
+        &"Stopped following: the turn keeps running in T3 Code, stop it there".to_string()
+    ));
+}
+
+/// The toasts the runs sent.
+fn notices(r: &Rig) -> Vec<String> {
+    r.events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Notice { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A Final-mode resume learns the thread's page from `send`'s line;
+/// Stop points there. A run with no link still says where it went on.
+#[test]
+fn stopping_a_final_t3_run_points_to_its_thread() {
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::Resume("mcp:5".into()),
+    );
+    req.settings.t3_output = T3Output::Final;
+    r.runs.run(req.clone()).unwrap();
+    r.fake.play(
+        0,
+        ProcessEvent::Line(r#"{"threadId":"mcp:5","link":"https://app.t3.codes/threads/e/mcp%3A5","runId":"r2","status":"starting"}"#.into()),
+    );
+    assert!(r.runs.stop("chalk", "plans/v1/plan.md"));
+    let shown = outputs(&r);
+    assert_eq!(
+        shown.last().map(String::as_str),
+        Some("Open in T3 Code: https://app.t3.codes/threads/e/mcp%3A5"),
+        "{shown:?}"
+    );
+
+    let r = rig();
+    req.session = Some(SessionUse::New("ph".into()));
+    r.runs.run(req).unwrap();
+    r.runs.stop("chalk", "plans/v1/plan.md");
+    assert_eq!(
+        outputs(&r),
+        ["Stopped following: the turn keeps running in T3 Code, stop it there".to_string()]
+    );
 }
 
 /// A run replaced after Stop leaves its poller silent: no more `show`
@@ -385,9 +451,10 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
         "thread show mcp:7 --messages 200 --json"
     ) > 0));
     let calls = shows(&r, "thread show mcp:7 --messages 200 --json");
-    let lines = output_count(&r, first.id);
 
     r.runs.stop("chalk", "plans/v1/plan.md");
+    // Counted after Stop's own line: the poller must add none.
+    let lines = output_count(&r, first.id);
     let second = r
         .runs
         .run(request(
@@ -411,7 +478,17 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
     );
     assert!(until(5000, || ended(&r, second.id).is_some()));
     assert_eq!(ended(&r, second.id).unwrap().exit_code, Some(0));
-    assert_eq!(outputs(&r), ["done".to_string()], "the new run streams");
+    let second_lines: Vec<String> = r
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Output { run, line } if *run == second.id => Some(line.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(second_lines, ["done".to_string()], "the new run streams");
 
     // The old poller's wake-up window has passed (interval is 1s).
     std::thread::sleep(std::time::Duration::from_millis(1400));

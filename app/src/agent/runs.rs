@@ -130,6 +130,9 @@ struct Live {
     /// `send` both print one): the poller follows only this run's
     /// messages and status, never the thread's earlier runs.
     t3_run: Option<String>,
+    /// The t3 thread's page in T3 Code, once a line or a poll named it:
+    /// where Stop sends the user, since slate can't stop the thread.
+    t3_link: Option<String>,
 }
 
 impl Live {
@@ -540,6 +543,7 @@ impl AgentRuns {
             log: Default::default(),
             poll: poll.clone(),
             t3_run: None,
+            t3_link: None,
         };
         set_activity(
             self.activity.as_deref(),
@@ -610,6 +614,9 @@ impl AgentRuns {
                         (agent == AgentKind::T3).then(|| t3_run_id(&line)).flatten()
                     {
                         live.t3_run = Some(run_id);
+                    }
+                    if let Some(link) = (agent == AgentKind::T3).then(|| t3_link(&line)).flatten() {
+                        live.t3_link = Some(link);
                     }
                     if let Some(id) = &t3_id
                         && live.session != *id
@@ -761,6 +768,19 @@ impl AgentRuns {
             .run
             .and_then(|run| finish(&mut inner, run, None, (self.now)()));
         drop(inner);
+        // t3's CLI can't stop a thread: Stop only stops slate following
+        // it, so the panel and a toast say so, with the way to T3 Code.
+        if let (AgentKind::T3, Some(run)) = (live.agent, &ended) {
+            let mut lines = vec![T3_STOPPED.to_string()];
+            lines.extend(live.t3_link.as_ref().map(|l| format!("{T3_THREAD} {l}")));
+            for line in lines {
+                (self.emit)(AgentEvent::Output { run: run.id, line });
+            }
+            (self.emit)(AgentEvent::Notice {
+                text: T3_STOPPED.to_string(),
+                error: false,
+            });
+        }
         if let Some(run) = ended {
             (self.emit)(AgentEvent::Run { run: Box::new(run) });
         }

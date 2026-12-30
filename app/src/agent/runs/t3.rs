@@ -15,6 +15,12 @@ pub(super) fn t3_thread_id(line: &str) -> Option<String> {
     v["threadId"].as_str().map(str::to_string)
 }
 
+/// The `link` of a t3 `--json` line (`send` prints the thread's page).
+pub(super) fn t3_link(line: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    v["link"].as_str().map(str::to_string)
+}
+
 /// The `runId` of a t3 `--json` line: the run `start` or `send` began.
 pub(super) fn t3_run_id(line: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -199,6 +205,11 @@ pub(super) fn prepare(
 /// The panel's line when T3 Code is asking the user something (an
 /// approval, a question): it is answered in T3 Code.
 pub(super) const T3_WAITING: &str = "T3 Code is waiting on you: answer it in T3 Code";
+
+/// What Stop says about a t3 run: the thread goes on in T3 Code (its
+/// CLI has no way to stop one), where it is stopped.
+pub(super) const T3_STOPPED: &str =
+    "Stopped following: the turn keeps running in T3 Code, stop it there";
 
 /// What the panel's line with a live run's thread link starts with.
 pub(super) const T3_THREAD: &str = "Open in T3 Code:";
