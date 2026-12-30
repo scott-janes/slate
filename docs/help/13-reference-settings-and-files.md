@@ -15,7 +15,7 @@ to find a setting by what it does.
 | Search | semantic search on or off, and its model |
 | Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
 | Spaces | what Claude may do in each Space; History: the auto-commit quiet period (5 seconds or more), and auto-commit per Space |
-| Agents | the default agent, the terminal, idle sessions, the exact commands, sw skills folder, Connect |
+| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, idle sessions, the exact commands, sw skills folder, Connect |
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |
 | Startup | the Space a new window opens, the mode it starts in, reopening the last session |
@@ -27,12 +27,27 @@ to find a setting by what it does.
 - **Terminal**: WezTerm, Terminal, Ghostty or iTerm. Automatic is WezTerm
   when it is installed (a new tab in the running WezTerm), else Terminal.
 - **End idle sessions after**: minutes (30).
-- **sw skills folder**: optional. OpenCode can't load Claude Code plugins,
-  so its prompt names a skill's `SKILL.md`: empty uses the skills slate
+- **Steps**: each sw step (Grill, Write spec, Build, Tickets, Pickup,
+  Triage) runs with the agent and model set on its row, else the default
+  agent and that agent's default model. Each agent's **Model** picker
+  lists what slate found (Claude's aliases, `opencode models`, T3 Code's
+  providers) with **Refresh**; type the model when there's no list —
+  T3 Code's model ids live inside a registered project, so the CLI never
+  lists them outside one.
+- **T3 Code**: **Output** — Live polling (the Agent panel follows the
+  thread while it runs) or Final reply only; **Poll every** seconds
+  (1–60) in Live mode. T3 Code runs every step in the background: its
+  approvals and its threads live in the T3 Code app.
+- **sw skills folder**: optional. OpenCode and T3 Code can't load Claude
+  Code plugins (T3 Code passes `/sw:` to its provider as plain text),
+  so their prompt names a skill's `SKILL.md`: empty uses the skills slate
   ships (its copy in slate's data folder, `.plugin/skills`); set it to a
   working copy's `skills/` to try changes.
-- Each agent's commands are in `config.toml` under `[agents.claude]` and
-  `[agents.opencode]`, with `<prompt>` where the prompt goes.
+- Each agent's commands are in `config.toml` under `[agents.claude]`,
+  `[agents.opencode]` and `[agents.t3]`, with `<prompt>` where the prompt
+  goes; its default model is in `[agents]` beside them (`claude_model`,
+  `opencode_model`, `t3_provider` + `t3_model`), the per-step rows in
+  `[agents.steps]`.
 
 **Connect** checks each agent, reading only. A check that fails has
 **Fix…** (slate shows the command, and runs it only when you click **Run
@@ -40,9 +55,10 @@ it**) or **How to fix** (commands to copy):
 
 | Check | Looks at | Fix |
 |---|---|---|
-| CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`) |
-| slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json` | `claude mcp add --scope user slate -- slate mcp`; OpenCode: slate adds it, backing the file up first |
-| sw skills available | `claude plugin list --json` (`sw@slate`, loading from slate's copy); OpenCode: the sw skills folder, else the skills slate ships | **Install**: slate refreshes its copy, removes the old sw plugin from before slate shipped it, then runs `claude plugin marketplace add <slate's copy>` and `claude plugin install sw@slate`. **Update**, when `sw@slate` is at another version than slate carries ("sw X installed, slate carries Y"): slate refreshes its copy, then runs `claude plugin marketplace update slate` and `claude plugin update sw@slate`. **Reinstall**, on an installed row: slate copies its skills again whatever the version, then runs Update's commands. Restart Claude sessions after any of them. OpenCode: none needed |
+| CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`; T3 Code: `brew install --cask t3-code`) |
+| T3 Code server running | `t3 thread show` against T3 Code's server | start T3 Code (or `t3 service install` for the background service), then Check again |
+| slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json`; T3 Code: `~/.t3/userdata/settings.json` under `mcpServers` | `claude mcp add --scope user slate -- slate mcp`; OpenCode and T3 Code: slate adds it, backing the file up first |
+| sw skills available | `claude plugin list --json` (`sw@slate`, loading from slate's copy); OpenCode: the sw skills folder, else the skills slate ships; T3 Code: Claude Code's plugins (its Claude provider loads them) | **Install**: slate refreshes its copy, removes the old sw plugin from before slate shipped it, then runs `claude plugin marketplace add <slate's copy>` and `claude plugin install sw@slate`. **Update**, when `sw@slate` is at another version than slate carries ("sw X installed, slate carries Y"): slate refreshes its copy, then runs `claude plugin marketplace update slate` and `claude plugin update sw@slate`. **Reinstall**, on an installed row: slate copies its skills again whatever the version, then runs Update's commands. Restart Claude sessions after any of them. OpenCode: none needed; T3 Code: the same fixes as Claude Code (its skills come through Claude Code's plugins) |
 
 On start, slate checks Claude Code's sw plugin once: at another version,
 a toast points at **Update** here. Nothing updates until you click it.

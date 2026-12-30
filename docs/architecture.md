@@ -152,11 +152,17 @@ is `space-format/` (start at its `index.md`).
   slug columns, other tables skipped; `slugs`, `with_repo`), for
   `repo_status.rs` and `run_project.rs`.
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
-  settings, the prompt for a Page's next step (Claude `/sw:<cmd>`, OpenCode
-  told to read the skill's SKILL.md; a headless run's prompt ends with
+  settings (per-step agent and model in `steps`, keyed by
+  `SwCommand::name`; each agent's default model; T3 Code's provider,
+  output mode and poll interval), the prompt for a Page's next step
+  (Claude `/sw:<cmd>`, OpenCode
+  and T3 Code told to read the skill's SKILL.md; a headless run's prompt ends with
   `PANEL_NOTE`, `[slate panel run] …`, so the skills ask through a question
   round and `wait_for_answers` and use no shell), the exact headless / interactive /
-  terminal command lines (never skipping permissions), a plan's
+  terminal command lines (never skipping permissions, carrying the
+  run's model where it applies: `--model` for Claude and OpenCode,
+  `--provider` + `--model` on a new T3 thread; T3 Code has no REPL, so every T3 step
+  runs headless and its approvals happen in the T3 Code app), a plan's
   agent session (`agent_session.rs`: kept in the run store by the plan's
   `uid:`, or a lone Page's by its own, `Space::session_page`; Send answers
   runs a round's `skill:` on its `page:`, `Space::answers_step`; an older `agent_session:` line moved there) and the run's cwd (project repo from `_config.md`, else
@@ -182,7 +188,8 @@ is `space-format/` (start at its `index.md`).
   Done more than `[agents] cleanup_days` (`Space::clean_up_sessions`):
   its Claude transcripts (and each one's folder) to the Trash through
   `Trash` (`SystemTrash` runs macOS `trash`), its OpenCode sessions with
-  `opencode session delete`, its and its tickets' run logs and `.session`
+  `opencode session delete` (T3 Code's threads stay in T3 Code: its CLI
+  can't delete one, so only slate's logs go), its and its tickets' run logs and `.session`
   files deleted (kept when something was skipped, to retry), never a Page;
   a plan with a run under way waits, a session another log uses
   (`RunLog::sessions_elsewhere`) stays; `Cleanup` is the report; `transcript.rs` reads Claude Code's
@@ -219,11 +226,12 @@ is `space-format/` (start at its `index.md`).
   which only a build with slate-core's `fake-embedder` feature honours: the
   app's dev-dependency turns it on for tests), and `[semantic] enabled`
   (`SemanticSettings`, off by default).
-- `minilm.rs` is the real embedder: all-MiniLM-L6-v2 through fastembed, kept
+- `embedding.rs` is the embedder models: a catalog of six local ONNX
+  models through fastembed (`[semantic] model` picks one), kept
   in `<cache root>/.models` (`SpacesConfig::models_dir`), `download` (only
-  when turned on, with progress from the folder's size against
-  `MODEL_BYTES`), `embedder` (never downloads:
-  `Unavailable::Off`/`NotDownloaded`). No test loads or downloads the real
+  when turned on or asked for, with progress from the folder's size against
+  the model's bytes), `embedder` (never downloads:
+  `Unavailable::Off`/`NotDownloaded`/`Unknown`). No test loads or downloads the real
   model.
 - `capture.rs` is quick capture (`Capture::Todo`/`Note` into the default
   Space: `todo.md`, or a `needs-triage` note in the Inbox under a free slug
@@ -312,7 +320,7 @@ is `space-format/` (start at its `index.md`).
   protocol, from each request's `_meta`, `claude-code` shown as `claude`,
   else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout.
   `search` opens the Space's index per call: `mode: text` the tantivy one,
-  `mode: semantic` the vectors (`minilm::embedder` from `[semantic]`: an
+  `mode: semantic` the vectors (`embedding::embedder` from `[semantic]`: an
   error while off or the model isn't downloaded; `SLATE_EMBEDDER=fake` gives
   the fake embedder in a test build, which the stdio tests use). Its writes
   are noted in an `AutoCommit` (ticked every 500 ms, flushed when the client
@@ -410,8 +418,13 @@ is `space-format/` (start at its `index.md`).
   - `capture.rs` quick capture (the system-wide shortcut) and
     notifications (a click opens the Page).
   - `agents.rs` the agent runner's side of the commands (`AgentEnv`, with
-    the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run,
-    a plan's sessions). `setup.rs` refreshes the copy on start; a failure is
+    the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run
+    with its step's agent and model, a plan's sessions;
+    `agent_model_options` the model pickers: Claude's static aliases — no
+    CLI lists them —, `opencode models`, T3 Code's providers from its
+    `settings.json` (its model ids live inside a registered project, so
+    the model is typed).
+    `setup.rs` refreshes the copy on start; a failure is
     kept for Connect's skills row.
   - `setup.rs` `run`: plugins, `State`, the background threads (idle
     agents, auto-commit), deep links, the command list.
@@ -419,28 +432,42 @@ is `space-format/` (start at its `index.md`).
 - `app/src/semantic.rs` is `SpaceSemantic` (the embedder loaded once on,
   each Space's vectors warmed and followed like `SpaceSearch` while on;
   `enable` downloads the model with `semantic-progress` events and only
-  then saves `[semantic] enabled`, `disable`; `indexing` says, without
+  then saves `[semantic] enabled`, `disable`; `model_rows`,
+  `download_model` and `delete_model` back Settings → Search's list,
+  Download and Delete (the active model's delete is refused), and
+  `[semantic] model` names the catalog's model — another model's vectors
+  rebuild when the index next opens; `indexing` says, without
   waiting, whether a semantic search would wait for the vectors to be
   embedded (`search_indexing` with `semantic`); the `semantic_search`,
   `similar_pages`, `semantic_status`, `enable_semantic`,
-  `disable_semantic` commands).
+  `disable_semantic`, `semantic_model_list`, `semantic_model_download`
+  and `semantic_model_delete` commands).
 - `app/src/repo.rs` is `RepoStatusCache` (a ticket's repo status, async,
   cached ~20 s per ticket).
 - `app/src/agent/` runs agents: `process.rs` the `ProcessRunner` trait
   (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
-  `AgentRuns` (one live Claude stream-json process per plan, or per
+  `AgentRuns` (one live process per plan — Claude's stream-json one
+  lives between its messages, OpenCode and T3 Code run one process per
+  message, and a live T3 run's launcher exits once the server names the
+  thread, `runs/poll.rs` polling `t3 thread show` until the run ends
+  (Stop stops the polling; the thread keeps running in T3 Code) — or per
   ticket for a run in the ticket's own session (`RunRequest::ticket`,
   a worktree build), so two tickets of one plan run at once; reused
   between runs, idle reaping, history kept in the plans' run logs through
   `with_log`, each headless run's agent activity through `with_activity`
-  (working on a run, waiting at Claude's `result`, gone at exit or Stop),
+  (working on a run, waiting at Claude's `result`, gone at exit, Stop or
+  a terminal T3 status),
   `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
   cli list` succeeds, else a detached `wezterm start`; a titled run (a
   worktree build, its ticket's id) names Ghostty's window with `--title`,
   Terminal's and iTerm's by the title escape, WezTerm's tab with `cli
   set-tab-title`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
-  UI confirms; OpenCode's config is backed up first); `sw_install.rs`
+  UI confirms; OpenCode's config and T3 Code's `settings.json` are backed
+  up first; T3's rows probe the server with `t3 thread show`, its MCP
+  server under `mcpServers` in `~/.t3/userdata/settings.json`, and its
+  skills through Claude Code's plugins); `models.rs` the Settings →
+  Agents model discovery (`model_options`); `sw_install.rs`
   Claude Code's sw row and its fix, `sw_fix` (`claude plugin list --json`
   read for `sw@slate` loading from slate's copy at the version slate
   carries; Install refreshes the copy, uninstalls the old
@@ -634,7 +661,11 @@ is `space-format/` (start at its `index.md`).
 - `lib/themes.ts` passes every theme through `legible` (text tokens nudged
   to 4.5:1), checked by `lib/contrast.test.ts`.
 - **Settings** (`lib/Settings.svelte`, `SPC ,` or ⌘,) is a section list
-  (`SECTIONS`) and grouped `SettingRow`s, with search and Reset to defaults;
+  (`SECTIONS`) and grouped `SettingRow`s, with search and Reset to
+  defaults; `lib/ModelSetting.svelte` is Search's embedder model picker
+  (six models with size and dimensions, ✓ when downloaded, · active;
+  Download behind a `semantic-progress` bar, Delete behind a second
+  click; switching re-embeds every Page);
   its Help section is `lib/help/Help.svelte` (`SPC ?`, F1; `?` in a view
   opens Reference: keys) over `docs/help/*.md`, bundled with `?raw`
   (`lib/help/topics.ts`: headings, search, `MOVED` for the topics that
@@ -651,9 +682,13 @@ is `space-format/` (start at its `index.md`).
   alternative to Copy for Claude, which stays): `agents.svelte.ts`
   (`AgentStore`: runs, streamed output, presence and agent activity, read
   every 5 s; `pageBadge` the badge rule; `SPC a a` / `⌘↵` / `SPC a
-  s` / `SPC a p`), `stream.ts` (stream-json lines as readable output),
+  s` / `SPC a p`), `stream.ts` (stream-json lines, and T3 Code's one
+  JSON line, as readable output),
   `AgentPanel.svelte` (the bottom panel), `AgentSettings.svelte` (Settings →
-  Agents with Connect), `PresenceBadge.svelte` ("Claude · working" / "· waiting",
+  Agents with Connect, `StepSettings.svelte`'s Steps table: each sw step's
+  agent and model, and `ModelPicker.svelte` per agent: the discovered
+  models with Refresh, free-text when a list can't be found),
+  `PresenceBadge.svelte` ("Claude · working" / "· waiting",
   else "· edited 2m ago", on cards, ticket rows, the Page header;
   TODAY lists sessions), `RunButton.svelte`
   (WRITE header's "Run ▸ <step>" split button and menu, from `next_step`),
