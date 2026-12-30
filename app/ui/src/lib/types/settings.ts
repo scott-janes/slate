@@ -74,8 +74,8 @@ export interface Settings {
   history?: HistorySettings;
   /** `[notifications]` (slate-core `NotificationSettings`). Left out: the defaults. */
   notifications?: NotificationSettings;
-  /** `[semantic]`: switched only by `enableSemantic`/`disableSemantic` (saving settings keeps it). */
-  semantic?: { enabled: boolean };
+  /** `[semantic]`: `enabled` switched only by `enableSemantic`/`disableSemantic`; `model` saved with the settings (a change re-embeds). */
+  semantic?: { enabled: boolean; model: string };
 }
 
 /** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */

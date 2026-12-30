@@ -1,0 +1,107 @@
+<script lang="ts">
+  // Settings → Agents' per-step table: which agent (and model) runs each step
+  // of the sw flow — Grill, Write spec, Build, Tickets, Pickup, Triage. A row
+  // with none runs the default agent (and its default model); Reset clears a
+  // row back to that. The model column is the agent's picker (ModelPicker).
+  import type { AgentsSettings, AgentKind, ModelOptions, StepChoice } from "../types/agents";
+  import { splitModel } from "./modelFields";
+  import ModelPicker from "./ModelPicker.svelte";
+
+  interface Props {
+    settings: AgentsSettings;
+    /** The models found per agent (null: loading). */
+    modelOptions: Partial<Record<AgentKind, ModelOptions | null>>;
+    /** Saves a change to the agents settings (Settings' save). */
+    save: (change: (next: AgentsSettings) => void) => void;
+    /** Re-reads one agent's models. */
+    refresh: (agent: AgentKind) => void;
+  }
+
+  let { settings, modelOptions, save, refresh }: Props = $props();
+
+  const STEPS: { key: string; label: string }[] = [
+    { key: "grill", label: "Grill" },
+    { key: "spec", label: "Write spec" },
+    { key: "build", label: "Build" },
+    { key: "tickets", label: "Tickets" },
+    { key: "pickup", label: "Pickup" },
+    { key: "triage", label: "Triage" },
+  ];
+
+  const row = (key: string): StepChoice | undefined => settings.steps?.[key];
+  /** The row's agent: its own, else the default agent. */
+  const rowAgent = (key: string): AgentKind => row(key)?.agent ?? settings.default;
+  /** The row's model: its own, else the agent's default model (T3's shows `provider: model`). */
+  const rowModel = (key: string): string => {
+    const model = row(key)?.model ?? "";
+    if (!model) return "";
+    return rowAgent(key) === "t3" && settings.t3_provider ? `${settings.t3_provider}: ${model}` : model;
+  };
+
+  function setAgent(key: string, agent: AgentKind) {
+    save((a) => {
+      a.steps = { ...(a.steps ?? {}) };
+      // The model belongs to the old agent's id space: it goes with it.
+      a.steps[key] = { agent, model: "" };
+    });
+  }
+
+  function setModel(key: string, value: string) {
+    save((a) => {
+      a.steps = { ...(a.steps ?? {}) };
+      // T3's options are `provider: model`: the model goes on the row, the
+      // provider is the one setting T3 Code runs use, so they stay paired.
+      const { provider, model } = splitModel(value);
+      if (provider && rowAgent(key) === "t3") a.t3_provider = provider;
+      a.steps[key] = { agent: rowAgent(key), model };
+    });
+  }
+
+  function reset(key: string) {
+    save((a) => {
+      a.steps = { ...(a.steps ?? {}) };
+      delete a.steps[key];
+    });
+  }
+</script>
+
+<fieldset>
+  <legend class="mb-2 text-[13px] font-semibold">Steps</legend>
+  <p class="mb-2 text-xs text-chrome-muted">
+    Which agent (and model) runs each step of the flow. A row with none runs the default agent. The model column offers what slate found for
+    that agent; Custom… types any id.
+  </p>
+  <div class="panel" data-testid="step-table">
+    {#each STEPS as step (step.key)}
+      <div class="flex flex-wrap items-center gap-3 border-b border-chrome-border px-4 py-2.5 last:border-b-0" data-step={step.key}>
+        <span class="w-24 shrink-0 text-[13px] font-medium">{step.label}</span>
+        <select
+          class="field w-36"
+          aria-label="{step.label} agent"
+          value={rowAgent(step.key)}
+          onchange={(e) => setAgent(step.key, e.currentTarget.value as AgentKind)}
+        >
+          <option value="claude">Claude Code</option>
+          <option value="opencode">OpenCode</option>
+          <option value="t3">T3 Code</option>
+        </select>
+        <ModelPicker
+          agent={rowAgent(step.key)}
+          value={rowModel(step.key)}
+          options={modelOptions[rowAgent(step.key)] ?? null}
+          onchange={(v) => setModel(step.key, v)}
+          onrefresh={() => refresh(rowAgent(step.key))}
+          testid={`step-model-${step.key}`}
+          label="{step.label} model"
+        />
+        <button
+          class="btn btn-quiet btn-sm ml-auto"
+          data-testid={`step-reset-${step.key}`}
+          disabled={!row(step.key)}
+          title="This step runs the default agent again"
+          onclick={() => reset(step.key)}>Reset</button
+        >
+      </div>
+    {/each}
+  </div>
+</fieldset>

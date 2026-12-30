@@ -147,8 +147,8 @@ describe("the WRITE header's run button", () => {
     expect(backend.of("agent_run")[0].args).toMatchObject({ space: "notes", path: PLAN, agent: null, mode: null });
   });
 
-  it("▾ opens the menu: Claude Code, OpenCode, Copy for Claude, Open in terminal", async () => {
-    const backend = await write(TICKET, { agentPaths: { claude: "/c/claude", opencode: "/c/opencode" } });
+  it("▾ opens the menu: Claude Code, OpenCode, T3 Code, Copy for Claude, Open in terminal", async () => {
+    const backend = await write(TICKET, { agentPaths: { claude: "/c/claude", opencode: "/c/opencode", t3: "/c/t3" } });
     await runButton();
 
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
@@ -156,13 +156,21 @@ describe("the WRITE header's run button", () => {
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Run with Claude Code SPC a a",
       "Run with OpenCode SPC a s",
+      "Run with T3 Code SPC a s",
       "Copy for Claude SPC c",
       "Open in terminal",
     ]);
 
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Run with OpenCode" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Run with T3 Code" }));
     await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
-    expect(backend.of("agent_run")[0].args).toMatchObject({ agent: "opencode" });
+    expect(backend.of("agent_run")[0].args).toMatchObject({ agent: "t3" });
+
+    await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
+    // The menu closed on the pick above: it is a new element now.
+    const reopened = screen.getByRole("menu", { name: "Run Build TICK-021" });
+    await userEvent.click(within(reopened).getByRole("menuitem", { name: "Run with OpenCode" }));
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(2));
+    expect(backend.of("agent_run")[1].args).toMatchObject({ agent: "opencode" });
 
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     await userEvent.click(screen.getByRole("menuitem", { name: /Copy for Claude/ }));
@@ -170,8 +178,8 @@ describe("the WRITE header's run button", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Open in terminal" }));
-    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(2));
-    expect(backend.of("agent_run")[1].args).toMatchObject({ agent: null, mode: "terminal" });
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(3));
+    expect(backend.of("agent_run")[2].args).toMatchObject({ agent: null, mode: "terminal" });
   });
 
   it("the menu works from the keys: j/k and <cr>, <esc> closes", async () => {
@@ -179,7 +187,8 @@ describe("the WRITE header's run button", () => {
     await runButton();
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
 
-    await userEvent.keyboard("jj{Enter}");
+    // j moves down: Claude, OpenCode, T3 Code, then Copy for Claude.
+    await userEvent.keyboard("jjj{Enter}");
 
     await waitFor(() => expect(backend.system.clipboard).toContain("/sw:grill"));
     expect(screen.queryByRole("menu")).toBeNull();

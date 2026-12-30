@@ -177,6 +177,7 @@ export function pickAgent(w: AppWindow) {
       items: () => [
         { id: "claude", text: "Claude Code", detail: "claude" },
         { id: "opencode", text: "OpenCode", detail: "opencode" },
+        { id: "t3", text: "T3 Code", detail: "t3" },
       ],
       open: (item) => void runAgent(w, item.id as AgentKind),
     }),

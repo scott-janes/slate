@@ -554,4 +554,17 @@ describe("Settings: Search (semantic search)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("no network");
     expect(toggle()).not.toBeChecked();
   });
+
+  it("picking an embedding model saves it with the settings", async () => {
+    fakeBackend({});
+    const onsave = setup();
+    await openSection("Search");
+    const picker = () => screen.getByRole("combobox", { name: "Embedding model" }) as HTMLSelectElement;
+    await waitFor(() => expect(picker().options).toHaveLength(6));
+
+    await userEvent.selectOptions(picker(), "EmbeddingGemma-300M");
+
+    const saved = onsave.mock.calls.map((c) => (c[0] as SettingsData).semantic);
+    expect(saved.at(-1)).toEqual({ enabled: false, model: "EmbeddingGemma-300M" });
+  });
 });

@@ -90,6 +90,14 @@ export const defaultAgents = (): AgentsSettings => ({
   sw_skills: "",
   claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },
   opencode: { headless: "opencode run <prompt>", interactive: "opencode --prompt <prompt>" },
+  t3: { headless: "t3 thread start . <prompt> --json", interactive: "t3 thread start . <prompt>" },
+  claude_model: "",
+  opencode_model: "",
+  t3_provider: "",
+  t3_model: "",
+  steps: {},
+  t3_output: "live",
+  t3_poll_secs: 1,
 });
 
 /** Stand-in for slate-core's leader action labels (`LeaderAction::label`), in its order. */
@@ -245,6 +253,8 @@ export interface FakeOptions {
   swNotices?: StartNotice[];
   /** Connect fixes that fail, by `<agent>:<check>`: the error `agent_connect_fix` throws. */
   fixFails?: Record<string, string>;
+  /** Agents whose `agent_model_options` fails (the picker falls back to a text field). */
+  modelOptionsFail?: AgentKind[];
   /** Agent sessions writing Pages lately (`presence`). */
   presence?: Presence[];
   /** What agent sessions are doing (`agent_activity`). */
@@ -263,6 +273,8 @@ export interface FakeOptions {
   repo?: Record<string, RepoStatus | null>;
   /** Semantic search is on (default off, the model not downloaded). */
   semantic?: boolean;
+  /** Embedder models already in the cache (`semantic_model_list`'s `downloaded`; default: the model semantic search uses when `semantic`). */
+  downloadedModels?: string[];
   /** INSIGHTS' numbers for a range and Space (absent: an empty Space's, from `emptyInsights`). */
   insights?: (days: number, space: string | null) => Insights;
 }

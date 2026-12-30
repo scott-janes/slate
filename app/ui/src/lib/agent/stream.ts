@@ -1,7 +1,8 @@
 // An agent's output lines as the Agent panel shows them. Claude Code's
 // stream-json messages (`system` init, `assistant` text and tool calls,
 // the turn's `result`) become short readable lines; OpenCode's `--format
-// json` events show their text; anything else shows as it came.
+// json` events show their text; T3 Code's `--wait --json` reply is one
+// JSON line with its `threadId`; anything else shows as it came.
 
 export type OutputKind = "text" | "tool" | "done" | "error" | "info" | "raw";
 
@@ -28,6 +29,18 @@ export function toolLine(name: string, target: string | null): string {
   return `${toolName(name)}${target ? ` ${target}` : ""}`;
 }
 
+/** T3 Code's one JSON line (`t3 thread … --wait --json`): the reply, or
+ * why the run failed or waits. Its live mode streams plain message lines,
+ * which need no parsing. */
+function t3Lines(msg: Record<string, unknown>): OutputLine[] {
+  const status = typeof msg.status === "string" ? msg.status : "";
+  if (status === "failed") return [{ kind: "error", text: `Failed: ${String(msg.error ?? "T3 Code stopped the run")}` }];
+  if (status === "waiting" || status === "needs-input")
+    return [{ kind: "info", text: "Waiting for an answer: open the thread in T3 Code" }];
+  const reply = typeof msg.reply === "string" ? msg.reply.trim() : "";
+  return reply ? [{ kind: "text", text: reply }, { kind: "done", text: "Done" }] : [{ kind: "done", text: "Done" }];
+}
+
 /** The lines one line of output shows as (none for messages that say nothing to a person). */
 export function describe(line: string): OutputLine[] {
   let msg: Record<string, unknown>;
@@ -38,6 +51,7 @@ export function describe(line: string): OutputLine[] {
   } catch {
     return line.trim() ? [{ kind: "raw", text: line }] : [];
   }
+  if (typeof msg.threadId === "string") return t3Lines(msg);
   switch (msg.type) {
     case "system":
       return msg.subtype === "init"

@@ -1,29 +1,56 @@
 // The fake backend's commands for the agent runner: agents,
 // runs, sessions and presence.
-import { type AgentKind, type AgentsSettings, type RunMode } from "../lib/api";
+import { type AgentKind, type AgentsSettings, type ModelOptions, type RunMode } from "../lib/api";
+import { agentLong } from "../lib/agent/names";
 import { defaultAgents } from "./defaults";
 import { fakeNextStep, front } from "./rules";
 import { type FakeState, UNHANDLED } from "./state";
 
+/** The models each agent's picker offers (as `agent_model_options` answers). */
+const MODEL_OPTIONS: Record<AgentKind, { source: ModelOptions["source"]; options: string[] }> = {
+  claude: { source: "static", options: ["default", "best", "fable", "sonnet", "opus", "haiku", "sonnet[1m]", "opus[1m]", "opusplan"] },
+  opencode: { source: "cli", options: ["anthropic/claude-sonnet-4-5", "openai/gpt-5", "qwen/qwen3-coder"] },
+  t3: { source: "probe", options: ["claudeAgent: claude-sonnet-5-6", "claudeAgent: claude-haiku-5-5", "codex: gpt-5.2"] },
+};
+
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
 export function agentsCommands(F: FakeState, cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
-    case "agents":
+    case "agents": {
+      const settings = F.settings.agents ?? defaultAgents();
       return {
-        settings: F.settings.agents ?? defaultAgents(),
-        agents: (["claude", "opencode"] as const).map((name) => ({
+        settings,
+        agents: (["claude", "opencode", "t3"] as const).map((name) => ({
           name,
-          label: name === "claude" ? "Claude Code" : "OpenCode",
+          label: { claude: "Claude Code", opencode: "OpenCode", t3: "T3 Code" }[name],
           path: F.agentPaths[name] ?? null,
           // As slate-core's AgentsSettings::shows (tested in Rust).
-          shown: name === "claude" || !!F.agentPaths[name] || opencodeSet(F.settings.agents ?? defaultAgents()),
+          shown:
+            name === "claude" ||
+            !!F.agentPaths[name] ||
+            (name === "opencode" ? opencodeSet(settings) : t3Set(settings)),
           headless:
             name === "claude"
               ? "cd '<project repo>' && claude -p --input-format stream-json --output-format stream-json --verbose --session-id '<session id>' --allowedTools mcp__slate,Read,Grep,Glob --permission-prompts none"
-              : "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'",
-          interactive: name === "claude" ? "cd '<project repo>' && claude --session-id '<session id>' '<prompt>'" : "cd '<project repo>' && opencode --session '<session id>' --prompt '<prompt>'",
+              : name === "opencode"
+                ? "cd '<project repo>' && opencode run --session '<session id>' --format json '<prompt>'"
+                : "cd '<project repo>' && t3 thread start . '<prompt>' --json",
+          interactive:
+            name === "claude"
+              ? "cd '<project repo>' && claude --session-id '<session id>' '<prompt>'"
+              : name === "opencode"
+                ? "cd '<project repo>' && opencode --session '<session id>' --prompt '<prompt>'"
+                : "cd '<project repo>' && t3 thread start . '<prompt>'",
         })),
       };
+    }
+    case "agent_model_options": {
+      // The models each picker offers; a failing agent exercises the text fallback.
+      const agent = args.agent as AgentKind;
+      if (F.options.modelOptionsFail?.includes(agent)) throw `can't list ${agent} models: the CLI isn't talking to slate`;
+      const found = MODEL_OPTIONS[agent];
+      return { agent, ...found, note: null } satisfies ModelOptions;
+    }
     case "agent_version": {
       const agent = args.agent as AgentKind;
       if (!F.agentPaths[agent]) throw `${agent} isn't installed`;
@@ -47,7 +74,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const space = F.shown(args.space);
       const path = args.path as string;
       const agent = (args.agent as AgentKind | null) ?? F.settings.agents?.default ?? "claude";
-      if (!F.agentPaths[agent]) throw `${agent === "claude" ? "Claude Code" : "OpenCode"} isn't installed`;
+      if (!F.agentPaths[agent]) throw `${agentLong(agent)} isn't installed`;
       // slate-core's in-progress guard refuses, unless Build anyway.
       const guard = F.guards[path];
       if (guard && !args.anyway) throw guard.reason ?? `${guard.id} is in progress: Build anyway runs it again`;
@@ -196,4 +223,17 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
 function opencodeSet(a: AgentsSettings): boolean {
   const plain = defaultAgents();
   return a.default === "opencode" || a.sw_skills !== plain.sw_skills || JSON.stringify(a.opencode) !== JSON.stringify(plain.opencode);
+}
+
+/** One of T3 Code's settings is set: the default agent, its commands, provider, model, output or poll interval. */
+function t3Set(a: AgentsSettings): boolean {
+  const plain = defaultAgents();
+  return (
+    a.default === "t3" ||
+    JSON.stringify(a.t3) !== JSON.stringify(plain.t3) ||
+    a.t3_provider !== plain.t3_provider ||
+    a.t3_model !== plain.t3_model ||
+    a.t3_output !== plain.t3_output ||
+    a.t3_poll_secs !== plain.t3_poll_secs
+  );
 }

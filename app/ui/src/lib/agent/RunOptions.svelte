@@ -148,6 +148,7 @@
         <select class="field w-full" aria-label="Agent" bind:value={agent}>
           <option value="claude">Claude Code</option>
           <option value="opencode">OpenCode</option>
+          <option value="t3">T3 Code</option>
         </select>
       </label>
       <div>

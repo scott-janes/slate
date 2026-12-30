@@ -11,9 +11,12 @@
   // the window's Space with its repo (`_config.md`), Browse… (Finder) and
   // Clear. OpenCode's settings show only when it is found or one is set.
   import { onMount } from "svelte";
-  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ProjectRepo, type Settings, api } from "../api";
+  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ModelOptions, type ProjectRepo, type Settings, api } from "../api";
   import { message } from "../pageSession.svelte";
   import SettingRow from "../SettingRow.svelte";
+  import ModelPicker from "./ModelPicker.svelte";
+  import StepSettings from "./StepSettings.svelte";
+  import { modelValue, splitModel } from "./modelFields";
 
   interface Props {
     settings: Settings;
@@ -74,6 +77,39 @@
 
   /** OpenCode's settings show once it is found or one of them is set (the core's `AgentsSettings::shows`). */
   const opencodeShown = $derived(view?.agents.find((a) => a.name === "opencode")?.shown ?? false);
+
+  /** The models each agent's pickers offer (null: loading). */
+  let modelOptions = $state<Partial<Record<AgentKind, ModelOptions | null>>>({});
+  async function refreshModels(agent: AgentKind) {
+    try {
+      modelOptions[agent] = await api.agentModelOptions(agent);
+    } catch (e) {
+      // The command may not exist (an older build): the picker falls back to a text field.
+      modelOptions[agent] = { agent, options: [], source: "unavailable", note: message(e) };
+    }
+  }
+
+  /** The model picker's change, saved (T3's splits `provider: model` back apart). */
+  function setModel(next: AgentsSettings, agent: AgentKind, value: string) {
+    if (agent === "t3") {
+      const { provider, model } = splitModel(value);
+      if (!value) {
+        next.t3_provider = "";
+        next.t3_model = "";
+      } else {
+        if (provider) next.t3_provider = provider;
+        next.t3_model = model;
+      }
+    } else if (agent === "claude") next.claude_model = value;
+    else next.opencode_model = value;
+  }
+
+  const modelHelp = (agent: AgentKind) =>
+    agent === "claude"
+      ? "The model slate's headless runs pass to Claude Code (--model); empty: Claude Code's own default. The list is slate's aliases; Custom… types any id."
+      : agent === "opencode"
+        ? "The model opencode run --model uses; empty: OpenCode's default. The list comes from `opencode models`."
+        : "T3 Code's provider and model for slate's runs; empty: the project's default model in T3 Code. The list is what T3 Code advertises.";
 
   async function load() {
     try {
@@ -144,6 +180,7 @@
     void loadProjects();
     void load().then(() => {
       for (const a of view?.agents ?? []) void check(a.name);
+      for (const a of ["claude", "opencode", "t3"] as AgentKind[]) void refreshModels(a);
     });
   });
 
@@ -151,8 +188,8 @@
 </script>
 
 <p class="text-xs text-chrome-muted">
-  slate can run Claude Code or OpenCode for you, one session per plan. Copy for Claude (<kbd>SPC c</kbd>) and the copy actions still
-  work as before: use whichever suits.
+  slate can run Claude Code, OpenCode or T3 Code for you, one session per plan, with a different agent and model per step of the flow. Copy for
+  Claude (<kbd>SPC c</kbd>) and the copy actions still work as before: use whichever suits.
 </p>
 
 <fieldset>
@@ -167,6 +204,7 @@
       >
         <option value="claude">Claude Code</option>
         <option value="opencode">OpenCode</option>
+        <option value="t3">T3 Code</option>
       </select>
     </SettingRow>
     <SettingRow
@@ -259,6 +297,8 @@
   </div>
 </fieldset>
 
+<StepSettings settings={agentsSettings} modelOptions={modelOptions} {save} refresh={refreshModels} />
+
 {#if space}
   <fieldset>
     <legend class="mb-2 text-[13px] font-semibold">Projects</legend>
@@ -290,6 +330,54 @@
       </SettingRow>
       {#if tested[agent.name]}
         <p class="px-4 pb-2 font-mono text-[11px] text-chrome-muted" aria-label="{agent.label} version">{tested[agent.name]}</p>
+      {/if}
+      <SettingRow label="Model" help={modelHelp(agent.name)}>
+        <ModelPicker
+          agent={agent.name}
+          value={modelValue(agentsSettings, agent.name)}
+          options={modelOptions[agent.name] ?? null}
+          onchange={(v) => save((a) => setModel(a, agent.name, v))}
+          onrefresh={() => refreshModels(agent.name)}
+          testid={`model-${agent.name}`}
+        />
+      </SettingRow>
+      {#if agent.name === "t3"}<!-- T3 Code's provider, and how its output reaches the panel. -->
+        <SettingRow label="Provider" help="T3 Code's provider instance slate's runs use (empty: the project's default). The model picker fills it in." for="setting-t3-provider">
+          <input
+            id="setting-t3-provider"
+            class="field w-44 font-mono"
+            placeholder="claudeAgent"
+            value={agentsSettings.t3_provider}
+            onchange={(e) => save((a) => (a.t3_provider = e.currentTarget.value.trim()))}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Output"
+          help="How a run's output reaches the Agent panel: Live polls the thread while it runs; Final shows the reply when it ends."
+          for="setting-t3-output"
+        >
+          <select
+            id="setting-t3-output"
+            class={select}
+            value={agentsSettings.t3_output ?? "live"}
+            onchange={(e) => save((a) => (a.t3_output = e.currentTarget.value as "live" | "final"))}
+          >
+            <option value="live">Live polling</option>
+            <option value="final">Final reply only</option>
+          </select>
+        </SettingRow>
+        <SettingRow label="Poll every" help="Seconds between polls in Live mode (at least 1)." for="setting-t3-poll">
+          <input
+            id="setting-t3-poll"
+            class="field w-20"
+            type="number"
+            min="1"
+            max="60"
+            value={agentsSettings.t3_poll_secs ?? 1}
+            onchange={(e) => save((a) => (a.t3_poll_secs = Math.min(60, Math.max(1, Math.round(e.currentTarget.valueAsNumber || 1)))))}
+          />
+          <span class="text-xs text-chrome-muted">seconds</span>
+        </SettingRow>
       {/if}
     </div>
 
@@ -346,6 +434,12 @@
       <div class="space-y-2 px-4 py-3">
         {#if agent.name === "opencode"}
           <p class="text-xs text-chrome-muted" data-testid="opencode-limits">OpenCode's headless runs can't be limited to slate's tools (<code>opencode run</code> has no permission flags), so slate opens its runs in a terminal, where it asks you. A headless run would use OpenCode's own permissions:</p>
+        {:else if agent.name === "t3"}
+          <p class="text-xs text-chrome-muted" data-testid="t3-limits">
+            T3 Code runs are headless: the thread appears in the T3 Code app (desktop, web or phone), where approvals follow its permission
+            mode — slate can't limit T3 Code's tools the way it limits Claude's. Stop only stops waiting for the reply; the turn keeps running
+            in T3 Code.
+          </p>
         {:else}
           <p class="text-xs text-chrome-muted">What slate runs (headless: the prompt goes to stdin; only slate's MCP tools and reading are allowed, never skipping permissions):</p>
         {/if}

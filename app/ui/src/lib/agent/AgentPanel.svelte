@@ -13,6 +13,7 @@
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
+  import { agentShort } from "./names";
 
   interface Props {
     agents: AgentStore;
@@ -73,7 +74,7 @@
     if (run) agents.openSessions(run.space, run.plan ?? run.page);
   }
 
-  const agentName = (r: AgentRun) => (r.agent === "claude" ? "Claude" : "OpenCode");
+  const agentName = (r: AgentRun) => agentShort(r.agent);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

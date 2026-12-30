@@ -53,10 +53,25 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const ticketRuns = options.ticketRuns ?? {};
   const runChoices = options.runChoices ?? {};
   const semantic = { enabled: options.semantic ?? false, downloaded: options.semantic ?? false };
+  /** slate-core `embedding::CATALOG`, as `semantic_model_list` sends it. */
+  const MODEL_ROWS = [
+    { id: "all-MiniLM-L6-v2", label: "all-MiniLM-L6-v2 — the small fast default · 91 MB", dims: 384, bytes: 91_102_036 },
+    { id: "nomic-embed-text-v1.5", label: "nomic-embed-text-v1.5 — best quality/size, 8k context · 137 MB", dims: 768, bytes: 137_000_000 },
+    { id: "EmbeddingGemma-300M", label: "EmbeddingGemma-300M — Google's newest small model · 309 MB", dims: 768, bytes: 309_000_000 },
+    { id: "jina-embeddings-v2-base-code", label: "jina-embeddings-v2-base-code — tuned for code · 642 MB", dims: 768, bytes: 642_000_000 },
+    { id: "multilingual-e5-small", label: "multilingual-e5-small — for notes in many languages · 470 MB", dims: 384, bytes: 470_000_000 },
+    { id: "mxbai-embed-large-v1", label: "mxbai-embed-large-v1 — the biggest, best quality · 1.34 GB", dims: 1024, bytes: 1_340_000_000 },
+  ];
+  /** The models "downloaded" into the fake cache. */
+  const modelFiles = new Set(options.downloadedModels ?? (options.semantic ? ["all-MiniLM-L6-v2"] : []));
+  /** The `[semantic] model` as saved (empty: the default model). */
+  const modelChoice = () => settings.semantic?.model || "all-MiniLM-L6-v2";
+  const modelRows = () =>
+    MODEL_ROWS.map((row) => ({ ...row, downloaded: modelFiles.has(row.id), active: row.id === modelChoice() }));
   const semanticStatus = () => ({
     enabled: semantic.enabled,
-    model: "all-MiniLM-L6-v2",
-    bytes: FAKE_MODEL_BYTES,
+    model: modelChoice(),
+    bytes: MODEL_ROWS.find((row) => row.id === modelChoice())?.bytes ?? FAKE_MODEL_BYTES,
     downloaded: semantic.downloaded,
     downloading: null,
     folder: "/Users/me/Library/Caches/slate/.models",
@@ -132,6 +147,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const connected: Record<AgentKind, Record<string, boolean>> = {
     claude: { cli: !!agentPaths.claude, mcp: false, skills: true, ...options.connected?.claude },
     opencode: { cli: !!agentPaths.opencode, mcp: false, skills: false, ...options.connected?.opencode },
+    t3: { cli: !!agentPaths.t3, mcp: false, skills: false, ...options.connected?.t3 },
   };
   const connectStatus = (agent: AgentKind): ConnectStatus => ({
     agent,
@@ -150,7 +166,12 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
                   ? "/opt/homebrew/bin/claude plugin marketplace add '/Users/me/Library/Application Support/slate/.plugin'\n/opt/homebrew/bin/claude plugin install sw@slate"
                   : `fix ${id}`,
             runnable: id === "mcp" || (id === "skills" && agent === "claude"),
-            diff: id === "mcp" && agent === "opencode" ? '+     "slate": { "type": "local" }' : null,
+            diff:
+              id === "mcp" && agent === "opencode"
+                ? '+     "slate": { "type": "local" }'
+                : id === "mcp" && agent === "t3"
+                  ? '+   "slate": { "command": "/Users/me/.local/bin/slate", "args": ["mcp"] }'
+                  : null,
             note:
               id === "skills" && agent === "claude"
                 ? "Install: slate copies its sw plugin first, then runs these. Restart open Claude sessions to load the /sw: commands."
@@ -330,6 +351,8 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     runChoices,
     semantic,
     semanticStatus,
+    modelRows,
+    modelFiles,
     STOP,
     wordsOf,
     closest,

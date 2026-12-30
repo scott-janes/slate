@@ -157,8 +157,9 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     case "save_settings": {
       const problem = fakeKeysProblem((args.settings as Settings).keys);
       if (problem) throw problem;
-      // Like the app: `[semantic]` is switched only by enable/disable_semantic.
-      F.settings = { ...(args.settings as Settings), semantic: F.settings.semantic };
+      // Like the app: `[semantic].enabled` is switched only by
+      // enable/disable_semantic; `[semantic].model` saves with the settings.
+      F.settings = { ...(args.settings as Settings), semantic: (args.settings as Settings).semantic ?? F.settings.semantic };
       return F.view();
     }
     // Stand-ins for the core's templates (tested in Rust).
@@ -252,13 +253,38 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
           await emit(SEMANTIC_PROGRESS_EVENT, [FAKE_MODEL_BYTES, FAKE_MODEL_BYTES]);
         }
         F.semantic.enabled = F.semantic.downloaded = true;
-        F.settings = { ...F.settings, semantic: { enabled: true } };
+        F.settings = { ...F.settings, semantic: { enabled: true, model: F.settings.semantic?.model ?? "" } };
         return F.semanticStatus();
       })();
     case "disable_semantic":
       F.semantic.enabled = false;
-      F.settings = { ...F.settings, semantic: { enabled: false } };
+      F.settings = { ...F.settings, semantic: { enabled: false, model: F.settings.semantic?.model ?? "" } };
       return F.semanticStatus();
+    case "semantic_model_list":
+      return F.modelRows();
+    case "semantic_model_download":
+      return (async () => {
+        const id = args.id as string;
+        const row = F.modelRows().find((r) => r.id === id);
+        if (!row) throw `no embedder model \`${id}\``;
+        // The download's progress, as the app sends it.
+        if (!F.modelFiles.has(id)) {
+          await emit(SEMANTIC_PROGRESS_EVENT, [row.bytes / 2, row.bytes]);
+          await emit(SEMANTIC_PROGRESS_EVENT, [row.bytes, row.bytes]);
+        }
+        F.modelFiles.add(id);
+        return F.semanticStatus();
+      })();
+    case "semantic_model_delete": {
+      const id = args.id as string;
+      const active = F.settings.semantic?.model || "all-MiniLM-L6-v2";
+      if (id === active)
+        throw `\`${id}\` is the model semantic search uses: pick another model in Settings → Search first`;
+      if (!F.modelRows().some((r) => r.id === id))
+        throw `no embedder model \`${id}\`: ${F.modelRows().map((r) => r.id).join(", ")}`;
+      F.modelFiles.delete(id);
+      return F.semanticStatus();
+    }
     case "semantic_search": {
       if (!F.semantic.enabled) throw SEMANTIC_OFF;
       const query = args.query as string;

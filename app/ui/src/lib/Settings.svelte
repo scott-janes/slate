@@ -30,7 +30,7 @@
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     semantic: { section: "search", group: "Semantic search", label: "Semantic search", help: "Find Pages by meaning as well as by their words: SPC f g, then <c-s>, and Similar pages beside the open Page. Turning it on downloads a small model once; it runs on this Mac." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
-    agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code or OpenCode from slate: the default agent, terminal, idle sessions, the exact commands, and Connect (MCP, sw skills)." },
+    agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills)." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
     notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
@@ -75,6 +75,7 @@
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
   import SemanticSetting from "./SemanticSetting.svelte";
+  import ModelSetting from "./ModelSetting.svelte";
   import { THEMES } from "./themes";
   import AppearanceIcon from "@lucide/svelte/icons/eye";
   import EditorIcon from "@lucide/svelte/icons/type";
@@ -514,6 +515,14 @@
               <div class="panel">
                 {#if shown(R.semantic)}
                   <SemanticSetting label={R.semantic.label} help={R.semantic.help} />
+                  <ModelSetting
+                    label="Embedding model"
+                    help="Which model turns Pages into vectors for meaning search."
+                    model={s.semantic?.model ?? ""}
+                    onchange={(m) =>
+                      save((n) => (n.semantic = { enabled: n.semantic?.enabled ?? false, model: m }))}
+                    {notice}
+                  />
                 {/if}
               </div>
             </fieldset>
