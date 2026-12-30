@@ -7,6 +7,10 @@ fn the_weekly_review_is_the_apps_own_write_and_a_second_run_leaves_it() {
     use slate_core::watcher::ChangeKind;
     let root = tempfile::tempdir().unwrap();
     let config = config_with_space(root.path());
+    // The review's folder exists before the watcher: inotify attaches a
+    // watch for a new folder when its create event is handled, so a file
+    // written in the same tick would be missed (macOS never raced here).
+    std::fs::create_dir_all(root.path().join("notes/reviews/weekly")).unwrap();
     let (watcher, timing, rx) = watched(&config);
     let today: Date = "2026-12-24".parse().unwrap();
 

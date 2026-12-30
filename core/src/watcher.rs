@@ -211,7 +211,18 @@ impl Watcher {
             let timing = timing.clone();
             move |event: notify::Result<notify::Event>| {
                 if let Ok(event) = event {
-                    shared.saw(&event.paths, timing.now());
+                    // Only content changes count. inotify also reports
+                    // opens and attribute events — reads of a Page, even
+                    // notify's own walk of the tree — and those would
+                    // queue phantom changes (FSEvents never sends them).
+                    let noise = matches!(event.kind, notify::EventKind::Access(_))
+                        || matches!(
+                            event.kind,
+                            notify::EventKind::Modify(notify::event::ModifyKind::Metadata(_))
+                        );
+                    if !noise {
+                        shared.saw(&event.paths, timing.now());
+                    }
                 }
             }
         };
