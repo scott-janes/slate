@@ -14,11 +14,13 @@
 mod connect;
 #[cfg(test)]
 pub(crate) mod fake;
+mod models;
 mod process;
 mod runs;
 mod sw_install;
 
 pub use connect::*;
+pub use models::*;
 pub use process::*;
 pub use runs::*;
 pub use sw_install::*;

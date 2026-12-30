@@ -19,6 +19,9 @@ pub(crate) struct FakeRunner {
     pub(crate) killed: Arc<Mutex<Vec<usize>>>,
     pub(crate) outputs: Mutex<Vec<CommandLine>>,
     pub(crate) answers: Mutex<HashMap<String, (i32, String)>>,
+    /// The same command's answers, one per call (a poller asks again):
+    /// the `answers` map takes over when they run out.
+    pub(crate) sequences: Mutex<HashMap<String, std::collections::VecDeque<(i32, String)>>>,
     /// Each process exits at once, on its own thread, and takes a while
     /// to take its first line (a pipe that's slow to fill).
     pub(crate) exits_at_once: std::sync::atomic::AtomicBool,
@@ -65,6 +68,28 @@ impl ProcessRunner for FakeRunner {
     fn output(&self, command: &CommandLine) -> Result<(i32, String), String> {
         self.outputs.lock().unwrap().push(command.clone());
         let line = command.to_string();
+        let mut next = None;
+        {
+            let mut sequences = self.sequences.lock().unwrap();
+            let hit = sequences
+                .keys()
+                .find(|k| line.ends_with(k.as_str()))
+                .cloned();
+            if let Some(key) = hit {
+                let empty = if let Some(queue) = sequences.get_mut(&key) {
+                    next = queue.pop_front();
+                    queue.is_empty()
+                } else {
+                    false
+                };
+                if empty {
+                    sequences.remove(&key);
+                }
+            }
+        }
+        if let Some(answer) = next {
+            return Ok(answer);
+        }
         let answers = self.answers.lock().unwrap();
         Ok(answers
             .iter()
@@ -75,6 +100,15 @@ impl ProcessRunner for FakeRunner {
 }
 
 impl FakeRunner {
+    /// Queues `answers` for the command whose line ends with `key`, one
+    /// per call; `answers` takes over when they run out.
+    pub(crate) fn sequence(&self, key: &str, answers: Vec<(i32, String)>) {
+        self.sequences
+            .lock()
+            .unwrap()
+            .insert(key.to_string(), answers.into());
+    }
+
     pub(crate) fn play(&self, n: usize, event: ProcessEvent) {
         let sink = self.sinks.lock().unwrap()[n].clone();
         sink(event);

@@ -294,6 +294,7 @@ fn only_claude_keeps_a_transcript_slate_can_read() {
 
     assert!(transcript_of(home.path(), cwd, AgentKind::Claude, id).is_some());
     assert!(transcript_of(home.path(), cwd, AgentKind::OpenCode, id).is_none());
+    assert!(transcript_of(home.path(), cwd, AgentKind::T3, id).is_none());
 }
 
 #[test]
