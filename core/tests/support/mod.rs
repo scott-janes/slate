@@ -4,6 +4,7 @@
 
 #![allow(dead_code)]
 
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const FORMAT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/space-format");
@@ -231,4 +232,30 @@ impl TempSpace {
     pub fn dir_of(&self, space: &str) -> std::path::PathBuf {
         self.root.path().join(space)
     }
+}
+
+/// The platform's cache root under `home`, as slate-core's
+/// `Dirs::under_home` gives it: macOS's `Library/Caches/slate`, XDG's
+/// `~/.cache/slate` elsewhere, and on Windows `AppData/Local/slate`.
+pub fn cache_root(home: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let path = home.join("Library/Caches/slate");
+    #[cfg(windows)]
+    let path = home.join("AppData/Local/slate");
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let path = home.join(".cache/slate");
+    path
+}
+
+/// The platform's data root under `home`, as `Dirs::under_home` gives it:
+/// macOS's `Library/Application Support/slate`, `~/.local/share/slate`
+/// elsewhere, and on Windows `AppData/Roaming/slate`.
+pub fn data_root(home: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let path = home.join("Library/Application Support/slate");
+    #[cfg(windows)]
+    let path = home.join("AppData/Roaming/slate");
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let path = home.join(".local/share/slate");
+    path
 }

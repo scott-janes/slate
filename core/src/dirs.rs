@@ -1,14 +1,23 @@
 //! Where slate keeps things outside a Space, decided in one place.
 //!
-//! - The **cache root** (`~/Library/Caches/slate`, `$SLATE_CACHE_DIR`) holds
-//!   only what slate can rebuild, since macOS may empty Caches: each Space's
-//!   search index and semantic vectors (`<cache root>/<space>/`), the
-//!   semantic model (`.models`) and agent presence (`.presence`).
-//! - The **data root** (`~/Library/Application Support/slate`,
-//!   `$SLATE_DATA_DIR`) holds what you'd want back: each Space's trash,
+//! - The **cache root** holds only what slate can rebuild, since the system
+//!   may empty it (macOS empties `~/Library/Caches` when the disk is low):
+//!   each Space's search index and semantic vectors
+//!   (`<cache root>/<space>/`), the semantic model (`.models`) and agent
+//!   presence (`.presence`).
+//! - The **data root** holds what you'd want back: each Space's trash,
 //!   conflict copies and REVIEW state (`<data root>/<space>/`), the plans'
 //!   run logs (`runs`) and slate's copy of the sw plugin it ships
 //!   (`.plugin`, dot-named so no Space's folder can be it).
+//!
+//! The roots are the platform's own folders under the home directory
+//! ([`Dirs::under_home`]): `~/Library/Caches/slate` and
+//! `~/Library/Application Support/slate` on macOS, `~/.cache/slate` and
+//! `~/.local/share/slate` elsewhere (XDG's defaults), and on Windows
+//! `%LOCALAPPDATA%\slate` and `%APPDATA%\slate` (falling back under the
+//! home folder). [`Dirs::from_env`] lets the environment move them:
+//! `$XDG_CACHE_HOME`/`$XDG_DATA_HOME`, `%LOCALAPPDATA%`/`%APPDATA%`, then
+//! `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR` (which win).
 //!
 //! [`Dirs::migrate`] moves durable files an older slate left in the cache
 //! root across to the data root.
@@ -16,10 +25,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The cache root, under the home directory.
-const CACHE_ROOT: &str = "Library/Caches/slate";
-/// The data root, under the home directory.
-const DATA_ROOT: &str = "Library/Application Support/slate";
 /// The run logs' folder, in the data root.
 const RUNS: &str = "runs";
 /// What a Space keeps in its data folder: folders of copies and files.
@@ -42,11 +47,26 @@ pub struct Migrated {
 }
 
 impl Dirs {
-    /// The macOS places under `home`.
+    /// The platform's own places under `home` (the module comment): the
+    /// macOS Library folders, XDG's `~/.cache` and `~/.local/share`
+    /// elsewhere, and on Windows `AppData/Local` and `AppData/Roaming`.
+    /// The environment is not read here: [`Self::from_env`] does that.
     pub fn under_home(home: &Path) -> Self {
+        #[cfg(target_os = "macos")]
+        let (cache, data) = (
+            home.join("Library/Caches/slate"),
+            home.join("Library/Application Support/slate"),
+        );
+        #[cfg(windows)]
+        let (cache, data) = (
+            home.join("AppData/Local/slate"),
+            home.join("AppData/Roaming/slate"),
+        );
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let (cache, data) = (home.join(".cache/slate"), home.join(".local/share/slate"));
         Self {
-            cache_root: home.join(CACHE_ROOT),
-            data_root: home.join(DATA_ROOT),
+            cache_root: cache,
+            data_root: data,
         }
     }
 
@@ -64,10 +84,22 @@ impl Dirs {
         }
     }
 
-    /// `under_home(home)`, with `$SLATE_CACHE_DIR` and `$SLATE_DATA_DIR`
-    /// moving the roots when set.
+    /// `under_home(home)`, with the platform's own environment moving the
+    /// roots when it names them (`$XDG_CACHE_HOME`/`$XDG_DATA_HOME`, or
+    /// `%LOCALAPPDATA%`/`%APPDATA%` on Windows; macOS has none) and
+    /// `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR` moving them after that, so
+    /// slate's own variables win.
     pub fn from_env(home: &Path) -> Self {
         let dirs = Self::under_home(home);
+        let (platform_cache, platform_data) = platform_roots();
+        let dirs = match platform_cache {
+            Some(root) => dirs.with_cache_root(root),
+            None => dirs,
+        };
+        let dirs = match platform_data {
+            Some(root) => dirs.with_data_root(root),
+            None => dirs,
+        };
         let dirs = match std::env::var_os("SLATE_CACHE_DIR") {
             Some(root) => dirs.with_cache_root(root),
             None => dirs,
@@ -152,6 +184,26 @@ impl Dirs {
             remove_if_empty(&from);
         }
         Ok(done)
+    }
+}
+
+/// The folders the platform itself names for slate's files, when the
+/// environment names them: `$XDG_CACHE_HOME`/`$XDG_DATA_HOME` (XDG, i.e.
+/// Linux and the rest), `%LOCALAPPDATA%`/`%APPDATA%` on Windows. macOS has
+/// no such environment: its places are the fixed ones under `~`.
+fn platform_roots() -> (Option<PathBuf>, Option<PathBuf>) {
+    if cfg!(windows) {
+        (
+            std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+            std::env::var_os("APPDATA").map(PathBuf::from),
+        )
+    } else if cfg!(target_os = "macos") {
+        (None, None)
+    } else {
+        (
+            std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+            std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
+        )
     }
 }
 

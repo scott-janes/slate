@@ -341,7 +341,7 @@ impl AgentRuns {
                 }
                 return Ok(());
             }
-            other => terminal_command_titled(other, line, title),
+            other => terminal_command_titled(other, line, title).map_err(|e| e.to_string())?,
         };
         let (code, out) = self.runner.output(&opener)?;
         if code != 0 {

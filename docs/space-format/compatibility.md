@@ -145,14 +145,18 @@ low) only ever costs what slate can build again:
 
 | Folder | Holds | If it's deleted |
 |---|---|---|
-| `~/Library/Caches/slate/<space>/` | the search index (`search/`) and semantic vectors (`semantic/`) | rebuilt on the next search |
-| `~/Library/Caches/slate/.models/` | the semantic search model | downloaded again when you turn semantic search on |
-| `~/Library/Caches/slate/.presence/` | which Pages an MCP session wrote lately | written again by the next session |
-| `~/Library/Application Support/slate/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped) and `review.json` (what REVIEW last saw you review) | lost: keep it |
-| `~/Library/Application Support/slate/runs/` | each plan's (or lone Page's) agent run log (`<uid>.jsonl`) | lost: keep it |
-| `~/Library/Application Support/slate/.plugin/` | slate's copy of the sw plugin it ships (the skills OpenCode follows) | copied again from slate.app on the next start |
+| `<cache root>/<space>/` | the search index (`search/`) and semantic vectors (`semantic/`) | rebuilt on the next search |
+| `<cache root>/.models/` | the semantic search model | downloaded again when you turn semantic search on |
+| `<cache root>/.presence/` | which Pages an MCP session wrote lately | written again by the next session |
+| `<data root>/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped) and `review.json` (what REVIEW last saw you review) | lost: keep it |
+| `<data root>/runs/` | each plan's (or lone Page's) agent run log (`<uid>.jsonl`) | lost: keep it |
+| `<data root>/.plugin/` | slate's copy of the sw plugin it ships (the skills OpenCode follows) | copied again from slate.app on the next start |
 
-`SLATE_CACHE_DIR` moves the first folder, `SLATE_DATA_DIR` the second. The
+The cache root is `~/Library/Caches/slate` on macOS, `~/.cache/slate` on
+Linux (`$XDG_CACHE_HOME/slate` when set) and `%LOCALAPPDATA%\slate` on
+Windows; the data root is `~/Library/Application Support/slate`,
+`~/.local/share/slate` (`$XDG_DATA_HOME/slate`) and `%APPDATA%\slate`.
+`SLATE_CACHE_DIR` moves the cache root, `SLATE_DATA_DIR` the data root; the
 app and `slate mcp` read the same variables, so they share both folders.
 
 On start, the app and `slate mcp` move what an older slate kept in Caches

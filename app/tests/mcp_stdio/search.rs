@@ -56,7 +56,12 @@ fn search_finds_pages_in_the_default_or_a_named_space_with_snippets() {
         "{work}"
     );
     // The index is in the cache, not the Space.
-    assert!(dirs.home.join("Library/Caches/slate/notes/search").is_dir());
+    assert!(
+        slate_core::dirs::Dirs::under_home(&dirs.home)
+            .cache_root()
+            .join("notes/search")
+            .is_dir()
+    );
     assert!(!dirs.home.join("notes/search").exists());
 }
 
@@ -97,11 +102,16 @@ fn search_in_semantic_mode_says_how_to_turn_it_on_while_it_is_off() {
     assert!(text.contains("Settings → Search"), "{result}");
     assert!(text.contains("mode: text"), "{result}");
     // Nothing is downloaded or embedded while it is off.
-    assert!(!dirs.home.join("Library/Caches/slate/.models").exists());
     assert!(
-        !dirs
-            .home
-            .join("Library/Caches/slate/notes/semantic")
+        !slate_core::dirs::Dirs::under_home(&dirs.home)
+            .cache_root()
+            .join(".models")
+            .exists()
+    );
+    assert!(
+        !slate_core::dirs::Dirs::under_home(&dirs.home)
+            .cache_root()
+            .join("notes/semantic")
             .exists()
     );
 }
@@ -118,7 +128,12 @@ fn search_in_semantic_mode_says_the_model_is_missing_rather_than_downloading_it(
     let result = mcp.call_tool("search", json!({ "query": "x", "mode": "semantic" }));
 
     assert!(error_text(&result).contains("isn't downloaded"), "{result}");
-    assert!(!dirs.home.join("Library/Caches/slate/.models").exists());
+    assert!(
+        !slate_core::dirs::Dirs::under_home(&dirs.home)
+            .cache_root()
+            .join(".models")
+            .exists()
+    );
 }
 
 #[test]
@@ -159,8 +174,9 @@ fn search_in_semantic_mode_ranks_pages_by_meaning_once_it_is_on() {
     assert_eq!(hit["line"], 5);
     assert_eq!(hit["snippet"], "The heron fishes by the pond.");
     assert!(
-        dirs.home
-            .join("Library/Caches/slate/notes/semantic")
+        slate_core::dirs::Dirs::under_home(&dirs.home)
+            .cache_root()
+            .join("notes/semantic")
             .is_dir()
     );
     assert!(!dirs.home.join("notes/semantic").exists());

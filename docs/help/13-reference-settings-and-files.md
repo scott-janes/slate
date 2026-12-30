@@ -91,10 +91,14 @@ seconds, notices five, and × dismisses one.
 | `~/.config/slate/config.toml` | the Spaces and every setting |
 | `~/.config/slate/session.toml` | open windows: each one's Space, Page and mode |
 | `~/.config/slate/pins.toml` | pins |
-| `~/Library/Application Support/slate/<space>/` | trash, conflict copies and what you've reviewed (`review.json`) |
-| `~/Library/Application Support/slate/runs/` | each plan's agent runs and its current session |
-| `~/Library/Caches/slate/<space>/` | the search index and semantic vectors |
-| `~/Library/Caches/slate/.models` | the semantic search model |
+| `<data root>/<space>/` | trash, conflict copies and what you've reviewed (`review.json`) |
+| `<data root>/runs/` | each plan's agent runs and its current session |
+| `<cache root>/<space>/` | the search index and semantic vectors |
+| `<cache root>/.models` | the semantic search model |
+
+The data root is `~/Library/Application Support/slate` on macOS,
+`~/.local/share/slate` on Linux and `%APPDATA%\slate` on Windows; the cache
+root is `~/Library/Caches/slate`, `~/.cache/slate` and `%LOCALAPPDATA%\slate`.
 
 Caches are safe to delete: slate rebuilds them. A plan's runs are in
 `~/Library/Application Support/slate/runs/<plan uid>.jsonl`, by the `uid:`
