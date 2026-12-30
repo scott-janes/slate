@@ -106,9 +106,9 @@ plain markdown, in git, and gives you a proper app over it:
 
 **And more:** full-text search (tantivy) with optional on-device semantic
 search (six embedder models to pick from), a window per Space, Tokyo Night,
-Catppuccin and slate's own themes in dark and light, a command palette, which-key hints for leader keys,
-weekly Insights, notifications, and `slate://` links that open a Page from
-anywhere.
+Catppuccin and slate's own themes in dark and light, a command palette,
+which-key hints for leader keys, weekly Insights, notifications, and
+`slate://` links that open a Page from anywhere.
 
 ## How it works
 
