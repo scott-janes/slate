@@ -25,12 +25,12 @@ A card shows its kind, its priority (a red **P1**, a quieter **P2** or
 age, and its stage. A Doing or Blocked card also shows how long it has been
 there ("9d"): amber from 7 days, red from 14. A Blocked card reads
 "blocked 3d", and "blocked 3d: <why>" when it was blocked with a reason
-(Claude's build gives one; MCP `set_page` takes `reason`). A column lists priority 1
+(the build gives one; MCP `set_page` takes `reason`). A column lists priority 1
 first, then the cards that have waited longest.
 
 ## Awaiting you
 
-Awaiting you means Claude is stopped until you act. Each card says its one
+Awaiting you means the agent is stopped until you act. Each card says its one
 action, and `<cr>` (or a click) does it:
 
 | Card | Action | Does |
@@ -47,7 +47,7 @@ TODAY lists the same cards, with the same actions.
 
 ## Next steps
 
-A card whose next step is Claude's shows it as a button at its foot:
+A card whose next step is the agent's shows it as a button at its foot:
 **▶ Write spec** on a large grilled plan, **▶ Build** on a small one,
 **▶ Make tickets** on a spec. A click runs it with your default agent
 ([Running agents](08-running-agents.md)). With no agent set up the button

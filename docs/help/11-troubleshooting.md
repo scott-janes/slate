@@ -1,6 +1,6 @@
 # Troubleshooting
 
-## Claude can't see slate
+## The agent can't see slate
 
 `claude mcp list` should show `slate`. Settings → Agents → **Connect**
 checks it: **Fix…**, then **Run it**, fixes it.
@@ -10,7 +10,7 @@ checks it: **Fix…**, then **Run it**, fixes it.
 - After a new `make install`, restart Claude Code.
 - `slate: command not found`: run `make install` and check `~/.local/bin`
   is on your `PATH`.
-- "refuses … read-only": Claude may only read that Space; change it in
+- "refuses … read-only": the Space is read-only for agents; change it in
   Settings → Spaces.
 
 ## The /sw: skills are missing or act old
@@ -42,7 +42,7 @@ folder. Answer once; slate keeps it in `_config.md`.
 
 ## A Page changed outside slate
 
-Claude or another app wrote the Page while you had unsaved edits.
+An agent or another app wrote the Page while you had unsaved edits.
 **Compare** (`gd`) shows the version on disk beside your edits in REVIEW.
 **Reload from disk** (`gR`) takes theirs, **Keep my edits** (`gK`) saves
 yours, from the banner or the comparison. The side you drop is kept first (see

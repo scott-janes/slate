@@ -4,7 +4,7 @@ One idea, from a passing thought to shipped code. The feature is made up
 ("a word count in the status bar"); every button, key and command is real.
 It assumes [Start here](01-start-here.md) is done.
 
-| Step | In slate | In Claude Code | Page | Board |
+| Step | In slate | In the agent (terminal) | Page | Board |
 |---|---|---|---|---|
 | Idea | **Add todo** (`a`) in TODAY, or `⌘⇧Space` from any app | none | a line in `todo.md` | not on the Board |
 | Plan | **Plan** (`P`) on the todo | none | `inbox/<the todo>.md`, `stage: draft` | Awaiting you, No project |
@@ -34,20 +34,21 @@ says how far a plan has got (see [Pages, cards and Spaces](03-pages-cards-and-sp
    plan has no project yet, so slate asks: pick one (or type a name and
    **New project**), then give its repo's folder, `~/code/my-app`. slate
    writes `project:` on the plan and the project's row in `_config.md`.
-5. Claude moves the plan into `projects/my-app/plans/<date>-word-count/`
+5. The agent moves the plan into `projects/my-app/plans/<date>-word-count/`
    and writes `grill/round-01.md` there. slate opens the round.
 6. Answer it, one question at a time ([Grill rounds](05-grill-rounds.md)):
    - Q1 has a good suggestion: **Accept suggestion** (`<c-y>`).
    - Q2 needs your view: type `words only, not characters`, **Save** (`<c-s>`).
-   - Q3 makes no sense: **Ask Claude to rephrase** (`<c-c>`).
-7. You never tell Claude you're done: it waits on slate and carries on as
+   - Q3 makes no sense: **Ask Claude to rephrase** (`<c-c>`; the button
+     names the agent).
+7. You never tell the agent you're done: it waits on slate and carries on as
    soon as the last question is answered, with another round or with the
    plan's `## Decisions`, `stage: grilled` and a size.
 
 ## Build
 
 8. A **small** plan (one PR's worth) shows **▶ Build** on its card. Click
-   it: Claude opens in a terminal, in your repo. It reads the project's
+   it: the agent opens in a terminal, in your repo. It reads the project's
    `TESTING.md` (the first build writes it, and asks you), writes a failing
    test, makes it pass and commits.
 9. A **large** plan shows **▶ Write spec** instead. Approve the spec
@@ -57,18 +58,18 @@ says how far a plan has got (see [Pages, cards and Spaces](03-pages-cards-and-sp
 ## Check and finish
 
 10. Build runs `/sw:check` itself. A review with problems waits in
-    Awaiting you with a `## Fixes` list. Tell Claude "fix the first two,
+    Awaiting you with a `## Fixes` list. Tell the agent "fix the first two,
     drop the third", or fix one yourself and tick it.
 11. The plan ends with `## Outcome` (what shipped, commits, tests) and
     `## Follow-up`; a real follow-up is also a todo, so it shows in TODAY.
-12. Claude never pushes unless you ask: "push and open the PR".
+12. The agent never pushes unless you ask: "push and open the PR".
 
 Near a usage limit or done for the day, `/sw:handoff word count
 follow-ups`; tomorrow `/sw:pickup` carries on.
 
 ## The same from the terminal
 
-Every step is also a command you paste into Claude Code, opened in your
+Every step is also a command you paste into your agent, opened in your
 repo: `SPC c` on the open Page copies the next one (`/sw:grill "<path>"`,
-`/sw:build`, …). Without slate's MCP server Claude can't wait on slate, so
-after answering a round, say `next` in Claude.
+`/sw:build`, …). Without slate's MCP server the agent can't wait on slate,
+so after answering a round, say `next` to it.

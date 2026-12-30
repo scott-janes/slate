@@ -6,7 +6,17 @@ workflow skills (forks of
 ticket, build and review work, keeping every plan, grill round, spec, ticket
 and review as markdown in a notebook.
 
+Install it with slate's **Settings → Agents → Connect** for any of the three
+agents (Claude Code, OpenCode, T3 Code); slate copies the plugin to its data
+folder and points the agent at it.
+
 It lives in slate's repo as `plugin/` (`skills/`, `hooks/`, `.claude-plugin/`), and
+the slate app bundle carries it. The skills are **forks of
+[mattpocock/skills](https://github.com/mattpocock/skills)** (MIT, © 2026 Matt
+Pocock), adapted to write a slate Space; each forked skill's `SKILL.md`
+records the upstream commit it came from (`49dd158`, plugin 1.3.1). `sw`'s
+MIT license and Matt's are compatible, and Matt's copyright notice travels
+with the copies (see `plugin/LICENSE.mattpocock`).
 the slate app bundle carries it. The notes live in **`~/chalk`**, a local
 git repo that is slate's default Space, where the Board, grill forms and
 Today view show them. How to use the two together is in slate's Help

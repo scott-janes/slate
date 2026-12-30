@@ -1,20 +1,21 @@
 # Grill rounds
 
 `/sw:grill` interviews you before anything is built. Each round is a Page,
-`grill/round-01.md`, of questions, each with Claude's suggestion and an
+`grill/round-01.md`, of questions, each with the agent's suggestion and an
 empty answer. The round is a card in Awaiting you until every question is
 answered.
 
 ## Answering
 
 A round opens full screen: the questions down the left, one at a time on
-the right, with **Claude suggests** and its reason. When Claude offers
+the right, with **Claude suggests** (the label names the agent) and its
+reason. When the agent offers
 options they are numbered rows: click one to take it.
 
-- **Accept suggestion** (`<c-y>`) takes Claude's suggestion.
+- **Accept suggestion** (`<c-y>`) takes the suggestion.
 - Type your own answer, then **Save and next** (`<c-s>`).
 - **Ask Claude to rephrase** (`<c-c>`) when a question makes no sense; it
-  stays open until Claude rewrites it.
+  stays open until the agent rewrites it.
 - **Skip** leaves it open, to come back to.
 - `<esc>` goes back to where you came from.
 
@@ -29,13 +30,13 @@ answered, they all fold under one bar: "4/4 answered · ▶ Send answers", or
 
 | You do | It means |
 |---|---|
-| accept the suggestion | Claude's suggestion is the answer |
+| accept the suggestion | the agent's suggestion is the answer |
 | type an answer and save | your own answer |
 | leave it open | still open: it is asked again |
 
 ## The loop
 
-There is one loop. While you answer, Claude waits on slate (its
+There is one loop. While you answer, the agent waits on slate (its
 `wait_for_answers` tool). When the last question is answered it carries on
 by itself: it reads the file again and writes the next round, or, with
 nothing left to ask, writes the plan's `## Decisions` and sets
@@ -46,7 +47,7 @@ Two fallbacks, for when nothing is waiting:
 - The run ended, or was stopped: **Send answers** (`<c-cr>`) on the
   round's bar starts the agent again on your answers, in the session that
   asked.
-- Claude has no slate MCP server (Connect in
+- the agent has no slate MCP server (Connect in
   [Reference: settings and files](13-reference-settings-and-files.md)):
   say `next` in Claude Code.
 
@@ -64,4 +65,4 @@ skill carries on.
   `plan.md` instead. Leave an answer blank to accept the recommendation.
 - **Chat**: add `chat` to `/sw:grill` and answer in the terminal; each
   round is still written to its file, as the record.
-- Tell Claude: "accept Q1 and Q3, answer Q2 with server-side".
+- Tell the agent: "accept Q1 and Q3, answer Q2 with server-side".

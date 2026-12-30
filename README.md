@@ -15,6 +15,8 @@ the work and you holding the pen.
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?logo=tauri&logoColor=white)
 ![Svelte](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server-7c3aed)
+![License](https://img.shields.io/badge/license-MIT-green)
+![CI](https://github.com/scott-janes/slate/actions/workflows/ci.yml/badge.svg?branch=main)
 
 [Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Agent and MCP integration](#agent-and-mcp-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
 
@@ -144,6 +146,16 @@ flowchart LR
 Drive it from the app, from the terminal, or both: `SPC c` copies the next
 `/sw:` command for any card.
 
+**Which agent runs what.** slate runs **Claude Code**, **OpenCode** or
+**T3 Code** — one default, and optionally a different agent and model per
+step in Settings → Agents.
+
+| Agent | Background steps (grill, spec, tickets, check) | Terminal steps (build, pickup) | Live output |
+| --- | --- | --- | --- |
+| Claude Code | headless, in the Agent panel | a terminal window (WezTerm, Terminal, Ghostty or iTerm) | transcript |
+| OpenCode | headless, in the Agent panel | a terminal window | transcript |
+| T3 Code | background thread in T3 Code, in the Agent panel | background thread (T3 Code has no terminal) | live or final reply |
+
 ## Quick start
 
 You'll need macOS, Rust (edition 2024), Node 22+ and
@@ -202,7 +214,10 @@ only their own lines, and a Space can be made read-only for agents.
 
 The `sw` skills: `pickup`, `triage`, `grill`, `spec`, `tickets`, `build`,
 `tdd`, `check`, `retro`, `handoff`, `jira` and the `notebook` storage
-adapter. See [`plugin/README.md`](plugin/README.md).
+adapter. They are **forks of Matt Pocock's**
+[`mattpocock/skills`](https://github.com/mattpocock/skills) (MIT, © 2026 Matt
+Pocock), adapted to write a slate Space; each forked skill records the
+upstream commit it came from. See [`plugin/README.md`](plugin/README.md).
 
 ## Roadmap
 
@@ -251,18 +266,22 @@ Drafts waiting for their grill round.
 
 ### ✅ Recently shipped
 
-- **Parallel ticket runs:** run a plan's tickets in parallel or in order,
-  each in its own git worktree, with live agent activity on every card and
-  merged worktrees and old sessions cleaned up.
-- **Review gate and fulfilment checks:** a spec or ticket an agent changed
-  can't be built until you've accepted the change in Review, and
-  `/sw:build` ends each plan by checking the work against what it asked for.
-- **v1.2 polish:** title and frontmatter search, backlinks and unlinked
-  mentions, pill pickers in the header, and sessions on any Page.
 - **T3 Code, per-step agents and models, embedder catalog:** a third agent
   kind with live/final output modes, a different agent and model per step
   of the flow, and six semantic-search embedder models to download and
   delete.
+- **Space sync groundwork (core):** `fetch`, ahead/behind and fast-forward
+  `pull`, with tests on a real bare remote — the UI comes next.
+- **CI and platform groundwork:** a GitHub Actions workflow (checks on
+  Linux and Windows, tag builds for deb/AppImage, NSIS and app/dmg) and
+  platform data/cache roots for Linux and Windows.
+
+Older releases are in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Credits
+
+- [`mattpocock/skills`](https://github.com/mattpocock/skills) — the upstream
+  for most of the `sw` workflow skills (MIT, © 2026 Matt Pocock).
 
 ## Built with
 
@@ -288,3 +307,7 @@ make dev     # the app with hot reload
 ```
 
 <sub>Screenshots come from `make shots`, which renders the UI over the test fakes.</sub>
+
+## License
+
+[MIT](LICENSE) © 2026 Scott Janes.

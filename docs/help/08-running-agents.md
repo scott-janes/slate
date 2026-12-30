@@ -87,9 +87,10 @@ log lines show there, so you can see why.
 **Stop** (`<c-c>`) ends the run but keeps the session; **New session**
 starts the next run fresh.
 
-While Claude works on a plan or ticket, its card, its row in an expanded
-plan card and the open Page say **Claude · working**. Once its turn ends
-they say **Claude · waiting** (the session is open, waiting for you), and
+While an agent works on a plan or ticket, its card, its row in an expanded
+plan card and the open Page say e.g. **Claude · working** (the agent's
+name). Once its turn ends they say **Claude · waiting** (the session is
+open, waiting for you), and
 when the session closes the badge goes. The session chip on the Page's
 header says the same in place of when it last ran. This works for
 terminal builds (the sw plugin's hooks tell slate: after updating slate,
@@ -99,7 +100,7 @@ slate started.
 
 ## One ticket at a time
 
-A ticket is **in progress** while it is in Doing or Claude is working or
+A ticket is **in progress** while it is in Doing or its agent is working or
 waiting on it. Meanwhile nothing else of its plan starts in the same
 checkout: the plan card, the other tickets' rows and the Run button show
 a greyed **Build** instead, and hovering says why: "waits for TICK-004
