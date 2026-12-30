@@ -348,6 +348,7 @@ mod tests {
             cli: Some(PathBuf::from(CLI)),
             settings,
             path: "/usr/bin",
+            extra: Vec::new(),
             sw_plugin: SwPlugin::new(Some(bundle), root.join("data/.plugin")),
             copy_error: None,
         }

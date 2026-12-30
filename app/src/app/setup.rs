@@ -52,7 +52,46 @@ pub fn run(
         Arc::new(slate_core::presence::now_seconds),
     )
     .with_log(slate_core::runs::RunLog::new(config.runs_dir()))
-    .with_activity(config.presence_dir());
+    .with_activity(config.presence_dir())
+    // A t3 run adopts its server-minted thread id into the same store
+    // prepare writes a plan's session to.
+    .with_session_store({
+        let config = config.clone();
+        Arc::new(move |space, page, own, session| {
+            let stored = super::load(&config).and_then(|spaces| {
+                let space = spaces.get(Some(space)).map_err(|e| e.to_string())?;
+                let log = slate_core::runs::RunLog::new(config.runs_dir());
+                // A ticket's own session is kept by its own `uid:` (which
+                // prepare gave it), as prepare stores it.
+                if own {
+                    let uid = space
+                        .ensure_uid(
+                            page,
+                            &mut slate_core::links::RandomUids,
+                            slate_core::pages::Author::Slate,
+                        )
+                        .map_err(|e| e.to_string())?
+                        .uid;
+                    return log
+                        .set_current(&uid, Some(&session))
+                        .map_err(|e| e.to_string());
+                }
+                space
+                    .set_agent_session(
+                        page,
+                        Some(&session),
+                        &log,
+                        &mut slate_core::links::RandomUids,
+                        slate_core::pages::Author::Slate,
+                    )
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            });
+            if let Err(e) = stored {
+                eprintln!("slate: couldn't store the t3 session: {e}");
+            }
+        })
+    });
     let mut agent_env = AgentEnv::from_config(&config);
     // Agents are given slate's copy of the sw plugin, at this slate's
     // version. A failed copy doesn't stop slate: Connect's skills row says
@@ -97,7 +136,7 @@ pub fn run(
             watchers: Mutex::new(SpaceWatchers::default()),
             links: SpaceLinks::default(),
             search: SpaceSearch::default(),
-            semantic: crate::semantic::SpaceSemantic::new(slate_core::minilm::fake_from_env()),
+            semantic: crate::semantic::SpaceSemantic::new(slate_core::embedding::fake_from_env()),
             quitting: AtomicBool::new(false),
             sw_notices_taken: AtomicBool::new(false),
             agents,
@@ -249,6 +288,9 @@ pub fn run(
             commands::search::semantic_status,
             commands::search::enable_semantic,
             commands::search::disable_semantic,
+            commands::search::semantic_model_list,
+            commands::search::semantic_model_download,
+            commands::search::semantic_model_delete,
             commands::pages::save_page,
             commands::pages::toggle_task,
             commands::pages::keep_conflict,
@@ -328,6 +370,7 @@ pub fn run(
             commands::agents::agent_run_worktree,
             commands::agents::ticket_run_plan,
             commands::agents::agent_run_plan,
+            commands::agents::agent_model_options,
             commands::agents::ticket_run_options,
             commands::agents::agent_run_options,
             commands::agents::agent_send_answers,

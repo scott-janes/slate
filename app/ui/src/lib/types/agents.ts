@@ -5,7 +5,28 @@
 import type { Guard } from "./board";
 
 /** An agent CLI slate can run (slate-core `AgentKind`). */
-export type AgentKind = "claude" | "opencode";
+export type AgentKind = "claude" | "opencode" | "t3";
+
+/** One sw step's agent and model (slate-core `StepChoice`, `[agents] steps`). */
+export interface StepChoice {
+  agent: AgentKind;
+  /** The model for this step; empty: the agent's default model. */
+  model: string;
+}
+
+/** How a T3 Code run's output reaches the Agent panel (slate-core `T3Output`). */
+export type T3Output = "live" | "final";
+
+/** What `agent_model_options` answers: the models to pick from. */
+export interface ModelOptions {
+  agent: AgentKind;
+  /** The model ids (T3's are `provider: model`). */
+  options: string[];
+  /** Where they came from: slate's aliases, the CLI, a probe of T3 Code, or nothing. */
+  source: "static" | "cli" | "probe" | "unavailable";
+  /** Why there are none (the CLI isn't installed, no server, …). */
+  note?: string | null;
+}
 
 export type AgentTerminal = "wezterm" | "terminal" | "ghostty" | "iterm";
 
@@ -30,6 +51,21 @@ export interface AgentsSettings {
   in_order_session: "new-per-ticket" | "plan";
   claude: { headless: string; interactive: string };
   opencode: { headless: string; interactive: string };
+  t3: { headless: string; interactive: string };
+  /** The model claude's runs use; empty: Claude Code's default. */
+  claude_model: string;
+  /** The model opencode's runs use; empty: OpenCode's default. */
+  opencode_model: string;
+  /** T3 Code's provider instance for slate's runs; empty: the project's. */
+  t3_provider: string;
+  /** T3 Code's model for slate's runs; empty: the project's default model. */
+  t3_model: string;
+  /** Per sw step (`grill`, `spec`, …): its agent and model; a step with no row runs the default agent. */
+  steps: Record<string, StepChoice>;
+  /** Live: polled into the Agent panel while it runs; final: the reply when it ends. */
+  t3_output: T3Output;
+  /** Seconds between polls (live only; at least 1). */
+  t3_poll_secs: number;
 }
 
 /** One agent in Settings → Agents. */

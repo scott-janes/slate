@@ -2,6 +2,7 @@
 // ones are tested in Rust): grill questions, Cards, Page cards, the next
 // step, Jira, pipelines and stacks, the Board's linked cards, frontmatter edits.
 import { type AgentKind, type Card, type NextStep, type PageAction, type PageColumn, type Pipeline, type Question, type StackTicket, type Stage, type StageId, type WaveIssue } from "../lib/api";
+import { agentShort } from "../lib/agent/names";
 import { attributesOf, titleOf } from "../lib/chips";
 import { FAKE_TODAY } from "./defaults";
 
@@ -269,9 +270,10 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
   return {
     command,
     step,
-    label: ticket ? `${step} ${ticket}` : `${step} with ${agent === "claude" ? "Claude" : "OpenCode"}`,
+    label: ticket ? `${step} ${ticket}` : `${step} with ${agentShort(agent)}`,
     copy: `/sw:${command} "${root}/${path}"`,
-    mode: agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
+    // T3 Code has no terminal mode: slate always runs it headless (OpenCode is always a terminal).
+    mode: agent === "t3" ? "headless" : agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
   };
 }
 

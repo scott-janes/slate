@@ -1,6 +1,6 @@
-//! Running agent CLIs (Claude Code, OpenCode) from slate: the `[agents]`
-//! settings, the command lines slate runs (headless, streamed into the
-//! Agent panel, or interactive in a terminal), the one agent session per
+//! Running agent CLIs (Claude Code, OpenCode, T3 Code) from slate: the
+//! `[agents]` settings, the command lines slate runs (headless, streamed
+//! into the Agent panel, or interactive in a terminal), the one agent session per
 //! plan (kept in the run store: `crate::agent_session`), the folder a run
 //! starts in (the project's repo from `_config.md`), and finding the CLIs.
 //!
@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::claude::{ForClaude, SwCommand};
 use crate::spaces::Space;
+
+mod agent_settings;
+pub use agent_settings::{AgentCommands, AgentsSettings, RunModeDefault, StepChoice, T3Output};
 
 /// The frontmatter key an older `plan.md` held its agent session in
 /// (moved to the run store by `crate::agent_session`).
@@ -36,16 +39,19 @@ pub enum AgentKind {
     Claude,
     #[serde(rename = "opencode")]
     OpenCode,
+    #[serde(rename = "t3")]
+    T3,
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 2] = [Self::Claude, Self::OpenCode];
+    pub const ALL: [Self; 3] = [Self::Claude, Self::OpenCode, Self::T3];
 
     /// The name in settings, frontmatter and over IPC.
     pub fn name(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::OpenCode => "opencode",
+            Self::T3 => "t3",
         }
     }
 
@@ -53,6 +59,7 @@ impl AgentKind {
         match self {
             Self::Claude => "Claude Code",
             Self::OpenCode => "OpenCode",
+            Self::T3 => "T3 Code",
         }
     }
 
@@ -65,6 +72,7 @@ impl AgentKind {
         match self {
             Self::Claude => "Claude",
             Self::OpenCode => "OpenCode",
+            Self::T3 => "T3",
         }
     }
 }
@@ -96,111 +104,6 @@ impl Terminal {
     }
 }
 
-/// One agent's command templates: words split on spaces, with
-/// [`PROMPT`] where the prompt goes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentCommands {
-    pub headless: String,
-    pub interactive: String,
-}
-
-/// `[agents]` in config.toml.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AgentsSettings {
-    /// The agent `SPC a a` (and ⌘↵) runs.
-    pub default: AgentKind,
-    /// A live session's process ends after this many idle minutes.
-    pub idle_minutes: u32,
-    /// Where terminal runs open; unset: WezTerm when installed, else
-    /// Terminal ([`AgentsSettings::terminal_for`]).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub terminal: Option<Terminal>,
-    /// The sw plugin's `skills/` folder, for agents that can't run `/sw:`
-    /// commands (OpenCode): their prompt names the skill's `SKILL.md`.
-    pub sw_skills: String,
-    /// What a plan's Run does by default (`crate::ticket_runs`).
-    pub run_mode: RunModeDefault,
-    /// A parallel run's most tickets building at once (that plan's).
-    pub max_at_once: u32,
-    /// A plan Done more than this many days has its sessions cleaned up
-    /// (`crate::cleanup`); 0 never.
-    pub cleanup_days: u32,
-    /// The session an in-order (continuous) run uses by default: a new one
-    /// per ticket, or the plan's (a parallel run's is always per ticket).
-    pub in_order_session: crate::ticket_runs::SessionChoice,
-    pub claude: AgentCommands,
-    pub opencode: AgentCommands,
-}
-
-/// Settings → Agents' Run mode: `auto` runs a plan's ready tickets in
-/// parallel when there are two or more; `one` builds one ticket, as before.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RunModeDefault {
-    #[default]
-    Auto,
-    One,
-}
-
-impl Default for AgentsSettings {
-    fn default() -> Self {
-        Self {
-            default: AgentKind::Claude,
-            idle_minutes: 30,
-            terminal: None,
-            sw_skills: String::new(),
-            run_mode: RunModeDefault::Auto,
-            max_at_once: 3,
-            cleanup_days: 7,
-            in_order_session: crate::ticket_runs::SessionChoice::NewPerTicket,
-            claude: AgentCommands {
-                headless: "claude -p <prompt>".to_string(),
-                interactive: "claude <prompt>".to_string(),
-            },
-            opencode: AgentCommands {
-                headless: "opencode run <prompt>".to_string(),
-                interactive: "opencode --prompt <prompt>".to_string(),
-            },
-        }
-    }
-}
-
-impl AgentsSettings {
-    /// Whether Settings shows `agent`'s settings: Claude Code always;
-    /// OpenCode once its CLI is `found`, or while one of its settings is
-    /// set (the default agent, the sw skills folder, its commands).
-    pub fn shows(&self, agent: AgentKind, found: bool) -> bool {
-        let plain = Self::default();
-        match agent {
-            AgentKind::Claude => true,
-            AgentKind::OpenCode => {
-                found
-                    || self.default == AgentKind::OpenCode
-                    || self.sw_skills != plain.sw_skills
-                    || self.opencode != plain.opencode
-            }
-        }
-    }
-
-    /// The terminal runs open in: the one chosen, else WezTerm when it is
-    /// installed, else Terminal.
-    pub fn terminal_for(&self, wezterm_installed: bool) -> Terminal {
-        self.terminal.unwrap_or(if wezterm_installed {
-            Terminal::WezTerm
-        } else {
-            Terminal::Terminal
-        })
-    }
-
-    pub fn commands(&self, agent: AgentKind) -> &AgentCommands {
-        match agent {
-            AgentKind::Claude => &self.claude,
-            AgentKind::OpenCode => &self.opencode,
-        }
-    }
-}
-
 /// How a run happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -218,8 +121,11 @@ impl SwCommand {
     /// tickets and triage run headless with Claude. OpenCode always opens
     /// a terminal: `opencode run` has no way to limit its tools to slate's
     /// (no permission flags), so a headless run would allow everything.
+    /// T3 Code always runs headless: its CLI has no interactive REPL, and
+    /// approvals happen in the T3 Code app.
     pub fn default_mode(self, agent: AgentKind) -> RunMode {
         match (self, agent) {
+            (_, AgentKind::T3) => RunMode::Headless,
             (_, AgentKind::OpenCode) | (Self::Build | Self::Pickup, _) => RunMode::Terminal,
             _ => RunMode::Headless,
         }
@@ -372,9 +278,24 @@ pub enum AgentError {
     #[error("the {agent} command template is empty: set it in Settings → Agents")]
     EmptyTemplate { agent: &'static str },
     #[error(
-        "OpenCode can't find the sw skills: slate's copy of them is missing (restart slate to make it) and no sw skills folder is set in Settings → Agents"
+        "{agent} can't find the sw skills: slate's copy of them is missing (restart slate to make it) and no sw skills folder is set in Settings → Agents"
     )]
-    NoSkills,
+    NoSkills { agent: &'static str },
+    #[error(
+        "T3 Code runs the model {model} only with its provider: set T3 Code's provider in Settings → Agents"
+    )]
+    T3NoProvider { model: String },
+}
+
+/// A T3 Code run's model needs T3's provider (t3 takes `--provider` and
+/// `--model` only as a pair): without one the model would be dropped.
+pub fn t3_model_check(settings: &AgentsSettings, model: Option<&str>) -> Result<(), AgentError> {
+    match model.map(str::trim).filter(|m| !m.is_empty()) {
+        Some(model) if settings.t3_provider.trim().is_empty() => Err(AgentError::T3NoProvider {
+            model: model.to_string(),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// The template's words, the prompt word kept as [`PROMPT`].
@@ -405,8 +326,9 @@ pub fn skills_folder(
 }
 
 /// The prompt that carries a Page to its next sw step with `agent`:
-/// Claude Code runs the plugin's `/sw:<command> "<file>"`; OpenCode
-/// doesn't load Claude Code plugins, so it is told to follow the skill's
+/// Claude Code runs the plugin's `/sw:<command> "<file>"`; OpenCode and
+/// T3 Code don't run Claude Code plugins (t3 passes `/sw:` through to its
+/// provider as plain text), so they are told to follow the skill's
 /// `SKILL.md` from [`skills_folder`].
 pub fn prompt_for(
     agent: AgentKind,
@@ -417,9 +339,11 @@ pub fn prompt_for(
 ) -> Result<String, AgentError> {
     match agent {
         AgentKind::Claude => Ok(next.to_string()),
-        AgentKind::OpenCode => {
+        AgentKind::OpenCode | AgentKind::T3 => {
             let skill = skills_folder(settings, home, bundled_skills)
-                .ok_or(AgentError::NoSkills)?
+                .ok_or(AgentError::NoSkills {
+                    agent: agent.label(),
+                })?
                 .join(next.command.name())
                 .join("SKILL.md");
             Ok(format!(
@@ -453,7 +377,8 @@ pub fn stream_user_message(text: &str) -> String {
     .to_string()
 }
 
-/// The headless command for one run of `agent` with `prompt`:
+/// The headless command for one run of `agent` with `prompt` and `model`
+/// (None: no flag, the agent's or project's default model runs):
 ///
 /// - Claude: the template without the prompt word, plus `--input-format
 ///   stream-json --output-format stream-json --verbose` (one long-lived
@@ -461,19 +386,38 @@ pub fn stream_user_message(text: &str) -> String {
 ///   `--session-id <id>` on the plan's first run or `--resume <id>`, and
 ///   `--allowedTools` [`CLAUDE_ALLOWED_TOOLS`] with `--permission-prompts
 ///   none` (anything else is refused, never asked); permissions are never
-///   skipped.
-/// - OpenCode: the template with `--session <id> --format json` before
-///   the prompt (OpenCode creates a session it doesn't know). Each message
-///   is a run of its own; permissions are OpenCode's own (`--auto` is never
-///   passed).
+///   skipped. `--model <model>` is appended when there is one.
+/// - OpenCode: the template with `--session <id> --format json` and, with
+///   a model, `--model <model>`, before the prompt (OpenCode creates a
+///   session it doesn't know). Each message is a run of its own;
+///   permissions are OpenCode's own (`--auto` is never passed).
+/// - T3 Code: no long-lived process and no stdin. The first run is the
+///   template (`t3 thread start . <prompt> --json`), whose reply mints
+///   the thread id on the server; a resumed run is the template's
+///   program with `thread send <id> <prompt> --json` (a send carries no
+///   model: the app sets the run's on the thread first, `t3 thread
+///   configure`). A new thread gets `--provider <provider> --model <model>`:
+///   t3 takes only the pair, so a model without T3's provider is refused
+///   ([`t3_model_check`]); with no model the project's default runs.
 pub fn headless_command(
     settings: &AgentsSettings,
     agent: AgentKind,
     prompt: &str,
     session: &SessionUse,
     cwd: &Path,
+    model: Option<&str>,
 ) -> Result<CommandLine, AgentError> {
+    let model = model.map(str::trim).filter(|m| !m.is_empty());
     let mut words = words(&settings.commands(agent).headless, agent)?;
+    if agent == AgentKind::T3 {
+        t3_model_check(settings, model)?;
+    }
+    // T3 resumes a thread by the id the server minted: only the send.
+    if let (AgentKind::T3, SessionUse::Resume(id)) = (agent, session) {
+        let mut line = vec![words.remove(0), "thread".into(), "send".into()];
+        line.extend([id.clone(), prompt.to_string(), "--json".into()]);
+        return Ok(command(line, cwd, None));
+    }
     let stdin = match agent {
         AgentKind::Claude => {
             words.retain(|w| w != PROMPT);
@@ -497,6 +441,9 @@ pub fn headless_command(
                 ]
                 .map(str::to_string),
             );
+            if let Some(model) = model {
+                words.extend(["--model".to_string(), model.to_string()]);
+            }
             Some(stream_user_message(prompt))
         }
         AgentKind::OpenCode => {
@@ -504,13 +451,38 @@ pub fn headless_command(
                 .iter()
                 .position(|w| w == PROMPT)
                 .unwrap_or(words.len());
-            let inserted = [
+            let mut inserted = [
                 "--session".to_string(),
                 session.id().to_string(),
                 "--format".to_string(),
                 "json".to_string(),
-                prompt.to_string(),
-            ];
+            ]
+            .to_vec();
+            if let Some(model) = model {
+                inserted.extend(["--model".to_string(), model.to_string()]);
+            }
+            inserted.push(prompt.to_string());
+            words.retain(|w| w != PROMPT);
+            let at = at.min(words.len());
+            words.splice(at..at, inserted);
+            None
+        }
+        AgentKind::T3 => {
+            let at = words
+                .iter()
+                .position(|w| w == PROMPT)
+                .unwrap_or(words.len());
+            let provider = settings.t3_provider.trim();
+            let mut inserted = Vec::new();
+            if let Some(model) = model.filter(|_| !provider.is_empty()) {
+                inserted.extend([
+                    "--provider".to_string(),
+                    provider.to_string(),
+                    "--model".to_string(),
+                    model.to_string(),
+                ]);
+            }
+            inserted.push(prompt.to_string());
             words.retain(|w| w != PROMPT);
             let at = at.min(words.len());
             words.splice(at..at, inserted);
@@ -521,21 +493,34 @@ pub fn headless_command(
 }
 
 /// The interactive command for a terminal: the template with the session
-/// flags (Claude `--session-id`/`--resume`, OpenCode `--session`) and the
-/// prompt, or without the prompt (and an option just before it) when there
-/// is none: Open in terminal takes over the session as it is.
+/// flags (Claude `--session-id`/`--resume`, OpenCode `--session`; T3 Code
+/// has none — it has no interactive REPL, so `default_mode` keeps its
+/// runs headless) and `model` (Claude and OpenCode's `--model`; T3 Code's
+/// is the thread's), and the prompt, or without the prompt (and an option
+/// just before it) when there is none: Open in terminal takes over the
+/// session as it is.
 pub fn interactive_command(
     settings: &AgentsSettings,
     agent: AgentKind,
     prompt: Option<&str>,
     session: &SessionUse,
     cwd: &Path,
+    model: Option<&str>,
 ) -> Result<CommandLine, AgentError> {
     let mut words = words(&settings.commands(agent).interactive, agent)?;
-    let session_words = match agent {
+    let mut flags = match agent {
         AgentKind::Claude => claude_session(session),
         AgentKind::OpenCode => vec!["--session".to_string(), session.id().to_string()],
+        AgentKind::T3 => Vec::new(),
     };
+    // T3 Code's model is the thread's (`t3 thread configure`), not a flag
+    // on its CLI, so only Claude and OpenCode take `--model` here.
+    let model = model.map(str::trim).filter(|m| !m.is_empty());
+    if let Some(model) = model
+        && matches!(agent, AgentKind::Claude | AgentKind::OpenCode)
+    {
+        flags.extend(["--model".to_string(), model.to_string()]);
+    }
     match words.iter().position(|w| w == PROMPT) {
         Some(at) => match prompt {
             Some(prompt) => {
@@ -545,7 +530,7 @@ pub fn interactive_command(
                 } else {
                     at
                 };
-                words.splice(before..before, session_words);
+                words.splice(before..before, flags);
             }
             None => {
                 let from = if at > 0 && words[at - 1].starts_with('-') {
@@ -553,11 +538,11 @@ pub fn interactive_command(
                 } else {
                     at
                 };
-                words.splice(from..=at, session_words);
+                words.splice(from..=at, flags);
             }
         },
         None => {
-            words.extend(session_words);
+            words.extend(flags);
             words.extend(prompt.map(str::to_string));
         }
     }

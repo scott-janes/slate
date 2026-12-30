@@ -136,3 +136,46 @@ fn a_ticket_waiting_on_the_one_in_progress_never_builds_in_a_worktree() {
     assert_eq!(doing, "TICK-020 is in progress: Build anyway runs it again");
     assert!(!repo.join(".worktrees").exists());
 }
+
+/// T3 Code has no terminal mode: its worktree build runs headless (in
+/// the panel), still in the worktree and the ticket's own session.
+#[test]
+fn a_t3_worktree_build_runs_headless() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    let repo = setup(root.path());
+    let bin = root.path().join("bin/t3");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for skill in ["grill", "build"] {
+        let dir = root.path().join("skills").join(skill);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), "# skill\n").unwrap();
+    }
+    let settings = Settings {
+        agents: slate_core::agents::AgentsSettings {
+            sw_skills: root.path().join("skills").display().to_string(),
+            ..Default::default()
+        },
+        ..Settings::default()
+    };
+    config.save_settings(&settings).unwrap();
+    let ticket = "plans/v1/tickets/TICK-021-t.md";
+
+    let req = notes(&config)
+        .prepare_run(
+            ticket,
+            Some(slate_core::agents::AgentKind::T3),
+            None,
+            RunFor::Worktree,
+            &env,
+        )
+        .unwrap();
+    assert_eq!(req.mode, RunMode::Headless);
+    assert_eq!(req.cwd, repo.join(".worktrees/v1-TICK-021"));
+    assert_eq!(req.ticket.as_deref(), Some(ticket));
+}

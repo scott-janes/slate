@@ -76,6 +76,20 @@ export interface SemanticStatus {
   folder: string;
 }
 
+/** One embedder model of Settings → Search's list (app `SemanticModelRow`). */
+export interface SemanticModelRow {
+  /** The `[semantic] model` value (`all-MiniLM-L6-v2`). */
+  id: string;
+  /** As the list shows it: id, what it is for, its size. */
+  label: string;
+  dims: number;
+  /** What the download weighs. */
+  bytes: number;
+  downloaded: boolean;
+  /** The one `[semantic] model` names. */
+  active: boolean;
+}
+
 /** A Page linking to another (slate-core `wiki::Backlink`). */
 export interface Backlink {
   /** The linking Page. */

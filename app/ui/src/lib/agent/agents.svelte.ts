@@ -7,6 +7,9 @@ import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type Age
 import { message } from "../pageSession.svelte";
 import { ago } from "../time";
 import { type OutputLine, describe } from "./stream";
+import { agentLong, agentShort } from "./names";
+
+export { agentLong, agentShort } from "./names";
 
 /** At most this many output lines are kept per run. */
 const KEPT_LINES = 2000;
@@ -69,16 +72,16 @@ export const NOT_CONNECTED = "Set up in Settings → Agents";
 /** `<agent>:<id>`, as the session commands take a session. */
 export const sessionKey = (s: Pick<AgentSessionInfo, "agent" | "id">) => `${s.agent}:${s.id}`;
 
-/** An agent's short name: Claude, OpenCode. */
-export const agentShort = (agent: AgentKind) => (agent === "claude" ? "Claude" : "OpenCode");
+/** An agent's short name: Claude, OpenCode, T3 (the lookup in `./names`). */
 
 /** The folder of a plan's `plan.md` (with its slash), or "" for the Space's root plan. */
 const planFolder = (plan: string) => plan.slice(0, plan.lastIndexOf("/") + 1);
 
-/** How a session is named: `claude-code` → Claude, else its client name. */
+/** How a session is named: `claude-code` → Claude, `t3` → T3 Code, else its client name. */
 export function agentLabel(client: string): string {
   if (/claude/i.test(client)) return "Claude";
   if (/opencode/i.test(client)) return "OpenCode";
+  if (/^t3|t3-code/i.test(client)) return "T3 Code";
   return client;
 }
 
@@ -213,8 +216,8 @@ export class AgentStore {
       this.started(run);
       this.host.notice(
         run.mode === "terminal"
-          ? `Opened ${run.agent === "claude" ? "Claude Code" : "OpenCode"} in a terminal`
-          : `${run.agent === "claude" ? "Claude" : "OpenCode"} is working on ${path}`,
+          ? `Opened ${agentLong(run.agent)} in a terminal`
+          : `${agentShort(run.agent)} is working on ${path}`,
       );
       return run;
     } catch (e) {
@@ -234,6 +237,15 @@ export class AgentStore {
     } catch (e) {
       this.host.report(message(e));
       return [];
+    }
+  }
+
+  /** Opens a run's link (a T3 Code thread) in the browser. */
+  async openLink(url: string): Promise<void> {
+    try {
+      await api.openExternal(url);
+    } catch (e) {
+      this.host.report(message(e));
     }
   }
 

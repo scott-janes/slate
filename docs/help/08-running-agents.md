@@ -1,13 +1,13 @@
 # Running agents
 
-slate can run Claude Code (or OpenCode) for you. It is another way to do
+slate can run Claude Code, OpenCode or T3 Code for you. It is another way to do
 the same work: the command it runs is the one Copy for Claude copies.
 
 ## Run the next step
 
 - **Run ▸ \<next step\>** in a Page's header ("Grill with Claude", "Build
   TICK-021") runs it with your default agent: `SPC a a` or `⌘↩`. Its **▾**
-  has Run with Claude Code, Run with OpenCode, Copy for Claude and Open in
+  has Run with Claude Code, Run with OpenCode, Run with T3 Code, Copy for Claude and Open in
   terminal. `SPC a s` asks which agent first.
 - **▶** buttons on Board cards and TODAY's rows run their next step. On
   the Board, `SPC a a` and `⌘↩` run the selected card's.
@@ -17,6 +17,19 @@ the same work: the command it runs is the one Copy for Claude copies.
 |---|---|
 | grill, spec, tickets, check | in the background: the Agent panel shows it |
 | build, pickup | in a terminal: WezTerm, Terminal, Ghostty or iTerm |
+
+That's your default agent — **▾** or **Run with options…** picks another
+for one run, and Settings → Agents sets the agent and model each step
+runs with for good. With T3 Code every step runs in the background (it
+has no terminal), a worktree build too: approvals happen in the T3 Code
+app, where the thread shows too (**Open in T3 Code** in the Agent panel
+goes there, and the panel says when T3 Code is waiting on you), and
+**Stop** in slate only stops waiting — the turn keeps going there (T3
+Code's CLI can't stop one), so slate says so and gives the **Open in T3
+Code** link to stop it in T3 Code. A
+worktree build adds its worktree to T3 Code as a project of its own, so
+its thread works in the worktree; T3 Code keeps that project, and its
+threads, after slate removes the merged worktree.
 
 ## Where it runs
 
@@ -29,7 +42,7 @@ plan never runs in your notes folder.
 
 Settings → Agents lists every project with its repo: **Browse…** sets one
 (it must be a git repository outside your notes), **Clear** empties it.
-OpenCode's settings show once OpenCode is installed, or one of them is set.
+OpenCode's and T3 Code's settings show once their CLI is installed, or one of their settings is set (Claude Code always shows).
 
 ## Questions in the Agent panel
 
@@ -56,7 +69,8 @@ tool call with what it touched, as the Agent panel shows it).
 
 Once a plan has been Done for more than 7 days, slate cleans up after it
 (once a day): its Claude sessions, and its tickets', go to the Trash (Put
-Back undoes it), its OpenCode sessions are removed, and slate's run logs
+Back undoes it), its OpenCode sessions are removed (T3 Code's threads
+stay in T3 Code: its CLI can't delete one), and slate's run logs
 for it are deleted. Its Pages are never touched. One toast says what
 went. What can't go (`opencode` isn't there, say) is a toast, and slate
 tries again the next day. A plan with a run under way waits, a session
@@ -115,7 +129,7 @@ output) go with the worktree.
 With no such signal (OpenCode, which has no hooks, or an agent you started
 yourself) the badge says who wrote the Page through slate and when:
 **Claude · edited 2m ago**, fading a few minutes after the last write. The
-name is the agent slate started (`claude` or `opencode`); for an agent you
+name is the agent slate started (`claude`, `opencode` or t3); for an agent you
 started yourself it's the name the agent gives (Claude Code shows as
 `claude`), and `unknown-agent` when it gives none.
 
@@ -161,7 +175,7 @@ starts at the plan's best:
 - **Run**: **In parallel** (each ticket in its own worktree) or **One
   after another** (in this checkout, stopping at one Blocked or Awaiting
   you).
-- **Max at once** (parallel only), **Agent** (Claude Code or OpenCode) and
+- **Max at once** (parallel only), **Agent** (Claude Code, OpenCode or T3 Code) and
   **Session**: **New per ticket**, or **The plan's** one session reused
   for each ticket in turn (one after another only).
 
@@ -173,5 +187,6 @@ toast, and the dialog stays open to change it.
 slate never skips the agent's permission checks. A background Claude run
 may use slate's tools and read and search files, and anything else (a
 shell command too) is refused; the skills know not to try. A terminal run
-asks you as usual. The exact commands are in Settings →
+asks you as usual. A T3 Code run keeps T3 Code's own permission mode:
+slate can't limit its tools, so approvals come up in the T3 Code app. The exact commands are in Settings →
 Agents ([Reference: settings and files](13-reference-settings-and-files.md)).

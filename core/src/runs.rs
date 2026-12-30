@@ -324,8 +324,7 @@ pub fn sessions(
     for s in &mut by_id {
         s.current = current.is_some_and(|c| c.id == s.id);
         s.live = live.contains(&s.id) || s.runs.iter().any(|r| r.running);
-        s.runs
-            .sort_by(|a, b| (b.started, b.id).cmp(&(a.started, a.id)));
+        s.runs.sort_by_key(|a| std::cmp::Reverse((a.started, a.id)));
     }
     by_id.sort_by(|a, b| {
         b.last_active

@@ -104,6 +104,7 @@
       : [
           { id: "claude", label: "Run with Claude Code", detail: keyFor("claude"), run: () => onrun("claude"), needsAgent: true },
           { id: "opencode", label: "Run with OpenCode", detail: keyFor("opencode"), run: () => onrun("opencode"), needsAgent: true },
+          { id: "t3", label: "Run with T3 Code", detail: keyFor("t3"), run: () => onrun("t3"), needsAgent: true },
         ]),
     // Run with options…: on a plan with tickets to run.
     ...(ticketRun?.tickets.length && onoptions ? [{ id: "options", label: "Run with options…", detail: "SPC a o", run: onoptions, needsAgent: true }] : []),

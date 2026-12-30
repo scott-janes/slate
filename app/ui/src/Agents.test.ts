@@ -95,7 +95,7 @@ describe("running an agent", () => {
     await userEvent.keyboard(" as");
     const picker = await screen.findByRole("dialog", { name: "Run with" });
     const options = within(picker).getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Claude Code"), expect.stringContaining("OpenCode")]);
+    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Claude Code"), expect.stringContaining("OpenCode"), expect.stringContaining("T3 Code")]);
     await userEvent.click(options[1]);
 
     await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
@@ -460,5 +460,102 @@ describe("Settings → Agents", () => {
     expect(within(connection).getByLabelText("Config change")).toHaveTextContent('"slate"');
     await userEvent.click(within(connection).getByRole("button", { name: "Cancel" }));
     expect(backend.of("agent_connect_fix")).toHaveLength(0);
+  });
+
+  it("T3 Code's settings stay hidden until its CLI is found (or one of them is set)", async () => {
+    await openAgents();
+    await waitFor(() => expect(fieldset("claude")).not.toBeNull());
+    expect(fieldset("t3")).toBeNull();
+  });
+
+  it("T3 Code's settings show when it is found: its rows, its limits note, the default agent's option", async () => {
+    await openAgents({ agentPaths: { claude: "/c/claude", t3: "/c/t3" } });
+    await waitFor(() => expect(fieldset("t3")).not.toBeNull());
+    const t3 = fieldset("t3");
+    // The headless run, the thread in the T3 Code app, Stop and the permission mode.
+    expect(within(t3).getByTestId("t3-limits")).toHaveTextContent("thread appears in the T3 Code app");
+    expect(within(t3).getByTestId("t3-limits")).toHaveTextContent("Stop only stops waiting for the reply; the turn keeps running in T3 Code");
+    expect(within(t3).getByTestId("t3-limits")).toHaveTextContent("approvals follow its permission mode");
+    expect(within(t3).getByLabelText("Provider")).toBeInTheDocument();
+    expect(within(t3).getByLabelText("Output")).toHaveValue("live");
+    expect(within(t3).getByLabelText("Poll every")).toHaveValue(1);
+    expect(within(t3).getByLabelText("T3 Code headless command")).toHaveTextContent("t3 thread start");
+    // The default agent can be T3 Code.
+    expect(screen.getByLabelText("Default agent").querySelector("option[value=t3]")).not.toBeNull();
+  });
+
+  it("T3 Code's rows save its provider, output mode and poll seconds (at least 1)", async () => {
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", t3: "/c/t3" } });
+    await waitFor(() => expect(fieldset("t3")).not.toBeNull());
+    const t3 = fieldset("t3");
+
+    const provider = within(t3).getByLabelText("Provider");
+    await userEvent.clear(provider);
+    await userEvent.type(provider, "codex{Tab}");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "codex" } } }));
+
+    await userEvent.selectOptions(within(t3).getByLabelText("Output"), "final");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_output: "final" } } }));
+
+    const poll = within(t3).getByLabelText("Poll every");
+    await userEvent.clear(poll);
+    await userEvent.type(poll, "0{Tab}");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_poll_secs: 1 } } }));
+    await userEvent.clear(poll);
+    await userEvent.type(poll, "5{Tab}");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_poll_secs: 5 } } }));
+  });
+
+  it("the model pickers list each agent's models, pick and refresh, and fall back to a text field", async () => {
+    // All three CLIs found: each picker's section shows (the core's `shows`).
+    const backend = await openAgents({
+      modelOptionsFail: ["claude"],
+      agentPaths: { claude: "/c/claude", opencode: "/c/opencode", t3: "/c/t3" },
+    });
+    await waitFor(() => expect(backend.of("agent_model_options")).toHaveLength(3));
+
+    // Claude's list failed: a plain field with the reason, so a model can still be typed.
+    await waitFor(() => expect(within(fieldset("claude")).getByTestId("model-claude")).toBeInTheDocument());
+    expect(within(fieldset("claude")).getByTestId("model-claude-note")).toHaveTextContent("isn't talking to slate");
+    expect(within(fieldset("claude")).queryByTestId("model-claude-select")).toBeNull();
+
+    // OpenCode's list comes from its CLI: picking one saves it.
+    const opencode = within(fieldset("opencode"));
+    await userEvent.selectOptions(opencode.getByTestId("model-opencode-select"), "openai/gpt-5");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { opencode_model: "openai/gpt-5" } } }));
+
+    // Custom… types any id the list doesn't have.
+    await userEvent.selectOptions(opencode.getByTestId("model-opencode-select"), "__custom");
+    await userEvent.type(opencode.getByTestId("model-opencode"), "qwen/qwen3-coder{Tab}");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { opencode_model: "qwen/qwen3-coder" } } }));
+
+    // Refresh re-reads the agent's models.
+    const before = backend.of("agent_model_options").length;
+    await userEvent.click(opencode.getByRole("button", { name: "Refresh Model for opencode" }));
+    await waitFor(() => expect(backend.of("agent_model_options").length).toBe(before + 1));
+  });
+
+  it("the per-step table picks an agent and model per step, and resets a row", async () => {
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode", t3: "/c/t3" } });
+    const table = await screen.findByTestId("step-table");
+    // No rows yet: every step runs the default agent, nothing to reset.
+    expect(screen.getByLabelText("Grill agent")).toHaveValue("claude");
+    expect(screen.getByTestId("step-reset-grill")).toBeDisabled();
+
+    await userEvent.selectOptions(screen.getByLabelText("Grill agent"), "t3");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { grill: { agent: "t3", model: "" } } } } }));
+    expect(screen.getByTestId("step-reset-grill")).not.toBeDisabled();
+
+    // T3's options are `provider: model`: the row keeps the bare model, the provider stays paired with it.
+    await userEvent.selectOptions(screen.getByTestId("step-model-grill-select"), "codex: gpt-5.2");
+    await waitFor(() =>
+      expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "codex", steps: { grill: { agent: "t3", model: "gpt-5.2" } } } } }),
+    );
+
+    // Reset puts the step back on the default agent.
+    await userEvent.click(screen.getByTestId("step-reset-grill"));
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: {} } } }));
+    expect(screen.getByTestId("step-reset-grill")).toBeDisabled();
+    expect(within(table).getByLabelText("Grill agent")).toHaveValue("claude");
   });
 });

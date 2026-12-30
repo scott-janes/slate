@@ -103,6 +103,7 @@ impl AgentEnv {
             cli,
             settings,
             path,
+            extra: self.extra.clone(),
             sw_plugin: self.sw_plugin.clone(),
             copy_error: self.sw_plugin_error.clone(),
         }
@@ -225,7 +226,7 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
                 shown: settings.shows(agent, path.is_some()),
                 path,
                 headless: shown(slate_core::agents::headless_command(
-                    &settings, agent, &prompt, &session, &cwd,
+                    &settings, agent, &prompt, &session, &cwd, None,
                 )),
                 interactive: shown(slate_core::agents::interactive_command(
                     &settings,
@@ -233,6 +234,7 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
                     Some(&prompt),
                     &session,
                     &cwd,
+                    None,
                 )),
             }
         })
@@ -274,7 +276,30 @@ impl WindowSpace<'_> {
         env: &AgentEnv,
     ) -> CommandResult<crate::agent::RunRequest> {
         let mut settings = self.config.load_settings().map_err(message)?.agents;
-        let agent = agent.unwrap_or(settings.default);
+        let gated = self.review_gate();
+        // The sw step this run is for, read before the agent is known: an
+        // agent chosen at run time wins; otherwise the step's own choice
+        // (`[agents] steps`) runs it, else the default agent.
+        let step: Option<String> = self.with(|space| {
+            let next = match purpose {
+                RunFor::SendAnswers => space.answers_step(path).ok().map(|(next, _)| next),
+                _ => space.for_claude_gated(path, &gated).ok(),
+            };
+            Ok(next.map(|next| next.command.name().to_string()))
+        })?;
+        let agent = agent.unwrap_or_else(|| {
+            step.as_deref()
+                .map(|step| settings.agent_for_step(step))
+                .unwrap_or(settings.default)
+        });
+        // The model for the agent that runs it: the step's own while that
+        // is the step's agent (`[agents] steps`, its model), else the
+        // chosen agent's default (`[agents] <agent>_model`).
+        let model: Option<String> = match step.as_deref() {
+            Some(step) if settings.agent_for_step(step) == agent => settings.model_for_step(step),
+            _ => settings.model_for(agent),
+        }
+        .map(str::to_string);
         let cli = env.find(&settings, agent).ok_or_else(|| {
             format!(
                 "{} isn't installed (no `{}` on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin): see Settings → Agents",
@@ -291,7 +316,6 @@ impl WindowSpace<'_> {
                 .collect::<Vec<_>>()
                 .join(" ");
         }
-        let gated = self.review_gate();
         let activity = self.activity();
         self.with(|space| {
             match (purpose, space.guard_of(path, &activity)) {
@@ -364,7 +388,10 @@ impl WindowSpace<'_> {
                 Some((Some(dir), _)) => dir.clone(),
                 _ => cwd,
             };
+            // A ticket's own session runs in a terminal beside the plan's;
+            // T3 Code has no terminal mode, so its runs stay headless.
             let mode = match own {
+                Some(_) if agent == AgentKind::T3 => RunMode::Headless,
                 Some(_) => RunMode::Terminal,
                 None => mode.unwrap_or(next.command.default_mode(agent)),
             };
@@ -421,6 +448,7 @@ impl WindowSpace<'_> {
                     plan,
                     plan_uid,
                     agent,
+                    model: model.clone(),
                     mode,
                     prompt,
                     cwd,
@@ -457,6 +485,7 @@ impl WindowSpace<'_> {
                 plan,
                 plan_uid,
                 agent,
+                model: model.clone(),
                 mode,
                 prompt,
                 cwd,
@@ -859,6 +888,7 @@ pub(super) fn settings_mut(
     match agent {
         AgentKind::Claude => &mut settings.claude,
         AgentKind::OpenCode => &mut settings.opencode,
+        AgentKind::T3 => &mut settings.t3,
     }
 }
 

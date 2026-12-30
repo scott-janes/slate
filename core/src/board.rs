@@ -340,10 +340,10 @@ impl Space {
             .cloned()
             .collect();
         // Newest first; undated (only under All) last.
-        done.sort_by(|a, b| b.done_date.cmp(&a.done_date));
+        done.sort_by_key(|a| std::cmp::Reverse(a.done_date));
 
         // Stable: a Page's Cards keep their order.
-        pages.sort_by(|a, b| b.modified.cmp(&a.modified));
+        pages.sort_by_key(|a| std::cmp::Reverse(a.modified));
         let recent = pages
             .iter()
             .flat_map(|p| p.cards.iter().filter(|c| !c.done).cloned())
@@ -488,9 +488,9 @@ impl Space {
             .map(|(c, _)| c)
             .filter(|c| window.includes(c.done(), c.done_date, today))
             .collect();
-        done.sort_by(|a, b| b.done_date.cmp(&a.done_date));
+        done.sort_by_key(|a| std::cmp::Reverse(a.done_date));
         let mut recent: Vec<&(PageCard, i64)> = pages.iter().filter(|(c, _)| !c.done()).collect();
-        recent.sort_by(|a, b| b.1.cmp(&a.1));
+        recent.sort_by_key(|a| std::cmp::Reverse(a.1));
         let mut modified: std::collections::BTreeMap<String, i64> =
             pages.iter().map(|(c, m)| (c.path.clone(), *m)).collect();
 
@@ -528,7 +528,7 @@ impl Space {
             merge(&mut facets.kinds, todos.facets.kinds);
         }
         // Stable: equal times keep Page cards first, a Page's Cards in order.
-        recent.sort_by(|a, b| b.0.cmp(&a.0));
+        recent.sort_by_key(|a| std::cmp::Reverse(a.0));
         board.recent = recent
             .into_iter()
             .map(|(_, c)| c)
@@ -552,7 +552,7 @@ impl Space {
                 RecentPage { path, modified }
             })
             .collect();
-        pages.sort_by(|a, b| b.modified.cmp(&a.modified));
+        pages.sort_by_key(|a| std::cmp::Reverse(a.modified));
         pages.truncate(limit);
         Ok(pages)
     }

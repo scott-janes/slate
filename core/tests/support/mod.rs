@@ -201,7 +201,16 @@ impl TempSpace {
 
     pub fn put_in(&self, space: &str, path: &str, text: &str) {
         let file = self.dir_of(space).join(path);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let parent = file.parent().unwrap();
+        let fresh = !parent.exists();
+        std::fs::create_dir_all(parent).unwrap();
+        if fresh {
+            // Linux inotify attaches its watch for a new folder when the
+            // create event is handled; a file written in the same tick is
+            // missed (macOS FSEvents watches the whole tree, so it never
+            // raced there). Give the watcher a beat to attach.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         std::fs::write(file, text).unwrap();
     }
 

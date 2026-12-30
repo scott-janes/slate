@@ -13,6 +13,7 @@
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
+  import { agentShort } from "./names";
 
   interface Props {
     agents: AgentStore;
@@ -73,7 +74,7 @@
     if (run) agents.openSessions(run.space, run.plan ?? run.page);
   }
 
-  const agentName = (r: AgentRun) => (r.agent === "claude" ? "Claude" : "OpenCode");
+  const agentName = (r: AgentRun) => agentShort(r.agent);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -111,6 +112,9 @@
       {#if run}
         <p class="text-chrome-muted">$ {run.command}</p>
         {#each lines as line, i (i)}
+          {#if line.kind === "link" && line.url}
+            <p data-kind="link"><button class="btn btn-quiet btn-sm" onclick={() => void agents.openLink(line.url ?? "")}>{line.text} ↗</button></p>
+          {:else}
           <p
             class={[
               "whitespace-pre-wrap",
@@ -121,6 +125,7 @@
             ]}
             data-kind={line.kind}
           >{line.kind === "tool" ? `→ ${line.text}` : line.text}</p>
+          {/if}
         {/each}
         {#if run.running && !lines.length}<p class="text-chrome-muted">Waiting for the agent…</p>{/if}
       {/if}

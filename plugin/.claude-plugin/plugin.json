@@ -1,6 +1,6 @@
 {
   "name": "sw",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Notebook-backed agent workflow: plans, grill rounds, specs and tickets live as markdown in a slate Space (~/chalk); Jira tickets are pulled in, never pushed without confirmation.",
   "author": {
     "name": "Scott Janes"

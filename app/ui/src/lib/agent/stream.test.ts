@@ -37,6 +37,34 @@ group("describe", () => {
     expect(describe("")).toEqual([]);
   });
 
+  it("shows T3 Code's `--wait --json` reply, and why it failed or waits", () => {
+    expect(describe(JSON.stringify({ threadId: "mcp:42", runId: "run:1", status: "completed", reply: "Spec written.\n" }))).toEqual([
+      { kind: "text", text: "Spec written." },
+      { kind: "done", text: "Done" },
+    ]);
+    expect(describe(JSON.stringify({ threadId: "mcp:42", status: "failed", error: "provider exited", reply: null }))).toEqual([
+      { kind: "error", text: "Failed: provider exited" },
+    ]);
+    expect(describe(JSON.stringify({ threadId: "mcp:42", status: "waiting" }))).toEqual([
+      { kind: "info", text: "Waiting for an answer: open the thread in T3 Code" },
+    ]);
+    // A completed run that said nothing is just done; live mode's plain lines come through untouched.
+    expect(describe(JSON.stringify({ threadId: "mcp:42", status: "completed", reply: null }))).toEqual([{ kind: "done", text: "Done" }]);
+    expect(describe("the agent wrote a line")).toEqual([{ kind: "raw", text: "the agent wrote a line" }]);
+  });
+
+  it("makes a T3 run's thread link a link, and its waiting and stopped lines notices", () => {
+    expect(describe("Open in T3 Code: https://app.t3.codes/threads/p/mcp%3A1")).toEqual([
+      { kind: "link", text: "Open in T3 Code", url: "https://app.t3.codes/threads/p/mcp%3A1" },
+    ]);
+    expect(describe("T3 Code is waiting on you: answer it in T3 Code")).toEqual([
+      { kind: "info", text: "T3 Code is waiting on you: answer it in T3 Code" },
+    ]);
+    expect(describe("Stopped following: the turn keeps running in T3 Code, stop it there")).toEqual([
+      { kind: "info", text: "Stopped following: the turn keeps running in T3 Code, stop it there" },
+    ]);
+  });
+
   it("names MCP tools by server and tool", () => {
     expect(toolName("mcp__slate__wait_for_answers")).toBe("slate wait_for_answers");
     expect(toolName("Read")).toBe("Read");

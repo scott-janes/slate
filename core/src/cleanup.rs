@@ -5,7 +5,10 @@
 //! with `opencode session delete` through `CommandRunner` (missing or
 //! failing: skipped and reported), and its run log and `.session` files
 //! (the plan's and its tickets', `crate::runs`) are deleted, unless
-//! something was skipped (kept, so the next cleanup retries). A plan with a
+//! something was skipped (kept, so the next cleanup retries). T3 Code's
+//! CLI can't delete a thread (it starts, sends, shows, configures and
+//! lists them), so its threads stay in T3 Code and only slate's logs go.
+//! A plan with a
 //! run under way waits; a session another plan or Page uses stays. Pages
 //! and worktrees are never touched. [`Cleanup`] is what went, for one toast.
 
@@ -210,6 +213,9 @@ impl Space {
                             .push(format!("OpenCode session {} not removed: {e}", session.id)),
                     }
                 }
+                // T3 Code's CLI can't delete a thread, so it stays there;
+                // the plan's logs below are deleted all the same.
+                AgentKind::T3 => {}
             }
         }
         // Something couldn't go: the logs stay, so the next cleanup retries.

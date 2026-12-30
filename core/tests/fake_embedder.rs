@@ -7,7 +7,7 @@
 fn without_the_test_feature_slate_embedder_fake_is_ignored() {
     // SAFETY: this test binary runs this one test.
     unsafe { std::env::set_var("SLATE_EMBEDDER", "fake") };
-    assert!(!slate_core::minilm::fake_from_env());
+    assert!(!slate_core::embedding::fake_from_env());
 }
 
 #[cfg(feature = "fake-embedder")]
@@ -15,5 +15,5 @@ fn without_the_test_feature_slate_embedder_fake_is_ignored() {
 fn with_the_test_feature_slate_embedder_fake_asks_for_the_fake() {
     // SAFETY: this test binary runs this one test.
     unsafe { std::env::set_var("SLATE_EMBEDDER", "fake") };
-    assert!(slate_core::minilm::fake_from_env());
+    assert!(slate_core::embedding::fake_from_env());
 }

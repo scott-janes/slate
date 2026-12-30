@@ -38,6 +38,7 @@ fn request(agent: AgentKind, mode: RunMode, prompt: &str, session: SessionUse) -
         page: "plans/v1/plan.md".into(),
         plan: Some("plans/v1/plan.md".into()),
         agent,
+        model: None,
         mode,
         prompt: prompt.into(),
         cwd: PathBuf::from("/repo"),
@@ -853,3 +854,5 @@ fn a_titled_run_in_terminal_app_names_its_window_and_in_wezterm_its_tab() {
         "/opt/homebrew/bin/wezterm cli set-tab-title --pane-id 42 TICK-002"
     );
 }
+
+mod t3;

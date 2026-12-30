@@ -41,7 +41,7 @@ fn two_ready_tickets_make_a_parallel_run_of_the_plans_open_tickets() {
     let space = env.spaces().default_space().clone();
 
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     assert_eq!(
         run,
@@ -65,7 +65,7 @@ fn one_open_ticket_or_the_one_ticket_setting_builds_one_ticket() {
     ticket(&env, 2, "status: todo\nblocked_by: [TICK-001]\n");
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     assert_eq!(run.mode, TicketRunMode::One);
     assert_eq!(run.tickets, vec![ticket_path(2)]);
@@ -78,7 +78,7 @@ fn one_open_ticket_or_the_one_ticket_setting_builds_one_ticket() {
         run_mode: RunModeDefault::One,
         ..AgentsSettings::default()
     };
-    let run = space.ticket_run_plan(PLAN, &one).unwrap();
+    let run = space.ticket_run_plan(PLAN, &one, None).unwrap();
     assert_eq!(run.mode, TicketRunMode::One);
     assert_eq!(run.tickets, vec![ticket_path(1)]);
 }
@@ -96,7 +96,7 @@ fn a_parallel_run_starts_ready_tickets_up_to_max_then_what_done_unblocks() {
         max_at_once: 2,
         ..AgentsSettings::default()
     };
-    let run = space.ticket_run_plan(PLAN, &settings).unwrap();
+    let run = space.ticket_run_plan(PLAN, &settings, None).unwrap();
     assert_eq!(run.label(&space).unwrap(), "Run 4 in parallel, 2 at once");
 
     let start = space.tickets_to_start(&run, &[]).unwrap();
@@ -121,7 +121,7 @@ fn a_ticket_awaiting_you_unblocks_nothing_and_holds_its_slot_until_it_ends() {
     let env = fan_in();
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     ticket(&env, 1, "status: done\n");
     ticket(&env, 2, "status: awaiting-you\n");
@@ -140,7 +140,7 @@ fn only_the_runs_own_tickets_start_and_none_already_in_doing() {
     let env = fan_in();
     let space = env.spaces().default_space().clone();
     let mut run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     run.tickets = vec![ticket_path(2), ticket_path(3)];
     assert_eq!(
@@ -169,7 +169,7 @@ fn fewer_than_two_ready_make_a_continuous_run_of_the_open_tickets_in_blocker_ord
     let env = chain();
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     assert_eq!(
         run,
@@ -193,14 +193,14 @@ fn settings_can_make_an_in_order_run_use_the_plans_session() {
         in_order_session: SessionChoice::Plan,
         ..AgentsSettings::default()
     };
-    let run = space.ticket_run_plan(PLAN, &settings).unwrap();
+    let run = space.ticket_run_plan(PLAN, &settings, None).unwrap();
     assert_eq!(run.mode, TicketRunMode::Continuous);
     assert_eq!(run.session, SessionChoice::Plan);
 
     // A parallel run keeps a new session per ticket whatever it says.
     let env = fan_in();
     let space = env.spaces().default_space().clone();
-    let run = space.ticket_run_plan(PLAN, &settings).unwrap();
+    let run = space.ticket_run_plan(PLAN, &settings, None).unwrap();
     assert_eq!(run.session, SessionChoice::NewPerTicket);
 }
 
@@ -209,7 +209,7 @@ fn a_continuous_run_starts_one_ticket_at_a_time_and_the_next_at_its_done() {
     let env = chain();
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
 
     assert_eq!(
@@ -233,7 +233,7 @@ fn a_continuous_run_stops_at_a_ticket_blocked_or_awaiting_you() {
     let env = chain();
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     let started = [ticket_path(4)];
 
@@ -267,7 +267,7 @@ fn a_continuous_run_holds_what_follows_its_ready_ticket_and_stops_where_the_next
     ticket(&env, 5, "status: blocked\n");
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     assert_eq!(run.mode, TicketRunMode::Continuous);
     assert_eq!(run.tickets, vec![ticket_path(2), ticket_path(3)]);
@@ -296,8 +296,31 @@ fn a_ticket_in_doing_makes_one_ticket_not_a_continuous_run() {
     ticket(&env, 5, "status: doing\n");
     let space = env.spaces().default_space().clone();
     let run = space
-        .ticket_run_plan(PLAN, &AgentsSettings::default())
+        .ticket_run_plan(PLAN, &AgentsSettings::default(), None)
         .unwrap();
     assert_eq!(run.mode, TicketRunMode::One);
     assert_eq!(run.tickets, vec![ticket_path(4)]);
+}
+
+#[test]
+fn an_agent_chosen_for_a_run_wins_over_the_build_steps_choice() {
+    use slate_core::agents::StepChoice;
+
+    let env = fan_in();
+    let space = env.spaces().default_space().clone();
+    let mut settings = AgentsSettings::default();
+    settings.steps.insert(
+        "build".to_string(),
+        StepChoice {
+            agent: AgentKind::T3,
+            model: "claude-haiku-5-5".to_string(),
+        },
+    );
+
+    let stepped = space.ticket_run_plan(PLAN, &settings, None).unwrap();
+    assert_eq!(stepped.agent, AgentKind::T3, "the step's agent runs it");
+    let chosen = space
+        .ticket_run_plan(PLAN, &settings, Some(AgentKind::OpenCode))
+        .unwrap();
+    assert_eq!(chosen.agent, AgentKind::OpenCode, "a chosen agent wins");
 }

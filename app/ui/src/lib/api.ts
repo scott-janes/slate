@@ -4,11 +4,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
+import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
-import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
+import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
 
 export * from "./types/settings";
@@ -230,6 +230,12 @@ export const api = {
   enableSemantic: () => invoke<SemanticStatus>("enable_semantic"),
   /** Turns semantic search off (the model stays in the cache). */
   disableSemantic: () => invoke<SemanticStatus>("disable_semantic"),
+  /** Every embedder model with its size, download state and which one is active (Settings → Search). */
+  semanticModelList: () => invoke<SemanticModelRow[]>("semantic_model_list"),
+  /** Downloads an embedder model into the cache (`semantic-progress` events, like `enableSemantic`). */
+  semanticModelDownload: (id: string) => invoke<SemanticStatus>("semantic_model_download", { id }),
+  /** Deletes a model's files; the active model is refused (the error is the toast). */
+  semanticModelDelete: (id: string) => invoke<SemanticStatus>("semantic_model_delete", { id }),
   /** The Space's Harpoon pins, in order (kept beside the config, not in the Space). */
   pins: (space: string) => invoke<string[]>("pins", { space }),
   /** Pins a Page after the others (at most four); returns the pins. */
@@ -263,6 +269,8 @@ export const api = {
   agentConnect: (agent: AgentKind) => invoke<ConnectStatus>("agent_connect", { agent }),
   /** Runs the fix for one Connect check (after the user confirmed its command). */
   agentConnectFix: (agent: AgentKind, check: string) => invoke<ConnectStatus>("agent_connect_fix", { agent, check }),
+  /** Settings → Agents' model picker: the models to choose from (the command may not exist in older builds). */
+  agentModelOptions: (agent: AgentKind) => invoke<ModelOptions>("agent_model_options", { agent }),
   /** What slate says once on start about its sw plugin; later windows get none. */
   swPluginNotices: () => invoke<StartNotice[]>("sw_plugin_notices"),
   /** Runs the Page's next sw step with `agent` (else the default), headless or in a terminal (else the step's default). */

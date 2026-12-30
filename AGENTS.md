@@ -42,7 +42,7 @@ and MCP are thin layers over it.
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
-  `minilm.rs` (the real embedder).
+  `embedding.rs` (the embedder models).
 - Agents: `agents.rs` (the runner's rules, no processes), `ticket_runs.rs`
   (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
@@ -67,8 +67,8 @@ and MCP are thin layers over it.
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
-- `src/agent/` runs agents (`process.rs`, `runs.rs`, `connect.rs`,
-  `sw_install.rs`);
+- `src/agent/` runs agents (`process.rs`, `runs.rs` + its `runs/poll.rs`
+  for a live t3 run, `connect.rs`, `models.rs`, `sw_install.rs`);
   `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
 - `tests/mcp_stdio/` the MCP stdio tests (they spawn the binary) and the
   integrity test; `tests/fixtures/space/` its fixture Space.
@@ -112,6 +112,9 @@ it in `make check`.
   window: verify through tests and that the build succeeds.
 - `make bench`: timings on a generated 10k-Page Space (`docs/bench.md`).
   Not part of `make check`.
+- `make version V=<X.Y.Z|patch|minor|major>`: sets slate's version in
+  every place it is written (the crates, `app/package.json`,
+  `tauri.conf.json`, the sw plugin's `plugin.json`) and `Cargo.lock`.
 - `make install` / `make uninstall`: never with the real dirs from an
   agent; `make test-install` runs both on temp dirs.
 

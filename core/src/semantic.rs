@@ -2,7 +2,7 @@
 //! Each Page is cut into chunks (see [`chunks`]: one per paragraph, a
 //! heading with the paragraph under it, a code block whole), each chunk is
 //! turned into a vector by an [`Embedder`] (the real one is all-MiniLM-L6-v2
-//! through fastembed, see `crate::minilm`; tests use [`FakeEmbedder`]), and
+//! through fastembed, see `crate::embedding`; tests use [`FakeEmbedder`]), and
 //! a query is ranked against them by cosine similarity: a Page scores as
 //! its closest chunk, and the hit shows that chunk's first line of text.
 //! "Similar pages" ranks the other Pages against the mean of a Page's chunks.
@@ -38,11 +38,24 @@ const MAX_CHUNK: usize = 1000;
 pub const MIN_SCORE: f32 = 0.15;
 
 /// `[semantic]` in config.toml. Off by default: turning it on downloads
-/// the model (see `crate::minilm`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// the model (see `crate::embedding`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SemanticSettings {
     pub enabled: bool,
+    /// Which embedder model runs (`crate::embedding`): empty or unset is
+    /// the default, `all-MiniLM-L6-v2`. Vectors of another model are
+    /// thrown away, so changing it re-embeds every Page.
+    pub model: String,
+}
+
+impl Default for SemanticSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            model: crate::embedding::MODEL.to_string(),
+        }
+    }
 }
 
 /// Turns text into vectors. The real one is a local model; tests use [`FakeEmbedder`].
@@ -417,7 +430,9 @@ fn read(file: &Path) -> Option<Header> {
         for chunk in &mut page.chunks {
             let (these, more) = floats.split_at_checked(dims * 4)?;
             chunk.vector = these
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                 .collect();
             floats = more;

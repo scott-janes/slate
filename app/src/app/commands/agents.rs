@@ -90,6 +90,25 @@ pub async fn agent_connect_fix(
             let (new, _) = crate::agent::opencode_mcp_edit(&text, &slate)?;
             crate::agent::write_with_backup(&file, &new, slate_core::presence::now_seconds())?;
         }
+        (AgentKind::T3, "mcp") => {
+            let file = crate::agent::t3_config(&env.home);
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let (new, _) = crate::agent::t3_mcp_edit(&text, &slate)?;
+            crate::agent::write_with_backup(&file, &new, slate_core::presence::now_seconds())?;
+        }
+        (AgentKind::T3, "skills") | (AgentKind::T3, "skills-reinstall") => {
+            // T3 Code's skills are Claude Code's plugins: same fix.
+            let claude = slate_core::agents::find_program("claude", &env.path, &env.extra)
+                .ok_or("Claude Code isn't installed")?;
+            let child_path = env.child_path();
+            let connect = env.connect_env(&settings, &slate, &child_path, Some(claude.clone()));
+            let runner = state.agents.runner();
+            if check == "skills-reinstall" {
+                crate::agent::sw_reinstall(runner.as_ref(), &claude, &connect)?;
+            } else {
+                crate::agent::sw_fix(runner.as_ref(), &claude, &connect)?;
+            }
+        }
         _ => {
             return Err(format!(
                 "slate can't fix `{check}` for {}: copy the command shown",
@@ -168,7 +187,9 @@ pub fn ticket_run_plan(
     on_space(&window, &state, &space, |s| {
         s.with(|sp| {
             let plan = sp.plan_of(&path).unwrap_or(path.clone());
-            let run = sp.ticket_run_plan(&plan, &settings).map_err(message)?;
+            let run = sp
+                .ticket_run_plan(&plan, &settings, None)
+                .map_err(message)?;
             let label = run.label(sp).map_err(message)?;
             Ok(TicketRunView { run, label })
         })
@@ -186,14 +207,12 @@ pub fn agent_run_plan(
     path: String,
     agent: Option<String>,
 ) -> CommandResult<Vec<crate::agent::RunRecord>> {
-    let mut settings = state.config.load_settings().map_err(message)?.agents;
-    if let Some(agent) = agent.as_deref() {
-        settings.default = agent_named(agent)?;
-    }
+    let settings = state.config.load_settings().map_err(message)?.agents;
+    let agent = agent.as_deref().map(agent_named).transpose()?;
     let run = on_space(&window, &state, &space, |s| {
         s.with(|sp| {
             let plan = sp.plan_of(&path).unwrap_or(path.clone());
-            sp.ticket_run_plan(&plan, &settings).map_err(message)
+            sp.ticket_run_plan(&plan, &settings, agent).map_err(message)
         })
     })?;
     match run.mode {
@@ -201,7 +220,7 @@ pub fn agent_run_plan(
             start_ticket_run(&window, &state, &space, run)
         }
         TicketRunMode::One => {
-            let agent = Some(settings.default.name().to_string());
+            let agent = agent.map(|a| a.name().to_string());
             start_run(
                 &window,
                 &state,
@@ -411,6 +430,7 @@ pub fn agent_open_terminal(
         None,
         &SessionUse::Resume(session.id.clone()),
         &cwd,
+        None,
     )
     .map_err(message)?;
     line.env = crate::agent::env_for(&env.child_path(), &session.id, session.agent);
@@ -630,7 +650,27 @@ pub fn agent_activity(state: tauri::State<'_, State>) -> Vec<slate_core::activit
 }
 
 fn agent_named(name: &str) -> CommandResult<AgentKind> {
-    AgentKind::parse(name).ok_or_else(|| format!("no agent `{name}`: claude or opencode"))
+    AgentKind::parse(name).ok_or_else(|| format!("no agent `{name}`: claude, opencode or t3"))
+}
+
+/// Settings → Agents' model pickers: the models `agent` runs with (see
+/// `crate::agent::models` for where each list comes from).
+#[tauri::command]
+pub fn agent_model_options(
+    state: tauri::State<'_, State>,
+    agent: String,
+) -> CommandResult<crate::agent::ModelOptions> {
+    let agent = agent_named(&agent)?;
+    let settings = state.config.load_settings().map_err(message)?.agents;
+    let env = &state.agent_env;
+    Ok(crate::agent::model_options(
+        agent,
+        &settings,
+        &env.home,
+        &env.path,
+        &env.extra,
+        state.agents.runner().as_ref(),
+    ))
 }
 
 fn connect_env_status(

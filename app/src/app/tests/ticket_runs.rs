@@ -72,7 +72,7 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
 
     let run = notes(&config)
         .with(|s| {
-            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+            s.ticket_run_plan(PLAN, &AgentsSettings::default(), None)
                 .map_err(message)
         })
         .unwrap();
@@ -160,7 +160,7 @@ fn a_ticket_that_fails_to_start_leaves_the_run_holding_no_slot() {
 
     let run = notes(&config)
         .with(|s| {
-            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+            s.ticket_run_plan(PLAN, &AgentsSettings::default(), None)
                 .map_err(message)
         })
         .unwrap();
@@ -187,7 +187,7 @@ fn a_ticket_that_fails_to_start_leaves_the_run_holding_no_slot() {
     };
     let run = notes(&config)
         .with(|s| {
-            s.ticket_run_plan(PLAN, &AgentsSettings::default())
+            s.ticket_run_plan(PLAN, &AgentsSettings::default(), None)
                 .map_err(message)
         })
         .unwrap();
@@ -255,7 +255,7 @@ fn a_continuous_run_builds_in_order_in_the_main_checkout_and_stops_at_blocked() 
 
     let run = notes(&config)
         .with(|s| {
-            s.ticket_run_plan(V2, &AgentsSettings::default())
+            s.ticket_run_plan(V2, &AgentsSettings::default(), None)
                 .map_err(message)
         })
         .unwrap();
@@ -318,7 +318,7 @@ fn a_continuous_run_on_the_plans_session_reuses_it_for_each_ticket() {
 
     let mut run = notes(&config)
         .with(|s| {
-            s.ticket_run_plan(V2, &AgentsSettings::default())
+            s.ticket_run_plan(V2, &AgentsSettings::default(), None)
                 .map_err(message)
         })
         .unwrap();
