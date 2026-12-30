@@ -112,6 +112,9 @@ it in `make check`.
   window: verify through tests and that the build succeeds.
 - `make bench`: timings on a generated 10k-Page Space (`docs/bench.md`).
   Not part of `make check`.
+- `make version V=<X.Y.Z|patch|minor|major>`: sets slate's version in
+  every place it is written (the crates, `app/package.json`,
+  `tauri.conf.json`, the sw plugin's `plugin.json`) and `Cargo.lock`.
 - `make install` / `make uninstall`: never with the real dirs from an
   agent; `make test-install` runs both on temp dirs.
 

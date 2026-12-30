@@ -1,4 +1,4 @@
-.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install
+.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install version
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -17,6 +17,7 @@ check: $(UI_DEPS)
 	scripts/tidy-target.sh
 	scripts/file-size-test.sh
 	scripts/file-size.sh
+	scripts/set-version-test.sh
 	scripts/plugin-check.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
@@ -34,6 +35,11 @@ ui-check: $(UI_DEPS)
 
 fmt:
 	cargo fmt
+
+# Sets slate's version everywhere (the crates, the UI, Tauri, the sw
+# plugin, Cargo.lock): V=X.Y.Z, or V=patch|minor|major from the current one.
+version:
+	scripts/set-version.sh "$(V)"
 
 # Deletes the stray .o files killed builds leave in target/*/deps (they
 # slow the file-watcher tests 100x and fill the disk). `make check` runs it first.
