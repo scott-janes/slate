@@ -897,3 +897,69 @@ fn a_run_the_in_progress_guard_holds_is_refused_unless_built_anyway() {
         .unwrap();
     assert_eq!(anyway.page, "plans/v1/tickets/TICK-020.md");
 }
+
+#[test]
+fn a_steps_agent_and_model_run_a_page_unless_one_was_chosen() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    give_repo(root.path());
+    // The step's agent's CLI and its skills, so a run can be prepared.
+    for name in ["opencode", "t3"] {
+        let bin = root.path().join("bin").join(name);
+        std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let skill = root.path().join("skills/grill");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "# grill\n").unwrap();
+    let plan = root.path().join("notes/plans/v1");
+    std::fs::create_dir_all(&plan).unwrap();
+    std::fs::write(
+        plan.join("plan.md"),
+        "---\ntype: plan\nstate: draft\nproject: p\n---\n# V1\n",
+    )
+    .unwrap();
+
+    let mut agents = AgentsSettings {
+        sw_skills: root.path().join("skills").display().to_string(),
+        claude_model: "sonnet".to_string(),
+        ..AgentsSettings::default()
+    };
+    agents.steps.insert(
+        "grill".to_string(),
+        slate_core::agents::StepChoice {
+            agent: AgentKind::T3,
+            model: "claude-haiku-5-5".to_string(),
+        },
+    );
+    let settings = Settings {
+        agents,
+        ..Settings::default()
+    };
+    config.save_settings(&settings).unwrap();
+
+    // The step's own choice runs it: its agent and its model.
+    let stepped = notes(&config)
+        .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
+        .unwrap();
+    assert_eq!(stepped.agent, AgentKind::T3);
+    assert_eq!(stepped.model.as_deref(), Some("claude-haiku-5-5"));
+    assert!(stepped.prompt.contains("SKILL.md"), "{}", stepped.prompt);
+
+    // An agent chosen at run time wins, with that agent's own model.
+    let chosen = notes(&config)
+        .prepare_run(
+            "plans/v1/plan.md",
+            Some(AgentKind::Claude),
+            None,
+            RunFor::NextStep,
+            &env,
+        )
+        .unwrap();
+    assert_eq!(chosen.agent, AgentKind::Claude);
+    assert_eq!(chosen.model.as_deref(), Some("sonnet"));
+    assert!(chosen.prompt.starts_with("/sw:grill"), "{}", chosen.prompt);
+}

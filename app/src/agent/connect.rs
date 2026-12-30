@@ -45,6 +45,9 @@ pub struct ConnectEnv<'a> {
     pub cli: Option<PathBuf>,
     pub settings: &'a AgentsSettings,
     pub path: &'a str,
+    /// The extra CLI folders (where T3 Code's sw skills' Claude Code
+    /// lives when `PATH` hasn't got it).
+    pub extra: Vec<PathBuf>,
     /// The sw plugin slate ships and its copy (OpenCode's skills, Claude
     /// Code's Install).
     pub sw_plugin: slate_core::sw_plugin::SwPlugin,
@@ -91,8 +94,10 @@ pub fn opencode_config(home: &Path) -> PathBuf {
 
 /// Detects whether `agent` is set up: its CLI (path and `--version`),
 /// slate's MCP server (Claude: `claude mcp get slate`; OpenCode: its
-/// config file), and the sw skills (Claude: `claude plugin list --json`;
-/// OpenCode: the sw skills folder, else the skills slate ships). Read-only.
+/// config file; T3 Code: its `settings.json`), whether T3 Code's server
+/// is running, and the sw skills (Claude: `claude plugin list --json`;
+/// OpenCode: the sw skills folder, else the skills slate ships; T3 Code
+/// reaches them through Claude Code's plugins). Read-only.
 pub fn connect_status(
     agent: AgentKind,
     runner: &dyn ProcessRunner,
@@ -109,6 +114,7 @@ pub fn connect_status(
                 command: match agent {
                     AgentKind::Claude => "brew install --cask claude-code".to_string(),
                     AgentKind::OpenCode => "brew install sst/tap/opencode".to_string(),
+                    AgentKind::T3 => "brew install --cask t3-code".to_string(),
                 },
                 runnable: false,
                 diff: None,
@@ -219,8 +225,153 @@ pub fn connect_status(
                 fix: None,
             });
         }
+        AgentKind::T3 => {
+            // The server answers `t3 thread show` either way; only the
+            // wording says whether it is running.
+            let probe = runner.output(&plain(
+                &cli,
+                &["thread", "show", "slate-connect-probe", "--json"],
+                env,
+            ));
+            let text = match probe {
+                Ok((_, out)) => out,
+                Err(e) => e,
+            };
+            let down = text.contains(SERVER_DOWN);
+            checks.push(Check {
+                id: "server",
+                label: "T3 Code server running",
+                ok: !down,
+                detail: if down {
+                    "the T3 Code server isn't running".to_string()
+                } else {
+                    "the T3 Code server answered `t3 thread show`".to_string()
+                },
+                fix: down.then(|| Fix {
+                    command: "t3 serve".to_string(),
+                    runnable: false,
+                    diff: None,
+                    note: "Start T3 Code (or run `t3 service install` for the background service), then Check again.".to_string(),
+                }),
+            });
+            let file = t3_config(env.home);
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let ok = serde_json::from_str::<serde_json::Value>(&text)
+                .is_ok_and(|v| v["mcpServers"]["slate"].is_object());
+            let fix = if ok {
+                None
+            } else {
+                Some(match t3_mcp_edit(&text, env.slate) {
+                    Ok((_, diff)) => Fix {
+                        command: format!("add `slate` to the `mcpServers` of {}", file.display()),
+                        runnable: true,
+                        diff: Some(diff),
+                        note: "slate backs the file up beside it first.".to_string(),
+                    },
+                    Err(e) => Fix {
+                        command: format!(
+                            "edit {} and add \"slate\": {{ \"command\": \"{}\", \"args\": [\"mcp\"] }} under `mcpServers`",
+                            file.display(),
+                            env.slate.display()
+                        ),
+                        runnable: false,
+                        diff: None,
+                        note: e,
+                    },
+                })
+            };
+            checks.push(Check {
+                id: "mcp",
+                label: "slate MCP connected",
+                ok,
+                detail: if ok {
+                    format!("`slate` is in {}", file.display())
+                } else {
+                    format!("no `slate` MCP server in {}", file.display())
+                },
+                fix,
+            });
+            // T3 Code has no skills of its own: its Claude provider loads
+            // them from Claude Code's config, so this is Claude's check.
+            let claude = slate_core::agents::find_program("claude", env.path, &env.extra);
+            match claude {
+                Some(claude) => {
+                    let listed = runner.output(&plain(&claude, &["plugin", "list", "--json"], env));
+                    checks.push(super::sw_check(&claude, env, listed));
+                }
+                None => checks.push(Check {
+                    id: "skills",
+                    label: "sw skills available",
+                    ok: false,
+                    detail: "sw skills reach T3 Code through Claude Code's plugins, and Claude Code isn't installed"
+                        .to_string(),
+                    fix: Some(Fix {
+                        command: "brew install --cask claude-code".to_string(),
+                        runnable: false,
+                        diff: None,
+                        note: "Install it in a terminal, then Check again.".to_string(),
+                    }),
+                }),
+            }
+        }
     }
     ConnectStatus { agent, checks }
+}
+
+/// T3 Code's server being down: what `t3 thread show` says (its
+/// `ThreadServerNotRunningError`).
+const SERVER_DOWN: &str = "No running T3 Code server";
+
+/// T3 Code's global config file.
+pub fn t3_config(home: &Path) -> PathBuf {
+    home.join(".t3/userdata/settings.json")
+}
+
+/// T3 Code's `settings.json` `text` with slate's MCP server added under
+/// `mcpServers`, changing nothing else, and the change as a diff. Refused
+/// when the file isn't plain JSON (e.g. has comments).
+pub fn t3_mcp_edit(text: &str, slate: &Path) -> Result<(String, String), String> {
+    let source = if text.trim().is_empty() {
+        "{\n}\n"
+    } else {
+        text
+    };
+    let parsed: serde_json::Value = serde_json::from_str(source).map_err(|e| {
+        format!("T3 Code's settings aren't plain JSON ({e}): add slate to them by hand")
+    })?;
+    let entry = format!(
+        "\"slate\": {{ \"command\": {}, \"args\": [\"mcp\"] }}",
+        serde_json::Value::String(slate.display().to_string())
+    );
+    let new = if parsed["mcpServers"].is_object() {
+        let at = source
+            .find("\"mcpServers\"")
+            .and_then(|i| source[i..].find('{').map(|j| i + j + 1))
+            .ok_or("can't find `mcpServers` in T3 Code's settings")?;
+        let empty = parsed["mcpServers"]
+            .as_object()
+            .is_some_and(|m| m.is_empty());
+        let sep = if empty { "" } else { "," };
+        format!("{}\n    {entry}{sep}{}", &source[..at], &source[at..])
+    } else {
+        let at = source
+            .find('{')
+            .ok_or("T3 Code's settings aren't a JSON object")?
+            + 1;
+        let empty = parsed.as_object().is_some_and(|m| m.is_empty());
+        let sep = if empty { "" } else { "," };
+        format!(
+            "{}\n  \"mcpServers\": {{\n    {entry}\n  }}{sep}{}",
+            &source[..at],
+            &source[at..]
+        )
+    };
+    let check: serde_json::Value = serde_json::from_str(&new)
+        .map_err(|e| format!("the edited settings wouldn't parse: {e}"))?;
+    if !check["mcpServers"]["slate"].is_object() {
+        return Err("the edit didn't add slate".to_string());
+    }
+    Ok((new.clone(), slate_core::diff::marked(source, &new)))
 }
 
 /// OpenCode's config `text` with slate's MCP server added under `mcp`,
@@ -296,6 +447,7 @@ mod tests {
             cli: Some(PathBuf::from("/opt/homebrew/bin/claude")),
             settings,
             path: "/usr/bin",
+            extra: Vec::new(),
             sw_plugin: slate_core::sw_plugin::SwPlugin::new(None, home.join("data/.plugin")),
             copy_error: None,
         }
@@ -528,5 +680,209 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), without);
         assert_eq!(backup.file_name().unwrap(), "opencode.json.slate-backup-42");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), b);
+    }
+
+    // T3 Code.
+
+    fn t3_env<'a>(home: &'a Path, settings: &'a AgentsSettings) -> ConnectEnv<'a> {
+        let mut env = connect_env(home, settings);
+        env.cli = Some(PathBuf::from("/opt/homebrew/bin/t3"));
+        env
+    }
+
+    fn answer(fake: &FakeRunner, key: &str, code: i32, out: &str) {
+        fake.answers
+            .lock()
+            .unwrap()
+            .insert(key.into(), (code, out.into()));
+    }
+
+    #[test]
+    fn t3_detection_probes_the_server_reads_settings_and_skips_plugin_list_without_claude() {
+        let fake = FakeRunner::default();
+        answer(&fake, "--version", 0, "t3 v0.1.17\n");
+        answer(
+            &fake,
+            "show slate-connect-probe --json",
+            1,
+            "Thread slate-connect-probe is no longer available.\n",
+        );
+        let settings = AgentsSettings::default();
+        let home = tempfile::TempDir::new().unwrap();
+        let file = t3_config(home.path());
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let with_slate = "{\n  \"mcpServers\": {\n    \"slate\": { \"command\": \"/Users/me/.local/bin/slate\", \"args\": [\"mcp\"] }\n  },\n  \"theme\": \"x\"\n}\n";
+        std::fs::write(&file, with_slate).unwrap();
+
+        let status = connect_status(AgentKind::T3, &fake, &t3_env(home.path(), &settings));
+
+        let rows: Vec<(&str, bool)> = status.checks.iter().map(|c| (c.id, c.ok)).collect();
+        assert_eq!(
+            rows,
+            [
+                ("cli", true),
+                ("server", true),
+                ("mcp", true),
+                ("skills", false)
+            ]
+        );
+        assert_eq!(
+            status.checks[1].detail,
+            "the T3 Code server answered `t3 thread show`"
+        );
+        assert_eq!(
+            status.checks[2].detail,
+            format!("`slate` is in {}", file.display())
+        );
+        let skills = &status.checks[3];
+        assert_eq!(
+            skills.detail,
+            "sw skills reach T3 Code through Claude Code's plugins, and Claude Code isn't installed"
+        );
+        let fix = skills.fix.as_ref().unwrap();
+        assert_eq!(fix.command, "brew install --cask claude-code");
+        assert!(!fix.runnable);
+        let ran: Vec<String> = fake
+            .outputs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.to_string())
+            .collect();
+        assert_eq!(
+            ran,
+            [
+                "/opt/homebrew/bin/t3 --version",
+                "/opt/homebrew/bin/t3 thread show slate-connect-probe --json"
+            ],
+            "no claude: no plugin list; detection only reads"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            with_slate,
+            "detection writes nothing"
+        );
+    }
+
+    #[test]
+    fn a_stopped_t3_server_says_to_start_it_and_still_offers_the_mcp_edit() {
+        let fake = FakeRunner::default();
+        answer(&fake, "--version", 0, "t3 v0.1.17\n");
+        answer(
+            &fake,
+            "show slate-connect-probe --json",
+            1,
+            "No running T3 Code server uses /home/me/.t3. Start T3 Code, then retry.\n",
+        );
+        let settings = AgentsSettings::default();
+        let home = tempfile::TempDir::new().unwrap();
+
+        let status = connect_status(AgentKind::T3, &fake, &t3_env(home.path(), &settings));
+
+        let rows: Vec<(&str, bool)> = status.checks.iter().map(|c| (c.id, c.ok)).collect();
+        assert_eq!(
+            rows,
+            [
+                ("cli", true),
+                ("server", false),
+                ("mcp", false),
+                ("skills", false)
+            ]
+        );
+        let server = &status.checks[1];
+        assert_eq!(server.detail, "the T3 Code server isn't running");
+        let fix = server.fix.as_ref().unwrap();
+        assert_eq!(fix.command, "t3 serve");
+        assert!(!fix.runnable, "a long-running server: copy it");
+        assert!(fix.note.contains("background service"), "{}", fix.note);
+        let mcp_fix = status.checks[2].fix.as_ref().unwrap();
+        assert!(mcp_fix.runnable, "the settings.json edit is runnable");
+        assert!(mcp_fix.diff.is_some());
+    }
+
+    #[test]
+    fn the_t3_edit_adds_only_slate_and_backs_the_file_up() {
+        let slate = Path::new("/Users/me/.local/bin/slate");
+        let with_servers = "{\n  \"mcpServers\": {\n    \"other\": { \"command\": \"x\" }\n  },\n  \"theme\": \"x\"\n}\n";
+        let without = "{\n  \"theme\": \"x\"\n}\n";
+
+        let (a, diff) = t3_mcp_edit(with_servers, slate).unwrap();
+        let (b, _) = t3_mcp_edit(without, slate).unwrap();
+        let (c, _) = t3_mcp_edit("", slate).unwrap();
+        let comments = t3_mcp_edit("{ // no\n}", slate);
+
+        for text in [&a, &b, &c] {
+            let v: serde_json::Value = serde_json::from_str(text).unwrap();
+            assert_eq!(
+                v["mcpServers"]["slate"],
+                serde_json::json!({ "command": "/Users/me/.local/bin/slate", "args": ["mcp"] })
+            );
+        }
+        let v: serde_json::Value = serde_json::from_str(&a).unwrap();
+        assert_eq!(
+            v["mcpServers"]["other"],
+            serde_json::json!({ "command": "x" })
+        );
+        assert_eq!(v["theme"], "x");
+        assert_eq!(diff.lines().filter(|l| l.starts_with("+ ")).count(), 1);
+        assert_eq!(diff.lines().filter(|l| l.starts_with("- ")).count(), 0);
+        assert!(comments.is_err());
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = dir.path().join("settings.json");
+        std::fs::write(&file, without).unwrap();
+        let backup = write_with_backup(&file, &b, 42).unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), without);
+        assert_eq!(backup.file_name().unwrap(), "settings.json.slate-backup-42");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), b);
+    }
+
+    #[test]
+    fn t3_skills_are_checked_through_claudes_plugins_when_claude_is_installed() {
+        let fake = FakeRunner::default();
+        answer(&fake, "--version", 0, "t3 v0.1.17\n");
+        answer(
+            &fake,
+            "show slate-connect-probe --json",
+            1,
+            "Thread slate-connect-probe is no longer available.\n",
+        );
+        answer(
+            &fake,
+            "plugin list --json",
+            0,
+            "[{\"id\":\"sw@agentic-workflow\"}]\n",
+        );
+        let settings = AgentsSettings::default();
+        let home = tempfile::TempDir::new().unwrap();
+        let bin = home.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let claude = bin.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut env = t3_env(home.path(), &settings);
+        let path = bin.display().to_string();
+        env.path = &path;
+
+        let status = connect_status(AgentKind::T3, &fake, &env);
+
+        let skills = status
+            .checks
+            .iter()
+            .find(|c| c.id == "skills")
+            .expect("a skills row");
+        assert_eq!(skills.label, "sw skills available");
+        let ran: Vec<String> = fake
+            .outputs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.to_string())
+            .collect();
+        assert!(
+            ran.iter().any(|c| c.ends_with("claude plugin list --json")),
+            "{ran:?}"
+        );
     }
 }

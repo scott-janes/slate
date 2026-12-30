@@ -183,10 +183,14 @@ impl Space {
     /// tickets, new sessions, Settings' max at once; one ready ticket with
     /// more after it → an in-order run of that chain, in Settings' in-order
     /// session; else its first ready ticket alone, in the plan's session.
+    /// `agent`, when the run was asked for one: it wins over the build
+    /// step's own choice ([`AgentsSettings::agent_for_step`], else the
+    /// default agent).
     pub fn ticket_run_plan(
         &self,
         plan: &str,
         settings: &AgentsSettings,
+        agent: Option<AgentKind>,
     ) -> Result<TicketRunPlan, PipelineError> {
         let mut stack = self.stack(plan)?;
         by_id(&mut stack);
@@ -229,7 +233,7 @@ impl Space {
             mode,
             tickets,
             max_at_once: max,
-            agent: settings.default,
+            agent: agent.unwrap_or_else(|| settings.agent_for_step("build")),
             session,
         })
     }
@@ -336,7 +340,7 @@ impl Space {
         plan: &str,
         settings: &AgentsSettings,
     ) -> Result<RunOptions, PipelineError> {
-        let best = self.ticket_run_plan(plan, settings)?;
+        let best = self.ticket_run_plan(plan, settings, None)?;
         let mut stack = self.stack(plan)?;
         by_id(&mut stack);
         let open = |id: &String| {
