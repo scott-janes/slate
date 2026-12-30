@@ -81,7 +81,7 @@ impl SpacesConfig {
         self.dirs.presence_dir()
     }
 
-    /// Where the semantic search model is kept (`crate::minilm`):
+    /// Where the semantic search models are kept (`crate::embedding`):
     /// `<cache root>/.models`, in no Space's cache folder.
     pub fn models_dir(&self) -> PathBuf {
         self.dirs.models_dir()

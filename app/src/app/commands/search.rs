@@ -165,3 +165,44 @@ pub fn disable_semantic(
 ) -> CommandResult<crate::semantic::SemanticStatus> {
     state.semantic.disable(&state.config)
 }
+
+/// Every embedder model, with its size, download state and which one is
+/// active (Settings → Search's model list).
+#[tauri::command]
+pub fn semantic_model_list(
+    state: tauri::State<'_, State>,
+) -> Vec<crate::semantic::SemanticModelRow> {
+    state.semantic.model_rows(&state.config)
+}
+
+/// Downloads an embedder model into the cache (`semantic-progress`
+/// events to every window: `[bytes, of]`), like turning semantic search
+/// on does. Nothing is saved: `[semantic] model` picks which runs.
+#[tauri::command]
+pub async fn semantic_model_download(
+    app: tauri::AppHandle,
+    id: String,
+) -> CommandResult<crate::semantic::SemanticStatus> {
+    // The download takes a while: off the async runtime.
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::{Emitter, Manager};
+        let state = app.state::<State>();
+        state
+            .semantic
+            .download_model(&state.config, &id, &|got, of| {
+                let _ = app.emit(SEMANTIC_PROGRESS_EVENT, (got, of));
+            })
+    })
+    .await
+    .map_err(message)?
+}
+
+/// Deletes an embedder model's files from the cache; the model semantic
+/// search uses is refused (its error is the toast).
+#[tauri::command]
+pub fn semantic_model_delete(
+    state: tauri::State<'_, State>,
+    id: String,
+) -> CommandResult<crate::semantic::SemanticStatus> {
+    state.semantic.delete_model(&state.config, &id)
+}

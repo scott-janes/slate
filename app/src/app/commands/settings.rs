@@ -13,8 +13,14 @@ pub fn save_settings(
     state: tauri::State<'_, State>,
     settings: Settings,
 ) -> CommandResult<SettingsView> {
+    let before = state.config.load_settings().ok();
     let view = super::save_settings(&state.config, state.fonts(), settings)?;
     super::register_capture_shortcut(&app, &view.settings);
+    // Another embedder model: forget the loaded one and the vectors, so
+    // the next search loads the new model and re-embeds every Page.
+    if before.map(|s| s.semantic.model) != Some(view.settings.semantic.model.clone()) {
+        state.semantic.reset();
+    }
     Ok(view)
 }
 

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use slate_core::sync::Locked;
 
 use serde::Serialize;
-use slate_core::minilm::{self, MODEL, MODEL_BYTES};
+use slate_core::embedding;
 use slate_core::search::SearchResults;
 use slate_core::semantic::{Embedder, SemanticIndex};
 use slate_core::spaces::{Space, SpacesConfig};
@@ -24,14 +24,27 @@ type CommandResult<T> = Result<T, String>;
 pub struct SemanticStatus {
     pub enabled: bool,
     /// The model's name: `all-MiniLM-L6-v2`.
-    pub model: &'static str,
+    pub model: String,
     /// What the download weighs.
     pub bytes: u64,
     pub downloaded: bool,
     /// Bytes so far while it downloads.
     pub downloading: Option<u64>,
-    /// Where the model is kept.
+    /// Where the models are kept.
     pub folder: String,
+}
+
+/// One model of Settings → Search's list.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SemanticModelRow {
+    pub id: String,
+    /// As the list shows it (id, what it is for, its size).
+    pub label: String,
+    pub dims: usize,
+    pub bytes: u64,
+    pub downloaded: bool,
+    /// The one `[semantic] model` names.
+    pub active: bool,
 }
 
 /// One Space's vectors, opened on first use.
@@ -59,17 +72,15 @@ impl SpaceSemantic {
     }
 
     pub fn status(&self, config: &SpacesConfig) -> SemanticStatus {
-        let enabled = config
-            .load_settings()
-            .map(|s| s.semantic.enabled)
-            .unwrap_or(false);
+        let settings = config.load_settings().unwrap_or_default();
+        let active = embedding::active(&settings.semantic);
         SemanticStatus {
-            enabled,
-            model: MODEL,
-            bytes: MODEL_BYTES,
-            downloaded: minilm::is_downloaded(config, self.fake),
+            enabled: settings.semantic.enabled,
+            model: active.id.to_string(),
+            bytes: active.bytes,
+            downloaded: self.fake || embedding::is_downloaded(config, active.id),
             downloading: *self.downloading.locked(),
-            folder: minilm::models_dir(config).display().to_string(),
+            folder: embedding::models_dir(config).display().to_string(),
         }
     }
 
@@ -77,14 +88,19 @@ impl SpaceSemantic {
     fn embedder(&self, config: &SpacesConfig) -> CommandResult<Arc<dyn Embedder>> {
         let settings = config.load_settings().map_err(|e| e.to_string())?;
         if !settings.semantic.enabled {
-            return Err(minilm::Unavailable::Off.to_string());
+            let m = embedding::active(&settings.semantic);
+            return Err(embedding::Unavailable::Off {
+                model: m.id,
+                mb: m.mb(),
+            }
+            .to_string());
         }
         let mut embedder = self.embedder.locked();
         if let Some(e) = embedder.as_ref() {
             return Ok(e.clone());
         }
-        let loaded =
-            minilm::embedder(config, &settings.semantic, self.fake).map_err(|e| e.to_string())?;
+        let loaded = embedding::embedder(config, &settings.semantic, self.fake)
+            .map_err(|e| e.to_string())?;
         *embedder = Some(loaded.clone());
         Ok(loaded)
     }
@@ -213,13 +229,15 @@ impl SpaceSemantic {
             }
             *downloading = Some(0);
         }
-        let fetched = minilm::download(config, self.fake, &|got, of| {
+        let settings = config.load_settings().map_err(|e| e.to_string())?;
+        let id = embedding::resolve(&settings.semantic).to_string();
+        let fetched = embedding::download(config, &id, self.fake, &|got, of| {
             *self.downloading.locked() = Some(got);
             progress(got, of);
         });
         *self.downloading.locked() = None;
         fetched?;
-        let mut settings = config.load_settings().map_err(|e| e.to_string())?;
+        let mut settings = settings;
         settings.semantic.enabled = true;
         config.save_settings(&settings).map_err(|e| e.to_string())?;
         self.embedder(config)?;
@@ -235,6 +253,72 @@ impl SpaceSemantic {
         self.indexes.locked().clear();
         self.open.locked().clear();
         Ok(self.status(config))
+    }
+
+    /// Every embedder model, with its size, whether it is downloaded and
+    /// which one `[semantic] model` names.
+    pub fn model_rows(&self, config: &SpacesConfig) -> Vec<SemanticModelRow> {
+        let settings = config.load_settings().unwrap_or_default();
+        let active = embedding::active(&settings.semantic).id;
+        embedding::catalog()
+            .iter()
+            .map(|m| SemanticModelRow {
+                id: m.id.to_string(),
+                label: m.label.to_string(),
+                dims: m.dims,
+                bytes: m.bytes,
+                downloaded: self.fake || embedding::is_downloaded(config, m.id),
+                active: m.id == active,
+            })
+            .collect()
+    }
+
+    /// Downloads model `id` into the cache (`progress(bytes so far, of)`
+    /// as it comes), like turning semantic search on does. Nothing is
+    /// saved: `[semantic] model` picks which model runs.
+    pub fn download_model(
+        &self,
+        config: &SpacesConfig,
+        id: &str,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> CommandResult<SemanticStatus> {
+        {
+            let mut downloading = self.downloading.locked();
+            if downloading.is_some() {
+                return Err("the model is already downloading".to_string());
+            }
+            *downloading = Some(0);
+        }
+        let fetched = embedding::download(config, id, self.fake, &|got, of| {
+            *self.downloading.locked() = Some(got);
+            progress(got, of);
+        });
+        *self.downloading.locked() = None;
+        fetched?;
+        Ok(self.status(config))
+    }
+
+    /// Deletes model `id`'s files from the cache; the model semantic
+    /// search uses is refused (pick another one first), so is one that
+    /// isn't in the catalog.
+    pub fn delete_model(&self, config: &SpacesConfig, id: &str) -> CommandResult<SemanticStatus> {
+        let settings = config.load_settings().map_err(|e| e.to_string())?;
+        let active = embedding::active(&settings.semantic).id;
+        if active == id.trim() {
+            return Err(format!(
+                "`{id}` is the model semantic search uses: pick another model in Settings → Search first"
+            ));
+        }
+        embedding::delete(config, id).map_err(|e| e.to_string())?;
+        Ok(self.status(config))
+    }
+
+    /// Forgets the loaded model and every Space's vectors: the setting
+    /// named another model, so the next use loads it and re-embeds.
+    pub fn reset(&self) {
+        *self.embedder.locked() = None;
+        self.indexes.locked().clear();
+        self.open.locked().clear();
     }
 }
 
@@ -299,10 +383,7 @@ mod tests {
 
         assert!(status.enabled);
         assert_eq!(status.downloading, None);
-        assert_eq!(
-            seen.lock().unwrap().last(),
-            Some(&(MODEL_BYTES, MODEL_BYTES))
-        );
+        assert_eq!(seen.lock().unwrap().last(), Some(&(91_102_036, 91_102_036)));
         assert!(config.load_settings().unwrap().semantic.enabled);
         assert_eq!(
             paths(semantic.search(&config, "notes", "otter", 10).unwrap()),
@@ -375,5 +456,98 @@ mod tests {
         assert!(!status.enabled);
         assert!(!config.load_settings().unwrap().semantic.enabled);
         assert!(semantic.search(&config, "notes", "cat", 10).is_err());
+    }
+
+    #[test]
+    fn the_model_list_shows_every_model_and_marks_the_active_one() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let semantic = SpaceSemantic::new(true);
+        semantic.enable(&config, &|_, _| {}).unwrap();
+
+        let rows = semantic.model_rows(&config);
+
+        assert_eq!(rows.len(), 6, "the whole catalog");
+        assert_eq!(rows[0].id, "all-MiniLM-L6-v2");
+        assert!(
+            rows[0].active,
+            "the default runs until the setting says otherwise"
+        );
+        assert!(rows[0].downloaded, "the fake needs no download");
+        assert_eq!(rows[1].id, "nomic-embed-text-v1.5");
+        assert!(!rows[1].active);
+        assert!(rows[1].label.contains("137 MB"), "{}", rows[1].label);
+        assert_eq!(rows[1].dims, 768);
+
+        // Saving another model makes it the active one (the Settings
+        // command resets the loaded embedder around this same save).
+        let mut settings = config.load_settings().unwrap();
+        settings.semantic.model = "mxbai-embed-large-v1".to_string();
+        config.save_settings(&settings).unwrap();
+        semantic.reset();
+
+        let status = semantic.status(&config);
+        assert_eq!(status.model, "mxbai-embed-large-v1");
+        assert_eq!(status.bytes, 1_340_000_000);
+        assert!(semantic.model_rows(&config)[5].active);
+        // The next use still works (the fake embedder either way).
+        assert_eq!(
+            paths(semantic.search(&config, "notes", "otter", 10).unwrap()),
+            ["river.md"]
+        );
+    }
+
+    #[test]
+    fn deleting_the_active_model_is_refused_and_an_unknown_one_names_the_catalog() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let semantic = SpaceSemantic::new(true);
+        semantic.enable(&config, &|_, _| {}).unwrap();
+
+        let refused = semantic
+            .delete_model(&config, "all-MiniLM-L6-v2")
+            .unwrap_err();
+        assert!(refused.contains("pick another model"), "{refused}");
+
+        let unknown = semantic.delete_model(&config, "nope").unwrap_err();
+        assert!(unknown.contains("no embedder model `nope`"), "{unknown}");
+        assert!(unknown.contains("nomic-embed-text-v1.5"), "{unknown}");
+
+        // A non-active model's files go (there are none in a fake build:
+        // deleting is idempotent) and the status comes back.
+        let status = semantic
+            .delete_model(&config, "mxbai-embed-large-v1")
+            .unwrap();
+        assert_eq!(status.model, "all-MiniLM-L6-v2");
+    }
+
+    #[test]
+    fn downloading_another_model_reports_its_whole_size() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let semantic = SpaceSemantic::new(true);
+        let seen = Mutex::new(Vec::new());
+
+        let status = semantic
+            .download_model(&config, "nomic-embed-text-v1.5", &|got, of| {
+                seen.lock().unwrap().push((got, of))
+            })
+            .unwrap();
+
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [(137_000_000, 137_000_000)],
+            "the fake reports the download complete at once"
+        );
+        assert_eq!(
+            status.model, "all-MiniLM-L6-v2",
+            "downloading saves nothing"
+        );
+        assert!(
+            semantic
+                .download_model(&config, "nope", &|_, _| {})
+                .unwrap_err()
+                .contains("no embedder model `nope`")
+        );
     }
 }

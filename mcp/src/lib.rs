@@ -13,10 +13,10 @@ use slate_core::sync::Locked;
 use std::time::Duration;
 
 use slate_core::clock::Clock;
+use slate_core::embedding;
 use slate_core::grill_wait::WaitUntil;
 use slate_core::history::{AutoCommit, By as Who};
 use slate_core::links::{Link, RandomUids};
-use slate_core::minilm;
 use slate_core::page_cards::{Column, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
 use slate_core::presence::SessionPresence;
@@ -396,7 +396,7 @@ impl SlateServer {
             let results = if semantic {
                 let settings = config.load_settings().map_err(|e| e.to_string())?;
                 let embedder =
-                    minilm::embedder(&config, &settings.semantic, minilm::fake_from_env())
+                    embedding::embedder(&config, &settings.semantic, embedding::fake_from_env())
                         .map_err(|e| e.to_string())?;
                 SemanticIndex::open(&config, &space, embedder)
                     .and_then(|index| index.search(&query, limit))
