@@ -135,12 +135,11 @@ fn t3_gets_provider_and_model_only_when_the_provider_is_set() {
         &SessionUse::New("th-1".into()),
         &cwd(),
         Some("m"),
-    )
-    .unwrap();
+    );
     assert_eq!(
-        modelled.to_string(),
-        "t3 thread start . x --json",
-        "t3 needs --provider with --model: without one the project's model runs"
+        modelled.unwrap_err().to_string(),
+        "T3 Code runs the model m only with its provider: set T3 Code's provider in Settings → Agents",
+        "t3 needs --provider with --model: a model without one is refused, never dropped"
     );
 
     let settings = AgentsSettings {

@@ -33,7 +33,8 @@ fn a_t3_final_run_waits_and_adopts_its_thread_id() {
     let stored: Arc<Mutex<Vec<(String, String, AgentSession)>>> = Arc::new(Mutex::new(Vec::new()));
     let r = rig_storing({
         let stored = stored.clone();
-        Arc::new(move |space, page, session| {
+        Arc::new(move |space, page, own, session| {
+            assert!(!own, "a plan's run stores the plan's session");
             stored
                 .lock()
                 .unwrap()
@@ -202,7 +203,8 @@ fn a_t3_live_run_polls_and_streams_until_the_thread_completes() {
     let stored: Arc<Mutex<Vec<(String, String, AgentSession)>>> = Arc::new(Mutex::new(Vec::new()));
     let r = rig_storing({
         let stored = stored.clone();
-        Arc::new(move |space, page, session| {
+        Arc::new(move |space, page, own, session| {
+            assert!(!own, "a plan's run stores the plan's session");
             stored
                 .lock()
                 .unwrap()
@@ -483,7 +485,7 @@ fn a_live_t3_resume_follows_its_own_run_not_the_last_one() {
 }
 
 /// A live launcher that exits without naming a run (t3 refused it: no
-/// default model, no server) ends the run failed, with what it said.
+/// no server) ends the run failed, with what it said.
 #[test]
 fn a_live_t3_launcher_that_names_no_run_fails_the_run() {
     let r = rig();
@@ -498,20 +500,20 @@ fn a_live_t3_launcher_that_names_no_run_fails_the_run() {
         .unwrap();
     r.fake.play(
         0,
-        ProcessEvent::Line("Pass modelSelection: the project has no default model.".into()),
+        ProcessEvent::Line("No running T3 Code server uses /home/me/.t3.".into()),
     );
     r.fake.play(0, ProcessEvent::Exit(Some(1)));
     assert_eq!(ended(&r, run.id).unwrap().exit_code, Some(1));
     assert_eq!(
         outputs(&r),
-        ["Pass modelSelection: the project has no default model.".to_string()]
+        ["No running T3 Code server uses /home/me/.t3.".to_string()]
     );
     assert!(r.runs.live().is_empty());
 }
 
 /// A resume with a step's model sets it on the thread first (`thread
-/// configure`, with T3's provider); without a provider it can't, and
-/// the send goes as it is.
+/// configure`, with T3's provider); with no model the send goes as it
+/// is.
 #[test]
 fn a_t3_resume_with_a_model_configures_the_thread_first() {
     let r = rig();
@@ -568,7 +570,177 @@ fn a_t3_resume_with_a_model_configures_the_thread_first() {
         .unwrap()
         .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
     req.settings.t3_provider = String::new();
-    req.model = Some("claude-haiku-5-5".into());
+    req.model = None;
     r.runs.run(req).unwrap();
-    assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "no configure");
+    assert_eq!(
+        r.fake.outputs.lock().unwrap().len(),
+        1,
+        "no model: no configure"
+    );
+}
+
+/// A worktree run registers its worktree as a T3 project first (else
+/// its thread works in the main checkout); one already there is fine,
+/// and a refusal stops the run before anything starts.
+#[test]
+fn a_t3_worktree_run_registers_its_worktree_as_a_project() {
+    let worktree = |req: &mut RunRequest| {
+        req.ticket = Some("plans/v1/tickets/TICK-002.md".into());
+        req.worktree = Some(PathBuf::from("/repo/.worktrees/v1-TICK-002"));
+        req.cwd = PathBuf::from("/repo/.worktrees/v1-TICK-002");
+        req.title = Some("TICK-002".into());
+        req.settings.t3_output = T3Output::Final;
+    };
+    for answer in [
+        "Added project 6f2f (TICK-002) at /repo/.worktrees/v1-TICK-002.",
+        "[13:07] ERROR (#1): ProjectAlreadyExistsError: An active project already exists for '/repo/.worktrees/v1-TICK-002'.",
+    ] {
+        let r = rig();
+        r.fake
+            .answers
+            .lock()
+            .unwrap()
+            .insert("--title TICK-002".into(), (0, answer.into()));
+        let mut req = request(
+            AgentKind::T3,
+            RunMode::Headless,
+            "x",
+            SessionUse::New("ph".into()),
+        );
+        worktree(&mut req);
+        r.runs.run(req).unwrap();
+        let asked: Vec<String> = r
+            .fake
+            .outputs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.args.join(" "))
+            .collect();
+        assert_eq!(
+            asked,
+            ["project add /repo/.worktrees/v1-TICK-002 --title TICK-002"]
+        );
+        let spawned = r.fake.spawned.lock().unwrap()[0].0.clone();
+        assert_eq!(spawned.cwd, PathBuf::from("/repo/.worktrees/v1-TICK-002"));
+    }
+
+    let r = rig();
+    r.fake.answers.lock().unwrap().insert(
+        "--title TICK-002".into(),
+        (0, "[13:07] ERROR (#1): WorkspaceRootNotExistsError: Workspace root does not exist\n    at x".into()),
+    );
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::New("ph".into()),
+    );
+    worktree(&mut req);
+    let err = r.runs.run(req).unwrap_err();
+    assert!(err.contains("WorkspaceRootNotExistsError"), "{err}");
+    assert!(!err.contains("    at x"), "only the first line: {err}");
+    assert!(r.fake.spawned.lock().unwrap().is_empty());
+}
+
+/// A ticket's own run stores its adopted thread as the ticket's session,
+/// not its plan's.
+#[test]
+fn a_t3_ticket_run_stores_its_thread_as_the_tickets_own() {
+    let stored: Arc<Mutex<Vec<(String, bool, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let r = rig_storing({
+        let stored = stored.clone();
+        Arc::new(move |_, page, own, session| {
+            stored
+                .lock()
+                .unwrap()
+                .push((page.to_string(), own, session.id));
+        })
+    });
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::New("ph".into()),
+    );
+    req.page = "plans/v1/tickets/TICK-002.md".into();
+    req.ticket = Some(req.page.clone());
+    req.settings.t3_output = T3Output::Final;
+    r.runs.run(req).unwrap();
+    r.fake.play(
+        0,
+        ProcessEvent::Line(r#"{"threadId":"mcp:3","runId":"r1","reply":"ok"}"#.into()),
+    );
+    assert_eq!(
+        stored.lock().unwrap().as_slice(),
+        &[(
+            "plans/v1/tickets/TICK-002.md".to_string(),
+            true,
+            "mcp:3".to_string()
+        )]
+    );
+}
+
+/// Final mode's `--wait` exits 2 when the thread waits on an answer:
+/// the panel says to answer it in T3 Code.
+#[test]
+fn a_t3_final_run_waiting_on_an_answer_says_so() {
+    let r = rig();
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::New("ph".into()),
+    );
+    req.settings.t3_output = T3Output::Final;
+    let run = r.runs.run(req).unwrap();
+    r.fake.play(0, ProcessEvent::Exit(Some(2)));
+    assert_eq!(
+        outputs(&r),
+        ["T3 Code is waiting on you: answer it in T3 Code".to_string()]
+    );
+    assert_eq!(r.runs.history()[0].id, run.id);
+    assert_eq!(r.runs.history()[0].exit_code, Some(2));
+}
+
+/// t3's "no default model" refusal gets how to fix it underneath.
+#[test]
+fn a_project_with_no_default_model_says_how_to_fix_it() {
+    let r = rig();
+    r.runs
+        .run(request(
+            AgentKind::T3,
+            RunMode::Headless,
+            "x",
+            SessionUse::New("ph".into()),
+        ))
+        .unwrap();
+    r.fake.play(
+        0,
+        ProcessEvent::Line("Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.".into()),
+    );
+    let shown = outputs(&r);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(
+        shown[1].starts_with("Set T3 Code's provider and model in Settings → Agents"),
+        "{shown:?}"
+    );
+}
+
+/// A model with no T3 provider is refused before any CLI call: t3
+/// would drop it and run the project's default.
+#[test]
+fn a_t3_model_without_a_provider_is_refused() {
+    let r = rig();
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::Resume("mcp:5".into()),
+    );
+    req.model = Some("claude-haiku-5-5".into());
+    let err = r.runs.run(req).unwrap_err();
+    assert!(err.contains("set T3 Code's provider"), "{err}");
+    assert!(r.fake.outputs.lock().unwrap().is_empty(), "no CLI call");
+    assert!(r.fake.spawned.lock().unwrap().is_empty());
 }

@@ -33,7 +33,9 @@ to find a setting by what it does.
   lists what slate found (Claude's aliases, `opencode models`, T3 Code's
   providers) with **Refresh**; type the model when there's no list —
   T3 Code's model ids live inside a registered project, so the CLI never
-  lists them outside one.
+  lists them outside one. A T3 Code model needs T3 Code's provider (a run
+  with a model and no provider is refused); with neither, the project's
+  default model runs, and a project with none refuses the run.
 - **T3 Code**: **Output** — Live polling (the Agent panel follows the
   thread while it runs) or Final reply only; **Poll every** seconds
   (1–60) in Live mode. T3 Code runs every step in the background: its

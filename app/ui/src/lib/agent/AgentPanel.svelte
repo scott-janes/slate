@@ -112,6 +112,9 @@
       {#if run}
         <p class="text-chrome-muted">$ {run.command}</p>
         {#each lines as line, i (i)}
+          {#if line.kind === "link" && line.url}
+            <p data-kind="link"><button class="btn btn-quiet btn-sm" onclick={() => void agents.openLink(line.url ?? "")}>{line.text} ↗</button></p>
+          {:else}
           <p
             class={[
               "whitespace-pre-wrap",
@@ -122,6 +125,7 @@
             ]}
             data-kind={line.kind}
           >{line.kind === "tool" ? `→ ${line.text}` : line.text}</p>
+          {/if}
         {/each}
         {#if run.running && !lines.length}<p class="text-chrome-muted">Waiting for the agent…</p>{/if}
       {/if}

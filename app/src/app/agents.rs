@@ -388,7 +388,10 @@ impl WindowSpace<'_> {
                 Some((Some(dir), _)) => dir.clone(),
                 _ => cwd,
             };
+            // A ticket's own session runs in a terminal beside the plan's;
+            // T3 Code has no terminal mode, so its runs stay headless.
             let mode = match own {
+                Some(_) if agent == AgentKind::T3 => RunMode::Headless,
                 Some(_) => RunMode::Terminal,
                 None => mode.unwrap_or(next.command.default_mode(agent)),
             };

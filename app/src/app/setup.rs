@@ -57,10 +57,25 @@ pub fn run(
     // prepare writes a plan's session to.
     .with_session_store({
         let config = config.clone();
-        Arc::new(move |space, page, session| {
+        Arc::new(move |space, page, own, session| {
             let stored = super::load(&config).and_then(|spaces| {
                 let space = spaces.get(Some(space)).map_err(|e| e.to_string())?;
                 let log = slate_core::runs::RunLog::new(config.runs_dir());
+                // A ticket's own session is kept by its own `uid:` (which
+                // prepare gave it), as prepare stores it.
+                if own {
+                    let uid = space
+                        .ensure_uid(
+                            page,
+                            &mut slate_core::links::RandomUids,
+                            slate_core::pages::Author::Slate,
+                        )
+                        .map_err(|e| e.to_string())?
+                        .uid;
+                    return log
+                        .set_current(&uid, Some(&session))
+                        .map_err(|e| e.to_string());
+                }
                 space
                     .set_agent_session(
                         page,

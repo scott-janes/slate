@@ -21,9 +21,13 @@ the same work: the command it runs is the one Copy for Claude copies.
 That's your default agent — **▾** or **Run with options…** picks another
 for one run, and Settings → Agents sets the agent and model each step
 runs with for good. With T3 Code every step runs in the background (it
-has no terminal): approvals happen in the T3 Code app, where the thread
-shows too, and **Stop** in slate only stops waiting — the turn keeps
-going there.
+has no terminal), a worktree build too: approvals happen in the T3 Code
+app, where the thread shows too (**Open in T3 Code** in the Agent panel
+goes there, and the panel says when T3 Code is waiting on you), and
+**Stop** in slate only stops waiting — the turn keeps going there. A
+worktree build adds its worktree to T3 Code as a project of its own, so
+its thread works in the worktree; T3 Code keeps that project, and its
+threads, after slate removes the merged worktree.
 
 ## Where it runs
 

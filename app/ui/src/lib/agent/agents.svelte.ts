@@ -240,6 +240,15 @@ export class AgentStore {
     }
   }
 
+  /** Opens a run's link (a T3 Code thread) in the browser. */
+  async openLink(url: string): Promise<void> {
+    try {
+      await api.openExternal(url);
+    } catch (e) {
+      this.host.report(message(e));
+    }
+  }
+
   /** Run with options…'s Run: the run picked (slate-core checks it); true once a ticket started. */
   async runOptions(space: string, run: Omit<TicketRun, "label">): Promise<boolean> {
     try {

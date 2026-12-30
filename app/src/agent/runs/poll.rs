@@ -53,6 +53,8 @@ struct Seen {
     started: bool,
     /// T3 Code was asking the user something at the last poll.
     waiting: bool,
+    /// The thread's link in T3 Code has been shown.
+    linked: bool,
 }
 
 impl Poller {
@@ -130,7 +132,7 @@ impl Poller {
                 set_activity(self.activity.as_deref(), live, Some(state), now);
                 drop(guard);
                 if waiting && !seen.waiting {
-                    new_lines.push("T3 Code is waiting on you: answer it in T3 Code".to_string());
+                    new_lines.push(T3_WAITING.to_string());
                 }
                 seen.waiting = waiting;
                 for line in new_lines {
@@ -200,6 +202,13 @@ fn parse(
         };
     };
     let thread = &v["thread"];
+    // The thread's page in T3 Code, once: where to watch or answer it.
+    if !seen.linked
+        && let Some(link) = thread["link"].as_str()
+    {
+        new_lines.push(format!("{T3_THREAD} {link}"));
+        seen.linked = true;
+    }
     let ours = |key: &str| thread[key].as_str() == Some(run_id);
     let active = ours("activeRunId");
     let latest = ours("latestRunId");
@@ -327,6 +336,21 @@ mod tests {
                 error: Some("Claude exploded".to_string())
             }
         );
+    }
+
+    /// The thread's link shows once, before its messages.
+    #[test]
+    fn the_threads_link_shows_once() {
+        let mut seen = Seen::default();
+        let json = r#"{"thread":{"status":"running","activeRunId":"run:2","latestRunId":"run:2","link":"https://app.t3.codes/threads/x"},
+            "messages":[{"role":"assistant","runId":"run:2","text":"one"}]}"#;
+        let (_, lines) = show(json, &mut seen);
+        assert_eq!(
+            lines,
+            ["Open in T3 Code: https://app.t3.codes/threads/x", "one"]
+        );
+        let (_, lines) = show(json, &mut seen);
+        assert!(lines.is_empty(), "{lines:?}");
     }
 
     /// A pending request (an approval, a question) is T3 Code waiting

@@ -4,12 +4,19 @@
 // json` events show their text; T3 Code's `--wait --json` reply is one
 // JSON line with its `threadId`; anything else shows as it came.
 
-export type OutputKind = "text" | "tool" | "done" | "error" | "info" | "raw";
+export type OutputKind = "text" | "tool" | "done" | "error" | "info" | "raw" | "link";
 
 export interface OutputLine {
   kind: OutputKind;
   text: string;
+  /** A `link` line's address. */
+  url?: string;
 }
+
+/** The line slate adds for a live T3 run (its poller): the thread's page. */
+const T3_THREAD = /^Open in T3 Code: (https?:\/\/\S+)$/;
+/** The line slate adds while T3 Code asks the user something. */
+const T3_WAITING = "T3 Code is waiting on you: answer it in T3 Code";
 
 /** A tool call's name without the MCP prefix: `mcp__slate__write` → `slate write`. */
 export function toolName(name: string): string {
@@ -43,6 +50,9 @@ function t3Lines(msg: Record<string, unknown>): OutputLine[] {
 
 /** The lines one line of output shows as (none for messages that say nothing to a person). */
 export function describe(line: string): OutputLine[] {
+  const link = T3_THREAD.exec(line);
+  if (link) return [{ kind: "link", text: "Open in T3 Code", url: link[1] }];
+  if (line === T3_WAITING) return [{ kind: "info", text: line }];
   let msg: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(line);

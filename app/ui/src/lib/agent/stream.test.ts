@@ -53,6 +53,15 @@ group("describe", () => {
     expect(describe("the agent wrote a line")).toEqual([{ kind: "raw", text: "the agent wrote a line" }]);
   });
 
+  it("makes a live T3 run's thread link a link, and its waiting line a notice", () => {
+    expect(describe("Open in T3 Code: https://app.t3.codes/threads/p/mcp%3A1")).toEqual([
+      { kind: "link", text: "Open in T3 Code", url: "https://app.t3.codes/threads/p/mcp%3A1" },
+    ]);
+    expect(describe("T3 Code is waiting on you: answer it in T3 Code")).toEqual([
+      { kind: "info", text: "T3 Code is waiting on you: answer it in T3 Code" },
+    ]);
+  });
+
   it("names MCP tools by server and tool", () => {
     expect(toolName("mcp__slate__wait_for_answers")).toBe("slate wait_for_answers");
     expect(toolName("Read")).toBe("Read");

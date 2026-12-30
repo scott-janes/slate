@@ -450,7 +450,10 @@ is `space-format/` (start at its `index.md`).
   `AgentRuns` (one live process per plan — Claude's stream-json one
   lives between its messages, OpenCode and T3 Code run one process per
   message, and a live T3 run's launcher exits once the server names the
-  thread and its `runId`, `runs/poll.rs` polling `t3 thread show` for
+  thread and its `runId` (`runs/t3.rs`: the t3 command lines, and what a
+  run does first — the thread still there, `thread configure` for the
+  step's model, a worktree added as a T3 project of its own, since a
+  thread works in the project holding its path), `runs/poll.rs` polling `t3 thread show` for
   that run's messages until that run ends — never an earlier run's
   status, which a resumed thread still shows until the send lands
   (Stop stops the polling; the thread keeps running in T3 Code) — or per

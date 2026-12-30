@@ -168,13 +168,12 @@ fn t3_options(
     path: &str,
     extra: &[PathBuf],
 ) -> ModelOptions {
-    let Some(cli) = cli_program(settings, agent, path, extra) else {
+    if cli_program(settings, agent, path, extra).is_none() {
         return ModelOptions::unavailable(
             agent,
             "T3 Code isn't installed (no `t3` on the PATH): see Settings → Agents",
         );
-    };
-    let _ = cli;
+    }
     let file = home.join(".t3/userdata/settings.json");
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,

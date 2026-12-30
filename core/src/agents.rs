@@ -281,6 +281,21 @@ pub enum AgentError {
         "{agent} can't find the sw skills: slate's copy of them is missing (restart slate to make it) and no sw skills folder is set in Settings → Agents"
     )]
     NoSkills { agent: &'static str },
+    #[error(
+        "T3 Code runs the model {model} only with its provider: set T3 Code's provider in Settings → Agents"
+    )]
+    T3NoProvider { model: String },
+}
+
+/// A T3 Code run's model needs T3's provider (t3 takes `--provider` and
+/// `--model` only as a pair): without one the model would be dropped.
+pub fn t3_model_check(settings: &AgentsSettings, model: Option<&str>) -> Result<(), AgentError> {
+    match model.map(str::trim).filter(|m| !m.is_empty()) {
+        Some(model) if settings.t3_provider.trim().is_empty() => Err(AgentError::T3NoProvider {
+            model: model.to_string(),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// The template's words, the prompt word kept as [`PROMPT`].
@@ -381,9 +396,9 @@ pub fn stream_user_message(text: &str) -> String {
 ///   the thread id on the server; a resumed run is the template's
 ///   program with `thread send <id> <prompt> --json` (a send carries no
 ///   model: the app sets the run's on the thread first, `t3 thread
-///   configure`). A new thread gets `--provider <provider> --model <model>`
-///   only when both are set: t3 takes the pair, and without them the
-///   project's default model runs.
+///   configure`). A new thread gets `--provider <provider> --model <model>`:
+///   t3 takes only the pair, so a model without T3's provider is refused
+///   ([`t3_model_check`]); with no model the project's default runs.
 pub fn headless_command(
     settings: &AgentsSettings,
     agent: AgentKind,
@@ -394,6 +409,9 @@ pub fn headless_command(
 ) -> Result<CommandLine, AgentError> {
     let model = model.map(str::trim).filter(|m| !m.is_empty());
     let mut words = words(&settings.commands(agent).headless, agent)?;
+    if agent == AgentKind::T3 {
+        t3_model_check(settings, model)?;
+    }
     // T3 resumes a thread by the id the server minted: only the send.
     if let (AgentKind::T3, SessionUse::Resume(id)) = (agent, session) {
         let mut line = vec![words.remove(0), "thread".into(), "send".into()];
