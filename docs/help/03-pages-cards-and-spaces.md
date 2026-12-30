@@ -85,4 +85,4 @@ all, and `project:` is set.
 - Paste or drop an image into a Page: slate saves it beside the Page in
   `assets/` and links it.
 - A line `<!-- claude: ask for a repro first -->` is an instruction for
-  Claude about that Page. The preview hides it; the skills follow it.
+  the agent about that Page. The preview hides it; the skills follow it.

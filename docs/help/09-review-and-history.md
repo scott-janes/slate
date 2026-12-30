@@ -1,14 +1,19 @@
 # REVIEW and history
 
 slate keeps each Space's history in git without you thinking about it.
-REVIEW shows what changed outside slate (Claude, another editor, a `git
+REVIEW shows what changed outside slate (an agent, another editor, a `git
 pull`), so you can keep or undo it a hunk at a time.
+
+slate can push a Space's branch (`SPC g g`, then **Push**), and its core
+can now `fetch`, compare with the upstream and fast-forward `pull` — the
+Sync button and auto-sync come in a later version, so for now pull with
+`git` in a terminal.
 
 ## Auto-commit
 
 Once nothing has changed for 60 seconds, slate commits the Pages that
-changed: `slate: 3 pages`. Claude's writes through slate are committed as
-`slate (claude): …`, and changes from other apps as `slate (outside): …`.
+changed: `slate: 3 pages`. An agent's writes through slate are committed
+as `slate (claude): …`, and changes from other apps as `slate (outside): …`.
 Nothing else you staged is touched, and slate never pushes on its own.
 
 A Space that isn't a git repository is never committed: REVIEW offers
@@ -47,7 +52,7 @@ accepted.
 ## History
 
 Under the diff, **History** lists the Page's commits: who made each (you,
-Claude or someone else), its subject and its age. Click one to see what it
+the agent or someone else), its subject and its age. Click one to see what it
 changed; **Restore** puts the Page back to it as a new commit, so nothing
 is lost.
 
@@ -57,4 +62,4 @@ remote.
 ## In the editor
 
 WRITE's gutter marks lines that differ from the last commit. On a line
-Claude wrote, a dim `Claude, 14m ago` follows the cursor.
+the agent wrote, a dim `Claude, 14m ago` follows the cursor.

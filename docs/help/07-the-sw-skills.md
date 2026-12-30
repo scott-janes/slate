@@ -1,9 +1,9 @@
 # The sw skills
 
-The `/sw:` skills are a Claude Code plugin that takes an idea to built code
-through Pages in your Space. slate runs them for you
-([Running agents](08-running-agents.md)), or you type them in Claude Code,
-opened in your repo. Any skill that takes a Page takes a path, a plan's
+The `/sw:` skills are a Claude Code plugin (usable from OpenCode and T3
+Code too) that takes an idea to built code through Pages in your Space.
+slate runs them for you ([Running agents](08-running-agents.md)), or you
+type them in your agent, opened in your repo. Any skill that takes a Page takes a path, a plan's
 name, a Jira key, a topic or a `slate://` link.
 
 ## Copy for Claude

@@ -37,4 +37,4 @@ Pages list first, even when they use other words.
 - `<c-s>` in the search switches between text and semantic.
 - **Similar** in WRITE's sidebar lists the Pages most like the open one.
 
-Claude searches the same way through slate's `search` tool.
+Agents search the same way through slate's `search` tool.
