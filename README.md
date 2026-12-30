@@ -195,6 +195,15 @@ Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
 
 </details>
 
+## Syncing a Space
+
+A Space is a git repository, so syncing it across machines is git: add a
+remote (a bare repo on your own server over SSH, or GitHub/Gitea) and
+slate's core can `fetch`, report how far ahead/behind the branch is, and
+fast-forward `pull` (it refuses when both sides changed — merge by hand
+in that case). No UI yet; it's under way, see
+[Roadmap](#roadmap).
+
 ## Agent and MCP integration
 
 `slate mcp` is a stdio MCP server over your Spaces: it works with any MCP

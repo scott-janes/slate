@@ -4,6 +4,11 @@ slate keeps each Space's history in git without you thinking about it.
 REVIEW shows what changed outside slate (an agent, another editor, a `git
 pull`), so you can keep or undo it a hunk at a time.
 
+slate can push a Space's branch (`SPC g g`, then **Push**), and its core
+can now `fetch`, compare with the upstream and fast-forward `pull` — the
+Sync button and auto-sync come in a later version, so for now pull with
+`git` in a terminal.
+
 ## Auto-commit
 
 Once nothing has changed for 60 seconds, slate commits the Pages that
