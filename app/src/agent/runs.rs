@@ -64,8 +64,6 @@ pub struct RunRequest {
 }
 
 impl RunRequest {
-    /// Its live process's key: the ticket's (its own session), else the
-    /// plan's, else the lone Page's.
     /// Whose run this is: the ticket's (its own session), else the plan's,
     /// else the lone Page's.
     fn owner(&self) -> &str {
@@ -75,6 +73,7 @@ impl RunRequest {
             .unwrap_or(&self.page)
     }
 
+    /// Its live process's key, by [`Self::owner`].
     fn live_key(&self) -> String {
         key(&self.space, self.owner())
     }
@@ -127,6 +126,10 @@ struct Live {
     /// Set while a poller thread owns this t3 run (Live mode): stopping
     /// or replacing the run flags it to end.
     poll: Option<Arc<AtomicBool>>,
+    /// The t3 run id the launcher's `--json` line named (`start` and
+    /// `send` both print one): the poller follows only this run's
+    /// messages and status, never the thread's earlier runs.
+    t3_run: Option<String>,
 }
 
 impl Live {
@@ -200,15 +203,6 @@ struct Adopt {
     space: String,
     page: String,
     store: Option<SessionStore>,
-}
-
-/// A live t3 run's launcher (Live mode): the placeholder session it
-/// started with, and whether it resumed a thread the server already
-/// knew. Once the server names the thread, the poller owns the run and
-/// the launcher's exit is only the launcher ending.
-struct T3Launch {
-    placeholder: String,
-    resumed: bool,
 }
 
 /// The key of a plan's (or a lone Page's) session.
@@ -449,6 +443,24 @@ impl AgentRuns {
         {
             session = SessionUse::New(slate_core::agents::new_session_id());
         }
+        // A resumed thread keeps its model unless told otherwise: the
+        // step's model (with T3's provider) is set before the send.
+        if req.agent == AgentKind::T3
+            && let SessionUse::Resume(id) = &session
+            && let Some(configure) =
+                t3_configure(&req.settings, id, req.model.as_deref(), &req.path)
+        {
+            match self.runner.output(&configure) {
+                Ok((0, _)) => {}
+                Ok((_, out)) => {
+                    return Err(format!(
+                        "T3 Code didn't switch the thread's model: {}",
+                        out.trim()
+                    ));
+                }
+                Err(e) => return Err(format!("T3 Code didn't switch the thread's model: {e}")),
+            }
+        }
         let mut inner = self.inner.locked();
         if let Some(live) = inner.live.get(&k) {
             if live.run.is_some() {
@@ -525,11 +537,7 @@ impl AgentRuns {
         // exits at once), so a poller of slate's own watches the thread
         // until the run ends. Final mode keeps its single `--wait`.
         let live_t3 = req.agent == AgentKind::T3 && req.settings.t3_output == T3Output::Live;
-        let launch = live_t3.then(|| T3Launch {
-            placeholder: session.id().to_string(),
-            resumed: matches!(session, SessionUse::Resume(_)),
-        });
-        let events = self.sink(k.clone(), generation, req.agent, adopt, launch);
+        let events = self.sink(k.clone(), generation, req.agent, adopt, live_t3);
         let mut process = self.runner.spawn(&line, events)?;
         if let Some(first) = &line.stdin
             && let Err(e) = process.write_line(first)
@@ -549,6 +557,7 @@ impl AgentRuns {
             generation,
             log: Default::default(),
             poll: poll.clone(),
+            t3_run: None,
         };
         set_activity(
             self.activity.as_deref(),
@@ -573,11 +582,6 @@ impl AgentRuns {
                 path: req.path.clone(),
                 key: k,
                 generation,
-                known: match &session {
-                    SessionUse::Resume(id) => Some(id.clone()),
-                    SessionUse::New(_) => None,
-                },
-                placeholder: session.id().to_string(),
                 flag,
             }
             .start();
@@ -585,9 +589,6 @@ impl AgentRuns {
         Ok(run)
     }
 
-    /// Where one process's events go: output lines to its run; Claude's
-    /// `result` message ends the run (the process stays for the next);
-    /// its exit ends the run and the process.
     /// Whether t3 still has thread `id`: its `show` exits non-zero when
     /// the thread is gone ("is no longer available").
     fn t3_thread_alive(&self, settings: &AgentsSettings, id: &str, path: &str) -> bool {
@@ -596,13 +597,18 @@ impl AgentRuns {
             .is_ok_and(|(code, _)| code == 0)
     }
 
+    /// Where one process's events go: output lines to its run; Claude's
+    /// `result` message ends the run (the process stays for the next);
+    /// its exit ends the run and the process. `live_t3`: a Live-mode t3
+    /// launcher, whose exit hands the run to the poller once its line
+    /// named the t3 run.
     fn sink(
         &self,
         k: String,
         generation: u64,
         agent: AgentKind,
         adopt: Option<Adopt>,
-        launch: Option<T3Launch>,
+        live_t3: bool,
     ) -> EventSink {
         let inner = self.inner.clone();
         let emit = self.emit.clone();
@@ -626,6 +632,11 @@ impl AgentRuns {
                     let t3_id = (agent == AgentKind::T3)
                         .then(|| t3_thread_id(&line))
                         .flatten();
+                    if let Some(run_id) =
+                        (agent == AgentKind::T3).then(|| t3_run_id(&line)).flatten()
+                    {
+                        live.t3_run = Some(run_id);
+                    }
                     if let Some(id) = &t3_id
                         && live.session != *id
                     {
@@ -676,7 +687,7 @@ impl AgentRuns {
                     // anything else (a status-only line) as it came.
                     let shown = if agent != AgentKind::T3 {
                         vec![line]
-                    } else if launch.is_some() && t3_ack(&line) {
+                    } else if live_t3 && t3_ack(&line) {
                         // Live mode's launch ack: the poller streams
                         // what the thread says instead.
                         Vec::new()
@@ -712,10 +723,11 @@ impl AgentRuns {
                     live.log.push_back(line);
                 }
                 ProcessEvent::Exit(code) => {
-                    // A live t3 run's launcher exiting doesn't end it:
-                    // the poller owns the run once the server names the
-                    // thread (or from the start on a resume).
-                    if matches!(&launch, Some(l) if l.resumed || live.session != l.placeholder) {
+                    // A live t3 run's launcher exiting doesn't end it once
+                    // its line named the t3 run: the poller owns it. A
+                    // launcher that named none failed (no server, a
+                    // refused model): the run ends here, as any exit.
+                    if live_t3 && live.t3_run.is_some() {
                         return;
                     }
                     let log = guard
@@ -849,6 +861,12 @@ fn t3_thread_id(line: &str) -> Option<String> {
     v["threadId"].as_str().map(str::to_string)
 }
 
+/// The `runId` of a t3 `--json` line: the run `start` or `send` began.
+fn t3_run_id(line: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(line).ok()?;
+    v["runId"].as_str().map(str::to_string)
+}
+
 /// Whether a t3 line is only the launch ack: a thread id and no reply
 /// or error. In Live mode the panel skips it — the poller streams what
 /// the thread actually says.
@@ -875,8 +893,9 @@ fn t3_text(line: &str) -> Vec<String> {
     vec![line.to_string()]
 }
 
-/// `t3 thread show <id> --json`: whether the thread is still there.
-fn t3_show(settings: &AgentsSettings, id: &str, path: &str) -> CommandLine {
+/// `t3 <args>`: the headless template's program, run from `/` with
+/// the child's `PATH`.
+fn t3_cli(settings: &AgentsSettings, args: &[&str], path: &str) -> CommandLine {
     let program = settings
         .commands(AgentKind::T3)
         .headless
@@ -886,13 +905,65 @@ fn t3_show(settings: &AgentsSettings, id: &str, path: &str) -> CommandLine {
         .to_string();
     CommandLine {
         program,
-        args: ["thread", "show", id, "--json"]
-            .map(str::to_string)
-            .to_vec(),
+        args: args.iter().map(|a| a.to_string()).collect(),
         cwd: PathBuf::from("/"),
         env: vec![("PATH".to_string(), path.to_string())],
         stdin: None,
     }
+}
+
+/// `t3 thread show <id> --json`: whether the thread is still there.
+fn t3_show(settings: &AgentsSettings, id: &str, path: &str) -> CommandLine {
+    t3_cli(settings, &["thread", "show", id, "--json"], path)
+}
+
+/// How many of a thread's latest messages a live poll asks for: `show`
+/// prints only 10 unless told, and one run can say more than that.
+pub(super) const T3_POLL_MESSAGES: &str = "200";
+
+/// `t3 thread show <id> --messages 200 --json`: a live poll.
+fn t3_poll(settings: &AgentsSettings, id: &str, path: &str) -> CommandLine {
+    t3_cli(
+        settings,
+        &[
+            "thread",
+            "show",
+            id,
+            "--messages",
+            T3_POLL_MESSAGES,
+            "--json",
+        ],
+        path,
+    )
+}
+
+/// `t3 thread configure <id> --provider <p> --model <m>`, when the run
+/// picked a model and T3's provider is set (t3 takes only the pair).
+fn t3_configure(
+    settings: &AgentsSettings,
+    id: &str,
+    model: Option<&str>,
+    path: &str,
+) -> Option<CommandLine> {
+    let model = model.map(str::trim).filter(|m| !m.is_empty())?;
+    let provider = settings.t3_provider.trim();
+    if provider.is_empty() {
+        return None;
+    }
+    Some(t3_cli(
+        settings,
+        &[
+            "thread",
+            "configure",
+            id,
+            "--provider",
+            provider,
+            "--model",
+            model,
+            "--json",
+        ],
+        path,
+    ))
 }
 
 /// The child's environment: `PATH` with the CLI folders, and the session id

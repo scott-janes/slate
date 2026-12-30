@@ -1,8 +1,11 @@
 //! The poller behind a live t3 run: slate's launcher exits as soon as
-//! the server names the thread, so a thread of slate's own polls
-//! `t3 thread show` for the run's messages, its activity and its end.
-//! There is no CLI to stop a thread: stopping here only stops slate
-//! polling — the thread keeps running in T3 Code.
+//! the server names the thread and the run (`runId`), so a thread of
+//! slate's own polls `t3 thread show` for that run's messages, its
+//! activity and its end. It follows the run, not the thread: a resumed
+//! thread still shows its last run as `completed` until the send lands,
+//! and `show` prints only the latest messages, so both are matched by
+//! the run's id. There is no CLI to stop a thread: stopping here only
+//! stops slate polling — the thread keeps running in T3 Code.
 
 use std::time::Duration;
 
@@ -11,10 +14,11 @@ use serde_json::Value;
 use super::*;
 
 /// One poll's verdict, parsed before the lock is taken.
+#[derive(Debug, PartialEq)]
 enum Outcome {
-    /// Still going: the thread isn't terminal (or the line wasn't JSON
-    /// yet).
-    Working,
+    /// Still going: the run hasn't started or ended (or the line wasn't
+    /// JSON yet). `waiting`: T3 Code is asking the user something.
+    Working { waiting: bool },
     /// The run ends here: `code`, the lines to show and the thread's
     /// own `error`, if any.
     End {
@@ -24,8 +28,8 @@ enum Outcome {
     },
 }
 
-/// What one live t3 run's poller holds: the run's key and generation,
-/// the thread it follows, and everything `sink` works from.
+/// What one live t3 run's poller holds: the run's key and generation
+/// and everything `sink` works from.
 pub(super) struct Poller {
     pub(super) inner: Arc<Mutex<Inner>>,
     pub(super) emit: Arc<dyn Fn(AgentEvent) + Send + Sync>,
@@ -37,12 +41,18 @@ pub(super) struct Poller {
     pub(super) path: String,
     pub(super) key: String,
     pub(super) generation: u64,
-    /// The thread a resume sent to; `None` for a thread the launcher's
-    /// line still has to name (a new one).
-    pub(super) known: Option<String>,
-    /// The placeholder a new run started with: the adopted id differs.
-    pub(super) placeholder: String,
     pub(super) flag: Arc<AtomicBool>,
+}
+
+/// What the poller has seen of its run so far.
+#[derive(Debug, Default)]
+struct Seen {
+    /// The run's agent messages already shown.
+    shown: usize,
+    /// The run has been the thread's active or latest run.
+    started: bool,
+    /// T3 Code was asking the user something at the last poll.
+    waiting: bool,
 }
 
 impl Poller {
@@ -54,14 +64,13 @@ impl Poller {
     /// Polls until the run ends, its live entry is gone or replaced
     /// (Stop, another run, slate quitting), or the flag is set.
     fn run(self) {
-        let mut id = self.known.clone();
-        let mut shown = 0usize;
+        let mut seen = Seen::default();
         loop {
             if self.flag.load(Ordering::SeqCst) {
                 return;
             }
-            // Still ours? (And the adopted id, for a new thread.)
-            {
+            // Still ours? And has the launcher named the run yet?
+            let target = {
                 let guard = self.inner.locked();
                 let Some(live) = guard
                     .live
@@ -70,23 +79,21 @@ impl Poller {
                 else {
                     return;
                 };
-                if id.is_none() && live.session != self.placeholder {
-                    id = Some(live.session.clone());
-                }
-            }
-            let Some(id) = id.clone() else {
-                // The launcher hasn't named the thread yet.
+                live.t3_run.clone().map(|run| (live.session.clone(), run))
+            };
+            let Some((thread, run)) = target else {
+                // The launcher hasn't named the run yet.
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             };
             // The CLI runs with no lock held.
             let out = self
                 .runner
-                .output(&t3_show(&self.settings, &id, &self.path));
+                .output(&t3_poll(&self.settings, &thread, &self.path));
             if self.flag.load(Ordering::SeqCst) {
                 return;
             }
-            if self.poll(out, &mut shown) {
+            if self.poll(out, &run, &mut seen) {
                 return;
             }
             std::thread::sleep(Duration::from_secs(
@@ -95,58 +102,12 @@ impl Poller {
         }
     }
 
-    /// One poll: new messages out as lines, the run ended when the
-    /// thread is. `true` when the poller is done.
-    fn poll(&self, out: Result<(i32, String), String>, shown: &mut usize) -> bool {
+    /// One poll: new messages out as lines, the run ended when it has.
+    /// `true` when the poller is done.
+    fn poll(&self, out: Result<(i32, String), String>, run_id: &str, seen: &mut Seen) -> bool {
         // Parse first: the lock is only for applying.
         let mut new_lines = Vec::new();
-        let outcome = match out {
-            Ok((0, text)) => match serde_json::from_str::<Value>(&text) {
-                Ok(v) => {
-                    let status = v["thread"]["status"].as_str().unwrap_or("");
-                    let error = v["error"]
-                        .as_str()
-                        .filter(|t| !t.trim().is_empty())
-                        .map(str::to_string);
-                    // Messages past the ones already shown: the run's
-                    // own prompt is one of them, and `user` stays out
-                    // of the panel.
-                    if let Some(messages) = v["messages"].as_array() {
-                        for message in messages.iter().skip(*shown) {
-                            if message["role"] != "user"
-                                && let Some(text) = message["text"].as_str()
-                            {
-                                new_lines.extend(text.lines().map(str::to_string));
-                            }
-                        }
-                        *shown = messages.len();
-                    }
-                    if error.is_some() || terminal(status) {
-                        Outcome::End {
-                            code: if status == "completed" { 0 } else { 1 },
-                            lines: std::mem::take(&mut new_lines),
-                            error,
-                        }
-                    } else {
-                        Outcome::Working
-                    }
-                }
-                // A line that isn't JSON (yet): still working.
-                Err(_) => Outcome::Working,
-            },
-            // A show that fails means the thread (or the server) is
-            // gone: the run ends failed, as an exit would.
-            Ok((_, text)) => Outcome::End {
-                code: 1,
-                lines: text.lines().map(str::to_string).collect(),
-                error: None,
-            },
-            Err(e) => Outcome::End {
-                code: 1,
-                lines: vec![e.to_string()],
-                error: None,
-            },
-        };
+        let outcome = parse(out, run_id, seen, &mut new_lines);
 
         let mut guard = self.inner.locked();
         let Some(live) = guard
@@ -160,14 +121,18 @@ impl Poller {
         live.last_active = now;
         let run = live.run;
         match outcome {
-            Outcome::Working => {
-                set_activity(
-                    self.activity.as_deref(),
-                    live,
-                    Some(slate_core::activity::ActivityState::Working),
-                    now,
-                );
+            Outcome::Working { waiting } => {
+                let state = if waiting {
+                    slate_core::activity::ActivityState::Waiting
+                } else {
+                    slate_core::activity::ActivityState::Working
+                };
+                set_activity(self.activity.as_deref(), live, Some(state), now);
                 drop(guard);
+                if waiting && !seen.waiting {
+                    new_lines.push("T3 Code is waiting on you: answer it in T3 Code".to_string());
+                }
+                seen.waiting = waiting;
                 for line in new_lines {
                     if let Some(run) = run {
                         (self.emit)(AgentEvent::Output { run, line });
@@ -183,16 +148,11 @@ impl Poller {
                 let ended = run.and_then(|id| finish(&mut guard, id, Some(code), now));
                 drop(guard);
                 if let Some(run) = run {
-                    for line in lines {
+                    for line in lines
+                        .into_iter()
+                        .chain(error.iter().flat_map(|e| e.lines().map(str::to_string)))
+                    {
                         (self.emit)(AgentEvent::Output { run, line });
-                    }
-                    if let Some(error) = error {
-                        for line in error.lines() {
-                            (self.emit)(AgentEvent::Output {
-                                run,
-                                line: line.to_string(),
-                            });
-                        }
                     }
                 }
                 if let Some(record) = ended {
@@ -206,10 +166,196 @@ impl Poller {
     }
 }
 
+/// Reads one `t3 thread show` answer for run `run_id`: its new agent
+/// messages go to `new_lines`, and whether it has ended.
+fn parse(
+    out: Result<(i32, String), String>,
+    run_id: &str,
+    seen: &mut Seen,
+    new_lines: &mut Vec<String>,
+) -> Outcome {
+    let text = match out {
+        Ok((0, text)) => text,
+        // A show that fails means the thread (or the server) is gone:
+        // the run ends failed, as an exit would.
+        Ok((_, text)) => {
+            return Outcome::End {
+                code: 1,
+                lines: text.lines().map(str::to_string).collect(),
+                error: None,
+            };
+        }
+        Err(e) => {
+            return Outcome::End {
+                code: 1,
+                lines: vec![e],
+                error: None,
+            };
+        }
+    };
+    // A line that isn't JSON (yet): still working.
+    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+        return Outcome::Working {
+            waiting: seen.waiting,
+        };
+    };
+    let thread = &v["thread"];
+    let ours = |key: &str| thread[key].as_str() == Some(run_id);
+    let active = ours("activeRunId");
+    let latest = ours("latestRunId");
+    seen.started |= active || latest;
+    // This run's agent messages, past the ones already shown (its prompt
+    // is a `user` message and stays out of the panel).
+    if let Some(messages) = v["messages"].as_array() {
+        let said: Vec<&str> = messages
+            .iter()
+            .filter(|m| m["runId"].as_str() == Some(run_id) && m["role"] != "user")
+            .filter_map(|m| m["text"].as_str())
+            .collect();
+        for text in said.iter().skip(seen.shown) {
+            new_lines.extend(text.lines().map(str::to_string));
+        }
+        seen.shown = seen.shown.max(said.len());
+    }
+    // Until the run has started, the thread's status and error are an
+    // earlier run's.
+    if !seen.started || active {
+        let waiting = active && thread["pendingRequestCount"].as_u64().unwrap_or(0) > 0;
+        return Outcome::Working { waiting };
+    }
+    let status = thread["status"].as_str().unwrap_or("");
+    let error = v["error"]
+        .as_str()
+        .filter(|t| !t.trim().is_empty())
+        .map(str::to_string);
+    // Ours is no longer the active run: it ended, or a later message
+    // (sent in T3 Code) took over after it.
+    let done = !latest || terminal(status) || error.is_some();
+    if !done {
+        return Outcome::Working { waiting: false };
+    }
+    let ok = !latest || (error.is_none() && matches!(status, "completed" | "idle"));
+    Outcome::End {
+        code: if ok { 0 } else { 1 },
+        lines: std::mem::take(new_lines),
+        error,
+    }
+}
+
 /// A `t3 thread show` status the run can't come back from.
 fn terminal(status: &str) -> bool {
     matches!(
         status,
         "completed" | "interrupted" | "failed" | "cancelled" | "rolled_back" | "idle"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn show(json: &str, seen: &mut Seen) -> (Outcome, Vec<String>) {
+        let mut lines = Vec::new();
+        let outcome = parse(Ok((0, json.to_string())), "run:2", seen, &mut lines);
+        (outcome, lines)
+    }
+
+    /// A resume's first poll can land before the send: the thread still
+    /// shows its last run, completed. That isn't this run's end.
+    #[test]
+    fn an_earlier_runs_completed_status_does_not_end_this_run() {
+        let mut seen = Seen::default();
+        let (outcome, lines) = show(
+            r#"{"thread":{"status":"completed","activeRunId":null,"latestRunId":"run:1"},
+                "messages":[{"role":"assistant","runId":"run:1","text":"old reply"}],"error":null}"#,
+            &mut seen,
+        );
+        assert_eq!(outcome, Outcome::Working { waiting: false });
+        assert!(
+            lines.is_empty(),
+            "the earlier run's reply stays out: {lines:?}"
+        );
+    }
+
+    /// Only this run's agent messages show, each once, however many of
+    /// the thread's earlier messages the window holds.
+    #[test]
+    fn only_this_runs_messages_show_once_each() {
+        let mut seen = Seen::default();
+        let (outcome, lines) = show(
+            r#"{"thread":{"status":"running","activeRunId":"run:2","latestRunId":"run:2"},
+                "messages":[{"role":"assistant","runId":"run:1","text":"old"},
+                            {"role":"user","runId":"run:2","text":"prompt"},
+                            {"role":"assistant","runId":"run:2","text":"one"}]}"#,
+            &mut seen,
+        );
+        assert_eq!(outcome, Outcome::Working { waiting: false });
+        assert_eq!(lines, ["one"]);
+        // The window slid: the old message and the prompt fell out.
+        let (outcome, lines) = show(
+            r#"{"thread":{"status":"completed","activeRunId":null,"latestRunId":"run:2"},
+                "messages":[{"role":"assistant","runId":"run:2","text":"one"},
+                            {"role":"assistant","runId":"run:2","text":"two"}]}"#,
+            &mut seen,
+        );
+        assert_eq!(
+            outcome,
+            Outcome::End {
+                code: 0,
+                lines: vec!["two".to_string()],
+                error: None
+            }
+        );
+        assert!(lines.is_empty());
+    }
+
+    /// A run that finished between two polls still ends: it is the
+    /// latest run and no longer active.
+    #[test]
+    fn a_run_that_finished_between_polls_ends() {
+        let mut seen = Seen::default();
+        let (outcome, _) = show(
+            r#"{"thread":{"status":"failed","activeRunId":null,"latestRunId":"run:2"},
+                "messages":[],"error":"Claude exploded"}"#,
+            &mut seen,
+        );
+        assert_eq!(
+            outcome,
+            Outcome::End {
+                code: 1,
+                lines: vec![],
+                error: Some("Claude exploded".to_string())
+            }
+        );
+    }
+
+    /// A pending request (an approval, a question) is T3 Code waiting
+    /// on the user: still working, but waiting.
+    #[test]
+    fn a_pending_request_is_waiting() {
+        let mut seen = Seen::default();
+        let (outcome, _) = show(
+            r#"{"thread":{"status":"running","activeRunId":"run:2","latestRunId":"run:2","pendingRequestCount":1},"messages":[]}"#,
+            &mut seen,
+        );
+        assert_eq!(outcome, Outcome::Working { waiting: true });
+    }
+
+    /// A later message sent in T3 Code took over after this run: this
+    /// run is over.
+    #[test]
+    fn a_later_run_taking_over_ends_this_one() {
+        let mut seen = Seen {
+            started: true,
+            ..Seen::default()
+        };
+        let (outcome, _) = show(
+            r#"{"thread":{"status":"running","activeRunId":"run:3","latestRunId":"run:3"},"messages":[]}"#,
+            &mut seen,
+        );
+        assert!(
+            matches!(outcome, Outcome::End { code: 0, .. }),
+            "{outcome:?}"
+        );
+    }
 }

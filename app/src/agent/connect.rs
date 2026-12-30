@@ -256,8 +256,8 @@ pub fn connect_status(
             });
             let file = t3_config(env.home);
             let text = std::fs::read_to_string(&file).unwrap_or_default();
-            let ok = serde_json::from_str::<serde_json::Value>(&text)
-                .is_ok_and(|v| v["mcpServers"]["slate"].is_object());
+            let ok =
+                serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|v| t3_has_slate(&v));
             let fix = if ok {
                 None
             } else {
@@ -270,7 +270,7 @@ pub fn connect_status(
                     },
                     Err(e) => Fix {
                         command: format!(
-                            "edit {} and add \"slate\": {{ \"command\": \"{}\", \"args\": [\"mcp\"] }} under `mcpServers`",
+                            "edit {} and set \"slate\": {{ \"transport\": {{ \"type\": \"stdio\", \"command\": \"{}\", \"args\": [\"mcp\"] }} }} under `mcpServers`",
                             file.display(),
                             env.slate.display()
                         ),
@@ -327,9 +327,18 @@ pub fn t3_config(home: &Path) -> PathBuf {
     home.join(".t3/userdata/settings.json")
 }
 
+/// Whether T3 Code's settings `v` have slate's MCP server in T3's own
+/// shape: `mcpServers.slate.transport`, a stdio command.
+fn t3_has_slate(v: &serde_json::Value) -> bool {
+    let transport = &v["mcpServers"]["slate"]["transport"];
+    transport["type"] == "stdio" && transport["command"].is_string()
+}
+
 /// T3 Code's `settings.json` `text` with slate's MCP server added under
-/// `mcpServers`, changing nothing else, and the change as a diff. Refused
-/// when the file isn't plain JSON (e.g. has comments).
+/// `mcpServers` in T3's shape (`{ "transport": { "type": "stdio",
+/// "command", "args" } }`), changing nothing else, and the change as a
+/// diff. Refused when the file isn't plain JSON (e.g. has comments), or
+/// already has a `slate` entry in another shape (it is fixed by hand).
 pub fn t3_mcp_edit(text: &str, slate: &Path) -> Result<(String, String), String> {
     let source = if text.trim().is_empty() {
         "{\n}\n"
@@ -339,8 +348,14 @@ pub fn t3_mcp_edit(text: &str, slate: &Path) -> Result<(String, String), String>
     let parsed: serde_json::Value = serde_json::from_str(source).map_err(|e| {
         format!("T3 Code's settings aren't plain JSON ({e}): add slate to them by hand")
     })?;
+    if !parsed["mcpServers"]["slate"].is_null() {
+        return Err(
+            "T3 Code's settings have a `slate` MCP server T3 can't read: replace it by hand"
+                .to_string(),
+        );
+    }
     let entry = format!(
-        "\"slate\": {{ \"command\": {}, \"args\": [\"mcp\"] }}",
+        "\"slate\": {{ \"transport\": {{ \"type\": \"stdio\", \"command\": {}, \"args\": [\"mcp\"] }} }}",
         serde_json::Value::String(slate.display().to_string())
     );
     let new = if parsed["mcpServers"].is_object() {
@@ -368,7 +383,7 @@ pub fn t3_mcp_edit(text: &str, slate: &Path) -> Result<(String, String), String>
     };
     let check: serde_json::Value = serde_json::from_str(&new)
         .map_err(|e| format!("the edited settings wouldn't parse: {e}"))?;
-    if !check["mcpServers"]["slate"].is_object() {
+    if !t3_has_slate(&check) {
         return Err("the edit didn't add slate".to_string());
     }
     Ok((new.clone(), slate_core::diff::marked(source, &new)))
@@ -711,7 +726,7 @@ mod tests {
         let home = tempfile::TempDir::new().unwrap();
         let file = t3_config(home.path());
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let with_slate = "{\n  \"mcpServers\": {\n    \"slate\": { \"command\": \"/Users/me/.local/bin/slate\", \"args\": [\"mcp\"] }\n  },\n  \"theme\": \"x\"\n}\n";
+        let with_slate = "{\n  \"mcpServers\": {\n    \"slate\": { \"transport\": { \"type\": \"stdio\", \"command\": \"/Users/me/.local/bin/slate\", \"args\": [\"mcp\"] } }\n  },\n  \"theme\": \"x\"\n}\n";
         std::fs::write(&file, with_slate).unwrap();
 
         let status = connect_status(AgentKind::T3, &fake, &t3_env(home.path(), &settings));
@@ -810,12 +825,25 @@ mod tests {
         let (b, _) = t3_mcp_edit(without, slate).unwrap();
         let (c, _) = t3_mcp_edit("", slate).unwrap();
         let comments = t3_mcp_edit("{ // no\n}", slate);
+        let old_shape = t3_mcp_edit(
+            "{ \"mcpServers\": { \"slate\": { \"command\": \"x\" } } }",
+            slate,
+        );
+        assert!(
+            old_shape.is_err(),
+            "an unreadable slate entry is fixed by hand"
+        );
 
         for text in [&a, &b, &c] {
             let v: serde_json::Value = serde_json::from_str(text).unwrap();
             assert_eq!(
                 v["mcpServers"]["slate"],
-                serde_json::json!({ "command": "/Users/me/.local/bin/slate", "args": ["mcp"] })
+                serde_json::json!({ "transport": {
+                    "type": "stdio",
+                    "command": "/Users/me/.local/bin/slate",
+                    "args": ["mcp"]
+                } }),
+                "T3 Code's own shape for a server"
             );
         }
         let v: serde_json::Value = serde_json::from_str(&a).unwrap();

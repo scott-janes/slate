@@ -172,7 +172,7 @@ fn ended(r: &Rig, id: u64) -> Option<RunRecord> {
         .find(|x| x.id == id && !x.running)
 }
 
-/// How often the poller asked for `key` (`thread show mcp:7 --json`).
+/// How often the poller asked for `key` (`thread show mcp:7 --messages 200 --json`).
 fn shows(r: &Rig, key: &str) -> usize {
     r.fake
         .outputs
@@ -225,15 +225,15 @@ fn a_t3_live_run_polls_and_streams_until_the_thread_completes() {
         "Live mode doesn't wait: {spawned:?}"
     );
     r.fake.sequence(
-        "thread show mcp:7 --json",
+        "thread show mcp:7 --messages 200 --json",
         vec![
             (
                 0,
-                r#"{"thread":{"status":"running","activeRunId":"run:1"},"messages":[{"role":"user","text":"do it"},{"role":"agent","text":"one"}]}"#.into(),
+                r#"{"thread":{"status":"running","activeRunId":"run:1","latestRunId":"run:1"},"messages":[{"role":"assistant","runId":"run:0","text":"an earlier run"},{"role":"user","runId":"run:1","text":"do it"},{"role":"assistant","runId":"run:1","text":"one"}]}"#.into(),
             ),
             (
                 0,
-                r#"{"thread":{"status":"completed","activeRunId":null},"messages":[{"role":"user","text":"do it"},{"role":"agent","text":"one"},{"role":"agent","text":"two\nlines"}]}"#.into(),
+                r#"{"thread":{"status":"completed","activeRunId":null,"latestRunId":"run:1"},"messages":[{"role":"user","runId":"run:1","text":"do it"},{"role":"assistant","runId":"run:1","text":"one"},{"role":"assistant","runId":"run:1","text":"two\nlines"}]}"#.into(),
             ),
         ],
     );
@@ -286,10 +286,10 @@ fn a_t3_live_run_that_fails_ends_the_run_with_its_error() {
         ))
         .unwrap();
     r.fake.sequence(
-        "thread show mcp:8 --json",
+        "thread show mcp:8 --messages 200 --json",
         vec![(
             0,
-            r#"{"thread":{"status":"failed"},"messages":[],"error":"Claude exploded"}"#.into(),
+            r#"{"thread":{"status":"failed","latestRunId":"r1"},"messages":[],"error":"Claude exploded"}"#.into(),
         )],
     );
     r.fake.play(
@@ -322,10 +322,10 @@ fn stopping_a_live_t3_run_ends_the_poller() {
         ))
         .unwrap();
     r.fake.answers.lock().unwrap().insert(
-        "thread show mcp:9 --json".into(),
+        "thread show mcp:9 --messages 200 --json".into(),
         (
             0,
-            r#"{"thread":{"status":"running","activeRunId":"run:1"},"messages":[]}"#.into(),
+            r#"{"thread":{"status":"running","activeRunId":"r1","latestRunId":"r1"},"messages":[]}"#.into(),
         ),
     );
     r.fake.play(
@@ -333,16 +333,19 @@ fn stopping_a_live_t3_run_ends_the_poller() {
         ProcessEvent::Line(r#"{"threadId":"mcp:9","runId":"r1"}"#.into()),
     );
     assert!(
-        until(3000, || shows(&r, "thread show mcp:9 --json") > 0),
+        until(3000, || shows(
+            &r,
+            "thread show mcp:9 --messages 200 --json"
+        ) > 0),
         "the poller asked once"
     );
 
     assert!(r.runs.stop("chalk", "plans/v1/plan.md"));
-    let at_stop = shows(&r, "thread show mcp:9 --json");
+    let at_stop = shows(&r, "thread show mcp:9 --messages 200 --json");
     // Longer than the poll interval: a surviving poller would ask again.
     std::thread::sleep(std::time::Duration::from_millis(1400));
     assert_eq!(
-        shows(&r, "thread show mcp:9 --json"),
+        shows(&r, "thread show mcp:9 --messages 200 --json"),
         at_stop,
         "the poller stopped with the run"
     );
@@ -365,18 +368,21 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
         ))
         .unwrap();
     r.fake.answers.lock().unwrap().insert(
-        "thread show mcp:7 --json".into(),
+        "thread show mcp:7 --messages 200 --json".into(),
         (
             0,
-            r#"{"thread":{"status":"running","activeRunId":"run:1"},"messages":[]}"#.into(),
+            r#"{"thread":{"status":"running","activeRunId":"r1","latestRunId":"r1"},"messages":[]}"#.into(),
         ),
     );
     r.fake.play(
         0,
         ProcessEvent::Line(r#"{"threadId":"mcp:7","runId":"r1"}"#.into()),
     );
-    assert!(until(3000, || shows(&r, "thread show mcp:7 --json") > 0));
-    let calls = shows(&r, "thread show mcp:7 --json");
+    assert!(until(3000, || shows(
+        &r,
+        "thread show mcp:7 --messages 200 --json"
+    ) > 0));
+    let calls = shows(&r, "thread show mcp:7 --messages 200 --json");
     let lines = output_count(&r, first.id);
 
     r.runs.stop("chalk", "plans/v1/plan.md");
@@ -390,10 +396,10 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
         ))
         .unwrap();
     r.fake.sequence(
-        "thread show mcp:8 --json",
+        "thread show mcp:8 --messages 200 --json",
         vec![(
             0,
-            r#"{"thread":{"status":"completed"},"messages":[{"role":"agent","text":"done"}]}"#
+            r#"{"thread":{"status":"completed","latestRunId":"r2"},"messages":[{"role":"assistant","runId":"r2","text":"done"}]}"#
                 .into(),
         )],
     );
@@ -408,7 +414,7 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
     // The old poller's wake-up window has passed (interval is 1s).
     std::thread::sleep(std::time::Duration::from_millis(1400));
     assert_eq!(
-        shows(&r, "thread show mcp:7 --json"),
+        shows(&r, "thread show mcp:7 --messages 200 --json"),
         calls,
         "the replaced run's poller asks no more"
     );
@@ -417,4 +423,152 @@ fn a_replaced_live_t3_run_leaves_its_poller_silent() {
         lines,
         "the replaced run's poller emits no more"
     );
+}
+
+/// A live resume: the first poll can land before the send, when the
+/// thread still shows its last run completed. The run waits for the
+/// launcher's run id and ends only when that run does, showing only its
+/// own reply.
+#[test]
+fn a_live_t3_resume_follows_its_own_run_not_the_last_one() {
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    let run = r
+        .runs
+        .run(request(
+            AgentKind::T3,
+            RunMode::Headless,
+            "next",
+            SessionUse::Resume("mcp:5".into()),
+        ))
+        .unwrap();
+    r.fake.sequence(
+        "thread show mcp:5 --messages 200 --json",
+        vec![
+            (
+                0,
+                r#"{"thread":{"status":"completed","activeRunId":null,"latestRunId":"run:1"},"messages":[{"role":"assistant","runId":"run:1","text":"old reply"}]}"#.into(),
+            ),
+            (
+                0,
+                r#"{"thread":{"status":"completed","activeRunId":null,"latestRunId":"run:2"},"messages":[{"role":"assistant","runId":"run:1","text":"old reply"},{"role":"user","runId":"run:2","text":"next"},{"role":"assistant","runId":"run:2","text":"new reply"}]}"#.into(),
+            ),
+        ],
+    );
+    // The poller doesn't poll before the launcher names the run.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(shows(&r, "mcp:5 --messages 200 --json"), 0);
+    r.fake.play(
+        0,
+        ProcessEvent::Line(
+            r#"{"threadId":"mcp:5","runId":"run:2","status":"starting","delivery":"started"}"#
+                .into(),
+        ),
+    );
+    // The send's launcher exits at once: the poller owns the run.
+    r.fake.play(0, ProcessEvent::Exit(Some(0)));
+    assert!(
+        ended(&r, run.id).is_none(),
+        "the launcher's exit isn't the end"
+    );
+
+    // An earlier run's `completed` doesn't end it; its own does.
+    assert!(until(5000, || ended(&r, run.id).is_some()));
+    assert_eq!(ended(&r, run.id).unwrap().exit_code, Some(0));
+    assert_eq!(outputs(&r), ["new reply".to_string()]);
+}
+
+/// A live launcher that exits without naming a run (t3 refused it: no
+/// default model, no server) ends the run failed, with what it said.
+#[test]
+fn a_live_t3_launcher_that_names_no_run_fails_the_run() {
+    let r = rig();
+    let run = r
+        .runs
+        .run(request(
+            AgentKind::T3,
+            RunMode::Headless,
+            "x",
+            SessionUse::New("ph-1".into()),
+        ))
+        .unwrap();
+    r.fake.play(
+        0,
+        ProcessEvent::Line("Pass modelSelection: the project has no default model.".into()),
+    );
+    r.fake.play(0, ProcessEvent::Exit(Some(1)));
+    assert_eq!(ended(&r, run.id).unwrap().exit_code, Some(1));
+    assert_eq!(
+        outputs(&r),
+        ["Pass modelSelection: the project has no default model.".to_string()]
+    );
+    assert!(r.runs.live().is_empty());
+}
+
+/// A resume with a step's model sets it on the thread first (`thread
+/// configure`, with T3's provider); without a provider it can't, and
+/// the send goes as it is.
+#[test]
+fn a_t3_resume_with_a_model_configures_the_thread_first() {
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::Resume("mcp:5".into()),
+    );
+    req.settings.t3_output = T3Output::Final;
+    req.settings.t3_provider = "claudeAgent".into();
+    req.model = Some("claude-haiku-5-5".into());
+    r.runs.run(req.clone()).unwrap();
+    let asked: Vec<String> = r
+        .fake
+        .outputs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.args.join(" "))
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "thread show mcp:5 --json",
+            "thread configure mcp:5 --provider claudeAgent --model claude-haiku-5-5 --json",
+        ]
+    );
+
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    r.fake.answers.lock().unwrap().insert(
+        "--model nope --json".into(),
+        (1, "Unknown model nope".into()),
+    );
+    req.model = Some("nope".into());
+    let err = r.runs.run(req.clone()).unwrap_err();
+    assert!(err.contains("Unknown model nope"), "{err}");
+    assert!(r.fake.spawned.lock().unwrap().is_empty(), "no send");
+
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    req.settings.t3_provider = String::new();
+    req.model = Some("claude-haiku-5-5".into());
+    r.runs.run(req).unwrap();
+    assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "no configure");
 }

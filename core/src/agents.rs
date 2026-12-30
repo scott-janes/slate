@@ -379,9 +379,9 @@ pub fn stream_user_message(text: &str) -> String {
 /// - T3 Code: no long-lived process and no stdin. The first run is the
 ///   template (`t3 thread start . <prompt> --json`), whose reply mints
 ///   the thread id on the server; a resumed run is the template's
-///   program with `thread send <id> <prompt> --json` (the thread's model
-///   is set with `t3 thread configure` before it, so a send carries no
-///   model). A new thread gets `--provider <provider> --model <model>`
+///   program with `thread send <id> <prompt> --json` (a send carries no
+///   model: the app sets the run's on the thread first, `t3 thread
+///   configure`). A new thread gets `--provider <provider> --model <model>`
 ///   only when both are set: t3 takes the pair, and without them the
 ///   project's default model runs.
 pub fn headless_command(

@@ -161,7 +161,8 @@ is `space-format/` (start at its `index.md`).
   round and `wait_for_answers` and use no shell), the exact headless / interactive /
   terminal command lines (never skipping permissions, carrying the
   run's model where it applies: `--model` for Claude and OpenCode,
-  `--provider` + `--model` on a new T3 thread; T3 Code has no REPL, so every T3 step
+  `--provider` + `--model` on a new T3 thread, `t3 thread configure` before
+  a resumed one's send; T3 Code has no REPL, so every T3 step
   runs headless and its approvals happen in the T3 Code app), a plan's
   agent session (`agent_session.rs`: kept in the run store by the plan's
   `uid:`, or a lone Page's by its own, `Space::session_page`; Send answers
@@ -449,7 +450,9 @@ is `space-format/` (start at its `index.md`).
   `AgentRuns` (one live process per plan — Claude's stream-json one
   lives between its messages, OpenCode and T3 Code run one process per
   message, and a live T3 run's launcher exits once the server names the
-  thread, `runs/poll.rs` polling `t3 thread show` until the run ends
+  thread and its `runId`, `runs/poll.rs` polling `t3 thread show` for
+  that run's messages until that run ends — never an earlier run's
+  status, which a resumed thread still shows until the send lands
   (Stop stops the polling; the thread keeps running in T3 Code) — or per
   ticket for a run in the ticket's own session (`RunRequest::ticket`,
   a worktree build), so two tickets of one plan run at once; reused
@@ -465,7 +468,8 @@ is `space-format/` (start at its `index.md`).
   Settings → Agents → Connect (read-only detection; fixes run only when the
   UI confirms; OpenCode's config and T3 Code's `settings.json` are backed
   up first; T3's rows probe the server with `t3 thread show`, its MCP
-  server under `mcpServers` in `~/.t3/userdata/settings.json`, and its
+  server under `mcpServers` in `~/.t3/userdata/settings.json` (T3's shape:
+  `{ "transport": { "type": "stdio", "command", "args" } }`), and its
   skills through Claude Code's plugins); `models.rs` the Settings →
   Agents model discovery (`model_options`); `sw_install.rs`
   Claude Code's sw row and its fix, `sw_fix` (`claude plugin list --json`
