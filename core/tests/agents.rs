@@ -329,7 +329,7 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
     settings.sw_skills = String::new();
     let t3 = prompt_for(AgentKind::T3, &next, &settings, home, Some(bundled)).unwrap();
     let t3_no_skills = prompt_for(AgentKind::T3, &next, &settings, home, None);
-    let panel = panel_prompt(&claude);
+    let panel = panel_prompt(AgentKind::Claude, &claude);
 
     assert_eq!(claude, "/sw:grill \"/s/plans/v1/plan.md\"");
     assert!(
@@ -371,6 +371,29 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
     );
     assert!(PANEL_NOTE.starts_with("[slate panel run] "));
     assert!(PANEL_NOTE.contains("wait_for_answers"));
+}
+
+/// slate limits the tools of Claude Code's headless runs only: a T3 Code
+/// run isn't marked as a panel run (the skills' no-shell rule keys on it).
+#[test]
+fn a_t3_code_run_is_told_to_ask_in_slate_and_keeps_the_shell() {
+    assert_eq!(
+        panel_prompt(AgentKind::T3, "Build it."),
+        "Build it.\n\n\
+         slate started this T3 Code thread. Put any question you would ask in chat \
+         in a question round (a grill round Page) and wait for it with \
+         wait_for_answers, so it shows in slate. Your tools work as usual, the shell \
+         too, under T3 Code's own permissions."
+    );
+    assert_eq!(
+        panel_prompt(AgentKind::Claude, "/sw:grill"),
+        "/sw:grill\n\n\
+         [slate panel run] You are running in slate's Agent panel, where nobody can \
+         reply in chat: ask the user only through a question round (a grill round \
+         Page) and wait_for_answers, never in chat, and use no shell (only slate's \
+         MCP tools, Read, Grep and Glob run here).",
+        "Claude Code's note stays as it was"
+    );
 }
 
 #[test]

@@ -162,7 +162,9 @@ is `space-format/` (start at its `index.md`).
   (Claude `/sw:<cmd>`, OpenCode
   and T3 Code told to read the skill's SKILL.md; a headless run's prompt ends with
   `PANEL_NOTE`, `[slate panel run] …`, so the skills ask through a question
-  round and `wait_for_answers` and use no shell), the exact headless / interactive /
+  round and `wait_for_answers` and use no shell; a T3 Code run's with
+  `T3_NOTE` instead, which asks for the question round but leaves it the
+  shell, since slate doesn't limit its tools), the exact headless / interactive /
   terminal command lines (never skipping permissions, carrying the
   run's model where it applies: `--model` for Claude and OpenCode,
   `--provider` + `--model` on a new T3 thread, `t3 thread configure` before

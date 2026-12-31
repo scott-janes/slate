@@ -3,6 +3,13 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Builds in T3 Code can use the shell:** a T3 Code run was told, as Claude
+  Code's background runs are, to use no shell, which a build needs. It now
+  gets a note of its own: ask through a question round, so it shows in slate,
+  and use its tools as usual.
+
 ## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed

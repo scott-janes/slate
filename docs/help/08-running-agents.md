@@ -210,5 +210,6 @@ slate never skips the agent's permission checks. A background Claude run
 may use slate's tools and read and search files, and anything else (a
 shell command too) is refused; the skills know not to try. A terminal run
 asks you as usual. A T3 Code run keeps T3 Code's own permission mode:
-slate can't limit its tools, so approvals come up in the T3 Code app. The exact commands are in Settings →
+slate can't limit its tools, so a build there can use the shell, and
+approvals come up in the T3 Code app. The exact commands are in Settings →
 Agents ([Reference: settings and files](13-reference-settings-and-files.md)).
