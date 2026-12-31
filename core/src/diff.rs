@@ -1,7 +1,9 @@
 //! Line diffs between two texts, as hunks with no context: what REVIEW
 //! walks (`]c` `[c`), accepts and reverts, and what the history shows.
-//! Myers' algorithm over whole lines (line endings included, so a hunk
-//! applied puts the text back exactly).
+//! Myers' algorithm over whole lines. A line ending in CRLF is the line
+//! ending in LF: a Windows git writes a Page's lines as CRLF and keeps them
+//! as LF in its history. A hunk applied takes the endings of the text it
+//! goes into, and otherwise puts the text back exactly.
 
 use serde::{Serialize, Serializer};
 
@@ -44,7 +46,7 @@ pub fn diff(old: &str, new: &str) -> Vec<Hunk> {
     let b = lines(new);
     let mut hunks: Vec<Hunk> = Vec::new();
     let mut open: Option<Hunk> = None;
-    for op in script(&a, &b) {
+    for op in script(old, new) {
         match op {
             Op::Same(..) => {
                 if let Some(h) = open.take() {
@@ -84,7 +86,7 @@ pub fn marked(old: &str, new: &str) -> String {
     let a = lines(old);
     let b = lines(new);
     let line = |mark: &str, l: &str| format!("{mark}{}", l.trim_end_matches(['\n', '\r']));
-    script(&a, &b)
+    script(old, new)
         .into_iter()
         .map(|op| match op {
             Op::Same(i, _) => line("  ", a[i]),
@@ -114,6 +116,7 @@ pub fn apply(old: &str, hunk: &Hunk) -> String {
 
 fn splice(text: &str, start: usize, len: usize, with: &[String]) -> String {
     let lines = lines(text);
+    let crlf = text.contains("\r\n");
     let mut out = String::with_capacity(text.len());
     for l in &lines[..start.min(lines.len())] {
         out.push_str(l);
@@ -123,7 +126,14 @@ fn splice(text: &str, start: usize, len: usize, with: &[String]) -> String {
         out.push('\n');
     }
     for l in with {
-        out.push_str(l);
+        match l.strip_suffix("\r\n").or(l.strip_suffix('\n')) {
+            // As the lines around it end (`text` may have none to go by).
+            Some(line) if !text.is_empty() => {
+                out.push_str(line);
+                out.push_str(if crlf { "\r\n" } else { "\n" });
+            }
+            _ => out.push_str(l),
+        }
     }
     for l in &lines[(start + len).min(lines.len())..] {
         if !out.is_empty() && !out.ends_with('\n') {
@@ -144,9 +154,15 @@ enum Op {
     Ins(usize, usize),
 }
 
+/// The edit script from `old` to `new` by line, however the lines end.
+fn script(old: &str, new: &str) -> Vec<Op> {
+    let (old, new) = (old.replace("\r\n", "\n"), new.replace("\r\n", "\n"));
+    shortest(&lines(&old), &lines(&new))
+}
+
 /// Myers' shortest edit script from `a` to `b`, deletions before
 /// insertions within a run.
-fn script(a: &[&str], b: &[&str]) -> Vec<Op> {
+fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
     let n = a.len() as isize;
     let m = b.len() as isize;
     let max = (n + m) as usize;
@@ -355,5 +371,16 @@ mod tests {
     fn a_last_line_without_an_ending_is_kept_apart() {
         let hunks = diff("a\nb", "a\nb\nc\n");
         assert_eq!(revert("a\nb\nc\n", &hunks[0]), "a\nb");
+    }
+
+    #[test]
+    fn a_windows_checkouts_line_endings_are_no_change_and_are_kept() {
+        let old = "a\nb\nc\n";
+        let new = "a\r\nB\r\nc\r\n";
+        let hunks = diff(old, new);
+        assert_eq!(shown(&hunks), vec![(1, vec!["b"], 1, vec!["B"])]);
+        assert_eq!(revert(new, &hunks[0]), "a\r\nb\r\nc\r\n");
+        assert_eq!(apply(old, &hunks[0]), "a\nB\nc\n");
+        assert_eq!(marked(old, "a\r\nb\r\nc\r\n"), "  a\n  b\n  c");
     }
 }

@@ -3,6 +3,14 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Spaces cloned with `git clone` on Windows:** their Pages, which git
+  writes there with Windows line endings, no longer show as changed, stop a
+  sync, or commit whole when one line was edited.
+- **Your own server's `ssh://…` link on a new computer:** where slate's
+  first screen can't clone it, it asks for the server's login instead.
+
 ## 0.3.0 — 2026-12-31
 
 - **Sync a Space with a remote:** core `fetch`, `ahead_behind` and

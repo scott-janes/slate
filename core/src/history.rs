@@ -194,9 +194,12 @@ impl HistoryError {
 /// optional locks or prompts, literal pathspecs), not yet run.
 fn git_cmd(dir: &Path) -> Command {
     let mut cmd = crate::platform::command("git");
-    // Pages are LF text: a Windows checkout must not rewrite them to CRLF
-    // (the diff, the blame and a Page's exact text depend on it).
-    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])
+    // Pages are LF text in the history, and a checkout by slate leaves them
+    // so. One the user's own Windows git made has them as CRLF: `input`
+    // reads those as the LF they are, or every Page there would be changed.
+    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=input"])
+        // ... even where the user's git refuses to convert a file.
+        .args(["-c", "core.safecrlf=false"])
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
