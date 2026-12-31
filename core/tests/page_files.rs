@@ -114,6 +114,7 @@ fn a_new_folder_lists_among_the_spaces_folders_even_while_empty() {
     assert!(matches!(again, PageError::FolderExists { .. }), "{again}");
 }
 
+#[cfg(unix)]
 #[test]
 fn paths_outside_the_space_are_refused_and_nothing_is_touched() {
     let env = env();

@@ -377,6 +377,7 @@ fn a_terminal_run_is_refused_on_windows_with_a_clear_error() {
         None,
         &SessionUse::Resume("u1".into()),
         Path::new("/work"),
+        None,
     )
     .unwrap();
 
@@ -643,6 +644,7 @@ fn a_run_starts_in_the_projects_repo_else_the_space() {
 
 // Finding the CLIs.
 
+#[cfg(unix)]
 #[test]
 fn a_cli_is_found_on_the_path_or_in_the_extra_folders() {
     use std::os::unix::fs::PermissionsExt;
