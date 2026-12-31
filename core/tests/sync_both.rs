@@ -141,35 +141,26 @@ fn a_space_in_a_bigger_repository_is_never_merged() {
         &["init", "--quiet", "--bare", "-b", "main", &url],
     );
     // Each Space is `notes/` in a clone of one repository.
-    let config = std::fs::read_to_string(env.config().file()).unwrap();
-    for name in ["one", "two"] {
-        std::fs::remove_dir(env.dir_of(name)).unwrap();
-        git(env.root(), &["clone", "--quiet", &url, name]);
+    for (repo, name) in [("one", "in-one"), ("two", "in-two")] {
+        std::fs::remove_dir(env.dir_of(repo)).unwrap();
+        git(env.root(), &["clone", "--quiet", &url, repo]);
+        let notes = env.dir_of(repo).join("notes");
+        std::fs::create_dir(&notes).unwrap();
+        env.config().add_space(name, &notes).unwrap();
     }
-    let inside = |name: &str| {
-        let dir = env.dir_of(name).display().to_string();
-        (dir.clone(), format!("{dir}/notes"))
-    };
-    let mut text = config;
-    for name in ["one", "two"] {
-        let (from, to) = inside(name);
-        text = text.replace(&format!("{from}\""), &format!("{to}\""));
-    }
-    std::fs::write(env.config().file(), text).unwrap();
+    let space = |name: &str| env.spaces().get(Some(name)).unwrap().clone();
     let write = |name: &str, page: &str| {
-        let dir = env.dir_of(name).join("notes");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(page), "# P\n").unwrap();
-        commit(env.spaces().get(Some(name)).unwrap(), page);
+        std::fs::write(space(name).path().join(page), "# P\n").unwrap();
+        commit(&space(name), page);
     };
-    write("one", "a.md");
-    env.spaces().get(Some("one")).unwrap().sync().unwrap();
+    write("in-one", "a.md");
+    space("in-one").sync().unwrap();
     git(&env.dir_of("two"), &["pull", "--quiet", "origin", "main"]);
-    write("one", "b.md");
-    env.spaces().get(Some("one")).unwrap().sync().unwrap();
-    write("two", "c.md");
+    write("in-one", "b.md");
+    space("in-one").sync().unwrap();
+    write("in-two", "c.md");
 
-    let err = env.spaces().get(Some("two")).unwrap().sync().unwrap_err();
+    let err = space("in-two").sync().unwrap_err();
 
     assert!(matches!(err, HistoryError::Diverged { .. }), "{err}");
 }
