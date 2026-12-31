@@ -81,9 +81,19 @@ fn a_plans_first_run_stores_its_session_and_the_next_resumes_it() {
     );
     assert_eq!(
         first.settings.claude.headless,
-        format!("{} -p <prompt>", root.path().join("bin/claude").display()),
+        format!("{} -p <prompt>", claude_stub(root.path()).display()),
         "the CLI found is what runs"
     );
+}
+
+/// Where `agent_env`'s stub `claude` is on this system.
+fn claude_stub(root: &std::path::Path) -> std::path::PathBuf {
+    let name = if cfg!(windows) {
+        "claude.cmd"
+    } else {
+        "claude"
+    };
+    root.join("bin").join(name)
 }
 
 /// The plan's current session id in the run store.
@@ -570,7 +580,7 @@ fn settings_show_the_exact_commands_before_the_first_run() {
     assert_eq!(claude.name, "claude");
     assert_eq!(
         claude.path.as_deref(),
-        Some(root.path().join("bin/claude").to_str().unwrap())
+        Some(claude_stub(root.path()).to_str().unwrap())
     );
     assert!(
         claude.headless.starts_with(

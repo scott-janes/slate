@@ -90,7 +90,8 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
         .map(|r| (r.ticket.as_deref(), r.worktree.as_deref()))
         .collect();
     let wt = |id: &str| {
-        repo.join(format!(".worktrees/v1-{id}"))
+        repo.join(".worktrees")
+            .join(format!("v1-{id}"))
             .display()
             .to_string()
     };
@@ -110,7 +111,9 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
         .iter()
         .map(|c| c.to_string())
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+        // AppleScript doubles a Windows path's backslashes.
+        .replace("\\\\", "\\");
     assert!(
         opened.contains(&w20) && opened.contains("TICK-020"),
         "{opened}"
@@ -279,7 +282,9 @@ fn a_continuous_run_builds_in_order_in_the_main_checkout_and_stops_at_blocked() 
         .iter()
         .map(|c| c.to_string())
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+        // AppleScript doubles a Windows path's backslashes.
+        .replace("\\\\", "\\");
     assert!(
         opened.contains(&repo.display().to_string()) && opened.contains("TICK-030"),
         "{opened}"
@@ -349,7 +354,9 @@ fn a_continuous_run_on_the_plans_session_reuses_it_for_each_ticket() {
         .iter()
         .map(|c| c.to_string())
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+        // AppleScript doubles a Windows path's backslashes.
+        .replace("\\\\", "\\");
     assert!(
         opened.contains("TICK-031"),
         "its terminal titled with its id: {opened}"
