@@ -63,7 +63,8 @@ quits; the next run resumes it.
 A Page with runs shows a chip in its header, such as **Claude · 3 runs ·
 12m ago**: a Page in a plan shows its plan's, any other Page its own.
 Click it for the **Sessions**: each session's runs, **Resume here**,
-**Open in terminal**, **Make current**, **Forget** and **View
+**Open in terminal** (**Open in T3 Code** for a T3 Code session, whose
+run goes on), **Make current**, **Forget** and **View
 conversation** (what Claude said, read from Claude Code's own files, each
 tool call with what it touched, as the Agent panel shows it).
 

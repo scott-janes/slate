@@ -16,6 +16,7 @@
   import { message } from "../pageSession.svelte";
   import { ago } from "../time";
   import { type AgentStore, agentShort, sessionKey } from "./agents.svelte";
+  import { openLabel } from "./names";
 
   interface Props {
     agents: AgentStore;
@@ -208,7 +209,7 @@
             </p>
             <div class="mt-1.5 flex flex-wrap gap-1.5 pl-8" role="group" aria-label="Actions for {s.id}">
               <button class="btn btn-secondary btn-sm" onclick={() => void resume(s)}>Resume here <kbd>r</kbd></button>
-              <button class="btn btn-secondary btn-sm" onclick={() => void terminal(s)}>Open in terminal <kbd>t</kbd></button>
+              <button class="btn btn-secondary btn-sm" onclick={() => void terminal(s)}>{openLabel(s.agent)} <kbd>t</kbd></button>
               {#if !s.current}
                 <button class="btn btn-secondary btn-sm" onclick={() => void makeCurrent(s)}>Make current <kbd>c</kbd></button>
               {/if}

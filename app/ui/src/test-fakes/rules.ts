@@ -272,6 +272,7 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
     step,
     label: ticket ? `${step} ${ticket}` : `${step} with ${agentShort(agent)}`,
     copy: `/sw:${command} "${root}/${path}"`,
+    agent,
     // T3 Code has no terminal mode: slate always runs it headless (OpenCode is always a terminal).
     mode: agent === "t3" ? "headless" : agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",
   };

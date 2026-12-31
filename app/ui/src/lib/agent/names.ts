@@ -14,3 +14,6 @@ export const agentShort = (agent: AgentKind): string => AGENT_LABELS[agent]?.sho
 
 /** An agent's long name: Claude Code, OpenCode, T3 Code. */
 export const agentLong = (agent: AgentKind): string => AGENT_LABELS[agent]?.long ?? agent;
+
+/** What "Open in terminal" is for a session of `agent`: T3 Code has no terminal, so its thread opens in T3 Code. */
+export const openLabel = (agent: AgentKind | undefined) => (agent === "t3" ? "Open in T3 Code" : "Open in terminal");

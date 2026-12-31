@@ -21,6 +21,12 @@ pub(super) fn t3_link(line: &str) -> Option<String> {
     v["link"].as_str().map(str::to_string)
 }
 
+/// The thread's page from what `t3 thread show --json` printed.
+pub(super) fn t3_thread_link(shown: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(shown).ok()?;
+    v["thread"]["link"].as_str().map(str::to_string)
+}
+
 /// The `runId` of a t3 `--json` line: the run `start` or `send` began.
 pub(super) fn t3_run_id(line: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;

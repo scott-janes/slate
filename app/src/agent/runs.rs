@@ -350,6 +350,21 @@ impl AgentRuns {
         Ok(())
     }
 
+    /// The page of T3 Code's thread `id`, to open instead of a terminal.
+    pub fn t3_thread_link(
+        &self,
+        settings: &AgentsSettings,
+        id: &str,
+        path: &str,
+    ) -> Result<String, String> {
+        let (code, out) = self.runner.output(&t3::t3_show(settings, id, path))?;
+        if code != 0 {
+            return Err(format!("T3 Code can't show the thread: {}", out.trim()));
+        }
+        t3::t3_thread_link(&out)
+            .ok_or_else(|| "T3 Code gave no link to the thread: open it in T3 Code".to_string())
+    }
+
     /// The runs so far, oldest first.
     pub fn history(&self) -> Vec<RunRecord> {
         self.inner.locked().history.clone()
@@ -430,6 +445,17 @@ impl AgentRuns {
         opened.map(|_| run)
     }
 
+    /// The refusal of a run while the live process `k` works on another.
+    fn refuse_working(inner: &Inner, k: &str) -> Result<(), String> {
+        if inner.live.get(k).is_some_and(|live| live.run.is_some()) {
+            return Err(
+                "the agent is still working on this plan: wait for it, or Stop it (<c-c> in the Agent panel)"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+
     /// The check for a live process, the message or the new process, and
     /// the run's assignment all happen under one lock, so the process's
     /// events (its exit above all) land before or after, never between.
@@ -443,16 +469,13 @@ impl AgentRuns {
         // come first (see `t3::prepare`). Stopping this run only stops
         // slate waiting on it — the thread keeps running in T3 Code.
         if req.agent == AgentKind::T3 {
+            // Refused before they touch the thread a run is using.
+            Self::refuse_working(&self.inner.locked(), &k)?;
             session = t3::prepare(self.runner.as_ref(), &req, session)?;
         }
         let mut inner = self.inner.locked();
+        Self::refuse_working(&inner, &k)?;
         if let Some(live) = inner.live.get(&k) {
-            if live.run.is_some() {
-                return Err(
-                    "the agent is still working on this plan: wait for it, or Stop it (<c-c> in the Agent panel)"
-                        .to_string(),
-                );
-            }
             if live.agent == req.agent
                 && live.session == session.id()
                 && req.agent == AgentKind::Claude

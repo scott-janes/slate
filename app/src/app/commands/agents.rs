@@ -135,7 +135,7 @@ pub async fn sw_plugin_notices(state: tauri::State<'_, State>) -> CommandResult<
 /// Runs the open Page's next sw step with `agent` (else the default),
 /// headless or in a terminal (`mode`, else the step's default).
 #[tauri::command]
-pub fn agent_run(
+pub async fn agent_run(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -156,7 +156,7 @@ pub fn agent_run(
 /// Build in a worktree: the ready ticket at `path` builds in its own
 /// worktree, terminal and session, beside its plan's ticket in progress.
 #[tauri::command]
-pub fn agent_run_worktree(
+pub async fn agent_run_worktree(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -200,7 +200,7 @@ pub fn ticket_run_plan(
 /// ready ticket in its own worktree (and later what each Done unblocks);
 /// one ticket builds as Run always did.
 #[tauri::command]
-pub fn agent_run_plan(
+pub async fn agent_run_plan(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -243,7 +243,7 @@ fn start_ticket_run(
     space: &str,
     run: slate_core::ticket_runs::TicketRunPlan,
 ) -> CommandResult<Vec<crate::agent::RunRecord>> {
-    let results = on_space(window, state, space, |s| {
+    let results = on_space_starting(window, state, space, |s| {
         state
             .ticket_runs
             .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
@@ -298,7 +298,7 @@ pub fn ticket_run_options(
 /// ticket is a run in order of it), started as Run starts the best one
 /// (replacing an active run of the same plan, as Run does).
 #[tauri::command]
-pub fn agent_run_options(
+pub async fn agent_run_options(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -336,7 +336,7 @@ pub struct TicketRunView {
 /// "Send answers" on a grill round: the grill skill again on its plan,
 /// in the plan's session, with the agent of that session.
 #[tauri::command]
-pub fn agent_send_answers(
+pub async fn agent_send_answers(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -387,15 +387,19 @@ pub fn agent_new_session(
 }
 
 /// Open in terminal: the plan's session (or `session`, `<agent>:<id>`,
-/// from the Sessions view), interactively (its process here ends).
+/// from the Sessions view), interactively (its process here ends). T3 Code
+/// has no terminal session: its thread opens in T3 Code, and a run of it
+/// goes on.
 #[tauri::command]
-pub fn agent_open_terminal(
+pub async fn agent_open_terminal(
+    app: tauri::AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     session: Option<String>,
 ) -> CommandResult<crate::agent::RunRecord> {
+    use tauri_plugin_opener::OpenerExt;
     let env = &state.agent_env;
     let super::StoredSession {
         page: plan,
@@ -410,6 +414,22 @@ pub fn agent_open_terminal(
         None => stored,
     };
     let mut settings = state.config.load_settings().map_err(message)?.agents;
+    if session.agent == AgentKind::T3 {
+        let link = state
+            .agents
+            .t3_thread_link(&settings, &session.id, &env.child_path())?;
+        app.opener()
+            .open_url(super::external_url(&link)?, None::<&str>)
+            .map_err(message)?;
+        return Ok(opened(
+            space,
+            path,
+            in_plan,
+            session,
+            RunMode::Headless,
+            link,
+        ));
+    }
     if let Some(cli) = env.find(&settings, session.agent) {
         let commands = super::settings_mut(&mut settings, session.agent);
         let rest: Vec<String> = commands
@@ -440,25 +460,46 @@ pub fn agent_open_terminal(
         &line,
         None,
     )?;
-    Ok(crate::agent::RunRecord {
+    let command = line.to_string();
+    Ok(opened(
+        space,
+        path,
+        in_plan,
+        session,
+        RunMode::Terminal,
+        command,
+    ))
+}
+
+/// What Open in terminal did, as a finished run (not one of the log's).
+fn opened(
+    space: String,
+    page: String,
+    plan: Option<String>,
+    session: AgentSession,
+    mode: RunMode,
+    command: String,
+) -> crate::agent::RunRecord {
+    let now = slate_core::presence::now_seconds();
+    crate::agent::RunRecord {
         id: 0,
         space,
-        page: path,
-        plan: in_plan,
+        page,
+        plan,
         plan_uid: None,
         agent: session.agent,
-        mode: RunMode::Terminal,
-        command: line.to_string(),
+        mode,
+        command,
         prompt: String::new(),
         session: Some(session.id),
-        started: slate_core::presence::now_seconds(),
-        ended: Some(slate_core::presence::now_seconds()),
+        started: now,
+        ended: Some(now),
         exit_code: Some(0),
         pages: Vec::new(),
         running: false,
         ticket: None,
         worktree: None,
-    })
+    }
 }
 
 /// The run buttons' label: the Page's next step with `agent` (else the default).
@@ -656,7 +697,7 @@ fn agent_named(name: &str) -> CommandResult<AgentKind> {
 /// Settings → Agents' model pickers: the models `agent` runs with (see
 /// `crate::agent::models` for where each list comes from).
 #[tauri::command]
-pub fn agent_model_options(
+pub async fn agent_model_options(
     state: tauri::State<'_, State>,
     agent: String,
 ) -> CommandResult<crate::agent::ModelOptions> {
@@ -704,11 +745,12 @@ fn start_run(
 ) -> CommandResult<crate::agent::RunRecord> {
     let agent = agent.as_deref().map(agent_named).transpose()?;
     let held = uncommitted(state, space);
-    let request = on_space(window, state, space, |s| {
-        s.with_uncommitted(held)
-            .prepare_run(path, agent, mode, purpose, &state.agent_env)
-    })?;
-    state.agents.run(request)
+    on_space_starting(window, state, space, |s| {
+        let request =
+            s.with_uncommitted(held)
+                .prepare_run(path, agent, mode, purpose, &state.agent_env)?;
+        state.agents.run(request)
+    })
 }
 
 fn session_named(session: &str) -> CommandResult<AgentSession> {

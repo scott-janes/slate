@@ -15,6 +15,7 @@ import App from "./App.svelte";
 import type { AgentRun, AgentSessionInfo } from "./lib/api";
 import { selectedTitle } from "./Plan.fixture";
 import { fakeBackend } from "./test-fakes";
+import { defaultSettings } from "./test-fakes/defaults";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -180,6 +181,18 @@ describe("the WRITE header's run button", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Open in terminal" }));
     await waitFor(() => expect(backend.of("agent_run")).toHaveLength(3));
     expect(backend.of("agent_run")[2].args).toMatchObject({ agent: null, mode: "terminal" });
+  });
+
+  it("with T3 Code the menu has no Open in terminal: it has none", async () => {
+    const settings = defaultSettings();
+    settings.agents = { ...settings.agents!, default: "t3" };
+    await write(TICKET, { settings });
+    await runButton();
+
+    await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
+
+    expect(screen.getByRole("menuitem", { name: /Run with T3 Code/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Open in terminal" })).toBeNull();
   });
 
   it("the menu works from the keys: j/k and <cr>, <esc> closes", async () => {
@@ -386,8 +399,9 @@ describe("the session chip and agent activity", () => {
 });
 
 describe("Sessions on a Page outside a plan", () => {
+  const IDEA = "inbox/idea.md";
+
   it("its chip lists the Page's own sessions, and Open in terminal resumes the one picked", async () => {
-    const IDEA = "inbox/idea.md";
     const idea = { ...sessions()[PLAN][1], id: "t1", run_count: 1, runs: [run(1, "t1", { page: IDEA, plan: null })] };
     const backend = fakeBackend({ ...pages(), [IDEA]: "# Idea\n" }, { page: IDEA, sessions: { [IDEA]: [idea] }, currentSessions: { [IDEA]: "claude:t1" } });
     render(App);
@@ -404,6 +418,21 @@ describe("Sessions on a Page outside a plan", () => {
     await userEvent.click(within(sessionRow(view, "t1")).getByRole("button", { name: /Open in terminal/ }));
     await waitFor(() => expect(backend.of("agent_open_terminal")).toHaveLength(1));
     expect(backend.of("agent_open_terminal")[0].args).toMatchObject({ path: IDEA, session: "claude:t1" });
+  });
+
+  it("a T3 Code session opens in T3 Code: it has no terminal", async () => {
+    const mine = { ...sessions()[PLAN][1], agent: "t3" as const, id: "t1", run_count: 1, runs: [run(1, "t1", { page: IDEA, plan: null, agent: "t3" })] };
+    const backend = fakeBackend({ ...pages(), [IDEA]: "# Idea\n" }, { page: IDEA, sessions: { [IDEA]: [mine] }, currentSessions: { [IDEA]: "t3:t1" } });
+    render(App);
+    await userEvent.click(await screen.findByTestId("session-chip"));
+    const view = await screen.findByRole("dialog", { name: "Sessions" });
+    await waitFor(() => expect(view.querySelectorAll("[data-session]")).toHaveLength(1));
+
+    expect(within(view).queryByRole("button", { name: /Open in terminal/ })).toBeNull();
+    await userEvent.click(within(sessionRow(view, "t1")).getByRole("button", { name: /Open in T3 Code/ }));
+
+    await waitFor(() => expect(backend.of("agent_open_terminal")).toHaveLength(1));
+    expect(await screen.findByText("Opened in T3 Code")).toBeInTheDocument();
   });
 });
 

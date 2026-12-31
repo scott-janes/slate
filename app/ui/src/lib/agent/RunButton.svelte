@@ -109,7 +109,8 @@
     // Run with options…: on a plan with tickets to run.
     ...(ticketRun?.tickets.length && onoptions ? [{ id: "options", label: "Run with options…", detail: "SPC a o", run: onoptions, needsAgent: true }] : []),
     { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
-    ...(held ? [] : [{ id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true }]),
+    // T3 Code has no terminal: its steps run in the background only.
+    ...(held || step?.agent === "t3" ? [] : [{ id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true }]),
   ]);
 
   async function show() {

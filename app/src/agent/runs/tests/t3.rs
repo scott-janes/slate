@@ -821,3 +821,47 @@ fn a_t3_model_without_a_provider_is_refused() {
     assert!(r.fake.outputs.lock().unwrap().is_empty(), "no CLI call");
     assert!(r.fake.spawned.lock().unwrap().is_empty());
 }
+
+/// A run asked for while one works is refused before the CLI touches the
+/// thread (a resume would switch its model under the run).
+#[test]
+fn a_t3_run_while_one_works_asks_t3_nothing() {
+    let r = rig();
+    let ask = |session| {
+        r.runs
+            .run(request(AgentKind::T3, RunMode::Headless, "x", session))
+    };
+    ask(SessionUse::New("ph-1".into())).unwrap();
+    let before = r.fake.outputs.lock().unwrap().len();
+
+    let refused = ask(SessionUse::Resume("mcp:1".into())).unwrap_err();
+
+    assert!(refused.contains("still working"), "{refused}");
+    assert_eq!(r.fake.outputs.lock().unwrap().len(), before);
+}
+
+/// Open in terminal on a T3 thread opens its page: T3 has no terminal.
+#[test]
+fn a_t3_threads_link_is_the_one_t3_shows() {
+    let r = rig();
+    r.fake.sequence(
+        "thread show mcp:9 --json",
+        vec![
+            (
+                0,
+                r#"{"thread":{"link":"https://app.t3.codes/threads/e/mcp%3A9"}}"#.into(),
+            ),
+            (1, "no such thread".into()),
+        ],
+    );
+    let link = || {
+        r.runs
+            .t3_thread_link(&AgentsSettings::default(), "mcp:9", "/usr/bin")
+    };
+
+    assert_eq!(link().unwrap(), "https://app.t3.codes/threads/e/mcp%3A9");
+    assert_eq!(
+        link().unwrap_err(),
+        "T3 Code can't show the thread: no such thread"
+    );
+}

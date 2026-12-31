@@ -11,6 +11,9 @@ import { agentLong, agentShort } from "./names";
 
 export { agentLong, agentShort } from "./names";
 
+/** Open in terminal's toast: for T3 Code, `command` is its thread's page. */
+const opened = (run: AgentRun) => (run.agent === "t3" ? "Opened in T3 Code" : `Opened in a terminal: ${run.command}`);
+
 /** At most this many output lines are kept per run. */
 const KEPT_LINES = 2000;
 
@@ -330,13 +333,13 @@ export class AgentStore {
     }
   }
 
-  /** Open in terminal: take over the plan's session interactively. */
+  /** Open in terminal: take over the plan's session interactively (T3 Code: open its thread there). */
   async openInTerminal() {
     const t = this.target();
     if (!t) return;
     try {
       const run = await api.agentOpenTerminal(t.space, t.path);
-      this.host.notice(`Opened in a terminal: ${run.command}`);
+      this.host.notice(opened(run));
     } catch (e) {
       this.host.report(message(e));
     }
@@ -383,7 +386,7 @@ export class AgentStore {
   async openSessionInTerminal(space: string, plan: string, session: AgentSessionInfo) {
     try {
       const run = await api.agentOpenTerminal(space, plan, sessionKey(session));
-      this.host.notice(`Opened in a terminal: ${run.command}`);
+      this.host.notice(opened(run));
     } catch (e) {
       this.host.report(message(e));
     }

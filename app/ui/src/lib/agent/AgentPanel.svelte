@@ -13,7 +13,7 @@
   import { tick } from "svelte";
   import type { AgentRun } from "../api";
   import type { AgentStore } from "./agents.svelte";
-  import { agentShort } from "./names";
+  import { agentShort, openLabel } from "./names";
 
   interface Props {
     agents: AgentStore;
@@ -102,7 +102,7 @@
     <div class="ml-auto flex items-center gap-1.5">
       <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>{keysOf(AGENT_PANEL_KEYS, "stop")}</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
-      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.openInTerminal()}>Open in terminal <kbd>T</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.openInTerminal()}>{openLabel(run?.agent)} <kbd>T</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run} onclick={openSessions}>Sessions <kbd>S</kbd></button>
       <button class="btn btn-quiet btn-sm" aria-label="Close the Agent panel" onclick={onclose}>×</button>
     </div>

@@ -150,6 +150,7 @@ pub fn run(
                 repo_runner,
                 crate::repo::REPO_STATUS_TTL,
             ),
+            starting: Mutex::default(),
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),

@@ -205,11 +205,14 @@ pub fn is_downloaded(config: &SpacesConfig, id: &str) -> bool {
     find(id).is_some_and(|m| snapshot(&models_dir(config), m).is_some())
 }
 
+/// The folder Hugging Face's cache keeps `m`'s repo in, under `models`.
+fn model_dir(models: &Path, m: &EmbedModel) -> PathBuf {
+    models.join(format!("models--{}", m.hf_repo.replace('/', "--")))
+}
+
 /// The downloaded snapshot holding every file of variant `m`, if there is one.
 fn snapshot(models: &Path, m: &EmbedModel) -> Option<PathBuf> {
-    let snapshots = models
-        .join(format!("models--{}", m.hf_repo.replace('/', "--")))
-        .join("snapshots");
+    let snapshots = model_dir(models, m).join("snapshots");
     std::fs::read_dir(snapshots)
         .ok()?
         .filter_map(Result::ok)
@@ -267,7 +270,7 @@ pub fn download(
         scope.spawn(|| {
             // fastembed writes each file to a `.part` in the cache as it comes.
             while !done.load(Ordering::SeqCst) {
-                progress(folder_size(&dir).min(m.bytes), m.bytes);
+                progress(downloaded_bytes(&dir, m), m.bytes);
                 std::thread::sleep(Duration::from_millis(250));
             }
         });
@@ -286,7 +289,7 @@ pub fn download(
 /// downloads those. Nothing (and no error) when it isn't there.
 pub fn delete(config: &SpacesConfig, id: &str) -> Result<(), Unavailable> {
     let m = find(id).ok_or_else(|| Unavailable::Unknown { id: id.to_string() })?;
-    let dir = models_dir(config).join(format!("models--{}", m.hf_repo.replace('/', "--")));
+    let dir = model_dir(&models_dir(config), m);
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -295,6 +298,12 @@ pub fn delete(config: &SpacesConfig, id: &str) -> Result<(), Unavailable> {
             error: format!("can't delete {}: {e}", dir.display()),
         }),
     }
+}
+
+/// How much of `m` is in `models` so far: its own folder, not the other
+/// models already there.
+fn downloaded_bytes(models: &Path, m: &EmbedModel) -> u64 {
+    folder_size(&model_dir(models, m)).min(m.bytes)
 }
 
 /// The bytes of the regular files under `dir` (links not followed).
@@ -359,5 +368,24 @@ impl Embedder for Loaded {
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, String> {
         let mut model = self.model.lock().map_err(|e| e.to_string())?;
         model.embed(texts, None).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The progress of one model's download isn't the other models' bytes.
+    #[test]
+    fn a_downloads_progress_counts_only_its_own_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let (one, other) = (&catalog()[0], &catalog()[1]);
+        std::fs::create_dir_all(model_dir(dir.path(), other)).unwrap();
+        std::fs::write(model_dir(dir.path(), other).join("model.onnx"), [0; 500]).unwrap();
+        assert_eq!(downloaded_bytes(dir.path(), one), 0);
+
+        std::fs::create_dir_all(model_dir(dir.path(), one).join("blobs")).unwrap();
+        std::fs::write(model_dir(dir.path(), one).join("blobs/a.part"), [0; 20]).unwrap();
+        assert_eq!(downloaded_bytes(dir.path(), one), 20);
     }
 }
