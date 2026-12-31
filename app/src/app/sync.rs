@@ -50,15 +50,14 @@ impl Syncs {
 
     /// Auto-sync's turn for `space`: `None` when it has none (not asked for,
     /// no remote or upstream), else whether it worked and what to tell the
-    /// user. An unreachable remote is normal and says nothing; any other
+    /// user. An unreachable remote is normal and says nothing, as does a
+    /// Page being edited that the remote changed too; any other
     /// problem is said once, until it changes or a sync works.
     pub fn auto(&self, config: &SpacesConfig, space: &str) -> Option<Result<(), Option<String>>> {
-        if !config.load_settings().ok()?.history.auto_sync(space) {
-            return None;
-        }
+        let history = config.load_settings().ok()?.history;
         let spaces = config.load().ok()?;
         let at = spaces.get(Some(space)).ok()?;
-        if !at.has_remote() || !at.has_upstream() {
+        if !at.auto_syncs(&history) {
             return None;
         }
         let slot = self.slot(space);
@@ -74,7 +73,7 @@ impl Syncs {
 
     /// `e` as a toast, unless it is one not to show (see [`Self::auto`]).
     fn news(&self, space: &str, e: &HistoryError) -> Option<String> {
-        if e.is_unreachable() {
+        if e.is_unreachable() || e.is_passing() {
             return None;
         }
         let text = format!("Auto-sync {space}: {e}");

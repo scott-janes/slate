@@ -5,6 +5,12 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **Changes on two computers are put together:** a sync merges what changed
+  here and elsewhere since the last one, unless it is the same lines, which
+  are refused as before, now naming the Page.
+- **Syncing without the app:** with `[history] sync_without_app` on, for a
+  server, `slate mcp` syncs the auto-sync Spaces in the background while an
+  agent works. It never waits for a remote, and elsewhere never asks one.
 - **Spaces cloned with `git clone` on Windows:** their Pages, which git
   writes there with Windows line endings, no longer show as changed, stop a
   sync, or commit whole when one line was edited.

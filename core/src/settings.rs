@@ -54,6 +54,10 @@ pub struct History {
     /// and every few minutes. None until you ask, since a sync pushes the
     /// whole branch. (An older slate's `auto_sync = true` is ignored.)
     pub auto_sync_spaces: Vec<String>,
+    /// `slate mcp` syncs those Spaces itself, in the background: for a
+    /// computer where the app isn't open to do it (a server). Off elsewhere,
+    /// where `slate mcp` never asks a remote for anything.
+    pub sync_without_app: bool,
 }
 
 impl Default for History {
@@ -62,6 +66,7 @@ impl Default for History {
             quiet_seconds: crate::history::DEFAULT_QUIET.as_secs() as u32,
             off: Vec::new(),
             auto_sync_spaces: Vec::new(),
+            sync_without_app: false,
         }
     }
 }

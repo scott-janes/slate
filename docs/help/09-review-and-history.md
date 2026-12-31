@@ -57,9 +57,11 @@ there is a remote.
 ## Sync
 
 **Sync** (in the History list, or the status bar's branch menu; its key is
-in Reference: keys) syncs the Space with its remote: it fetches, fast-forwards when only
-the remote moved, and pushes the branch. When both sides moved it refuses
-rather than merging — merge by hand with `git` and sync again. The status
+in Reference: keys) syncs the Space with its remote: it fetches, takes in what
+other computers changed, and pushes the branch. Changes made here and
+elsewhere are put together when they are in different places. When the same
+lines changed, slate names the Page and touches nothing: run `git merge` in
+the Space's folder, keep what you want, commit, and sync again. The status
 bar shows ↑ahead / ↓behind once the branch tracks an upstream.
 **Push** in the History list only pushes.
 
@@ -100,7 +102,7 @@ If slate can't sign in, run `git ls-remote <url>` in a terminal once.
 
 **Auto-sync** (Settings → Spaces → History, one switch per Space, off until
 you turn it on) syncs that Space after slate commits in it, at start, and
-every five minutes: pull fast-forward, then push. It pushes the whole
+every five minutes. It pushes the whole
 branch: in a Space that is a folder of a code repository, that means the
 code commits too, so leave it off there unless you want that. Offline, it
 waits quietly for the next turn.

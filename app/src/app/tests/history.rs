@@ -134,14 +134,14 @@ fn sync_pulls_a_remote_commit_and_pushes_a_local_one() {
 }
 
 #[test]
-fn sync_does_not_merge_a_diverged_branch_and_says_why() {
+fn sync_puts_changes_to_one_page_together_only_when_they_are_in_different_places() {
     let dir = tempfile::TempDir::new().unwrap();
     let root = dir.path();
     git_space(root);
     bare_remote(root);
     let config = config_with_space(root);
 
-    // The remote moved (another clone) and so did the Space: diverged.
+    // The remote moved (another clone) and so did the Space, on the same Page.
     let other = tempfile::TempDir::new().unwrap();
     git(
         other.path(),
@@ -153,24 +153,37 @@ fn sync_does_not_merge_a_diverged_branch_and_says_why() {
         ],
     );
     let clone = other.path().join("clone");
-    std::fs::write(clone.join("c.md"), "# C\n").unwrap();
+    std::fs::write(clone.join("d.md"), "# Theirs\n").unwrap();
     git(&clone, &["add", "-A"]);
     git(&clone, &["commit", "--quiet", "-m", "From elsewhere"]);
     git(&clone, &["push", "--quiet"]);
 
-    std::fs::write(root.join("notes/d.md"), "# D\n").unwrap();
+    std::fs::write(root.join("notes/d.md"), "# Mine\n").unwrap();
     git(&root.join("notes"), &["add", "-A"]);
     git(&root.join("notes"), &["commit", "--quiet", "-m", "Local"]);
 
     let err = Syncs::default().sync(&config, "notes").unwrap_err();
-    assert!(err.contains("local and remote both changed"), "{err}");
-    // Nothing was merged: the local commit and Page are as they were, and
-    // the remote's c.md wasn't checked out.
-    assert!(root.join("notes/d.md").is_file());
-    assert!(!root.join("notes/c.md").exists());
+    assert!(err.contains("d.md changed in the same place"), "{err}");
+    // Nothing was merged: the local commit and Page are as they were.
+    let mine = std::fs::read_to_string(root.join("notes/d.md")).unwrap();
+    assert_eq!(mine, "# Mine\n");
     let info = notes(&config).history_info().unwrap();
     assert!(info.upstream);
     assert_eq!((info.ahead, info.behind), (1, 1), "as fetched");
+
+    // Mine elsewhere instead: both are kept.
+    git(&root.join("notes"), &["mv", "d.md", "e.md"]);
+    git(
+        &root.join("notes"),
+        &["commit", "--quiet", "--amend", "-m", "Local"],
+    );
+    let out = Syncs::default().sync(&config, "notes").unwrap();
+    assert!(out.pulled && out.pushed);
+    let read = |page: &str| std::fs::read_to_string(root.join("notes").join(page)).unwrap();
+    assert_eq!(
+        (read("d.md"), read("e.md")),
+        ("# Theirs\n".into(), "# Mine\n".into())
+    );
 }
 
 /// Names `notes` in `[history] auto_sync_spaces`.

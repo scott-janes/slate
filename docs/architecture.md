@@ -420,6 +420,8 @@ is `space-format/` (start at its `index.md`).
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
+    with `slate mcp` doing it where no app runs (`mcp/src/sync.rs`, `[history]
+    sync_without_app`; a lock in the git folder keeps their syncs apart),
     and `clone_space` (`spaces.rs`'s `clone_missing_space` is the first
     screen's). Never on the main thread, never holding a lock.
   - `own_server.rs` "Set up my server": the server's fingerprint, a Space
