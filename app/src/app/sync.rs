@@ -41,6 +41,13 @@ impl Syncs {
         synced
     }
 
+    /// Runs `work` while no sync of `space` does.
+    pub(super) fn alone<T>(&self, space: &str, work: impl FnOnce() -> T) -> T {
+        let slot = self.slot(space);
+        let _one = slot.locked();
+        work()
+    }
+
     /// Auto-sync's turn for `space`: `None` when it has none (not asked for,
     /// no remote or upstream), else whether it worked and what to tell the
     /// user. An unreachable remote is normal and says nothing; any other

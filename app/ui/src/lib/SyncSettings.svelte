@@ -2,10 +2,12 @@
   // Settings → Spaces → Sync: each Space's remote URL with Test (does it
   // answer?), Set (writes the URL) and Sync now (pull fast-forward, then
   // push, as SPC g s does), and a row to clone a remote into a folder and
-  // add it as a Space. The URLs are read once the section opens, so Sync
+  // add it as a Space. My server… opens the form that sets a server of the
+  // user's own up as the remote (OwnServer). The URLs are read once the section opens, so Sync
   // now is offered only where a remote is set.
   import { untrack } from "svelte";
-  import { api, type SpaceInfo } from "./api";
+  import { api, type ServerLogin, type SpaceInfo } from "./api";
+  import OwnServer from "./OwnServer.svelte";
   import { message } from "./pageSession.svelte";
   import SettingRow from "./SettingRow.svelte";
   import { syncText } from "./syncText";
@@ -19,12 +21,17 @@
     notice?: (text: string) => void;
     /** Takes the Spaces as they are after a clone added one. */
     onspaces?: (spaces: SpaceInfo[]) => void;
+    /** Turns a Space's auto-sync on, once its server is set up. */
+    onautosync?: (space: string) => void;
   }
 
-  let { spaces, report, notice = () => {}, onspaces = () => {} }: Props = $props();
+  let { spaces, report, notice = () => {}, onspaces = () => {}, onautosync = () => {} }: Props = $props();
 
   /** Each Space's remote URL as stored (null: none; empty: typed, not set). */
   const remotes = $state<Record<string, string | null>>({});
+
+  /** The Space whose server is being set up. */
+  let serverFor = $state<string | null>(null);
 
   /** Clone's fields: the new Space's name, the remote, the folder. */
   let cloneName = $state("");
@@ -89,6 +96,15 @@
     }
   }
 
+  /** My server: sets it up, uploads the Space, and keeps it synced. */
+  async function setUpServer(name: string, login: ServerLogin, openWeb: boolean) {
+    await api.uploadToServer(name, login, openWeb);
+    serverFor = null;
+    onautosync(name);
+    notice(`${name} is on your server, and syncs by itself from now on`);
+    remotes[name] = await api.spaceRemote(name);
+  }
+
   /** Clone: the folder picked with the system dialog. */
   async function pickFolder() {
     try {
@@ -140,7 +156,25 @@
     <button class="btn btn-secondary btn-sm" type="button" disabled={!remotes[space.name]} onclick={() => void syncNow(space.name)}
       >Sync now</button
     >
+    <button
+      class="btn btn-secondary btn-sm"
+      type="button"
+      title="Sync through a server of your own: slate sets it up"
+      aria-expanded={serverFor === space.name}
+      onclick={() => (serverFor = serverFor === space.name ? null : space.name)}>My server…</button
+    >
   </SettingRow>
+  {#if serverFor === space.name}
+    <div class="border-b border-chrome-border px-4 py-3">
+      <OwnServer
+        space={space.name}
+        does="upload"
+        run={(login, { openWeb }) => setUpServer(space.name, login, openWeb)}
+        {report}
+        oncancel={() => (serverFor = null)}
+      />
+    </div>
+  {/if}
 {/each}
 <SettingRow
   label="Clone a Space from a remote"

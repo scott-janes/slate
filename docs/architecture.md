@@ -302,6 +302,13 @@ is `space-format/` (start at its `index.md`).
   installer's slate or a `.app` makes at start-up (`setup.rs`
   `install_launcher`, not in debug builds): a link, on Windows a script for
   Git Bash and a `slate.cmd`; it replaces only what slate made.
+- `server.rs` is "Set up my server": `server/setup.sh`, the one script run on
+  the user's server (Docker, then Forgejo in it, an account, a private
+  repository, this computer's deploy key; safe to run again), the `Shell` it
+  runs through, and `ServerFiles` (`<data root>/.server`: slate's own key,
+  known hosts and trusted fingerprints). `history/own_server.rs` is the
+  Space's side: the first commit and upload, and refusing a Space that syncs
+  elsewhere, sits in a bigger repository, or has other notes on the server.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -409,6 +416,9 @@ is `space-format/` (start at its `index.md`).
     auto_sync_spaces`; offline says nothing, another problem is said once),
     and `clone_space` (`spaces.rs`'s `clone_missing_space` is the first
     screen's). Never on the main thread, never holding a lock.
+  - `own_server.rs` "Set up my server": the server's fingerprint, a Space
+    uploaded to it or a missing one brought from it (`slate_core::server`
+    through `src/ssh.rs`), telling the window each step (`server-step`).
   - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's
     clock (`SLATE_TODAY` fixes it).
@@ -457,6 +467,11 @@ is `space-format/` (start at its `index.md`).
   and `semantic_model_delete` commands).
 - `app/src/repo.rs` is `RepoStatusCache` (a ticket's repo status, async,
   cached ~20 s per ticket).
+- `app/src/ssh.rs` is slate's SSH client (russh), for "Set up my server"
+  only: a server's fingerprint, and a login (password, or a key in `~/.ssh`)
+  that runs the set-up script. It talks only to the fingerprint the user
+  confirmed, and the password is never kept. git's syncs use the system's
+  `ssh`.
 - `app/src/agent/` runs agents: `process.rs` the `ProcessRunner` trait
   (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
   `AgentRuns` (one live process per plan — Claude's stream-json one

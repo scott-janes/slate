@@ -50,6 +50,7 @@ mod cleanup;
 mod commands;
 mod history;
 mod links;
+mod own_server;
 mod settings;
 mod setup;
 mod spaces;
@@ -65,6 +66,7 @@ pub use board::*;
 pub use capture::*;
 pub use history::*;
 pub use links::*;
+pub use own_server::*;
 pub use settings::*;
 pub use setup::*;
 pub use spaces::*;
@@ -98,6 +100,10 @@ const QUICK_CAPTURE: &str = "quick-capture";
 const HISTORY_EVENT: &str = "history-changed";
 /// Sent to every window while the semantic model downloads: `[bytes so far, of]`.
 const SEMANTIC_PROGRESS_EVENT: &str = "semantic-progress";
+
+/// Sent to a window setting up a server, or getting a Space from one: the
+/// step under way, as text (`SERVER_STEP_EVENT` in `ui/src/lib/api.ts`).
+const SERVER_STEP_EVENT: &str = "server-step";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";

@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, SyncOutcome } from "./types/history";
+import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -29,6 +29,8 @@ export const SPACE_CHANGES_EVENT = "space-changes";
 
 /** The event every window gets when slate committed in a Space: the Space's name (`HISTORY_EVENT` in app/src/app/mod.rs). */
 export const HISTORY_EVENT = "history-changed";
+/** Sent to the window whose server is being set up, or asked for a Space: the step under way (`SERVER_STEP_EVENT` in app/src/app/mod.rs). */
+export const SERVER_STEP_EVENT = "server-step";
 /** Sent to every window while the semantic model downloads: `[bytes so far, of]` (`SEMANTIC_PROGRESS_EVENT` in app/src/app/mod.rs). */
 export const SEMANTIC_PROGRESS_EVENT = "semantic-progress";
 
@@ -109,6 +111,15 @@ export const api = {
   testSpaceRemote: (space: string, url: string) => invoke<void>("test_space_remote", { space, url }),
   /** Clones `url` into `folder` and adds it as the Space `name`. */
   cloneSpace: (name: string, folder: string, url: string) => invoke<SpaceInfo[]>("clone_space", { name, folder, url }),
+  /** The fingerprint the server at `address` shows, to confirm before logging in. */
+  serverKey: (address: string) => invoke<ServerKey>("server_key", { address }),
+  /** Sets the user's own server up (Forgejo in Docker) and uploads the Space to it. */
+  uploadToServer: (space: string, login: ServerLogin, openWeb: boolean) => invoke<void>("upload_to_server", { space, login, openWeb }),
+  /** Gets the Space `from` off the user's own server as this window's missing one. */
+  getFromServer: (from: string, login: ServerLogin) => invoke<SpaceView>("get_from_server", { from, login }),
+  /** What the two above are doing, as they go. */
+  onServerStep: (handler: (step: string) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<string>(SERVER_STEP_EVENT, (e) => handler(e.payload)),
   /** The commits that changed a Page, newest first. */
   pageHistory: (space: string, path: string) => invoke<Commit[]>("page_history", { space, path }),
   /** The Space's latest commits, newest first. */

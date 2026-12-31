@@ -196,7 +196,7 @@
     ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: AUTO_GROUP, label: `Auto-commit ${sp.name}`, help: "Keep this Space's history in git without thinking about it." })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Auto-sync ${sp.name}`, help: AUTO_SYNC_HELP })),
-    ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Sync ${sp.name}`, help: "This Space's remote: its URL, Test, Set and Sync now." })),
+    ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Sync ${sp.name}`, help: "This Space's remote: its URL, Test, Set and Sync now, or a server of your own." })),
     { section: "spaces" as const, group: SYNC_GROUP, label: "Clone a Space from a remote", help: "Clone a remote into a folder and add it as a Space." },
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
@@ -629,7 +629,7 @@
             <fieldset>
               <legend class="mb-2 text-[13px] font-semibold">{SYNC_GROUP}</legend>
               <div class="panel">
-                <SyncSettings {spaces} {report} {notice} {onspaces} />
+                <SyncSettings {spaces} {report} {notice} {onspaces} onautosync={(name) => autoSync(name, true)} />
                 {#each spaces as space (space.name)}
                   {#if shown(rows.find((r) => r.group === SYNC_GROUP && r.label === `Auto-sync ${space.name}`))}
                     <SettingRow label={`Auto-sync ${space.name}`} help={AUTO_SYNC_HELP} for={`auto-sync-${space.name}`}>

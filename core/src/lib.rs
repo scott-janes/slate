@@ -42,6 +42,7 @@ pub mod runner;
 pub mod runs;
 pub mod search;
 pub mod semantic;
+pub mod server;
 pub mod session;
 pub mod settings;
 pub mod spaces;

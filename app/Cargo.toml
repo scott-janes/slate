@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 slate-core.workspace = true
 slate-mcp.workspace = true
-tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "time"] }
 tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 # tauri::generate_context! needs it for the plugins config.
@@ -29,9 +29,14 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-notification = "2.8.1"
+# "Set up my server" (`src/ssh.rs`). ring is in the tree already.
+rand = "0.10"
+russh = { version = "0.67", default-features = false, features = ["ring", "rsa"] }
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
 
 [dev-dependencies]
+# The SSH server the own-server tests run.
+tokio = { version = "1.55.0", features = ["io-util", "net", "process"] }
 tempfile = "3.27.0"
 # The tests (mcp_stdio's semantic search) run slate with SLATE_EMBEDDER=fake.
 slate-core = { workspace = true, features = ["fake-embedder"] }

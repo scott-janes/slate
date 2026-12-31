@@ -38,7 +38,7 @@ and MCP are thin layers over it.
   `lifecycle.rs` (the header's type and stage pills), `rollup.rs` (a plan card's tickets, grouped), `in_progress.rs` (the
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
-- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync),
+- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
   `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
@@ -67,14 +67,14 @@ and MCP are thin layers over it.
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
-  `history.rs`, `sync.rs` (a Space and its remote), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
+  `history.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
 - `src/agent/` runs agents (`process.rs`, `runs.rs` + its `runs/poll.rs`
   for a live t3 run, `connect.rs`, `models.rs`, `sw_install.rs`);
-  `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
+  `src/ssh.rs` slate's SSH client; `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
 - `tests/mcp_stdio/` the MCP stdio tests (they spawn the binary) and the
   integrity test; `tests/fixtures/space/` its fixture Space.
 - `package.json`: pnpm project for the UI and the Tauri CLI

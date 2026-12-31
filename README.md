@@ -208,8 +208,15 @@ Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
 
 ## Syncing a Space
 
-A Space is a git repository, so syncing it across machines is git: a bare
-repo on your own server over SSH, or GitHub/Gitea. **Settings (`⌘,`) →
+Have a server or NAS with Docker? **Settings (`⌘,`) → Spaces → Sync → My
+server…** asks for its address and your login, and does the rest: it starts a
+private git server ([Forgejo](https://forgejo.org)) in Docker there, uploads
+the Space and keeps it synced. On your next computer, slate's first screen
+gets it back: **Get it from my server…**. The server's port 2222 must be
+reachable from your computers.
+
+Underneath, a Space is a git repository, so any git remote works too: a bare
+repo over SSH, or GitHub/Gitea. **Settings (`⌘,`) →
 Spaces → Sync** sets each Space's remote URL (Test checks it with
 `git ls-remote`), runs **Sync now** (fast-forward pull, then push) and
 **Clone a Space from a remote** into a folder. Offline is free — the local
