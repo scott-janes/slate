@@ -1,6 +1,7 @@
 // Moving the window between Spaces: the switcher's choice (here, or in its
 // own window), creating a missing Space folder, MCP access.
 import { api, type McpAccess, type ServerLogin, type SpaceInfo, type SpaceView } from "../api";
+import { noKey, onOwnServer, type OnServer } from "../ownServer";
 import { message } from "../pageSession.svelte";
 import type { AppWindow } from "./window.svelte";
 
@@ -50,18 +51,6 @@ export async function createSpace(w: AppWindow) {
   }
 }
 
-/** A Space on a server slate set up: the server's address, and its name there. */
-export interface OnServer {
-  address: string;
-  from: string;
-}
-
-/** Where `url` is, when it has the form of the ones slate gives its servers' Spaces. */
-export function onOwnServer(url: string): OnServer | null {
-  const found = /^ssh:\/\/git@(\[[^\]]+\]|[^/:]+):\d+\/slate\/([^/]+?)(?:\.git)?\/?$/.exec(url);
-  return found ? { address: found[1]!, from: found[2]! } : null;
-}
-
 /**
  * Clones the remote `url` as this window's missing Space folder. A server
  * slate set up lets in only computers slate gave a key, so a clone from one
@@ -72,7 +61,7 @@ export async function cloneMissingSpace(w: AppWindow, url: string): Promise<OnSe
     show(w, await api.cloneMissingSpace(url));
   } catch (e) {
     const server = onOwnServer(url);
-    if (server) return server;
+    if (server && noKey(message(e))) return server;
     w.toasts.error(`Couldn't get the Space: ${message(e)}`);
   }
   return null;

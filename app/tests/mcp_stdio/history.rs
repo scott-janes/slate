@@ -119,3 +119,104 @@ fn slate_mcp_moves_kept_files_out_of_an_old_cache_on_start_and_uses_the_apps_dir
     );
     assert!(!dirs.home.join("Library").exists());
 }
+
+/// `work` is a clone of `remote.git` in the home folder, on its own branch
+/// `main`, listed for auto-sync; `sync_without_app` as given. The remote.
+fn synced_work(dirs: &Dirs, sync_without_app: bool) -> std::path::PathBuf {
+    two_spaces(dirs);
+    let work = dirs.home.join("work");
+    let remote = dirs.home.join("remote.git");
+    let url = remote.display().to_string();
+    git(
+        &dirs.home,
+        &["init", "--quiet", "--bare", "-b", "main", &url],
+    );
+    git(&work, &["init", "--quiet", "-b", "main"]);
+    put(dirs, "work/plan.md", "# Plan\n");
+    git(&work, &["add", "-A"]);
+    git(&work, &["commit", "--quiet", "-m", "start"]);
+    git(&work, &["remote", "add", "origin", &url]);
+    git(&work, &["push", "--quiet", "-u", "origin", "main"]);
+    let config = dirs.config_dir.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let history = format!(
+        "[history]\nquiet_seconds = 5\nauto_sync_spaces = [\"work\"]\nsync_without_app = {sync_without_app}\n\n"
+    );
+    std::fs::write(&config, history + &text).unwrap();
+    remote
+}
+
+/// Another computer's change to `page`, pushed.
+fn from_elsewhere(dirs: &Dirs, remote: &std::path::Path, page: &str, text: &str) {
+    let other = dirs.home.join("elsewhere");
+    if !other.exists() {
+        let url = remote.display().to_string();
+        git(&dirs.home, &["clone", "--quiet", &url, "elsewhere"]);
+    }
+    std::fs::write(other.join(page), text).unwrap();
+    git(&other, &["add", "-A"]);
+    git(&other, &["commit", "--quiet", "-m", "elsewhere"]);
+    git(&other, &["push", "--quiet"]);
+}
+
+#[test]
+fn where_no_app_runs_the_session_brings_changes_in_and_sends_its_own() {
+    let dirs = dirs();
+    let remote = synced_work(&dirs, true);
+    from_elsewhere(&dirs, &remote, "theirs.md", "# Theirs\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let came = dirs.home.join("work/theirs.md");
+    let start = std::time::Instant::now();
+    while !came.exists() && start.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(came.exists(), "the other computer's Page came in");
+    mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "mine.md", "text": "# Mine\n" }),
+    );
+    assert!(mcp.close().success());
+
+    assert_eq!(git(&remote, &["show", "main:mine.md"]), "# Mine\n");
+}
+
+#[test]
+fn elsewhere_the_session_never_asks_the_remote() {
+    let dirs = dirs();
+    let remote = synced_work(&dirs, false);
+    from_elsewhere(&dirs, &remote, "theirs.md", "# Theirs\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "mine.md", "text": "# Mine\n" }),
+    );
+    assert!(mcp.close().success());
+
+    let work = dirs.home.join("work");
+    assert_eq!(
+        git(&work, &["log", "-1", "--format=%s"]).trim(),
+        "slate (claude): 1 page"
+    );
+    assert!(!work.join("theirs.md").exists());
+    assert!(!work.join(".git/FETCH_HEAD").exists());
+}
+
+#[test]
+fn a_remote_that_is_away_holds_nothing_up() {
+    let dirs = dirs();
+    let remote = synced_work(&dirs, true);
+    std::fs::rename(&remote, dirs.home.join("away.git")).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let wrote = mcp.call_tool(
+        "write",
+        json!({ "space": "work", "path": "mine.md", "text": "# Mine\n" }),
+    );
+
+    assert_ne!(wrote["isError"], true, "{wrote}");
+    assert!(mcp.close().success());
+    let work = dirs.home.join("work");
+    assert_eq!(git(&work, &["show", "HEAD:mine.md"]), "# Mine\n");
+}

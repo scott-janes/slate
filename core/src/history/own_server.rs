@@ -9,8 +9,9 @@ const SSH_COMMAND: &str = "core.sshCommand";
 impl Space {
     /// Whether the Space can sync with the user's own server: its folder is
     /// a repository of its own (or none yet), with no remote but one slate
-    /// set up before.
-    pub(crate) fn check_own_server(&self) -> Result<(), HistoryError> {
+    /// set up before, or typed in by hand: one of slate's on `host` (as a
+    /// URL has it).
+    pub(crate) fn check_own_server(&self, host: &str) -> Result<(), HistoryError> {
         if !self.is_repo() {
             return Ok(());
         }
@@ -22,7 +23,9 @@ impl Space {
             return Err(HistoryError::InsideRepo);
         }
         match self.remote() {
-            Some(url) if self.ssh_command().is_none() => Err(HistoryError::OtherRemote { url }),
+            Some(url) if self.ssh_command().is_none() && !is_ours(&url, host) => {
+                Err(HistoryError::OtherRemote { url })
+            }
             _ => Ok(()),
         }
     }
@@ -34,8 +37,9 @@ impl Space {
     }
 
     /// Makes `url`, reached with `ssh`, the Space's remote and syncs with
-    /// it, having committed whatever isn't yet. If the server has the Space
-    /// with another history, or can't be reached, the remote is put back as
+    /// it, having committed whatever isn't yet. A Space with nothing in it
+    /// becomes the server's. If the server has the Space with another
+    /// history, or can't be reached, the remote is put back as
     /// it was.
     pub(crate) fn upload_to_own_server(&self, url: &str, ssh: &str) -> Result<(), HistoryError> {
         self.create().map_err(|e| HistoryError::Git {
@@ -65,7 +69,8 @@ impl Space {
     }
 
     /// Fetches, and tracks the remote's branch of the same name if it has
-    /// one. Refuses a remote with commits that share nothing with these.
+    /// one. A Space with nothing in it, a new computer's, takes the remote's
+    /// notes; one with notes refuses a remote with others.
     fn join_remote(&self) -> Result<(), HistoryError> {
         let dir = self.path();
         // An earlier remote's branches say nothing about this one.
@@ -87,6 +92,16 @@ impl Space {
         }
         let related = theirs.contains(&same.as_str())
             && git(dir, &["merge-base", "HEAD", &same])?.status.success();
+        if !related && self.holds_nothing()? {
+            let theirs = [same.as_str(), "origin/main", "origin/master"]
+                .into_iter()
+                .find(|b| theirs.contains(b))
+                .unwrap_or(theirs[0]);
+            let name = theirs.trim_start_matches("origin/");
+            let take = ["checkout", "--quiet", "--no-overwrite-ignore", "-B"];
+            git_locking(dir, &[&take[..], &[name, "--track", theirs]].concat())?;
+            return Ok(());
+        }
         if !related {
             return Err(HistoryError::OtherNotes {
                 space: self.name().to_string(),
@@ -94,6 +109,12 @@ impl Space {
         }
         git_ok(dir, &["branch", "--quiet", "--set-upstream-to", &same])?;
         Ok(())
+    }
+
+    /// Whether the last commit has no files at all.
+    fn holds_nothing(&self) -> Result<bool, HistoryError> {
+        let files = git_ok(self.path(), &["ls-tree", "--name-only", "HEAD"])?;
+        Ok(files.trim().is_empty())
     }
 
     /// Commits everything `.gitignore` doesn't leave out, with `subject`. A
@@ -123,4 +144,12 @@ impl Space {
         git_locking(self.path(), &commit)?;
         Ok(())
     }
+}
+
+/// Whether `url` has the form slate gives a Space's on the server at `host`.
+fn is_ours(url: &str, host: &str) -> bool {
+    url.strip_prefix("ssh://git@")
+        .and_then(|rest| rest.split_once("/slate/"))
+        .and_then(|(at, _)| at.rsplit_once(':'))
+        .is_some_and(|(at, _)| at.eq_ignore_ascii_case(host))
 }

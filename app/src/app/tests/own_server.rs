@@ -253,6 +253,12 @@ fn there_and_back(root: &std::path::Path, address: &str, user: &str, password: &
     let view = space(&other, "chalk", None, AppMode::Today).unwrap();
     assert_eq!(view.pages, ["b.md", "plans/a.md"]);
 
+    // And from its Settings, beside the Spaces it has.
+    let folder = root.join("new/home/more");
+    let spaces = get_new_from_server(&other, "more", &folder, "notes", me(), &mut |_| {}).unwrap();
+    assert_eq!(spaces.last().unwrap().name, "more");
+    assert!(folder.join("plans/a.md").exists());
+
     // From here on it is a plain sync, both ways.
     std::fs::write(root.join("new/home/chalk/c.md"), "# C\n").unwrap();
     let theirs = WindowSpace::new(&other, "chalk", None);

@@ -121,6 +121,9 @@ export const api = {
   uploadToServer: (space: string, login: ServerLogin, openWeb: boolean) => invoke<void>("upload_to_server", { space, login, openWeb }),
   /** Gets the Space `from` off the user's own server as this window's missing one. */
   getFromServer: (from: string, login: ServerLogin) => invoke<SpaceView>("get_from_server", { from, login }),
+  /** Gets the Space `from` off the user's own server into `folder`, as the new Space `name`. */
+  getNewFromServer: (name: string, folder: string, from: string, login: ServerLogin) =>
+    invoke<SpaceInfo[]>("get_new_from_server", { name, folder, from, login }),
   /** What the two above are doing, as they go. */
   onServerStep: (handler: (step: string) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<string>(SERVER_STEP_EVENT, (e) => handler(e.payload)),

@@ -59,7 +59,7 @@ and MCP are thin layers over it.
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).
 
 **`mcp/` (slate-mcp)**: `lib.rs` the rmcp server, one function per tool;
-`types.rs` the tools' argument and result types.
+`types.rs` the tools' argument and result types; `sync.rs` syncing where no app runs.
 
 **`app/` (the `slate` binary)**: `src/main.rs` (no arguments: the app;
 `slate mcp`: the server).

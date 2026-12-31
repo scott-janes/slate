@@ -17,6 +17,8 @@ export interface HistorySettings {
   off: string[];
   /** Spaces slate syncs with their remotes by itself. */
   auto_sync_spaces: string[];
+  /** `slate mcp` syncs them itself, where no app runs (a server). */
+  sync_without_app?: boolean;
 }
 
 /** Who made a change, as slate's commit subjects say (slate-core `history::By`). */

@@ -97,6 +97,21 @@ pub fn upload_to_server(
     })
 }
 
+/// Brings what the server calls `from` to `folder` and adds it as the new
+/// Space `name`. The name is checked first, as in `clone_space`.
+pub fn get_new_from_server(
+    config: &SpacesConfig,
+    name: &str,
+    folder: &std::path::Path,
+    from: &str,
+    login: ServerLogin,
+    step: &mut dyn FnMut(&str),
+) -> CommandResult<Vec<SpaceInfo>> {
+    config.check_new_space(name, folder).map_err(message)?;
+    on_server(config, login, |ask| server::get(folder, from, ask, step))?;
+    add_space(config, name, &folder.display().to_string())
+}
+
 /// Brings what the server calls `from` as the Space `name`'s folder, which
 /// isn't there yet.
 pub fn get_from_server(

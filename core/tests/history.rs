@@ -584,7 +584,7 @@ fn pull_fast_forwards_only_when_the_remote_moved_and_keeps_local_commits() {
 }
 
 #[test]
-fn a_pull_both_sides_changed_on_refuses_saying_so_and_merges_nothing() {
+fn a_pull_of_changes_to_the_same_lines_refuses_naming_the_page_and_merges_nothing() {
     let (env, space) = repo(&[("a.md", "a\n")]);
     let remote = bare_remote(&env, &space);
     let (env2, space2) = clone_of(&remote);
@@ -597,15 +597,10 @@ fn a_pull_both_sides_changed_on_refuses_saying_so_and_merges_nothing() {
         .unwrap();
 
     let err = space2.pull().unwrap_err();
-    assert!(matches!(
-        err,
-        HistoryError::Diverged {
-            ahead: 1,
-            behind: 1
-        }
-    ));
+    assert!(matches!(&err, HistoryError::Conflict { pages } if pages == "a.md"));
     assert!(
-        err.to_string().contains("local and remote both changed"),
+        err.to_string()
+            .starts_with("a.md changed in the same place"),
         "{err}"
     );
     assert_eq!(env2.contents("a.md"), "mine\n", "nothing was merged");

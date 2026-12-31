@@ -8,6 +8,7 @@
   import { untrack } from "svelte";
   import { api, type ServerLogin, type SpaceInfo } from "./api";
   import OwnServer from "./OwnServer.svelte";
+  import { noKey, onOwnServer, type OnServer } from "./ownServer";
   import { message } from "./pageSession.svelte";
   import SettingRow from "./SettingRow.svelte";
   import { syncText } from "./syncText";
@@ -32,6 +33,10 @@
 
   /** The Space whose server is being set up. */
   let serverFor = $state<string | null>(null);
+  /** Its address, when the Space's link to it got nowhere. */
+  let serverAt = $state<string | undefined>();
+  /** What Clone was asked for is on a server slate set up: to be got with its login. */
+  let cloneFrom = $state<OnServer | null>(null);
 
   /** Clone's fields: the new Space's name, the remote, the folder. */
   let cloneName = $state("");
@@ -66,7 +71,7 @@
       await api.testSpaceRemote(name, url);
       notice("Remote reachable");
     } catch (e) {
-      report(message(e));
+      refused(name, url, e);
     }
   }
 
@@ -86,20 +91,33 @@
     }
   }
 
-  /** Sync now: pull (fast-forward only) then push, and say what moved. */
+  /** The remote `url` of `name` said no: the login is asked for if it is a server slate set up and this computer has no key there. */
+  function refused(name: string, url: string, e: unknown) {
+    const server = onOwnServer(url);
+    if (!server || !noKey(message(e))) return report(message(e));
+    serverAt = server.address;
+    serverFor = name;
+  }
+
+  function closeServer() {
+    serverFor = null;
+    serverAt = undefined;
+  }
+
+  /** Sync now: pull then push, and say what moved. */
   async function syncNow(name: string) {
     try {
       const out = await api.sync(name);
       notice(syncText(out));
     } catch (e) {
-      report(message(e));
+      refused(name, (remotes[name] ?? "").trim(), e);
     }
   }
 
   /** My server: sets it up, uploads the Space, and keeps it synced. */
   async function setUpServer(name: string, login: ServerLogin, openWeb: boolean) {
     await api.uploadToServer(name, login, openWeb);
-    serverFor = null;
+    closeServer();
     onautosync(name);
     notice(`${name} is on your server, and syncs by itself from now on`);
     remotes[name] = await api.spaceRemote(name);
@@ -126,12 +144,26 @@
     try {
       onspaces(await api.cloneSpace(name, cloneFolder, url));
       notice(`Cloned ${name} from the remote`);
-      cloneName = "";
-      cloneUrl = "";
-      cloneFolder = "";
+      clearClone();
     } catch (e) {
-      report(message(e));
+      const server = onOwnServer(url);
+      if (server && noKey(message(e))) cloneFrom = server;
+      else report(message(e));
     }
+  }
+
+  function clearClone() {
+    cloneName = cloneUrl = cloneFolder = "";
+    cloneFrom = null;
+  }
+
+  /** Clone, from a server slate set up: with its login, and kept synced. */
+  async function getClone(login: ServerLogin, from: string) {
+    const name = cloneName.trim();
+    onspaces(await api.getNewFromServer(name, cloneFolder, from, login));
+    onautosync(name);
+    notice(`Got ${name} from your server; it syncs by itself from now on`);
+    clearClone();
   }
 </script>
 
@@ -161,7 +193,11 @@
       type="button"
       title="Sync through a server of your own: slate sets it up"
       aria-expanded={serverFor === space.name}
-      onclick={() => (serverFor = serverFor === space.name ? null : space.name)}>My server…</button
+      onclick={() => {
+        const open = serverFor !== space.name;
+        closeServer();
+        if (open) serverFor = space.name;
+      }}>My server…</button
     >
   </SettingRow>
   {#if serverFor === space.name}
@@ -169,9 +205,10 @@
       <OwnServer
         space={space.name}
         does="upload"
+        found={serverAt}
         run={(login, { openWeb }) => setUpServer(space.name, login, openWeb)}
         {report}
-        oncancel={() => (serverFor = null)}
+        oncancel={closeServer}
       />
     </div>
   {/if}
@@ -205,3 +242,15 @@
   {/if}
   <button class="btn btn-primary btn-sm" type="button" onclick={() => void clone()}>Clone</button>
 </SettingRow>
+{#if cloneFrom}
+  <div class="border-b border-chrome-border px-4 py-3">
+    <OwnServer
+      space={cloneFrom.from}
+      does="get"
+      found={cloneFrom.address}
+      run={(login, { from }) => getClone(login, from)}
+      {report}
+      oncancel={() => (cloneFrom = null)}
+    />
+  </div>
+{/if}

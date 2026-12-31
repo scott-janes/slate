@@ -28,6 +28,7 @@ use slate_core::templates::{NewPage, TemplateSource};
 mod agent_name;
 mod listing;
 mod schema;
+mod sync;
 mod types;
 
 pub use types::*;
@@ -39,15 +40,19 @@ pub async fn serve_stdio(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let server = SlateServer::new(config, clock);
     let history = server.history.clone();
+    let syncing = sync::Syncing::start(server.config.clone());
     // Commits this session's writes once their quiet period has passed.
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let ticker = {
         let history = history.clone();
         let stop = stop.clone();
+        let soon = syncing.asker();
         std::thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(500));
-                report(history.locked().due(slate_core::history::now()));
+                if report(history.locked().due(slate_core::history::now())) {
+                    soon.ask();
+                }
             }
         })
     };
@@ -57,19 +62,23 @@ pub async fn serve_stdio(
     let _ = ticker.join();
     // The client is gone: commit what is still waiting.
     report(history.locked().flush());
+    syncing.finish();
     waited?;
     Ok(())
 }
 
 /// Auto-commit failures go to stderr (the client's log); a Space that isn't
-/// a git repository is no failure.
-fn report(flushed: Vec<slate_core::history::Flushed>) {
+/// a git repository is no failure. Whether anything was committed.
+fn report(flushed: Vec<slate_core::history::Flushed>) -> bool {
+    let mut committed = false;
     for f in flushed {
         match f.result {
-            Err(slate_core::history::HistoryError::NotARepo(_)) | Ok(_) => {}
+            Ok(made) => committed |= made.is_some(),
+            Err(slate_core::history::HistoryError::NotARepo(_)) => {}
             Err(e) => eprintln!("slate mcp: can't commit in `{}`: {e}", f.space),
         }
     }
+    committed
 }
 
 #[derive(Debug, Clone)]

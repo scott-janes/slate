@@ -328,7 +328,7 @@ pub fn upload(
     step: &mut dyn FnMut(&str),
 ) -> Result<(), ServerError> {
     let repo = repo_name(space.name())?;
-    space.check_own_server()?;
+    space.check_own_server(&ask.at.url_host())?;
     let (url, port) = ask.run("create", repo, open_web, step)?;
     step("Uploading your notes");
     space

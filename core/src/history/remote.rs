@@ -299,10 +299,11 @@ impl Space {
         Ok((ahead, behind))
     }
 
-    /// Fetches, then fast-forwards the branch to its upstream when only the
-    /// remote has moved (see [`PullOutcome`]). With nothing to pull it
-    /// changes nothing and says so; when both sides have moved it refuses
-    /// with [`HistoryError::Diverged`] rather than merging by itself.
+    /// Fetches, then takes in what the remote has (see [`PullOutcome`]):
+    /// the branch is fast-forwarded when only the remote has moved, and
+    /// merged when both have, in different places. Changes to the same
+    /// lines are refused with [`HistoryError::Conflict`], nothing touched.
+    /// With nothing to pull it changes nothing and says so.
     pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
         self.fetch()?;
         if !self.has_upstream() {
@@ -317,7 +318,12 @@ impl Space {
             });
         }
         if ahead > 0 {
-            return Err(HistoryError::Diverged { ahead, behind });
+            self.merge_upstream(ahead, behind)?;
+            return Ok(PullOutcome {
+                pulled: true,
+                ahead,
+                behind,
+            });
         }
         git_locking(
             self.repo()?,
@@ -337,15 +343,111 @@ impl Space {
         })
     }
 
+    /// Merges the upstream in, having tried it beside the files first: a
+    /// merge that can't be made whole is never begun. Not in a Space inside
+    /// a bigger repository, whose branches aren't slate's to merge, nor over
+    /// a merge the user has begun.
+    fn merge_upstream(&self, ahead: u32, behind: u32) -> Result<(), HistoryError> {
+        let dir = self.repo()?;
+        let inside = !git_ok(dir, &["rev-parse", "--show-prefix"])?
+            .trim()
+            .is_empty();
+        if inside || self.git_path("MERGE_HEAD")?.exists() {
+            return Err(HistoryError::Diverged { ahead, behind });
+        }
+        let tried = git(
+            dir,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                "-z",
+                "HEAD",
+                "@{upstream}",
+            ],
+        )?;
+        match tried.status.code() {
+            Some(0) => {}
+            Some(1) => {
+                // The tree's hash, then each file in conflict.
+                let said = String::from_utf8_lossy(&tried.stdout).into_owned();
+                let pages: Vec<&str> = said.split('\0').skip(1).filter(|p| !p.is_empty()).collect();
+                return Err(HistoryError::Conflict {
+                    pages: pages.join(", "),
+                });
+            }
+            // A git too old to try (before 2.38), or histories with nothing
+            // in common.
+            _ => return Err(HistoryError::Diverged { ahead, behind }),
+        }
+        let identity = self.identity()?;
+        let mut merge: Vec<&str> = identity.iter().map(String::as_str).collect();
+        merge.extend(["-c", "commit.gpgsign=false", "merge", "--quiet"]);
+        merge.extend(["--no-verify", "--no-overwrite-ignore", "-m", MERGED]);
+        merge.push("@{upstream}");
+        let merged = git_locking(dir, &merge);
+        if merged.is_err() && self.git_path("MERGE_HEAD")?.exists() {
+            // A commit came in between: back to before, for the next sync.
+            git_locking(dir, &["merge", "--abort"])?;
+        }
+        merged.map(drop)
+    }
+
+    /// Whether slate syncs the Space by itself: asked for in `history`, and
+    /// with a remote's branch to sync with.
+    pub fn auto_syncs(&self, history: &crate::settings::History) -> bool {
+        history.auto_sync(self.name()) && self.has_remote() && self.has_upstream()
+    }
+
+    /// Commits the Pages changed outside slate that nothing has committed
+    /// though `after` has passed since: an app that is open does it sooner.
+    pub fn commit_left(&self, after: Duration) -> Result<Option<super::Commit>, HistoryError> {
+        let left: Vec<String> = self
+            .git_state()
+            .into_iter()
+            .flat_map(|state| state.pages)
+            .map(|page| page.path)
+            .filter(|path| changed_ago(&self.path().join(path)).is_some_and(|ago| ago >= after))
+            .collect();
+        if left.is_empty() {
+            return Ok(None);
+        }
+        self.commit_pages(&left, super::By::Outside)
+    }
+
     /// Sync: [`Self::pull`], then [`Self::push`] when there is something to
     /// push. The whole branch goes, as git pushes it: in a Space inside a
     /// bigger repository, that repository's commits too. A branch with no
     /// upstream is pushed to set one, which is how a fresh remote gets its
-    /// first push. Refuses a diverged branch, as the pull does.
+    /// first push. Refuses what the pull refuses. One sync of a repository
+    /// runs at a time on this computer, the app's and each `slate mcp`'s.
     pub fn sync(&self) -> Result<SyncOutcome, HistoryError> {
         if !self.has_remote() {
             return Err(HistoryError::NoRemote);
         }
+        let file = self.git_path("slate-sync.lock")?;
+        let _one = std::fs::File::create(&file)
+            .and_then(|f| f.lock().map(|()| f))
+            .map_err(|e| HistoryError::Git {
+                args: "sync".to_string(),
+                problem: format!("{}: {e}", file.display()),
+            })?;
+        let mut tries = 1;
+        loop {
+            match self.sync_once() {
+                // Another computer pushed between the pull and the push.
+                Err(HistoryError::Git { problem, .. })
+                    if tries < 3 && problem.contains("[rejected]") =>
+                {
+                    tries += 1;
+                }
+                done => return done,
+            }
+        }
+    }
+
+    fn sync_once(&self) -> Result<SyncOutcome, HistoryError> {
         if !self.has_upstream() {
             self.push()?;
             return Ok(SyncOutcome {
@@ -370,6 +472,20 @@ impl Space {
             behind,
         })
     }
+}
+
+/// The subject of a merge slate makes.
+const MERGED: &str = "slate: merge changes from another computer";
+
+/// How long ago `file` changed; for one that is gone, the folder it was in.
+fn changed_ago(file: &Path) -> Option<Duration> {
+    let there = file.ancestors().find(|at| at.exists())?;
+    std::fs::metadata(there)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .ok()
 }
 
 #[cfg(all(test, unix))]

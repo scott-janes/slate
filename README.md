@@ -224,11 +224,11 @@ must be reachable from your computers.
 Underneath, a Space is a git repository, so any git remote works too: a bare
 repo over SSH, or GitHub/Gitea. **Settings (`⌘,`) →
 Spaces → Sync** sets each Space's remote URL (Test checks it with
-`git ls-remote`), runs **Sync now** (fast-forward pull, then push) and
+`git ls-remote`), runs **Sync now** (pull, then push) and
 **Clone a Space from a remote** into a folder. Offline is free — the local
 repo is the source of truth; `SPC g s` syncs from anywhere, the status bar
-shows `↑ahead ↓behind`, and a diverged branch is refused rather than merged
-(merge by hand with `git`, then sync again). **Auto-sync** is off until you
+shows `↑ahead ↓behind`, and what changed on two computers is put together
+unless it is the same lines (merge those by hand with `git`, then sync again). **Auto-sync** is off until you
 turn it on for a Space; then slate syncs it after each commit, at start and
 every five minutes. It pushes the whole branch, so think twice in a Space
 that lives inside a code repository.

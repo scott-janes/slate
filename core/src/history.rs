@@ -137,6 +137,10 @@ pub enum HistoryError {
         "local and remote both changed: this branch is {ahead} commit(s) ahead and {behind} behind; merge or rebase them, then pull again"
     )]
     Diverged { ahead: u32, behind: u32 },
+    #[error(
+        "{pages} changed in the same place here and on another computer, so slate didn't choose: run `git merge` in the Space's folder, keep what you want, commit it, then sync again"
+    )]
+    Conflict { pages: String },
     #[error("that's not a remote URL: {problem}")]
     BadUrl { problem: String },
     #[error("can't clone into {}: {problem}", folder.display())]
@@ -164,6 +168,13 @@ pub enum HistoryError {
 }
 
 impl HistoryError {
+    /// A Page that is still being edited stood in the way: the next sync,
+    /// after it is committed, takes it.
+    pub fn is_passing(&self) -> bool {
+        matches!(self, Self::Git { problem, .. }
+            if problem.contains("Your local changes to the following files would be overwritten"))
+    }
+
     /// The remote couldn't be reached (offline, its host down or unknown),
     /// as opposed to reached and refusing: nothing is wrong with the Space,
     /// and trying again later may work.
