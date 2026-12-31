@@ -18,6 +18,11 @@ body {
   user-select: none;
 }
 
+/* A fieldset is as narrow as its place: by default it is never narrower than its content. */
+fieldset {
+  min-width: 0;
+}
+
 /* In the app, the window is transparent behind the sidebar (macOS
    vibrancy, tauri.conf.json): only the sidebar and title bar let it show. */
 html[data-vibrancy],
