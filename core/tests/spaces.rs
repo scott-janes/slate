@@ -594,3 +594,65 @@ fn trashing_a_page_that_is_not_there_keeps_nothing() {
     assert!(err.to_string().contains("plans/gone.md"), "{err}");
     assert!(!env.root().join("data/notes/trash").exists());
 }
+
+/// A computer with no config yet.
+fn new_computer(env: &TempSpace) -> SpacesConfig {
+    SpacesConfig::new(env.root().join("new config"), env.home())
+}
+
+#[test]
+fn a_new_computers_first_space_is_the_only_one() {
+    let env = TempSpace::new();
+    let folder = env.home().join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+
+    new_computer(&env)
+        .check_space_here("work", &folder)
+        .unwrap();
+    let spaces = new_computer(&env).add_space_here("work", &folder).unwrap();
+
+    let names: Vec<_> = spaces
+        .list()
+        .iter()
+        .map(|s| (s.name(), s.is_default()))
+        .collect();
+    assert_eq!(names, [("work", true)]);
+    let saved = new_computer(&env).load().unwrap();
+    assert_eq!(saved.list(), spaces.list());
+
+    // A second comes after it.
+    let more = env.home().join("more");
+    std::fs::create_dir_all(&more).unwrap();
+    let spaces = new_computer(&env).add_space_here("more", &more).unwrap();
+    let names: Vec<_> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["work", "more"]);
+}
+
+#[test]
+fn a_built_in_space_in_use_stays_when_another_is_added_here() {
+    let env = TempSpace::new();
+    std::fs::create_dir_all(env.home().join("chalk")).unwrap();
+    let folder = env.home().join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+
+    let spaces = new_computer(&env).add_space_here("work", &folder).unwrap();
+
+    let names: Vec<_> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["chalk", "work"]);
+}
+
+#[test]
+fn a_new_computers_first_space_can_be_chalk_itself() {
+    let env = TempSpace::new();
+    let folder = env.home().join("chalk");
+    new_computer(&env)
+        .check_space_here("chalk", &folder)
+        .unwrap();
+    // It has come since.
+    std::fs::create_dir_all(&folder).unwrap();
+
+    let spaces = new_computer(&env).add_space_here("chalk", &folder).unwrap();
+
+    let names: Vec<_> = spaces.list().iter().map(|s| s.name()).collect();
+    assert_eq!(names, ["chalk"]);
+}

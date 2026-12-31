@@ -12,17 +12,24 @@
 //! real CLI runs in tests.
 
 mod connect;
+mod env;
 #[cfg(test)]
 pub(crate) mod fake;
+#[cfg(feature = "desktop")]
 mod models;
 mod process;
+#[cfg(feature = "desktop")]
 mod runs;
 mod sw_install;
 
 pub use connect::*;
+pub use env::*;
+#[cfg(feature = "desktop")]
 pub use models::*;
 pub use process::*;
+#[cfg(feature = "desktop")]
 pub use runs::*;
 pub use sw_install::*;
 
+#[cfg(feature = "desktop")]
 use slate_core::sync::Locked;

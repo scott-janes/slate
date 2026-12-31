@@ -88,6 +88,21 @@ fn search_sees_pages_written_since_the_last_search_and_takes_a_limit() {
     );
 }
 
+#[cfg(not(feature = "desktop"))]
+#[test]
+fn the_servers_slate_says_it_has_no_semantic_search() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let result = mcp.call_tool("search", json!({ "query": "x", "mode": "semantic" }));
+
+    let text = error_text(&result);
+    assert!(text.contains("no semantic search"), "{result}");
+    assert!(text.contains("mode: text"), "{result}");
+}
+
+#[cfg(feature = "desktop")]
 #[test]
 fn search_in_semantic_mode_says_how_to_turn_it_on_while_it_is_off() {
     let dirs = dirs();
@@ -116,6 +131,7 @@ fn search_in_semantic_mode_says_how_to_turn_it_on_while_it_is_off() {
     );
 }
 
+#[cfg(feature = "desktop")]
 #[test]
 fn search_in_semantic_mode_says_the_model_is_missing_rather_than_downloading_it() {
     let dirs = dirs();

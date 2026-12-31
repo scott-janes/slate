@@ -1,20 +1,12 @@
 //! "Set up my server" (`slate_core::server`) for the UI: the server's
 //! fingerprint to confirm, then a Space uploaded to it, or a missing one
-//! brought from it, over `crate::ssh`.
+//! brought from it, over `crate::server_login`.
 
 use super::*;
-use crate::ssh::{self, Ssh};
-use slate_core::server::{self, Address, Ask, ServerFiles};
-
-/// The form: who to log in as, on the server whose fingerprint was
-/// confirmed. No `Debug`: the password is in it.
-#[derive(serde::Deserialize)]
-pub struct ServerLogin {
-    pub address: String,
-    pub user: String,
-    pub password: String,
-    pub fingerprint: String,
-}
+pub use crate::server_login::ServerLogin;
+use crate::server_login::{files, on_server};
+use crate::ssh;
+use slate_core::server::{self, Address};
 
 /// A server's fingerprint now, against the one trusted before.
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -24,59 +16,12 @@ pub struct ServerKey {
     pub trusted: Option<String>,
 }
 
-fn files(config: &SpacesConfig) -> ServerFiles {
-    ServerFiles::new(config.dirs().server_dir())
-}
-
 pub fn server_key(config: &SpacesConfig, address: &str) -> CommandResult<ServerKey> {
     let at = Address::parse(address).map_err(message)?;
     Ok(ServerKey {
         fingerprint: ssh::fingerprint(&at)?,
         trusted: files(config).trusted(&at),
     })
-}
-
-/// This computer's name, as `hostname` says it.
-fn computer() -> String {
-    slate_core::platform::command("hostname")
-        .output()
-        .ok()
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "computer".to_string())
-}
-
-/// Logs in and hands `work` what it needs to ask the server; its server is
-/// trusted from then on.
-fn on_server(
-    config: &SpacesConfig,
-    login: ServerLogin,
-    work: impl FnOnce(&Ask<'_>) -> Result<(), server::ServerError>,
-) -> CommandResult<()> {
-    let at = Address::parse(&login.address).map_err(message)?;
-    let user = login.user.trim().to_string();
-    if user.is_empty() {
-        return Err("A username on the server is needed".to_string());
-    }
-    let files = files(config);
-    let public_key = files.public_key(ssh::new_key).map_err(message)?;
-    // Confirmed by the user, whatever comes of the rest.
-    files.trust(&at, &login.fingerprint).map_err(message)?;
-    let shell = Ssh {
-        at: at.clone(),
-        user,
-        password: login.password,
-        fingerprint: login.fingerprint,
-        home: config.home().to_path_buf(),
-    };
-    work(&Ask {
-        at: &at,
-        shell: &shell,
-        files: &files,
-        public_key: &public_key,
-        computer: &computer(),
-    })
-    .map_err(message)
 }
 
 /// Sets the server up and uploads the Space `name`, no sync of it running.

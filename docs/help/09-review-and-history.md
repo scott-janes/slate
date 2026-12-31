@@ -90,6 +90,29 @@ key of its own, good for that Space only.
 - **Back it up**: your notes there are in the Docker volume `slate-forgejo`.
   Every synced computer has them all too, history included.
 
+### A server your agents run on
+
+Agents started on another machine (over SSH, or by T3 Code there) use the
+slate on that machine. On a Linux server with no desktop, install the slate
+with no app, then bring your Space there:
+
+```sh
+curl -fsSL https://github.com/scott-janes/slate/releases/latest/download/install-server.sh | sh
+slate get chalk
+slate connect
+```
+
+- `slate get <space>` takes it from slate's Forgejo on that same machine. If
+  that is another one, add `--from <its address>` (and `--user <name>`): it
+  asks for the login, once. `--from <git URL>` takes any git remote, and
+  `--to <folder>` puts it somewhere else than your home folder.
+- `slate connect` adds slate's MCP server and the sw skills to the Claude
+  Code, T3 Code and OpenCode it finds. Start new agent sessions after it.
+- The Space syncs in the background while an agent uses slate there. With no
+  network, agents carry on with the copy they have.
+- To update, run the first line again, then `slate connect`.
+- Semantic search isn't in this slate; full-text search is.
+
 ### Any git remote
 
 The remote is set in Settings → Spaces → Sync: the URL, Test, Set,

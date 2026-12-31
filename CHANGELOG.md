@@ -3,6 +3,18 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **slate on a server with no desktop:** one static `slate` for Linux (x64
+  and arm64) with an install line (`install-server.sh`), for the machine your
+  agents run on. It has the commands and no app.
+- **`slate get <space>`** brings a Space to a computer from a terminal: from
+  slate's Forgejo on the same machine, your server at an address, or any git
+  remote. It syncs by itself from then on.
+- **`slate connect`** gives slate to the Claude Code, T3 Code and OpenCode on
+  a computer, as Settings → Agents → Connect does. `slate --version` says
+  which slate it is.
+
 ## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed

@@ -20,10 +20,17 @@ check: $(UI_DEPS)
 	scripts/set-version-test.sh
 	scripts/plugin-check.sh
 	scripts/ci-changes-test.sh
+	scripts/install-server-test.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace
-	$(MAKE) ui-check
+	$(MAKE) server-check ui-check
+
+# The slate for a server, with no app (docs/architecture.md): the same code
+# without the `desktop` feature.
+server-check:
+	cargo clippy -p slate --no-default-features --all-targets -- -D warnings
+	cargo test -p slate --no-default-features
 
 # Times slate-core on a generated 10k-Page Space against the budgets in
 # docs/bench.md (core/examples/bench.rs). Not part of `make check`.

@@ -358,6 +358,17 @@ is `space-format/` (start at its `index.md`).
   from the sw plugin's `hooks/hooks.json` (`slate_core::activity::hook`;
   never fails, prints nothing). `main.rs`'s `config()` runs `Dirs::migrate` on
   every start of the app and `slate mcp`.
+- Without the `desktop` feature (`--no-default-features`) the same crate is
+  the `slate` for a server: no Tauri, no `src/app/`, and slate-core without
+  its `models` feature (no ONNX Runtime, which needs glibc), so it builds as
+  one static musl binary. `scripts/build-server.sh` packs it with `plugin/`;
+  `scripts/install-server.sh`, a release asset too, puts it in
+  `~/.local/lib/slate`. `make server-check` checks and tests it.
+- `app/src/get.rs` is `slate get`: a Space from slate's Forgejo on this
+  computer (the set-up script run by a local `sh`), from the user's server
+  (`server_login.rs`) or from a git URL; then auto-sync on, and
+  `sync_without_app` in the slate with no app. `app/src/connect.rs` is
+  `slate connect`: Connect's checks and fixes for every agent found.
 - `app/src/app/` is the desktop app, one module per area; `mod.rs` holds
   the event names, `State` (what the app keeps between commands; locks are
   taken windows first, then watchers) and the shared helpers:
@@ -476,7 +487,7 @@ is `space-format/` (start at its `index.md`).
 - `app/src/repo.rs` is `RepoStatusCache` (a ticket's repo status, async,
   cached ~20 s per ticket).
 - `app/src/ssh.rs` is slate's SSH client (russh), for "Set up my server"
-  only: a server's fingerprint, and a login (password, or a key in `~/.ssh`)
+  and `slate get --from` only (both through `server_login.rs`): a server's fingerprint, and a login (password, or a key in `~/.ssh`)
   that runs the set-up script. It talks only to the fingerprint the user
   confirmed, and the password is never kept. git's syncs use the system's
   `ssh`.
@@ -507,7 +518,8 @@ is `space-format/` (start at its `index.md`).
   cli list` succeeds, else a detached `wezterm start`; a titled run (a
   worktree build, its ticket's id) names Ghostty's window with `--title`,
   Terminal's and iTerm's by the title escape, WezTerm's tab with `cli
-  set-tab-title`); `connect.rs`
+  set-tab-title`); `env.rs` where the
+  agents are (`AgentEnv`) and Connect's fixes (`connect_fix`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
   UI confirms; OpenCode's config and T3 Code's `settings.json` are backed
   up first; T3's rows probe the server with `t3 thread show`, its MCP

@@ -233,6 +233,17 @@ turn it on for a Space; then slate syncs it after each commit, at start and
 every five minutes. It pushes the whole branch, so think twice in a Space
 that lives inside a code repository.
 
+**On a server your agents run on**, with no desktop (a Linux box you SSH into):
+
+```sh
+curl -fsSL https://github.com/scott-janes/slate/releases/latest/download/install-server.sh | sh
+slate get chalk     # your Space's name; add --from <address> if your slate server is another box
+slate connect       # gives slate to Claude Code, T3 Code and OpenCode there
+```
+
+Agents there work on that box's own copy, so nothing waits for the network,
+and `slate mcp` syncs it in the background while an agent uses slate.
+
 **Private projects.** Settings → Spaces → **Private projects** keeps a
 project on this computer only: nothing in its folder syncs from then on, and
 it gets a local history of its own (REVIEW and restore work as before). It

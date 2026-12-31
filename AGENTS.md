@@ -72,7 +72,11 @@ and MCP are thin layers over it.
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
-- `src/agent/` runs agents (`process.rs`, `runs.rs` + its `runs/poll.rs`
+- `src/get.rs` (`slate get`), `src/connect.rs` (`slate connect`): setting up
+  a computer with no app; `src/server_login.rs` asking a server over SSH.
+  Built without the `desktop` feature, `slate` is only the commands: the one
+  for a server (`scripts/build-server.sh`, `scripts/install-server.sh`).
+- `src/agent/` runs agents (`process.rs`, `env.rs` (where they are, Connect's fixes), `runs.rs` + its `runs/poll.rs`
   for a live t3 run, `connect.rs`, `models.rs`, `sw_install.rs`);
   `src/ssh.rs` slate's SSH client; `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
 - `tests/mcp_stdio/` the MCP stdio tests (they spawn the binary) and the
@@ -108,10 +112,13 @@ it in `make check`.
 ## Commands
 
 - `make check`: file sizes, the sw plugin (`scripts/plugin-check.sh`), what
-  CI skips (`scripts/ci-changes-test.sh`), fmt,
+  CI skips (`scripts/ci-changes-test.sh`), the server install
+  (`scripts/install-server-test.sh`), fmt,
   clippy (`-D warnings`), cargo tests, then
   `pnpm check` (svelte-check) and `pnpm vitest run` in `app/`. Must be green
   before every commit. Installs `app/node_modules` if missing.
+- `make server-check`: clippy and tests of the slate with no app (in `make
+  check`).
 - `make test` · one test: `cargo test -p slate-core <name>` · MCP:
   `cargo test -p slate --test mcp_stdio` · UI:
   `cd app && pnpm vitest run ui/src/App.test.ts`.
