@@ -106,7 +106,8 @@ it in `make check`.
 
 ## Commands
 
-- `make check`: file sizes, the sw plugin (`scripts/plugin-check.sh`), fmt,
+- `make check`: file sizes, the sw plugin (`scripts/plugin-check.sh`), what
+  CI skips (`scripts/ci-changes-test.sh`), fmt,
   clippy (`-D warnings`), cargo tests, then
   `pnpm check` (svelte-check) and `pnpm vitest run` in `app/`. Must be green
   before every commit. Installs `app/node_modules` if missing.

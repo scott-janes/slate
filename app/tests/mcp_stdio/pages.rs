@@ -65,7 +65,7 @@ fn read_lists_a_pages_images_with_their_absolute_paths_after_its_text() {
     let plain = mcp.call_tool("read", json!({ "path": "plain.md" }));
 
     assert_eq!(read["content"][0]["text"], text, "{read}");
-    let image = dirs.home.join("notes/plans/assets/idea-1.png");
+    let image = dirs.home.join("notes").join("plans/assets/idea-1.png");
     assert_eq!(
         read["content"][1]["text"],
         format!(

@@ -81,7 +81,7 @@ pub fn record(dir: &Path, activity: &Activity) -> io::Result<()> {
         &tmp,
         serde_json::to_vec(activity).map_err(io::Error::other)?,
     )?;
-    std::fs::rename(tmp, file(dir, &activity.session))
+    crate::platform::replace_file(&tmp, &file(dir, &activity.session))
 }
 
 /// Drops `session`'s activity (none is fine).

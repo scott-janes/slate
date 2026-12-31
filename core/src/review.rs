@@ -149,8 +149,7 @@ impl<'a> Review<'a> {
         std::fs::create_dir_all(dir).map_err(problem)?;
         let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(problem)?;
         std::io::Write::write_all(&mut temp, text.as_bytes()).map_err(problem)?;
-        temp.persist(&self.file).map_err(|e| problem(e.error))?;
-        Ok(())
+        crate::platform::persist(temp, &self.file).map_err(problem)
     }
 
     /// The Page's text on disk; a missing Page reads empty. A path that

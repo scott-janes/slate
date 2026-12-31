@@ -372,9 +372,7 @@ impl SearchIndex {
         let mut file =
             tempfile::NamedTempFile::new_in(&self.dir).map_err(|e| failed(e.to_string()))?;
         std::io::Write::write_all(&mut file, json.as_bytes()).map_err(|e| failed(e.to_string()))?;
-        file.persist(self.dir.join(MANIFEST))
-            .map_err(|e| failed(e.to_string()))?;
-        Ok(())
+        crate::platform::persist(file, &self.dir.join(MANIFEST)).map_err(|e| failed(e.to_string()))
     }
 
     /// The Pages matching `query` (see the module docs for its syntax),

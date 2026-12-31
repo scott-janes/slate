@@ -301,7 +301,9 @@ fn the_boards_writes_are_the_apps_own_and_not_sent_back_as_outside_changes() {
         .unwrap();
     notes.add_card("Another").unwrap();
     let until = Instant::now() + Duration::from_secs(10);
-    while watcher.pending() != ["b.md", "inbox/cards.md"] {
+    // macOS also tells of the folder itself, made just before the watch.
+    let written = |p: &str| watcher.pending().iter().any(|q| q == p);
+    while !(written("b.md") && written("inbox/cards.md")) {
         assert!(Instant::now() < until, "pending: {:?}", watcher.pending());
         std::thread::sleep(Duration::from_millis(10));
     }

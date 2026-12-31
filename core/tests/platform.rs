@@ -66,3 +66,28 @@ fn a_command_template_keeps_a_quoted_path_with_spaces_whole() {
     );
     assert_eq!(split_words("  a  \"\" b"), ["a", "", "b"]);
 }
+
+#[test]
+fn a_title_makes_a_file_name_the_system_allows() {
+    let title = "..What: a/b\\c <really>?";
+    assert_eq!(Os::Linux.file_name(title), "What: a-b-c <really>?");
+    assert_eq!(Os::Mac.file_name(title), "What: a-b-c <really>?");
+    assert_eq!(Os::Windows.file_name(title), "What- a-b-c -really--");
+}
+
+#[test]
+fn a_file_is_replaced_by_a_rename_and_by_a_temp_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("a.json");
+    std::fs::write(&to, "old").unwrap();
+    std::fs::write(dir.path().join("b"), "renamed").unwrap();
+
+    slate_core::platform::replace_file(&dir.path().join("b"), &to).unwrap();
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "renamed");
+
+    let temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    std::fs::write(temp.path(), "persisted").unwrap();
+    slate_core::platform::persist(temp, &to).unwrap();
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "persisted");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}

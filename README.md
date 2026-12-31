@@ -290,9 +290,8 @@ Drafts waiting for their grill round.
   delete.
 - **Space sync groundwork (core):** `fetch`, ahead/behind and fast-forward
   `pull`, with tests on a real bare remote — the UI comes next.
-- **CI and platform groundwork:** a GitHub Actions workflow (checks on
-  Linux and Windows, tag builds for deb/AppImage, NSIS and app/dmg) and
-  platform data/cache roots for Linux and Windows.
+- **Linux and Windows:** keys, terminals and packages for all three systems,
+  checked by GitHub Actions; a version tag publishes the installers.
 
 Older releases are in [`CHANGELOG.md`](CHANGELOG.md).
 

@@ -17,12 +17,12 @@ Everything you need to build, test and change slate. The house rules in
 ## Prerequisites
 
 - macOS, Linux or Windows.
-- Rust, edition 2024 (1.85 or newer; developed on 1.101).
+- Rust: rustup installs the version in `rust-toolchain.toml` by itself.
 - Node 22 or newer, and pnpm 10 or newer. The Tauri CLI is a dev dependency
   in `app/`, so there is no global install: run it as `pnpm tauri …`.
 - macOS: Xcode Command Line Tools (`xcode-select --install`). Linux and
   Windows: [Tauri's prerequisites](https://tauri.app/start/prerequisites/)
-  (the Linux packages CI installs are in `.github/workflows/ci.yml`).
+  (the Linux packages CI installs are in `.github/actions/linux-deps`).
 - git, which tests run for real in temp repos.
 
 ## Getting started
@@ -47,6 +47,13 @@ make dev     # the app with hot reload (Vite on :1420)
 | `make shots` | Screenshots of every screen in dark and light themes into `target/shots/`. |
 | `make fmt` | `cargo fmt`. |
 | `make tidy` | Deletes stray `.o` files that killed builds leave behind. They make the watcher tests very slow. |
+
+CI (`.github/workflows/ci.yml`) runs the same checks on every pull request,
+on Windows too when Rust changed. macOS runs weekly, on version tags, and by
+hand: **Actions → CI → Run workflow** on your branch, worth doing for a change
+to `core/src/platform.rs` or the terminals. To release: `make version`,
+commit, merge, then push the tag `v<version>`; its installers land on the
+GitHub release.
 
 Running one test:
 

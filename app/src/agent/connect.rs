@@ -592,7 +592,7 @@ mod tests {
     fn opencode_uses_the_skills_slate_ships_when_the_folder_is_empty() {
         let fake = FakeRunner::default();
         let home = tempfile::TempDir::new().unwrap();
-        let shipped = home.path().join("data/.plugin/skills");
+        let shipped = home.path().join("data/.plugin").join("skills");
         let settings = AgentsSettings::default();
         let skills_row = || {
             let env = connect_env(home.path(), &settings);
@@ -901,6 +901,10 @@ mod tests {
         let mut env = t3_env(home.path(), &settings);
         let path = bin.display().to_string();
         env.path = &path;
+        // Quoted on Windows, where the path has backslashes.
+        let bin = slate_core::agents::shell_quote(&path)
+            .trim_end_matches('\'')
+            .to_string();
 
         let status = connect_status(AgentKind::T3, &fake, &env);
 
@@ -918,7 +922,8 @@ mod tests {
             .map(|c| c.to_string())
             .collect();
         assert!(
-            ran.iter().any(|c| c.ends_with("claude plugin list --json")),
+            ran.iter()
+                .any(|c| c.starts_with(&bin) && c.ends_with(" plugin list --json")),
             "{ran:?}"
         );
     }
