@@ -8,7 +8,9 @@
 //! - Board: as the app builds it, the review gate (`review_gate`: REVIEW's
 //!   pending changes, from git) then `page_board_gated` with the default
 //!   filter; the Space is a git repo, committed a month ago, then 20
-//!   tickets changed in a commit of Claude's (all 20 gated);
+//!   tickets changed in a commit of Claude's (all 20 gated, and their
+//!   plans); the gate is timed once more with every Page in another
+//!   computer's list of reviewed ones;
 //! - watcher burst: 1k Pages written at once, until the watcher's batches
 //!   (debounced, `DEBOUNCE`) have reported every one and the search index
 //!   has followed them.
@@ -192,7 +194,15 @@ fn main() {
         .unwrap();
     times.push(t.elapsed());
     println!("  of which the review gate: {gate_took:?}");
-    assert_eq!(gated.len(), 20, "Claude's 20 tickets are gated");
+    list_reviewed(&space_dir);
+    let t = Instant::now();
+    let still = space.review_gate(&config, now, &[]);
+    println!(
+        "  the same, all reviewed elsewhere before: {:?}",
+        t.elapsed()
+    );
+    assert_eq!(still, gated);
+    assert_eq!(gated.len(), 40, "Claude's 20 tickets and their plans");
     assert!(!board.in_progress.is_empty());
 
     let (tx, rx) = channel();
@@ -258,6 +268,39 @@ fn git(dir: &Path, when: Option<&str>, args: &[&str]) {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+/// Another computer's lists, of every Page as it was before Claude's change.
+fn list_reviewed(dir: &Path) {
+    let out = std::process::Command::new("git")
+        .args(["ls-tree", "-r", "HEAD^"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD^"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    let mut lists: std::collections::BTreeMap<String, String> = Default::default();
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        // `<mode> blob <id><tab><path>`
+        let (what, path) = line.split_once('\t').unwrap();
+        let blob = what.rsplit(' ').next().unwrap();
+        let parts: Vec<&str> = path.splitn(3, '/').collect();
+        let (folder, inside) = match parts[..] {
+            ["projects", name, rest] => (format!("projects/{name}/"), rest),
+            _ => (String::new(), path),
+        };
+        lists
+            .entry(folder)
+            .or_insert_with(|| "slate-reviewed 1 complete\n".to_string())
+            .push_str(&format!("{blob} {head} 1000000000 {inside}\n"));
+    }
+    for (folder, list) in lists {
+        write(&dir.join(folder).join(".slate/reviewed/other"), &list);
+    }
 }
 
 /// Makes the Space a git repo as a real one is: everything committed a

@@ -92,7 +92,7 @@ pub(super) fn auto_sync_soon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, space
 }
 
 /// Auto-syncs every Space now and then every [`AUTO_SYNC_EVERY`], on a
-/// thread of its own.
+/// thread of its own, and has its reviews listed (`share_reviews`).
 pub(super) fn auto_sync_forever<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use tauri::Manager;
     let handle = app.clone();
@@ -101,6 +101,10 @@ pub(super) fn auto_sync_forever<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             if let Ok(spaces) = handle.state::<State>().config.load() {
                 let names: Vec<String> =
                     spaces.list().iter().map(|s| s.name().to_string()).collect();
+                // What was reviewed before there was a remote, or by an
+                // older slate, is listed too.
+                let state = handle.state::<State>();
+                state.reviewed.locked().extend(names.iter().cloned());
                 auto_sync(&handle, &names);
             }
             std::thread::sleep(AUTO_SYNC_EVERY);

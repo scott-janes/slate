@@ -5,10 +5,20 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **Reviewed on one computer, reviewed on all:** in a Space with a remote,
+  what you accept or revert in REVIEW is shared with the Space's other
+  computers at the next sync, and stops holding their Board cards. What waits
+  on one waits on all, a new computer too. slate keeps it in hidden files in
+  the Space (`.slate/reviewed/`), committed as `slate: reviewed 3 pages`. An
+  older slate ignores them, so update each computer.
+- **Fixed: a change synced late was taken as reviewed.** One committed on
+  another computer before you reviewed the Page here, but synced after, now
+  shows in REVIEW.
 - **Nothing to review in a Space new to a computer:** REVIEW no longer lists
   the last week's changes in a Space you have just cloned or got from your
-  server: what it held when it came counts as reviewed. Clones made before
-  this update are put right too.
+  server: what it held when it came counts as reviewed, until the computer
+  the Space began on has shared its reviews. Clones made before this update
+  are put right too.
 
 ## 0.3.1 — 2026-12-31
 

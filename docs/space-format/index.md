@@ -45,6 +45,7 @@ Tests use these blocks verbatim as fixtures and expected values.
 - [Plans](plans.md): plans, tickets, acceptance criteria, a plan's agent session, where a run starts.
 - [Cards and the Board](cards.md): status and stage, old `state:`, what a card shows, the Board rule, moving cards.
 - [Pipeline, stack, repo status and Insights](pipeline.md): a plan's pipeline and stack, a ticket's repo status, Insights and the weekly review.
+- [Reviewed Pages](reviewed.md): the hidden lists of what each computer has reviewed.
 - [Links](links.md): wiki links, backlinks, unlinked mentions and `slate://` links.
 - [Templates and images](templates.md): templates and their placeholders, images beside a Page.
 - [Compatibility and config](compatibility.md): the older sw format, the Spaces config, what slate keeps outside a Space.

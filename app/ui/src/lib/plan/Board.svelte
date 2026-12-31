@@ -321,9 +321,15 @@
     const unlisten = api.onPageChanges((batch) => {
       if (batch.space === ctx.space) void load();
     });
+    // A sync may bring only what was reviewed elsewhere, which no Page
+    // shows: cards that waited for it don't now.
+    const unlistenHistory = api.onHistory((space) => {
+      if (space === ctx.space) void load();
+    });
     return () => {
       // The view is going away: nothing to do if stopping fails.
       unlisten.then((stop) => stop()).catch(() => {});
+      unlistenHistory.then((stop) => stop()).catch(() => {});
     };
   });
 

@@ -98,6 +98,19 @@ describe("REVIEW", () => {
     ]);
   });
 
+  it("a Page reviewed on another computer is no longer pending once a sync brings that", async () => {
+    const backend = setup();
+    await ready();
+
+    backend.history.review![PLAN].base = CLAUDES;
+    await backend.committed();
+
+    await waitFor(() => expect(changed().map(([path, state]) => [path, state])).toEqual([
+      [PLAN, "accepted"],
+      [TICKET, "pending"],
+    ]));
+  });
+
   it("lists the Pages changed outside slate with their age, +/- and state, and shows the newest side by side", async () => {
     setup();
     await ready();

@@ -1,6 +1,7 @@
 //! History and REVIEW: git through slate-core's `history` and `review`,
 //! and the app's auto-commit (`note_changes` from the watchers' batches,
-//! `commit_due` every second and on exit). Remotes are `sync.rs`'s.
+//! `commit_due` every second and on exit), and the lists of reviewed Pages
+//! it commits (`share_reviews`). Remotes are `sync.rs`'s.
 
 use super::*;
 
@@ -225,11 +226,45 @@ pub(super) fn uncommitted(state: &State, space: &str) -> Vec<Uncommitted> {
         .collect()
 }
 
+/// Lists what was reviewed here in `space` itself, for its other computers
+/// (`slate_core::review::Review::share`), and notes the lists for
+/// auto-commit. With auto-commit off there, they wait for the user's own
+/// commit, as the Pages do.
+pub fn share_reviews(
+    config: &SpacesConfig,
+    history: &Mutex<AutoCommit>,
+    space: &str,
+) -> CommandResult<()> {
+    let settings = config.load_settings().map_err(message)?.history;
+    with_space(config, space, |at| {
+        let review = Review::of(config, at).map_err(message)?;
+        review.share().map_err(message)?;
+        if !settings.auto_commit(space) {
+            return Ok(());
+        }
+        let lists = review.lists_to_commit().map_err(message)?;
+        let now = slate_core::history::now();
+        let mut history = history.locked();
+        history.set_quiet(settings.quiet());
+        for list in lists {
+            history.note(at, &list, By::You, now);
+        }
+        Ok(())
+    })
+}
+
 /// Commits what auto-commit holds (all of it when `all`), telling every
-/// window which Spaces changed (`history-changed`).
+/// window which Spaces changed (`history-changed`). The Spaces reviewed in
+/// since the last time have their lists written first.
 pub(super) fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool) {
     use tauri::{Emitter, Manager};
     let state = app.state::<State>();
+    let reviewed = std::mem::take(&mut *state.reviewed.locked());
+    for space in reviewed {
+        if let Err(e) = share_reviews(&state.config, &state.history, &space) {
+            eprintln!("slate: can't list what was reviewed in `{space}`: {e}");
+        }
+    }
     let flushed = {
         let mut history = state.history.locked();
         if all {
@@ -243,7 +278,9 @@ pub(super) fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool
         match f.result {
             Ok(Some(_)) => {
                 let _ = app.emit(HISTORY_EVENT, &f.space);
-                committed.push(f.space);
+                if !committed.contains(&f.space) {
+                    committed.push(f.space);
+                }
             }
             Ok(None) | Err(slate_core::history::HistoryError::NotARepo(_)) => {}
             Err(e) => eprintln!("slate: can't commit in `{}`: {e}", f.space),

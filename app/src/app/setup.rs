@@ -168,6 +168,7 @@ pub fn run(
             capture_shortcut: Mutex::new(None),
             capture_asked: AtomicBool::new(args.first().is_some_and(|a| a == CAPTURE_ARG)),
             history: Mutex::new(AutoCommit::default()),
+            reviewed: Mutex::default(),
             syncs: Syncs::default(),
             repo_status: crate::repo::RepoStatusCache::new(
                 repo_runner,

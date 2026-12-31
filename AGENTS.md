@@ -38,8 +38,8 @@ and MCP are thin layers over it.
   `lifecycle.rs` (the header's type and stage pills), `rollup.rs` (a plan card's tickets, grouped), `in_progress.rs` (the
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
-- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
-  `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the
+- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer; `history/batch.rs`: many objects read at once; `history/lists.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
+  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
