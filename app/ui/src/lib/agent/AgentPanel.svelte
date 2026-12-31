@@ -64,7 +64,7 @@
 
   function status(r: AgentRun): string {
     if (r.running) return "running";
-    if (r.mode === "terminal") return "in terminal";
+    if (r.mode !== "headless") return r.mode === "app" ? "in the app" : "in terminal";
     if (r.exit_code === null) return "stopped";
     return r.exit_code === 0 ? "done" : `exit ${r.exit_code}`;
   }
@@ -102,7 +102,7 @@
     <div class="ml-auto flex items-center gap-1.5">
       <button class="btn btn-quiet btn-sm" disabled={!run?.running} onclick={() => void agents.stop()}>Stop <kbd>{keysOf(AGENT_PANEL_KEYS, "stop")}</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.newSession()}>New session <kbd>N</kbd></button>
-      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.openInTerminal()}>{openLabel(run?.agent)} <kbd>T</kbd></button>
+      <button class="btn btn-quiet btn-sm" disabled={!run} onclick={() => void agents.openInTerminal()}>{openLabel(run?.agent, agents.opens(run?.agent))} <kbd>T</kbd></button>
       <button class="btn btn-quiet btn-sm" disabled={!run} onclick={openSessions}>Sessions <kbd>S</kbd></button>
       <button class="btn btn-quiet btn-sm" aria-label="Close the Agent panel" onclick={onclose}>×</button>
     </div>

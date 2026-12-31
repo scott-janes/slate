@@ -152,8 +152,8 @@ step in Settings → Agents.
 
 | Agent | Background steps (grill, spec, tickets, check) | Terminal steps (build, pickup) | Live output |
 | --- | --- | --- | --- |
-| Claude Code | headless, in the Agent panel | a terminal window (WezTerm, Ghostty, iTerm or the system's own) | transcript |
-| OpenCode | headless, in the Agent panel | a terminal window | transcript |
+| Claude Code | headless, in the Agent panel | a terminal window (WezTerm, Ghostty, iTerm or the system's own), or the Claude app | transcript |
+| OpenCode | headless, in the Agent panel | a terminal window, or the OpenCode app | transcript |
 | T3 Code | background thread in T3 Code, in the Agent panel | background thread (T3 Code has no terminal) | live or final reply |
 
 ## Quick start

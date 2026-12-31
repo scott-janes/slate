@@ -394,6 +394,7 @@ impl WindowSpace<'_> {
                 Some(_) => RunMode::Terminal,
                 None => mode.unwrap_or(next.command.default_mode(agent)),
             };
+            let mode = settings.run_mode_of(agent, mode);
             let prompt = slate_core::agents::prompt_for(
                 agent,
                 &next,
@@ -406,7 +407,7 @@ impl WindowSpace<'_> {
             // a question round instead (`PANEL_NOTE`).
             let prompt = match mode {
                 RunMode::Headless => slate_core::agents::panel_prompt(&prompt),
-                RunMode::Terminal => prompt,
+                RunMode::Terminal | RunMode::App => prompt,
             };
             let plan = space.plan_of(path);
             // The run log is the session Page's (the plan, else the Page):
@@ -433,7 +434,8 @@ impl WindowSpace<'_> {
                 if let Some(written) = &ensured.written {
                     self.wrote(written);
                 }
-                let (session, store) = crate::agent::plan_session(
+                let (session, store) = run_session(
+                    mode,
                     log.current(&ensured.uid).as_ref(),
                     agent,
                     slate_core::agents::new_session_id,
@@ -453,7 +455,7 @@ impl WindowSpace<'_> {
                     cwd,
                     terminal: env.terminal(&settings),
                     wezterm: env.wezterm(),
-                    session: Some(session),
+                    session,
                     settings: settings.clone(),
                     path: env.child_path(),
                     ticket: Some(page),
@@ -466,7 +468,8 @@ impl WindowSpace<'_> {
                 .migrate_agent_session(path, &log, &mut RandomUids, Author::Slate)
                 .map_err(message)?;
             self.wrote_all(&moved);
-            let (session, store) = crate::agent::plan_session(
+            let (session, store) = run_session(
+                mode,
                 space.agent_session(path, &log).as_ref(),
                 agent,
                 slate_core::agents::new_session_id,
@@ -477,7 +480,6 @@ impl WindowSpace<'_> {
                     .map_err(message)?;
                 self.wrote_all(&written);
             }
-            let session = Some(session);
             Ok(crate::agent::RunRequest {
                 space: space.name().to_string(),
                 page,
@@ -889,6 +891,22 @@ pub(super) fn settings_mut(
         AgentKind::OpenCode => &mut settings.opencode,
         AgentKind::T3 => &mut settings.t3,
     }
+}
+
+/// The session a run continues or starts, and the one to store
+/// ([`crate::agent::plan_session`]); neither for a run in the agent's app,
+/// which makes its own.
+fn run_session(
+    mode: RunMode,
+    stored: Option<&AgentSession>,
+    agent: AgentKind,
+    new_id: impl FnOnce() -> String,
+) -> (Option<SessionUse>, Option<AgentSession>) {
+    if mode == RunMode::App {
+        return (None, None);
+    }
+    let (session, store) = crate::agent::plan_session(stored, agent, new_id);
+    (Some(session), store)
 }
 
 /// The `slate` to register as an MCP server: `~/.local/bin/slate` (what

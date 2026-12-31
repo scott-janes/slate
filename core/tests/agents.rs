@@ -756,3 +756,23 @@ fn a_terminal_runs_model_is_an_interactive_flag_for_claude_and_opencode() {
         "a blank model is no flag"
     );
 }
+
+#[test]
+fn an_agent_can_open_in_its_own_app_instead_of_a_terminal() {
+    let settings: AgentsSettings = toml::from_str("claude_opens = \"app\"").unwrap();
+
+    let mode = |agent, mode| settings.run_mode_of(agent, mode);
+    assert_eq!(mode(AgentKind::Claude, RunMode::Terminal), RunMode::App);
+    assert_eq!(
+        mode(AgentKind::Claude, RunMode::Headless),
+        RunMode::Headless
+    );
+    assert_eq!(
+        mode(AgentKind::OpenCode, RunMode::Terminal),
+        RunMode::Terminal
+    );
+    assert_eq!(
+        AgentsSettings::default().run_mode_of(AgentKind::Claude, RunMode::Terminal),
+        RunMode::Terminal
+    );
+}

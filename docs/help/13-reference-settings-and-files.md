@@ -24,6 +24,9 @@ to find a setting by what it does.
 ## Agents and Connect
 
 - **Default agent**: what `SPC a a` and **Run** use.
+- **Claude Code opens in**, **OpenCode opens in**: a terminal, or the
+  agent's own app ([Running agents](08-running-agents.md)). T3 Code always
+  opens in T3 Code.
 - **Terminal**: the ones your system has: WezTerm, Ghostty, iTerm or the
   system's own. Automatic is WezTerm when it is installed (a new tab in the
   running WezTerm), else the system's: Terminal, your desktop's, or Windows

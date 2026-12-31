@@ -3,16 +3,17 @@
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
 // alternative to Copy for Claude, never a replacement: both work.
-import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type Presence, type RunMode, type RunPlace, type TicketRun, api } from "../api";
+import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type OpensIn, type Presence, type RunMode, type RunPlace, type TicketRun, api } from "../api";
 import { message } from "../pageSession.svelte";
 import { ago } from "../time";
 import { type OutputLine, describe } from "./stream";
-import { agentLong, agentShort } from "./names";
+import { agentLong, agentShort, placeOf } from "./names";
 
 export { agentLong, agentShort } from "./names";
 
-/** Open in terminal's toast: for T3 Code, `command` is its thread's page. */
-const opened = (run: AgentRun) => (run.agent === "t3" ? "Opened in T3 Code" : `Opened in a terminal: ${run.command}`);
+/** Open in terminal's toast. */
+const opened = (run: AgentRun) =>
+  run.agent === "t3" || run.mode === "app" ? `Opened in ${placeOf(run.agent, "app")}` : `Opened in a terminal: ${run.command}`;
 
 /** At most this many output lines are kept per run. */
 const KEPT_LINES = 2000;
@@ -103,6 +104,9 @@ export class AgentStore {
   connected = $state<boolean | null>(null);
   /** The default agent (Settings → Agents), what SPC a a runs; null until read. */
   defaultAgent = $state<AgentKind | null>(null);
+  /** Where each agent's interactive runs and sessions open (Settings → Agents). */
+  private opensIn = $state<Partial<Record<AgentKind, OpensIn>>>({});
+  opens = (agent: AgentKind | undefined): OpensIn => (agent && this.opensIn[agent]) || "terminal";
   /** The plan whose Sessions view is open: a Page in it. */
   sessionsFor = $state<{ space: string; path: string } | null>(null);
 
@@ -132,6 +136,7 @@ export class AgentStore {
       const view = await api.agents();
       this.connected = !!view.agents.find((a) => a.name === view.settings.default)?.path;
       this.defaultAgent = view.settings.default;
+      this.opensIn = { claude: view.settings.claude_opens, opencode: view.settings.opencode_opens };
     } catch {
       this.connected = null;
     }
@@ -218,7 +223,9 @@ export class AgentStore {
       const run = await api.agentRun(space, path, agent, mode, anyway);
       this.started(run);
       this.host.notice(
-        run.mode === "terminal"
+        run.mode === "app"
+          ? `Opened ${placeOf(run.agent, "app")}: press Enter there to send the prompt`
+          : run.mode === "terminal"
           ? `Opened ${agentLong(run.agent)} in a terminal`
           : `${agentShort(run.agent)} is working on ${path}`,
       );
@@ -271,7 +278,7 @@ export class AgentStore {
     try {
       const run = await api.agentRunWorktree(space, path, agent);
       this.started(run);
-      this.host.notice(`Building ${path} in its own worktree, in a terminal`);
+      this.host.notice(`Building ${path} in its own worktree, in ${placeOf(run.agent, run.mode === "app" ? "app" : "terminal")}`);
       return run;
     } catch (e) {
       this.host.report(message(e));

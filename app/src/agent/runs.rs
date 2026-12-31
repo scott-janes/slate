@@ -403,6 +403,7 @@ impl AgentRuns {
     pub fn run(&self, req: RunRequest) -> Result<RunRecord, String> {
         match req.mode {
             RunMode::Terminal => self.run_in_terminal(req),
+            RunMode::App => self.run_in_app(req),
             RunMode::Headless => self.run_headless(req),
         }
     }
@@ -917,6 +918,7 @@ pub(crate) fn env_for(path: &str, session: &str, agent: AgentKind) -> Vec<(Strin
     ]
 }
 
+mod desktop;
 mod poll;
 mod t3;
 use t3::*;

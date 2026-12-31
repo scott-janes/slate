@@ -890,4 +890,5 @@ fn a_titled_run_in_terminal_app_names_its_window_and_in_wezterm_its_tab() {
     );
 }
 
+mod desktop;
 mod t3;

@@ -46,7 +46,8 @@ and MCP are thin layers over it.
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `embedding.rs` (the embedder models).
 - Agents: `agents.rs` (the runner's rules, no processes;
-  `agents/terminals.rs`: the terminals per system), `ticket_runs.rs`
+  `agents/terminals.rs`: the terminals per system, `agents/apps.rs`: the
+  agents' own apps), `ticket_runs.rs`
   (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`

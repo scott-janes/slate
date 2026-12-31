@@ -11,11 +11,12 @@
   // the window's Space with its repo (`_config.md`), Browse… and
   // Clear. OpenCode's settings show only when it is found or one is set.
   import { onMount } from "svelte";
-  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ModelOptions, type ProjectRepo, type Settings, api } from "../api";
+  import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ModelOptions, type OpensIn, type ProjectRepo, type Settings, api } from "../api";
   import { message } from "../pageSession.svelte";
   import SettingRow from "../SettingRow.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import StepSettings from "./StepSettings.svelte";
+  import { agentLong, placeOf } from "./names";
   import { modelValue, splitModel } from "./modelFields";
   import { type Os, keysHere, os, words } from "../platform";
 
@@ -70,6 +71,10 @@
 
   const agentsSettings = $derived(settings.agents ?? defaults);
   let view = $state<AgentsView | null>(null);
+  const OPENS = [
+    { agent: "claude", key: "claude_opens" },
+    { agent: "opencode", key: "opencode_opens" },
+  ] as const;
   /** The terminals each system has (slate-core's `Terminal::on`). */
   const TERMINALS: Record<Os, [AgentTerminal, string][]> = {
     mac: [["wezterm", "WezTerm"], ["terminal", "Terminal"], ["ghostty", "Ghostty"], ["iterm", "iTerm"]],
@@ -229,6 +234,20 @@
         {#each TERMINALS[os()] as [name, label] (name)}<option value={name}>{label}</option>{/each}
       </select>
     </SettingRow>
+    {#each OPENS as { agent, key } (agent)}
+      {#if view?.agents.find((a) => a.name === agent)?.shown}
+        <SettingRow
+          label="{agentLong(agent)} opens in"
+          help="Builds and Open in terminal. In its app a run is a new session with the prompt typed in: you press Enter there, choose the model there, and slate can't resume it or show whether it is working."
+          for="setting-opens-{agent}"
+        >
+          <select id="setting-opens-{agent}" class={select} value={agentsSettings[key]} onchange={(e) => save((a) => (a[key] = e.currentTarget.value as OpensIn))}>
+            <option value="terminal">A terminal</option>
+            <option value="app">{placeOf(agent, "app").replace(/^t/, "T")}</option>
+          </select>
+        </SettingRow>
+      {/if}
+    {/each}
     <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it." for="setting-idle">
       <input
         id="setting-idle"

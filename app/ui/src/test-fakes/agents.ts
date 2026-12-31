@@ -15,6 +15,9 @@ const MODEL_OPTIONS: Record<AgentKind, { source: ModelOptions["source"]; options
 
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
 export function agentsCommands(F: FakeState, cmd: string, args: Record<string, unknown>): unknown {
+  /** Settings → Agents has `agent` open in its own app (slate-core's `AgentsSettings::opens`). */
+  const opensInApp = (agent: AgentKind) =>
+    (agent === "claude" && F.settings.agents?.claude_opens === "app") || (agent === "opencode" && F.settings.agents?.opencode_opens === "app");
   switch (cmd) {
     case "agents": {
       const settings = F.settings.agents ?? defaultAgents();
@@ -80,7 +83,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       if (guard && !args.anyway) throw guard.reason ?? `${guard.id} is in progress: Build anyway runs it again`;
       const text = F.pagesOf(space)[path] ?? "";
       const kind = front(text, "type");
-      const mode = (args.mode as RunMode | null) ?? (kind === "ticket" ? "terminal" : "headless");
+      let mode = (args.mode as RunMode | null) ?? (kind === "ticket" ? "terminal" : "headless");
+      if (mode === "terminal" && opensInApp(agent)) mode = "app";
       // The run log is the session Page's: it gets a uid first (prepare_run).
       const owner = F.sessionPage(space, path);
       if (owner) F.ensureUid(space, owner);
@@ -153,7 +157,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
         run.running = false;
         run.ended = 1001;
       }
-      if (cmd === "agent_open_terminal") return F.startRun(space, args.path as string, "claude", "terminal", "");
+      if (cmd === "agent_open_terminal") return F.startRun(space, args.path as string, "claude", opensInApp("claude") ? "app" : "terminal", "");
       return cmd === "agent_stop" ? true : null;
     }
     case "agent_history":

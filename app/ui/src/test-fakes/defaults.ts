@@ -88,6 +88,8 @@ export const defaultAgents = (): AgentsSettings => ({
   cleanup_days: 7,
   in_order_session: "new-per-ticket",
   terminal: null,
+  claude_opens: "terminal",
+  opencode_opens: "terminal",
   sw_skills: "",
   claude: { headless: "claude -p <prompt>", interactive: "claude <prompt>" },
   opencode: { headless: "opencode run <prompt>", interactive: "opencode --prompt <prompt>" },

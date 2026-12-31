@@ -218,8 +218,8 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
       prompt,
       session: "u1",
       started: 1000,
-      ended: mode === "terminal" ? 1000 : null,
-      exit_code: mode === "terminal" ? 0 : null,
+      ended: mode !== "headless" ? 1000 : null,
+      exit_code: mode !== "headless" ? 0 : null,
       pages: [],
       running: mode === "headless",
     };
