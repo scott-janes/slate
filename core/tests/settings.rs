@@ -8,7 +8,7 @@ use slate_core::session::AppMode;
 
 use slate_core::settings::{
     Appearance, Editor, Keys, LineNumbers, LineWidth, Preview, PreviewLayout, SYSTEM_MONOSPACE,
-    Settings, Startup, Theme, default_font,
+    Settings, Startup, Theme, Updates, default_font,
 };
 use support::TempSpace;
 
@@ -51,6 +51,7 @@ fn custom() -> Settings {
             enabled: true,
             ..SemanticSettings::default()
         },
+        updates: Default::default(),
     }
 }
 
@@ -92,6 +93,10 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             semantic: SemanticSettings {
                 enabled: false,
                 ..SemanticSettings::default()
+            },
+            updates: Updates {
+                check: true,
+                install_without_app: true,
             },
         }
     );
@@ -357,7 +362,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
             "history": { "quiet_seconds": 60, "off": [], "auto_sync_spaces": [], "sync_without_app": false },
-            "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" }
+            "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" },
+            "updates": { "check": true, "install_without_app": true }
         })
     );
     json["keys"] = keys;

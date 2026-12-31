@@ -9,6 +9,7 @@ import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEd
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
+import type { UpdateView } from "./types/updates";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
 
 export * from "./types/settings";
@@ -17,6 +18,7 @@ export * from "./types/pages";
 export * from "./types/history";
 export * from "./types/board";
 export * from "./types/insights";
+export * from "./types/updates";
 
 /** The Tauri event the app sends each debounced batch of outside changes on. */
 export const PAGE_CHANGES_EVENT = "page-changes";
@@ -39,6 +41,11 @@ export const AGENT_EVENT = "agent-event";
 
 /** The event a window opens quick capture on, when the system-wide shortcut is pressed (`QUICK_CAPTURE` in app/src/app/mod.rs). */
 export const QUICK_CAPTURE_EVENT = "quick-capture";
+
+/** Sent to every window when a newer slate is found (`UPDATE_EVENT` in app/src/app/updates.rs). */
+export const UPDATE_EVENT = "update-found";
+/** Asks every window to save its Page before slate restarts, with the asking's number (`SAVE_PAGES_EVENT` there). */
+export const SAVE_PAGES_EVENT = "save-pages";
 
 export const api = {
   /** This window's Space. */
@@ -359,6 +366,19 @@ export const api = {
   agentActivity: () => invoke<Activity[]>("agent_activity"),
   onAgentEvent: (handler: (event: AgentEvent) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<AgentEvent>(AGENT_EVENT, (e) => handler(e.payload)),
+
+  /** Settings → Updates: the version running, and a newer one if one was found. */
+  updateView: () => invoke<UpdateView>("update_view"),
+  /** Looks for a newer slate now. */
+  checkForUpdates: () => invoke<UpdateView>("check_for_updates"),
+  /** Restart to update: slate ends before this answers, or it is what the restart would close (nothing is done, unless `anyway`). */
+  installUpdate: (anyway: boolean) => invoke<string | null>("install_update", { anyway }),
+  /** This window's answer to `onSavePages`: `unsaved` is a Page it couldn't save. */
+  pagesSaved: (asking: number, unsaved: string | null) => invoke<void>("pages_saved", { asking, unsaved }),
+  onUpdateFound: (handler: (view: UpdateView) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<UpdateView>(UPDATE_EVENT, (e) => handler(e.payload)),
+  onSavePages: (handler: (asking: number) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<number>(SAVE_PAGES_EVENT, (e) => handler(e.payload)),
 
   /** Whether slate was started by `slate capture`: true once, for the first window that asks. */
   takeCapture: () => invoke<boolean>("take_capture"),

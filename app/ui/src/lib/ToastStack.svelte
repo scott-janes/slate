@@ -20,6 +20,9 @@
     >
       <span class="toast-dot" aria-hidden="true"></span>
       <span class="min-w-0 flex-1 break-words">{t.text}</span>
+      {#if t.more}
+        <button class="btn btn-quiet btn-sm" onclick={() => t.more?.run()}>{t.more.label}</button>
+      {/if}
       {#if t.action}
         <button
           class="btn btn-secondary btn-sm"

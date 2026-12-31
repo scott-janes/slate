@@ -50,6 +50,7 @@ export function mountWindow(w: AppWindow): () => void {
     w.info.loadGitInfo();
   });
   const stopAgents = agents.start();
+  const stopUpdates = w.updates.start();
   // The system-wide quick-capture shortcut brought this window forward.
   const unlistenCapture = api.onQuickCapture(() => openCapture(w));
   // Presence fades on its own, and Claude's hooks change agent activity
@@ -79,6 +80,7 @@ export function mountWindow(w: AppWindow): () => void {
     stopAgents.then((stop) => stop()).catch(() => {});
     unlistenCapture.then((stop) => stop()).catch(() => {});
     window.clearInterval(presenceTimer);
+    stopUpdates();
     void session.flush();
   };
 }

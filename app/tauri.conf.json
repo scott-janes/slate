@@ -31,6 +31,12 @@
       "desktop": {
         "schemes": ["slate"]
       }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVEMjNGNTJCQjQyMTgzRkYKUldUL2d5RzBLL1VqWFNFdjdKeUdjb3pUQXY0RzhsRUNyWlFLS1dHeWx0T21rSmVnU20yM1BibksK",
+      "endpoints": ["https://github.com/scott-janes/slate/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {

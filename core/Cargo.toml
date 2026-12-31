@@ -15,6 +15,8 @@ base64 = "0.23"
 notify = "8"
 tempfile = "3"
 tantivy = "0.27.0"
+# Checks an update's signature, as Tauri's updater does.
+minisign-verify = "0.3.2"
 fastembed = { version = "8.1.2", optional = true, default-features = false, features = ["hf-hub-native-tls", "ort-download-binaries-native-tls", "fancy-regex"] }
 
 [features]
@@ -25,10 +27,19 @@ models = ["dep:fastembed"]
 # `SLATE_EMBEDDER=fake` (the fake embedder, no download) works only with
 # this, which the app's tests turn on; a release ignores the variable.
 fake-embedder = []
+# `SLATE_UPDATE_URL` and `SLATE_UPDATE_KEY` (a release of the tests' own,
+# signed with a key of theirs) work only with this, as above.
+fake-updates = []
 
 [dev-dependencies]
+# Throwaway keys, and signatures made with them.
+minisign = "0.11"
 tempfile = "3"
 serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Swaps two folders in one step; tempfile has it in the tree already.
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 trash = "5.4.2"

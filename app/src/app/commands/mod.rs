@@ -13,6 +13,7 @@ pub mod pages;
 pub mod search;
 pub mod settings;
 pub mod spaces;
+pub mod updates;
 
 /// Runs `f` on this window's Space, which must be `space` (the UI
 /// says which Space it means, so a command sent before a switch can't

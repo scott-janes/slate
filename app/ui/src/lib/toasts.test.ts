@@ -70,6 +70,24 @@ describe("toasts", () => {
     expect(texts()).toEqual([]);
   });
 
+  it("one that stays waits for its button or ×, through other toasts and time", async () => {
+    const toasts = setup();
+    const ran: string[] = [];
+    const button = (label: string) => ({ label, run: () => void ran.push(label) });
+    toasts.info("slate 0.4.1 is ready", button("Restart"), { more: button("What's new"), stay: true });
+    for (let i = 0; i < MAX_TOASTS; i++) toasts.info(`notice ${i}`);
+    toasts.info(null);
+    vi.advanceTimersByTime(TOAST_MS.error * 2);
+    flushSync();
+    expect(toasts.list.map((t) => t.text)).toEqual(["slate 0.4.1 is ready"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "What's new" }));
+    expect(toasts.list).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Restart" }));
+    expect(toasts.list).toEqual([]);
+    expect(ran).toEqual(["What's new", "Restart"]);
+  });
+
   it("× dismisses one", async () => {
     const toasts = setup();
     toasts.info("one");

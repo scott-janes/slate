@@ -57,6 +57,7 @@ mod spaces;
 mod sweep;
 mod sync;
 mod ticket_runs;
+mod updates;
 mod watch;
 mod window_space;
 mod windows;
@@ -72,6 +73,7 @@ pub use setup::*;
 pub use spaces::*;
 pub use sync::*;
 pub use ticket_runs::*;
+pub use updates::app_install;
 pub use watch::*;
 pub use window_space::*;
 pub use windows::*;
@@ -159,6 +161,8 @@ struct State {
     sweeping: AtomicBool,
     /// A sweep asked for: the running one goes round again.
     sweep_again: AtomicBool,
+    /// A newer slate, if one was found (see `updates`).
+    updates: updates::Updates,
 }
 
 impl State {
