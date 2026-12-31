@@ -21,6 +21,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
             "user.email=t@example.com",
             "-c",
             "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
         ])
         .args(args)
         .current_dir(dir)
@@ -377,6 +379,8 @@ fn reading_a_page_at_a_commit_refuses_a_path_outside_the_space() {
     }
 }
 
+/// Windows can't create a file named `*.md` (the name is illegal there).
+#[cfg(not(windows))]
 #[test]
 fn a_page_whose_name_looks_like_a_glob_commits_only_itself() {
     let (env, space) = repo(&[("a.md", "a\n"), ("*.md", "star\n")]);
@@ -632,4 +636,180 @@ fn fetch_without_a_remote_is_quiet_and_a_branch_with_no_upstream_says_so() {
         plain_space.ahead_behind().unwrap_err(),
         HistoryError::NotARepo(_)
     ));
+}
+
+/// An empty bare `empty.git` in `env`'s root: a remote nothing has been
+/// pushed to yet.
+fn empty_remote(env: &TempSpace) -> PathBuf {
+    let remote = env.root().join("empty.git");
+    git(
+        env.root(),
+        &[
+            "init",
+            "--quiet",
+            "--bare",
+            "--initial-branch=main",
+            remote.to_str().unwrap(),
+        ],
+    );
+    remote
+}
+
+#[test]
+fn remote_is_none_until_one_is_set_and_origin_answers_before_any_other() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    assert_eq!(space.remote(), None);
+    assert!(!space.has_remote());
+
+    let url = env.root().join("remote.git").to_str().unwrap().to_string();
+    space.set_remote(&url).unwrap();
+    assert_eq!(space.remote().as_deref(), Some(url.as_str()));
+    assert!(space.has_remote());
+
+    // Another remote beside origin: origin still answers.
+    let other = env.root().join("other.git").to_str().unwrap().to_string();
+    git(&env.dir(), &["remote", "add", "upstream", &other]);
+    assert_eq!(space.remote().as_deref(), Some(url.as_str()));
+
+    // Setting it again changes origin's URL, not adding another remote.
+    space.set_remote(&other).unwrap();
+    assert_eq!(space.remote().as_deref(), Some(other.as_str()));
+    let remotes = git(&env.dir(), &["remote"]);
+    assert_eq!(
+        remotes.lines().count(),
+        2,
+        "still just origin and upstream, no third: {remotes}"
+    );
+
+    // A Space whose only remote isn't called origin: the first one answers.
+    let (env2, space2) = repo(&[("a.md", "a\n")]);
+    let only = env2.root().join("only.git").to_str().unwrap().to_string();
+    git(&env2.dir(), &["remote", "add", "upstream", &only]);
+    assert_eq!(space2.remote().as_deref(), Some(only.as_str()));
+}
+
+#[test]
+fn set_remote_refuses_a_space_that_isnt_a_repo_and_a_url_it_cant_read() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let url = env.root().join("remote.git").to_str().unwrap().to_string();
+
+    // A space or a newline: git would take it as two words, or a blob of
+    // them, so the URL is refused before git sees it.
+    let err = space.set_remote(&format!("{url} elsewhere")).unwrap_err();
+    assert!(matches!(err, HistoryError::BadUrl { .. }), "{err}");
+    assert!(err.to_string().contains("space or newline"), "{err}");
+    let err = space
+        .set_remote(&format!("{url}\nhttps://x.git"))
+        .unwrap_err();
+    assert!(matches!(err, HistoryError::BadUrl { .. }), "{err}");
+    assert!(matches!(
+        space.set_remote("   ").unwrap_err(),
+        HistoryError::BadUrl { .. }
+    ));
+    assert!(!space.has_remote(), "nothing was set");
+
+    // A folder that isn't a repository at all.
+    let plain = TempSpace::new();
+    let plain_space = plain.spaces().default_space().clone();
+    assert!(matches!(
+        plain_space.set_remote(&url).unwrap_err(),
+        HistoryError::NotARepo(_)
+    ));
+}
+
+#[test]
+fn test_remote_answers_for_a_remote_and_says_why_for_one_it_cant_reach() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = bare_remote(&env, &space);
+    space.test_remote(remote.to_str().unwrap()).unwrap();
+
+    // An empty remote answers too: nothing to list is a success, so this
+    // must not use `--exit-code` (which calls that a failure).
+    let empty = empty_remote(&env);
+    space.test_remote(empty.to_str().unwrap()).unwrap();
+
+    // A URL that isn't there: git's own message, as an error.
+    let missing = env.root().join("nope.git").to_str().unwrap().to_string();
+    let err = space.test_remote(&missing).unwrap_err();
+    assert!(matches!(err, HistoryError::Git { .. }), "{err}");
+    assert!(err.to_string().contains("ls-remote"), "{err}");
+    assert!(
+        err.to_string()
+            .contains("does not appear to be a git repository"),
+        "{err}"
+    );
+
+    // A URL with a space in it never reaches git.
+    let err = space.test_remote("/a/b c").unwrap_err();
+    assert!(matches!(err, HistoryError::BadUrl { .. }), "{err}");
+}
+
+#[test]
+fn clone_into_makes_a_new_space_from_a_remote_and_wont_overwrite_a_folder() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = bare_remote(&env, &space);
+    let url = remote.to_str().unwrap().to_string();
+
+    // Its parents are made on the way.
+    let target = env.root().join("new/cloned");
+    Space::clone_into(&target, &url).unwrap();
+    assert_eq!(std::fs::read_to_string(target.join("a.md")).unwrap(), "a\n");
+    assert!(target.join(".git").exists(), "a repository, to be a Space");
+
+    // An existing empty folder is fine; one with Pages in it is refused.
+    let blank = env.root().join("blank");
+    std::fs::create_dir_all(&blank).unwrap();
+    Space::clone_into(&blank, &url).unwrap();
+    assert!(blank.join("a.md").is_file());
+
+    let full = env.root().join("full");
+    std::fs::create_dir_all(&full).unwrap();
+    std::fs::write(full.join("keep.md"), "mine\n").unwrap();
+    let err = Space::clone_into(&full, &url).unwrap_err();
+    assert!(err.to_string().contains("isn't an empty folder"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(full.join("keep.md")).unwrap(),
+        "mine\n",
+        "the folder was left as it was"
+    );
+
+    // An empty remote clones as a repository with no commits yet.
+    let empty = empty_remote(&env);
+    let fresh = env.root().join("fresh");
+    Space::clone_into(&fresh, empty.to_str().unwrap()).unwrap();
+    assert!(fresh.join(".git").exists());
+    assert!(!fresh.join("a.md").exists());
+}
+
+#[test]
+fn a_first_push_to_an_empty_remote_sets_the_upstream() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    let remote = empty_remote(&env);
+    let url = remote.to_str().unwrap().to_string();
+
+    space.set_remote(&url).unwrap();
+    assert_eq!(space.remote().as_deref(), Some(url.as_str()));
+    assert!(!space.has_upstream(), "nothing pushed yet");
+
+    space.push().unwrap();
+    assert!(space.has_upstream(), "the push set the upstream");
+    assert_eq!(space.ahead_behind().unwrap(), (0, 0));
+    let on_remote = git(env.root(), &["--git-dir", &url, "branch", "--list"]);
+    assert!(on_remote.contains("main"), "{on_remote}");
+}
+
+#[test]
+fn a_branch_not_named_main_pushes_and_sets_its_own_upstream() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+    git(&env.dir(), &["checkout", "--quiet", "-b", "work"]);
+    let remote = empty_remote(&env);
+    let url = remote.to_str().unwrap().to_string();
+
+    space.set_remote(&url).unwrap();
+    space.push().unwrap();
+    assert!(space.has_upstream());
+    assert_eq!(space.ahead_behind().unwrap(), (0, 0));
+    let on_remote = git(env.root(), &["--git-dir", &url, "branch", "--list"]);
+    assert!(on_remote.contains("work"), "{on_remote}");
+    assert_eq!(space.remote().as_deref(), Some(url.as_str()));
 }

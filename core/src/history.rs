@@ -4,8 +4,11 @@
 //! `slate (outside): …` for changes the app saw come from elsewhere), with
 //! the paths in the body. Per Page: its history ([`Space::page_history`]),
 //! its text at a commit, a commit's diff, a restore, and who last changed
-//! each line ([`Space::page_blame`]). Plus the Space's remote, push and
-//! sync: [`Space::fetch`], [`Space::ahead_behind`] and [`Space::pull`].
+//! each line ([`Space::page_blame`]). Plus the Space's remote and sync:
+//! setting it up ([`Space::remote`], [`Space::set_remote`],
+//! [`Space::test_remote`], [`Space::clone_into`]) and the branch against
+//! its upstream ([`Space::push`], [`Space::fetch`], [`Space::ahead_behind`],
+//! [`Space::pull`]).
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -143,6 +146,10 @@ pub enum HistoryError {
         "local and remote both changed: this branch is {ahead} commit(s) ahead and {behind} behind; merge or rebase them, then pull again"
     )]
     Diverged { ahead: u32, behind: u32 },
+    #[error("that's not a remote URL: {problem}")]
+    BadUrl { problem: String },
+    #[error("can't clone into {}: {problem}", folder.display())]
+    Clone { folder: PathBuf, problem: String },
     #[error(transparent)]
     Page(#[from] PageError),
 }
@@ -154,7 +161,9 @@ pub enum HistoryError {
 /// optional locks or prompts, literal pathspecs), not yet run.
 fn git_cmd(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.args(["-c", "core.fsmonitor=false"])
+    // Pages are LF text: a Windows checkout must not rewrite them to CRLF
+    // (the diff, the blame and a Page's exact text depend on it).
+    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -213,6 +222,20 @@ fn checked_hash(hash: &str) -> Result<&str, HistoryError> {
     } else {
         Err(HistoryError::BadHash(hash.to_string()))
     }
+}
+
+/// A remote URL as the UI typed it: one word, no space or newline in it,
+/// so a pasted blob can't reach git as something else. Spaces off the ends.
+fn checked_url(url: &str) -> Result<&str, HistoryError> {
+    let url = url.trim();
+    let problem = if url.is_empty() {
+        "it's empty".to_string()
+    } else if url.chars().any(char::is_whitespace) {
+        format!("`{url}` has a space or newline in it")
+    } else {
+        return Ok(url);
+    };
+    Err(HistoryError::BadUrl { problem })
 }
 
 /// `N page(s)`.
@@ -569,6 +592,74 @@ impl Space {
             return Ok(Vec::new());
         }
         Ok(parse_blame(&String::from_utf8_lossy(&out.stdout)))
+    }
+
+    /// The URL the Space's repository pushes to (`origin`'s, else the
+    /// first remote's); `None` when it isn't a repository or has no remote.
+    pub fn remote(&self) -> Option<String> {
+        let dir = self.repo().ok()?;
+        let names = git_ok(dir, &["remote"]).ok()?;
+        let name = names
+            .lines()
+            .find(|n| *n == "origin")
+            .or_else(|| names.lines().next())?;
+        let url = git_ok(dir, &["remote", "get-url", name]).ok()?;
+        let url = url.trim();
+        (!url.is_empty()).then(|| url.to_string())
+    }
+
+    /// Points `origin` at `url`, adding the remote when the repository has
+    /// none, so the next [`Self::push`] has somewhere to go. Refuses a URL
+    /// with a space or newline in it, and a Space that isn't a repository.
+    pub fn set_remote(&self, url: &str) -> Result<(), HistoryError> {
+        let dir = self.repo()?;
+        let url = checked_url(url)?;
+        let origin =
+            git_ok(dir, &["remote"]).is_ok_and(|out| out.lines().any(|name| name == "origin"));
+        if origin {
+            git_ok(dir, &["remote", "set-url", "origin", "--", url])?;
+        } else {
+            git_ok(dir, &["remote", "add", "origin", "--", url])?;
+        }
+        Ok(())
+    }
+
+    /// Whether `url` answers: `git ls-remote` against it, so the UI can
+    /// offer a URL before a Space is wired to it. No `--exit-code`: an
+    /// empty remote's nothing-to-list is a success, not a failure.
+    pub fn test_remote(&self, url: &str) -> Result<(), HistoryError> {
+        let dir = self.repo()?;
+        let url = checked_url(url)?;
+        git_ok(dir, &["ls-remote", "--quiet", "--", url])?;
+        Ok(())
+    }
+
+    /// Clones `url` into `folder` for a new Space: parents are made, an
+    /// existing folder must be empty (a clone over Pages would hide them),
+    /// and an empty remote clones as a repository with no commits yet.
+    pub fn clone_into(folder: &Path, url: &str) -> Result<(), HistoryError> {
+        let url = checked_url(url)?;
+        let problem = |text: &str| HistoryError::Clone {
+            folder: folder.to_path_buf(),
+            problem: text.to_string(),
+        };
+        if folder.exists() {
+            let empty = std::fs::read_dir(folder)
+                .map_err(|e| problem(&e.to_string()))?
+                .next()
+                .is_none();
+            if !empty {
+                return Err(problem("it isn't an empty folder"));
+            }
+        }
+        let parent = folder.parent().filter(|p| !p.as_os_str().is_empty());
+        if let Some(dir) = parent {
+            std::fs::create_dir_all(dir).map_err(|e| problem(&e.to_string()))?;
+        }
+        let cwd = parent.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let dest = folder.to_string_lossy().into_owned();
+        git_ok(&cwd, &["clone", "--quiet", "--", url, &dest])?;
+        Ok(())
     }
 
     /// Whether the Space's repository has a remote to push to.

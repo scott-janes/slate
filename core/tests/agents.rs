@@ -515,14 +515,17 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
             .to_string()
             .contains("sw skills folder")
     );
+    // A path's `\` on Windows: compare with `/` so the same expectations
+    // hold on every platform.
+    let slashed = |s: &str| s.replace('\\', "/");
     assert_eq!(
-        shipped,
+        slashed(&shipped),
         "Read the skill at /data/.plugin/skills/grill/SKILL.md and follow it, \
          with the argument \"/s/plans/v1/plan.md\".",
         "an empty sw skills folder means the skills slate ships"
     );
     assert_eq!(
-        opencode,
+        slashed(&opencode),
         "Read the skill at /Users/me/git/sw-dev/skills/grill/SKILL.md and follow it, \
          with the argument \"/s/plans/v1/plan.md\".",
         "a filled-in sw skills folder wins"

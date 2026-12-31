@@ -7,7 +7,7 @@
 // Space's Board counts (the status bar's `N awaiting · M doing`). Each read
 // keeps only the newest answer (`latest`).
 import { untrack } from "svelte";
-import { api, type Backlink, type GitState, type GrillRound, type OpenCounts } from "../api";
+import { api, type Backlink, type GitState, type GrillRound, type HistoryInfo, type OpenCounts } from "../api";
 import { frontmatterFields } from "../frontmatter";
 import type { GitInfo } from "../gitsigns";
 import { latest } from "../latest";
@@ -19,6 +19,8 @@ const COUNTS_DELAY_MS = 200;
 
 export class PageInfo {
   git = $state<GitState | null>(null);
+  /** The Space's repository info (remote, upstream, ahead/behind) for the status bar's sync badge. */
+  history = $state<HistoryInfo | null>(null);
   /** The open Page's last commit and blame, for the editor's gitsigns. */
   gitInfo = $state<GitInfo | null>(null);
   counts = $state<OpenCounts | null>(null);
@@ -130,14 +132,29 @@ export class PageInfo {
     const space = this.w.space;
     if (!space?.exists) {
       this.git = null;
+      this.history = null;
       return;
     }
     const name = space.name;
     api.gitState().then(
       (g) => {
-        if (this.w.space?.name === name) this.git = g;
+        if (this.w.space?.name !== name) return;
+        this.git = g;
+        if (g) {
+          api.historyInfo(name).then(
+            (h) => {
+              if (this.w.space?.name === name) this.history = h;
+            },
+            () => (this.history = null),
+          );
+        } else {
+          this.history = null;
+        }
       },
-      () => (this.git = null),
+      () => {
+        this.git = null;
+        this.history = null;
+      },
     );
   }
 

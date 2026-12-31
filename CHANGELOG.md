@@ -5,9 +5,14 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
-- **Space sync (core):** `Space::fetch`, `has_upstream`, `ahead_behind` and
-  `pull` (fast-forward only; refuses when local and remote both moved).
-  No UI yet.
+- **Sync a Space with a remote:** core `fetch`, `ahead_behind` and
+  fast-forward `pull` (refuses a diverged branch), `SPC g s` and the
+  status bar's `↑ahead ↓behind` badge, Sync in REVIEW's History list and
+  the branch menu; **Settings → Spaces → Sync** sets a Space's remote URL
+  (Test with `git ls-remote`, Set, Sync now) and **Clone a Space from a
+  remote**; **auto-sync** (`[history] auto_sync`, on by default) pushes
+  each commit and pulls at start and every five minutes. Push-only `P` in
+  History stays.
 - **CI:** GitHub Actions workflow — Linux checks (file sizes, version,
   plugin check, fmt, clippy, Rust tests, svelte-check, UI tests), Windows
   cargo checks, and tag builds bundling deb/AppImage, NSIS and app/dmg.

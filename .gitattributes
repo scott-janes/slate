@@ -1,0 +1,8 @@
+# LF everywhere: slate's Pages, templates, format-doc fixtures and tests are
+# exact-text (a CRLF checkout on Windows breaks the template tests).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.icns binary
+*.ico binary

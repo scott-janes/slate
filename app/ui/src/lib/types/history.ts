@@ -15,6 +15,8 @@ export interface GitState {
 export interface HistorySettings {
   quiet_seconds: number;
   off: string[];
+  /** Sync every Space with a remote after slate commits it, at start and periodically. */
+  auto_sync: boolean;
 }
 
 /** Who made a change, as slate's commit subjects say (slate-core `history::By`). */
@@ -93,6 +95,20 @@ export interface HistoryInfo {
   repo: boolean;
   remote: boolean;
   auto_commit: boolean;
+  /** The branch tracks an upstream (`ahead`/`behind` are known then). */
+  upstream: boolean;
+  /** Commits only on the branch, as last fetched. */
+  ahead: number;
+  /** Commits only on the upstream, as last fetched. */
+  behind: number;
+}
+
+/** What a sync did (slate-core `app::history::SyncOutcome`). */
+export interface SyncOutcome {
+  pulled: boolean;
+  pushed: boolean;
+  ahead: number;
+  behind: number;
 }
 
 /** An uncommitted Page (slate-core `git::GitPage`). */

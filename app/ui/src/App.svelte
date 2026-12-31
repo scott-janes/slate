@@ -388,6 +388,7 @@
     : [w.settings.settings.keys.leader === "space" ? "SPC" : w.settings.settings.keys.leader, ...w.leader.prefix].join(" ")}
   space={w.space?.name ?? null}
   git={w.info.git}
+  history={w.info.history}
   path={session.page?.path ?? null}
   counts={session.page ? w.info.counts : null}
   editor={session.page ? w.editorStatus : null}

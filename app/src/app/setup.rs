@@ -165,6 +165,16 @@ pub fn run(
                 std::thread::spawn(move || {
                     super::sweep::sweep_soon(&handle);
                     super::cleanup::clean_up_soon(&handle);
+                    // Auto-sync every Space with a remote at start, then
+                    // every few minutes (not on this thread).
+                    let sync_handle = handle.clone();
+                    std::thread::spawn(move || {
+                        super::history::auto_sync_all(&sync_handle);
+                        loop {
+                            std::thread::sleep(super::history::AUTO_SYNC_EVERY);
+                            super::history::auto_sync_all(&sync_handle);
+                        }
+                    });
                     let mut swept = std::time::Instant::now();
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(60));
@@ -330,6 +340,11 @@ pub fn run(
             commands::history::history_info,
             commands::history::git_init,
             commands::history::push,
+            commands::history::sync,
+            commands::history::space_remote,
+            commands::history::set_space_remote,
+            commands::history::test_space_remote,
+            commands::history::clone_space,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,

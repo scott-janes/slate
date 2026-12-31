@@ -356,7 +356,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute", "show_frontmatter": true },
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
-            "history": { "quiet_seconds": 60, "off": [] },
+            "history": { "quiet_seconds": 60, "off": [], "auto_sync": true },
             "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" }
         })
     );

@@ -112,6 +112,8 @@ fn split_dirs(env: &TempSpace) -> Dirs {
         .with_data_root(env.root().join("data"))
 }
 
+/// The files under `dir`, by `/`-separated relative path so one
+/// expectation holds on every platform (Windows paths have `\`).
 fn files_under(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -122,7 +124,7 @@ fn files_under(dir: &Path) -> Vec<String> {
                 stack.push(path);
             } else {
                 let rel = path.strip_prefix(dir).unwrap();
-                found.push(rel.to_string_lossy().into_owned());
+                found.push(rel.to_string_lossy().replace('\\', "/"));
             }
         }
     }

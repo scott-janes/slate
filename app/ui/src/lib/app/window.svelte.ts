@@ -177,6 +177,7 @@ export class AppWindow {
       keep: () => void keepMyEdits(this),
       close: () => void closeCompare(this),
     },
+    refreshGit: () => this.info.refreshGit(),
   });
 
   /** INSIGHTS' range, Space and tile, shared by its view and sidebar. */

@@ -76,6 +76,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   "recent-pages": ["palette", "which-key", "title-bar"],
   "resume-search": ["palette", "which-key", "title-bar"],
   history: ["palette", "which-key", "status-bar"],
+  sync: ["palette", "which-key", "status-bar"],
   "close-page": ["palette", "which-key", "write-header", "editor-menu"],
   board: ["palette", "which-key", "title-bar"],
   today: ["palette", "which-key", "title-bar"],
@@ -396,7 +397,7 @@ export const SCOPES: Scope[] = [
   {
     id: "review-history",
     rows: fromReview(HISTORY_KEYS),
-    places: { open: ["row"], restore: ["button"], push: ["button"] },
+    places: { open: ["row"], restore: ["button"], push: ["button"], sync: ["button"] },
   },
   {
     id: "insights",

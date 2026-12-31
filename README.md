@@ -197,12 +197,15 @@ Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
 
 ## Syncing a Space
 
-A Space is a git repository, so syncing it across machines is git: add a
-remote (a bare repo on your own server over SSH, or GitHub/Gitea) and
-slate's core can `fetch`, report how far ahead/behind the branch is, and
-fast-forward `pull` (it refuses when both sides changed — merge by hand
-in that case). No UI yet; it's under way, see
-[Roadmap](#roadmap).
+A Space is a git repository, so syncing it across machines is git: a bare
+repo on your own server over SSH, or GitHub/Gitea. **Settings (`⌘,`) →
+Spaces → Sync** sets each Space's remote URL (Test checks it with
+`git ls-remote`), runs **Sync now** (fast-forward pull, then push) and
+**Clone a Space from a remote** into a folder. Offline is free — the local
+repo is the source of truth; `SPC g s` syncs from anywhere, the status bar
+shows `↑ahead ↓behind`, and a diverged branch is refused rather than merged
+(merge by hand with `git`, then sync again). **Auto-sync** (on by default)
+pushes each commit, pulls at start and checks every five minutes.
 
 ## Agent and MCP integration
 

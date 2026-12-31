@@ -120,6 +120,10 @@
           if (!review.info?.remote) return false;
           void review.push();
           return;
+        case "sync":
+          if (!review.info?.remote) return false;
+          void review.sync();
+          return;
       }
       return false;
     },
@@ -142,7 +146,10 @@
   {:else if source === "history"}
     <p class={heading} aria-hidden="true">History</p>
     {#if review.info?.remote}
-      <button class="btn btn-secondary btn-sm mx-2 mb-1 self-start" onclick={() => void review.push()}>Push <kbd>P</kbd></button>
+      <div class="mx-2 mb-1 flex gap-2 self-start">
+        <button class="btn btn-secondary btn-sm" onclick={() => void review.sync()}>Sync <kbd>S</kbd></button>
+        <button class="btn btn-secondary btn-sm" onclick={() => void review.push()}>Push <kbd>P</kbd></button>
+      </div>
     {/if}
     <ul aria-label="History">
       {#each review.log as c (c.hash)}

@@ -40,6 +40,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC f b` | `recent-pages` | Open or recent Pages | palette | → title bar search menu |
 | `SPC f r` | `resume-search` | Resume last search | palette | → title bar search menu |
 | `SPC g g` | `history` | History | palette | → status bar branch menu |
+| `SPC g s` | `sync` | Sync | palette | → status bar branch menu, History's Sync button |
 | `SPC q` | `close-page` | Close Page | palette | → WRITE header ×, editor menu |
 | `SPC b b` | `board` | Board | palette, BOARD tab | — (mode tab) |
 | `SPC b t` | `today` | Today | palette, TODAY tab | — |

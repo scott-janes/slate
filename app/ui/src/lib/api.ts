@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry } from "./types/history";
+import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -97,6 +97,15 @@ export const api = {
   gitInit: (space: string) => invoke<void>("git_init", { space }),
   /** Pushes the Space's branch to its remote. */
   push: (space: string) => invoke<void>("push", { space }),
+  sync: (space: string) => invoke<SyncOutcome>("sync", { space }),
+  /** The Space's remote URL (null when it has none). */
+  spaceRemote: (space: string) => invoke<string | null>("space_remote", { space }),
+  /** Points the Space's remote at `url` (creating it when there is none). */
+  setSpaceRemote: (space: string, url: string) => invoke<void>("set_space_remote", { space, url }),
+  /** Is `url` reachable (`git ls-remote`)? Rejects with the git error. */
+  testSpaceRemote: (space: string, url: string) => invoke<void>("test_space_remote", { space, url }),
+  /** Clones `url` into `folder` and adds it as the Space `name`. */
+  cloneSpace: (name: string, folder: string, url: string) => invoke<SpaceInfo[]>("clone_space", { name, folder, url }),
   /** The commits that changed a Page, newest first. */
   pageHistory: (space: string, path: string) => invoke<Commit[]>("page_history", { space, path }),
   /** The Space's latest commits, newest first. */

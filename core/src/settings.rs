@@ -49,6 +49,9 @@ pub struct History {
     pub quiet_seconds: u32,
     /// Spaces (by name) slate never commits.
     pub off: Vec<String>,
+    /// Sync every Space with a remote after slate commits it, at start and
+    /// periodically (pull fast-forward, then push). Off: sync by hand only.
+    pub auto_sync: bool,
 }
 
 impl Default for History {
@@ -56,6 +59,7 @@ impl Default for History {
         Self {
             quiet_seconds: crate::history::DEFAULT_QUIET.as_secs() as u32,
             off: Vec::new(),
+            auto_sync: true,
         }
     }
 }
@@ -83,6 +87,8 @@ pub enum LeaderAction {
     RecentPages,
     ResumeSearch,
     History,
+    /// Sync the Space's branch with its remote (pull ff-only, then push).
+    Sync,
     ClosePage,
     Board,
     Today,
@@ -139,13 +145,14 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 39] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
         Self::RecentPages,
         Self::ResumeSearch,
         Self::History,
+        Self::Sync,
         Self::ClosePage,
         Self::Board,
         Self::Today,
@@ -189,6 +196,7 @@ impl LeaderAction {
             Self::RecentPages => "recent-pages",
             Self::ResumeSearch => "resume-search",
             Self::History => "history",
+            Self::Sync => "sync",
             Self::ClosePage => "close-page",
             Self::Board => "board",
             Self::Today => "today",
@@ -233,6 +241,7 @@ impl LeaderAction {
             Self::RecentPages => "fb",
             Self::ResumeSearch => "fr",
             Self::History => "gg",
+            Self::Sync => "gs",
             Self::ClosePage => "q",
             Self::Board => "bb",
             Self::Today => "bt",
@@ -280,6 +289,7 @@ impl LeaderAction {
             Self::RecentPages => "Open or recent Pages",
             Self::ResumeSearch => "Resume last search",
             Self::History => "History",
+            Self::Sync => "Sync",
             Self::ClosePage => "Close Page",
             Self::Board => "Board",
             Self::Today => "Today",
