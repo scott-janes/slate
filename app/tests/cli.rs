@@ -27,6 +27,10 @@ fn migrate(root: &std::path::Path, args: &[&str]) -> std::process::Output {
         .env("HOME", root.join("home"))
         .env_remove("SLATE_CACHE_DIR")
         .env_remove("SLATE_DATA_DIR")
+        .env_remove("LOCALAPPDATA")
+        .env_remove("APPDATA")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("XDG_DATA_HOME")
         .output()
         .expect("run slate migrate-status")
 }
@@ -53,7 +57,7 @@ fn migrate_status_dry_runs_then_rewrites_and_commits_once() {
     std::fs::write(
         root.path().join("config/config.toml"),
         format!(
-            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            "[[space]]\nname = \"notes\"\npath = '{}'\n",
             space.display()
         ),
     )
@@ -112,7 +116,7 @@ fn migrate_sessions_moves_plans_agent_session_lines_to_the_data_dir() {
     std::fs::write(
         root.path().join("config/config.toml"),
         format!(
-            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            "[[space]]\nname = \"notes\"\npath = '{}'\n",
             space.display()
         ),
     )
@@ -128,6 +132,8 @@ fn migrate_sessions_moves_plans_agent_session_lines_to_the_data_dir() {
             .env("HOME", root.path().join("home"))
             .env("SLATE_DATA_DIR", &data)
             .env_remove("SLATE_CACHE_DIR")
+            .env_remove("LOCALAPPDATA")
+            .env_remove("XDG_CACHE_HOME")
             .output()
             .expect("run slate migrate-sessions")
     };

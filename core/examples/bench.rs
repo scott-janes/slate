@@ -124,7 +124,7 @@ fn main() {
     write(
         &config_dir.join("config.toml"),
         &format!(
-            "[[space]]\nname = \"bench\"\npath = \"{}\"\n",
+            "[[space]]\nname = \"bench\"\npath = '{}'\n",
             space_dir.display()
         ),
     );

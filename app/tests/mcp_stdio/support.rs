@@ -67,6 +67,9 @@ impl McpSession {
         // Never the real caches or data, whatever the shell exports.
         command.env_remove("SLATE_CACHE_DIR");
         command.env_remove("SLATE_DATA_DIR");
+        for platform in ["LOCALAPPDATA", "APPDATA", "XDG_CACHE_HOME", "XDG_DATA_HOME"] {
+            command.env_remove(platform);
+        }
         for (key, value) in env {
             command.env(key, value);
         }

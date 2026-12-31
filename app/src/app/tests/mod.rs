@@ -27,7 +27,7 @@ fn config_with_space(root: &std::path::Path) -> SpacesConfig {
     std::fs::write(
         root.join("config/config.toml"),
         format!(
-            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            "[[space]]\nname = \"notes\"\npath = '{}'\n",
             space.display()
         ),
     )

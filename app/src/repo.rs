@@ -156,7 +156,7 @@ mod tests {
         std::fs::write(
             dir.join("config/config.toml"),
             format!(
-                "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+                "[[space]]\nname = \"notes\"\npath = '{}'\n",
                 notes.display()
             ),
         )

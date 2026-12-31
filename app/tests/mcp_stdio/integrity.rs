@@ -35,7 +35,12 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<Vec<u8>>>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
-            let rel = path.strip_prefix(root).unwrap().display().to_string();
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .display()
+                .to_string()
+                .replace('\\', "/");
             if path.is_dir() {
                 out.insert(format!("{rel}/"), None);
                 walk(root, &path, out);
