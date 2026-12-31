@@ -310,7 +310,8 @@ fn copy_for_claude_gives_the_pages_sw_command_with_its_absolute_path() {
         format!(
             "/sw:build \"{}\"",
             root.path()
-                .join("notes/plans/tickets/TICK-001.md")
+                .join("notes")
+                .join("plans/tickets/TICK-001.md")
                 .display()
         )
     );
