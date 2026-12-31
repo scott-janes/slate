@@ -42,12 +42,41 @@ export function spaceAdded(w: AppWindow, list: SpaceInfo[], name: string) {
   void chooseSpace(w, name, false);
 }
 
-export const createSpace = (w: AppWindow) =>
-  fillSpace(w, () => api.createSpace(), "Couldn't create the Space");
+export async function createSpace(w: AppWindow) {
+  try {
+    show(w, await api.createSpace());
+  } catch (e) {
+    w.toasts.error(`Couldn't create the Space: ${message(e)}`);
+  }
+}
 
-/** Clones the remote `url` as this window's missing Space folder. */
-export const cloneMissingSpace = (w: AppWindow, url: string) =>
-  fillSpace(w, () => api.cloneMissingSpace(url), "Couldn't get the Space");
+/** A Space on a server slate set up: the server's address, and its name there. */
+export interface OnServer {
+  address: string;
+  from: string;
+}
+
+/** Where `url` is, when it has the form of the ones slate gives its servers' Spaces. */
+export function onOwnServer(url: string): OnServer | null {
+  const found = /^ssh:\/\/git@(\[[^\]]+\]|[^/:]+):\d+\/slate\/([^/]+?)(?:\.git)?\/?$/.exec(url);
+  return found ? { address: found[1]!, from: found[2]! } : null;
+}
+
+/**
+ * Clones the remote `url` as this window's missing Space folder. A server
+ * slate set up lets in only computers slate gave a key, so a clone from one
+ * that fails says where it is: to be got with the server's login instead.
+ */
+export async function cloneMissingSpace(w: AppWindow, url: string): Promise<OnServer | null> {
+  try {
+    show(w, await api.cloneMissingSpace(url));
+  } catch (e) {
+    const server = onOwnServer(url);
+    if (server) return server;
+    w.toasts.error(`Couldn't get the Space: ${message(e)}`);
+  }
+  return null;
+}
 
 /** Gets `from` off the user's own server as this window's missing Space, and keeps it synced; throws why not. */
 export async function getFromServer(w: AppWindow, login: ServerLogin, from: string) {
@@ -60,15 +89,6 @@ function show(w: AppWindow, space: SpaceView) {
   w.loadSpaces();
   w.info.refreshGit();
   w.toasts.error(null);
-}
-
-/** Makes this window's missing Space folder with `make`, then shows it. */
-async function fillSpace(w: AppWindow, make: () => Promise<SpaceView>, problem: string) {
-  try {
-    show(w, await make());
-  } catch (e) {
-    w.toasts.error(`${problem}: ${message(e)}`);
-  }
 }
 
 export async function setMcpAccess(w: AppWindow, name: string, access: McpAccess) {

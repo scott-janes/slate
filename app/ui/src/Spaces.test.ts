@@ -285,6 +285,28 @@ describe("a Space whose folder is missing (first run: ~/chalk)", () => {
     expect(within(offer).getByRole("button", { name: "Create it (git init)" })).toBeInTheDocument();
   });
 
+  it("a clone refused by a server slate set up asks for the server's login instead", async () => {
+    const backend = fakeBackend({ "plan.md": "# Plan\n" }, { spaces: CHALK });
+    backend.fail("clone_missing_space", "git clone failed: Host key verification failed.");
+    render(App);
+    const offer = await screen.findByRole("region", { name: "Create Space" });
+
+    await userEvent.click(within(offer).getByRole("button", { name: "Get it from a remote…" }));
+    await userEvent.type(within(offer).getByRole("textbox", { name: "Remote URL" }), "ssh://git@box:2222/slate/notes.git{Enter}");
+
+    expect(await within(offer).findByText(/box looks like a server slate set up/)).toBeInTheDocument();
+    expect(within(offer).getByRole("textbox", { name: "Server address" })).toHaveValue("box");
+    expect(within(offer).getByRole("textbox", { name: "Space on the server" })).toHaveValue("notes");
+    expect(screen.queryByText(/Host key verification/)).not.toBeInTheDocument();
+    await userEvent.type(within(offer).getByRole("textbox", { name: "Server username" }), "me{Enter}");
+    await userEvent.click(await within(offer).findByRole("button", { name: "It's my server, continue" }));
+
+    expect(await screen.findByRole("button", { name: "plan" })).toBeInTheDocument();
+    expect(backend.of("get_from_server").map((c) => c.args)).toEqual([
+      { from: "notes", login: { address: "box", user: "me", password: "", fingerprint: "SHA256:box" } },
+    ]);
+  });
+
   it("offers to get it from my server: its fingerprint first, then the Space, synced from then on", async () => {
     const backend = fakeBackend({ "plan.md": "# Plan\n" }, { spaces: CHALK });
     render(App);

@@ -8,8 +8,10 @@
   import { message } from "./pageSession.svelte";
 
   interface Props {
-    /** The Space here. */
+    /** The Space here; to `get` one, its name there. */
     space: string;
+    /** The server's address, when it is known. */
+    at?: string;
     /** `upload` it to the server, or `get` one from there. */
     does: "upload" | "get";
     /** Does it, once the server is confirmed; throws why not. */
@@ -18,9 +20,10 @@
     oncancel: () => void;
   }
 
-  let { space, does, run, report, oncancel }: Props = $props();
+  let { space, at = "", does, run, report, oncancel }: Props = $props();
 
-  let address = $state("");
+  // svelte-ignore state_referenced_locally
+  let address = $state(at);
   let user = $state("");
   let password = $state("");
   let openWeb = $state(false);
