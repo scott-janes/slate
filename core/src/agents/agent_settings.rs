@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{AgentKind, Terminal};
+use crate::platform::Os;
 
 /// One agent's command templates: words split on spaces, with
 /// [`PROMPT`](crate::agents::PROMPT) where the prompt goes.
@@ -162,13 +163,16 @@ impl AgentsSettings {
     }
 
     /// The terminal runs open in: the one chosen, else WezTerm when it is
-    /// installed, else Terminal.
-    pub fn terminal_for(&self, wezterm_installed: bool) -> Terminal {
-        self.terminal.unwrap_or(if wezterm_installed {
-            Terminal::WezTerm
-        } else {
-            Terminal::Terminal
-        })
+    /// installed, else the system's own. One `os` doesn't have (the config
+    /// came from another machine) counts as not chosen.
+    pub fn terminal_for(&self, os: Os, wezterm_installed: bool) -> Terminal {
+        self.terminal
+            .filter(|t| Terminal::on(os).contains(t))
+            .unwrap_or(if wezterm_installed {
+                Terminal::WezTerm
+            } else {
+                Terminal::Terminal
+            })
     }
 
     pub fn commands(&self, agent: AgentKind) -> &AgentCommands {

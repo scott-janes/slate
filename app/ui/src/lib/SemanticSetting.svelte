@@ -9,6 +9,7 @@
   import { api, type SemanticStatus } from "./api";
   import { message } from "./pageSession.svelte";
   import SettingRow from "./SettingRow.svelte";
+  import { words } from "./platform";
 
   interface Props {
     label: string;
@@ -85,7 +86,7 @@
 {#if status}
   <p class="px-4 py-2 text-xs text-chrome-muted">
     {#if status.downloaded}
-      Downloaded to {status.folder}. It runs on this Mac: your Pages never leave it.
+      Downloaded to {status.folder}. It runs on this {words().computer}: your Pages never leave it.
     {:else}
       Not downloaded yet: turning semantic search on downloads it once ({mb(status.bytes)}) into {status.folder}.
     {/if}

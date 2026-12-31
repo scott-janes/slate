@@ -3,6 +3,7 @@
 // handler from `LeaderHandlers`, and <C-h/j/k/l> moving focus to the pane
 // left, below, above or right.
 import type { Settings } from "./api";
+import { isCmd, os } from "./platform";
 import { LEADER_POPUP_MS, type LeaderHandlers, type LeaderLabels, isLeaderKey, leaderStep } from "./leader";
 
 /** The panes <C-h/j/k/l> move between: the sidebar, WRITE's editor and preview, or another mode's view. */
@@ -127,6 +128,29 @@ export interface KeyRoute {
 }
 
 /**
+ * The window's own keys, over everything: ⌘, ⌘⇧O and the remappable
+ * shortcuts. True (and its default prevented) if `e` was one.
+ */
+function routeShortcut(e: KeyboardEvent, route: Pick<KeyRoute, "toggleSettings" | "toggleSwitcher" | "shortcut">): boolean {
+  if (isCmd(e) && e.key === ",") route.toggleSettings();
+  else if (isCmd(e) && e.shiftKey && e.key.toLowerCase() === "o") route.toggleSwitcher();
+  else if (e.defaultPrevented || !route.shortcut(e)) return false;
+  e.preventDefault();
+  return true;
+}
+
+/**
+ * A key on its way down to the editor. Off macOS a shortcut's Ctrl is also
+ * Vim's (Ctrl+P is a motion), and the editor would take it before
+ * `routeKey` saw it: the shortcuts go first there. The picker and the grill
+ * keep their own Ctrl keys.
+ */
+export function routeEditorKey(e: KeyboardEvent, route: Pick<KeyRoute, "toggleSettings" | "toggleSwitcher" | "shortcut">): void {
+  if (os() === "mac" || !(e.target as HTMLElement | null)?.closest?.(".cm-editor")) return;
+  if (routeShortcut(e, route)) e.stopPropagation();
+}
+
+/**
  * Routes a key the window gets: the global toggles (⌘, ⌘⇧O, F1) and shortcuts (which
  * work over overlays and in the editor); then (unless an
  * overlay has the keys, or the key is the editor's or a text field's) the
@@ -134,9 +158,12 @@ export interface KeyRoute {
  * `preventDefault` on a key taken.
  */
 export function routeKey(e: KeyboardEvent, route: KeyRoute): void {
-  if (e.metaKey && e.key === ",") {
+  const target = e.target as HTMLElement | null;
+  const inView = !!route.view && (!target || target === document.body || !!route.view.host?.contains(target));
+  // Off macOS a view's own Ctrl key (the grill's <c-cr>) comes before a shortcut on it.
+  const typing = !!target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]");
+  if (os() !== "mac" && e.ctrlKey && !e.defaultPrevented && !typing && inView && !route.overlayOpen() && route.view!.key(e)) {
     e.preventDefault();
-    route.toggleSettings();
     return;
   }
   if (e.key === "F1" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -144,22 +171,12 @@ export function routeKey(e: KeyboardEvent, route: KeyRoute): void {
     route.help();
     return;
   }
-  if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "o") {
-    e.preventDefault();
-    route.toggleSwitcher();
-    return;
-  }
-  if (!e.defaultPrevented && route.shortcut(e)) {
-    e.preventDefault();
-    return;
-  }
+  if (routeShortcut(e, route)) return;
   if (e.defaultPrevented || route.overlayOpen()) return;
   // The editor passes its own keys (in Vim normal mode); text fields keep theirs.
-  const target = e.target as HTMLElement | null;
-  if (target?.closest?.(".cm-editor, input, textarea, select, [contenteditable=true]")) return;
+  if (typing) return;
   let taken = route.app(e) || route.jumpBack(e);
   if (!taken && target?.closest?.("[aria-label=Sidebar]")) taken = route.sidebar(e);
-  else if (!taken && route.view && (!target || target === document.body || route.view.host?.contains(target)))
-    taken = route.view.key(e);
+  else if (!taken && inView) taken = route.view!.key(e);
   if (taken) e.preventDefault();
 }

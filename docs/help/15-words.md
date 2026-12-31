@@ -5,14 +5,15 @@ The words slate uses, and how it writes keys.
 ## Keys
 
 Keys are written the way Vim writes them, except the few that work
-everywhere on the Mac, which keep their Mac symbols.
+everywhere in slate, which are written as on your keyboard.
 
 - `<cr>` is Return, `<esc>` is Escape, `<tab>` is Tab, `<bs>` is Backspace.
 - `<c-x>` is X pressed while you hold Control; `<c-s>` is S with Control.
 - `SPC` is the space bar. `SPC f f` means press space, then f, then f.
   Space starts the **leader** keys, which work in NORMAL (below).
-- `⌘` is Command. `⌘P` finds a Page and `⌘,` opens Settings: shortcuts
-  with `⌘` work anywhere in slate, even while you type.
+- `⌘` starts the shortcuts that work anywhere in slate, even while you
+  type: hold it and press the next key. `⌘P` finds a Page and `⌘,` opens
+  Settings.
 - One letter, such as `a` or `P`, is that key alone (a capital means with
   Shift). Two, such as `gd`, are pressed one after the other.
 

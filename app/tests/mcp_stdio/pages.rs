@@ -127,6 +127,7 @@ fn write_in_a_space_whose_folder_is_missing_is_an_error() {
     assert!(!dirs.home.join("work").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn write_and_read_refuse_a_symlink_out_of_the_space() {
     let dirs = dirs();

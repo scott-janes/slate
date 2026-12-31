@@ -13,6 +13,10 @@
 //!   `agent_session:` lines to the run store in the data dir (see
 //!   `slate_core::agent_session`).
 
+// The released app is a Windows GUI program, or a console window would open
+// with it. `slate mcp` and `slate hook` still work: their stdio is piped.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod agent;
 mod app;
 mod repo;
@@ -26,6 +30,13 @@ const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(windows)]
+    if !matches!(
+        args.first().map(String::as_str),
+        None | Some("mcp" | "hook")
+    ) {
+        use_the_shells_console();
+    }
     match args.first().map(String::as_str) {
         None => run_app(Vec::new()),
         Some("mcp") => run_mcp(),
@@ -38,6 +49,20 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Lets a command typed in a shell print there: a GUI program starts without
+/// its parent's console.
+#[cfg(windows)]
+fn use_the_shells_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    // SAFETY: takes no pointers; fails harmlessly when there is no console
+    // to attach to, or there is one already.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
 }
 
 /// The config from the environment, the app and `slate mcp` alike, after

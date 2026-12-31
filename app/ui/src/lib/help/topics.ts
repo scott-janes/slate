@@ -5,6 +5,8 @@
 // (`02-modes-and-keys.md` is `modes-and-keys`); its title is its `# `
 // heading; its headings (`##`, `###`) make the on-page table of contents.
 
+import { keysHere } from "../platform";
+
 const FILES = import.meta.glob("../../../../../docs/help/*.md", {
   query: "?raw",
   import: "default",
@@ -67,8 +69,8 @@ export function topicsOf(files: Record<string, string>): HelpTopic[] {
     .sort((a, b) => a.file.localeCompare(b.file));
 }
 
-/** The bundled topics. */
-export const TOPICS: HelpTopic[] = topicsOf(FILES);
+/** The bundled topics, their keys as this system writes them. */
+export const TOPICS: HelpTopic[] = topicsOf(Object.fromEntries(Object.entries(FILES).map(([path, text]) => [path, keysHere(text)])));
 
 /**
  * Topics that went (TICK-037 rewrote Help), by their old id, and the topic

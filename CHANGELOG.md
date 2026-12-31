@@ -26,10 +26,13 @@ version (`make version V=…` sets it everywhere).
 - **CI:** GitHub Actions workflow — Linux checks (file sizes, version,
   plugin check, fmt, clippy, Rust tests, svelte-check, UI tests), Windows
   cargo checks, and tag builds bundling deb/AppImage, NSIS and app/dmg.
-- **Windows/Linux groundwork:** platform data/cache roots (XDG on Linux,
-  `%LOCALAPPDATA%`/`%APPDATA%` on Windows), `HOME` fallback to
-  `%USERPROFILE%`, Windows terminal-run refusal with WezTerm still working,
-  tests and docs no longer hardcode macOS paths.
+- **Linux and Windows:** slate is built for all three systems. Shortcuts
+  use Ctrl for ⌘ and are shown that way, in Help too; agent runs open in
+  your desktop's terminal, Windows Terminal or PowerShell (WezTerm and
+  Ghostty as before); CLIs are found where npm, WinGet, Scoop and snap put
+  them; cleaned-up sessions go to the system's Trash or Recycle Bin; and the
+  packages are a `.deb`, an AppImage and a Windows installer. On Wayland the
+  desktop may not let quick capture's shortcut work from other apps.
 - **Docs:** README and Help speak of agents generally (Claude Code,
   OpenCode, T3 Code); MIT `LICENSE`; `plugin/README.md` notes the plugin
   works from all three agents.

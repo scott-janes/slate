@@ -18,6 +18,8 @@ pub(crate) struct FakeRunner {
     pub(crate) sinks: Mutex<Vec<Arc<EventSink>>>,
     pub(crate) killed: Arc<Mutex<Vec<usize>>>,
     pub(crate) outputs: Mutex<Vec<CommandLine>>,
+    /// Programs that aren't installed, for `launch`.
+    pub(crate) missing: Mutex<Vec<String>>,
     pub(crate) answers: Mutex<HashMap<String, (i32, String)>>,
     /// The same command's answers, one per call (a poller asks again):
     /// the `answers` map takes over when they run out.
@@ -64,6 +66,12 @@ impl ProcessRunner for FakeRunner {
             killed: self.killed.clone(),
             slow,
         }))
+    }
+    fn launch(&self, command: &CommandLine) -> Result<(), String> {
+        if self.missing.lock().unwrap().contains(&command.program) {
+            return Err(format!("can't start {}: not found", command.program));
+        }
+        self.spawn(command, Box::new(|_| {})).map(drop)
     }
     fn output(&self, command: &CommandLine) -> Result<(i32, String), String> {
         self.outputs.lock().unwrap().push(command.clone());
@@ -123,5 +131,25 @@ impl FakeRunner {
             .iter()
             .map(|(c, _)| c.to_string())
             .collect()
+    }
+}
+
+/// An executable `name` in `dir` that fails when run: a CLI to be found,
+/// under the name this system finds it by. Its path.
+pub(crate) fn cli_stub(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = dir.join(name);
+        std::fs::write(&file, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        file
+    }
+    #[cfg(not(unix))]
+    {
+        let file = dir.join(format!("{name}.cmd"));
+        std::fs::write(&file, "@exit /b 1\r\n").unwrap();
+        file
     }
 }

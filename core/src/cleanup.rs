@@ -28,10 +28,17 @@ pub trait Trash: Send + Sync {
     fn trash(&self, file: &Path) -> Result<(), String>;
 }
 
-/// The macOS Trash, through its `trash` command (so Put Back works).
+/// The system's Trash (the Recycle Bin on Windows). On macOS through its
+/// `trash` command, so Put Back works.
 pub struct SystemTrash<'a>(pub &'a dyn CommandRunner);
 
 impl Trash for SystemTrash<'_> {
+    #[cfg(not(target_os = "macos"))]
+    fn trash(&self, file: &Path) -> Result<(), String> {
+        trash::delete(file).map_err(|e| e.to_string())
+    }
+
+    #[cfg(target_os = "macos")]
     fn trash(&self, file: &Path) -> Result<(), String> {
         let at = file.display().to_string();
         let cwd = file.parent().unwrap_or(Path::new("/"));

@@ -1,4 +1,4 @@
-.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install version
+.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install version mac_only
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -50,7 +50,8 @@ tidy:
 dev: $(UI_DEPS)
 	cd app && pnpm tauri dev
 
-# Build slate.app (debug) into target/debug/bundle/macos/.
+# Build the app (debug) into target/debug/bundle/: slate.app in macos/, a
+# .deb and an AppImage on Linux, an installer in nsis/ on Windows.
 app: $(UI_DEPS)
 	cd app && pnpm tauri build --debug
 
@@ -64,13 +65,18 @@ $(UI_DEPS): app/package.json app/pnpm-lock.yaml
 	cd app && pnpm install --frozen-lockfile
 	touch $@
 
-# Build slate.app (release) into target/release/bundle/macos/.
+# Build the app (release) into target/release/bundle/, as `make app` does.
 release: $(UI_DEPS)
 	cd app && pnpm tauri build
 
+# `make install` and `make uninstall` are macOS only; elsewhere the package
+# `make release` builds installs slate.
+mac_only:
+	@[ "$$(uname -s)" = Darwin ] || { echo "make install is for macOS. Run make release, then install the package in target/release/bundle/ (Linux: deb/ or appimage/; Windows: nsis/)"; exit 1; }
+
 # Build a release, copy slate.app to $(APP_DIR) and link `slate` (the binary
 # inside the app) into $(BIN_DIR). Run `make install-app` to skip the build.
-install: release
+install: mac_only release
 	$(MAKE) install-app
 
 # The bundle id `make install` and `make uninstall` check before removing a
@@ -88,7 +94,7 @@ define check_dirs
 	fi
 endef
 
-install-app:
+install-app: mac_only
 	$(check_dirs)
 	@test -x "$(RELEASE_APP)/Contents/MacOS/slate" || { echo "no release build at $(RELEASE_APP): run make install (or make release)"; exit 1; }
 	@if [ -e "$(BIN_DIR)/slate" ] && [ ! -L "$(BIN_DIR)/slate" ]; then echo "$(BIN_DIR)/slate isn't a link make install made: move it away, or give another BIN_DIR"; exit 1; fi
@@ -101,7 +107,7 @@ install-app:
 
 # Remove slate.app from $(APP_DIR) and the `slate` link from $(BIN_DIR)
 # (only if it is the link `make install` made).
-uninstall:
+uninstall: mac_only
 	$(check_dirs)
 	@if [ -L "$(BIN_DIR)/slate" ] && [ "$$(readlink "$(BIN_DIR)/slate")" = "$(APP_DIR)/slate.app/Contents/MacOS/slate" ]; then rm "$(BIN_DIR)/slate"; echo "removed $(BIN_DIR)/slate"; fi
 	rm -rf "$(APP_DIR)/slate.app"

@@ -170,27 +170,36 @@ pub(super) fn open_window_with(
     Ok(label)
 }
 
-/// A window's macOS frame, as `tauri.conf.json` gives the first one: the
-/// title bar overlaid on the page (the UI draws its own 38px bar, with the
-/// traffic lights in its first 78px), no title, and the sidebar's vibrancy
-/// behind a transparent webview.
-pub(super) fn mac_frame<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
+/// A window's frame, as the config gives the first one. On macOS
+/// (`tauri.macos.conf.json`): the title bar overlaid on the page (the UI
+/// draws its own 38px bar, with the traffic lights in its first 78px), no
+/// title, and the sidebar's vibrancy behind a transparent webview.
+#[cfg(target_os = "macos")]
+fn framed<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
 ) -> tauri::WebviewWindowBuilder<'a, R, M> {
     use tauri::utils::config::WindowEffectsConfig;
     use tauri::window::{Effect, EffectState};
-    #[cfg(target_os = "macos")]
-    let builder = builder
+    builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0));
-    builder.transparent(true).effects(WindowEffectsConfig {
-        effects: vec![Effect::Sidebar],
-        state: Some(EffectState::FollowsWindowActiveState),
-        radius: None,
-        color: None,
-        ..Default::default()
-    })
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 14.0))
+        .transparent(true)
+        .effects(WindowEffectsConfig {
+            effects: vec![Effect::Sidebar],
+            state: Some(EffectState::FollowsWindowActiveState),
+            radius: None,
+            color: None,
+            ..Default::default()
+        })
+}
+
+/// Elsewhere: the system's own frame and title bar, above the UI's.
+#[cfg(not(target_os = "macos"))]
+fn framed<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    builder
 }
 
 /// Opens a new window on `space` with `page` open in `mode`.
@@ -203,7 +212,7 @@ pub(super) fn open_window<R: tauri::Runtime>(
     use tauri::Manager;
     let state = app.state::<State>();
     open_window_with(&state.windows, space, page, mode, |label| {
-        mac_frame(tauri::WebviewWindowBuilder::new(
+        framed(tauri::WebviewWindowBuilder::new(
             app,
             label,
             tauri::WebviewUrl::default(),

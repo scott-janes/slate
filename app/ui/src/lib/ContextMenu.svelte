@@ -11,6 +11,7 @@
   import { onMount, tick } from "svelte";
   import type { MenuItem } from "./actions";
   import { keyEvents } from "./press";
+  import { keysHere } from "./platform";
 
   interface Props {
     /** What the menu is for, e.g. "Card menu: Plan — v1". */
@@ -129,7 +130,7 @@
     >
       <span class="min-w-0 flex-1 truncate">{item.label}</span>
       {#if item.accel}<span class="menu-accel" data-accel title="In this menu">{item.accel}</span>{/if}
-      {#if item.keys}<kbd class={item.accel ? "" : "ml-auto"}>{item.keys}</kbd>{/if}
+      {#if item.keys}<kbd class={item.accel ? "" : "ml-auto"}>{keysHere(item.keys)}</kbd>{/if}
     </button>
   {/each}
 </div>

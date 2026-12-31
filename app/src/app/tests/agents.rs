@@ -2,15 +2,12 @@
 //! runner's own tests are in `crate::agent`).
 
 use super::*;
+use crate::agent::fake::cli_stub;
 
 /// An `AgentEnv` whose PATH holds only `claude` (a stub, never run).
 pub(super) fn agent_env(root: &std::path::Path) -> AgentEnv {
-    use std::os::unix::fs::PermissionsExt;
     let bin = root.join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let claude = bin.join("claude");
-    std::fs::write(&claude, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cli_stub(&bin, "claude");
     AgentEnv {
         home: root.join("home"),
         path: bin.display().to_string(),
@@ -252,7 +249,6 @@ fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
 
 #[test]
 fn a_run_names_its_plans_log_and_opens_in_wezterm_when_installed() {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::TempDir::new().unwrap();
     let config = config_with_space(root.path());
     let env = agent_env(root.path());
@@ -261,9 +257,7 @@ fn a_run_names_its_plans_log_and_opens_in_wezterm_when_installed() {
     let first = notes(&config)
         .prepare_run("plans/v1/plan.md", None, None, RunFor::NextStep, &env)
         .unwrap();
-    let wezterm = root.path().join("bin/wezterm");
-    std::fs::write(&wezterm, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&wezterm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let wezterm = cli_stub(&root.path().join("bin"), "wezterm");
     let second = notes(&config)
         .prepare_run(
             "plans/v1/tickets/TICK-021.md",
@@ -679,11 +673,23 @@ fn plugin_at(dir: &std::path::Path) {
 }
 
 #[test]
-fn the_bundled_plugin_is_slate_apps_resources_else_the_repos() {
+fn the_bundled_plugin_is_the_installed_apps_else_the_repos() {
     let root = tempfile::TempDir::new().unwrap();
     let exe = root.path().join("slate.app/Contents/MacOS/slate");
     let resources = root.path().join("slate.app/Contents/Resources/plugin");
     let repo = root.path().join("repo/plugin");
+    // The `.deb` and the AppImage, and Windows' installer.
+    for (exe, plugin) in [
+        ("usr/bin/slate", "usr/lib/slate/plugin"),
+        ("Programs/slate/slate.exe", "Programs/slate/plugin"),
+    ] {
+        let (exe, plugin) = (root.path().join(exe), root.path().join(plugin));
+        plugin_at(&plugin);
+        assert_eq!(
+            super::agents::bundled_plugin(Some(&exe), None),
+            Some(plugin)
+        );
+    }
 
     let neither = super::agents::bundled_plugin(Some(&exe), Some(&repo));
     plugin_at(&repo);
@@ -697,6 +703,8 @@ fn the_bundled_plugin_is_slate_apps_resources_else_the_repos() {
     assert_eq!(super::agents::bundled_plugin(None, Some(&repo)), Some(repo));
 }
 
+/// Its `claude` is a shell script that answers.
+#[cfg(unix)]
 #[test]
 fn start_notices_come_once_and_a_settings_failure_still_gives_the_copy_error() {
     use std::os::unix::fs::PermissionsExt;
@@ -900,17 +908,13 @@ fn a_run_the_in_progress_guard_holds_is_refused_unless_built_anyway() {
 
 #[test]
 fn a_steps_agent_and_model_run_a_page_unless_one_was_chosen() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = tempfile::TempDir::new().unwrap();
     let config = config_with_space(root.path());
     let env = agent_env(root.path());
     give_repo(root.path());
     // The step's agent's CLI and its skills, so a run can be prepared.
     for name in ["opencode", "t3"] {
-        let bin = root.path().join("bin").join(name);
-        std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        cli_stub(&root.path().join("bin"), name);
     }
     let skill = root.path().join("skills/grill");
     std::fs::create_dir_all(&skill).unwrap();

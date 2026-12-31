@@ -141,16 +141,11 @@ fn a_ticket_waiting_on_the_one_in_progress_never_builds_in_a_worktree() {
 /// the panel), still in the worktree and the ticket's own session.
 #[test]
 fn a_t3_worktree_build_runs_headless() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = tempfile::TempDir::new().unwrap();
     let config = config_with_space(root.path());
     let env = agent_env(root.path());
     let repo = setup(root.path());
-    let bin = root.path().join("bin/t3");
-    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-    std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::agent::fake::cli_stub(&root.path().join("bin"), "t3");
     for skill in ["grill", "build"] {
         let dir = root.path().join("skills").join(skill);
         std::fs::create_dir_all(&dir).unwrap();

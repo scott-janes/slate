@@ -37,6 +37,9 @@ pub trait ProcessRunner: Send + Sync {
     /// Runs `command` to the end: its exit code and its output (stdout,
     /// then stderr).
     fn output(&self, command: &CommandLine) -> Result<(i32, String), String>;
+    /// Starts `command`, a program with a window of its own (a terminal),
+    /// and leaves it: it outlives slate.
+    fn launch(&self, command: &CommandLine) -> Result<(), String>;
 }
 
 /// The real runner, through `std::process`.
@@ -57,13 +60,32 @@ impl Process for RealProcess {
 
     fn kill(&mut self) {
         self.stdin = None;
-        let _ = self.child.locked().kill();
+        let mut child = self.child.locked();
+        // On Windows a batch file's `node` lives on without its parent.
+        #[cfg(windows)]
+        {
+            let _ = slate_core::platform::command("taskkill")
+                .args(["/T", "/F", "/PID", &child.id().to_string()])
+                .output();
+        }
+        let _ = child.kill();
     }
 }
 
 fn std_command(command: &CommandLine) -> Command {
-    let mut c = Command::new(&command.program);
-    c.args(&command.args).current_dir(&command.cwd);
+    let mut c = slate_core::platform::command(&command.program);
+    let batch = [".cmd", ".bat"]
+        .iter()
+        .any(|e| command.program.to_ascii_lowercase().ends_with(e));
+    for arg in &command.args {
+        if cfg!(windows) && batch {
+            // npm's CLIs are batch files, which take no line breaks.
+            c.arg(arg.replace("\r\n", " ").replace(['\r', '\n'], " "));
+        } else {
+            c.arg(arg);
+        }
+    }
+    c.current_dir(&command.cwd);
     for (k, v) in &command.env {
         c.env(k, v);
     }
@@ -108,6 +130,34 @@ impl ProcessRunner for RealRunner {
             });
         }
         Ok(Box::new(RealProcess { child, stdin }))
+    }
+
+    fn launch(&self, command: &CommandLine) -> Result<(), String> {
+        let mut c = std_command(command);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            c.process_group(0);
+            c.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+        }
+        #[cfg(windows)]
+        if command
+            .program
+            .to_ascii_lowercase()
+            .ends_with("powershell.exe")
+        {
+            use std::os::windows::process::CommandExt;
+            // PowerShell has no window but its console's.
+            const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+            c.creation_flags(CREATE_NEW_CONSOLE);
+        }
+        let mut child = c
+            .spawn()
+            .map_err(|e| format!("can't start {}: {e}", command.program))?;
+        std::thread::spawn(move || child.wait());
+        Ok(())
     }
 
     fn output(&self, command: &CommandLine) -> Result<(i32, String), String> {

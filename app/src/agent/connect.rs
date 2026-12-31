@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentsSettings, CommandLine};
+use slate_core::platform::Os;
 
 use super::*;
 
@@ -92,6 +93,22 @@ pub fn opencode_config(home: &Path) -> PathBuf {
     home.join(".config/opencode/opencode.json")
 }
 
+/// How to install `agent`'s CLI on `os`, as its own docs say (copied, never
+/// run by slate).
+pub fn install_command(os: Os, agent: AgentKind) -> &'static str {
+    match (os, agent) {
+        (Os::Mac, AgentKind::Claude) => "brew install --cask claude-code",
+        (Os::Mac, AgentKind::OpenCode) => "brew install sst/tap/opencode",
+        (Os::Mac, AgentKind::T3) => "brew install --cask t3-code",
+        (Os::Linux, AgentKind::Claude) => "curl -fsSL https://claude.ai/install.sh | bash",
+        (Os::Linux, AgentKind::OpenCode) => "curl -fsSL https://opencode.ai/install | bash",
+        (Os::Linux, AgentKind::T3) => "xdg-open https://github.com/pingdotgg/t3code/releases",
+        (Os::Windows, AgentKind::Claude) => "irm https://claude.ai/install.ps1 | iex",
+        (Os::Windows, AgentKind::OpenCode) => "npm install -g opencode-ai",
+        (Os::Windows, AgentKind::T3) => "winget install T3Tools.T3Code",
+    }
+}
+
 /// Detects whether `agent` is set up: its CLI (path and `--version`),
 /// slate's MCP server (Claude: `claude mcp get slate`; OpenCode: its
 /// config file; T3 Code: its `settings.json`), whether T3 Code's server
@@ -111,11 +128,7 @@ pub fn connect_status(
             ok: false,
             detail: format!("no `{}` on the PATH or in the usual folders", agent.name()),
             fix: Some(Fix {
-                command: match agent {
-                    AgentKind::Claude => "brew install --cask claude-code".to_string(),
-                    AgentKind::OpenCode => "brew install sst/tap/opencode".to_string(),
-                    AgentKind::T3 => "brew install --cask t3-code".to_string(),
-                },
+                command: install_command(Os::HERE, agent).to_string(),
                 runnable: false,
                 diff: None,
                 note: "Install it in a terminal, then Check again.".to_string(),
@@ -306,7 +319,7 @@ pub fn connect_status(
                     detail: "sw skills reach T3 Code through Claude Code's plugins, and Claude Code isn't installed"
                         .to_string(),
                     fix: Some(Fix {
-                        command: "brew install --cask claude-code".to_string(),
+                        command: install_command(Os::HERE, AgentKind::Claude).to_string(),
                         runnable: false,
                         diff: None,
                         note: "Install it in a terminal, then Check again.".to_string(),
@@ -755,7 +768,7 @@ mod tests {
             "sw skills reach T3 Code through Claude Code's plugins, and Claude Code isn't installed"
         );
         let fix = skills.fix.as_ref().unwrap();
-        assert_eq!(fix.command, "brew install --cask claude-code");
+        assert_eq!(fix.command, install_command(Os::HERE, AgentKind::Claude));
         assert!(!fix.runnable);
         let ran: Vec<String> = fake
             .outputs
@@ -884,11 +897,7 @@ mod tests {
         let settings = AgentsSettings::default();
         let home = tempfile::TempDir::new().unwrap();
         let bin = home.path().join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        let claude = bin.join("claude");
-        std::fs::write(&claude, "#!/bin/sh\nexit 0\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::agent::fake::cli_stub(&bin, "claude");
         let mut env = t3_env(home.path(), &settings);
         let path = bin.display().to_string();
         env.path = &path;

@@ -62,7 +62,7 @@
     repo = p.repo ?? "";
   }
 
-  /** Browse…: the repo picked in Finder fills the field. */
+  /** Browse…: the repo picked in the folder dialog fills the field. */
   async function browse(name: string) {
     try {
       const picked = await api.pickRepo(name);

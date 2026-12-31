@@ -11,6 +11,7 @@
   import { api, SEMANTIC_PROGRESS_EVENT, type SemanticModelRow } from "./api";
   import { message } from "./pageSession.svelte";
   import SettingRow from "./SettingRow.svelte";
+  import { words } from "./platform";
 
   interface Props {
     label: string;
@@ -142,6 +143,6 @@
     {:else}
       Not in the cache yet: {mb(row.bytes)}. Downloads run once, into slate's cache.
     {/if}
-    Models run on this Mac: your Pages never leave it. Sizes are approximate downloads.
+    Models run on this {words().computer}: your Pages never leave it. Sizes are approximate downloads.
   </p>
 {/if}

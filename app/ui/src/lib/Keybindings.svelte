@@ -2,13 +2,14 @@
   // The Keybindings screen (in Settings): the global shortcuts, the leader
   // and every leader action from `[keys]`, each with Record (press the new
   // keys) and Reset; the shortcuts slate-core reserves (slate's own, the
-  // grill's and the picker's ctrl keys, macOS's) are listed as fixed. Recording a
+  // grill's and the picker's ctrl keys, the system's) are listed as fixed. Recording a
   // global shortcut takes the next key pressed with ⌘, ⌃ or ⌥; a leader
   // binding takes keys until <cr> (<bs> drops one). <esc> cancels. Every
   // change is saved through slate-core, which refuses clashes (two actions
   // on the same keys, a binding that is the start of another, a shortcut
-  // slate or macOS already uses) with a message shown here.
+  // slate or the system already uses) with a message shown here.
   import type { GlobalAction, LeaderAction, Settings, SettingsView } from "./api";
+  import { os } from "./platform";
   import { GLOBAL_ACTIONS, shortcutOf, showShortcut } from "./shortcuts";
 
   type Keys = Settings["keys"];
@@ -18,7 +19,7 @@
     defaults: Keys;
     /** Every leader action (slate-core's), in order. */
     actions: SettingsView["leader_actions"];
-    /** The shortcuts slate and macOS keep (slate-core's), listed as fixed. */
+    /** The shortcuts slate and the system keep (slate-core's), listed as fixed. */
     reserved: SettingsView["reserved_shortcuts"];
     /** Saves the keys; resolves to the core's refusal, or null once saved. */
     onsave: (keys: Keys) => Promise<string | null>;
@@ -62,7 +63,7 @@
     if (r.kind === "shortcut") {
       const pressed = shortcutOf(e);
       if (!pressed) {
-        problem = "A shortcut needs ⌘, ⌃ or ⌥, or it would take a key you type";
+        problem = `A shortcut needs ${os() === "mac" ? "⌘, ⌃ or ⌥" : "Ctrl or Alt"}, or it would take a key you type`;
         return;
       }
       void save((n) => (n.shortcuts[r.action] = pressed), `${GLOBAL_ACTIONS[r.action]} is ${showShortcut(pressed)}`);
@@ -142,7 +143,7 @@
 
   <div>
   <h3 class="mb-1 text-sm font-semibold">Reserved</h3>
-  <p class="mb-2 text-xs text-chrome-muted">slate's own keys and macOS's: no shortcut may take them.</p>
+  <p class="mb-2 text-xs text-chrome-muted">slate's own keys and the system's: no shortcut may take them.</p>
   <table class="panel w-full overflow-hidden text-sm" aria-label="Reserved shortcuts">
     <tbody>
       {#each reserved as { shortcut, what } (shortcut)}

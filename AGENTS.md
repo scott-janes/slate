@@ -1,6 +1,6 @@
 # slate
 
-Local macOS markdown app over a Space (a folder of markdown files) with a
+Local markdown app (macOS, Linux, Windows) over a Space (a folder of markdown files) with a
 `slate mcp` stdio server for Claude. The remote is `origin`
 (github.com/scott-janes/slate, private). Never commit to `main`: each ticket
 is its own branch (stacked on its blocker's), merged into `main` by pull
@@ -40,10 +40,13 @@ and MCP are thin layers over it.
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync),
   `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
-  `runner.rs` (every program runs through `CommandRunner`).
+  `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
+  (`Os`: what differs between macOS, Linux and Windows when slate starts
+  programs).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `embedding.rs` (the embedder models).
-- Agents: `agents.rs` (the runner's rules, no processes), `ticket_runs.rs`
+- Agents: `agents.rs` (the runner's rules, no processes;
+  `agents/terminals.rs`: the terminals per system), `ticket_runs.rs`
   (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
@@ -81,7 +84,9 @@ Vim)**:
 - `App.svelte` is markup only; `lib/app/` is the window: `window.svelte.ts`
   (`AppWindow`, the window's state), `keyRouting.ts`, `leaderHandlers.ts`,
   `pageInfo.svelte.ts`, `menus.ts`, `commands.ts`, `overlays.ts`, `mount.ts`.
-- `lib/api.ts` is the only place that calls `invoke`; types in `lib/types/`.
+- `lib/api.ts` is the only place that calls `invoke`; types in `lib/types/`;
+  `lib/platform.ts` is what differs per system (keys written `⌘P` show
+  through `keysHere`).
 - `lib/views.ts` the views loaded the first time they open;
   `lib/pageSession.svelte.ts` the open Page (autosave, conflicts);
   `lib/keys.ts` + `lib/keymap.ts` key routing and key tables;
@@ -108,7 +113,7 @@ it in `make check`.
   `cargo test -p slate --test mcp_stdio` · UI:
   `cd app && pnpm vitest run ui/src/App.test.ts`.
 - `make dev`: the app with hot reload. `make app`: `pnpm tauri build
-  --debug` into `target/debug/bundle/macos/slate.app`. Agents can't see the
+  --debug` into `target/debug/bundle/` (`macos/slate.app` on macOS). Agents can't see the
   window: verify through tests and that the build succeeds.
 - `make bench`: timings on a generated 10k-Page Space (`docs/bench.md`).
   Not part of `make check`.

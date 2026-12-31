@@ -16,7 +16,7 @@ the same work: the command it runs is the one Copy for Claude copies.
 | Step | Runs |
 |---|---|
 | grill, spec, tickets, check | in the background: the Agent panel shows it |
-| build, pickup | in a terminal: WezTerm, Terminal, Ghostty or iTerm |
+| build, pickup | in a terminal (Settings → Agents says which) |
 
 That's your default agent — **▾** or **Run with options…** picks another
 for one run, and Settings → Agents sets the agent and model each step
@@ -36,7 +36,7 @@ threads, after slate removes the merged worktree.
 A run starts in the project's repo, from `_config.md`. When a plan has no
 project, or its project has no repo yet, slate asks first: pick a project
 (or type a name for **New project**), then give the repo's folder:
-**Browse…** picks it in Finder, or type it (`~/` is your home). slate
+**Browse…** picks it, or type it (`~/` is your home). slate
 writes `project:` on the plan and the row in `_config.md`, then runs. A
 plan never runs in your notes folder.
 
@@ -69,8 +69,8 @@ conversation** (what Claude said, read from Claude Code's own files, each
 tool call with what it touched, as the Agent panel shows it).
 
 Once a plan has been Done for more than 7 days, slate cleans up after it
-(once a day): its Claude sessions, and its tickets', go to the Trash (Put
-Back undoes it), its OpenCode sessions are removed (T3 Code's threads
+(once a day): its Claude sessions, and its tickets', go to the system's Trash or
+Recycle Bin (restore them from there), its OpenCode sessions are removed (T3 Code's threads
 stay in T3 Code: its CLI can't delete one), and slate's run logs
 for it are deleted. Its Pages are never touched. One toast says what
 went. What can't go (`opencode` isn't there, say) is a toast, and slate

@@ -4,6 +4,8 @@
 // so the window's `routeKey` and the view's own key table run it. The click
 // and the key can't drift apart: there is one path.
 
+import { cmdKey } from "./platform";
+
 /** Named keys as hints write them (`<cr>`, `<esc>`, …), and the `KeyboardEvent.key` they are. */
 const NAMED: Record<string, string> = {
   cr: "Enter",
@@ -18,9 +20,9 @@ const NAMED: Record<string, string> = {
   right: "ArrowRight",
 };
 
-/** Symbols macOS writes for keys and modifiers (`⌃C`, `⌘↵`). */
+/** Symbols macOS writes for keys and modifiers (`⌃C`, `⌘↵`); `⌘` presses Ctrl off macOS. */
 const SYMBOLS: Record<string, string> = { "↵": "Enter", "⏎": "Enter", "⎋": "Escape" };
-const MODIFIERS: Record<string, keyof KeyboardEventInit> = { "⌃": "ctrlKey", "⌘": "metaKey", "⌥": "altKey", "⇧": "shiftKey" };
+const MODIFIERS: Record<string, () => keyof KeyboardEventInit> = { "⌃": () => "ctrlKey", "⌘": cmdKey, "⌥": () => "altKey", "⇧": () => "shiftKey" };
 
 /**
  * The keydowns `keys` stands for, in order: `]c` is `]` then `c`, `<c-y>`
@@ -54,7 +56,7 @@ export function keyEvents(keys: string): KeyboardEventInit[] {
     const ch = [...rest][0];
     rest = rest.slice(ch.length);
     if (ch in MODIFIERS) {
-      mods = { ...mods, [MODIFIERS[ch]]: true };
+      mods = { ...mods, [MODIFIERS[ch]()]: true };
       continue;
     }
     const key = SYMBOLS[ch] ?? ch;

@@ -2,6 +2,8 @@
 //! notifications (Awaiting you and finished agent runs; a click opens the
 //! Page).
 
+use slate_core::platform::Os;
+
 use super::*;
 
 /// Where quick capture saves: a Space and a Page in it.
@@ -68,7 +70,7 @@ pub(super) fn notification_link(note: &Notification) -> String {
     Link::open(&note.space, &note.path).to_string()
 }
 
-/// Shows `notes` as macOS notifications; a click opens the Page.
+/// Shows `notes` as system notifications; a click opens the Page.
 pub(super) fn show_notifications<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     notes: Vec<Notification>,
@@ -128,6 +130,15 @@ pub(super) fn notify_run<R: tauri::Runtime>(
     show_notifications(app, note.into_iter().collect());
 }
 
+/// `shortcut` as the global-shortcut plugin takes it: slate's `cmd` is the
+/// Ctrl key off macOS (the plugin's would be the Super or Windows key).
+pub(super) fn system_shortcut(os: Os, shortcut: &str) -> String {
+    match (os, shortcut.strip_prefix("cmd+")) {
+        (Os::Mac, _) | (_, None) => shortcut.to_string(),
+        (_, Some(rest)) => format!("ctrl+{}", rest.strip_prefix("ctrl+").unwrap_or(rest)),
+    }
+}
+
 /// Registers `[keys.shortcuts] quick-capture` system-wide (from any app),
 /// replacing the one registered before; an empty one registers nothing.
 pub(super) fn register_capture_shortcut<R: tauri::Runtime>(
@@ -142,7 +153,7 @@ pub(super) fn register_capture_shortcut<R: tauri::Runtime>(
         .shortcuts
         .get(&slate_core::settings::GlobalAction::QuickCapture)
         .filter(|s| !s.is_empty())
-        .cloned();
+        .map(|s| system_shortcut(Os::HERE, s));
     let mut current = state.capture_shortcut.locked();
     if *current == wanted {
         return;

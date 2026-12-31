@@ -30,6 +30,7 @@
   import { rangeParts } from "./sources";
   import SearchIcon from "@lucide/svelte/icons/search";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
+  import { keysHere } from "../platform";
 
   interface Props {
     source: PickerSource;
@@ -433,7 +434,7 @@
             {#if result.item.detail}<span class="row-meta">{result.item.detail}</span>{/if}
             {#if result.item.keys?.length}
               <span class="ml-auto flex shrink-0 gap-1 pl-2">
-                {#each result.item.keys as k (k)}<kbd>{k}</kbd>{" "}{/each}
+                {#each result.item.keys as k (k)}<kbd>{keysHere(k)}</kbd>{" "}{/each}
               </span>
             {/if}
             {#if result.item.snippet}

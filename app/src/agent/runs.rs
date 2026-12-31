@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use slate_core::agents::{
     AgentKind, AgentSession, AgentsSettings, CommandLine, RunMode, SessionUse, T3Output, Terminal,
-    headless_command, interactive_command, stream_user_message, terminal_command_titled,
-    wezterm_list, wezterm_spawn, wezterm_start,
+    headless_command, interactive_command, stream_user_message, terminal_commands, wezterm_list,
+    wezterm_spawn, wezterm_start,
 };
+use slate_core::platform::Os;
 use slate_core::runs::RunLog;
 
 use super::*;
@@ -169,6 +170,8 @@ pub struct AgentRuns {
     /// Where a t3 run's server-minted thread id is stored (`None` in
     /// tests that don't watch adoption).
     session_store: Option<SessionStore>,
+    /// The system whose terminals runs open in.
+    os: Os,
 }
 
 /// Sets (or with `None` clears) a live process's agent activity in `dir`.
@@ -229,7 +232,15 @@ impl AgentRuns {
             inner: Arc::new(Mutex::new(Inner::default())),
             activity: None,
             session_store: None,
+            os: Os::HERE,
         }
+    }
+
+    /// Opens terminals as on `os` rather than this system.
+    #[cfg(test)]
+    pub fn on(mut self, os: Os) -> Self {
+        self.os = os;
+        self
     }
 
     /// Stores each adopted t3 thread id through `f` (see
@@ -316,17 +327,16 @@ impl AgentRuns {
         line: &CommandLine,
         title: Option<&str>,
     ) -> Result<(), String> {
-        let opener = match terminal {
+        let openers = match terminal {
             Terminal::WezTerm => {
                 let wezterm = wezterm.unwrap_or(Path::new("wezterm"));
                 let mut list = wezterm_list(wezterm);
                 list.env = line.env.clone();
                 let running = matches!(self.runner.output(&list), Ok((0, _)));
                 if !running {
-                    let start = wezterm_start(wezterm, line);
-                    return self.runner.spawn(&start, Box::new(|_| {})).map(|_| ());
+                    return self.runner.launch(&wezterm_start(self.os, wezterm, line));
                 }
-                let spawn = wezterm_spawn(wezterm, line);
+                let spawn = wezterm_spawn(self.os, wezterm, line);
                 let (code, out) = self.runner.output(&spawn)?;
                 if code != 0 {
                     return Err(format!("the terminal didn't open: {}", out.trim()));
@@ -341,9 +351,22 @@ impl AgentRuns {
                 }
                 return Ok(());
             }
-            other => terminal_command_titled(other, line, title).map_err(|e| e.to_string())?,
+            other => terminal_commands(self.os, other, line, title).map_err(|e| e.to_string())?,
         };
-        let (code, out) = self.runner.output(&opener)?;
+        if self.os != Os::Mac {
+            // The window itself is the process: the first terminal that is
+            // there is started, and not waited for.
+            let mut problem = String::new();
+            for opener in &openers {
+                match self.runner.launch(opener) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => problem = e,
+                }
+            }
+            return Err(format!("no terminal opened: {problem}"));
+        }
+        let opener = openers.first().ok_or("no terminal to open")?;
+        let (code, out) = self.runner.output(opener)?;
         if code != 0 {
             return Err(format!("the terminal didn't open: {}", out.trim()));
         }

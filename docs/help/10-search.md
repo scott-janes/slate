@@ -29,7 +29,7 @@ Semantic search finds Pages by meaning: type a question and the closest
 Pages list first, even when they use other words.
 
 - **Turn it on** in Settings → Search, with the model to use: six run
-  on your Mac, from the small default (all-MiniLM-L6-v2, about 91 MB) up
+  on your computer, from the small default (all-MiniLM-L6-v2, about 91 MB) up
   to mxbai-embed-large-v1 (about 1.34 GB). Your Pages never leave it.
 - Settings → Search also **Download**s a model into slate's cache (each
   shows its size) and **Delete**s one (never the model in use). Picking a

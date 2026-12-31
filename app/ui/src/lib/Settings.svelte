@@ -32,7 +32,7 @@
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills)." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
-    notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
+    notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A notification from the system when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only cards and tasks with priority 1 notify; the rest wait in TODAY." },
     quiet: { section: "notifications", group: "Quiet hours", label: "Quiet hours", help: "No notifications from the first time up to the second (it may cross midnight). What arrives meanwhile isn't kept for later." },
@@ -88,6 +88,7 @@
   import HelpIcon from "@lucide/svelte/icons/circle-help";
   import SearchIcon from "@lucide/svelte/icons/search";
   import InsightsIcon from "@lucide/svelte/icons/chart-column";
+  import { keysHere } from "./platform";
 
   const ICONS = {
     appearance: AppearanceIcon,
@@ -583,7 +584,7 @@
                     </SettingRow>
                   {/if}
                 {:else}
-                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
+                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: {keysHere("⌘⇧O")} adds one.</p>
                 {/each}
               </div>
             </fieldset>
@@ -750,7 +751,7 @@
                     </SettingRow>
                   {/if}
                 {:else}
-                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: ⌘⇧O adds one.</p>
+                  <p class="px-4 py-3 text-chrome-muted">No Spaces yet: {keysHere("⌘⇧O")} adds one.</p>
                 {/each}
               </div>
             </fieldset>

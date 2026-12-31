@@ -248,6 +248,14 @@ pub fn run(
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let opened = handle.clone();
+                // The `.deb` and the Windows installer register `slate://`;
+                // an AppImage has no installer, so it registers itself.
+                #[cfg(target_os = "linux")]
+                if std::env::var_os("APPIMAGE").is_some()
+                    && let Err(e) = app.deep_link().register_all()
+                {
+                    eprintln!("slate: slate:// links won't open here: {e}");
+                }
                 app.deep_link().on_open_url(move |event| {
                     let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
                     open_links(&opened, &urls);

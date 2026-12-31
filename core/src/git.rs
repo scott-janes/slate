@@ -2,8 +2,6 @@
 //! branch and its uncommitted Pages, from `git status` run in the Space's
 //! folder.
 
-use std::process::Command;
-
 use crate::spaces::Space;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -39,7 +37,7 @@ impl Space {
     /// The Space's git state, or `None` when its folder isn't in a git
     /// repository (or git can't be run).
     pub fn git_state(&self) -> Option<GitState> {
-        let out = Command::new("git")
+        let out = crate::platform::command("git")
             .args([
                 // A repo's own config could run a program on `status`.
                 "-c",
@@ -61,7 +59,7 @@ impl Space {
             return None;
         }
         // Porcelain paths are from the repo's root; the Space may be a folder in it.
-        let prefix = Command::new("git")
+        let prefix = crate::platform::command("git")
             .args(["rev-parse", "--show-prefix"])
             .current_dir(self.path())
             .env("GIT_OPTIONAL_LOCKS", "0")

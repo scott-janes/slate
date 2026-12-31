@@ -166,7 +166,7 @@ impl<'a> Review<'a> {
     fn changes(&self, since: i64, uncommitted: &[Uncommitted]) -> BTreeMap<String, Change> {
         let mut changes: BTreeMap<String, Change> = BTreeMap::new();
         let since = format!("--since=@{since}");
-        let out = std::process::Command::new("git")
+        let out = crate::platform::command("git")
             .args([
                 "-c",
                 "core.fsmonitor=false",
@@ -304,7 +304,7 @@ impl<'a> Review<'a> {
             BaseLabel::LastReviewed => return "last reviewed".to_string(),
             BaseLabel::Rev(rev) => rev,
         };
-        let short = std::process::Command::new("git")
+        let short = crate::platform::command("git")
             .args(["rev-parse", "--short", rev])
             .current_dir(self.space.path())
             .output()

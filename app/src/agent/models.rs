@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentsSettings, CommandLine, find_program};
+use slate_core::platform::split_words;
 
 use super::*;
 
@@ -71,12 +72,8 @@ fn cli_program(
     path: &str,
     extra: &[PathBuf],
 ) -> Option<PathBuf> {
-    let program = settings
-        .commands(agent)
-        .headless
-        .split_whitespace()
-        .next()
-        .unwrap_or_else(|| agent.name());
+    let words = split_words(&settings.commands(agent).headless);
+    let program = words.first().map_or(agent.name(), String::as_str);
     find_program(program, path, extra)
 }
 
@@ -216,16 +213,13 @@ fn t3_options(
 mod tests {
     use super::*;
     use crate::agent::fake::FakeRunner;
-    use std::os::unix::fs::PermissionsExt;
 
     /// A PATH directory holding `names` as executable stubs.
     fn bin(root: &Path, names: &[&str]) -> (PathBuf, String) {
         let dir = root.join("bin");
         std::fs::create_dir_all(&dir).unwrap();
         for name in names {
-            let file = dir.join(name);
-            std::fs::write(&file, "#!/bin/sh\nexit 1\n").unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            crate::agent::fake::cli_stub(&dir, name);
         }
         let path = dir.display().to_string();
         (dir, path)

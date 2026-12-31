@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::platform::Os;
 use crate::spaces::SpacesConfig;
 
 /// The CSS generic family for the system's monospace font (SF Mono on macOS).
@@ -401,7 +402,7 @@ impl GlobalAction {
 }
 
 /// slate's fixed shortcuts (the app's, the grill's and the picker's) and
-/// the macOS editing ones, which no global shortcut may take: what each
+/// the system's editing ones, which no global shortcut may take: what each
 /// does. The Keybindings screen lists them (`SettingsView`).
 pub const RESERVED_SHORTCUTS: [(&str, &str); 26] = [
     ("cmd+,", "Settings"),
@@ -471,6 +472,16 @@ const NAMED_KEYS: [&str; 12] = [
     "end",
     "escape",
 ];
+
+/// Whether two shortcuts are the same keys on `os`: off macOS `cmd` and
+/// `ctrl` are both the Ctrl key.
+fn same_keys(os: Os, a: &str, b: &str) -> bool {
+    let key = |s: &str| match s.strip_prefix("cmd+") {
+        Some(rest) => format!("ctrl+{}", rest.strip_prefix("ctrl+").unwrap_or(rest)),
+        None => s.to_string(),
+    };
+    a == b || (os != Os::Mac && key(a) == key(b))
+}
 
 /// Why `shortcut` isn't a valid global shortcut, if it isn't: modifiers
 /// from cmd, ctrl, alt, shift in that order (at least one of the first
@@ -543,9 +554,16 @@ impl Default for Keys {
 impl Keys {
     /// Refuses keys that couldn't all be typed: a bad leader, two actions
     /// on the same keys or one binding the start of another, a malformed
-    /// global shortcut, two on the same keys, or one slate or macOS
-    /// already uses. The message names the actions.
+    /// global shortcut, two on the same keys, or one slate or the
+    /// system already uses. The message names the actions.
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_on(Os::HERE)
+    }
+
+    /// [`Self::validate`] on `os`: off macOS `cmd` is the Ctrl key, so `cmd+j`
+    /// takes `ctrl+j`'s keys. The defaults may share a key with a view's own
+    /// (Ctrl+P in the picker), which the view keeps.
+    pub fn validate_on(&self, os: Os) -> Result<(), String> {
         self.check()?;
         let bound: Vec<(&GlobalAction, &String)> = self
             .shortcuts
@@ -559,13 +577,15 @@ impl Keys {
                     a.name()
                 ));
             }
-            if let Some((_, what)) = RESERVED_SHORTCUTS.iter().find(|(k, _)| k == ka) {
+            if let Some((_, what)) = RESERVED_SHORTCUTS.iter().find(|(k, _)| {
+                same_keys(os, k, ka) && (os == Os::Mac || ka.as_str() != a.default_shortcut())
+            }) {
                 return Err(format!(
                     "shortcut {} (\"{ka}\") is already {what}",
                     a.name()
                 ));
             }
-            if let Some((b, _)) = bound[i + 1..].iter().find(|(_, kb)| kb == ka) {
+            if let Some((b, _)) = bound[i + 1..].iter().find(|(_, kb)| same_keys(os, kb, ka)) {
                 return Err(format!(
                     "shortcuts {} and {} are both \"{ka}\"",
                     a.name(),
@@ -638,7 +658,9 @@ impl<'de> Deserialize<'de> for Keys {
                 .filter(|(action, k)| !RETIRED_DEFAULTS.contains(&(*action, k.as_str()))),
         );
         keys.shortcuts.extend(raw.shortcuts);
-        keys.validate().map_err(serde::de::Error::custom)?;
+        // As a Mac has them, so a config from (or for) one still loads; saving is checked for this system.
+        keys.validate_on(Os::Mac)
+            .map_err(serde::de::Error::custom)?;
         Ok(keys)
     }
 }
