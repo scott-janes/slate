@@ -50,72 +50,13 @@ pub async fn agent_connect_fix(
 ) -> CommandResult<crate::agent::ConnectStatus> {
     let agent = agent_named(&agent)?;
     let settings = state.config.load_settings().map_err(message)?.agents;
-    let env = &state.agent_env;
-    let slate = slate_path(&env.home);
-    match (agent, check.as_str()) {
-        (AgentKind::Claude, "mcp") => {
-            let cli = env
-                .find(&settings, agent)
-                .ok_or("Claude Code isn't installed")?;
-            let mut add = crate::agent::claude_mcp_add(&cli, &slate);
-            add.env = vec![("PATH".to_string(), env.child_path())];
-            let (code, out) = state.agents.runner().output(&add)?;
-            if code != 0 {
-                return Err(format!("`{add}` failed: {}", out.trim()));
-            }
-        }
-        (AgentKind::Claude, "skills") => {
-            let cli = env
-                .find(&settings, agent)
-                .ok_or("Claude Code isn't installed")?;
-            crate::agent::sw_fix(
-                state.agents.runner().as_ref(),
-                &cli,
-                &env.connect_env(&settings, &slate, &env.child_path(), Some(cli.clone())),
-            )?;
-        }
-        (AgentKind::Claude, "skills-reinstall") => {
-            let cli = env
-                .find(&settings, agent)
-                .ok_or("Claude Code isn't installed")?;
-            crate::agent::sw_reinstall(
-                state.agents.runner().as_ref(),
-                &cli,
-                &env.connect_env(&settings, &slate, &env.child_path(), Some(cli.clone())),
-            )?;
-        }
-        (AgentKind::OpenCode, "mcp") => {
-            let file = crate::agent::opencode_config(&env.home);
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
-            let (new, _) = crate::agent::opencode_mcp_edit(&text, &slate)?;
-            crate::agent::write_with_backup(&file, &new, slate_core::presence::now_seconds())?;
-        }
-        (AgentKind::T3, "mcp") => {
-            let file = crate::agent::t3_config(&env.home);
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
-            let (new, _) = crate::agent::t3_mcp_edit(&text, &slate)?;
-            crate::agent::write_with_backup(&file, &new, slate_core::presence::now_seconds())?;
-        }
-        (AgentKind::T3, "skills") | (AgentKind::T3, "skills-reinstall") => {
-            // T3 Code's skills are Claude Code's plugins: same fix.
-            let claude = slate_core::agents::find_program("claude", &env.path, &env.extra)
-                .ok_or("Claude Code isn't installed")?;
-            let child_path = env.child_path();
-            let connect = env.connect_env(&settings, &slate, &child_path, Some(claude.clone()));
-            let runner = state.agents.runner();
-            if check == "skills-reinstall" {
-                crate::agent::sw_reinstall(runner.as_ref(), &claude, &connect)?;
-            } else {
-                crate::agent::sw_fix(runner.as_ref(), &claude, &connect)?;
-            }
-        }
-        _ => {
-            return Err(format!(
-                "slate can't fix `{check}` for {}: copy the command shown",
-                agent.label()
-            ));
-        }
-    }
+    crate::agent::connect_fix(
+        state.agents.runner().as_ref(),
+        &state.agent_env,
+        &settings,
+        agent,
+        &check,
+    )?;
     connect_env_status(&state, agent)
 }
 
@@ -724,7 +665,7 @@ fn connect_env_status(
 ) -> CommandResult<crate::agent::ConnectStatus> {
     let settings = state.config.load_settings().map_err(message)?.agents;
     let env = &state.agent_env;
-    let slate = slate_path(&env.home);
+    let slate = crate::agent::slate_path(&env.home);
     let status = crate::agent::connect_status(
         agent,
         state.agents.runner().as_ref(),

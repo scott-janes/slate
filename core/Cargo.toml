@@ -15,9 +15,13 @@ base64 = "0.23"
 notify = "8"
 tempfile = "3"
 tantivy = "0.27.0"
-fastembed = { version = "8.1.2", default-features = false, features = ["hf-hub-native-tls", "ort-download-binaries-native-tls", "fancy-regex"] }
+fastembed = { version = "8.1.2", optional = true, default-features = false, features = ["hf-hub-native-tls", "ort-download-binaries-native-tls", "fancy-regex"] }
 
 [features]
+default = ["models"]
+# The embedder models semantic search runs (ONNX Runtime, for glibc only).
+# The server build is without them.
+models = ["dep:fastembed"]
 # `SLATE_EMBEDDER=fake` (the fake embedder, no download) works only with
 # this, which the app's tests turn on; a release ignores the variable.
 fake-embedder = []

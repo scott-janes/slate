@@ -694,22 +694,19 @@ fn the_bundled_plugin_is_the_installed_apps_else_the_repos() {
     ] {
         let (exe, plugin) = (root.path().join(exe), root.path().join(plugin));
         plugin_at(&plugin);
-        assert_eq!(
-            super::agents::bundled_plugin(Some(&exe), None),
-            Some(plugin)
-        );
+        assert_eq!(crate::agent::bundled_plugin(Some(&exe), None), Some(plugin));
     }
 
-    let neither = super::agents::bundled_plugin(Some(&exe), Some(&repo));
+    let neither = crate::agent::bundled_plugin(Some(&exe), Some(&repo));
     plugin_at(&repo);
-    let dev = super::agents::bundled_plugin(Some(&exe), Some(&repo));
+    let dev = crate::agent::bundled_plugin(Some(&exe), Some(&repo));
     plugin_at(&resources);
-    let app = super::agents::bundled_plugin(Some(&exe), Some(&repo));
+    let app = crate::agent::bundled_plugin(Some(&exe), Some(&repo));
 
     assert_eq!(neither, None);
     assert_eq!(dev, Some(repo.clone()));
     assert_eq!(app, Some(resources));
-    assert_eq!(super::agents::bundled_plugin(None, Some(&repo)), Some(repo));
+    assert_eq!(crate::agent::bundled_plugin(None, Some(&repo)), Some(repo));
 }
 
 /// Its `claude` is a shell script that answers.

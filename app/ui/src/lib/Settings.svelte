@@ -839,7 +839,7 @@
     {/if}
 
     {#if section !== "help" || words.length}
-    <footer class="flex h-14 shrink-0 items-center gap-2 border-t border-chrome-border px-6">
+    <footer class="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-chrome-border px-6 py-2">
       <span class="text-xs text-chrome-muted">Saved as you change it, to <code>~/.config/slate/config.toml</code></span>
       {#if resettable}
         <button class="btn btn-secondary ml-auto" onclick={() => void reset()}>Reset to defaults</button>

@@ -304,3 +304,64 @@ fn a_wrong_password_or_another_server_gets_nowhere() {
     let err = server_key(&config, "me@nas").unwrap_err();
     assert!(err.starts_with("`me@nas` isn't a server address"), "{err}");
 }
+
+/// Someone at a terminal, who says yes and types `PASSWORD`.
+#[derive(Default)]
+struct Typing(Vec<String>);
+
+impl crate::get::Asked for Typing {
+    fn say(&mut self, line: &str) {
+        self.0.push(line.to_string());
+    }
+    fn yes(&mut self, question: &str) -> Result<bool, String> {
+        self.0.push(format!("yes to {question}"));
+        Ok(true)
+    }
+    fn password(&mut self, question: &str) -> Result<String, String> {
+        self.0.push(question.to_string());
+        Ok(PASSWORD.to_string())
+    }
+}
+
+#[test]
+fn slate_get_brings_a_space_from_a_server_and_asks_about_it_once() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    let (address, print) = serve(root);
+    let first = config_with_space(root);
+    let syncs = Syncs::default();
+    let me = login(&address, PASSWORD, &print);
+    upload_to_server(&first, &syncs, "notes", me, false, &mut |_| {}).unwrap();
+    let new = SpacesConfig::new(root.join("new/config"), root.join("new/home"))
+        .with_cache_root(root.join("new/cache"))
+        .with_data_root(root.join("new/data"));
+    let get = |folder: &str| {
+        let folder = root.join(folder).display().to_string();
+        let from = format!("me@{address}");
+        let args = ["notes", "--from", &from, "--to", &folder].map(str::to_string);
+        let mut typing = Typing::default();
+        let want = crate::get::Want::parse(&args).unwrap();
+        crate::get::get(&new, &want, &mut typing).map(|()| typing.0)
+    };
+
+    let said = get("new/notes").unwrap();
+
+    assert_eq!(
+        said[0],
+        format!("yes to {address} shows the fingerprint {print}. Is it your server?")
+    );
+    assert!(said[1].starts_with(&format!("Password of me on {address}")));
+    assert!(root.join("new/notes/b.md").exists());
+    let spaces = new.load().unwrap();
+    assert_eq!(spaces.default_space().name(), "notes");
+    assert_eq!(
+        new.load_settings().unwrap().history.auto_sync_spaces,
+        ["notes"]
+    );
+
+    // The server is known now; the folder went, and comes back.
+    std::fs::rename(root.join("new/notes"), root.join("new/gone")).unwrap();
+    let said = get("new/notes").unwrap();
+    assert!(said[0].starts_with("Password of me on "), "{said:#?}");
+    assert!(root.join("new/notes/b.md").exists());
+}

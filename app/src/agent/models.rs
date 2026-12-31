@@ -1,10 +1,8 @@
 //! Settings → Agents' model pickers: what `agent_model_options` answers —
 //! the models to choose from for each agent. Claude Code has no list
 //! command, so its aliases are slate's own list; OpenCode answers
-//! `opencode models`; T3 Code keeps its model ids inside a registered
-//! project (its CLI only reveals them when a run starts there), so slate
-//! lists the providers it found and asks for the model id as free text.
-//! Nothing here starts a run: only `output` reads.
+//! `opencode models`; T3 Code's providers and their models are found by
+//! `t3_models`. Nothing here starts a run: only `output` reads.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +10,7 @@ use serde::Serialize;
 use slate_core::agents::{AgentKind, AgentsSettings, CommandLine, find_program};
 use slate_core::platform::split_words;
 
+use super::t3_models::{local_t3_providers, t3_options};
 use super::*;
 
 /// Claude Code's model aliases (`claude --model`): it has no list command.
@@ -35,18 +34,39 @@ pub enum ModelSource {
     Static,
     /// The CLI answered (`opencode models`).
     Cli,
-    /// Probed from T3 Code's own files (its providers).
+    /// Found for T3 Code: its providers and their models (`t3_models`).
     Probe,
     /// Nothing to list (the CLI isn't installed, it failed, …); the
     /// picker falls back to a text field.
     Unavailable,
 }
 
+/// One model a picker offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModelOption {
+    /// What is saved: a model id; T3 Code's is `provider: model`, and one
+    /// ending in `: ` is a provider whose model the user types.
+    pub value: String,
+    /// What the picker shows.
+    pub label: String,
+}
+
+impl ModelOption {
+    /// A model shown by its id.
+    fn plain(id: impl Into<String>) -> Self {
+        let value = id.into();
+        Self {
+            label: value.clone(),
+            value,
+        }
+    }
+}
+
 /// What `agent_model_options` answers: the models to pick from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelOptions {
     pub agent: AgentKind,
-    pub options: Vec<String>,
+    pub options: Vec<ModelOption>,
     pub source: ModelSource,
     /// Why there are none, or what the list can't say.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,7 +109,10 @@ pub fn model_options(
     match agent {
         AgentKind::Claude => ModelOptions {
             agent,
-            options: CLAUDE_MODELS.iter().map(|m| (*m).to_string()).collect(),
+            options: CLAUDE_MODELS
+                .iter()
+                .map(|m| ModelOption::plain(*m))
+                .collect(),
             source: ModelSource::Static,
             note: Some("Claude Code has no list command; full model ids work too".to_string()),
         },
@@ -100,14 +123,7 @@ pub fn model_options(
                     "OpenCode isn't installed (no `opencode` on the PATH): see Settings → Agents",
                 );
             };
-            let line = CommandLine {
-                program: cli.display().to_string(),
-                args: vec!["models".to_string()],
-                cwd: home.to_path_buf(),
-                env: vec![("PATH".to_string(), path.to_string())],
-                stdin: None,
-            };
-            match runner.output(&line) {
+            match runner.output(&list_command(&cli, "models", home, path)) {
                 Ok((0, out)) => {
                     let options = parse_models(&out);
                     if options.is_empty() {
@@ -118,7 +134,7 @@ pub fn model_options(
                     } else {
                         ModelOptions {
                             agent,
-                            options,
+                            options: options.into_iter().map(ModelOption::plain).collect(),
                             source: ModelSource::Cli,
                             note: None,
                         }
@@ -137,13 +153,35 @@ pub fn model_options(
                 ),
             }
         }
-        AgentKind::T3 => t3_options(agent, settings, home, path, extra),
+        AgentKind::T3 => {
+            if cli_program(settings, agent, path, extra).is_none() {
+                return ModelOptions::unavailable(
+                    agent,
+                    "T3 Code isn't installed (no `t3` on the PATH): see Settings → Agents",
+                );
+            }
+            match local_t3_providers(home, path, extra, runner) {
+                Ok(providers) => t3_options(&providers),
+                Err(why) => ModelOptions::unavailable(agent, why),
+            }
+        }
+    }
+}
+
+/// `cli <arg>` in the home folder: a CLI listing its models.
+pub(super) fn list_command(cli: &Path, arg: &str, home: &Path, path: &str) -> CommandLine {
+    CommandLine {
+        program: cli.display().to_string(),
+        args: vec![arg.to_string()],
+        cwd: home.to_path_buf(),
+        env: vec![("PATH".to_string(), path.to_string())],
+        stdin: None,
     }
 }
 
 /// `opencode models`' lines: the first word of each line that names a
 /// `provider/model`, in order, without repeats.
-fn parse_models(out: &str) -> Vec<String> {
+pub(super) fn parse_models(out: &str) -> Vec<String> {
     let mut seen = Vec::new();
     for word in out.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let first = word.split_whitespace().next().unwrap_or(word);
@@ -154,65 +192,14 @@ fn parse_models(out: &str) -> Vec<String> {
     seen
 }
 
-/// T3 Code's providers from its `settings.json` (`providerInstances`).
-/// Its model ids live inside a registered project — the CLI refuses a
-/// run before it would say them — so slate lists the providers and asks
-/// for the model id as free text.
-fn t3_options(
-    agent: AgentKind,
-    settings: &AgentsSettings,
-    home: &Path,
-    path: &str,
-    extra: &[PathBuf],
-) -> ModelOptions {
-    if cli_program(settings, agent, path, extra).is_none() {
-        return ModelOptions::unavailable(
-            agent,
-            "T3 Code isn't installed (no `t3` on the PATH): see Settings → Agents",
-        );
-    }
-    let file = home.join(".t3/userdata/settings.json");
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) => {
-            return ModelOptions::unavailable(
-                agent,
-                format!(
-                    "can't read {}: {e} — type the provider and model id",
-                    file.display()
-                ),
-            );
-        }
-    };
-    let providers: Vec<String> = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| {
-            v["providerInstances"]
-                .as_object()
-                .map(|m| m.keys().cloned().collect())
-        })
-        .unwrap_or_default();
-    if providers.is_empty() {
-        return ModelOptions::unavailable(
-            agent,
-            "T3 Code has no providers yet: sign in to one in T3 Code, then type provider and model here",
-        );
-    }
-    ModelOptions {
-        agent,
-        options: providers,
-        source: ModelSource::Probe,
-        note: Some(
-            "T3 Code keeps its model ids inside a registered project, so slate can't list them: pick a provider, then type its model id (from T3 Code's model picker)"
-                .to_string(),
-        ),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent::fake::FakeRunner;
+
+    fn values(options: &ModelOptions) -> Vec<&str> {
+        options.options.iter().map(|o| o.value.as_str()).collect()
+    }
 
     /// A PATH directory holding `names` as executable stubs.
     fn bin(root: &Path, names: &[&str]) -> (PathBuf, String) {
@@ -247,7 +234,7 @@ mod tests {
 
         assert_eq!(options.source, ModelSource::Static);
         assert_eq!(
-            options.options,
+            values(&options),
             [
                 "default",
                 "best",
@@ -293,7 +280,7 @@ mod tests {
 
         assert_eq!(options.source, ModelSource::Cli);
         assert_eq!(
-            options.options,
+            values(&options),
             ["anthropic/claude-sonnet-4-5", "openai/gpt-5"],
             "only provider/model lines, in order, without repeats"
         );
@@ -342,60 +329,5 @@ mod tests {
             "{failed:?}"
         );
         assert!(failed.options.is_empty());
-    }
-
-    #[test]
-    fn t3_lists_the_providers_it_found_and_asks_for_the_model() {
-        let root = tempfile::TempDir::new().unwrap();
-        bin(root.path(), &["t3"]);
-        let userdata = root.path().join(".t3/userdata");
-        std::fs::create_dir_all(&userdata).unwrap();
-        std::fs::write(
-            userdata.join("settings.json"),
-            "{\"providerInstances\":{\"claudeAgent\":{},\"codex\":{}}}",
-        )
-        .unwrap();
-        let fake = FakeRunner::default();
-
-        let found = model_options(
-            AgentKind::T3,
-            &AgentsSettings::default(),
-            root.path(),
-            &root.path().join("bin").display().to_string(),
-            &[],
-            &fake,
-        );
-        assert_eq!(found.source, ModelSource::Probe);
-        assert_eq!(found.options, ["claudeAgent", "codex"]);
-        assert!(
-            found
-                .note
-                .as_deref()
-                .is_some_and(|n| n.contains("registered project")),
-            "{found:?}"
-        );
-        assert!(
-            fake.outputs.lock().unwrap().is_empty(),
-            "a probe never starts a thread"
-        );
-
-        let bare = tempfile::TempDir::new().unwrap();
-        bin(bare.path(), &["t3"]);
-        let no_settings = model_options(
-            AgentKind::T3,
-            &AgentsSettings::default(),
-            bare.path(),
-            &bare.path().join("bin").display().to_string(),
-            &[],
-            &fake,
-        );
-        assert_eq!(no_settings.source, ModelSource::Unavailable);
-        assert!(
-            no_settings
-                .note
-                .as_deref()
-                .is_some_and(|n| n.contains("can't read")),
-            "{no_settings:?}"
-        );
     }
 }

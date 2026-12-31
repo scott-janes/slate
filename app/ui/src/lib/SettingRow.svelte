@@ -1,21 +1,25 @@
 <script lang="ts">
-  // One row of Settings: a label and a line of help text on the left, one
-  // control on the right (`children`). `for` names the control's id, so the
-  // label is the control's name.
+  // One row of Settings: a label and a line of help text on the left, its
+  // controls on the right (`children`), or below when they are too wide to
+  // leave the text room. `note` is a line under both, at the row's full
+  // width. `for` names the control's id, so the label is the control's name.
   import type { Snippet } from "svelte";
 
   interface Props {
     label: string;
     help: string;
     for?: string;
+    /** A line under the text and the controls (`noteid`: its test id). */
+    note?: string | null;
+    noteid?: string;
     children: Snippet;
   }
 
-  let { label, help, for: control, children }: Props = $props();
+  let { label, help, for: control, note, noteid, children }: Props = $props();
 </script>
 
-<div class="flex min-h-[52px] items-center gap-6 border-b border-chrome-border px-4 py-2.5 last:border-b-0" data-setting={label}>
-  <div class="min-w-0 flex-1">
+<div class="setting-row" data-setting={label}>
+  <div class="setting-text">
     {#if control}
       <label for={control} class="block text-[13px] font-medium">{label}</label>
     {:else}
@@ -23,5 +27,6 @@
     {/if}
     <p class="text-xs text-chrome-muted">{help}</p>
   </div>
-  <div class="flex shrink-0 items-center gap-2">{@render children()}</div>
+  <div class="setting-control">{@render children()}</div>
+  {#if note}<p class="setting-note" data-testid={noteid}>{note}</p>{/if}
 </div>

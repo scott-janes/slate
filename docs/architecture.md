@@ -162,7 +162,9 @@ is `space-format/` (start at its `index.md`).
   (Claude `/sw:<cmd>`, OpenCode
   and T3 Code told to read the skill's SKILL.md; a headless run's prompt ends with
   `PANEL_NOTE`, `[slate panel run] …`, so the skills ask through a question
-  round and `wait_for_answers` and use no shell), the exact headless / interactive /
+  round and `wait_for_answers` and use no shell; a T3 Code run's with
+  `T3_NOTE` instead, which asks for the question round but leaves it the
+  shell, since slate doesn't limit its tools), the exact headless / interactive /
   terminal command lines (never skipping permissions, carrying the
   run's model where it applies: `--model` for Claude and OpenCode,
   `--provider` + `--model` on a new T3 thread, `t3 thread configure` before
@@ -375,6 +377,17 @@ is `space-format/` (start at its `index.md`).
   from the sw plugin's `hooks/hooks.json` (`slate_core::activity::hook`;
   never fails, prints nothing). `main.rs`'s `config()` runs `Dirs::migrate` on
   every start of the app and `slate mcp`.
+- Without the `desktop` feature (`--no-default-features`) the same crate is
+  the `slate` for a server: no Tauri, no `src/app/`, and slate-core without
+  its `models` feature (no ONNX Runtime, which needs glibc), so it builds as
+  one static musl binary. `scripts/build-server.sh` packs it with `plugin/`;
+  `scripts/install-server.sh`, a release asset too, puts it in
+  `~/.local/lib/slate`. `make server-check` checks and tests it.
+- `app/src/get.rs` is `slate get`: a Space from slate's Forgejo on this
+  computer (the set-up script run by a local `sh`), from the user's server
+  (`server_login.rs`) or from a git URL; then auto-sync on, and
+  `sync_without_app` in the slate with no app. `app/src/connect.rs` is
+  `slate connect`: Connect's checks and fixes for every agent found.
 - `app/src/app/` is the desktop app, one module per area; `mod.rs` holds
   the event names, `State` (what the app keeps between commands; locks are
   taken windows first, then watchers) and the shared helpers:
@@ -472,9 +485,12 @@ is `space-format/` (start at its `index.md`).
     the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run
     with its step's agent and model, a plan's sessions;
     `agent_model_options` the model pickers: Claude's static aliases — no
-    CLI lists them —, `opencode models`, T3 Code's providers from its
-    `settings.json` (its model ids live inside a registered project, so
-    the model is typed).
+    CLI lists them —, `opencode models`, and T3 Code's (`agent/t3_models.rs`):
+    `local_t3_providers` reads this computer's providers (T3's
+    `settings.json`) and their models (T3's cached `model-manifest.json`,
+    `opencode models`, `pi --list-models`: T3's CLI lists none), and
+    `t3_options` turns such a list, wherever it came from, into options. A
+    step's T3 model is saved as `provider: model` (`agents::t3_pair`).
     `setup.rs` refreshes the copy on start; a failure is
     kept for Connect's skills row.
   - `setup.rs` `run`: plugins, `State`, the background threads (idle
@@ -496,7 +512,7 @@ is `space-format/` (start at its `index.md`).
 - `app/src/repo.rs` is `RepoStatusCache` (a ticket's repo status, async,
   cached ~20 s per ticket).
 - `app/src/ssh.rs` is slate's SSH client (russh), for "Set up my server"
-  only: a server's fingerprint, and a login (password, or a key in `~/.ssh`)
+  and `slate get --from` only (both through `server_login.rs`): a server's fingerprint, and a login (password, or a key in `~/.ssh`)
   that runs the set-up script. It talks only to the fingerprint the user
   confirmed, and the password is never kept. git's syncs use the system's
   `ssh`.
@@ -527,7 +543,8 @@ is `space-format/` (start at its `index.md`).
   cli list` succeeds, else a detached `wezterm start`; a titled run (a
   worktree build, its ticket's id) names Ghostty's window with `--title`,
   Terminal's and iTerm's by the title escape, WezTerm's tab with `cli
-  set-tab-title`); `connect.rs`
+  set-tab-title`); `env.rs` where the
+  agents are (`AgentEnv`) and Connect's fixes (`connect_fix`); `connect.rs`
   Settings → Agents → Connect (read-only detection; fixes run only when the
   UI confirms; OpenCode's config and T3 Code's `settings.json` are backed
   up first; T3's rows probe the server with `t3 thread show`, its MCP
@@ -755,7 +772,9 @@ is `space-format/` (start at its `index.md`).
   `AgentPanel.svelte` (the bottom panel), `AgentSettings.svelte` (Settings →
   Agents with Connect, `StepSettings.svelte`'s Steps table: each sw step's
   agent and model, and `ModelPicker.svelte` per agent: the discovered
-  models with Refresh, free-text when a list can't be found),
+  models with Refresh, free-text when a list can't be found; every
+  Settings row is `SettingRow.svelte` or the `.setting-*` classes: a
+  control too wide to sit beside the text goes below it),
   `PresenceBadge.svelte` ("Claude · working" / "· waiting",
   else "· edited 2m ago", on cards, ticket rows, the Page header;
   TODAY lists sessions), `RunButton.svelte`

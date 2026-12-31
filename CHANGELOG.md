@@ -5,6 +5,26 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **slate on a server with no desktop:** one static `slate` for Linux (x64
+  and arm64) with an install line (`install-server.sh`), for the machine your
+  agents run on. It has the commands and no app.
+- **`slate get <space>`** brings a Space to a computer from a terminal: from
+  slate's Forgejo on the same machine, your server at an address, or any git
+  remote. It syncs by itself from then on.
+- **`slate connect`** gives slate to the Claude Code, T3 Code and OpenCode on
+  a computer, as Settings → Agents → Connect does. `slate --version` says
+  which slate it is.
+- **Builds in T3 Code can use the shell:** a T3 Code run was told, as Claude
+  Code's background runs are, to use no shell, which a build needs. It now
+  gets a note of its own: ask through a question round, so it shows in slate,
+  and use its tools as usual.
+- **T3 Code's models in Settings:** the model pickers list every provider set
+  up in T3 Code with its models ("Claude → Opus 5.6"), instead of asking you
+  to type the id. Each step keeps its own provider, so one can run on Codex
+  and another on Claude.
+- **Settings in a narrow window:** a row's wide controls go below its text
+  instead of squashing it, notes sit under their row, and no tab scrolls
+  sideways.
 - **Reviewed on one computer, reviewed on all:** in a Space with a remote,
   what you accept or revert in REVIEW is shared with the Space's other
   computers at the next sync, and stops holding their Board cards. What waits

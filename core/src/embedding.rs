@@ -12,15 +12,21 @@
 //! setting throws the old vectors away and re-embeds every Page
 //! (`crate::semantic`), so nothing here rebuilds anything.
 //!
+//! The models are the `models` feature: a build without it (the server's) has
+//! the catalog but runs none ([`Unavailable::NotInThisBuild`]).
+//!
 //! `SLATE_EMBEDDER=fake` swaps in [`FakeEmbedder`](crate::semantic::FakeEmbedder)
 //! (no download), for tests: only in a build with the `fake-embedder`
 //! feature, which the app's tests turn on. Any other build ignores it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+#[cfg(feature = "models")]
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(feature = "models")]
 use fastembed::{EmbeddingModel, TextEmbedding, TextInitOptions};
 
 use crate::semantic::{Embedder, FakeEmbedder, SemanticSettings};
@@ -54,6 +60,7 @@ pub struct EmbedModel {
     /// The Hugging Face repo fastembed fetches it from.
     pub hf_repo: &'static str,
     /// The fastembed variant that loads it.
+    #[cfg(feature = "models")]
     pub fastembed: EmbeddingModel,
     /// The repo file holding the weights (inside `snapshots/<rev>/`).
     pub model_file: &'static str,
@@ -83,6 +90,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         dims: 384,
         bytes: 91_102_036,
         hf_repo: "Qdrant/all-MiniLM-L6-v2-onnx",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::AllMiniLML6V2,
         model_file: "model.onnx",
         extra_files: &[],
@@ -94,6 +102,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         // int8 (`NomicEmbedTextV15Q`): onnx/model_quantized.onnx on Hugging Face.
         bytes: 137_000_000,
         hf_repo: "nomic-ai/nomic-embed-text-v1.5",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::NomicEmbedTextV15Q,
         model_file: "onnx/model_quantized.onnx",
         extra_files: &[],
@@ -105,6 +114,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         // int8 (`EmbeddingGemma300MQ`): weights + the `*_onnx_data` file.
         bytes: 309_000_000,
         hf_repo: "onnx-community/embeddinggemma-300m-ONNX",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::EmbeddingGemma300MQ,
         model_file: "onnx/model_quantized.onnx",
         extra_files: &["onnx/model_quantized.onnx_data"],
@@ -115,6 +125,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         dims: 768,
         bytes: 642_000_000,
         hf_repo: "jinaai/jina-embeddings-v2-base-code",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::JinaEmbeddingsV2BaseCode,
         model_file: "onnx/model.onnx",
         extra_files: &[],
@@ -125,6 +136,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         dims: 384,
         bytes: 470_000_000,
         hf_repo: "intfloat/multilingual-e5-small",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::MultilingualE5Small,
         model_file: "onnx/model.onnx",
         extra_files: &[],
@@ -135,6 +147,7 @@ pub static CATALOG: [EmbedModel; 6] = [
         dims: 1024,
         bytes: 1_340_000_000,
         hf_repo: "mixedbread-ai/mxbai-embed-large-v1",
+        #[cfg(feature = "models")]
         fastembed: EmbeddingModel::MxbaiEmbedLargeV1,
         model_file: "onnx/model.onnx",
         extra_files: &[],
@@ -178,6 +191,12 @@ pub enum Unavailable {
     NotDownloaded { model: &'static str, mb: u64 },
     #[error("no embedder model `{id}`: {}", catalog_ids())]
     Unknown { id: String },
+    /// A build without the models (the server's, `slate-core`'s feature
+    /// `models` off).
+    #[error(
+        "this slate has no semantic search (it is the one for a server): search with `mode: text`"
+    )]
+    NotInThisBuild,
     #[error("can't load the {model} model: {error}")]
     Load { model: &'static str, error: String },
 }
@@ -228,6 +247,9 @@ pub fn embedder(
     settings: &SemanticSettings,
     fake: bool,
 ) -> Result<Arc<dyn Embedder>, Unavailable> {
+    if !cfg!(feature = "models") && !fake {
+        return Err(Unavailable::NotInThisBuild);
+    }
     if !settings.enabled {
         let m = active(settings);
         return Err(Unavailable::Off {
@@ -321,13 +343,31 @@ fn folder_size(dir: &Path) -> u64 {
         .sum()
 }
 
+#[cfg(feature = "models")]
 fn options(dir: &Path, m: &EmbedModel) -> TextInitOptions {
     TextInitOptions::new(m.fastembed.clone())
         .with_cache_dir(dir.to_path_buf())
         .with_show_download_progress(false)
 }
 
+/// No model runs in this build.
+#[cfg(not(feature = "models"))]
+pub struct Loaded;
+
+#[cfg(not(feature = "models"))]
+impl Loaded {
+    pub fn load(_: &Path, _: &'static EmbedModel) -> Result<FakeEmbedder, Unavailable> {
+        Err(Unavailable::NotInThisBuild)
+    }
+}
+
+#[cfg(not(feature = "models"))]
+fn fetch(_: &Path, _: &'static EmbedModel) -> Result<Loaded, Unavailable> {
+    Err(Unavailable::NotInThisBuild)
+}
+
 /// Loads the model, downloading what is missing into `dir`.
+#[cfg(feature = "models")]
 fn fetch(dir: &Path, m: &'static EmbedModel) -> Result<Loaded, Unavailable> {
     TextEmbedding::try_new(options(dir, m))
         .map(|model| Loaded {
@@ -341,11 +381,13 @@ fn fetch(dir: &Path, m: &'static EmbedModel) -> Result<Loaded, Unavailable> {
 }
 
 /// One catalog model loaded and ready.
+#[cfg(feature = "models")]
 pub struct Loaded {
     id: &'static str,
     model: Mutex<TextEmbedding>,
 }
 
+#[cfg(feature = "models")]
 impl Loaded {
     /// Loads variant `m` from `dir`;
     /// [`Unavailable::NotDownloaded`] if its snapshot isn't there.
@@ -360,6 +402,7 @@ impl Loaded {
     }
 }
 
+#[cfg(feature = "models")]
 impl Embedder for Loaded {
     fn model(&self) -> &str {
         self.id

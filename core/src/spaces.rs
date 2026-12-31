@@ -200,9 +200,42 @@ impl SpacesConfig {
     /// Fails, changing nothing, if the name is invalid or taken, the folder
     /// isn't one, or it already is a Space.
     pub fn add_space(&self, name: &str, folder: &Path) -> Result<Spaces, SpacesError> {
-        let rejected = |problem: String| SpacesError::Rejected { problem };
         let _lock = self.lock_spaces()?;
+        self.add_locked(self.load()?, name, folder)
+    }
+
+    /// [`Self::add_space`] for a computer set up without the app (`slate
+    /// get`): on a new one the Space is the first, and the default, instead
+    /// of coming after a built-in `chalk` that has no folder.
+    pub fn add_space_here(&self, name: &str, folder: &Path) -> Result<Spaces, SpacesError> {
+        let _lock = self.lock_spaces()?;
+        self.add_locked(self.load_here(folder)?, name, folder)
+    }
+
+    /// The Spaces besides one to come at `folder`: none when the config lists
+    /// none and the built-in has no folder, or has that one.
+    fn load_here(&self, folder: &Path) -> Result<Spaces, SpacesError> {
         let mut spaces = self.load()?;
+        let listed = match self.read_table() {
+            Ok(table) => table.contains_key("space"),
+            // `load` has just read it.
+            Err(_) => true,
+        };
+        let built_in = &spaces.spaces[0];
+        if !listed && (!built_in.exists() || built_in.path() == folder) {
+            spaces.spaces.clear();
+        }
+        Ok(spaces)
+    }
+
+    /// `add_space` to `spaces`, with the config lock already held.
+    fn add_locked(
+        &self,
+        mut spaces: Spaces,
+        name: &str,
+        folder: &Path,
+    ) -> Result<Spaces, SpacesError> {
+        let rejected = |problem: String| SpacesError::Rejected { problem };
         let written = match folder.strip_prefix(&self.home) {
             Ok(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
             _ => folder.display().to_string(),
@@ -231,6 +264,12 @@ impl SpacesConfig {
     /// folder is there: a clone checks this first.
     pub fn check_new_space(&self, name: &str, folder: &Path) -> Result<(), SpacesError> {
         self.load()?.add(name, &folder.display().to_string(), false)
+    }
+
+    /// [`Self::check_new_space`] for [`Self::add_space_here`].
+    pub fn check_space_here(&self, name: &str, folder: &Path) -> Result<(), SpacesError> {
+        self.load_here(folder)?
+            .add(name, &folder.display().to_string(), false)
     }
 
     /// Sets what `slate mcp` may do in the Space `name` and saves the config.

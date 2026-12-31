@@ -272,11 +272,21 @@ pub enum AgentError {
     TerminalUnsupported { terminal: &'static str },
 }
 
-/// A T3 Code run's model needs T3's provider (t3 takes `--provider` and
+/// The provider and model a T3 Code run asks for: `model` names its own
+/// provider (`codex: gpt-5.2`, as Settings' picker saves a step's), else
+/// it runs on T3's provider setting (empty when that isn't set).
+pub fn t3_pair<'a>(settings: &'a AgentsSettings, model: &'a str) -> (&'a str, &'a str) {
+    match model.split_once(": ") {
+        Some((provider, model)) => (provider.trim(), model.trim()),
+        None => (settings.t3_provider.trim(), model.trim()),
+    }
+}
+
+/// A T3 Code run's model needs a provider (t3 takes `--provider` and
 /// `--model` only as a pair): without one the model would be dropped.
 pub fn t3_model_check(settings: &AgentsSettings, model: Option<&str>) -> Result<(), AgentError> {
     match model.map(str::trim).filter(|m| !m.is_empty()) {
-        Some(model) if settings.t3_provider.trim().is_empty() => Err(AgentError::T3NoProvider {
+        Some(model) if t3_pair(settings, model).0.is_empty() => Err(AgentError::T3NoProvider {
             model: model.to_string(),
         }),
         _ => Ok(()),
@@ -340,17 +350,29 @@ pub fn prompt_for(
     }
 }
 
-/// What a run in the Agent panel adds after its prompt. Nobody can reply
-/// in chat there and only [`CLAUDE_ALLOWED_TOOLS`] run, so the sw skills
+/// What a headless run adds after its prompt (T3 Code's is [`T3_NOTE`]).
+/// Nobody can reply in chat in the Agent panel and only
+/// [`CLAUDE_ALLOWED_TOOLS`] run there, so the sw skills
 /// (their notebook skill's "slate panel runs" rule, keyed on the leading
 /// `[slate panel run]`) ask through a question round and
 /// `wait_for_answers`, and use no shell. Terminal runs and Copy for Claude
 /// never carry it.
 pub const PANEL_NOTE: &str = "[slate panel run] You are running in slate's Agent panel, where nobody can reply in chat: ask the user only through a question round (a grill round Page) and wait_for_answers, never in chat, and use no shell (only slate's MCP tools, Read, Grep and Glob run here).";
 
-/// `prompt` marked as a panel run (see [`PANEL_NOTE`]).
-pub fn panel_prompt(prompt: &str) -> String {
-    format!("{prompt}\n\n{PANEL_NOTE}")
+/// [`PANEL_NOTE`] for a T3 Code run, whose tools slate doesn't limit: a
+/// build there needs the shell, so it says so (a resumed thread may hold an
+/// older prompt that forbade it) and leaves out `[slate panel run]`, which
+/// the skills' no-shell rule is keyed on.
+pub const T3_NOTE: &str = "slate started this T3 Code thread. Put any question you would ask in chat in a question round (a grill round Page) and wait for it with wait_for_answers, so it shows in slate. Your tools work as usual, the shell too, under T3 Code's own permissions.";
+
+/// `agent`'s headless `prompt` with its note: [`T3_NOTE`] for T3 Code,
+/// else [`PANEL_NOTE`].
+pub fn panel_prompt(agent: AgentKind, prompt: &str) -> String {
+    let note = match agent {
+        AgentKind::T3 => T3_NOTE,
+        AgentKind::Claude | AgentKind::OpenCode => PANEL_NOTE,
+    };
+    format!("{prompt}\n\n{note}")
 }
 
 /// A stream-json user message, one line, for a Claude process's stdin.
@@ -457,9 +479,8 @@ pub fn headless_command(
                 .iter()
                 .position(|w| w == PROMPT)
                 .unwrap_or(words.len());
-            let provider = settings.t3_provider.trim();
             let mut inserted = Vec::new();
-            if let Some(model) = model.filter(|_| !provider.is_empty()) {
+            if let Some((provider, model)) = model.map(|m| t3_pair(settings, m)) {
                 inserted.extend([
                     "--provider".to_string(),
                     provider.to_string(),
