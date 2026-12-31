@@ -15,6 +15,7 @@ request. Push and open PRs only when asked; never merge one yourself.
 - `docs/testing.md`: the test seams, the UI fake backend, jsdom caveats.
 - `docs/actions.md`: the audit of every keyed action and where it is clicked.
 - `docs/bench.md`: `make bench` and its budgets.
+- `docs/manual-checks.md`: what to try by hand on each system before a release.
 - `docs/help/*.md`: the in-app Help, bundled into the UI.
 - Module doc comments (`//!` at the top of each Rust file) say what a file
   owns; read them before changing it.

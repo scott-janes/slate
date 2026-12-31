@@ -51,7 +51,8 @@ make dev     # the app with hot reload (Vite on :1420)
 CI (`.github/workflows/ci.yml`) runs the same checks on every pull request,
 on Windows too when Rust changed. macOS runs weekly, on version tags, and by
 hand: **Actions → CI → Run workflow** on your branch, worth doing for a change
-to `core/src/platform.rs` or the terminals. To release: `make version`,
+to `core/src/platform.rs` or the terminals; **Build the installers too** adds
+installers to try with [the manual checks](docs/manual-checks.md). To release: `make version`,
 commit, merge, then push the tag `v<version>`; its installers land on the
 GitHub release.
 
