@@ -7,8 +7,9 @@
 #   free. In a private repo its minutes cost 10x, so there it runs weekly, on
 #   a version tag, and by hand (Actions → CI → Run workflow).
 # - A version tag (`v1.2.3`) checks all of it, builds the installers and
-#   puts them on a GitHub release, where they stay. By hand, `installers`
-#   builds them without a release, to try them first (docs/manual-checks.md).
+#   puts them on a GitHub release, where they stay, signed for slate's
+#   updates (docs/releasing.md). By hand, `installers` builds them without a
+#   release or a signature, to try them first (docs/manual-checks.md).
 #
 # Caches hold ~/.cargo's registry and git only (never target/, which is GBs).
 name: CI
@@ -69,6 +70,16 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME, but slate is $version: run make version, commit, then tag"
             exit 1
           }
+      # Said now, not after an hour of builds. Only whether there is a key.
+      - name: There is a key to sign the updates with
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          [ "$HAS_KEY" = true ] || {
+            echo "::error::no secret TAURI_SIGNING_PRIVATE_KEY: slate's updates can't be signed (docs/releasing.md)"
+            exit 1
+          }
 
   rust:
     name: Rust (Linux)
@@ -111,6 +122,7 @@ jobs:
           scripts/plugin-check.sh
           scripts/ci-changes-test.sh
           scripts/install-server-test.sh
+          scripts/latest-json-test.sh
       - uses: ./.github/actions/ui-deps
       - run: pnpm check
         working-directory: app
@@ -180,11 +192,28 @@ jobs:
       - uses: ./.github/actions/linux-deps
         if: runner.os == 'Linux'
       - uses: ./.github/actions/ui-deps
-      - run: pnpm tauri build --bundles ${{ matrix.bundles }} -- --locked
+      # Built first, bundled after: only the bundler gets the key, not the
+      # build scripts of every package.
+      - run: pnpm tauri build --no-bundle -- --locked
+        working-directory: app
+        env:
+          # This slate is replaced by the next release (AppInstall in slate-core).
+          SLATE_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
+      - name: Bundle
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: pnpm tauri bundle --bundles ${{ matrix.bundles }}
         working-directory: app
         env:
           # Ad hoc: the app isn't signed with a developer certificate.
           APPLE_SIGNING_IDENTITY: "-"
+      - name: Bundle, signed for slate's updates
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: pnpm tauri bundle --bundles ${{ matrix.bundles }} --config tauri.release.conf.json
+        working-directory: app
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
       # On its way to the release job, or to be tried by hand.
       - uses: actions/upload-artifact@v7
         with:
@@ -194,8 +223,12 @@ jobs:
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
             target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/*.exe.sig
             target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz
+            target/release/bundle/macos/*.app.tar.gz.sig
 
   # The slate for a server with no desktop, one static binary per processor.
   server:
@@ -245,20 +278,44 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [bundle, server]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/ui-deps
       - uses: actions/download-artifact@v8
         with:
           path: installers
-      - name: Publish the installers
+      - name: Every file in one folder
         run: |
-          find installers -type f -print0 | xargs -0 ls -l
-          # A run again on the same tag replaces the files.
+          mkdir release
+          find installers -type f -exec cp -t release {} +
+          # Tauri gives the mac's update no version and no processor.
+          version=${GITHUB_REF_NAME#v}
+          for sig in "" .sig; do
+            mv "release/slate.app.tar.gz$sig" "release/slate_${version}_aarch64.app.tar.gz$sig"
+          done
+      - name: Sign the server's downloads
+        run: |
+          for file in ../release/slate-server-linux-*.tar.gz; do
+            pnpm tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$file"
+          done
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      - name: List them for the updates (fails if a platform is missing)
+        run: scripts/latest-json.sh release "${GITHUB_REF_NAME#v}"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l release
+          # A draft until every file is there: an installed slate looks at the
+          # newest release. A run again on the same tag replaces the files.
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
-          find installers -type f -print0 | xargs -0 gh release upload "$GITHUB_REF_NAME" --clobber
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" --clobber release/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false
