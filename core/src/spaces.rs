@@ -2,6 +2,7 @@
 //! config directory (`~/.config/slate` by default). See the "Spaces config"
 //! section of `docs/space-format/compatibility.md`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -247,6 +248,28 @@ impl SpacesConfig {
         Ok(spaces)
     }
 
+    /// Sets where `project`'s repo is on this computer, for the Space `name`
+    /// (`None`: where its `_config.md` says), and saves the config.
+    pub fn set_repo_here(
+        &self,
+        name: &str,
+        project: &str,
+        repo: Option<&str>,
+    ) -> Result<(), SpacesError> {
+        let _lock = self.lock_spaces()?;
+        let mut spaces = self.load()?;
+        spaces.get(Some(name))?;
+        for space in &mut spaces.spaces {
+            if space.name == name {
+                match repo {
+                    Some(repo) => space.repos.insert(project.to_string(), repo.to_string()),
+                    None => space.repos.remove(project),
+                };
+            }
+        }
+        self.save_locked(&spaces)
+    }
+
     /// Reads the Space list. A missing config file, or one with no
     /// `[[space]]` (only settings), gives the built-in `chalk`.
     pub fn load(&self) -> Result<Spaces, SpacesError> {
@@ -268,7 +291,10 @@ impl SpacesConfig {
         let spaces = parsed
             .space
             .into_iter()
-            .map(|s| self.space(&s.name, &s.path, s.default, s.mcp))
+            .map(|s| Space {
+                repos: s.repos,
+                ..self.space(&s.name, &s.path, s.default, s.mcp)
+            })
             .collect();
         Spaces::new(spaces, self.home.clone())
             .map_err(|problem| SpacesError::Invalid { file, problem })
@@ -300,6 +326,7 @@ impl SpacesConfig {
                 path: s.written_path.clone(),
                 default: s.default,
                 mcp: s.mcp,
+                repos: s.repos.clone(),
             })
             .collect();
         let mut table = self.read_table().map_err(|e| match e {
@@ -430,6 +457,9 @@ struct SpaceEntry {
     default: bool,
     #[serde(default, skip_serializing_if = "McpAccess::is_read_write")]
     mcp: McpAccess,
+    /// A table, so last in TOML.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    repos: BTreeMap<String, String>,
 }
 
 /// What `slate mcp` may do in a Space: `mcp = "read-write"` (the default)
@@ -572,6 +602,7 @@ pub struct Space {
     written_path: String,
     default: bool,
     mcp: McpAccess,
+    repos: BTreeMap<String, String>,
 }
 
 impl Space {
@@ -583,7 +614,14 @@ impl Space {
             written_path: path.to_string(),
             default,
             mcp,
+            repos: BTreeMap::new(),
         }
+    }
+
+    /// Where each project's repo is on this computer, as written, by slug,
+    /// for those not where `_config.md` (which syncs) says: `[space.repos]`.
+    pub fn repos_here(&self) -> &BTreeMap<String, String> {
+        &self.repos
     }
 
     pub fn name(&self) -> &str {

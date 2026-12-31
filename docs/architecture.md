@@ -120,7 +120,9 @@ is `space-format/` (start at its `index.md`).
   row). The UI asks through `lib/agent/RunProject.svelte` before every run
   (`AgentStore.run`, Send answers). Settings → Agents' Projects list is
   `Space::project_repos` and `Space::set_project_repo` (Browse… needs a git
-  repository; Clear empties the cell).
+  repository; Clear empties the cell). In a synced Space a repo that isn't
+  where the map says goes in this computer's config instead
+  (`SpacesConfig::set_repo_here`, `Space::repos_here`).
 - `worktrees.rs` is a ticket's own worktree, for Build in a worktree
   (`Space::ticket_worktree`): `<repo>/.worktrees/<plan slug>-TICK-NNN` on
   the ticket's `branch:` (else `branch_for`'s convention,

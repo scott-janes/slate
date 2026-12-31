@@ -41,6 +41,12 @@ pub struct ProjectRow {
 /// `slug`'s row in a `_config.md` project map (see [`MapTable::find`]),
 /// with its `Base branch` and `Flow` when the map has those columns.
 pub fn project_row(map: &str, slug: &str) -> Option<ProjectRow> {
+    let (repo, row) = any_row(map, slug)?;
+    Some(ProjectRow { repo: repo?, ..row })
+}
+
+/// `slug`'s row, its repo apart (`None` when the cell is empty).
+fn any_row(map: &str, slug: &str) -> Option<(Option<String>, ProjectRow)> {
     let lines: Vec<&str> = map.lines().collect();
     let table = MapTable::find(&lines)?;
     let (_, row) = table.row(&lines, slug)?;
@@ -50,15 +56,16 @@ pub fn project_row(map: &str, slug: &str) -> Option<ProjectRow> {
             .filter(|c| !c.is_empty())
             .map(str::to_string)
     };
-    Some(ProjectRow {
-        repo: cell(Some(table.repo))?,
+    let row = ProjectRow {
+        repo: String::new(),
         base: cell(table.base),
         flow: match cell(table.flow).map(|f| f.to_lowercase()).as_deref() {
             Some("trunk") => Flow::Trunk,
             _ => Flow::Stacked,
         },
         review_gate: cell(table.gate).map(|g| g.to_lowercase()).as_deref() != Some("off"),
-    })
+    };
+    Some((cell(Some(table.repo)), row))
 }
 
 /// One commit, as a card shows it.
@@ -293,12 +300,30 @@ impl Space {
             })
     }
 
+    /// [`project_row`], with the repo where it is on this computer
+    /// ([`Space::repos_here`]) when that isn't where `map` says.
+    pub(crate) fn project_row(&self, map: &str, slug: &str) -> Option<ProjectRow> {
+        let Some(here) = self.repos_here().get(slug) else {
+            return project_row(map, slug);
+        };
+        let row = any_row(map, slug).map(|(_, row)| row);
+        Some(ProjectRow {
+            repo: here.clone(),
+            ..row.unwrap_or(ProjectRow {
+                repo: String::new(),
+                base: None,
+                flow: Flow::Stacked,
+                review_gate: true,
+            })
+        })
+    }
+
     /// The `_config.md` row of the project of the Page at `path`, with its
     /// repo folder (`~/` as `home`) when that folder exists.
     pub fn project_repo(&self, path: &str, home: &Path) -> Option<(ProjectRow, PathBuf)> {
         let slug = self.project_of(path)?;
-        let map = std::fs::read_to_string(self.path().join("_config.md")).ok()?;
-        let row = project_row(&map, &slug)?;
+        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let row = self.project_row(&map, &slug)?;
         let dir = crate::spaces::expand(&row.repo, home);
         dir.is_dir().then_some((row, dir))
     }

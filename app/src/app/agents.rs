@@ -701,32 +701,31 @@ impl WindowSpace<'_> {
     ) -> CommandResult<slate_core::run_project::RunPlace> {
         self.with(|space| {
             let written = space
-                .set_run_project(path, project, repo, &env.home, Author::Slate)
+                .set_run_project(path, project, repo, self.config, Author::Slate)
                 .map_err(message)?;
             for w in &written {
                 self.wrote(w);
             }
-            Ok(space.run_place(path, &env.home))
-        })
+            Ok(())
+        })?;
+        // The Space again: the repo may be in the config now.
+        self.run_place(path, env)
     }
 
     /// Settings → Agents → Connect's Projects: each project with its repo.
     pub fn project_repos(&self) -> CommandResult<Vec<slate_core::run_project::ProjectRepo>> {
-        self.with(|space| Ok(space.project_repos()))
+        self.with(|space| Ok(space.project_repos(self.config.home())))
     }
 
     /// Connect's Browse… (a repo) and Clear (`None`) on a project's `_config.md` row.
-    pub fn set_project_repo(
-        &self,
-        project: &str,
-        repo: Option<&str>,
-        env: &AgentEnv,
-    ) -> CommandResult<()> {
+    pub fn set_project_repo(&self, project: &str, repo: Option<&str>) -> CommandResult<()> {
         self.with(|space| {
             let written = space
-                .set_project_repo(project, repo, &env.home, Author::User)
+                .set_project_repo(project, repo, self.config, Author::User)
                 .map_err(message)?;
-            self.wrote(&written);
+            if let Some(written) = &written {
+                self.wrote(written);
+            }
             Ok(())
         })
     }

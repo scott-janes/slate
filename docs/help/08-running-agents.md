@@ -58,6 +58,10 @@ plan never runs in your notes folder.
 
 Settings → Agents lists every project with its repo: **Browse…** sets one
 (it must be a git repository outside your notes), **Clear** empties it.
+In a synced Space the list goes to your other computers. Where a project's
+repo is somewhere else on this one, Browse… to it: that is remembered here
+only (**this computer**). A project can also just be **not on this computer**;
+slate asks where it is only if you run an agent on it.
 OpenCode's and T3 Code's settings show once their CLI is installed, or one of their settings is set (Claude Code always shows).
 
 ## Questions in the Agent panel

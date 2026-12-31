@@ -126,6 +126,9 @@ mcp = "read-only"
 
 - `name` follows the Space name rule above; names are unique.
 - `path` may start with `~/` for the home directory.
+- `[space.repos]` is where projects' repos are on this computer, by slug, when
+  that isn't where `_config.md` says
+  ([Where an agent run starts](plans.md#where-an-agent-run-starts)).
 - Exactly one Space may set `default = true`; with none set, the first is the
   default.
 - With no config file, or one with no `[[space]]`, slate behaves as if it

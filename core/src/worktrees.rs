@@ -9,11 +9,12 @@
 //! --merged`: a squash merge isn't seen) and its ticket is Done, with its
 //! branch, unless it has uncommitted changes ([`Space::sweep_worktrees`]). Every git call goes through [`CommandRunner`].
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::page_cards::{Column, ticket_id};
 use crate::project_map::slugs;
-use crate::repo_status::{Flow, Git, default_base, project_row};
+use crate::repo_status::{Flow, Git, default_base};
 use crate::runner::CommandRunner;
 use crate::spaces::Space;
 
@@ -308,8 +309,10 @@ impl Space {
         let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
         let mut swept = WorktreeSweep::default();
         let mut plans: Option<Vec<String>> = None;
-        for slug in slugs(&map) {
-            let Some(row) = project_row(&map, &slug) else {
+        let here = self.repos_here().keys().cloned();
+        let projects: BTreeSet<String> = slugs(&map).into_iter().chain(here).collect();
+        for slug in projects {
+            let Some(row) = self.project_row(&map, &slug) else {
                 continue;
             };
             let repo = crate::spaces::expand(&row.repo, home);

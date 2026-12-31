@@ -79,7 +79,9 @@ an existing plan folder, resume it:
    to the base branch, no stacked PRs) or `stacked` (one branch + PR per
    ticket, stacked on its blocker); empty → `stacked`.
 2. No row → slug = repo directory basename, lowercased, `[^\w]+` → `-`
-   (`My-Repo` → `my-repo`).
+   (`My-Repo` → `my-repo`). A row with that slug still gives the base branch
+   and flow: `_config.md` syncs, and the repo may be elsewhere on this
+   computer. Leave its path as it is, and add no second row.
 3. Still ambiguous → ask once, then append the mapping to `_config.md`.
 
 ## Frontmatter schemas

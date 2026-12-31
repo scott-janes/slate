@@ -23,8 +23,8 @@ const noProject: RunPlace = {
   project: null,
   need: "project",
   projects: [
-    { name: "budget", repo: "~/git/budget" },
-    { name: "slate", repo: null },
+    { name: "budget", repo: "~/git/budget", here: false, found: true },
+    { name: "slate", repo: null, here: false, found: false },
   ],
 };
 
@@ -93,7 +93,7 @@ describe("Run's project and repo picker", () => {
   });
 
   it("a project with no repo opens on the repo, and Save and run is a button", async () => {
-    const { backend, dialog } = await runFromBoard({ cwd: null, project: "slate", need: "repo", projects: [{ name: "slate", repo: null }] });
+    const { backend, dialog } = await runFromBoard({ cwd: null, project: "slate", need: "repo", projects: [{ name: "slate", repo: null, here: false, found: false }] });
 
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Repo folder" }), "~/git/slate");
     await userEvent.click(within(dialog).getByRole("button", { name: /Save and run/ }));

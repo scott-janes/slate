@@ -3,7 +3,10 @@
 //! in the Space's folder, so a plan with no project, or a project with no
 //! repo, is asked for them ([`Space::run_place`]), and the answer is
 //! written back: the plan's `project:` and the project's map row
-//! ([`Space::set_run_project`]). See "Where an agent run starts" in
+//! ([`Space::set_run_project`]). `_config.md` syncs, and a repo may be
+//! somewhere else on each computer: in a synced Space, a repo that isn't
+//! where the map says is kept in this computer's config
+//! ([`Space::repos_here`]) and the map left alone. See "Where an agent run starts" in
 //! `docs/space-format/plans.md`.
 
 use std::path::{Path, PathBuf};
@@ -14,7 +17,7 @@ use crate::format::Document;
 use crate::pages::{Author, PageError, Written};
 use crate::project_map::{slugs, with_repo};
 use crate::repo_status::project_row;
-use crate::spaces::{Space, expand};
+use crate::spaces::{Space, SpacesConfig, SpacesError, expand};
 
 /// What slate must ask before a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -26,11 +29,15 @@ pub enum RunNeed {
     Repo,
 }
 
-/// A project the picker offers, with its repo as `_config.md` writes it.
+/// A project the picker offers, with its repo as written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProjectRepo {
     pub name: String,
     pub repo: Option<String>,
+    /// The repo is this computer's own place for it, not the map's.
+    pub here: bool,
+    /// The repo is a folder on this computer.
+    pub found: bool,
 }
 
 /// Where a run on a Page starts, or what to ask first.
@@ -50,6 +57,8 @@ pub struct RunPlace {
 pub enum RunProjectError {
     #[error(transparent)]
     Page(#[from] PageError),
+    #[error(transparent)]
+    Config(#[from] SpacesError),
     #[error("`{page}` isn't in a plan, so it has no project to set")]
     NoPlan { page: String },
     #[error("`{project}` isn't a project name: one plain name, no `/` or `|`")]
@@ -98,7 +107,7 @@ impl Space {
             cwd,
             project,
             need,
-            projects: self.project_repos(),
+            projects: self.project_repos(home),
         }
     }
 
@@ -114,7 +123,7 @@ impl Space {
         path: &str,
         project: &str,
         repo: Option<&str>,
-        home: &Path,
+        config: &SpacesConfig,
         by: Author,
     ) -> Result<Vec<Written>, RunProjectError> {
         let plan = self.plan_of(path).ok_or_else(|| RunProjectError::NoPlan {
@@ -127,6 +136,7 @@ impl Space {
                 plan: plan.clone(),
             });
         }
+        let home = config.home();
         let repo = repo.map(str::trim).filter(|r| !r.is_empty());
         match repo {
             Some(repo) => {
@@ -147,7 +157,7 @@ impl Space {
             written.push(self.write(&plan, doc.as_str(), by.clone())?);
         }
         if let Some(repo) = repo {
-            written.push(self.write_repo_row(project, repo, by)?);
+            written.extend(self.write_repo(project, repo, config, by)?);
         }
         Ok(written)
     }
@@ -155,26 +165,60 @@ impl Space {
     /// Settings → Agents → Connect's Browse… and Clear: `project`'s repo in
     /// its `_config.md` row (added, or its repo cell replaced; the map made
     /// when there is none). A repo must be a git repository (`.git`)
-    /// outside the Space's folder; `None` empties the cell. Nothing is
-    /// written when it is refused.
+    /// outside the Space's folder; `None` empties the cell, or forgets this
+    /// computer's own place for it. Nothing is written when it is refused;
+    /// `None` is returned when `_config.md` is left as it was.
     pub fn set_project_repo(
         &self,
         project: &str,
         repo: Option<&str>,
-        home: &Path,
+        config: &SpacesConfig,
         by: Author,
-    ) -> Result<Written, RunProjectError> {
+    ) -> Result<Option<Written>, RunProjectError> {
         check_name(project)?;
         let repo = repo.map(str::trim).filter(|r| !r.is_empty());
         if let Some(repo) = repo {
-            let dir = self.check_repo(repo, home)?;
+            let dir = self.check_repo(repo, config.home())?;
             if !dir.join(".git").exists() {
                 return Err(RunProjectError::NotARepo {
                     repo: repo.to_string(),
                 });
             }
         }
-        self.write_repo_row(project, repo.unwrap_or(""), by)
+        self.write_repo(project, repo.unwrap_or(""), config, by)
+    }
+
+    /// Writes `project`'s repo (empty: none): to the map, unless the Space
+    /// has a remote and the map has another repo for it. That one is some
+    /// other computer's, so this one's goes in `config`.
+    fn write_repo(
+        &self,
+        project: &str,
+        repo: &str,
+        config: &SpacesConfig,
+        by: Author,
+    ) -> Result<Option<Written>, RunProjectError> {
+        let forget = || match self.repos_here().contains_key(project) {
+            true => config.set_repo_here(self.name(), project, None),
+            false => Ok(()),
+        };
+        let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
+        let shared = project_row(&map, project).map(|r| r.repo);
+        if let Some(shared) = shared.filter(|_| self.has_remote()) {
+            let place = |repo: &str| expand(repo, config.home());
+            if !repo.is_empty() && place(repo) != place(&shared) {
+                config.set_repo_here(self.name(), project, Some(repo))?;
+                return Ok(None);
+            }
+            // The map's own, or cleared: this computer's place goes first.
+            if !repo.is_empty() || self.repos_here().contains_key(project) {
+                forget()?;
+                return Ok(None);
+            }
+        }
+        let written = self.write_repo_row(project, repo, by)?;
+        forget()?;
+        Ok(Some(written))
     }
 
     /// `_config.md` with `project`'s repo cell set to `repo` (its row
@@ -192,8 +236,8 @@ impl Space {
     /// `project`'s repo folder from the map, when it passes
     /// `check_repo` (a hand-written row too).
     fn repo_dir(&self, project: &str, home: &Path) -> Option<PathBuf> {
-        let map = std::fs::read_to_string(self.path().join(CONFIG)).ok()?;
-        let repo = project_row(&map, project)?.repo;
+        let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
+        let repo = self.project_row(&map, project)?.repo;
         self.check_repo(&repo, home).ok()
     }
 
@@ -220,22 +264,28 @@ impl Space {
         Ok(dir)
     }
 
-    /// The `projects/` folders and the map's rows, by name, each with its
-    /// repo as the map writes it (`project_row` reads an empty cell as none).
-    pub fn project_repos(&self) -> Vec<ProjectRepo> {
+    /// The `projects/` folders, the map's rows and this computer's own
+    /// repos, by name, each with its repo as written (an empty cell is none).
+    pub fn project_repos(&self, home: &Path) -> Vec<ProjectRepo> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
         let mut names: Vec<String> = self
             .projects()
             .map(|ps| ps.into_iter().map(|p| p.name).collect())
             .unwrap_or_default();
         names.extend(slugs(&map));
+        names.extend(self.repos_here().keys().cloned());
         names.sort();
         names.dedup();
         names
             .into_iter()
-            .map(|name| ProjectRepo {
-                repo: project_row(&map, &name).map(|r| r.repo),
-                name,
+            .map(|name| {
+                let repo = self.project_row(&map, &name).map(|r| r.repo);
+                ProjectRepo {
+                    here: self.repos_here().contains_key(&name),
+                    found: repo.as_ref().is_some_and(|r| expand(r, home).is_dir()),
+                    repo,
+                    name,
+                }
             })
             .collect()
     }

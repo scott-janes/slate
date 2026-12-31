@@ -571,7 +571,7 @@ pub fn set_project_repo(
     repo: Option<String>,
 ) -> CommandResult<()> {
     on_space(&window, &state, &space, |s| {
-        s.set_project_repo(&project, repo.as_deref(), &state.agent_env)
+        s.set_project_repo(&project, repo.as_deref())
     })
 }
 
