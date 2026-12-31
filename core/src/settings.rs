@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]` and `[semantic]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]`, `[semantic]` and `[updates]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -39,6 +39,28 @@ pub struct Settings {
     pub history: History,
     #[serde(default)]
     pub semantic: crate::semantic::SemanticSettings,
+    #[serde(default)]
+    pub updates: Updates,
+}
+
+/// `[updates]`: looking for a newer slate (`crate::update`), once a day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// The app says when there is one. It installs it only when told to.
+    pub check: bool,
+    /// `slate mcp` installs it itself, in the background and for the next
+    /// session: only the slate of a server, which has no app to ask.
+    pub install_without_app: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            check: true,
+            install_without_app: true,
+        }
+    }
 }
 
 /// `[history]`: auto-commit. Each Space's Pages are committed once no

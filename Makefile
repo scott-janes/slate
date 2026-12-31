@@ -21,6 +21,7 @@ check: $(UI_DEPS)
 	scripts/plugin-check.sh
 	scripts/ci-changes-test.sh
 	scripts/install-server-test.sh
+	scripts/latest-json-test.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace

@@ -41,6 +41,7 @@ import { PageSession, message } from "../pageSession.svelte";
 import { applyFont, applyTheme } from "../themes";
 import { AgentStore } from "../agent/agents.svelte";
 import { Toasts } from "../toasts.svelte";
+import { Updates } from "../updates.svelte";
 import { closeCompare, keepMyEdits, reloadFromDisk } from "./conflict";
 import { ReviewStore } from "../review/reviewStore.svelte";
 import { InsightsStore } from "../insights/insightsStore.svelte";
@@ -164,6 +165,16 @@ export class AppWindow {
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),
     wrote: () => this.info.refreshGit(),
+  });
+
+  /** A newer slate: its notice, Settings → Updates, and saving before the restart. */
+  readonly updates = new Updates({
+    toasts: this.toasts,
+    save: async () => {
+      await this.session.flush();
+      const page = this.session.page?.path ?? null;
+      return this.session.conflict || this.session.saveState !== "saved" ? page : null;
+    },
   });
 
   /** REVIEW's state, shared by its view and sidebar. */

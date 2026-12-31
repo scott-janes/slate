@@ -150,6 +150,7 @@ pub fn run(
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             config,
             clock,
@@ -178,6 +179,7 @@ pub fn run(
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
+            updates: super::updates::Updates::default(),
         })
         .setup(move |app| {
             use tauri::Manager;
@@ -212,6 +214,7 @@ pub fn run(
                 });
             }
             super::sync::auto_sync_forever(&handle);
+            super::updates::look_forever(&handle);
             {
                 // Auto-commit: Pages go in once their quiet period passes.
                 let handle = handle.clone();
@@ -438,6 +441,10 @@ pub fn run(
             commands::agents::live_sessions,
             commands::agents::presence,
             commands::agents::agent_activity,
+            commands::updates::update_view,
+            commands::updates::check_for_updates,
+            commands::updates::install_update,
+            commands::updates::pages_saved,
             commands::settings::capture_target,
             commands::settings::capture,
             commands::settings::take_capture,

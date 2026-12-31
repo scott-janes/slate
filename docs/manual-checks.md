@@ -52,6 +52,49 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     after** at 1, a done plan's Claude sessions are in the Trash or Recycle
     Bin the next day.
 
+## Updating
+
+Needs two releases, the second newer than the first, both signed
+(`docs/releasing.md`). Nothing but a real update proves this, so do it on
+each system with the first two releases that can, and after a change to
+`update.rs`, `updates.rs` or the workflow. A slate from before updates has to
+be installed by hand once.
+
+1. Install the older release. Open two windows on Pages, type in one and
+   start a headless run (a grill).
+2. Within a few seconds a notice says the newer one is ready; Settings →
+   Updates shows it too. **What's new** opens its release page. Nothing is
+   installed yet: quit, start again, and it is still the old one.
+3. **Restart to update**: it warns about the run. **Restart anyway**: slate
+   closes and comes back by itself with both windows; what you typed is
+   there; Settings → Updates and `slate --version` say the new version.
+4. Settings → Agents → Connect is still green, and a new agent session has
+   slate's tools.
+5. **Check for updates** now says it is the newest. With the network off it
+   says it couldn't look; starting slate offline says nothing.
+6. Turn the switch off, start slate again: no notice.
+
+By system:
+
+- **Windows:** keep an agent session open while you update. slate says an
+  agent is using it; the installer then closes that `slate mcp`, and the
+  session has no slate until it is restarted. The installer must show only
+  its progress, and no window may be left asking to close slate.
+- **macOS:** slate is replaced where it was, and `~/.local/bin/slate` still
+  works. An agent session open meanwhile keeps the old slate. See whether
+  macOS blocks the first start or asks for folders again: slate has no
+  Apple certificate, so it may. Then write down here what it did.
+- **Linux AppImage:** the same file is the new version. Once more with the
+  AppImage in a folder you can't write to: it links to the download.
+- **Linux `.deb`:** the notice has **Download**, not Restart.
+- **A server:** install the older release (`install-server.sh` from that
+  release's page, with its tarball in `SLATE_TARBALL`). `slate update --check`
+  names the newer one; `slate update` installs it. Go back to the older one,
+  delete `~/.cache/slate/.update-looked` and start an agent session: the
+  session has slate's tools at once and still the old version; a minute later
+  `slate --version` says the new one. With `install_without_app = false`
+  nothing changes.
+
 ## Linux
 
 - Both packages start: the `.deb`, and the AppImage (`chmod +x` first). After

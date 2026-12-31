@@ -2,6 +2,7 @@
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
 import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
+import type { FakeUpdate } from "./updates";
 
 function splice(text: string, start: number, len: number, put: string[]): string {
   const lines = linesOf(text);
@@ -253,6 +254,8 @@ export interface FakeOptions {
   projectPrivacy?: ProjectPrivacy[];
   /** Connect's Projects (`project_repos`), each with its repo. */
   projectRepos?: ProjectRepo[];
+  /** Updating slate: the newer one found (default: none). */
+  update?: FakeUpdate;
   /** The agent CLIs found (default: claude only). */
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Connect's checks that pass, per agent, over the default (a found CLI; Claude's sw skills; no MCP). */

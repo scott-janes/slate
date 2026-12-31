@@ -76,6 +76,8 @@ export interface Settings {
   notifications?: NotificationSettings;
   /** `[semantic]`: `enabled` switched only by `enableSemantic`/`disableSemantic`; `model` saved with the settings (a change re-embeds). */
   semantic?: { enabled: boolean; model: string };
+  /** `[updates]` (slate-core `settings::Updates`): the app looks for a newer slate; a server's `slate mcp` installs one. Left out: both on. */
+  updates?: { check: boolean; install_without_app: boolean };
 }
 
 /** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */

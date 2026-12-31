@@ -94,3 +94,31 @@ fn a_session_opens_in_its_app_by_its_id() {
         "the Claude app didn't open: Claude Desktop is not installed."
     );
 }
+
+/// What restarting for an update warns of: runs it ends, and T3 Code's,
+/// which go on without slate. A session waiting for a message is neither.
+#[test]
+fn the_runs_a_restart_touches_are_the_ones_under_way() {
+    let r = rig();
+    assert_eq!(r.runs.under_way(), (0, 0));
+
+    let session = SessionUse::New("u1".into());
+    r.runs
+        .run(request(AgentKind::Claude, RunMode::Headless, "go", session))
+        .unwrap();
+    assert_eq!(r.runs.under_way(), (1, 0));
+    r.fake.play(0, ProcessEvent::Line(RESULT.into()));
+    assert_eq!(r.runs.under_way(), (0, 0), "its session only waits");
+
+    let mut t3 = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "go",
+        SessionUse::New("placeholder-1".into()),
+    );
+    t3.page = "plans/v2/plan.md".into();
+    t3.plan = Some("plans/v2/plan.md".into());
+    t3.plan_uid = Some("p2".into());
+    r.runs.run(t3).unwrap();
+    assert_eq!(r.runs.under_way(), (0, 1));
+}

@@ -8,6 +8,8 @@
 //! - `slate get <space>` brings a Space to this computer from the user's own
 //!   server or a git remote, and `slate connect` gives slate to the agents
 //!   here: how a machine with no app is set up (see `get`, `connect`).
+//! - `slate update [--check]` replaces a server's slate with the newest
+//!   release (see `update`); the app updates itself.
 //! - `slate hook <event>` is run by Claude Code's hooks (the sw plugin's
 //!   `hooks/hooks.json`): it records the session's activity (see
 //!   `slate_core::activity`). It never fails and prints nothing, so it
@@ -38,6 +40,7 @@ mod repo;
 mod semantic;
 mod server_login;
 mod ssh;
+mod update;
 
 use std::process::ExitCode;
 
@@ -49,6 +52,8 @@ const USAGE: &str = "usage:\n  slate               start the app (not in the ser
                       bring a Space here: from slate's Forgejo on this computer,
                       your server at an address, or any git remote
   slate connect       give slate to Claude Code, T3 Code and OpenCode here
+  slate update [--check]
+                      install the newest slate (on a server), or only say if there is one
   slate --version     say which slate this is
   slate hook <event>  record a Claude Code hook (UserPromptSubmit, Stop, SessionEnd)\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
 
@@ -67,6 +72,7 @@ fn main() -> ExitCode {
         Some("mcp") => run_mcp(),
         Some("get") => run_get(&args[1..]),
         Some("connect") => run_connect(),
+        Some("update") => run_update(&args[1..]),
         Some("--version" | "-V") => {
             println!("slate {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -172,6 +178,21 @@ fn run_connect() -> ExitCode {
     said("connect", connected)
 }
 
+/// `slate update [--check]`: see `update`.
+fn run_update(args: &[String]) -> ExitCode {
+    let want = match update::Want::parse(args) {
+        Ok(want) => want,
+        Err(e) => {
+            eprintln!("slate update: {e}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let updated = config()
+        .map_err(|e| e.to_string())
+        .and_then(|config| update::update(&config, want));
+    said("update", updated)
+}
+
 /// The exit code of `command`, having said what went wrong.
 fn said(command: &str, result: Result<(), String>) -> ExitCode {
     match result {
@@ -188,6 +209,9 @@ fn run_mcp() -> ExitCode {
         .map_err(Into::into)
         .and_then(|config| Ok((config, slate_core::clock::from_env()?)))
         .and_then(|(config, clock)| {
+            // Only a server's slate: the app's never asks anyone anything here.
+            #[cfg(not(feature = "desktop"))]
+            update::in_background(&config);
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?

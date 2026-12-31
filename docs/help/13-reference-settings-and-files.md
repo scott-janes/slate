@@ -19,6 +19,7 @@ to find a setting by what it does.
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |
 | Startup | the Space a new window opens, the mode it starts in, reopening the last session |
+| Updates | the slate you run, **Check for updates**, and whether slate looks by itself |
 | Help | these pages (`SPC ?`, `F1`, or `?` outside a text field) |
 
 ## Agents and Connect
@@ -91,6 +92,27 @@ run slate started finishes. A click opens its Page. Quiet hours (22:00 to
 
 Messages inside slate are toasts at the bottom right: errors stay ten
 seconds, notices five, and × dismisses one.
+
+## Updates
+
+slate looks for a new version when it opens and once a day (Settings →
+Updates turns that off), and shows a notice when there is one. It never
+installs or restarts by itself.
+
+- **Restart to update** saves your Pages, commits what is waiting, installs
+  the new version and opens slate again with the same windows. If an agent
+  run is under way, slate says that restarting stops it and asks first.
+- **On Windows** the installer closes every slate, also the `slate mcp` that
+  agent sessions use. slate says so first; restart those sessions after.
+- **On macOS and Linux** agent sessions keep the slate they started with
+  until they end. macOS may ask again whether slate may open your folders.
+- **A `.deb`, or a slate built from source,** isn't replaced: the notice
+  links to the download.
+- slate asks GitHub which version is the newest and sends nothing about you.
+  It installs only what is signed with slate's own key.
+
+A server's slate: `slate update`
+([History and undo](09-review-and-history.md)).
 
 ## Files
 

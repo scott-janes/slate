@@ -337,6 +337,18 @@ is `space-format/` (start at its `index.md`).
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
+- `update.rs` is updating slate: `latest.json` (Tauri's updater's format,
+  the server's builds in it under names of their own), `Version` (never an
+  older one), `verify` (minisign, before anything is unpacked; the signature
+  names the version) and when a look is due. `update/app.rs`: `AppInstall`,
+  how the app is updated by how it was installed (`Itself`, or a link for a
+  `.deb`, a build from source and one that can't write where it is), and
+  `Closing`, what a restart ends and its warning. `update/server.rs`:
+  `ServerInstall`, only what `install-server.sh` put in
+  `~/.local/lib/slate`: the download by `curl` or `wget` and `tar` (which
+  the script needs already, so the static binary has no HTTP or TLS), the
+  new folder swapped in with one rename that exchanges the two, under a lock.
+
 ## mcp/ (slate-mcp)
 
 - Thin rmcp stdio server over slate-core; one function per tool in `lib.rs`
@@ -388,6 +400,11 @@ is `space-format/` (start at its `index.md`).
   (`server_login.rs`) or from a git URL; then auto-sync on, and
   `sync_without_app` in the slate with no app. `app/src/connect.rs` is
   `slate connect`: Connect's checks and fixes for every agent found.
+- `app/src/update.rs` is `slate update`. In the server's slate `slate mcp`
+  also starts it (`in_background`, `slate update --auto`) when a look is due
+  and `[updates] install_without_app` is on: a process of its own, so the
+  session waits for nothing, and its stdout goes nowhere. The app's `slate`
+  only says how that one updates, and its `slate mcp` never looks.
 - `app/src/app/` is the desktop app, one module per area; `mod.rs` holds
   the event names, `State` (what the app keeps between commands; locks are
   taken windows first, then watchers) and the shared helpers:
@@ -460,6 +477,17 @@ is `space-format/` (start at its `index.md`).
   - `own_server.rs` "Set up my server": the server's fingerprint, a Space
     uploaded to it, or a missing or new one brought from it (`slate_core::server`
     through `src/ssh.rs`), telling the window each step (`server-step`).
+  - `updates.rs` the app's updates, over Tauri's updater plugin (in Rust:
+    the UI asks no server, so the CSP stays): a look at start and once a
+    day while `[updates] check` is on (`update-found` to the windows;
+    being offline says nothing), and `install` when the user chooses it:
+    what it closes said first (`Closing`), the download checked, every
+    window's Pages saved (`save-pages`, answered by `pages_saved`), the
+    install, a restart through the usual exit, which flushes
+    `AutoCommit` and ends headless runs. On Windows the installer closes
+    every `slate.exe` without asking, `slate mcp` too, so slate counts them
+    first (`tasklist`). Only a release's build (`SLATE_RELEASE`, set by the
+    workflow) installs.
   - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's
     clock (`SLATE_TODAY` fixes it).
@@ -792,6 +820,8 @@ is `space-format/` (start at its `index.md`).
   error and notice: `ctx.report` is `toasts.error` (role alert; null clears
   errors), `notice` is `toasts.info` (role status "Notice"); stacked bottom
   right, de-duplicated, at most four.
+- **Updates** (`lib/updates.svelte.ts`, `lib/UpdateSettings.svelte`): the
+  notice that stays until it is answered, and Settings → Updates.
 - **Quick capture** is `lib/QuickCapture.svelte` (⌘⇧Space, or the app's
   `quick-capture` event; the fake's `backend.quickCapture()`). Settings →
   Notifications edits `[notifications]`. Settings → Search is

@@ -16,6 +16,7 @@ request. Push and open PRs only when asked; never merge one yourself.
 - `docs/actions.md`: the audit of every keyed action and where it is clicked.
 - `docs/bench.md`: `make bench` and its budgets.
 - `docs/manual-checks.md`: what to try by hand on each system before a release.
+- `docs/releasing.md`: making a release, and the key that signs updates.
 - `docs/help/*.md`: the in-app Help, bundled into the UI.
 - Module doc comments (`//!` at the top of each Rust file) say what a file
   owns; read them before changing it.
@@ -55,6 +56,9 @@ and MCP are thin layers over it.
   (where a run starts, or asking for the project and repo), `runs.rs` (run
   log), `cleanup.rs` (a done plan's sessions cleaned up, `Trash`), `transcript.rs`, `presence.rs`, `activity.rs` (agent activity:
   working / waiting, set by `slate hook` and headless runs).
+- Updates: `update.rs` (`latest.json`, versions, signatures;
+  `update/app.rs`: how the app is updated and what that closes,
+  `update/server.rs`: a server's slate replaced).
 - Also: `insights/` (INSIGHTS and the weekly review), `notify.rs`,
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).
 
@@ -67,13 +71,13 @@ and MCP are thin layers over it.
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
-  `history.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
+  `history.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
 - `src/get.rs` (`slate get`), `src/connect.rs` (`slate connect`): setting up
-  a computer with no app; `src/server_login.rs` asking a server over SSH.
+  a computer with no app; `src/update.rs` (`slate update`); `src/server_login.rs` asking a server over SSH.
   Built without the `desktop` feature, `slate` is only the commands: the one
   for a server (`scripts/build-server.sh`, `scripts/install-server.sh`).
 - `src/agent/` runs agents (`process.rs`, `env.rs` (where they are, Connect's fixes), `runs.rs` + its `runs/poll.rs`
@@ -113,7 +117,8 @@ it in `make check`.
 
 - `make check`: file sizes, the sw plugin (`scripts/plugin-check.sh`), what
   CI skips (`scripts/ci-changes-test.sh`), the server install
-  (`scripts/install-server-test.sh`), fmt,
+  (`scripts/install-server-test.sh`), a release's list of updates
+  (`scripts/latest-json-test.sh`), fmt,
   clippy (`-D warnings`), cargo tests, then
   `pnpm check` (svelte-check) and `pnpm vitest run` in `app/`. Must be green
   before every commit. Installs `app/node_modules` if missing.

@@ -216,6 +216,7 @@
           section={w.settingsSection}
           onsection={(next) => (w.settingsSection = next)}
           view={w.settings}
+          updates={w.updates}
           spaces={w.spaces}
           space={w.space?.name ?? null}
           onsave={(next) => void w.saveSettings(next)}

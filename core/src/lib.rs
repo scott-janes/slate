@@ -53,6 +53,7 @@ pub mod templates;
 pub mod ticket_runs;
 pub mod todos;
 pub mod transcript;
+pub mod update;
 pub mod watcher;
 pub mod waves;
 pub mod wiki;

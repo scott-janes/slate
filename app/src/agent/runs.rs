@@ -316,6 +316,17 @@ impl AgentRuns {
         live
     }
 
+    /// The runs under way that quitting touches: how many it ends, and how
+    /// many of T3 Code's it only stops following.
+    pub fn under_way(&self) -> (usize, usize) {
+        let inner = self.inner.locked();
+        let going = |l: &&Live| l.run.is_some();
+        let all = inner.live.values().filter(going).count();
+        let t3 = |l: &&Live| l.run.is_some() && l.agent == AgentKind::T3;
+        let followed = inner.live.values().filter(t3).count();
+        (all - followed, followed)
+    }
+
     /// Opens `line` (an interactive command) in `terminal`. WezTerm: a new
     /// tab in the running one (`wezterm cli spawn`) when `wezterm cli list`
     /// says one runs, else `wezterm start`, which is WezTerm's GUI itself,

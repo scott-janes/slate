@@ -4,7 +4,7 @@
 #   curl -fsSL https://github.com/scott-janes/slate/releases/latest/download/install-server.sh | sh
 #
 # slate goes in ~/.local/lib/slate and the `slate` command in ~/.local/bin.
-# No sudo, nothing else is changed. Run it again to update. SLATE_TARBALL
+# No sudo, nothing else is changed. `slate update` updates it. SLATE_TARBALL
 # installs a file you have instead of downloading one.
 set -eu
 

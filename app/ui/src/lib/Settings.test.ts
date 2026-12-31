@@ -372,6 +372,7 @@ describe("Settings: sections, search and reset", () => {
       "Notifications",
       "Insights",
       "Startup",
+      "Updates",
       "Help",
     ]);
     expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "page");

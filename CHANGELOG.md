@@ -5,6 +5,17 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **slate updates itself:** it looks for a new version when it opens and once
+  a day, and says when there is one, with **Restart to update** and what's
+  new. Nothing is installed until you choose it, and it says first if an
+  agent run would stop. Settings → Updates has the version you run, **Check
+  for updates** and a switch. On Windows, macOS and the Linux AppImage; a
+  `.deb` links to the download. Every update is checked against slate's
+  signing key. This version still has to be installed by hand.
+- **`slate update`** does the same on a server with no desktop
+  (`slate update --check` only looks). There `slate mcp` also installs a new
+  version in the background, for the next session, unless
+  `install_without_app = false` is under `[updates]` in `config.toml`.
 - **slate on a server with no desktop:** one static `slate` for Linux (x64
   and arm64) with an install line (`install-server.sh`), for the machine your
   agents run on. It has the commands and no app.

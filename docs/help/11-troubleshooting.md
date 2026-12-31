@@ -93,6 +93,20 @@ Settings → Spaces → History.
   rewritten when a Page moves. **Copy link** gives one that survives.
 - A `slate://` link does nothing outside slate: run `make install` once.
 
+## slate doesn't update
+
+- **"Check for updates" can't get through:** slate needs to reach
+  `github.com`. Behind a proxy it uses the system's.
+- **It only links to the download:** this slate is a `.deb`, was built from
+  source, or is somewhere slate may not write. On macOS move it from the
+  disk image or Downloads to Applications; put an AppImage in a folder of
+  your own.
+- **The download "isn't signed" or its signature is wrong:** slate installed
+  nothing. Try again
+  later, or download it from the releases page.
+- **An agent lost its slate tools (Windows):** the update closed its
+  `slate mcp`. Restart the agent's session.
+
 ## You are near a usage limit
 
 `/sw:handoff <what's next>` before you run out. In a new session,

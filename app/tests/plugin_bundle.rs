@@ -33,3 +33,23 @@ fn the_plugin_version_is_slates_version() {
 
     assert_eq!(plugin["version"], env!("CARGO_PKG_VERSION"));
 }
+
+/// The updater refuses what this key didn't sign, and an old release under a
+/// new one's name; the server's `slate update` goes by the same key.
+#[test]
+fn the_updater_goes_by_slates_key_and_address() {
+    let conf = read_json(&app_dir().join("tauri.conf.json"));
+    let updater = &conf["plugins"]["updater"];
+
+    assert_eq!(updater["pubkey"], slate_core::update::PUBLIC_KEY);
+    assert_eq!(
+        updater["endpoints"],
+        serde_json::json!([slate_core::update::LATEST])
+    );
+    assert_eq!(updater["requireSignedVersion"], true);
+    // Only the release workflow has the key: a build here needs none.
+    assert_eq!(
+        conf["bundle"]["createUpdaterArtifacts"],
+        serde_json::Value::Null
+    );
+}

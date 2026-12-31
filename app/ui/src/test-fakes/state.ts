@@ -45,6 +45,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const sessions: Record<string, Omit<AgentSessionInfo, "current">[]> = structuredClone(options.sessions ?? {});
   const transcripts = options.transcripts ?? {};
   const currentSessions: Record<string, string> = { ...(options.currentSessions ?? {}) };
+  const update = options.update ?? {};
   const live: LiveSession[] = options.live ?? [];
   const history: FakeHistory = structuredClone(options.history ?? {});
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
@@ -351,6 +352,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     ticketRuns,
     runChoices,
     semantic,
+    update,
     semanticStatus,
     modelRows,
     modelFiles,

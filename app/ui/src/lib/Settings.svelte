@@ -1,6 +1,6 @@
 <script lang="ts" module>
   /** Settings' sections, in the order the list shows them. */
-  export type SettingsSection = "appearance" | "editor" | "preview" | "search" | "keybindings" | "spaces" | "agents" | "notifications" | "insights" | "startup" | "help";
+  export type SettingsSection = "appearance" | "editor" | "preview" | "search" | "keybindings" | "spaces" | "agents" | "notifications" | "insights" | "startup" | "updates" | "help";
 
   export const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "appearance", label: "Appearance" },
@@ -13,6 +13,7 @@
     { id: "notifications", label: "Notifications" },
     { id: "insights", label: "Insights" },
     { id: "startup", label: "Startup" },
+    { id: "updates", label: "Updates" },
     { id: "help", label: "Help" },
   ];
 
@@ -41,6 +42,7 @@
     first: { section: "startup", group: "When slate starts", label: "Open first", help: "The Space a new slate opens." },
     start: { section: "startup", group: "When slate starts", label: "Start in", help: "The mode a fresh window starts in." },
     restore: { section: "startup", group: "When slate starts", label: "Reopen last session's windows and Pages", help: "Each window comes back with its Space, Page and mode." },
+    updates: { section: "updates", group: "Updates", label: "Look for a newer slate", help: "When slate starts and once a day, on GitHub. Nothing about you is sent, and nothing is installed until you say so." },
   } satisfies Record<string, { section: SettingsSection; group: string; label: string; help: string }>;
 </script>
 
@@ -73,6 +75,8 @@
   import AgentSettings from "./agent/AgentSettings.svelte";
   import PrivateProjects from "./PrivateProjects.svelte";
   import SyncSettings from "./SyncSettings.svelte";
+  import UpdateSettings from "./UpdateSettings.svelte";
+  import type { Updates } from "./updates.svelte";
   import AgentsIcon from "@lucide/svelte/icons/bot";
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
@@ -86,6 +90,7 @@
   import SpacesIcon from "@lucide/svelte/icons/folder";
   import StartupIcon from "@lucide/svelte/icons/power";
   import NotificationsIcon from "@lucide/svelte/icons/bell";
+  import UpdatesIcon from "@lucide/svelte/icons/download";
   import HelpIcon from "@lucide/svelte/icons/circle-help";
   import SearchIcon from "@lucide/svelte/icons/search";
   import InsightsIcon from "@lucide/svelte/icons/chart-column";
@@ -102,6 +107,7 @@
     notifications: NotificationsIcon,
     insights: InsightsIcon,
     startup: StartupIcon,
+    updates: UpdatesIcon,
     help: HelpIcon,
   } as const;
 
@@ -131,11 +137,13 @@
     notice?: (text: string) => void;
     /** The window's Space (Agents' Projects list). */
     space?: string | null;
+    /** A newer slate and how to get it (the window's). */
+    updates?: Updates;
     /** A project was made private, or shared again. */
     onprivate?: () => void;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onspaces, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null, onprivate }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onspaces, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null, updates, onprivate }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -831,6 +839,21 @@
                     />
                   </SettingRow>
                 {/if}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if updates && shown(R.updates)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{R.updates.group}</legend>
+              <div class="panel">
+                <UpdateSettings
+                  {updates}
+                  label={R.updates.label}
+                  help={R.updates.help}
+                  check={s.updates?.check ?? true}
+                  oncheck={(on) => save((n) => (n.updates = { install_without_app: true, ...n.updates, check: on }))}
+                />
               </div>
             </fieldset>
           {/if}
