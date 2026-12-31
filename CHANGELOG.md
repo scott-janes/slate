@@ -42,6 +42,7 @@ version (`make version V=…` sets it everywhere).
 - **The `slate` command:** an AppImage, the Windows installer and a dragged
   `.app` put `slate` in `~/.local/bin` themselves, so Claude Code's hooks
   find it and cards show the agent working or waiting.
+- **Icon:** a new one, an S carved in slate, on all three systems.
 - **Docs:** README and Help speak of agents generally (Claude Code,
   OpenCode, T3 Code); MIT `LICENSE`; `plugin/README.md` notes the plugin
   works from all three agents.
