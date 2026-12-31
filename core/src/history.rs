@@ -161,7 +161,9 @@ pub enum HistoryError {
 /// optional locks or prompts, literal pathspecs), not yet run.
 fn git_cmd(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
-    cmd.args(["-c", "core.fsmonitor=false"])
+    // Pages are LF text: a Windows checkout must not rewrite them to CRLF
+    // (the diff, the blame and a Page's exact text depend on it).
+    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")

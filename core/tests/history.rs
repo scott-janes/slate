@@ -21,6 +21,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
             "user.email=t@example.com",
             "-c",
             "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
         ])
         .args(args)
         .current_dir(dir)
@@ -377,6 +379,8 @@ fn reading_a_page_at_a_commit_refuses_a_path_outside_the_space() {
     }
 }
 
+/// Windows can't create a file named `*.md` (the name is illegal there).
+#[cfg(not(windows))]
 #[test]
 fn a_page_whose_name_looks_like_a_glob_commits_only_itself() {
     let (env, space) = repo(&[("a.md", "a\n"), ("*.md", "star\n")]);
