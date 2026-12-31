@@ -75,6 +75,22 @@ pub async fn create_space(
     super::space(&state.config, &name, None, mode)
 }
 
+/// Clones the remote `url` as this window's missing Space folder, then
+/// watches it.
+#[tauri::command]
+pub async fn clone_missing_space(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    url: String,
+) -> CommandResult<SpaceView> {
+    let state = app.state::<State>();
+    let name = state.space_of(window.label())?;
+    super::clone_missing_space(&state.config, &name, &url)?;
+    sync_watchers(&app);
+    let mode = state.windows.locked().mode_of(window.label());
+    super::space(&state.config, &name, None, mode)
+}
+
 #[tauri::command]
 pub fn add_space(
     app: tauri::AppHandle,

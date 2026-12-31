@@ -64,7 +64,13 @@ bar shows ↑ahead / ↓behind once the branch tracks an upstream.
 **Push** in the History list only pushes.
 
 The remote is set in Settings → Spaces → Sync: the URL, Test, Set,
-Sync now, and Clone a Space from a remote.
+Sync now, and Clone a Space from a remote. On a new computer, slate's first
+screen can clone your Space too: **Get it from a remote…**.
+
+slate signs in as your own git does, and never asks for a password itself.
+For an `https://` remote, git's credential helper asks once (Git for Windows
+has one that opens your browser) and remembers. For `ssh://` you need a key.
+If slate can't sign in, run `git ls-remote <url>` in a terminal once.
 
 **Auto-sync** (Settings → Spaces → History, one switch per Space, off until
 you turn it on) syncs that Space after slate commits in it, at start, and

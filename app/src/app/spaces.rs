@@ -91,6 +91,14 @@ pub fn create_space(config: &SpacesConfig, name: &str) -> CommandResult<()> {
     with_space(config, name, |space| space.create().map_err(message))
 }
 
+/// Clones `url` into the Space `name`'s folder, which isn't there yet (a new
+/// machine, a Space that lives on a remote).
+pub fn clone_missing_space(config: &SpacesConfig, name: &str, url: &str) -> CommandResult<()> {
+    with_space(config, name, |space| {
+        Space::clone_into(space.path(), url).map_err(message)
+    })
+}
+
 pub fn set_mcp_access(
     config: &SpacesConfig,
     name: &str,

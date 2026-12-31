@@ -14,7 +14,8 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
 
 ## Every system
 
-1. **Start:** slate opens, makes or opens a Space, and TODAY shows. Start it
+1. **Start:** slate opens, makes a Space or gets it from a remote, and TODAY
+   shows. Start it
    again: the same window comes to the front, no second one.
 2. **Write:** make a Page, type, close slate, open it: the text is there.
    Make a Page titled `Test: a?`: it opens (on Windows its file is

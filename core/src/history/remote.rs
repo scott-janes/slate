@@ -182,8 +182,14 @@ impl Space {
         }
         let cwd = parent.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let dest = folder.to_string_lossy().into_owned();
-        git_remote(&cwd, &["clone", "--quiet", "--", url, &dest], CLONE)?;
-        Ok(())
+        let was_there = folder.exists();
+        let cloned = git_remote(&cwd, &["clone", "--quiet", "--", url, &dest], CLONE);
+        if cloned.is_err() && !was_there {
+            // git clears up after itself, unless it was stopped for time:
+            // half a clone would pass for the Space.
+            let _ = std::fs::remove_dir_all(folder);
+        }
+        cloned.map(drop)
     }
 
     /// Whether the Space's repository has a remote to push to.

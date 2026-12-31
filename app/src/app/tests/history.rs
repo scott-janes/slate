@@ -248,3 +248,34 @@ fn a_clone_that_cant_be_added_leaves_no_folder_behind() {
     assert!(spaces.iter().any(|s| s.name == "second"));
     assert!(folder.join(".git").exists());
 }
+
+#[test]
+fn on_a_new_machine_the_missing_space_is_cloned_from_its_remote() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let url = root.join("remote.git").display().to_string();
+    // No config file there yet: the built-in `chalk`, with no folder.
+    let config = SpacesConfig::new(root.join("new/config"), root.join("new/home"))
+        .with_cache_root(root.join("new/cache"))
+        .with_data_root(root.join("new/data"));
+    let chalk = root.join("new/home/chalk");
+
+    let wrong = root.join("no-such.git").display().to_string();
+    clone_missing_space(&config, "chalk", &wrong).unwrap_err();
+    assert!(!chalk.exists(), "a failed clone leaves nothing behind");
+
+    clone_missing_space(&config, "chalk", &url).unwrap();
+
+    let view = space(&config, "chalk", None, AppMode::Today).unwrap();
+    assert!(view.exists);
+    assert_eq!(view.pages, ["b.md", "plans/a.md"]);
+    let info = WindowSpace::new(&config, "chalk", None)
+        .history_info()
+        .unwrap();
+    assert!(info.repo && info.remote && info.upstream, "ready to sync");
+
+    let again = clone_missing_space(&config, "chalk", &url).unwrap_err();
+    assert!(again.contains("it isn't an empty folder"), "{again}");
+}

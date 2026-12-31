@@ -407,7 +407,8 @@ is `space-format/` (start at its `index.md`).
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
-    and `clone_space`. Never on the main thread, never holding a lock.
+    and `clone_space` (`spaces.rs`'s `clone_missing_space` is the first
+    screen's). Never on the main thread, never holding a lock.
   - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's
     clock (`SLATE_TODAY` fixes it).
