@@ -158,7 +158,14 @@ step in Settings → Agents.
 
 ## Quick start
 
-You'll need Rust (edition 2024), Node 22+ and [pnpm](https://pnpm.io), and
+**Installers** for each version are on the
+[releases page](https://github.com/scott-janes/slate/releases): a `.dmg` for
+macOS, a `.deb` or an AppImage for Linux, and an `.exe` for Windows. They
+aren't signed yet, so the first start warns you. On Windows choose **More info
+→ Run anyway**; on macOS, System Settings → Privacy & Security → **Open
+Anyway**.
+
+**From source**, you'll need Rust (edition 2024), Node 22+ and [pnpm](https://pnpm.io), and
 on Linux and Windows what [Tauri needs](https://tauri.app/start/prerequisites/).
 
 ```sh
@@ -288,8 +295,8 @@ Drafts waiting for their grill round.
   kind with live/final output modes, a different agent and model per step
   of the flow, and six semantic-search embedder models to download and
   delete.
-- **Space sync groundwork (core):** `fetch`, ahead/behind and fast-forward
-  `pull`, with tests on a real bare remote — the UI comes next.
+- **Space sync:** a Space synced with a git remote from Settings, the branch
+  menu or `SPC g s`, by hand or after each commit.
 - **Linux and Windows:** keys, terminals and packages for all three systems,
   checked by GitHub Actions; a version tag publishes the installers.
 
