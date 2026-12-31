@@ -74,7 +74,9 @@ Auto-sync on. The password is used once and never saved: this computer gets a
 key of its own, good for that Space only.
 
 - **On another computer**, slate's first screen has **Get it from my
-  server…**: the same login, and what the Space is called there.
+  server…**: the same login, and what the Space is called there. The
+  `ssh://…` link alone isn't enough: the server only lets in computers slate
+  gave a key.
 - **Port 2222** on the server must be open to your computers (slate takes the
   next free one if it's in use, and says so if it can't get through).
 - **"Isn't allowed to use Docker"**: on the server, run `sudo usermod -aG

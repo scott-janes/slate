@@ -3,7 +3,7 @@
   // to create it as a git repo, or to get it from where it already lives,
   // the user's own server or any git remote; or, skipped, how to open another.
   import OwnServer from "../OwnServer.svelte";
-  import { cloneMissingSpace, createSpace, getFromServer } from "./spaces";
+  import { cloneMissingSpace, createSpace, getFromServer, type OnServer } from "./spaces";
   import type { AppWindow } from "./window.svelte";
   import { keysHere } from "../platform";
 
@@ -13,6 +13,8 @@
   let asking = $state(false);
   /** The user's own server is being asked for. */
   let server = $state(false);
+  /** The remote that couldn't be cloned is on a server slate set up. */
+  let found = $state<OnServer | null>(null);
   let cloning = $state(false);
   let url = $state("");
 
@@ -20,7 +22,8 @@
     event.preventDefault();
     if (cloning || !url.trim()) return;
     cloning = true;
-    await cloneMissingSpace(w, url.trim());
+    found = await cloneMissingSpace(w, url.trim());
+    server = !!found;
     cloning = false;
   }
 </script>
@@ -33,12 +36,21 @@
   <div role="region" aria-label="Create Space" class="m-auto max-w-md space-y-4 text-center">
     <p>The Space <strong>{name}</strong> lives at {path}, which doesn't exist yet.</p>
     {#if server}
+      {#if found}
+        <p class="text-sm">
+          {found.address} looks like a server slate set up. It doesn't know this computer yet: log in once, and slate gives it a key.
+        </p>
+      {/if}
       <OwnServer
-        space={name}
+        space={found?.from ?? name}
+        at={found?.address}
         does="get"
         run={(login, { from }) => getFromServer(w, login, from)}
         report={(e) => w.toasts.error(e)}
-        oncancel={() => (server = false)}
+        oncancel={() => {
+          server = false;
+          found = null;
+        }}
       />
     {:else if asking}
       <p class="text-sm text-chrome-muted">
