@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.3.0 — 2026-12-31
 
 - **Sync a Space with a remote:** core `fetch`, `ahead_behind` and
   fast-forward `pull` (refuses a diverged branch), `SPC g s` and the
