@@ -3,12 +3,13 @@
 // after a few scripted steps. It can't show the native window (traffic
 // lights, vibrancy), so it draws a stand-in for them (`data-shots-frame`).
 //
-//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,contextmenu:<selector>,select:<selector>=<value>
+//   shots.html?theme=slate-light&mode=plan&page=<path>&steps=focus:view,key:j,key:meta+shift+p,click:<selector>,contextmenu:<selector>,select:<selector>=<value>,scroll:<selector>
 //   &agents=1 (earlier agent runs; the `agent:demo` step streams the latest run's output) &presence=1 (agent sessions editing)
 //   &semantic=1 (semantic search on)
 //   &sessions=1 (the v1 plan's agent sessions, a transcript, and live sessions for the Agents tab)
 //   &density=compact (the Board's compact cards) &many=1 (a dozen more tickets in To do and Doing)
 //   &big=1 (a 37-ticket plan, slate v1 as the plan-card review saw it)
+//   &synced=1 (only chalk, synced with a remote, 2 ahead 1 behind, homelab kept private)
 //   &start=0…5 (a fresh `chalk`, as Help's Start here walks it: `start.ts`)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
@@ -29,6 +30,11 @@ const pages = start
   ? structuredClone(START_PAGES[Number(start)])
   : { ...structuredClone(PAGES), ...(q.get("many") ? MANY_PAGES : {}), ...(q.get("big") ? BIG_PAGES : {}) };
 const withSessions = !!q.get("sessions");
+const synced = !!q.get("synced");
+if (synced) {
+  settings.history = { quiet_seconds: 60, off: [], auto_sync_spaces: ["chalk"] };
+  Object.assign(OPTIONS.history!, { remote: true, upstream: true, ahead: 2, behind: 1, remoteUrl: "ssh://git@nas.local:2222/me/chalk.git" });
+}
 const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/opt/homebrew/bin/claude" }, ...startOptions(Number(start)) } : {
   ...OPTIONS,
   ...(withSessions
@@ -37,6 +43,16 @@ const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/o
         transcripts: TRANSCRIPTS,
         live: LIVE,
         currentSessions: { "projects/slate/plans/2026-12-24-v1/plan.md": `claude:${SESSION_ID}` },
+      }
+    : {}),
+  ...(synced
+    ? {
+        spaces: OPTIONS.spaces!.slice(0, 1),
+        projectPrivacy: [
+          { name: "budget-app", private: false, synced: true },
+          { name: "homelab", private: true, synced: false },
+          { name: "slate", private: false, synced: true },
+        ],
       }
     : {}),
   agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode" },
@@ -106,6 +122,11 @@ async function step(s: string) {
   }
   if (kind === "click") {
     document.querySelector<HTMLElement>(arg)?.click();
+    return;
+  }
+  if (kind === "scroll") {
+    // scroll:<selector>: brings it to the top of its scrolling pane.
+    document.querySelector<HTMLElement>(arg)?.scrollIntoView({ block: "start" });
     return;
   }
   if (kind === "contextmenu") {
