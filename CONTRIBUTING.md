@@ -56,6 +56,12 @@ installers to try with [the manual checks](docs/manual-checks.md). To release: `
 commit, merge, then push the tag `v<version>`; its installers land on the
 GitHub release.
 
+The icon's large original is `app/icons/icon-1024.png` (nothing bundles it);
+its Blender file and every size made from it are on the
+[`logo-source`](https://github.com/scott-janes/slate/releases/tag/logo-source)
+release, kept out of git for their size. The Linux PNGs there have less empty
+space around the icon than the macOS ones.
+
 Running one test:
 
 ```sh
