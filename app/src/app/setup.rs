@@ -308,6 +308,7 @@ pub fn run(
             commands::spaces::open_space,
             commands::spaces::switch_space,
             commands::spaces::create_space,
+            commands::spaces::clone_missing_space,
             commands::spaces::add_space,
             commands::spaces::set_mcp_access,
             commands::spaces::pick_folder,

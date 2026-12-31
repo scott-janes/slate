@@ -48,6 +48,8 @@ export const api = {
   switchSpace: (name: string) => invoke<SpaceView | null>("switch_space", { name }),
   /** Creates this window's Space folder and `git init`s it. */
   createSpace: () => invoke<SpaceView>("create_space"),
+  /** Clones a remote as this window's Space folder, which isn't there yet. */
+  cloneMissingSpace: (url: string) => invoke<SpaceView>("clone_missing_space", { url }),
   addSpace: (name: string, path: string) => invoke<SpaceInfo[]>("add_space", { name, path }),
   setMcpAccess: (name: string, access: McpAccess) => invoke<SpaceInfo[]>("set_mcp_access", { name, access }),
   /** The system folder picker; null if cancelled. */

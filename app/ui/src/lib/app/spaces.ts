@@ -1,6 +1,6 @@
 // Moving the window between Spaces: the switcher's choice (here, or in its
 // own window), creating a missing Space folder, MCP access.
-import { api, type McpAccess, type SpaceInfo } from "../api";
+import { api, type McpAccess, type SpaceInfo, type SpaceView } from "../api";
 import { message } from "../pageSession.svelte";
 import type { AppWindow } from "./window.svelte";
 
@@ -42,14 +42,22 @@ export function spaceAdded(w: AppWindow, list: SpaceInfo[], name: string) {
   void chooseSpace(w, name, false);
 }
 
-export async function createSpace(w: AppWindow) {
+export const createSpace = (w: AppWindow) =>
+  fillSpace(w, () => api.createSpace(), "Couldn't create the Space");
+
+/** Clones the remote `url` as this window's missing Space folder. */
+export const cloneMissingSpace = (w: AppWindow, url: string) =>
+  fillSpace(w, () => api.cloneMissingSpace(url), "Couldn't get the Space");
+
+/** Makes this window's missing Space folder with `make`, then shows it. */
+async function fillSpace(w: AppWindow, make: () => Promise<SpaceView>, problem: string) {
   try {
-    w.space = await api.createSpace();
+    w.space = await make();
     w.loadSpaces();
     w.info.refreshGit();
     w.toasts.error(null);
   } catch (e) {
-    w.toasts.error(`Couldn't create the Space: ${message(e)}`);
+    w.toasts.error(`${problem}: ${message(e)}`);
   }
 }
 

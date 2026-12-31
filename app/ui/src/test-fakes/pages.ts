@@ -23,6 +23,10 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     case "create_space":
       F.spaces = F.spaces.map((s) => (s.name === F.current ? { ...s, exists: true } : s));
       return F.spaceView();
+    case "clone_missing_space":
+      if (String(args.url).includes("bad")) throw "remote unreachable";
+      F.spaces = F.spaces.map((s) => (s.name === F.current ? { ...s, exists: true } : s));
+      return F.spaceView();
     case "add_space": {
       // The core's checks are tested in Rust; these stand in for them.
       const name = args.name as string;

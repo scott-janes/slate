@@ -252,6 +252,39 @@ describe("a Space whose folder is missing (first run: ~/chalk)", () => {
     expect(screen.queryByRole("region", { name: "Create Space" })).not.toBeInTheDocument();
   });
 
+  it("offers to get it from a remote; cloning shows the Space", async () => {
+    const backend = fakeBackend({ "plan.md": "# Plan\n" }, { spaces: CHALK });
+    render(App);
+    const offer = await screen.findByRole("region", { name: "Create Space" });
+
+    await userEvent.click(within(offer).getByRole("button", { name: "Get it from a remote…" }));
+    expect(within(offer).getByRole("button", { name: "Clone" })).toBeDisabled();
+    const url = within(offer).getByRole("textbox", { name: "Remote URL" });
+    expect(url).toHaveFocus();
+    await userEvent.type(url, " ssh://box/chalk.git {Enter}");
+
+    expect(await screen.findByRole("button", { name: "plan" })).toBeInTheDocument();
+    expect(backend.of("clone_missing_space")).toEqual([
+      { cmd: "clone_missing_space", args: { url: "ssh://box/chalk.git" } },
+    ]);
+    expect(backend.of("create_space")).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Create Space" })).not.toBeInTheDocument();
+  });
+
+  it("a clone that fails says why and keeps the URL to mend; Back offers to create again", async () => {
+    fakeBackend({}, { spaces: CHALK });
+    render(App);
+    const offer = await screen.findByRole("region", { name: "Create Space" });
+
+    await userEvent.click(within(offer).getByRole("button", { name: "Get it from a remote…" }));
+    await userEvent.type(within(offer).getByRole("textbox", { name: "Remote URL" }), "ssh://bad/chalk.git{Enter}");
+
+    expect(await screen.findByText("Couldn't get the Space: remote unreachable")).toBeInTheDocument();
+    expect(within(offer).getByRole("textbox", { name: "Remote URL" })).toHaveValue("ssh://bad/chalk.git");
+    await userEvent.click(within(offer).getByRole("button", { name: "Back" }));
+    expect(within(offer).getByRole("button", { name: "Create it (git init)" })).toBeInTheDocument();
+  });
+
   it("skipping creates nothing; another Space then opens in this window", async () => {
     const backend = fakeBackend({}, { spaces: CHALK, spacePages: { work: { "w.md": "" } } });
     render(App);
