@@ -50,7 +50,9 @@ and MCP are thin layers over it.
 - Agents: `agents.rs` (the runner's rules, no processes;
   `agents/terminals.rs`: the terminals per system, `agents/apps.rs`: the
   agents' own apps), `ticket_runs.rs`
-  (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `worktrees.rs`
+  (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `start_run.rs`
+  (a step sent to another computer: its prompt, and MCP's `start_run` there), `claim.rs`
+  (which computer builds a ticket), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
   (where a run starts, or asking for the project and repo), `runs.rs` (run

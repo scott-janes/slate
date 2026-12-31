@@ -656,3 +656,50 @@ impl From<WaitResult> for WaitInfo {
         }
     }
 }
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StartRunArgs {
+    /// The Page the step is for, as the prompt gives it: a `slate://` link.
+    pub page: String,
+    /// `grill`, `spec`, `tickets`, `build`, `pickup` or `triage`.
+    pub step: String,
+    /// The commit this computer's copy must have, as the prompt gives it. Leave out when it gives none.
+    pub commit: Option<String>,
+    /// The claim the ticket must carry, as the prompt gives it. Leave out when it gives none.
+    pub claim: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct StartRunInfo {
+    /// The Space the Page is in: the `space` other tools take.
+    pub space: String,
+    /// The Space's folder on this computer.
+    pub folder: String,
+    /// The Page's Space-relative path.
+    pub path: String,
+    /// The skill to read and follow.
+    pub skill: String,
+    /// The skill's argument: the Page's file on this computer.
+    pub argument: String,
+    /// The slug of the Page's project; `null` outside a project.
+    pub project: Option<String>,
+    /// The project's base branch; `null` when the Space doesn't name one.
+    pub base_branch: Option<String>,
+    /// slate's version on this computer.
+    pub version: String,
+}
+
+impl From<slate_core::start_run::Started> for StartRunInfo {
+    fn from(s: slate_core::start_run::Started) -> Self {
+        Self {
+            space: s.space,
+            folder: s.folder.display().to_string(),
+            path: s.path,
+            skill: s.skill.display().to_string(),
+            argument: s.argument.display().to_string(),
+            project: s.project,
+            base_branch: s.base_branch,
+            version: s.version.to_string(),
+        }
+    }
+}

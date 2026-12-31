@@ -211,7 +211,14 @@ is `space-format/` (start at its `index.md`).
   presence's expiry, set by `hook` (`slate hook`, mapping Claude Code's
   session id to its latest run's Page through the run log) and by the
   app's headless runs; `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
-  faked in tests).
+  faked in tests);
+  `start_run.rs` is a step sent to another computer: `StartRun::prompt`, which
+  names no path (a local run's prompt keeps its own, `agents::prompt_for`),
+  and `StartRun::start`, MCP's `start_run` there: it waits until the Space's
+  copy has the commit (`Space::has_commit`), checks the ticket's claim
+  (`claim.rs`) and says where the Space, the Page and the skill are. Only a
+  slate that syncs with no app asks the remote; elsewhere it looks at the copy
+  the app syncs. No UI sends one yet.
 - `search.rs` is full-text search: `SearchIndex`, a tantivy index per Space
   in its cache folder (`search/`, with `pages.json`: each Page's size and
   mtime), built again when missing, unreadable or of another `VERSION`,
@@ -369,7 +376,9 @@ is `space-format/` (start at its `index.md`).
   agent; its `client` is `SLATE_AGENT` when slate started it, else the
   client's name from `initialize` or, on the stateless 2026-07-28
   protocol, from each request's `_meta`, `claude-code` shown as `claude`,
-  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout.
+  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout, and
+  `start_run` for up to a minute on a ticket's arrival, both off the threads
+  the other tools run on.
   `search` opens the Space's index per call: `mode: text` the tantivy one,
   `mode: semantic` the vectors (`embedding::embedder` from `[semantic]`: an
   error while off or the model isn't downloaded; `SLATE_EMBEDDER=fake` gives

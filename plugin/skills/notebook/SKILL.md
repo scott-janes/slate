@@ -28,6 +28,11 @@ repo (start at its `index.md`).
 SPACE = $SW_SPACE if set, else ~/chalk   (slate's default Space, `chalk`)
 ```
 
+**Started by slate from another computer** (you called `start_run`): its
+answer is the notebook. `SPACE` is its `folder`, its `space` goes with every
+MCP op as `space:`, `path` is the Page to work on and `project` /
+`base_branch` settle Step 3. Don't look for the Space again.
+
 All `nb.*` paths below are relative to `SPACE`, `.md` included. If `SPACE`
 does not exist, stop and tell the user; do not create it.
 
@@ -37,7 +42,8 @@ in slate's Help (`SPC ?`), not in the Space.
 
 ## Step 2 — the ops
 
-Two dialects. **slate MCP** when its tools (`mcp__slate__*`) are connected,
+Two dialects. **slate MCP** when its tools (`mcp__slate__*`; some agents
+write the names differently: go by the last part, `set_page`) are connected,
 else **files** (your own file tools on `SPACE`). Same ops, same results on
 disk. In MCP mode pass `space:` only when `SPACE` isn't slate's default
 Space (`spaces` lists them).

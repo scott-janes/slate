@@ -182,6 +182,12 @@ impl HistoryError {
             if problem.contains("Your local changes to the following files would be overwritten"))
     }
 
+    /// The remote has commits this push wasn't made on: another computer
+    /// was first.
+    pub(crate) fn is_behind(&self) -> bool {
+        matches!(self, Self::Git { problem, .. } if problem.contains("[rejected]"))
+    }
+
     /// The remote couldn't be reached (offline, its host down or unknown),
     /// as opposed to reached and refusing: nothing is wrong with the Space,
     /// and trying again later may work.

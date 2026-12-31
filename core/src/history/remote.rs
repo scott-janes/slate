@@ -5,13 +5,14 @@
 //! a pull then a push). Commands that talk to a remote are ended after a
 //! while, so an unreachable one can't hang slate.
 
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::{HistoryError, git, git_cmd, git_locking, git_ok};
+use super::{HistoryError, checked_hash, git, git_cmd, git_locking, git_ok};
 use crate::spaces::Space;
 
 /// What [`Space::pull`] did: whether it fast-forwarded remote commits
@@ -56,6 +57,13 @@ pub(crate) struct Arrival {
 const ASK_REMOTE: Duration = Duration::from_secs(20);
 /// How long a fetch or a push may take.
 const MOVE_COMMITS: Duration = Duration::from_secs(120);
+/// How long a fetch or a push may take when all is to be over `by` then.
+fn left(by: Option<Instant>) -> Duration {
+    by.map_or(MOVE_COMMITS, |by| {
+        MOVE_COMMITS.min(by.saturating_duration_since(Instant::now()))
+    })
+}
+
 /// How long a clone may take.
 const CLONE: Duration = Duration::from_secs(30 * 60);
 
@@ -83,7 +91,7 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
         .stderr(stderr.try_clone().map_err(io)?)
         .spawn()
         .map_err(io)?;
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(io)? {
             break status;
@@ -249,10 +257,14 @@ impl Space {
 
     /// Pushes the current branch to its upstream (or `origin`, setting it).
     pub fn push(&self) -> Result<(), HistoryError> {
+        self.push_by(None)
+    }
+
+    fn push_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
         let dir = self.repo()?;
         let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
         if upstream.status.success() {
-            git_remote(dir, &["push", "--quiet"], MOVE_COMMITS)?;
+            git_remote(dir, &["push", "--quiet"], left(by))?;
         } else {
             let remotes = git_ok(dir, &["remote"])?;
             let remote = remotes
@@ -264,7 +276,7 @@ impl Space {
             git_remote(
                 dir,
                 &["push", "--quiet", "--set-upstream", &remote, "HEAD"],
-                MOVE_COMMITS,
+                left(by),
             )?;
         }
         Ok(())
@@ -293,10 +305,15 @@ impl Space {
     /// A repository with no remote has nothing to fetch — that is `Ok`, not
     /// an error (no remote set up yet, or offline with nothing new).
     pub fn fetch(&self) -> Result<(), HistoryError> {
+        self.fetch_by(None)
+    }
+
+    /// [`Self::fetch`], over by then.
+    pub(super) fn fetch_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
         if !self.has_remote() {
             return Ok(());
         }
-        git_remote(self.repo()?, &["fetch", "--quiet"], MOVE_COMMITS)?;
+        git_remote(self.repo()?, &["fetch", "--quiet"], left(by))?;
         Ok(())
     }
 
@@ -334,7 +351,16 @@ impl Space {
     /// lines are refused with [`HistoryError::Conflict`], nothing touched.
     /// With nothing to pull it changes nothing and says so.
     pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
-        self.fetch()?;
+        self.pull_by(None)
+    }
+
+    fn pull_by(&self, by: Option<Instant>) -> Result<PullOutcome, HistoryError> {
+        self.fetch_by(by)?;
+        self.take_in()
+    }
+
+    /// Takes in what was last fetched, as [`Self::pull`] does.
+    pub(super) fn take_in(&self) -> Result<PullOutcome, HistoryError> {
         if !self.has_upstream() {
             return Err(HistoryError::NoUpstream);
         }
@@ -452,33 +478,61 @@ impl Space {
     /// first push. Refuses what the pull refuses. One sync of a repository
     /// runs at a time on this computer, the app's and each `slate mcp`'s.
     pub fn sync(&self) -> Result<SyncOutcome, HistoryError> {
+        self.sync_by(None)
+    }
+
+    /// [`Self::sync`], given up with [`HistoryError::TimedOut`] once `limit`
+    /// has passed, waiting for another sync to end counted in.
+    pub fn sync_within(&self, limit: Duration) -> Result<SyncOutcome, HistoryError> {
+        self.sync_by(Some(Instant::now() + limit))
+    }
+
+    fn sync_by(&self, by: Option<Instant>) -> Result<SyncOutcome, HistoryError> {
         if !self.has_remote() {
             return Err(HistoryError::NoRemote);
         }
-        let file = self.git_path("slate-sync.lock")?;
-        let _one = std::fs::File::create(&file)
-            .and_then(|f| f.lock().map(|()| f))
-            .map_err(|e| HistoryError::Git {
-                args: "sync".to_string(),
-                problem: format!("{}: {e}", file.display()),
-            })?;
+        let _one = self.sync_turn(by)?;
         let mut tries = 1;
         loop {
-            match self.sync_once() {
+            match self.sync_once(by) {
                 // Another computer pushed between the pull and the push.
-                Err(HistoryError::Git { problem, .. })
-                    if tries < 3 && problem.contains("[rejected]") =>
-                {
-                    tries += 1;
-                }
+                Err(e) if tries < 3 && e.is_behind() => tries += 1,
                 done => return done,
             }
         }
     }
 
-    fn sync_once(&self) -> Result<SyncOutcome, HistoryError> {
+    /// This process's turn with the remote, kept until the file is dropped.
+    pub(super) fn sync_turn(&self, by: Option<Instant>) -> Result<File, HistoryError> {
+        let start = Instant::now();
+        let name = self.git_path("slate-sync.lock")?;
+        let failed = |e: std::io::Error| HistoryError::Git {
+            args: "sync".to_string(),
+            problem: format!("{}: {e}", name.display()),
+        };
+        let file = File::create(&name).map_err(failed)?;
+        let Some(by) = by else {
+            file.lock().map_err(failed)?;
+            return Ok(file);
+        };
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::Error(e)) => return Err(failed(e)),
+                Err(TryLockError::WouldBlock) if Instant::now() >= by => {
+                    return Err(HistoryError::TimedOut {
+                        command: "sync".to_string(),
+                        seconds: start.elapsed().as_secs(),
+                    });
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    fn sync_once(&self, by: Option<Instant>) -> Result<SyncOutcome, HistoryError> {
         if !self.has_upstream() {
-            self.push()?;
+            self.push_by(by)?;
             return Ok(SyncOutcome {
                 pulled: false,
                 pushed: true,
@@ -490,9 +544,9 @@ impl Space {
             pulled,
             ahead,
             behind,
-        } = self.pull()?;
+        } = self.pull_by(by)?;
         if ahead > 0 {
-            self.push()?;
+            self.push_by(by)?;
         }
         Ok(SyncOutcome {
             pulled,
@@ -500,6 +554,14 @@ impl Space {
             ahead,
             behind,
         })
+    }
+
+    /// Whether what is checked out here has `commit` in its history.
+    pub fn has_commit(&self, commit: &str) -> Result<bool, HistoryError> {
+        let commit = checked_hash(commit)?;
+        let args = ["merge-base", "--is-ancestor", commit, "HEAD"];
+        // Not there at all is an error to git, and no to us.
+        Ok(git(self.repo()?, &args)?.status.success())
     }
 }
 
@@ -527,7 +589,7 @@ mod tests {
     fn a_remote_command_ends_at_its_limit() {
         let mut slow = Command::new("sh");
         slow.args(["-c", "sleep 30 & sleep 30"]);
-        let start = std::time::Instant::now();
+        let start = Instant::now();
 
         let err = run_within(slow, &["fetch"], Duration::from_millis(200)).unwrap_err();
 

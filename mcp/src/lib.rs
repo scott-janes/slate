@@ -23,6 +23,7 @@ use slate_core::presence::SessionPresence;
 use slate_core::search::SearchIndex;
 use slate_core::semantic::SemanticIndex;
 use slate_core::spaces::{McpAccess, Space, Spaces, SpacesConfig};
+use slate_core::start_run::{ARRIVES_WITHIN, StartRun};
 use slate_core::templates::{NewPage, TemplateSource};
 
 mod agent_name;
@@ -519,6 +520,30 @@ impl SlateServer {
         Ok(Json(result.into()))
     }
 
+    #[tool(
+        description = "Start a step (a sw skill) that slate sent to this computer: call it first, with exactly what the prompt gives. Waits up to 60 seconds until this computer's copy of the notes has the newest ticket, checks that the ticket is still claimed for this run, and returns the Space (`space`, `folder`), the Page (`path`), the skill file to read (`skill`), the argument to follow it with (`argument`), the project's slug and base branch. Changes nothing. On an error, change nothing either: reply with the error and stop."
+    )]
+    async fn start_run(
+        &self,
+        Parameters(args): Parameters<StartRunArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<Json<StartRunInfo>, String> {
+        let run = StartRun {
+            page: args.page,
+            step: args.step,
+            commit: args.commit,
+            claim: args.claim,
+        };
+        let config = self.config.clone();
+        let started = tokio::task::spawn_blocking(move || {
+            run.start(&config, ARRIVES_WITHIN, || context.ct.is_cancelled())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+        Ok(Json(started.into()))
+    }
+
     /// The connected agent's name: the one slate started, else the client's
     /// name from `initialize` or, on the stateless protocol (no
     /// `initialize`), from this request's `_meta`.
@@ -610,7 +635,7 @@ impl ServerHandler for SlateServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. `tasks` lists tasks (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_task` changes one task's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. A Space set read-only for MCP refuses every write. `page_cards` and `set_card` are deprecated names for `cards` and `set_task`.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. `tasks` lists tasks (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_task` changes one task's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. `start_run` starts a step slate sent to this computer. A Space set read-only for MCP refuses every write. `page_cards` and `set_card` are deprecated names for `cards` and `set_task`.",
             )
     }
 }

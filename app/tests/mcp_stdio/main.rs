@@ -4,6 +4,7 @@
 //! One test binary (`cargo test -p slate --test mcp_stdio`), a module per
 //! area of tools; `support` is the harness.
 
+mod start_run;
 mod support;
 
 mod aliases;

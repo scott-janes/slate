@@ -68,6 +68,7 @@ mcp`), so you can ask Claude in plain words. Every tool takes an optional
 | `tasks` `set_task` | your todos and tasks; tick one or set its priority |
 | `answer_grill` | accepts a suggestion or writes an answer |
 | `wait_for_answers` | waits until a round is answered in slate |
+| `start_run` | starts a step slate sent to this computer, once the ticket is there |
 | `search` | full-text or semantic search |
 | `resolve` | finds a Page; `copy_link` gives its `slate://` link |
 | `templates` `create_from_template` | the templates; a Page from one |

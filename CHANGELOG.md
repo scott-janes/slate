@@ -53,6 +53,11 @@ version (`make version V=…` sets it everywhere).
   the Space began on has shared its reviews. Clones made before this update
   are put right too.
 
+- **`start_run` in `slate mcp`:** a step can be sent to an agent on another
+  computer: the agent asks slate there where the ticket and the skill are, and
+  slate answers once the newest ticket has arrived. Nothing in slate sends one
+  yet.
+
 ## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed

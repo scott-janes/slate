@@ -122,7 +122,7 @@ fn slate_mcp_moves_kept_files_out_of_an_old_cache_on_start_and_uses_the_apps_dir
 
 /// `work` is a clone of `remote.git` in the home folder, on its own branch
 /// `main`, listed for auto-sync; `sync_without_app` as given. The remote.
-fn synced_work(dirs: &Dirs, sync_without_app: bool) -> std::path::PathBuf {
+pub fn synced_work(dirs: &Dirs, sync_without_app: bool) -> std::path::PathBuf {
     two_spaces(dirs);
     let work = dirs.home.join("work");
     let remote = dirs.home.join("remote.git");
@@ -147,7 +147,7 @@ fn synced_work(dirs: &Dirs, sync_without_app: bool) -> std::path::PathBuf {
 }
 
 /// Another computer's change to `page`, pushed.
-fn from_elsewhere(dirs: &Dirs, remote: &std::path::Path, page: &str, text: &str) {
+pub fn from_elsewhere(dirs: &Dirs, remote: &std::path::Path, page: &str, text: &str) {
     let other = dirs.home.join("elsewhere");
     if !other.exists() {
         let url = remote.display().to_string();
