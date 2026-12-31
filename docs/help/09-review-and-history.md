@@ -66,9 +66,12 @@ bar shows ↑ahead / ↓behind once the branch tracks an upstream.
 The remote is set in Settings → Spaces → Sync: the URL, Test, Set,
 Sync now, and Clone a Space from a remote.
 
-**Auto-sync** (Settings → Spaces → History, on by default) syncs a Space
-with a remote after slate commits in it, at start, and every five
-minutes: pull fast-forward, then push. Off, sync by hand only.
+**Auto-sync** (Settings → Spaces → History, one switch per Space, off until
+you turn it on) syncs that Space after slate commits in it, at start, and
+every five minutes: pull fast-forward, then push. It pushes the whole
+branch: in a Space that is a folder of a code repository, that means the
+code commits too, so leave it off there unless you want that. Offline, it
+waits quietly for the next turn.
 
 ## In the editor
 

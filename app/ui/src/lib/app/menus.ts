@@ -54,7 +54,7 @@ export const modeItems = (w: AppWindow): MenuItem[] => [
 /** The status bar's branch: the history, and Sync when there is a remote. */
 export const branchItems = (w: AppWindow): MenuItem[] => [
   leaderItem(w, "history"),
-  leaderItem(w, "sync", { disabled: !w.review.info?.remote }),
+  leaderItem(w, "sync", { disabled: !w.info.history?.remote }),
   leaderItem(w, "mode-review"),
   leaderItem(w, "diff-inline"),
 ];

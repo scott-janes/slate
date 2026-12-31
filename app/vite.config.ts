@@ -31,5 +31,8 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.ts"],
     setupFiles: ["src/test-setup.ts"],
+    // A busy machine (CI's two cores) is slow, not wrong: tests that load
+    // Shiki or a lazy view went over the 5 s default.
+    testTimeout: 20_000,
   },
 });

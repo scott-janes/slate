@@ -6,6 +6,7 @@
 // nothing to the Space (slate-core keeps what you reviewed in the cache
 // folder); reverting writes the Page through `coreEdit`, so the open Page is
 // saved first and shows the write.
+import { syncText } from "../syncText";
 import {
   api,
   type Commit,
@@ -280,25 +281,18 @@ export class ReviewStore {
     return true;
   }
 
-  /** Syncs: pull (ff-only) then push; reports what moved. */
+  /** Syncs: pull (ff-only) then push; reports what moved. From any mode, so it asks the core, not `info` (REVIEW's), about the remote. */
   async sync(): Promise<void> {
     const space = this.deps.space();
-    if (!space || !this.info?.remote) return;
+    if (!space) return;
     try {
-      const out = await api.sync(space);
-      const said =
-        out.pulled && out.pushed
-          ? "Synced: pulled and pushed"
-          : out.pulled
-            ? `Pulled ${out.behind}`
-            : out.pushed
-              ? "Pushed"
-              : "Already up to date";
-      this.deps.notice(said);
-      this.deps.refreshGit();
-      await this.load();
+      this.deps.notice(syncText(await api.sync(space)));
+      if (this.loaded && this.deps.space() === space) await this.load();
     } catch (e) {
       this.deps.report(`Couldn't sync: ${message(e)}`);
+    } finally {
+      // A refused sync fetched too: the badge says how far apart they are.
+      this.deps.refreshGit();
     }
   }
 

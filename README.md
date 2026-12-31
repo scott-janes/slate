@@ -204,8 +204,10 @@ Spaces → Sync** sets each Space's remote URL (Test checks it with
 **Clone a Space from a remote** into a folder. Offline is free — the local
 repo is the source of truth; `SPC g s` syncs from anywhere, the status bar
 shows `↑ahead ↓behind`, and a diverged branch is refused rather than merged
-(merge by hand with `git`, then sync again). **Auto-sync** (on by default)
-pushes each commit, pulls at start and checks every five minutes.
+(merge by hand with `git`, then sync again). **Auto-sync** is off until you
+turn it on for a Space; then slate syncs it after each commit, at start and
+every five minutes. It pushes the whole branch, so think twice in a Space
+that lives inside a code repository.
 
 ## Agent and MCP integration
 

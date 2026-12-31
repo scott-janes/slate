@@ -97,6 +97,7 @@ export const api = {
   gitInit: (space: string) => invoke<void>("git_init", { space }),
   /** Pushes the Space's branch to its remote. */
   push: (space: string) => invoke<void>("push", { space }),
+  /** Syncs a Space, any Space: fast-forward pull, then push. */
   sync: (space: string) => invoke<SyncOutcome>("sync", { space }),
   /** The Space's remote URL (null when it has none). */
   spaceRemote: (space: string) => invoke<string | null>("space_remote", { space }),

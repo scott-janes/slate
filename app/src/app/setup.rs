@@ -145,6 +145,7 @@ pub fn run(
             notified: Mutex::new(HashMap::new()),
             capture_shortcut: Mutex::new(None),
             history: Mutex::new(AutoCommit::default()),
+            syncs: Syncs::default(),
             repo_status: crate::repo::RepoStatusCache::new(
                 repo_runner,
                 crate::repo::REPO_STATUS_TTL,
@@ -165,16 +166,6 @@ pub fn run(
                 std::thread::spawn(move || {
                     super::sweep::sweep_soon(&handle);
                     super::cleanup::clean_up_soon(&handle);
-                    // Auto-sync every Space with a remote at start, then
-                    // every few minutes (not on this thread).
-                    let sync_handle = handle.clone();
-                    std::thread::spawn(move || {
-                        super::history::auto_sync_all(&sync_handle);
-                        loop {
-                            std::thread::sleep(super::history::AUTO_SYNC_EVERY);
-                            super::history::auto_sync_all(&sync_handle);
-                        }
-                    });
                     let mut swept = std::time::Instant::now();
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(60));
@@ -195,6 +186,7 @@ pub fn run(
                     }
                 });
             }
+            super::sync::auto_sync_forever(&handle);
             {
                 // Auto-commit: Pages go in once their quiet period passes.
                 let handle = handle.clone();

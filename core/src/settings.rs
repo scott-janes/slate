@@ -49,9 +49,10 @@ pub struct History {
     pub quiet_seconds: u32,
     /// Spaces (by name) slate never commits.
     pub off: Vec<String>,
-    /// Sync every Space with a remote after slate commits it, at start and
-    /// periodically (pull fast-forward, then push). Off: sync by hand only.
-    pub auto_sync: bool,
+    /// Spaces (by name) slate syncs by itself: after it commits, at start
+    /// and every few minutes. None until you ask, since a sync pushes the
+    /// whole branch. (An older slate's `auto_sync = true` is ignored.)
+    pub auto_sync_spaces: Vec<String>,
 }
 
 impl Default for History {
@@ -59,7 +60,7 @@ impl Default for History {
         Self {
             quiet_seconds: crate::history::DEFAULT_QUIET.as_secs() as u32,
             off: Vec::new(),
-            auto_sync: true,
+            auto_sync_spaces: Vec::new(),
         }
     }
 }
@@ -68,6 +69,11 @@ impl History {
     /// The quiet period, at least 5 seconds.
     pub fn quiet(&self) -> std::time::Duration {
         std::time::Duration::from_secs(u64::from(self.quiet_seconds.max(5)))
+    }
+
+    /// Whether slate syncs the Space `space` with its remote by itself.
+    pub fn auto_sync(&self, space: &str) -> bool {
+        self.auto_sync_spaces.iter().any(|s| s == space)
     }
 
     /// Whether slate commits the Space `space`'s Pages.

@@ -14,12 +14,16 @@ pub async fn git_state(
 
 /// Whether the Space is a repository, has a remote, and is auto-committed.
 #[tauri::command]
-pub fn history_info(
+pub async fn history_info(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
 ) -> CommandResult<HistoryInfo> {
-    on_space(&window, &state, &space, |s| s.history_info())
+    state
+        .windows
+        .locked()
+        .space_checked(window.label(), &space)?;
+    WindowSpace::new(&state.config, &space, None).history_info()
 }
 
 /// `git init` in a Space that isn't a repository yet.
@@ -46,60 +50,61 @@ pub async fn push(
     with_space(&state.config, &space, |s| s.push().map_err(message))
 }
 
-/// Sync: fast-forward pull, then push (off the main thread, like `push`).
+/// Sync: fast-forward pull, then push. This and the commands below run off
+/// the main thread and hold no lock a window's other commands wait on, since
+/// a remote can take its time. Settings names the Space (like
+/// `set_mcp_access`), so they work for any Space, not just the window's.
 #[tauri::command]
 pub async fn sync(
-    window: WebviewWindow,
+    app: tauri::AppHandle,
     state: tauri::State<'_, State>,
     space: String,
-) -> CommandResult<SyncOutcome> {
-    state
-        .windows
-        .locked()
-        .space_checked(window.label(), &space)?;
-    let watchers = state.watchers.locked();
-    WindowSpace::new(&state.config, &space, watchers.get(&space)).sync()
+) -> CommandResult<slate_core::history::SyncOutcome> {
+    use tauri::Emitter;
+    let synced = state.syncs.sync(&state.config, &space);
+    // Refused or not, the counts may have moved: the badge reads them again.
+    let _ = app.emit(HISTORY_EVENT, &space);
+    synced
 }
 
 /// The Space's remote URL, for Settings' Sync row (null: no remote).
-/// Settings names the Space itself (like `set_mcp_access`), so this works
-/// for any configured Space, not just the window's own.
 #[tauri::command]
-pub fn space_remote(
-    window: WebviewWindow,
+pub async fn space_remote(
     state: tauri::State<'_, State>,
     space: String,
 ) -> CommandResult<Option<String>> {
-    let _ = window;
-    WindowSpace::new(&state.config, &space, None).remote()
+    with_space(&state.config, &space, |s| Ok(s.remote()))
 }
 
 /// Points the Space's remote at `url` (creating it when there is none).
 #[tauri::command]
-pub fn set_space_remote(
-    window: WebviewWindow,
+pub async fn set_space_remote(
+    app: tauri::AppHandle,
     state: tauri::State<'_, State>,
     space: String,
     url: String,
 ) -> CommandResult<()> {
-    let _ = window;
-    WindowSpace::new(&state.config, &space, None).set_remote(&url)
+    use tauri::Emitter;
+    with_space(&state.config, &space, |s| {
+        s.set_remote(&url).map_err(message)
+    })?;
+    let _ = app.emit(HISTORY_EVENT, &space);
+    Ok(())
 }
 
 /// Is `url` reachable (`git ls-remote`)? Ok is a toast, Err an error one.
 #[tauri::command]
-pub fn test_space_remote(
-    window: WebviewWindow,
+pub async fn test_space_remote(
     state: tauri::State<'_, State>,
     space: String,
     url: String,
 ) -> CommandResult<()> {
-    let _ = window;
-    WindowSpace::new(&state.config, &space, None).test_remote(&url)
+    with_space(&state.config, &space, |s| {
+        s.test_remote(&url).map_err(message)
+    })
 }
 
-/// Clones `url` into `folder` and adds it as the Space `name`
-/// (off the main thread: a clone can take a while).
+/// Clones `url` into `folder` and adds it as the Space `name`.
 #[tauri::command]
 pub async fn clone_space(
     app: tauri::AppHandle,
@@ -108,8 +113,7 @@ pub async fn clone_space(
     url: String,
 ) -> CommandResult<Vec<SpaceInfo>> {
     let state = app.state::<State>();
-    let folder = std::path::PathBuf::from(folder);
-    let added = super::clone_space(&state.config, &name, &folder, &url)?;
+    let added = super::clone_space(&state.config, &name, std::path::Path::new(&folder), &url)?;
     sync_watchers(&app);
     Ok(added)
 }

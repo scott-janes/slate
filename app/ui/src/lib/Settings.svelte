@@ -32,7 +32,6 @@
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills)." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
-    autoSync: { section: "spaces", group: "History", label: "Auto-sync", help: "Sync each Space that has a remote after slate commits it, at start and every few minutes: pull (fast-forward only), then push. Off: Sync by hand (SPC g s) only." },
     notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only cards and tasks with priority 1 notify; the rest wait in TODAY." },
@@ -113,6 +112,8 @@
     onsavekeys?: (keys: Settings["keys"]) => Promise<string | null>;
     /** Sets what `slate mcp` may do in a Space (saved in the Spaces config). */
     onmcp: (space: string, access: McpAccess) => void;
+    /** Takes the Spaces as they are after Settings added one (a clone). */
+    onspaces?: (spaces: SpaceInfo[]) => void;
     onclose: () => void;
     /** The section shown first. */
     section?: SettingsSection;
@@ -130,7 +131,7 @@
     space?: string | null;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onspaces, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -185,22 +186,33 @@
   const MCP_GROUP = "Claude's access (MCP)";
   const AUTO_GROUP = "Auto-commit";
   const SYNC_GROUP = "Sync";
+  const AUTO_SYNC_HELP =
+    "Pull (fast-forward only) and push by itself: after slate commits, at start and every few minutes. The whole branch is pushed, so in a Space inside a code repository its other commits go too.";
   const NOTIFY_GROUP = "Spaces that notify";
   /** Every row, the Spaces' too, for the section list and search. */
   const rows = $derived<Row[]>([
     ...Object.values(R),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: AUTO_GROUP, label: `Auto-commit ${sp.name}`, help: "Keep this Space's history in git without thinking about it." })),
+    ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Auto-sync ${sp.name}`, help: AUTO_SYNC_HELP })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Sync ${sp.name}`, help: "This Space's remote: its URL, Test, Set and Sync now." })),
     { section: "spaces" as const, group: SYNC_GROUP, label: "Clone a Space from a remote", help: "Clone a remote into a folder and add it as a Space." },
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
-  const history = $derived(s.history ?? { quiet_seconds: 60, off: [], auto_sync: true });
+  const history = $derived(s.history ?? { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
   /** Turns auto-commit on or off for one Space (`[history] off`). */
   function autoCommit(name: string, on: boolean) {
     save((n) => {
-      const h = (n.history ??= { quiet_seconds: 60, off: [], auto_sync: true });
+      const h = (n.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
       h.off = on ? h.off.filter((x) => x !== name) : [...h.off.filter((x) => x !== name), name];
+    });
+  }
+  /** Turns auto-sync on or off for one Space (`[history] auto_sync_spaces`). */
+  function autoSync(name: string, on: boolean) {
+    save((n) => {
+      const h = (n.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
+      const others = h.auto_sync_spaces.filter((x) => x !== name);
+      h.auto_sync_spaces = on ? [...others, name] : others;
     });
   }
   const notifications = $derived<NotificationSettings>(s.notifications ?? defaultNotifications());
@@ -595,17 +607,6 @@
                     />
                   </SettingRow>
                 {/if}
-                {#if shown(R.autoSync)}
-                  <SettingRow label={R.autoSync.label} help={R.autoSync.help} for="setting-auto-sync">
-                    <input
-                      id="setting-auto-sync"
-                      class="toggle"
-                      type="checkbox"
-                      checked={history.auto_sync}
-                      onchange={(e) => save((n) => (n.history = { ...history, auto_sync: e.currentTarget.checked }))}
-                    />
-                  </SettingRow>
-                {/if}
                 {#each spaces as space (space.name)}
                   {#if shown(rows.find((r) => r.group === AUTO_GROUP && r.label === `Auto-commit ${space.name}`))}
                     <SettingRow label={`Auto-commit ${space.name}`} help="Keep its history in git without thinking about it." for={`auto-commit-${space.name}`}>
@@ -627,7 +628,20 @@
             <fieldset>
               <legend class="mb-2 text-[13px] font-semibold">{SYNC_GROUP}</legend>
               <div class="panel">
-                <SyncSettings {spaces} {report} {notice} />
+                <SyncSettings {spaces} {report} {notice} {onspaces} />
+                {#each spaces as space (space.name)}
+                  {#if shown(rows.find((r) => r.group === SYNC_GROUP && r.label === `Auto-sync ${space.name}`))}
+                    <SettingRow label={`Auto-sync ${space.name}`} help={AUTO_SYNC_HELP} for={`auto-sync-${space.name}`}>
+                      <input
+                        id={`auto-sync-${space.name}`}
+                        class="toggle"
+                        type="checkbox"
+                        checked={history.auto_sync_spaces.includes(space.name)}
+                        onchange={(e) => autoSync(space.name, e.currentTarget.checked)}
+                      />
+                    </SettingRow>
+                  {/if}
+                {/each}
               </div>
             </fieldset>
           {/if}

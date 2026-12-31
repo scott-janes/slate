@@ -86,7 +86,7 @@ fn sync_with_no_remote_says_so() {
     git_space(root);
     let config = config_with_space(root);
 
-    let err = notes(&config).sync().unwrap_err();
+    let err = Syncs::default().sync(&config, "notes").unwrap_err();
     assert!(err.contains("no remote"), "{err}");
 }
 
@@ -115,7 +115,7 @@ fn sync_pulls_a_remote_commit_and_pushes_a_local_one() {
     git(&clone, &["commit", "--quiet", "-m", "From elsewhere"]);
     git(&clone, &["push", "--quiet"]);
 
-    let out = notes(&config).sync().unwrap();
+    let out = Syncs::default().sync(&config, "notes").unwrap();
     assert!(out.pulled, "pulled the remote commit");
     assert!(!out.pushed, "nothing local to push");
     assert_eq!(out.behind, 1);
@@ -125,7 +125,7 @@ fn sync_pulls_a_remote_commit_and_pushes_a_local_one() {
     std::fs::write(root.join("notes/d.md"), "# D\n").unwrap();
     git(&root.join("notes"), &["add", "-A"]);
     git(&root.join("notes"), &["commit", "--quiet", "-m", "Local"]);
-    let out = notes(&config).sync().unwrap();
+    let out = Syncs::default().sync(&config, "notes").unwrap();
     assert!(!out.pulled);
     assert!(out.pushed);
     assert_eq!(out.ahead, 1);
@@ -162,7 +162,7 @@ fn sync_does_not_merge_a_diverged_branch_and_says_why() {
     git(&root.join("notes"), &["add", "-A"]);
     git(&root.join("notes"), &["commit", "--quiet", "-m", "Local"]);
 
-    let err = notes(&config).sync().unwrap_err();
+    let err = Syncs::default().sync(&config, "notes").unwrap_err();
     assert!(err.contains("local and remote both changed"), "{err}");
     // Nothing was merged: the local commit and Page are as they were, and
     // the remote's c.md wasn't checked out.
@@ -171,4 +171,80 @@ fn sync_does_not_merge_a_diverged_branch_and_says_why() {
     let info = notes(&config).history_info().unwrap();
     assert!(info.upstream);
     assert_eq!((info.ahead, info.behind), (1, 1), "as fetched");
+}
+
+/// Names `notes` in `[history] auto_sync_spaces`.
+fn auto_sync_notes(config: &SpacesConfig) {
+    let mut settings = config.load_settings().unwrap();
+    settings.history.auto_sync_spaces = vec!["notes".to_string()];
+    config.save_settings(&settings).unwrap();
+}
+
+#[test]
+fn auto_sync_leaves_a_space_alone_until_it_is_asked_for() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let config = config_with_space(root);
+    std::fs::write(root.join("notes/d.md"), "# D\n").unwrap();
+    git(&root.join("notes"), &["add", "-A"]);
+    git(&root.join("notes"), &["commit", "--quiet", "-m", "Local"]);
+    let syncs = Syncs::default();
+
+    assert_eq!(syncs.auto(&config, "notes"), None);
+    assert_eq!(notes(&config).history_info().unwrap().ahead, 1);
+
+    auto_sync_notes(&config);
+    assert_eq!(syncs.auto(&config, "notes"), Some(Ok(())));
+    assert_eq!(notes(&config).history_info().unwrap().ahead, 0);
+}
+
+#[test]
+fn auto_sync_says_a_problem_once_and_says_nothing_offline() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let config = config_with_space(root);
+    auto_sync_notes(&config);
+    let space = root.join("notes");
+    let remote = root.join("remote.git");
+    let point_at = |url: &str| git(&space, &["remote", "set-url", "origin", url]);
+    let syncs = Syncs::default();
+
+    // Offline: nothing listens on port 1.
+    point_at("http://127.0.0.1:1/x.git");
+    assert_eq!(syncs.auto(&config, "notes"), Some(Err(None)));
+
+    // Gone: said the first time only, and again after it worked once.
+    let gone = root.join("gone.git");
+    point_at(gone.to_str().unwrap());
+    let Some(Err(Some(said))) = syncs.auto(&config, "notes") else {
+        panic!("the first refusal is a toast");
+    };
+    assert!(said.starts_with("Auto-sync notes: "), "{said}");
+    assert_eq!(syncs.auto(&config, "notes"), Some(Err(None)));
+    point_at(remote.to_str().unwrap());
+    assert_eq!(syncs.auto(&config, "notes"), Some(Ok(())));
+    point_at(gone.to_str().unwrap());
+    assert!(matches!(syncs.auto(&config, "notes"), Some(Err(Some(_)))));
+}
+
+#[test]
+fn a_clone_that_cant_be_added_leaves_no_folder_behind() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let config = config_with_space(root);
+    let folder = root.join("second");
+    let url = root.join("remote.git").display().to_string();
+
+    clone_space(&config, "notes", &folder, &url).unwrap_err();
+    assert!(!folder.exists(), "`notes` is taken, so nothing was cloned");
+
+    let spaces = clone_space(&config, "second", &folder, &url).unwrap();
+    assert!(spaces.iter().any(|s| s.name == "second"));
+    assert!(folder.join(".git").exists());
 }

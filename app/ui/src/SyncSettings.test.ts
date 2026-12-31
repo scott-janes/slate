@@ -18,6 +18,7 @@ const SPACES = [spaceInfo("notes"), spaceInfo("work")];
 function setup(options: Partial<FakeOptions> = {}) {
   const report = vi.fn();
   const notice = vi.fn();
+  const onspaces = vi.fn();
   const view: SettingsView = {
     settings: defaultSettings(),
     fonts: ["Menlo"],
@@ -34,9 +35,10 @@ function setup(options: Partial<FakeOptions> = {}) {
     onmcp: vi.fn(),
     report,
     notice,
+    onspaces,
     onclose: vi.fn(),
   });
-  return { backend, report, notice };
+  return { backend, report, notice, onspaces };
 }
 
 /** The row Settings' Sync group gives `name` (`data-setting` is its label). */
@@ -111,8 +113,21 @@ describe("Settings → Spaces → Sync", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it("Sync now works for a Space the window isn't showing", async () => {
+    const { backend, notice, report } = setup({ history: { remote: true, remoteUrl: "ssh://box/work.git", upstream: true, ahead: 1 } });
+
+    await openSection("Spaces");
+    const button = within(row("Sync work")).getByRole("button", { name: "Sync now" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("Pushed"));
+    expect(backend.of("sync")[0].args).toEqual({ space: "work" });
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("Clone picks a folder, clones into it and adds the Space", async () => {
-    const { backend, notice } = setup({ picked: "/Users/me/chalk2" });
+    const { backend, notice, onspaces } = setup({ picked: "/Users/me/chalk2" });
 
     await openSection("Spaces");
     await userEvent.type(screen.getByLabelText("New Space name"), "chalk2");
@@ -129,6 +144,7 @@ describe("Settings → Spaces → Sync", () => {
       url: "ssh://box/chalk.git",
     });
     expect(notice).toHaveBeenCalledWith("Cloned chalk2 from the remote");
+    expect(onspaces.mock.calls[0][0].map((sp: { name: string }) => sp.name)).toEqual(["notes", "work", "chalk2"]);
     // The fields clear themselves for the next clone.
     expect((screen.getByLabelText("New Space name") as HTMLInputElement).value).toBe("");
   });

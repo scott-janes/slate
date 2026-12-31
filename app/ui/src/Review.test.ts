@@ -327,6 +327,20 @@ describe("REVIEW", () => {
     await waitFor(() => expect(backend.of("sync")).toHaveLength(1));
   });
 
+  it("SPC g s and the branch menu's Sync work from WRITE, before REVIEW was ever opened", async () => {
+    const backend = setup({ mode: "write", history: { remote: true, upstream: true, ahead: 1 } });
+    await waitFor(() => expect(screen.getByTestId("status-sync")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByTestId("status-sync"));
+    const item = within(screen.getByRole("menu", { name: "History" })).getByRole("menuitem", { name: /^Sync/ });
+    expect(item).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.keyboard(" gs");
+    await waitFor(() => expect(backend.of("sync")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId("status-sync")).not.toBeInTheDocument());
+  });
+
   it("the branch menu has Sync, greyed out without a remote", async () => {
     const plain = setup({ history: { commits: { [PLAN]: [START] } } });
     await waitFor(() => expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument());

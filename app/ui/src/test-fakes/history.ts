@@ -20,7 +20,6 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
         behind: F.history.behind ?? 0,
       };
     case "sync": {
-      F.shown(args.space);
       if (!F.history.remote) throw "this Space has no remote to sync with";
       const ahead = F.history.ahead ?? 0;
       const behind = F.history.behind ?? 0;

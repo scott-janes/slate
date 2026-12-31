@@ -356,7 +356,7 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "editor": { "vim": false, "line_width": 80, "line_numbers": "absolute", "show_frontmatter": true },
             "preview": { "layout": "preview-only", "scroll_sync": false },
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
-            "history": { "quiet_seconds": 60, "off": [], "auto_sync": true },
+            "history": { "quiet_seconds": 60, "off": [], "auto_sync_spaces": [] },
             "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" }
         })
     );
@@ -491,4 +491,31 @@ fn history_commits_every_space_after_a_minute_unless_set_otherwise() {
     );
     assert!(!history.auto_commit("work"));
     assert!(history.auto_commit("notes"));
+}
+
+#[test]
+fn no_space_syncs_by_itself_until_it_is_named() {
+    let env = TempSpace::empty();
+    assert!(
+        !env.config()
+            .load_settings()
+            .unwrap()
+            .history
+            .auto_sync("notes")
+    );
+
+    // An older slate wrote `auto_sync = true` for every Space: not asked for.
+    write_config(&env, "[history]\nauto_sync = true\n");
+    assert!(
+        !env.config()
+            .load_settings()
+            .unwrap()
+            .history
+            .auto_sync("notes")
+    );
+
+    write_config(&env, "[history]\nauto_sync_spaces = [\"notes\"]\n");
+    let history = env.config().load_settings().unwrap().history;
+    assert!(history.auto_sync("notes"));
+    assert!(!history.auto_sync("work"));
 }
