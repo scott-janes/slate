@@ -18,6 +18,7 @@ mod models;
 mod process;
 mod runs;
 mod sw_install;
+mod t3_models;
 
 pub use connect::*;
 pub use models::*;

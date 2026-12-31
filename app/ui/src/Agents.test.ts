@@ -587,16 +587,50 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { grill: { agent: "t3", model: "" } } } } }));
     expect(screen.getByTestId("step-reset-grill")).not.toBeDisabled();
 
-    // T3's options are `provider: model`: the row keeps the bare model, the provider stays paired with it.
-    await userEvent.selectOptions(screen.getByTestId("step-model-grill-select"), "codex: gpt-5.2");
+    // A provider and its model, by name: the row keeps both, T3 Code's own default stays as it was.
+    await userEvent.selectOptions(screen.getByTestId("step-model-grill-select"), "Codex → GPT-5.2");
     await waitFor(() =>
-      expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "codex", steps: { grill: { agent: "t3", model: "gpt-5.2" } } } } }),
+      expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "", steps: { grill: { agent: "t3", model: "codex: gpt-5.2" } } } } }),
     );
+    expect(screen.getByTestId("step-model-grill-select")).toHaveValue("codex: gpt-5.2");
 
     // Reset puts the step back on the default agent.
     await userEvent.click(screen.getByTestId("step-reset-grill"));
     await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: {} } } }));
     expect(screen.getByTestId("step-reset-grill")).toBeDisabled();
     expect(within(table).getByLabelText("Grill agent")).toHaveValue("claude");
+  });
+
+  it("T3 Code's model picker offers each provider's models, and types one for a provider with no list", async () => {
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", t3: "/c/t3" } });
+    await waitFor(() => expect(fieldset("t3")).not.toBeNull());
+    const t3 = within(fieldset("t3"));
+    const select = await t3.findByTestId("model-t3-select");
+    await waitFor(() =>
+      expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+        "Agent default",
+        "Claude → Opus 5.6",
+        "Claude → Haiku 5.5",
+        "Codex → GPT-5.2",
+        "Pi → opencode-go/glm-5.4",
+        "Cursor → type a model id…",
+        "Custom…",
+      ]),
+    );
+
+    await userEvent.selectOptions(select, "Claude → Opus 5.6");
+    await waitFor(() =>
+      expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "claudeAgent", t3_model: "claude-opus-5-6" } } }),
+    );
+
+    // Cursor's models can't be listed: its field starts with the provider, and nothing is saved until there is a model.
+    const saves = backend.of("save_settings").length;
+    await userEvent.selectOptions(select, "Cursor → type a model id…");
+    const field = t3.getByTestId("model-t3");
+    expect(field).toHaveValue("cursor: ");
+    await userEvent.type(field, "{Tab}");
+    expect(backend.of("save_settings")).toHaveLength(saves);
+    await userEvent.type(field, " auto{Tab}");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { t3_provider: "cursor", t3_model: "auto" } } }));
   });
 });

@@ -121,7 +121,7 @@
       ? "The model slate's headless runs pass to Claude Code (--model); empty: Claude Code's own default. The list is slate's aliases; Custom… types any id."
       : agent === "opencode"
         ? "The model opencode run --model uses; empty: OpenCode's default. The list comes from `opencode models`."
-        : "T3 Code's provider and model for slate's runs; empty: the project's default model in T3 Code. The list is what T3 Code advertises.";
+        : "T3 Code's provider and model for slate's runs; empty: the project's default model in T3 Code. The list is the providers set up in T3 Code and their models.";
 
   async function load() {
     try {
@@ -328,9 +328,12 @@
     <p class="mb-2 text-xs text-chrome-muted">An agent runs in its project's repo. Each project of {space} with its repo, kept in _config.md. In a synced Space, one that is elsewhere on this computer is remembered here only.</p>
     <ul class="panel" aria-label="Projects">
       {#each projects as p (p.name)}
-        <li class="flex items-center gap-2 px-4 py-2 text-sm">
-          <span class="font-medium">{p.name}</span>
-          <span class="min-w-0 flex-1 truncate font-mono text-xs text-chrome-muted" title={p.repo ?? undefined}>{p.repo ?? "no repo"}</span>
+        <li class="setting-row">
+          <div class="setting-text">
+            <span class="block text-[13px] font-medium">{p.name}</span>
+            <span class="block truncate font-mono text-xs text-chrome-muted" title={p.repo ?? undefined}>{p.repo ?? "no repo"}</span>
+          </div>
+          <div class="setting-control">
           {#if p.here}
             <span class="badge" title="Only this computer has it here: _config.md, which syncs, says somewhere else">this computer</span>
           {:else if p.repo && !p.found}
@@ -338,6 +341,7 @@
           {/if}
           <button class="btn btn-secondary btn-sm" onclick={() => void browseRepo(p.name)}>Browse…</button>
           <button class="btn btn-quiet btn-sm" disabled={!p.repo} onclick={() => void clearRepo(p.name)}>Clear</button>
+          </div>
         </li>
       {:else}
         <li class="px-4 py-2.5 text-xs text-chrome-muted">No projects yet: a folder in projects/ or a row in _config.md is one.</li>
@@ -359,7 +363,7 @@
       {#if tested[agent.name]}
         <p class="px-4 pb-2 font-mono text-[11px] text-chrome-muted" aria-label="{agent.label} version">{tested[agent.name]}</p>
       {/if}
-      <SettingRow label="Model" help={modelHelp(agent.name)}>
+      <SettingRow label="Model" help={modelHelp(agent.name)} note={modelOptions[agent.name]?.note} noteid={`model-${agent.name}-note`}>
         <ModelPicker
           agent={agent.name}
           value={modelValue(agentsSettings, agent.name)}

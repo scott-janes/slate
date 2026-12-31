@@ -10,6 +10,7 @@
 //   &density=compact (the Board's compact cards) &many=1 (a dozen more tickets in To do and Doing)
 //   &big=1 (a 37-ticket plan, slate v1 as the plan-card review saw it)
 //   &synced=1 (only chalk, synced with a remote, 2 ahead 1 behind, homelab kept private)
+//   &t3=1 (T3 Code installed, steps run by it; &t3=typed: its models can't be listed)
 //   &start=0…5 (a fresh `chalk`, as Help's Start here walks it: `start.ts`)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
@@ -17,6 +18,7 @@ import "../app.css";
 import App from "../App.svelte";
 import type { AppMode, Density, ThemeId } from "../lib/api";
 import { defaultSettings, fakeBackend } from "../test-fakes";
+import { defaultAgents } from "../test-fakes/defaults";
 import { AGENT_HISTORY, AGENT_OUTPUT, BIG_PAGES, LIVE, MANY_PAGES, OPTIONS, PAGES, PRESENCE, SESSION_ID, SESSIONS, TRANSCRIPTS } from "./fixture";
 import { START_PAGES, startOptions } from "./start";
 
@@ -34,6 +36,11 @@ const synced = !!q.get("synced");
 if (synced) {
   settings.history = { quiet_seconds: 60, off: [], auto_sync_spaces: ["chalk"] };
   Object.assign(OPTIONS.history!, { remote: true, upstream: true, ahead: 2, behind: 1, remoteUrl: "ssh://git@nas.local:2222/me/chalk.git" });
+}
+const t3 = q.get("t3");
+if (t3) {
+  const step = { agent: "t3" as const, model: "" };
+  settings.agents = { ...defaultAgents(), default: "t3", steps: { grill: step, spec: { ...step, model: "codex: gpt-5.2" }, build: { ...step, model: "my/own-model" } } };
 }
 const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/opt/homebrew/bin/claude" }, ...startOptions(Number(start)) } : {
   ...OPTIONS,
@@ -55,7 +62,8 @@ const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/o
         ],
       }
     : {}),
-  agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode" },
+  agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode", ...(t3 ? { t3: "/opt/homebrew/bin/t3" } : {}) },
+  ...(t3 === "typed" ? { modelOptionsFail: ["t3" as const] } : {}),
   presence: q.get("presence") ? PRESENCE : [],
   settings,
   mode: (q.get("mode") ?? "today") as AppMode,

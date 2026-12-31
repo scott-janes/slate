@@ -3,6 +3,16 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **T3 Code's models in Settings:** the model pickers list every provider set
+  up in T3 Code with its models ("Claude → Opus 5.6"), instead of asking you
+  to type the id. Each step keeps its own provider, so one can run on Codex
+  and another on Claude.
+- **Settings in a narrow window:** a row's wide controls go below its text
+  instead of squashing it, notes sit under their row, and no tab scrolls
+  sideways.
+
 ## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed

@@ -25,7 +25,8 @@ pub struct AgentCommands {
 pub struct StepChoice {
     pub agent: AgentKind,
     /// The model for this step; empty: the agent's default model
-    /// ([`AgentsSettings::model_for`]).
+    /// ([`AgentsSettings::model_for`]). T3 Code's names its provider too,
+    /// `codex: gpt-5.2`; one without runs on `t3_provider`.
     pub model: String,
 }
 

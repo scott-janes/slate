@@ -452,9 +452,12 @@ is `space-format/` (start at its `index.md`).
     the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run
     with its step's agent and model, a plan's sessions;
     `agent_model_options` the model pickers: Claude's static aliases — no
-    CLI lists them —, `opencode models`, T3 Code's providers from its
-    `settings.json` (its model ids live inside a registered project, so
-    the model is typed).
+    CLI lists them —, `opencode models`, and T3 Code's (`agent/t3_models.rs`):
+    `local_t3_providers` reads this computer's providers (T3's
+    `settings.json`) and their models (T3's cached `model-manifest.json`,
+    `opencode models`, `pi --list-models`: T3's CLI lists none), and
+    `t3_options` turns such a list, wherever it came from, into options. A
+    step's T3 model is saved as `provider: model` (`agents::t3_pair`).
     `setup.rs` refreshes the copy on start; a failure is
     kept for Connect's skills row.
   - `setup.rs` `run`: plugins, `State`, the background threads (idle
@@ -735,7 +738,9 @@ is `space-format/` (start at its `index.md`).
   `AgentPanel.svelte` (the bottom panel), `AgentSettings.svelte` (Settings →
   Agents with Connect, `StepSettings.svelte`'s Steps table: each sw step's
   agent and model, and `ModelPicker.svelte` per agent: the discovered
-  models with Refresh, free-text when a list can't be found),
+  models with Refresh, free-text when a list can't be found; every
+  Settings row is `SettingRow.svelte` or the `.setting-*` classes: a
+  control too wide to sit beside the text goes below it),
   `PresenceBadge.svelte` ("Claude · working" / "· waiting",
   else "· edited 2m ago", on cards, ticket rows, the Page header;
   TODAY lists sessions), `RunButton.svelte`
