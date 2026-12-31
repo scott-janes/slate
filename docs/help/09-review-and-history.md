@@ -4,11 +4,6 @@ slate keeps each Space's history in git without you thinking about it.
 REVIEW shows what changed outside slate (an agent, another editor, a `git
 pull`), so you can keep or undo it a hunk at a time.
 
-slate can push a Space's branch (`SPC g g`, then **Push**), and its core
-can now `fetch`, compare with the upstream and fast-forward `pull` — the
-Sync button and auto-sync come in a later version, so for now pull with
-`git` in a terminal.
-
 ## Auto-commit
 
 Once nothing has changed for 60 seconds, slate commits the Pages that
@@ -56,8 +51,17 @@ the agent or someone else), its subject and its age. Click one to see what it
 changed; **Restore** puts the Page back to it as a new commit, so nothing
 is lost.
 
-`SPC g g` opens the whole Space's log, with **Push** when there is a
-remote.
+`SPC g g` opens the whole Space's log, with **Push** and **Sync** when
+there is a remote.
+
+## Sync
+
+**Sync** (in the History list, or the status bar's branch menu; its key is
+in Reference: keys) syncs the Space with its remote: it fetches, fast-forwards when only
+the remote moved, and pushes the branch. When both sides moved it refuses
+rather than merging — merge by hand with `git` and sync again. The status
+bar shows ↑ahead / ↓behind once the branch tracks an upstream.
+**Push** in the History list only pushes.
 
 ## In the editor
 

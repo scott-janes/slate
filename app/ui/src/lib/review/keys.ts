@@ -18,6 +18,7 @@ export type ReviewAction =
   | "back"
   | "restore"
   | "push"
+  | "sync"
   | "mark-done"
   | "conflict-reload"
   | "conflict-keep";
@@ -63,6 +64,7 @@ export const HISTORY_KEYS: ReviewKey[] = [
   { keys: "Enter", action: "open", label: "show commit" },
   { keys: "R", action: "restore", label: "restore" },
   { keys: "P", action: "push", label: "push" },
+  { keys: "S", action: "sync", label: "sync" },
 ];
 
 const SHOWN: Record<string, string> = { Enter: "<cr>", Escape: "<esc>" };

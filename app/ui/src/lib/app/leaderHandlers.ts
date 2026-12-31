@@ -45,6 +45,7 @@ export function createLeaderHandlers(w: AppWindow): LeaderHandlers {
     "weekly-review": () => void weeklyReview(w),
     format: () => void formatOpenPage(w),
     history: () => void showHistory(w),
+    sync: () => void w.review.sync(),
     ...Object.fromEntries(MODES.map((m) => [m.action, () => void w.setMode(m.id)])),
   };
 }

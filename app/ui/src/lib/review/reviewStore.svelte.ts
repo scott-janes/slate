@@ -36,6 +36,8 @@ export interface ReviewDeps {
   notice(text: string): void;
   /** Conflict Compare's choices (`lib/app/conflict.ts`): Reload from disk, Keep my edits, back to WRITE. */
   conflict: { reload(): void; keep(): void; close(): void };
+  /** Reads the status bar's git state again (after a sync changed ahead/behind). */
+  refreshGit(): void;
 }
 
 export class ReviewStore {
@@ -276,6 +278,28 @@ export class ReviewStore {
       this.deps.report(message(e));
     }
     return true;
+  }
+
+  /** Syncs: pull (ff-only) then push; reports what moved. */
+  async sync(): Promise<void> {
+    const space = this.deps.space();
+    if (!space || !this.info?.remote) return;
+    try {
+      const out = await api.sync(space);
+      const said =
+        out.pulled && out.pushed
+          ? "Synced: pulled and pushed"
+          : out.pulled
+            ? `Pulled ${out.behind}`
+            : out.pushed
+              ? "Pushed"
+              : "Already up to date";
+      this.deps.notice(said);
+      this.deps.refreshGit();
+      await this.load();
+    } catch (e) {
+      this.deps.report(`Couldn't sync: ${message(e)}`);
+    }
   }
 
   /** Pushes the Space's branch (only offered with a remote). */

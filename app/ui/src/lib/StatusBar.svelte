@@ -7,7 +7,7 @@
   // as lualine's last block). Never empty: with nothing else to say, it
   // names the leader and Help.
   import GitBranchIcon from "@lucide/svelte/icons/git-branch";
-  import type { GitState, OpenCounts } from "./api";
+  import type { GitState, HistoryInfo, OpenCounts } from "./api";
   import type { EditorStatus } from "./editor";
   import type { Mode } from "./modes";
 
@@ -19,6 +19,8 @@
     space: string | null;
     /** Null when the Space isn't a git repository. */
     git: GitState | null;
+    /** The Space's remote/upstream state (null until read, or with no repo). */
+    history?: HistoryInfo | null;
     /** The open Page's Space-relative path. */
     path: string | null;
     counts: OpenCounts | null;
@@ -36,7 +38,7 @@
     onwork?: (column: "awaiting-you" | "doing") => void;
   }
 
-  let { mode, pending = null, space, git, path, counts, editor, review = null, onmodemenu, onbranchmenu, work = null, onwork }: Props = $props();
+  let { mode, pending = null, space, git, history = null, path, counts, editor, review = null, onmodemenu, onbranchmenu, work = null, onwork }: Props = $props();
 
   const busy = $derived(!!work && (work.awaiting > 0 || work.doing > 0));
 
@@ -87,6 +89,20 @@
         onclick={(e) => onbranchmenu?.(e.currentTarget)}
         ><GitBranchIcon size={12} strokeWidth={1.5} aria-hidden="true" /><span class="sr-only">branch</span> {git.branch}</button
       >
+      {#if history?.upstream && (history.ahead > 0 || history.behind > 0)}
+        <button
+          type="button"
+          tabindex="-1"
+          class="status-sync inline-flex items-center gap-1"
+          data-testid="status-sync"
+          title="Sync with the remote (SPC g s)"
+          aria-label="Sync: {history.ahead} ahead, {history.behind} behind"
+          onclick={(e) => onbranchmenu?.(e.currentTarget)}
+        >
+          {#if history.ahead > 0}<span>↑{history.ahead}</span>{/if}
+          {#if history.behind > 0}<span>↓{history.behind}</span>{/if}
+        </button>
+      {/if}
       {#if git.uncommitted > 0}
         <span class="inline-flex items-center gap-1" title="Pages changed since the last commit"
           ><span class="dot" style:--dot="var(--git-modified)"></span>{plural(git.uncommitted, "uncommitted", "uncommitted")}</span

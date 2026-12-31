@@ -13,6 +13,24 @@ pub struct HistoryInfo {
     pub remote: bool,
     /// slate commits this Space (`[history] off` doesn't name it).
     pub auto_commit: bool,
+    /// The branch tracks an upstream (`ahead`/`behind` are known then).
+    pub upstream: bool,
+    /// Commits only on the branch, as last fetched.
+    pub ahead: u32,
+    /// Commits only on the upstream, as last fetched.
+    pub behind: u32,
+}
+
+/// What a sync did (serialised to the UI; the counts are as they were
+/// before the pull, see `PullOutcome`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SyncOutcome {
+    /// Remote commits were fast-forwarded in.
+    pub pulled: bool,
+    /// Local commits that went out after the pull.
+    pub pushed: bool,
+    pub ahead: u32,
+    pub behind: u32,
 }
 
 /// History and REVIEW: thin calls into `slate_core::history` and
@@ -22,10 +40,51 @@ impl WindowSpace<'_> {
     pub fn history_info(&self) -> CommandResult<HistoryInfo> {
         let settings = self.config.load_settings().map_err(message)?;
         self.with(|space| {
+            let upstream = space.has_upstream();
+            let (ahead, behind) = if upstream {
+                space.ahead_behind().unwrap_or((0, 0))
+            } else {
+                (0, 0)
+            };
             Ok(HistoryInfo {
                 repo: space.is_repo(),
                 remote: space.has_remote(),
                 auto_commit: settings.history.auto_commit(space.name()),
+                upstream,
+                ahead,
+                behind,
+            })
+        })
+    }
+
+    /// Pull (ff-only) then push: the one Sync the button and `SPC g s` run.
+    /// A branch with no upstream is pushed to set one (git's own choice),
+    /// which is also how a fresh remote gets its first push. The counts are
+    /// what the pull found (as in `PullOutcome`): `behind` is how many
+    /// commits came down.
+    pub fn sync(&self) -> CommandResult<SyncOutcome> {
+        self.with(|space| {
+            if !space.has_remote() {
+                return Err("this Space has no remote to sync with".to_string());
+            }
+            let (ahead, behind, pulled) = if space.has_upstream() {
+                // fetch + fast-forward; refuses when both sides moved.
+                let out = space.pull().map_err(message)?;
+                (out.ahead, out.behind, out.pulled)
+            } else {
+                (0, 0, false)
+            };
+            let pushed = if ahead > 0 || !space.has_upstream() {
+                space.push().map_err(message)?;
+                true
+            } else {
+                false
+            };
+            Ok(SyncOutcome {
+                pulled,
+                pushed,
+                ahead,
+                behind,
             })
         })
     }

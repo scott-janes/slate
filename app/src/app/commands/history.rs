@@ -46,6 +46,21 @@ pub async fn push(
     with_space(&state.config, &space, |s| s.push().map_err(message))
 }
 
+/// Sync: fast-forward pull, then push (off the main thread, like `push`).
+#[tauri::command]
+pub async fn sync(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+) -> CommandResult<SyncOutcome> {
+    state
+        .windows
+        .locked()
+        .space_checked(window.label(), &space)?;
+    let watchers = state.watchers.locked();
+    WindowSpace::new(&state.config, &space, watchers.get(&space)).sync()
+}
+
 #[tauri::command]
 pub fn page_history(
     window: WebviewWindow,

@@ -11,7 +11,26 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
       return F.git;
     case "history_info":
       F.shown(args.space);
-      return { repo: !!F.git, remote: !!F.history.remote, auto_commit: !(F.settings.history?.off ?? []).includes(F.current) };
+      return {
+        repo: !!F.git,
+        remote: !!F.history.remote,
+        auto_commit: !(F.settings.history?.off ?? []).includes(F.current),
+        upstream: F.history.upstream ?? false,
+        ahead: F.history.ahead ?? 0,
+        behind: F.history.behind ?? 0,
+      };
+    case "sync": {
+      F.shown(args.space);
+      if (!F.history.remote) throw "this Space has no remote to sync with";
+      const pulled = (F.history.behind ?? 0) > 0;
+      const pushed = (F.history.ahead ?? 0) > 0 || !F.history.upstream;
+      if (pulled) F.history.behind = 0;
+      if (pushed) {
+        F.history.ahead = 0;
+        F.history.upstream = true;
+      }
+      return { pulled, pushed, ahead: F.history.ahead ?? 0, behind: F.history.behind ?? 0 };
+    }
     case "git_init":
       F.shown(args.space);
       F.git = { branch: "main", uncommitted: 0, pages: [] };

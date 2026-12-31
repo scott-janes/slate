@@ -93,6 +93,20 @@ export interface HistoryInfo {
   repo: boolean;
   remote: boolean;
   auto_commit: boolean;
+  /** The branch tracks an upstream (`ahead`/`behind` are known then). */
+  upstream: boolean;
+  /** Commits only on the branch, as last fetched. */
+  ahead: number;
+  /** Commits only on the upstream, as last fetched. */
+  behind: number;
+}
+
+/** What a sync did (slate-core `app::history::SyncOutcome`). */
+export interface SyncOutcome {
+  pulled: boolean;
+  pushed: boolean;
+  ahead: number;
+  behind: number;
 }
 
 /** An uncommitted Page (slate-core `git::GitPage`). */

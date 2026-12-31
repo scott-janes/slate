@@ -34,6 +34,7 @@ export const defaultSettings = (): Settings => ({
       "recent-pages": "fb",
       "resume-search": "fr",
       history: "gg",
+      sync: "gs",
       "close-page": "q",
       board: "bb",
       today: "bt",
@@ -108,6 +109,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "recent-pages": "Open or recent Pages",
   "resume-search": "Resume last search",
   history: "History",
+  sync: "Sync",
   "close-page": "Close Page",
   board: "Board",
   today: "Today",
@@ -341,6 +343,10 @@ export interface FakeHistory {
   review?: Record<string, { base: string; by: ChangedBy; who: string; time: number; reviewed?: { state: ReviewState; added: number; removed: number } }>;
   /** The repository has a remote (Push shows). */
   remote?: boolean;
+  /** The branch tracks an upstream. */
+  upstream?: boolean;
+  ahead?: number;
+  behind?: number;
 }
 
 /** A conflict's losing side, kept in the Space's data folder (`keep_conflict`). */

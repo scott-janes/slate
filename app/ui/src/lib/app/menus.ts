@@ -51,8 +51,13 @@ export const modeItems = (w: AppWindow): MenuItem[] => [
   leaderItem(w, "agent-panel"),
   leaderItem(w, "help"),
 ];
-/** The status bar's branch: the history. */
-export const branchItems = (w: AppWindow): MenuItem[] => [leaderItem(w, "history"), leaderItem(w, "mode-review"), leaderItem(w, "diff-inline")];
+/** The status bar's branch: the history, and Sync when there is a remote. */
+export const branchItems = (w: AppWindow): MenuItem[] => [
+  leaderItem(w, "history"),
+  leaderItem(w, "sync", { disabled: !w.review.info?.remote }),
+  leaderItem(w, "mode-review"),
+  leaderItem(w, "diff-inline"),
+];
 /** WRITE's Copy menu. */
 export const copyItems = (w: AppWindow) => ["copy-link", "copy-file-ref", "copy-code", "copy-for-claude"].map((id) => leaderItem(w, id));
 /** WRITE's ⋯ menu: the rest of the open Page's actions. */

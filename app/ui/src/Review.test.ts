@@ -303,6 +303,40 @@ describe("REVIEW", () => {
     expect(backend.of("push")).toHaveLength(1);
   });
 
+  it("Sync (S, or the branch menu) pulls then pushes, and the status bar says how far ahead/behind", async () => {
+    const backend = setup({
+      history: { commits: { [PLAN]: [START] }, remote: true, upstream: true, ahead: 2, behind: 1 },
+    });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument());
+
+    // The status bar badge: ↑2 ↓1.
+    await waitFor(() => expect(screen.getByTestId("status-sync")).toHaveTextContent(/↑2\s*↓1/));
+
+    // History's Sync button runs `sync` (not `push`).
+    await userEvent.keyboard(" gg");
+    await userEvent.click(await screen.findByRole("button", { name: "Sync S" }));
+    expect(backend.of("sync")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByTestId("status-sync")).not.toBeInTheDocument());
+  });
+
+  it("SPC g s syncs from anywhere", async () => {
+    const backend = setup({ history: { commits: { [PLAN]: [START] }, remote: true, upstream: true, ahead: 1 } });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument());
+
+    await userEvent.keyboard(" gs");
+    await waitFor(() => expect(backend.of("sync")).toHaveLength(1));
+  });
+
+  it("the branch menu has Sync, greyed out without a remote", async () => {
+    const plain = setup({ history: { commits: { [PLAN]: [START] } } });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument());
+
+    await userEvent.click(await screen.findByRole("button", { name: /branch main/ }));
+    const item = within(screen.getByRole("menu", { name: "History" })).getByRole("menuitem", { name: /^Sync/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(plain.of("sync")).toHaveLength(0);
+  });
+
   it("without a remote there is no Push", async () => {
     setup();
     await ready();

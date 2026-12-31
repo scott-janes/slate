@@ -330,6 +330,7 @@ pub fn run(
             commands::history::history_info,
             commands::history::git_init,
             commands::history::push,
+            commands::history::sync,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,

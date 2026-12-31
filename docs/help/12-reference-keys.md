@@ -37,6 +37,7 @@ Keybindings.
 | `SPC a o` | Run with options… on a plan |
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
+| `SPC g s` | sync the Space: pull (fast-forward only), then push |
 | `SPC g d` | REVIEW's diff inline or side by side |
 | `SPC ,` or `⌘,` | Settings |
 | `SPC ?` or `F1` | Help, at Start here |
@@ -135,7 +136,7 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 | `<esc>` | back |
 
 The Changed list: `<cr>` diff, `ga` accept, `gr` revert, `A` accept all,
-`]g` next. History: `<cr>` show the commit, `R` restore, `P` push.
+`]g` next. History: `<cr>` show the commit, `R` restore, `P` push, `S` sync.
 
 ## TODAY
 
@@ -197,6 +198,7 @@ The same key differs between these, on purpose:
 | `s` | Board · plan sidebar | stack · next status |
 | `h` `l` | Board · plan rows and sidebar | column · fold and show |
 | `P` | TODAY and Board · History | make a plan · push |
+| `S` | History | sync with the remote |
 | `T` | TODAY · Agent panel | tomorrow · open in terminal |
 | `<c-c>` | grill · Agent panel · pickers | rephrase · stop · close |
 | `t` | TODAY · card menu · Sessions | add a todo · To do · terminal |
