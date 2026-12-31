@@ -46,6 +46,24 @@ pub async fn upload_to_server(
     .await
 }
 
+/// Brings `from` off the server to `folder`, as the new Space `name`.
+#[tauri::command]
+pub async fn get_new_from_server(
+    window: WebviewWindow,
+    name: String,
+    folder: String,
+    from: String,
+    login: super::ServerLogin,
+) -> CommandResult<Vec<SpaceInfo>> {
+    stepping(window.clone(), move |state, step| {
+        let folder = std::path::Path::new(&folder);
+        let spaces = super::get_new_from_server(&state.config, &name, folder, &from, login, step)?;
+        sync_watchers(window.app_handle());
+        Ok(spaces)
+    })
+    .await
+}
+
 /// Brings `from` off the server as this window's missing Space, then
 /// watches it.
 #[tauri::command]

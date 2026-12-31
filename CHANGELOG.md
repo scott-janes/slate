@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed
   here and elsewhere since the last one, unless it is the same lines, which
@@ -14,8 +14,11 @@ version (`make version V=…` sets it everywhere).
 - **Spaces cloned with `git clone` on Windows:** their Pages, which git
   writes there with Windows line endings, no longer show as changed, stop a
   sync, or commit whole when one line was edited.
-- **Your own server's `ssh://…` link on a new computer:** where slate's
-  first screen can't clone it, it asks for the server's login instead.
+- **Connecting a computer to your server later:** it no longer has to be
+  slate's first screen. An empty Space takes the notes the server has from
+  **Settings → Spaces → Sync → My server…**, and your server's `ssh://…` link
+  asks for the server's login wherever it is typed (the first screen, Test,
+  Sync now, Clone) instead of failing with "Host key verification failed".
 
 ## 0.3.0 — 2026-12-31
 

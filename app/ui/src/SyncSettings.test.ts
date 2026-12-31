@@ -252,4 +252,51 @@ describe("Settings → Spaces → Private projects", () => {
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "old" })).not.toBeChecked());
     expect(backend.of("set_project_private").map((c) => c.args)).toEqual([{ space: "notes", project: "old", on: false }]);
   });
+
+  const NO_KEY = "git ls-remote failed: Host key verification failed.";
+
+  it("a server slate set up that doesn't know this computer asks for its login, from Test, Sync now and Clone", async () => {
+    const { backend, notice, report, onspaces, onsave } = setup({ picked: "/Users/me/more", history: { remote: true, remoteUrl: "ssh://git@box:2222/slate/notes.git" } });
+    await openSection("Spaces");
+    await screen.findByDisplayValue("ssh://git@box:2222/slate/notes.git").catch(() => null);
+    for (const [name, cmd] of [["Test", "test_space_remote"], ["Sync now", "sync"]] as const) {
+      backend.fail(cmd, NO_KEY);
+      await waitFor(() => expect(within(row("Sync notes")).getByRole("button", { name })).toBeEnabled());
+      await userEvent.click(within(row("Sync notes")).getByRole("button", { name }));
+      const form = within(await screen.findByRole("group", { name: "Set up my server for notes" }));
+      expect(form.getByText(/box looks like a server slate set up/)).toBeInTheDocument();
+      expect(form.getByRole("textbox", { name: "Server address" })).toHaveValue("box");
+      await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+    }
+
+    backend.fail("clone_space", NO_KEY);
+    await userEvent.type(screen.getByLabelText("New Space name"), "more");
+    await userEvent.type(screen.getByLabelText("Remote URL to clone"), "ssh://git@box:2222/slate/chalk.git");
+    await userEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Clone" }));
+    const form = within(await screen.findByRole("group", { name: "Get it from my server" }));
+    expect(form.getByRole("textbox", { name: "Space on the server" })).toHaveValue("chalk");
+    await userEvent.type(form.getByRole("textbox", { name: "Server username" }), "me{Enter}");
+    await userEvent.click(await form.findByRole("button", { name: "It's my server, continue" }));
+
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("Got more from your server; it syncs by itself from now on"));
+    expect(backend.of("get_new_from_server").map((c) => c.args)).toEqual([
+      { name: "more", folder: "/Users/me/more", from: "chalk", login: { address: "box", user: "me", password: "", fingerprint: "SHA256:box" } },
+    ]);
+    expect(onspaces.mock.lastCall![0].map((s: { name: string }) => s.name)).toEqual(["notes", "work", "more"]);
+    expect(onsave.mock.lastCall![0].history.auto_sync_spaces).toEqual(["more"]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("one that is only away says so", async () => {
+    const { backend, report } = setup({ history: { remote: true, remoteUrl: "ssh://git@box:2222/slate/notes.git" } });
+    await openSection("Spaces");
+    backend.fail("test_space_remote", "ssh: connect to host box port 2222: Connection refused");
+    await screen.findByLabelText("Remote URL for notes");
+    await waitFor(() => expect(screen.getByLabelText("Remote URL for notes")).not.toHaveValue(""));
+    await userEvent.click(within(row("Sync notes")).getByRole("button", { name: "Test" }));
+
+    await waitFor(() => expect(report).toHaveBeenCalledWith("ssh: connect to host box port 2222: Connection refused"));
+    expect(screen.queryByRole("group", { name: "Set up my server for notes" })).not.toBeInTheDocument();
+  });
 });

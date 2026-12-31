@@ -425,7 +425,7 @@ is `space-format/` (start at its `index.md`).
     and `clone_space` (`spaces.rs`'s `clone_missing_space` is the first
     screen's). Never on the main thread, never holding a lock.
   - `own_server.rs` "Set up my server": the server's fingerprint, a Space
-    uploaded to it or a missing one brought from it (`slate_core::server`
+    uploaded to it, or a missing or new one brought from it (`slate_core::server`
     through `src/ssh.rs`), telling the window each step (`server-step`).
   - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's

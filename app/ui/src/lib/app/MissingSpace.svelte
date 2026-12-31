@@ -3,7 +3,8 @@
   // to create it as a git repo, or to get it from where it already lives,
   // the user's own server or any git remote; or, skipped, how to open another.
   import OwnServer from "../OwnServer.svelte";
-  import { cloneMissingSpace, createSpace, getFromServer, type OnServer } from "./spaces";
+  import { cloneMissingSpace, createSpace, getFromServer } from "./spaces";
+  import type { OnServer } from "../ownServer";
   import type { AppWindow } from "./window.svelte";
   import { keysHere } from "../platform";
 
@@ -36,14 +37,9 @@
   <div role="region" aria-label="Create Space" class="m-auto max-w-md space-y-4 text-center">
     <p>The Space <strong>{name}</strong> lives at {path}, which doesn't exist yet.</p>
     {#if server}
-      {#if found}
-        <p class="text-sm">
-          {found.address} looks like a server slate set up. It doesn't know this computer yet: log in once, and slate gives it a key.
-        </p>
-      {/if}
       <OwnServer
         space={found?.from ?? name}
-        at={found?.address}
+        found={found?.address}
         does="get"
         run={(login, { from }) => getFromServer(w, login, from)}
         report={(e) => w.toasts.error(e)}

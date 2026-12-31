@@ -376,6 +376,7 @@ pub fn run(
             commands::own_server::server_key,
             commands::own_server::upload_to_server,
             commands::own_server::get_from_server,
+            commands::own_server::get_new_from_server,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,

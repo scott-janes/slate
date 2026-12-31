@@ -221,6 +221,50 @@ fn other_notes_of_the_same_name_on_the_server_are_left_alone() {
     assert!(!space.has_remote(), "the Space is as it was");
 }
 
+/// Another computer's notes, on the server already.
+fn on_the_server(env: &TempSpace) {
+    let mac = env.root().join("mac");
+    std::fs::create_dir(&mac).unwrap();
+    git(&mac, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(mac.join("plan.md"), "# From the Mac\n").unwrap();
+    git(&mac, &["add", "-A"]);
+    git(&mac, &["commit", "--quiet", "-m", "Notes"]);
+    let remote = env.root().join("remote.git");
+    git(&mac, &["push", "--quiet", remote.to_str().unwrap(), "main"]);
+}
+
+#[test]
+fn an_empty_space_takes_the_notes_the_server_has() {
+    let env = TempSpace::new();
+    let space = space_with_server(&env);
+    // A new computer's git may call the first branch something else.
+    git(&env.dir(), &["symbolic-ref", "HEAD", "refs/heads/master"]);
+    on_the_server(&env);
+
+    send(&env, &space, &ready()).unwrap();
+
+    assert_eq!(env.contents("plan.md"), "# From the Mac\n");
+    assert_eq!(space.ahead_behind().unwrap(), (0, 0));
+    let remote = env.root().join("remote.git");
+    assert_eq!(
+        git(&remote, &["branch", "--format=%(refname:short)"]),
+        "main"
+    );
+}
+
+#[test]
+fn the_servers_link_set_by_hand_is_no_other_remote() {
+    let env = TempSpace::new();
+    let space = space_with_server(&env);
+    on_the_server(&env);
+    let url = "ssh://git@NAS.local:2222/slate/notes.git";
+    git(&env.dir(), &["remote", "add", "origin", url]);
+
+    send(&env, &space, &ready()).unwrap();
+
+    assert_eq!(env.contents("plan.md"), "# From the Mac\n");
+}
+
 #[test]
 fn a_space_that_syncs_elsewhere_or_sits_in_a_bigger_repo_is_refused_first() {
     struct Never;

@@ -10,8 +10,8 @@
   interface Props {
     /** The Space here; to `get` one, its name there. */
     space: string;
-    /** The server's address, when it is known. */
-    at?: string;
+    /** The address of the server, when its link was tried and got nowhere. */
+    found?: string;
     /** `upload` it to the server, or `get` one from there. */
     does: "upload" | "get";
     /** Does it, once the server is confirmed; throws why not. */
@@ -20,10 +20,10 @@
     oncancel: () => void;
   }
 
-  let { space, at = "", does, run, report, oncancel }: Props = $props();
+  let { space, found = "", does, run, report, oncancel }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let address = $state(at);
+  let address = $state(found);
   let user = $state("");
   let password = $state("");
   let openWeb = $state(false);
@@ -95,10 +95,13 @@
       <button class="btn btn-quiet" type="button" onclick={() => (key = null)}>Back</button>
     </div>
   {:else}
+    {#if found}
+      <p>{found} looks like a server slate set up. It doesn't know this computer yet: log in once, and slate gives it a key.</p>
+    {/if}
     <p class="text-xs text-chrome-muted">
       {#if does === "upload"}
-        slate logs in over SSH, starts a private git server (Forgejo) in Docker there, uploads everything in this Space and keeps it in sync. The
-        server needs Docker, and port 2222 reachable from your computers.
+        slate logs in over SSH, starts a private git server (Forgejo) in Docker there, uploads everything in this Space and keeps it in sync. An
+        empty Space gets the notes the server has by its name. The server needs Docker, and port 2222 reachable from your computers.
       {:else}
         The server you set up from your other computer. slate gives this computer its own key there and fetches the notes.
       {/if}
