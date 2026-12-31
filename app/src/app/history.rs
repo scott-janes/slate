@@ -1,6 +1,7 @@
 //! History and REVIEW: git through slate-core's `history` and `review`,
-//! and the app's auto-commit (`note_changes` from the watchers' batches,
-//! `commit_due` every second and on exit).
+//! the app's auto-commit (`note_changes` from the watchers' batches,
+//! `commit_due` every second and on exit) and auto-sync (`sync_space` after
+//! a commit, at start and on the idle timer, when `[history] auto_sync`).
 
 use super::*;
 
@@ -229,6 +230,78 @@ pub fn clone_space(
     add_space(config, name, &folder.display().to_string())
 }
 
+/// Syncs `space` with its remote quietly: pull (fast-forward), then push.
+/// `Ok(None)` when there is nothing to do (no repo, no remote, auto-sync
+/// off), `Ok(Some(outcome))` when it ran, `Err` when git refused (a
+/// diverged branch, say). Auto-sync and the timer call this.
+pub(super) fn sync_space(
+    config: &SpacesConfig,
+    settings: &slate_core::settings::Settings,
+    name: &str,
+) -> Result<Option<SyncOutcome>, String> {
+    if !settings.history.auto_sync {
+        return Ok(None);
+    }
+    let spaces = config.load().map_err(message)?;
+    let space = spaces.get(Some(name)).map_err(message)?;
+    if !space.is_repo() || !space.has_remote() || !space.has_upstream() {
+        return Ok(None);
+    }
+    let out = space.pull().map_err(message)?;
+    let mut pushed = false;
+    if out.ahead > 0 || !space.has_upstream() {
+        space.push().map_err(message)?;
+        pushed = true;
+    }
+    Ok(Some(SyncOutcome {
+        pulled: out.pulled,
+        pushed,
+        ahead: out.ahead,
+        behind: out.behind,
+    }))
+}
+
+/// How often the app's auto-sync timer runs (besides at start and after
+/// each commit): five minutes.
+pub const AUTO_SYNC_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Auto-syncs every Space (`sync_space`), one at a time, on the calling
+/// thread: called off the UI thread after a commit, at start and from the
+/// idle timer. A failure is one toast, not a dialog.
+pub(super) fn auto_sync_all<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
+    use tauri::{Emitter, Manager};
+    let state = handle.state::<State>();
+    let Ok(settings) = state.config.load_settings() else {
+        return;
+    };
+    if !settings.history.auto_sync {
+        return;
+    }
+    let Ok(spaces) = state.config.load() else {
+        return;
+    };
+    let names: Vec<String> = spaces.list().iter().map(|s| s.name().to_string()).collect();
+    let mut errors = Vec::new();
+    for name in names {
+        match sync_space(&state.config, &settings, &name) {
+            Ok(Some(out)) => {
+                if out.pulled || out.pushed {
+                    let _ = handle.emit(HISTORY_EVENT, &name);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+    if !errors.is_empty() {
+        let event = crate::agent::AgentEvent::Notice {
+            text: format!("Auto-sync: {}", errors.join("; ")),
+            error: true,
+        };
+        let _ = handle.emit(AGENT_EVENT, event);
+    }
+}
+
 /// Notes a batch of changes for auto-commit (unless it is off for the
 /// Space): your own writes as yours, outside ones as Claude's when an MCP
 /// session wrote that Page lately (presence), else as outside changes.
@@ -313,13 +386,35 @@ pub(super) fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool
             history.due(slate_core::history::now())
         }
     };
+    let mut committed: Vec<String> = Vec::new();
     for f in flushed {
         match f.result {
             Ok(Some(_)) => {
                 let _ = app.emit(HISTORY_EVENT, &f.space);
+                committed.push(f.space);
             }
             Ok(None) | Err(slate_core::history::HistoryError::NotARepo(_)) => {}
             Err(e) => eprintln!("slate: can't commit in `{}`: {e}", f.space),
         }
+    }
+    // A commit just landed: push it (and pull) off this thread when
+    // auto-sync is on. One sync at a time per commit batch.
+    if !committed.is_empty() {
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            let state = handle.state::<State>();
+            let Ok(settings) = state.config.load_settings() else {
+                return;
+            };
+            for name in &committed {
+                if let Err(e) = sync_space(&state.config, &settings, name) {
+                    let event = crate::agent::AgentEvent::Notice {
+                        text: format!("Auto-sync {name}: {e}"),
+                        error: true,
+                    };
+                    let _ = handle.emit(AGENT_EVENT, event);
+                }
+            }
+        });
     }
 }

@@ -204,7 +204,8 @@ Spaces → Sync** sets each Space's remote URL (Test checks it with
 **Clone a Space from a remote** into a folder. Offline is free — the local
 repo is the source of truth; `SPC g s` syncs from anywhere, the status bar
 shows `↑ahead ↓behind`, and a diverged branch is refused rather than merged
-(merge by hand with `git`, then sync again).
+(merge by hand with `git`, then sync again). **Auto-sync** (on by default)
+pushes each commit, pulls at start and checks every five minutes.
 
 ## Agent and MCP integration
 

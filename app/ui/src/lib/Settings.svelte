@@ -32,6 +32,7 @@
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
     agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills)." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
+    autoSync: { section: "spaces", group: "History", label: "Auto-sync", help: "Sync each Space that has a remote after slate commits it, at start and every few minutes: pull (fast-forward only), then push. Off: Sync by hand (SPC g s) only." },
     notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A macOS notification when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
     p1: { section: "notifications", group: "Notifications", label: "Priority 1 only", help: "Only cards and tasks with priority 1 notify; the rest wait in TODAY." },
@@ -194,11 +195,11 @@
     { section: "spaces" as const, group: SYNC_GROUP, label: "Clone a Space from a remote", help: "Clone a remote into a folder and add it as a Space." },
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
-  const history = $derived(s.history ?? { quiet_seconds: 60, off: [] });
+  const history = $derived(s.history ?? { quiet_seconds: 60, off: [], auto_sync: true });
   /** Turns auto-commit on or off for one Space (`[history] off`). */
   function autoCommit(name: string, on: boolean) {
     save((n) => {
-      const h = (n.history ??= { quiet_seconds: 60, off: [] });
+      const h = (n.history ??= { quiet_seconds: 60, off: [], auto_sync: true });
       h.off = on ? h.off.filter((x) => x !== name) : [...h.off.filter((x) => x !== name), name];
     });
   }
@@ -591,6 +592,17 @@
                       value={history.quiet_seconds}
                       onchange={(e) =>
                         save((n) => (n.history = { ...history, quiet_seconds: clamp(e.currentTarget.valueAsNumber, 5, 3600, 60) }))}
+                    />
+                  </SettingRow>
+                {/if}
+                {#if shown(R.autoSync)}
+                  <SettingRow label={R.autoSync.label} help={R.autoSync.help} for="setting-auto-sync">
+                    <input
+                      id="setting-auto-sync"
+                      class="toggle"
+                      type="checkbox"
+                      checked={history.auto_sync}
+                      onchange={(e) => save((n) => (n.history = { ...history, auto_sync: e.currentTarget.checked }))}
                     />
                   </SettingRow>
                 {/if}

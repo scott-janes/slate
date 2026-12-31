@@ -49,6 +49,9 @@ pub struct History {
     pub quiet_seconds: u32,
     /// Spaces (by name) slate never commits.
     pub off: Vec<String>,
+    /// Sync every Space with a remote after slate commits it, at start and
+    /// periodically (pull fast-forward, then push). Off: sync by hand only.
+    pub auto_sync: bool,
 }
 
 impl Default for History {
@@ -56,6 +59,7 @@ impl Default for History {
         Self {
             quiet_seconds: crate::history::DEFAULT_QUIET.as_secs() as u32,
             off: Vec::new(),
+            auto_sync: true,
         }
     }
 }

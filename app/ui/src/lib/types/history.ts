@@ -15,6 +15,8 @@ export interface GitState {
 export interface HistorySettings {
   quiet_seconds: number;
   off: string[];
+  /** Sync every Space with a remote after slate commits it, at start and periodically. */
+  auto_sync: boolean;
 }
 
 /** Who made a change, as slate's commit subjects say (slate-core `history::By`). */
