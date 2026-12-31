@@ -35,6 +35,13 @@ async function openCapture(kind: "Todo" | "Note" = "Note") {
 }
 
 describe("quick capture", () => {
+  it("opens as slate starts with `slate capture`", async () => {
+    const backend = fakeBackend(PAGES, { mode: "today", startedByCapture: true });
+    render(App);
+    expect(await float()).toBeInTheDocument();
+    expect(backend.of("take_capture")).toHaveLength(1);
+  });
+
   it("⌘⇧Space opens it on Note at first; Tab toggles Todo / Note, and it says where each saves", async () => {
     fakeBackend(PAGES, { mode: "today" });
     render(App);

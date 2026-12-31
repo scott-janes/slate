@@ -6,7 +6,8 @@
 # - macOS minutes cost 10x and Windows' 2x on a private repo, so `macos` runs
 #   weekly, on a version tag, and by hand (Actions → CI → Run workflow).
 # - A version tag (`v1.2.3`) checks all of it, builds the installers and
-#   puts them on a GitHub release, where they stay.
+#   puts them on a GitHub release, where they stay. By hand, `installers`
+#   builds them without a release, to try them first (docs/manual-checks.md).
 #
 # Caches hold ~/.cargo's registry and git only (never target/, which is GBs).
 name: CI
@@ -19,6 +20,11 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+    inputs:
+      installers:
+        description: Build the installers too (kept 7 days, no release)
+        type: boolean
+        default: false
 
 # A newer push replaces a pull request's run; a tag's or main's is finished.
 concurrency:
@@ -140,7 +146,7 @@ jobs:
 
   bundle:
     name: Bundle (${{ matrix.artifact }})
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.installers
     needs: [rust, ui, windows, macos]
     strategy:
       fail-fast: false
@@ -172,11 +178,11 @@ jobs:
         env:
           # Ad hoc: the app isn't signed with a developer certificate.
           APPLE_SIGNING_IDENTITY: "-"
-      # Only on its way to the release job.
+      # On its way to the release job, or to be tried by hand.
       - uses: actions/upload-artifact@v7
         with:
           name: slate-${{ matrix.artifact }}
-          retention-days: 3
+          retention-days: 7
           if-no-files-found: error
           path: |
             target/release/bundle/deb/*.deb
@@ -186,6 +192,7 @@ jobs:
 
   release:
     name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: bundle
     runs-on: ubuntu-latest
     timeout-minutes: 10

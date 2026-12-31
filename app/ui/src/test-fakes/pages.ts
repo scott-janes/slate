@@ -388,6 +388,11 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
     case "set_pins":
       F.pins[args.space as string] = [...(args.pins as string[])];
       return [...F.pins[args.space as string]];
+    case "take_capture": {
+      const asked = F.options.startedByCapture ?? false;
+      F.options.startedByCapture = false;
+      return asked;
+    }
     case "capture_target":
     case "capture": {
       // Rough stand-in for slate-core's quick capture (tested in Rust):

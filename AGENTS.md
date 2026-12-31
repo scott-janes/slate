@@ -15,6 +15,7 @@ request. Push and open PRs only when asked; never merge one yourself.
 - `docs/testing.md`: the test seams, the UI fake backend, jsdom caveats.
 - `docs/actions.md`: the audit of every keyed action and where it is clicked.
 - `docs/bench.md`: `make bench` and its budgets.
+- `docs/manual-checks.md`: what to try by hand on each system before a release.
 - `docs/help/*.md`: the in-app Help, bundled into the UI.
 - Module doc comments (`//!` at the top of each Rust file) say what a file
   owns; read them before changing it.
@@ -42,7 +43,7 @@ and MCP are thin layers over it.
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
-  programs).
+  programs), `launcher.rs` (`slate` in `~/.local/bin`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `embedding.rs` (the embedder models).
 - Agents: `agents.rs` (the runner's rules, no processes;

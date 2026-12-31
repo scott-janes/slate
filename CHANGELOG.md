@@ -36,8 +36,12 @@ version (`make version V=…` sets it everywhere).
   your desktop's terminal, Windows Terminal or PowerShell (WezTerm and
   Ghostty as before); CLIs are found where npm, WinGet, Scoop and snap put
   them; cleaned-up sessions go to the system's Trash or Recycle Bin; and the
-  packages are a `.deb`, an AppImage and a Windows installer. On Wayland the
-  desktop may not let quick capture's shortcut work from other apps.
+  packages are a `.deb`, an AppImage and a Windows installer. On Wayland,
+  where an app often can't take a system-wide shortcut, bind the new `slate
+  capture` in the desktop's keyboard settings.
+- **The `slate` command:** an AppImage, the Windows installer and a dragged
+  `.app` put `slate` in `~/.local/bin` themselves, so Claude Code's hooks
+  find it and cards show the agent working or waiting.
 - **Docs:** README and Help speak of agents generally (Claude Code,
   OpenCode, T3 Code); MIT `LICENSE`; `plugin/README.md` notes the plugin
   works from all three agents.

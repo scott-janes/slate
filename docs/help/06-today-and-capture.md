@@ -47,3 +47,8 @@ the text will go before you save:
 
 Both go to the default Space, whichever window you are in. The shortcut
 is in Settings → Keybindings (**Quick capture**).
+
+On a Linux desktop that uses Wayland, apps often can't take a shortcut from
+other apps. There, add a custom shortcut in the desktop's own keyboard
+settings that runs `slate capture`: it opens the same window, and starts
+slate if it isn't running.

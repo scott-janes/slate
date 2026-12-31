@@ -24,6 +24,13 @@ pub fn save_settings(
     Ok(view)
 }
 
+/// Whether slate was started by `slate capture`: true once, for the first
+/// window that asks.
+#[tauri::command]
+pub fn take_capture(state: tauri::State<'_, State>) -> bool {
+    state.capture_asked.swap(false, Ordering::SeqCst)
+}
+
 /// Where quick capture would save `capture` (the default Space).
 #[tauri::command]
 pub fn capture_target(

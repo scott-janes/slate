@@ -229,6 +229,8 @@ export interface FakeOptions {
   page?: string;
   /** This window's app mode from the last session (default WRITE). */
   mode?: AppMode;
+  /** slate was started by `slate capture`. */
+  startedByCapture?: boolean;
   /** This window's Board density from the last session (default comfortable). */
   density?: Density;
   /** What the folder picker returns (null: cancelled). */

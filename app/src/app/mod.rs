@@ -131,6 +131,8 @@ struct State {
     notified: Mutex<HashMap<i32, String>>,
     /// The system-wide quick-capture shortcut registered now.
     capture_shortcut: Mutex<Option<String>>,
+    /// slate was started by `slate capture`: the first window to load opens it.
+    capture_asked: AtomicBool,
     /// Pages waiting for their quiet period before slate commits them
     /// (see `slate_core::history::AutoCommit`), fed by the watchers.
     history: Mutex<AutoCommit>,

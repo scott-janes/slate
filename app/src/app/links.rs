@@ -126,11 +126,16 @@ pub(super) fn open_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, links: &[
     }
 }
 
+/// `slate capture`'s argument.
+pub const CAPTURE_ARG: &str = "capture";
+
 /// What a second `slate` launch asks of the running app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handoff {
     /// No links: bring the first window forward.
     Focus,
+    /// `slate capture`: open quick capture.
+    Capture,
     /// Open these `slate://` links.
     Open(Vec<String>),
     /// The deep-link plugin already passed the one link on to `on_open_url`.
@@ -152,7 +157,9 @@ pub fn handoff(argv: &[String], forwarded: bool) -> Handoff {
         .filter(|a| a.starts_with("slate://"))
         .cloned()
         .collect();
-    if links.is_empty() {
+    if args == [CAPTURE_ARG] {
+        Handoff::Capture
+    } else if links.is_empty() {
         Handoff::Focus
     } else if forwarded && args.len() == 1 {
         Handoff::Forwarded

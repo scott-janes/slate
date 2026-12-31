@@ -25,6 +25,13 @@ export function mountWindow(w: AppWindow): () => void {
       refreshGit();
       const opened = v.page && v.pages.includes(v.page) ? w.open(v.page) : Promise.resolve();
       void opened.finally(swNotices);
+      // Started by `slate capture`.
+      void opened
+        .then(() => api.takeCapture())
+        .then(
+          (asked) => asked && openCapture(w),
+          (e) => toasts.error(message(e)),
+        );
     },
     (e) => {
       toasts.error(message(e));
