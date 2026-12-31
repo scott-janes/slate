@@ -44,6 +44,16 @@ pub(super) struct Poller {
     pub(super) flag: Arc<AtomicBool>,
 }
 
+/// How many polls in a row may fail before the run is given up: T3 Code
+/// restarting (an update) fails a few, and the run goes on after it.
+const FAILED_POLLS: u32 = 5;
+
+/// How long after the `failed`th failed poll the next comes: 30 seconds in
+/// all before a run is given up.
+fn retry_after(failed: u32) -> Duration {
+    Duration::from_secs(u64::from(failed) * 3)
+}
+
 /// What the poller has seen of its run so far.
 #[derive(Debug, Default)]
 struct Seen {
@@ -53,6 +63,8 @@ struct Seen {
     started: bool,
     /// T3 Code was asking the user something at the last poll.
     waiting: bool,
+    /// How many polls in a row failed.
+    failed: u32,
     /// The thread's link in T3 Code, once a poll gave it (and shown).
     link: Option<String>,
 }
@@ -98,9 +110,8 @@ impl Poller {
             if self.poll(out, &run, &mut seen) {
                 return;
             }
-            std::thread::sleep(Duration::from_secs(
-                u64::from(self.settings.t3_poll_secs).max(1),
-            ));
+            let every = Duration::from_secs(u64::from(self.settings.t3_poll_secs).max(1));
+            std::thread::sleep(every.max(retry_after(seen.failed)));
         }
     }
 
@@ -181,23 +192,23 @@ fn parse(
 ) -> Outcome {
     let text = match out {
         Ok((0, text)) => text,
-        // A show that fails means the thread (or the server) is gone:
-        // the run ends failed, as an exit would.
-        Ok((_, text)) => {
+        // A show that keeps failing means the thread (or the server) is
+        // gone: the run ends failed, as an exit would.
+        Ok((_, problem)) | Err(problem) => {
+            seen.failed += 1;
+            if seen.failed < FAILED_POLLS {
+                return Outcome::Working {
+                    waiting: seen.waiting,
+                };
+            }
             return Outcome::End {
                 code: 1,
-                lines: text.lines().map(str::to_string).collect(),
-                error: None,
-            };
-        }
-        Err(e) => {
-            return Outcome::End {
-                code: 1,
-                lines: vec![e],
+                lines: problem.lines().map(str::to_string).collect(),
                 error: None,
             };
         }
     };
+    seen.failed = 0;
     // A line that isn't JSON (yet): still working.
     let Ok(v) = serde_json::from_str::<Value>(&text) else {
         return Outcome::Working {
@@ -270,6 +281,33 @@ mod tests {
         let mut lines = Vec::new();
         let outcome = parse(Ok((0, json.to_string())), "run:2", seen, &mut lines);
         (outcome, lines)
+    }
+
+    /// T3 Code restarting fails a few polls: the run goes on after them,
+    /// and ends only when they keep failing.
+    #[test]
+    fn a_few_failed_polls_do_not_end_the_run() {
+        let mut seen = Seen::default();
+        let fail = |seen: &mut Seen| {
+            let down = Ok((1, "can't reach T3 Code".to_string()));
+            parse(down, "run:2", seen, &mut Vec::new())
+        };
+        for _ in 0..4 {
+            assert_eq!(fail(&mut seen), Outcome::Working { waiting: false });
+        }
+        let up = r#"{"thread":{"status":"running","activeRunId":"run:2","latestRunId":"run:2"},"messages":[]}"#;
+        assert_eq!(show(up, &mut seen).0, Outcome::Working { waiting: false });
+        for _ in 0..4 {
+            assert_eq!(fail(&mut seen), Outcome::Working { waiting: false });
+        }
+        assert_eq!(
+            fail(&mut seen),
+            Outcome::End {
+                code: 1,
+                lines: vec!["can't reach T3 Code".to_string()],
+                error: None
+            }
+        );
     }
 
     /// A resume's first poll can land before the send: the thread still

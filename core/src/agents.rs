@@ -144,6 +144,8 @@ pub struct NextStep {
     pub label: String,
     /// What Copy for Claude copies.
     pub copy: String,
+    /// The agent that runs it.
+    pub agent: AgentKind,
     /// How the step runs by default.
     pub mode: RunMode,
     /// The in-progress guard on the Page (`crate::in_progress`), set by the
@@ -189,6 +191,7 @@ impl Space {
                 None => format!("{step} with {}", agent.short()),
             },
             copy: next.to_string(),
+            agent,
             mode: next.command.default_mode(agent),
             guard: None,
         })

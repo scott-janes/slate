@@ -36,6 +36,27 @@ fn saving_settings_keeps_semantic_search_as_it_was_turned_on_or_off() {
     assert!(!view.settings.editor.vim);
 }
 
+/// A download takes minutes: what was changed in Settings meanwhile stays.
+#[test]
+fn turning_semantic_search_on_keeps_settings_changed_during_the_download() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let semantic = crate::semantic::SpaceSemantic::new(true);
+
+    let status = semantic
+        .enable(&config, &|_, _| {
+            let mut changed = config.load_settings().unwrap();
+            changed.editor.vim = false;
+            config.save_settings(&changed).unwrap();
+        })
+        .unwrap();
+
+    assert!(status.enabled);
+    let settings = config.load_settings().unwrap();
+    assert!(settings.semantic.enabled);
+    assert!(!settings.editor.vim);
+}
+
 #[test]
 fn the_settings_view_carries_the_leader_actions_groups_and_reserved_shortcuts() {
     let root = tempfile::tempdir().unwrap();

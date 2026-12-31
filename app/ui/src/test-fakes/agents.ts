@@ -143,6 +143,11 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
     case "agent_new_session":
     case "agent_open_terminal": {
       const space = F.shown(args.space);
+      if (cmd === "agent_open_terminal" && String(args.session ?? "").startsWith("t3:")) {
+        // T3 Code's thread opens there; its run goes on.
+        const run = F.startRun(space, args.path as string, "t3", "headless", "");
+        return { ...run, running: false, command: "https://app.t3.codes/threads/x" };
+      }
       const plan = F.planOf(space, args.path as string) ?? (args.path as string);
       for (const run of F.agentRuns.filter((r) => r.running && (r.plan ?? r.page) === plan)) {
         run.running = false;

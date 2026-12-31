@@ -28,3 +28,21 @@ fn on_space<T>(
     let watchers = state.watchers.locked();
     f(WindowSpace::new(&state.config, space, watchers.get(space)))
 }
+
+/// [`on_space`] for starting runs, which takes a while: `f` runs with only
+/// `State::starting` held, so call it from an async command, off the main
+/// thread.
+fn on_space_starting<T>(
+    window: &WebviewWindow,
+    state: &State,
+    space: &str,
+    f: impl FnOnce(WindowSpace) -> CommandResult<T>,
+) -> CommandResult<T> {
+    let _starting = state.starting.locked();
+    state
+        .windows
+        .locked()
+        .space_checked(window.label(), space)?;
+    let watcher = state.watchers.locked().share(space);
+    f(WindowSpace::new(&state.config, space, watcher.as_deref()))
+}

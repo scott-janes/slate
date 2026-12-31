@@ -82,7 +82,7 @@ pub fn route(windows: &Windows, batch: PageChanges) -> Routed {
 /// window shows it, because TODAY in any window lists every Space; a
 /// watcher goes when its Space leaves the config or its folder goes.
 #[derive(Default)]
-pub struct SpaceWatchers(HashMap<String, Watcher>);
+pub struct SpaceWatchers(HashMap<String, Arc<Watcher>>);
 
 impl SpaceWatchers {
     /// Starts a watcher (with `start`) for each of `spaces` whose folder
@@ -115,7 +115,7 @@ impl SpaceWatchers {
             links.forget(name);
             match start(name) {
                 Ok(watcher) => {
-                    self.0.insert(name.to_string(), watcher);
+                    self.0.insert(name.to_string(), Arc::new(watcher));
                 }
                 // The app still works; it just won't see changes there.
                 Err(e) => eprintln!("slate: not watching `{name}` for changes: {e}"),
@@ -124,7 +124,12 @@ impl SpaceWatchers {
     }
 
     pub fn get(&self, space: &str) -> Option<&Watcher> {
-        self.0.get(space)
+        self.0.get(space).map(Arc::as_ref)
+    }
+
+    /// The watcher to keep past the lock, for work that takes a while.
+    pub fn share(&self, space: &str) -> Option<Arc<Watcher>> {
+        self.0.get(space).cloned()
     }
 
     /// The watched Spaces' names, sorted.
@@ -368,8 +373,9 @@ fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &
     std::thread::spawn(move || {
         let state = handle.state::<State>();
         let results = {
-            let watchers = state.watchers.locked();
-            let ws = WindowSpace::new(&state.config, &space, watchers.get(&space));
+            let _starting = state.starting.locked();
+            let watcher = state.watchers.locked().share(&space);
+            let ws = WindowSpace::new(&state.config, &space, watcher.as_deref());
             state
                 .ticket_runs
                 .advance(&ws, &state.agent_env, &|req| state.agents.run(req))

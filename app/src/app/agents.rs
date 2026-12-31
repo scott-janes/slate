@@ -389,9 +389,10 @@ impl WindowSpace<'_> {
                 _ => cwd,
             };
             // A ticket's own session runs in a terminal beside the plan's;
-            // T3 Code has no terminal mode, so its runs stay headless.
+            // T3 Code has no terminal mode, so its runs stay headless, asked
+            // for in a terminal or not.
             let mode = match own {
-                Some(_) if agent == AgentKind::T3 => RunMode::Headless,
+                _ if agent == AgentKind::T3 => RunMode::Headless,
                 Some(_) => RunMode::Terminal,
                 None => mode.unwrap_or(next.command.default_mode(agent)),
             };

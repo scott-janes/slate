@@ -147,6 +147,8 @@ export interface NextStep {
   label: string;
   /** What Copy for Claude copies. */
   copy: string;
+  /** The agent that runs it. */
+  agent: AgentKind;
   mode: RunMode;
   /** The in-progress guard on the Page: the step is held, or offers Build anyway. */
   guard?: Guard | null;

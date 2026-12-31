@@ -138,6 +138,10 @@ struct State {
     syncs: Syncs,
     /// Tickets' repo status, kept a short while (see `crate::repo`).
     repo_status: crate::repo::RepoStatusCache,
+    /// Held while a run starts (it makes worktrees and asks the agent's CLI
+    /// first), instead of the windows' and watchers' locks: one start at a
+    /// time, and the windows go on working. Taken before those two.
+    starting: Mutex<()>,
     /// Plans' parallel runs under way (see `TicketRuns`).
     ticket_runs: TicketRuns,
     /// Set while merged worktrees are being swept (see `sweep`).

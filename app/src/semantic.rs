@@ -222,22 +222,11 @@ impl SpaceSemantic {
         config: &SpacesConfig,
         progress: &(dyn Fn(u64, u64) + Sync),
     ) -> CommandResult<SemanticStatus> {
-        {
-            let mut downloading = self.downloading.locked();
-            if downloading.is_some() {
-                return Err("the model is already downloading".to_string());
-            }
-            *downloading = Some(0);
-        }
         let settings = config.load_settings().map_err(|e| e.to_string())?;
         let id = embedding::resolve(&settings.semantic).to_string();
-        let fetched = embedding::download(config, &id, self.fake, &|got, of| {
-            *self.downloading.locked() = Some(got);
-            progress(got, of);
-        });
-        *self.downloading.locked() = None;
-        fetched?;
-        let mut settings = settings;
+        self.fetch(config, &id, progress)?;
+        // Read again: a download takes minutes, and settings change meanwhile.
+        let mut settings = config.load_settings().map_err(|e| e.to_string())?;
         settings.semantic.enabled = true;
         config.save_settings(&settings).map_err(|e| e.to_string())?;
         self.embedder(config)?;
@@ -282,6 +271,17 @@ impl SpaceSemantic {
         id: &str,
         progress: &(dyn Fn(u64, u64) + Sync),
     ) -> CommandResult<SemanticStatus> {
+        self.fetch(config, id, progress)?;
+        Ok(self.status(config))
+    }
+
+    /// Downloads model `id`, one download at a time.
+    fn fetch(
+        &self,
+        config: &SpacesConfig,
+        id: &str,
+        progress: &(dyn Fn(u64, u64) + Sync),
+    ) -> CommandResult<()> {
         {
             let mut downloading = self.downloading.locked();
             if downloading.is_some() {
@@ -294,8 +294,7 @@ impl SpaceSemantic {
             progress(got, of);
         });
         *self.downloading.locked() = None;
-        fetched?;
-        Ok(self.status(config))
+        fetched
     }
 
     /// Deletes model `id`'s files from the cache; the model semantic
