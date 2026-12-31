@@ -4,6 +4,13 @@ The commands and seams are in AGENTS.md; this is the detail.
 
 ## Rust
 
+- No test asks GitHub for an update. The core's update tests
+  (`core/tests/update.rs`) answer `curl` from a folder;
+  `app/tests/update.rs` runs the real `slate update` in a temp home against
+  a server on `127.0.0.1`, with a key made for the test.
+  `SLATE_UPDATE_URL`/`SLATE_UPDATE_KEY` point it there, which only a build
+  with slate-core's `fake-updates` feature honours (the app's
+  dev-dependency turns it on): a slate people run can't be sent elsewhere.
 - Test first, through public interfaces; expected values are literals or
   format-doc examples. Every format rule in `space-format/` has a parser
   test on that document's example (its `#### Example:` blocks are

@@ -165,6 +165,11 @@ aren't signed yet, so the first start warns you. On Windows choose **More info
 → Run anyway**; on macOS, System Settings → Privacy & Security → **Open
 Anyway**.
 
+slate says when there is a new version. **Restart to update** installs it
+(Windows, macOS and the AppImage; for the `.deb` it links to the download).
+It asks GitHub once a day and sends nothing about you; the switch is in
+Settings → Updates.
+
 **From source**, you'll need Rust (edition 2024), Node 22+ and [pnpm](https://pnpm.io), and
 on Linux and Windows what [Tauri needs](https://tauri.app/start/prerequisites/).
 
@@ -242,7 +247,8 @@ slate connect       # gives slate to Claude Code, T3 Code and OpenCode there
 ```
 
 Agents there work on that box's own copy, so nothing waits for the network,
-and `slate mcp` syncs it in the background while an agent uses slate.
+and `slate mcp` syncs it in the background while an agent uses slate. That
+slate keeps itself up to date too; `slate update` does it now.
 
 **Private projects.** Settings → Spaces → **Private projects** keeps a
 project on this computer only: nothing in its folder syncs from then on, and

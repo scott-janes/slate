@@ -136,7 +136,11 @@ slate connect
   Code, T3 Code and OpenCode it finds. Start new agent sessions after it.
 - The Space syncs in the background while an agent uses slate there. With no
   network, agents carry on with the copy they have.
-- To update, run the first line again, then `slate connect`.
+- It keeps itself up to date: once a day, when an agent session starts, it
+  looks for a new slate in the background and installs it for the next
+  session. `slate update` does it now, `slate update --check` only looks. To
+  turn it off, put `install_without_app = false` under `[updates]` in
+  `~/.config/slate/config.toml`.
 - Semantic search isn't in this slate; full-text search is.
 
 ### Any git remote
