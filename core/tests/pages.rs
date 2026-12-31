@@ -277,6 +277,7 @@ fn writing_in_a_space_whose_folder_is_missing_is_an_error_and_creates_nothing() 
 }
 
 /// `notes/ext` → `<root>/outside` and `notes/link.md` → `<root>/outside/secret.md`.
+#[cfg(unix)]
 fn symlinks_out(env: &TempSpace) -> std::path::PathBuf {
     let outside = env.root().join("outside");
     std::fs::create_dir_all(&outside).unwrap();
@@ -290,6 +291,7 @@ fn symlinks_out(env: &TempSpace) -> std::path::PathBuf {
     outside
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlinked_folder_out_of_the_space_is_neither_read_nor_written() {
     let env = env();
@@ -320,6 +322,7 @@ fn a_symlinked_folder_out_of_the_space_is_neither_read_nor_written() {
     assert!(!outside.join("new").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlinked_file_out_of_the_space_is_neither_read_nor_written() {
     let env = env();
@@ -346,6 +349,7 @@ fn a_symlinked_file_out_of_the_space_is_neither_read_nor_written() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlink_that_stays_inside_the_space_reads_and_writes() {
     let env = env();

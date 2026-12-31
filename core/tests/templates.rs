@@ -364,6 +364,7 @@ fn every_built_in_makes_its_sw_type_with_title_date_and_project_filled() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_dangling_symlink_in_templates_does_not_break_the_list() {
     let space = TempSpace::new();

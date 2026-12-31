@@ -211,6 +211,7 @@ fn a_detached_head_is_named_head() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn reading_the_git_state_never_runs_the_repos_fsmonitor_hook() {
     use std::os::unix::fs::PermissionsExt;

@@ -1,8 +1,7 @@
 # Start here
 
 slate turns your ideas into code with an agent (Claude Code, OpenCode or
-T3 Code). Your notes are plain markdown files in one folder, a **Space**:
-`~/chalk` to begin with.
+T3 Code). Your notes are plain markdown, in a **Space**: `~/chalk`.
 
 ## Install (once)
 
@@ -12,9 +11,8 @@ T3 Code). Your notes are plain markdown files in one folder, a **Space**:
 
 ## Connect an agent (once)
 
-1. Settings (`⌘,`) → **Agents** → **Connect**. Pick the agent (Claude Code,
-   OpenCode or T3 Code). On **slate MCP connected**, click **Fix…**, then
-   **Run it**.
+1. Settings (`⌘,`) → **Agents** → **Connect**. Pick the agent. On **slate
+   MCP connected**, click **Fix…**, then **Run it**.
 2. On **sw skills available**, click **Fix…**, then **Run it**: slate
    installs the sw skills it ships (the commands show first). Restart any
    open agent sessions to get the `/sw:` commands.

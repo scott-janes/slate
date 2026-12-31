@@ -248,6 +248,7 @@ fn locating_errors_name_the_problem() {
     assert!(e.contains("slate://<space>/page/<uid>"), "{e}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_dangling_symlink_does_not_break_uid_lookup() {
     let env = env();

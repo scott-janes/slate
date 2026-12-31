@@ -228,6 +228,7 @@ fn a_named_space_whose_folder_is_missing_is_an_error() {
     assert!(err.to_string().contains("Space `gone`"), "{err}");
 }
 
+#[cfg(unix)]
 #[test]
 fn cards_in_files_symlinked_from_outside_the_space_are_not_listed() {
     let env = env();
@@ -257,6 +258,7 @@ fn cards_in_files_symlinked_from_outside_the_space_are_not_listed() {
     assert_eq!(titles, ["Mine"]);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_dangling_symlink_is_skipped_not_an_error() {
     let env = env();
