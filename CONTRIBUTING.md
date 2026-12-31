@@ -49,12 +49,14 @@ make dev     # the app with hot reload (Vite on :1420)
 | `make tidy` | Deletes stray `.o` files that killed builds leave behind. They make the watcher tests very slow. |
 
 CI (`.github/workflows/ci.yml`) runs the same checks on every pull request,
-on Windows too when Rust changed. macOS runs weekly, on version tags, and by
-hand: **Actions → CI → Run workflow** on your branch, worth doing for a change
-to `core/src/platform.rs` or the terminals; **Build the installers too** adds
-installers to try with [the manual checks](docs/manual-checks.md). To release: `make version`,
+on Windows and macOS too when Rust changed (macOS only while the repo is
+public). By hand, **Actions → CI → Run workflow** on your branch runs all of
+it, and **Build the installers too** adds installers to try with
+[the manual checks](docs/manual-checks.md). To release: `make version`,
 commit, merge, then push the tag `v<version>`; its installers land on the
 GitHub release.
+
+Found a security problem? [`SECURITY.md`](SECURITY.md) says how to report it.
 
 The icon's large original is `app/icons/icon-1024.png` (nothing bundles it);
 its Blender file and every size made from it are on the

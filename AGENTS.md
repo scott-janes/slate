@@ -2,7 +2,7 @@
 
 Local markdown app (macOS, Linux, Windows) over a Space (a folder of markdown files) with a
 `slate mcp` stdio server for Claude. The remote is `origin`
-(github.com/scott-janes/slate, private). Never commit to `main`: each ticket
+(github.com/scott-janes/slate). Never commit to `main`: each ticket
 is its own branch (stacked on its blocker's), merged into `main` by pull
 request. Push and open PRs only when asked; never merge one yourself.
 
