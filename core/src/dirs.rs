@@ -16,12 +16,15 @@
 //! `~/.local/share/slate` elsewhere (XDG's defaults), and on Windows
 //! `%LOCALAPPDATA%\slate` and `%APPDATA%\slate` (falling back under the
 //! home folder). [`Dirs::from_env`] lets the environment move them:
-//! `$XDG_CACHE_HOME`/`$XDG_DATA_HOME`, `%LOCALAPPDATA%`/`%APPDATA%`, then
-//! `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR` (which win).
+//! `slate` in `$XDG_CACHE_HOME`/`$XDG_DATA_HOME` or in
+//! `%LOCALAPPDATA%`/`%APPDATA%`, then `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR`,
+//! which win and are the roots themselves.
 //!
 //! [`Dirs::migrate`] moves durable files an older slate left in the cache
-//! root across to the data root.
+//! root across to the data root; [`Dirs::migrate_misplaced`] brings in what
+//! 0.2.0 wrote straight into the platform's folders.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -31,11 +34,25 @@ const RUNS: &str = "runs";
 const SPACE_DURABLE_DIRS: [&str; 2] = ["trash", "conflicts"];
 const SPACE_DURABLE_FILES: [&str; 1] = ["review.json"];
 
+/// The variables that name the platform's cache and data folders: XDG's on
+/// Linux and the rest. macOS has none, its places are the fixed ones under `~`.
+const PLATFORM_VARS: (Option<&str>, Option<&str>) = if cfg!(windows) {
+    (Some("LOCALAPPDATA"), Some("APPDATA"))
+} else if cfg!(target_os = "macos") {
+    (None, None)
+} else {
+    (Some("XDG_CACHE_HOME"), Some("XDG_DATA_HOME"))
+};
+
 /// The cache root and the data root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dirs {
     cache_root: PathBuf,
     data_root: PathBuf,
+    /// The platform's cache and data folders, when the environment named
+    /// them: 0.2.0 took these for the roots ([`Self::migrate_misplaced`]).
+    named_cache: Option<PathBuf>,
+    named_data: Option<PathBuf>,
 }
 
 /// What [`Dirs::migrate`] did: the files it moved (where they are now) and
@@ -67,6 +84,8 @@ impl Dirs {
         Self {
             cache_root: cache,
             data_root: data,
+            named_cache: None,
+            named_data: None,
         }
     }
 
@@ -85,29 +104,40 @@ impl Dirs {
     }
 
     /// `under_home(home)`, with the platform's own environment moving the
-    /// roots when it names them (`$XDG_CACHE_HOME`/`$XDG_DATA_HOME`, or
-    /// `%LOCALAPPDATA%`/`%APPDATA%` on Windows; macOS has none) and
-    /// `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR` moving them after that, so
-    /// slate's own variables win.
+    /// roots when it names its folders (`$XDG_CACHE_HOME`/`$XDG_DATA_HOME`,
+    /// or `%LOCALAPPDATA%`/`%APPDATA%` on Windows; macOS has none): slate's
+    /// root is `slate` in them. `$SLATE_CACHE_DIR`/`$SLATE_DATA_DIR` win,
+    /// and are the roots as they are.
     pub fn from_env(home: &Path) -> Self {
-        let dirs = Self::under_home(home);
-        let (platform_cache, platform_data) = platform_roots();
-        let dirs = match platform_cache {
-            Some(root) => dirs.with_cache_root(root),
-            None => dirs,
+        Self::from_vars(home, |name| std::env::var_os(name))
+    }
+
+    /// [`Self::from_env`] with the environment passed in. An empty or
+    /// relative platform folder counts as not set, as XDG asks.
+    pub fn from_vars(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> Self {
+        let named = |name: Option<&str>| {
+            name.and_then(&var)
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
         };
-        let dirs = match platform_data {
-            Some(root) => dirs.with_data_root(root),
-            None => dirs,
-        };
-        let dirs = match std::env::var_os("SLATE_CACHE_DIR") {
-            Some(root) => dirs.with_cache_root(root),
-            None => dirs,
-        };
-        match std::env::var_os("SLATE_DATA_DIR") {
-            Some(root) => dirs.with_data_root(root),
-            None => dirs,
+        let own = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let (cache, data) = PLATFORM_VARS;
+        let mut dirs = Self::under_home(home);
+        dirs.named_cache = named(cache);
+        dirs.named_data = named(data);
+        if let Some(root) = own("SLATE_CACHE_DIR") {
+            dirs.cache_root = root;
+            dirs.named_cache = None;
+        } else if let Some(named) = &dirs.named_cache {
+            dirs.cache_root = named.join("slate");
         }
+        if let Some(root) = own("SLATE_DATA_DIR") {
+            dirs.data_root = root;
+            dirs.named_data = None;
+        } else if let Some(named) = &dirs.named_data {
+            dirs.data_root = named.join("slate");
+        }
+        dirs
     }
 
     pub fn cache_root(&self) -> &Path {
@@ -185,25 +215,54 @@ impl Dirs {
         }
         Ok(done)
     }
-}
 
-/// The folders the platform itself names for slate's files, when the
-/// environment names them: `$XDG_CACHE_HOME`/`$XDG_DATA_HOME` (XDG, i.e.
-/// Linux and the rest), `%LOCALAPPDATA%`/`%APPDATA%` on Windows. macOS has
-/// no such environment: its places are the fixed ones under `~`.
-fn platform_roots() -> (Option<PathBuf>, Option<PathBuf>) {
-    if cfg!(windows) {
-        (
-            std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-            std::env::var_os("APPDATA").map(PathBuf::from),
-        )
-    } else if cfg!(target_os = "macos") {
-        (None, None)
-    } else {
-        (
-            std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
-            std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
-        )
+    /// 0.2.0 forgot the `slate` folder when the environment named the
+    /// platform's (always, on Windows), and wrote straight into it. This
+    /// moves what is worth keeping to the roots: run logs, the `spaces`'
+    /// trash, conflicts and REVIEW state, and the downloaded models. The
+    /// folder is shared with other apps, so only files slate names like
+    /// that are touched, and nothing is overwritten.
+    pub fn migrate_misplaced(&self, spaces: &[&str]) -> io::Result<Migrated> {
+        let mut done = Migrated::default();
+        if let Some(old) = &self.named_data {
+            let runs = old.join(RUNS);
+            for entry in std::fs::read_dir(&runs).into_iter().flatten().flatten() {
+                let file = entry.path();
+                if file
+                    .extension()
+                    .is_some_and(|e| e == "jsonl" || e == "session")
+                {
+                    move_file(&file, &self.runs_dir().join(entry.file_name()), &mut done)?;
+                }
+            }
+            remove_if_empty(&runs);
+            // A Space named `slate` had the folder that is the root now.
+            for space in spaces.iter().filter(|s| old.join(s) != self.data_root) {
+                let (from, to) = (old.join(space), self.space_data(space));
+                for dir in SPACE_DURABLE_DIRS {
+                    move_files(&from.join(dir), &to.join(dir), true, &mut done)?;
+                    remove_if_empty(&from.join(dir));
+                }
+                for file in SPACE_DURABLE_FILES {
+                    move_file(&from.join(file), &to.join(file), &mut done)?;
+                }
+                remove_if_empty(&from);
+            }
+        }
+        if let Some(old) = &self.named_cache {
+            let models = old.join(".models");
+            for entry in std::fs::read_dir(&models).into_iter().flatten().flatten() {
+                let to = self.models_dir().join(entry.file_name());
+                // Hugging Face's folder names, as the embedder downloads them.
+                if entry.file_name().to_string_lossy().starts_with("models--") && !to.exists() {
+                    std::fs::create_dir_all(self.models_dir())?;
+                    std::fs::rename(entry.path(), &to)?;
+                    done.moved.push(to);
+                }
+            }
+            remove_if_empty(&models);
+        }
+        Ok(done)
     }
 }
 

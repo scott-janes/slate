@@ -14,6 +14,9 @@ version (`make version V=…` sets it everywhere).
   (`[history] auto_sync_spaces`), pushes each commit and pulls at start and
   every five minutes. Push-only `P` in
   History stays.
+- **Fixed: caches and data in the wrong folder.** With `XDG_CACHE_HOME` or
+  `XDG_DATA_HOME` set, and always on Windows, 0.2.0 wrote straight into that
+  folder rather than into `slate` in it. What it left there is moved in.
 - **CI:** GitHub Actions workflow — Linux checks (file sizes, version,
   plugin check, fmt, clippy, Rust tests, svelte-check, UI tests), Windows
   cargo checks, and tag builds bundling deb/AppImage, NSIS and app/dmg.
