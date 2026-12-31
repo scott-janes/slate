@@ -64,6 +64,7 @@ fn image_slug_follows_the_format_doc() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn saving_refuses_other_kinds_a_missing_page_and_a_folder_outside_the_space() {
     let env = TempSpace::new();
@@ -118,6 +119,7 @@ fn page_images() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn page_images_skip_a_symlink_out_of_the_space() {
     let env = TempSpace::new();

@@ -74,8 +74,25 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # The runner (4 vCPU, 16 GB, ~14 GB on /) died while linking slate's
+      # test binaries: `collect2: fatal error: ld terminated with signal 7
+      # [Bus error], core dumped`, on a different test binary each run —
+      # several parallel linkers with full debug info exhausting memory and
+      # disk mid-write (a bus error is what mmap gives when the backing
+      # store runs out). Record what the runner had, then link at most two
+      # test binaries at a time, with no debug info and no incremental
+      # artifacts (there is no target/ cache to reuse anyway).
+      - name: Runner resources (diagnostics)
+        run: |
+          df -h
+          free -h
+
       - name: Rust tests
-        run: cargo test --workspace
+        run: cargo test --workspace --jobs 2
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
 
       - name: Install UI deps
         run: cd app && pnpm install --frozen-lockfile

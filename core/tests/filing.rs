@@ -306,6 +306,7 @@ fn filing_a_one_page_plan_takes_the_images_it_links() {
     assert_eq!(env.contents("inbox/assets/other-1.png"), "other");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_plan_folder_is_filed_whole_or_not_at_all() {
     use std::os::unix::fs::PermissionsExt;
