@@ -19,6 +19,7 @@ check: $(UI_DEPS)
 	scripts/file-size.sh
 	scripts/set-version-test.sh
 	scripts/plugin-check.sh
+	scripts/ci-changes-test.sh
 	cargo fmt --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace

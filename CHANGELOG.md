@@ -26,9 +26,11 @@ version (`make version V=…` sets it everywhere).
   doesn't freeze the windows.
 - **Search models:** settings changed while a model downloads are kept, and
   its progress no longer counts the models already there.
-- **CI:** GitHub Actions workflow — Linux checks (file sizes, version,
-  plugin check, fmt, clippy, Rust tests, svelte-check, UI tests), Windows
-  cargo checks, and tag builds bundling deb/AppImage, NSIS and app/dmg.
+- **CI:** Linux, UI and Windows checks run side by side on pull requests
+  (Windows only when Rust changed, none for developer docs alone), macOS
+  weekly and on tags. A version tag must match slate's version, and puts the
+  `.deb`, AppImage, Windows installer and `.dmg` on a GitHub release. Rust is
+  pinned in `rust-toolchain.toml`.
 - **Linux and Windows:** slate is built for all three systems. Shortcuts
   use Ctrl for ⌘ and are shown that way, in Help too; agent runs open in
   your desktop's terminal, Windows Terminal or PowerShell (WezTerm and

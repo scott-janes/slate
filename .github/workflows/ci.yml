@@ -1,12 +1,14 @@
-# CI for slate: the same checks as `make check` on Linux (plus a Windows
-# `cargo` job while the Windows port is under way). Bundles (deb/AppImage,
-# NSIS, .app/.dmg) build only on version tags: macOS runner minutes cost
-# 10x on GitHub's free plan and the installers are sizable artifacts.
+# CI for slate: `make check`, split so its parts run side by side.
 #
-# Caches only ~/.cargo/registry and ~/.cargo/git (never target/); check runs
-# upload no artifacts, tag builds upload the installers with 7-day retention
-# (~60 MB per tag), so total storage stays well under the repo's 10 GB cache
-# cap.
+# - Every pull request and push to main: `rust` (Linux) and `ui`; `windows`
+#   too when something Rust reads changed. A change to developer docs alone
+#   runs none of them (`scripts/ci-changes.sh` decides).
+# - macOS minutes cost 10x and Windows' 2x on a private repo, so `macos` runs
+#   weekly, on a version tag, and by hand (Actions → CI → Run workflow).
+# - A version tag (`v1.2.3`) checks all of it, builds the installers and
+#   puts them on a GitHub release, where they stay.
+#
+# Caches hold ~/.cargo's registry and git only (never target/, which is GBs).
 name: CI
 
 on:
@@ -14,123 +16,132 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
   workflow_dispatch:
 
+# A newer push replaces a pull request's run; a tag's or main's is finished.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+# The hosted Linux runner of a private repo is small (2 vCPU, 7.7 GB, about
+# 11 GB of free disk). With full debug info slate's test binaries filled the
+# disk, which the linker reports as a bus error (signal 7).
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  linux:
-    name: Linux checks
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      rust: ${{ steps.changes.outputs.rust }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
         with:
-          components: rustfmt, clippy
+          fetch-depth: 0
+      - id: changes
+        env:
+          # Empty except on a pull request and a push to main: everything runs.
+          BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+        run: scripts/ci-changes.sh "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
+      - name: The tag is the app's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(sed -n 's/^version = "\([0-9][0-9.]*\)"$/\1/p' Cargo.toml | head -n 1)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || {
+            echo "::error::tag $GITHUB_REF_NAME, but slate is $version: run make version, commit, then tag"
+            exit 1
+          }
 
+  rust:
+    name: Rust (Linux)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          # Registry crates only; `target/` caching is GB-scale and thrashy
-          # across toolchains. Cache entries expire after 7 days unused.
           cache-targets: "false"
           # Don't share one cache between branches: main's stays warm.
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/linux-deps
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --no-fail-fast
+      - name: Disk left
+        if: always()
+        run: df -h /
 
-      - name: Install Linux system deps for Tauri
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-            libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
-            pkg-config libssl-dev libxdo-dev
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-          package_json_file: app/package.json
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
-
-      - name: Repo checks (file sizes, plugin, version)
+  ui:
+    name: UI and repo checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Repo checks (file sizes, plugin, version, CI's own)
         run: |
           scripts/file-size-test.sh
           scripts/file-size.sh
           scripts/set-version-test.sh
           scripts/plugin-check.sh
-
-      - name: Rust format
-        run: cargo fmt --check
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # The runner (4 vCPU, 16 GB, ~14 GB on /) died while linking slate's
-      # test binaries: `collect2: fatal error: ld terminated with signal 7
-      # [Bus error], core dumped`, on a different test binary each run —
-      # several parallel linkers with full debug info exhausting memory and
-      # disk mid-write (a bus error is what mmap gives when the backing
-      # store runs out). Record what the runner had, then link at most two
-      # test binaries at a time, with no debug info and no incremental
-      # artifacts (there is no target/ cache to reuse anyway).
-      - name: Runner resources (diagnostics)
-        run: |
-          df -h
-          free -h
-
-      - name: Rust tests
-        run: cargo test --workspace --jobs 2
-        env:
-          CARGO_INCREMENTAL: "0"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_PROFILE_TEST_DEBUG: "0"
-
-      - name: Install UI deps
-        run: cd app && pnpm install --frozen-lockfile
-
-      - name: UI type check
-        run: cd app && pnpm check
-
-      - name: UI tests
-        run: cd app && pnpm vitest run
+          scripts/ci-changes-test.sh
+      - uses: ./.github/actions/ui-deps
+      - run: pnpm check
+        working-directory: app
+      - run: pnpm vitest run
+        working-directory: app
+      - run: pnpm build
+        working-directory: app
 
   windows:
-    name: Windows cargo tests
+    name: Rust (Windows)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
-    # The Windows port is in progress (feat/windows-support); keep this job
-    # visible without blocking merges on main until it is supported.
-    continue-on-error: true
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-targets: "false"
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked --workspace --no-fail-fast
 
-      - name: Cargo check (core and mcp)
-        run: cargo check -p slate-core -p slate-mcp --all-targets
-
-      - name: Core tests
-        run: cargo test -p slate-core
+  macos:
+    name: Rust (macOS)
+    needs: changes
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: "false"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked --workspace --no-fail-fast
 
   bundle:
-    name: Bundle (${{ matrix.os }})
+    name: Bundle (${{ matrix.artifact }})
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux]
+    needs: [rust, ui, windows, macos]
     strategy:
       fail-fast: false
       matrix:
@@ -145,51 +156,52 @@ jobs:
             bundles: app,dmg
             artifact: macos
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           cache-targets: "false"
-
-      - name: Install Linux system deps for Tauri
+          save-if: "false"
+      - uses: ./.github/actions/linux-deps
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-            libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
-            pkg-config libssl-dev libxdo-dev
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-          package_json_file: app/package.json
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: app/pnpm-lock.yaml
-
-      - name: Install UI deps
-        run: cd app && pnpm install --frozen-lockfile
-
-      - name: Build bundle
-        run: cd app && pnpm tauri build --bundles ${{ matrix.bundles }}
+      - uses: ./.github/actions/ui-deps
+      - run: pnpm tauri build --bundles ${{ matrix.bundles }} -- --locked
+        working-directory: app
         env:
+          # Ad hoc: the app isn't signed with a developer certificate.
           APPLE_SIGNING_IDENTITY: "-"
-
-      - name: Upload installers
-        uses: actions/upload-artifact@v4
+      # Only on its way to the release job.
+      - uses: actions/upload-artifact@v7
         with:
-          name: slate-${{ matrix.artifact }}-${{ github.ref_name }}
-          retention-days: 7
+          name: slate-${{ matrix.artifact }}
+          retention-days: 3
           if-no-files-found: error
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/nsis/*.exe
             target/release/bundle/dmg/*.dmg
+
+  release:
+    name: GitHub release
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+      - name: Publish the installers
+        run: |
+          find installers -type f -print0 | xargs -0 ls -l
+          # A run again on the same tag replaces the files.
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          find installers -type f -print0 | xargs -0 gh release upload "$GITHUB_REF_NAME" --clobber
