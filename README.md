@@ -208,12 +208,18 @@ Neither touches a `slate` in `BIN_DIR` that isn't its own link, or a
 
 ## Syncing a Space
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/sync-light.jpg">
+  <img alt="Settings → Spaces: the Space's remote with Test, Set, Sync now and My server…, Clone a Space from a remote, Auto-sync, and Private projects with homelab kept on this computer" src="docs/images/sync-dark.jpg">
+</picture>
+
 Have a server or NAS with Docker? **Settings (`⌘,`) → Spaces → Sync → My
 server…** asks for its address and your login, and does the rest: it starts a
 private git server ([Forgejo](https://forgejo.org)) in Docker there, uploads
-the Space and keeps it synced. On your next computer, slate's first screen
-gets it back: **Get it from my server…**. The server's port 2222 must be
-reachable from your computers.
+the Space and keeps it synced. The password is used once and never saved. On
+your next computer, slate's first screen gets it back: **Get it from my
+server…** (or **a remote…** for any other git remote). The server's port 2222
+must be reachable from your computers.
 
 Underneath, a Space is a git repository, so any git remote works too: a bare
 repo over SSH, or GitHub/Gitea. **Settings (`⌘,`) →
@@ -226,6 +232,16 @@ shows `↑ahead ↓behind`, and a diverged branch is refused rather than merged
 turn it on for a Space; then slate syncs it after each commit, at start and
 every five minutes. It pushes the whole branch, so think twice in a Space
 that lives inside a code repository.
+
+**Private projects.** Settings → Spaces → **Private projects** keeps a
+project on this computer only: nothing in its folder syncs from then on, and
+it gets a local history of its own (REVIEW and restore work as before). It
+isn't backed up or encrypted, so lean on the computer's own backups.
+
+**A project's repo on each computer.** A project's code repository can live
+in a different folder on each computer, or not be there at all: slate
+remembers where it is per computer, and Settings → Agents shows the projects
+that aren't on this one.
 
 ## Agent and MCP integration
 
@@ -298,6 +314,12 @@ Drafts waiting for their grill round.
 
 ### ✅ Recently shipped
 
+- **Your own sync server and private projects:** "Set up my server" starts
+  Forgejo on your server or NAS and keeps a Space synced with it; a new
+  computer gets the Space back from slate's first screen; a project can stay
+  on one computer, and its repo can sit anywhere on each.
+- **Open in the agent's app:** builds open Claude Code or OpenCode in their
+  desktop app instead of a terminal, if you'd rather.
 - **T3 Code, per-step agents and models, embedder catalog:** a third agent
   kind with live/final output modes, a different agent and model per step
   of the flow, and six semantic-search embedder models to download and

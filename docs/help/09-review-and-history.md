@@ -96,7 +96,7 @@ For an `https://` remote, git's credential helper asks once (Git for Windows
 has one that opens your browser) and remembers. For `ssh://` you need a key.
 If slate can't sign in, run `git ls-remote <url>` in a terminal once.
 
-**Auto-sync** (Settings → Spaces → History, one switch per Space, off until
+**Auto-sync** (Settings → Spaces → Sync, one switch per Space, off until
 you turn it on) syncs that Space after slate commits in it, at start, and
 every five minutes: pull fast-forward, then push. It pushes the whole
 branch: in a Space that is a folder of a code repository, that means the
