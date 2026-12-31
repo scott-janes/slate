@@ -147,12 +147,15 @@ impl TempSpace {
         let env = Self::empty();
         let config_dir = env.config_dir();
         std::fs::create_dir_all(&config_dir).unwrap();
+        // A Windows path has backslashes in it; TOML basic strings need
+        // each one escaped, or `\U` reads as a unicode escape.
+        let path_of = |name: &str| env.dir_of(name).display().to_string().replace('\\', "\\\\");
         let toml: String = names
             .iter()
             .map(|name| {
                 format!(
                     "[[space]]\nname = \"{name}\"\npath = \"{}\"\n\n",
-                    env.dir_of(name).display()
+                    path_of(name)
                 )
             })
             .collect();
