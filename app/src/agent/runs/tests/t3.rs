@@ -335,11 +335,8 @@ fn stopping_a_live_t3_run_ends_the_poller() {
         ProcessEvent::Line(r#"{"threadId":"mcp:9","runId":"r1"}"#.into()),
     );
     assert!(
-        until(3000, || shows(
-            &r,
-            "thread show mcp:9 --messages 200 --json"
-        ) > 0),
-        "the poller asked once"
+        until(3000, || !outputs(&r).is_empty()),
+        "the poller asked once, and its answer was read"
     );
 
     assert!(r.runs.stop("chalk", "plans/v1/plan.md"));
