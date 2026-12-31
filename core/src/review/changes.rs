@@ -125,6 +125,8 @@ fn committed(
         .args([
             "-c",
             "core.fsmonitor=false",
+            "-c",
+            "core.quotepath=false",
             "log",
             &since,
             "--relative",

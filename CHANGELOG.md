@@ -14,6 +14,8 @@ version (`make version V=…` sets it everywhere).
 - **Fixed: a change synced late was taken as reviewed.** One committed on
   another computer before you reviewed the Page here, but synced after, now
   shows in REVIEW.
+- **Fixed: Pages with names like `Café.md` or `计划.md`** were missing from
+  REVIEW once committed, and from the Space's History.
 - **Nothing to review in a Space new to a computer:** REVIEW no longer lists
   the last week's changes in a Space you have just cloned or got from your
   server: what it held when it came counts as reviewed, until the computer

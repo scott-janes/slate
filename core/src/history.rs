@@ -216,6 +216,8 @@ fn git_cmd(dir: &Path) -> Command {
     // so. One the user's own Windows git made has them as CRLF: `input`
     // reads those as the LF they are, or every Page there would be changed.
     cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=input"])
+        // Paths as they are, in any language, not quoted.
+        .args(["-c", "core.quotepath=false"])
         // ... even where the user's git refuses to convert a file.
         .args(["-c", "core.safecrlf=false"])
         .current_dir(dir)

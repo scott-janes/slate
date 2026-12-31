@@ -818,3 +818,21 @@ fn a_ticket_accepted_on_one_computer_holds_nothing_on_the_other() {
 
     assert!(held("b").is_empty());
 }
+
+/// Git quotes such a path unless told not to, and it was in neither list.
+#[test]
+fn a_page_named_in_any_language_is_listed_and_shared() {
+    let net = two(&[("Café/计划.md", "One.\n")]);
+    net.claude_writes("a", "Café/计划.md", "One.\nTwo.\n");
+    net.sync("a");
+    net.sync("b");
+
+    assert_eq!(net.pending("b"), ["Café/计划.md"]);
+    let history = net.space("b").space_history(1).unwrap();
+    assert_eq!(history[0].pages, ["Café/计划.md"]);
+
+    net.accept("a", "Café/计划.md");
+    net.sync("a");
+    net.sync("b");
+    assert!(net.pending("b").is_empty());
+}
