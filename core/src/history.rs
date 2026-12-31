@@ -29,6 +29,7 @@ mod private;
 mod remote;
 pub(crate) use private::NOT_MOVES;
 pub use private::ProjectPrivacy;
+pub(crate) use remote::Arrival;
 pub use remote::{PullOutcome, SyncOutcome};
 
 /// The quiet period after a Page's last change before it is committed.
@@ -235,7 +236,11 @@ const INDEX_LOCK_WAIT: Duration = Duration::from_secs(3);
 
 /// Git's output, or its error.
 fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
-    let out = git(dir, args)?;
+    said(args, git(dir, args)?)
+}
+
+/// What git with `args` printed, or its error.
+fn said(args: &[&str], out: Output) -> Result<String, HistoryError> {
     if !out.status.success() {
         return Err(HistoryError::Git {
             args: args.join(" "),
@@ -248,10 +253,15 @@ fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
 /// [`git_ok`] for a command that takes the index lock: while another git
 /// holds `index.lock`, it tries again for up to [`INDEX_LOCK_WAIT`].
 fn git_locking(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
+    locking(|| git_ok(dir, args))
+}
+
+/// Runs `git`, a command that takes the index lock, as [`git_locking`] does.
+fn locking(git: impl Fn() -> Result<String, HistoryError>) -> Result<String, HistoryError> {
     let start = std::time::Instant::now();
     let mut pause = Duration::from_millis(50);
     loop {
-        match git_ok(dir, args) {
+        match git() {
             Err(HistoryError::Git { problem, .. })
                 if problem.contains("index.lock") && start.elapsed() < INDEX_LOCK_WAIT =>
             {

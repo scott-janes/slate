@@ -44,6 +44,11 @@ When every hunk is accepted or reverted, REVIEW moves to the next Page. If
 the Page changes again later it comes back, diffed against what you
 accepted.
 
+A Space brought to this computer (from your server or another remote)
+starts with nothing to review: what it held when it came counts as
+reviewed. What agents change here, and what a later sync brings from them,
+waits for you as above.
+
 ## History
 
 Under the diff, **History** lists the Page's commits: who made each (you,
