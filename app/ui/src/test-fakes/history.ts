@@ -22,14 +22,34 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
     case "sync": {
       F.shown(args.space);
       if (!F.history.remote) throw "this Space has no remote to sync with";
-      const pulled = (F.history.behind ?? 0) > 0;
-      const pushed = (F.history.ahead ?? 0) > 0 || !F.history.upstream;
+      const ahead = F.history.ahead ?? 0;
+      const behind = F.history.behind ?? 0;
+      const pulled = behind > 0;
+      const pushed = ahead > 0 || !F.history.upstream;
       if (pulled) F.history.behind = 0;
       if (pushed) {
         F.history.ahead = 0;
         F.history.upstream = true;
       }
-      return { pulled, pushed, ahead: F.history.ahead ?? 0, behind: F.history.behind ?? 0 };
+      // The counts as the pull found them (slate-core's `PullOutcome`).
+      return { pulled, pushed, ahead, behind };
+    }
+    case "space_remote":
+      return F.history.remoteUrl ?? null;
+    case "set_space_remote": {
+      const url = String(args.url);
+      F.history.remoteUrl = url;
+      F.history.remote = true;
+      return null;
+    }
+    case "test_space_remote":
+      if (String(args.url).includes("bad")) throw "remote unreachable";
+      return null;
+    case "clone_space": {
+      const name = String(args.name);
+      if (F.spaces.some((sp) => sp.name === name)) throw `\`${name}\` is listed twice`;
+      F.spaces = [...F.spaces, { name, path: String(args.folder), default: false, mcp: "read-write", exists: true }];
+      return F.spaces;
     }
     case "git_init":
       F.shown(args.space);

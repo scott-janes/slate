@@ -71,6 +71,7 @@
   import { loadHelp } from "./views";
   import Keybindings from "./Keybindings.svelte";
   import AgentSettings from "./agent/AgentSettings.svelte";
+  import SyncSettings from "./SyncSettings.svelte";
   import AgentsIcon from "@lucide/svelte/icons/bot";
   import { MODES } from "./modes";
   import SettingRow from "./SettingRow.svelte";
@@ -182,12 +183,15 @@
   const R: Record<keyof typeof FIXED_ROWS, Row> = FIXED_ROWS;
   const MCP_GROUP = "Claude's access (MCP)";
   const AUTO_GROUP = "Auto-commit";
+  const SYNC_GROUP = "Sync";
   const NOTIFY_GROUP = "Spaces that notify";
   /** Every row, the Spaces' too, for the section list and search. */
   const rows = $derived<Row[]>([
     ...Object.values(R),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: MCP_GROUP, label: sp.name, help: sp.path })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: AUTO_GROUP, label: `Auto-commit ${sp.name}`, help: "Keep this Space's history in git without thinking about it." })),
+    ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Sync ${sp.name}`, help: "This Space's remote: its URL, Test, Set and Sync now." })),
+    { section: "spaces" as const, group: SYNC_GROUP, label: "Clone a Space from a remote", help: "Clone a remote into a folder and add it as a Space." },
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
   const history = $derived(s.history ?? { quiet_seconds: 60, off: [] });
@@ -603,6 +607,15 @@
                     </SettingRow>
                   {/if}
                 {/each}
+              </div>
+            </fieldset>
+          {/if}
+
+          {#if groupShown(SYNC_GROUP)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{SYNC_GROUP}</legend>
+              <div class="panel">
+                <SyncSettings {spaces} {report} {notice} />
               </div>
             </fieldset>
           {/if}

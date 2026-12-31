@@ -14,7 +14,7 @@ to find a setting by what it does.
 | Preview | where the preview sits; scroll sync |
 | Search | semantic search on or off, and its model |
 | Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
-| Spaces | what agents may do in each Space; History: the auto-commit quiet period (5 seconds or more), and auto-commit per Space |
+| Spaces | what agents may do in each Space; History: the auto-commit quiet period (5 seconds or more), and auto-commit per Space; Sync: each Space's remote URL with Test, Set and Sync now, and Clone a Space from a remote |
 | Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, idle sessions, the exact commands, sw skills folder, Connect |
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |

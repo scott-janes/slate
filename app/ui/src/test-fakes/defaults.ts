@@ -343,6 +343,8 @@ export interface FakeHistory {
   review?: Record<string, { base: string; by: ChangedBy; who: string; time: number; reviewed?: { state: ReviewState; added: number; removed: number } }>;
   /** The repository has a remote (Push shows). */
   remote?: boolean;
+  /** The remote's URL (`space_remote`; null when it has none). */
+  remoteUrl?: string | null;
   /** The branch tracks an upstream. */
   upstream?: boolean;
   ahead?: number;

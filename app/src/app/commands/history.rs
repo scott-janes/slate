@@ -61,6 +61,59 @@ pub async fn sync(
     WindowSpace::new(&state.config, &space, watchers.get(&space)).sync()
 }
 
+/// The Space's remote URL, for Settings' Sync row (null: no remote).
+/// Settings names the Space itself (like `set_mcp_access`), so this works
+/// for any configured Space, not just the window's own.
+#[tauri::command]
+pub fn space_remote(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+) -> CommandResult<Option<String>> {
+    let _ = window;
+    WindowSpace::new(&state.config, &space, None).remote()
+}
+
+/// Points the Space's remote at `url` (creating it when there is none).
+#[tauri::command]
+pub fn set_space_remote(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    url: String,
+) -> CommandResult<()> {
+    let _ = window;
+    WindowSpace::new(&state.config, &space, None).set_remote(&url)
+}
+
+/// Is `url` reachable (`git ls-remote`)? Ok is a toast, Err an error one.
+#[tauri::command]
+pub fn test_space_remote(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    url: String,
+) -> CommandResult<()> {
+    let _ = window;
+    WindowSpace::new(&state.config, &space, None).test_remote(&url)
+}
+
+/// Clones `url` into `folder` and adds it as the Space `name`
+/// (off the main thread: a clone can take a while).
+#[tauri::command]
+pub async fn clone_space(
+    app: tauri::AppHandle,
+    name: String,
+    folder: String,
+    url: String,
+) -> CommandResult<Vec<SpaceInfo>> {
+    let state = app.state::<State>();
+    let folder = std::path::PathBuf::from(folder);
+    let added = super::clone_space(&state.config, &name, &folder, &url)?;
+    sync_watchers(&app);
+    Ok(added)
+}
+
 #[tauri::command]
 pub fn page_history(
     window: WebviewWindow,

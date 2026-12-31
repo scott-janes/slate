@@ -89,6 +89,24 @@ impl WindowSpace<'_> {
         })
     }
 
+    /// The Space's remote URL (`git remote get-url origin`), `None` with
+    /// no remote at all: Settings' Sync row reads this.
+    pub fn remote(&self) -> CommandResult<Option<String>> {
+        self.with(|space| Ok(space.remote()))
+    }
+
+    /// Points the Space's remote (`origin`) at `url`, creating it if the
+    /// Space has none yet.
+    pub fn set_remote(&self, url: &str) -> CommandResult<()> {
+        self.with(|space| space.set_remote(url).map_err(message))
+    }
+
+    /// Asks the remote at `url` for its branches (`git ls-remote`): Ok
+    /// when it answers, the git error as a message when it doesn't.
+    pub fn test_remote(&self, url: &str) -> CommandResult<()> {
+        self.with(|space| space.test_remote(url).map_err(message))
+    }
+
     /// `git init` in the Space's folder.
     pub fn git_init(&self) -> CommandResult<()> {
         self.with(|space| space.create().map_err(message))
@@ -196,6 +214,19 @@ impl WindowSpace<'_> {
             Ok(left)
         })
     }
+}
+
+/// Clones `url` into `folder` and adds it as the Space `name` (Settings'
+/// "Clone a Space from a remote…"). The clone happens first, so a Space is
+/// only listed once its folder is really there.
+pub fn clone_space(
+    config: &SpacesConfig,
+    name: &str,
+    folder: &std::path::Path,
+    url: &str,
+) -> CommandResult<Vec<SpaceInfo>> {
+    Space::clone_into(folder, url).map_err(message)?;
+    add_space(config, name, &folder.display().to_string())
 }
 
 /// Notes a batch of changes for auto-commit (unless it is off for the

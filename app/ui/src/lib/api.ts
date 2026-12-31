@@ -98,6 +98,14 @@ export const api = {
   /** Pushes the Space's branch to its remote. */
   push: (space: string) => invoke<void>("push", { space }),
   sync: (space: string) => invoke<SyncOutcome>("sync", { space }),
+  /** The Space's remote URL (null when it has none). */
+  spaceRemote: (space: string) => invoke<string | null>("space_remote", { space }),
+  /** Points the Space's remote at `url` (creating it when there is none). */
+  setSpaceRemote: (space: string, url: string) => invoke<void>("set_space_remote", { space, url }),
+  /** Is `url` reachable (`git ls-remote`)? Rejects with the git error. */
+  testSpaceRemote: (space: string, url: string) => invoke<void>("test_space_remote", { space, url }),
+  /** Clones `url` into `folder` and adds it as the Space `name`. */
+  cloneSpace: (name: string, folder: string, url: string) => invoke<SpaceInfo[]>("clone_space", { name, folder, url }),
   /** The commits that changed a Page, newest first. */
   pageHistory: (space: string, path: string) => invoke<Commit[]>("page_history", { space, path }),
   /** The Space's latest commits, newest first. */

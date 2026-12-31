@@ -63,6 +63,9 @@ rather than merging — merge by hand with `git` and sync again. The status
 bar shows ↑ahead / ↓behind once the branch tracks an upstream.
 **Push** in the History list only pushes.
 
+The remote is set in Settings → Spaces → Sync: the URL, Test, Set,
+Sync now, and Clone a Space from a remote.
+
 ## In the editor
 
 WRITE's gutter marks lines that differ from the last commit. On a line
