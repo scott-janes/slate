@@ -17,6 +17,9 @@ version (`make version V=…` sets it everywhere).
 - **Fixed: caches and data in the wrong folder.** With `XDG_CACHE_HOME` or
   `XDG_DATA_HOME` set, and always on Windows, 0.2.0 wrote straight into that
   folder rather than into `slate` in it. What it left there is moved in.
+- **Open in the agent's app:** Settings → Agents chooses whether Claude
+  Code and OpenCode open in a terminal or in their desktop app, for builds
+  and for Open in terminal. In the app the prompt is typed in; you send it.
 - **T3 Code:** "Open in terminal" opens the thread in T3 Code instead (it
   has no terminal) and no longer stops slate following the run; a few
   failed polls (T3 Code updating itself) don't end a run; starting a run

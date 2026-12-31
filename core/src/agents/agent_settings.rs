@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AgentKind, Terminal};
+use super::{AgentKind, OpensIn, RunMode, Terminal};
 use crate::platform::Os;
 
 /// One agent's command templates: words split on spaces, with
@@ -51,6 +51,10 @@ pub struct AgentsSettings {
     /// Terminal ([`AgentsSettings::terminal_for`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal: Option<Terminal>,
+    /// Where Claude Code's and OpenCode's interactive runs open: a terminal,
+    /// or their own app (T3 Code's are always in T3 Code).
+    pub claude_opens: OpensIn,
+    pub opencode_opens: OpensIn,
     /// The sw plugin's `skills/` folder, for agents that can't run `/sw:`
     /// commands (OpenCode, T3 Code): their prompt names the skill's
     /// `SKILL.md`.
@@ -106,6 +110,8 @@ impl Default for AgentsSettings {
             default: AgentKind::Claude,
             idle_minutes: 30,
             terminal: None,
+            claude_opens: OpensIn::Terminal,
+            opencode_opens: OpensIn::Terminal,
             sw_skills: String::new(),
             run_mode: RunModeDefault::Auto,
             max_at_once: 3,
@@ -149,6 +155,7 @@ impl AgentsSettings {
                     || self.default == AgentKind::OpenCode
                     || self.sw_skills != plain.sw_skills
                     || self.opencode != plain.opencode
+                    || self.opencode_opens != plain.opencode_opens
             }
             AgentKind::T3 => {
                 found
@@ -173,6 +180,23 @@ impl AgentsSettings {
             } else {
                 Terminal::Terminal
             })
+    }
+
+    /// Where `agent`'s interactive runs and sessions open.
+    pub fn opens(&self, agent: AgentKind) -> OpensIn {
+        match agent {
+            AgentKind::Claude => self.claude_opens,
+            AgentKind::OpenCode => self.opencode_opens,
+            AgentKind::T3 => OpensIn::App,
+        }
+    }
+
+    /// `mode`, in the agent's app when an interactive run opens there.
+    pub fn run_mode_of(&self, agent: AgentKind, mode: RunMode) -> RunMode {
+        match (mode, self.opens(agent)) {
+            (RunMode::Terminal, OpensIn::App) => RunMode::App,
+            _ => mode,
+        }
     }
 
     pub fn commands(&self, agent: AgentKind) -> &AgentCommands {

@@ -119,6 +119,21 @@ describe("running an agent", () => {
     expect(screen.queryByRole("region", { name: "Agent panel" })).toBeNull();
   });
 
+  it("a ticket opens in the agent's app when Settings says so, and the notice says to press Enter there", async () => {
+    const settings = { ...defaultSettings(), agents: { ...defaultAgents(), claude_opens: "app" as const } };
+    const backend = await start(TICKET, { settings });
+    await userEvent.click(await screen.findByRole("button", { name: "More ways to run" }));
+    expect(screen.getByRole("menuitem", { name: "Open in the Claude app" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await focusEditor();
+
+    await userEvent.keyboard(" aa");
+
+    await waitFor(() => expect(backend.agentRuns).toHaveLength(1));
+    expect(backend.agentRuns[0].mode).toBe("app");
+    await waitFor(() => expect(notice()).toHaveTextContent("Opened the Claude app: press Enter there to send the prompt"));
+  });
+
   it("the palette lists both ways to run, beside Copy for Claude", async () => {
     await start(PLAN);
     await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
@@ -304,6 +319,17 @@ describe("the sw plugin on start", () => {
 });
 
 describe("Settings → Agents", () => {
+  it("Claude Code opens in a terminal or its app, saved in the settings", async () => {
+    const backend = await start(PLAN);
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(await screen.findByRole("tab", { name: /Agents/ }).catch(() => screen.getByRole("button", { name: /Agents/ })));
+
+    await userEvent.selectOptions(await screen.findByLabelText("Claude Code opens in"), "The Claude app");
+
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { claude_opens: "app" } } }));
+    expect(screen.queryByLabelText("OpenCode opens in")).toBeNull();
+  });
+
   async function openAgents(options: Parameters<typeof fakeBackend>[1] = {}) {
     const backend = await start(PLAN, options);
     await userEvent.keyboard("{Meta>},{/Meta}");

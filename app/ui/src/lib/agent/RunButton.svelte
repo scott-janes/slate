@@ -13,6 +13,7 @@
   import { tick } from "svelte";
   import { type AgentKind, type NextStep, type TicketRun, api } from "../api";
   import { latest } from "../latest";
+  import { openLabel } from "./names";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
   import { ANYWAY_LABEL, WORKTREE_LABEL, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
 
@@ -110,7 +111,7 @@
     ...(ticketRun?.tickets.length && onoptions ? [{ id: "options", label: "Run with options…", detail: "SPC a o", run: onoptions, needsAgent: true }] : []),
     { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
     // T3 Code has no terminal: its steps run in the background only.
-    ...(held || step?.agent === "t3" ? [] : [{ id: "terminal", label: "Open in terminal", run: () => onrun(null, "terminal"), needsAgent: true }]),
+    ...(held || step?.agent === "t3" ? [] : [{ id: "terminal", label: openLabel(step?.agent, agents.opens(step?.agent)), run: () => onrun(null, "terminal"), needsAgent: true }]),
   ]);
 
   async function show() {

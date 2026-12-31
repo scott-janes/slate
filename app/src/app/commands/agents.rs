@@ -389,7 +389,8 @@ pub fn agent_new_session(
 /// Open in terminal: the plan's session (or `session`, `<agent>:<id>`,
 /// from the Sessions view), interactively (its process here ends). T3 Code
 /// has no terminal session: its thread opens in T3 Code, and a run of it
-/// goes on.
+/// goes on. With `claude_opens`/`opencode_opens` = `app` it opens in the
+/// agent's app instead.
 #[tauri::command]
 pub async fn agent_open_terminal(
     app: tauri::AppHandle,
@@ -429,6 +430,18 @@ pub async fn agent_open_terminal(
             RunMode::Headless,
             link,
         ));
+    }
+    if settings.opens(session.agent) == slate_core::agents::OpensIn::App {
+        let cli = env.find(&settings, session.agent);
+        let cli = cli.map_or(session.agent.name().to_string(), |c| {
+            c.display().to_string()
+        });
+        // The app takes the session over, as a terminal does.
+        state.agents.stop(&space, &plan);
+        let command = state
+            .agents
+            .open_session_in_app(&session, &cli, &cwd, &env.child_path())?;
+        return Ok(opened(space, path, in_plan, session, RunMode::App, command));
     }
     if let Some(cli) = env.find(&settings, session.agent) {
         let commands = super::settings_mut(&mut settings, session.agent);

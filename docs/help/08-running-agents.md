@@ -16,7 +16,7 @@ the same work: the command it runs is the one Copy for Claude copies.
 | Step | Runs |
 |---|---|
 | grill, spec, tickets, check | in the background: the Agent panel shows it |
-| build, pickup | in a terminal (Settings → Agents says which) |
+| build, pickup | in a terminal, or the agent's own app: Settings → Agents says which |
 
 That's your default agent — **▾** or **Run with options…** picks another
 for one run, and Settings → Agents sets the agent and model each step
@@ -30,6 +30,22 @@ Code** link to stop it in T3 Code. A
 worktree build adds its worktree to T3 Code as a project of its own, so
 its thread works in the worktree; T3 Code keeps that project, and its
 threads, after slate removes the merged worktree.
+
+## A terminal or the app
+
+Settings → Agents → **Claude Code opens in** (and **OpenCode opens in**)
+chooses where builds and **Open in terminal** go: a terminal, or the
+agent's desktop app. In the app:
+
+- a run opens a new session in the right folder with the prompt typed in.
+  You press Enter to send it, and choose the model there;
+- the app makes that session, so slate doesn't list it, resume it or show
+  that it is working. The ticket's status still moves as the agent writes it;
+- a session from the Agent panel opens there by its id, and goes on in the
+  app. For Claude that needs Claude Code 2.1.285 or later, signed in with a
+  subscription.
+
+Grills, specs and tickets still run in the Agent panel with Claude Code.
 
 ## Where it runs
 

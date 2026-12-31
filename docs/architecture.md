@@ -469,7 +469,10 @@ is `space-format/` (start at its `index.md`).
   `with_log`, each headless run's agent activity through `with_activity`
   (working on a run, waiting at Claude's `result`, gone at exit, Stop or
   a terminal T3 status),
-  `agent-event`s, `open_terminal`: `agents/terminals.rs` gives the
+  `agent-event`s, `runs/desktop.rs` a run or session that opens in the agent's own app
+  (`OpensIn::App`, `RunMode::App`; the links are core's `agents/apps.rs`: a
+  new session has the prompt typed in and no id slate knows, so the run has
+  no session and the plan's stays), `open_terminal`: `agents/terminals.rs` gives the
   commands to try in order per `Os` (Linux: `x-terminal-emulator` and the
   desktops' terminals; Windows: `wt`, else PowerShell); WezTerm spawn when `wezterm
   cli list` succeeds, else a detached `wezterm start`; a titled run (a

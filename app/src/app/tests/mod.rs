@@ -3,6 +3,7 @@
 use super::*;
 use slate_core::cards::CardStatus;
 
+mod agent_apps;
 mod agents;
 mod board;
 mod capture;

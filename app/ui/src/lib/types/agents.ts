@@ -30,8 +30,11 @@ export interface ModelOptions {
 
 export type AgentTerminal = "wezterm" | "terminal" | "ghostty" | "iterm";
 
-/** How a run happens: headless (streamed into the Agent panel) or in a terminal. */
-export type RunMode = "headless" | "terminal";
+/** Where an agent's interactive runs and sessions open: a terminal or its own app. */
+export type OpensIn = "terminal" | "app";
+
+/** How a run happens: headless (streamed into the Agent panel), in a terminal, or in the agent's app. */
+export type RunMode = "headless" | "terminal" | "app";
 
 export interface AgentsSettings {
   default: AgentKind;
@@ -39,6 +42,9 @@ export interface AgentsSettings {
   idle_minutes: number;
   /** Where terminal runs open; absent or null: WezTerm when installed, else Terminal. */
   terminal?: AgentTerminal | null;
+  /** Where Claude Code's and OpenCode's interactive runs open (T3 Code's: always T3 Code). */
+  claude_opens: OpensIn;
+  opencode_opens: OpensIn;
   /** The sw plugin's `skills/` folder, for OpenCode (which can't run `/sw:` commands). */
   sw_skills: string;
   /** What a plan's Run does by default: `auto` runs 2+ ready tickets in parallel; `one` builds one ticket. */

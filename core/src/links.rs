@@ -126,7 +126,7 @@ impl fmt::Display for Link {
 }
 
 /// Percent-encodes everything but unreserved URL characters.
-fn encode(segment: &str) -> String {
+pub(crate) fn encode(segment: &str) -> String {
     segment
         .bytes()
         .map(|b| match b {

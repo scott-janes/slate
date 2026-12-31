@@ -230,7 +230,7 @@ fn send_answers_on_a_round_about_an_inbox_page_continues_its_triage_session() {
     assert_eq!(answers.cwd, triage.cwd);
 }
 
-fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
+pub(super) fn put_plan(root: &std::path::Path) -> std::path::PathBuf {
     let space = root.join("notes");
     std::fs::create_dir_all(space.join("plans/v1/tickets")).unwrap();
     std::fs::write(

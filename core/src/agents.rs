@@ -16,9 +16,11 @@ use crate::claude::{ForClaude, SwCommand};
 use crate::spaces::Space;
 
 mod agent_settings;
+mod apps;
 mod terminals;
 pub use crate::platform::{child_path, extra_bin_dirs, find_program};
 pub use agent_settings::{AgentCommands, AgentsSettings, RunModeDefault, StepChoice, T3Output};
+pub use apps::{AppSession, OpensIn, app_new_session, app_session, link_handler, open_link};
 pub use terminals::{Terminal, terminal_commands, wezterm_list, wezterm_spawn, wezterm_start};
 
 /// The frontmatter key an older `plan.md` held its agent session in
@@ -89,6 +91,8 @@ pub enum RunMode {
     Headless,
     /// A new terminal window running the interactive command.
     Terminal,
+    /// A new session in the agent's own app, the prompt typed in ([`OpensIn`]).
+    App,
 }
 
 impl SwCommand {
