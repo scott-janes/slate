@@ -314,6 +314,17 @@ describe("the Board card's run icon", () => {
     expect(backend.of("agent_run")).toHaveLength(0);
   });
 
+  it("a held card is let go once a sync brings its review from another computer", async () => {
+    const backend = await board(held());
+    expect(runIconOf("Board")).toHaveAccessibleName("Review first: Board");
+
+    // No Page changes on disk: only the lists of reviewed Pages did.
+    backend.reviewGate.delete(TICKET);
+    await backend.committed();
+
+    await waitFor(() => expect(runIconOf("Board")).toHaveAccessibleName("Run: Build TICK-021"));
+  });
+
   it("R on a held card opens it in REVIEW too", async () => {
     const backend = await board(held());
     // The Board card is the first in Doing, the third column: the first key

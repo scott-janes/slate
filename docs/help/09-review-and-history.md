@@ -44,6 +44,32 @@ When every hunk is accepted or reverted, REVIEW moves to the next Page. If
 the Page changes again later it comes back, diffed against what you
 accepted.
 
+### On more than one computer
+
+In a Space that syncs, what you review on one computer is reviewed on the
+others after their next sync, their Board cards included, and what waits on
+one waits on all, a new computer too. If the Page changes again, only what is
+new since the review waits, on every computer. A Page you have reviewed only
+in part stays so on this computer until you finish it.
+
+slate keeps this in hidden files in the Space (`.slate/reviewed/`, in each
+project's folder), a file for each computer, and commits them as `slate:
+reviewed 3 pages`, apart from your Pages and not shown in History.
+
+- **Update slate on each computer.** An older one ignores the files and goes
+  by its own reviews. The reviews made before the update are shared from the
+  computer the Space began on; a computer that got it from a server or
+  another remote keeps its older ones to itself.
+- Until the computer the Space began on has updated and synced, a Space
+  brought to a computer starts with nothing to review: what it held when it
+  came counts as reviewed. After that, what is still unreviewed shows there
+  too.
+- With auto-commit off for a Space, the files wait for you to commit them, as
+  your Pages do: until you do, and push, reviews stay on this computer.
+- A Space that is a folder of a bigger repository is never merged by slate:
+  if you review on two computers between syncs, pull with git yourself.
+- A private project's reviews stay on this computer with it.
+
 ## History
 
 Under the diff, **History** lists the Page's commits: who made each (you,

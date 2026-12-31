@@ -99,7 +99,7 @@ seconds, notices five, and × dismisses one.
 | `~/.config/slate/config.toml` | the Spaces and every setting |
 | `~/.config/slate/session.toml` | open windows: each one's Space, Page and mode |
 | `~/.config/slate/pins.toml` | pins |
-| `<data root>/<space>/` | trash, conflict copies and what you've reviewed (`review.json`) |
+| `<data root>/<space>/` | trash, conflict copies, what you've reviewed (`review.json`) and this computer's name in the lists of reviewed Pages (`computer-id`, random) |
 | `<data root>/runs/` | each plan's agent runs and its current session |
 | `<cache root>/<space>/` | the search index and semantic vectors |
 | `<cache root>/.models` | the semantic search model |
@@ -125,6 +125,7 @@ A Space's own files:
 | `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow` |
 | `templates/` | your templates |
 | `reviews/weekly/` | the weekly reviews |
+| `.slate/reviewed/`, also in each project's folder | hidden, slate's own: the Pages reviewed, a file for each computer, in a Space with a remote |
 
 A project map row:
 

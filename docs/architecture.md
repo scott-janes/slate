@@ -257,14 +257,31 @@ is `space-format/` (start at its `index.md`).
   highlights.
 - `review.rs` is REVIEW: outside changes in the last week, diffed against
   what was last reviewed (kept in the Space's data folder's `review.json`
-  via `Review::of`, never in the Space), hunks accepted or reverted. The
+  via `Review::of`), hunks accepted or reverted. `review/shared.rs` shares
+  the finished reviews with the Space's other computers: `Review::share`
+  writes this computer's lists, hidden files in each project's folder
+  (`docs/space-format/reviewed.md`), only where there is a remote, and
+  `lists_to_commit` gives them to `AutoCommit`, which commits them apart
+  from Pages (`history/lists.rs`). `review/look.rs` (`Review::look`) puts
+  together what REVIEW goes by, everything it needs of git's objects in one
+  `cat-file --batch` (`history/batch.rs`): the newest review of each changed
+  Page, from here or a list. `review/changes.rs` is the outside commits and
+  `Seen`, whether the reviewer had one: reachable from their HEAD then, from
+  one `rev-list` of the window however many reviews ask. A reviewed Page is
+  pending when its text differs and there is an outside commit they didn't
+  have, or a later uncommitted change; without a known HEAD the times decide.
+  While no list is complete (`Shared::complete`), what a Space held when it
+  came to this computer counts as reviewed: commits reachable from its
+  `Space::arrival` (`history/remote.rs`: the last `clone: ` line of the repository's reflog, git's own or the one
+  `join_remote` writes when it fills an empty Space) are left out, and so are
+  reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
   `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
   groups, and `list` leaves out Pages under a plan done more than
-  `FINISHED_DAYS` (7) ago. `Space::review_gate` is the review gate: the
+  `FINISHED_DAYS` (7) ago. `Space::review_gate` (`review/gate.rs`) is the review gate: the
   specs and tickets with a pending change (only those candidates are
   diffed, their bases read in one `git cat-file --batch`,
   `Space::pages_at`), in projects whose `_config.md` row doesn't say
@@ -416,7 +433,10 @@ is `space-format/` (start at its `index.md`).
     it takes the watcher batches (`note_changes`: an outside write is
     Claude's when presence shows an MCP session wrote it), ticks every
     second (`commit_due`, `history-changed` to the windows) and flushes on
-    exit.
+    exit. `share_reviews` writes the lists of reviewed Pages and notes them
+    there, off the main thread: for a Space just reviewed in, for every
+    Space at start and every five minutes (older reviews move over so), and
+    for one that has just got a remote.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),

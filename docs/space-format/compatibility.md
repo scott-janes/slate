@@ -22,6 +22,9 @@ attributes on each grill question. That format is valid here:
   the way.
 - `Projects/<slug>/…` (capitalised) gives the project exactly like
   `projects/<slug>/…`.
+- The lists of [reviewed Pages](reviewed.md) (since 0.3.2) are hidden files
+  without `.md`, which a slate before them, and any other tool that skips
+  hidden files, leaves alone: it goes by the reviews of its own computer.
 - SilverBullet query pages (`Board.md`, `Today.md`) are ordinary Pages.
 
 #### Example: compat-full-attribute-card
@@ -142,7 +145,8 @@ mcp = "read-only"
 
 ## What slate keeps outside a Space
 
-Nothing slate writes for itself goes in a Space. It keeps two folders, so
+Nothing slate writes for itself goes in a Space, but for the lists of
+[reviewed Pages](reviewed.md), which its computers share. It keeps two folders, so
 that a Caches clean-up (macOS may empty `~/Library/Caches` when the disk is
 low) only ever costs what slate can build again:
 
@@ -151,7 +155,7 @@ low) only ever costs what slate can build again:
 | `<cache root>/<space>/` | the search index (`search/`) and semantic vectors (`semantic/`) | rebuilt on the next search |
 | `<cache root>/.models/` | the semantic search model | downloaded again when you turn semantic search on |
 | `<cache root>/.presence/` | which Pages an MCP session wrote lately | written again by the next session |
-| `<data root>/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped) and `review.json` (what REVIEW last saw you review) | lost: keep it |
+| `<data root>/<space>/` | `trash/` (deleted Pages), `conflicts/` (the side of a conflict you dropped), `review.json` (what REVIEW last saw you review, the text of each Page and what you have reviewed only part of) and `computer-id` (this computer's name in the Space's lists of [reviewed Pages](reviewed.md)) | lost: keep it |
 | `<data root>/runs/` | each plan's (or lone Page's) agent run log (`<uid>.jsonl`) | lost: keep it |
 | `<data root>/.plugin/` | slate's copy of the sw plugin it ships (the skills OpenCode follows) | copied again from slate.app on the next start |
 
