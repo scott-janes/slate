@@ -32,7 +32,12 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<Vec<u8>>>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
-            let rel = path.strip_prefix(root).unwrap().display().to_string();
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .display()
+                .to_string()
+                .replace('\\', "/");
             if rel == ".git" {
                 continue;
             }
@@ -72,7 +77,7 @@ fn opening_a_space_as_the_app_does_changes_no_byte_adds_no_folder_and_commits_no
     std::fs::write(
         root.path().join("config/config.toml"),
         format!(
-            "[[space]]\nname = \"notes\"\npath = \"{}\"\n",
+            "[[space]]\nname = \"notes\"\npath = '{}'\n",
             space_dir.display()
         ),
     )

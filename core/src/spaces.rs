@@ -393,8 +393,7 @@ pub(crate) fn write_atomically(dir: &Path, name: &str, text: &str) -> std::io::R
         .suffix(".partial")
         .tempfile_in(dir)?;
     temp.write_all(text.as_bytes())?;
-    temp.persist(dir.join(name)).map_err(|e| e.error)?;
-    Ok(())
+    crate::platform::persist(temp, &dir.join(name))
 }
 
 /// Makes `dir/name` holding `text` through a hidden temp file and a link,

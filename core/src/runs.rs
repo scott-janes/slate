@@ -171,7 +171,7 @@ impl RunLog {
                     .dir
                     .join(format!(".{}.session.partial", file_name(plan_uid)));
                 std::fs::write(&tmp, format!("{s}\n"))?;
-                std::fs::rename(tmp, file)
+                crate::platform::replace_file(&tmp, &file)
             }
             None => match std::fs::remove_file(file) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -242,7 +242,7 @@ impl RunLog {
             .map(|r| serde_json::to_string(r).expect("a run serialises") + "\n")
             .collect();
         std::fs::write(&tmp, text)?;
-        std::fs::rename(tmp, file)?;
+        crate::platform::replace_file(&tmp, &file)?;
         Ok(gone.len())
     }
 }

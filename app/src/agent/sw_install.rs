@@ -354,6 +354,11 @@ mod tests {
         }
     }
 
+    /// `path` as it is in a command slate shows or runs.
+    fn quoted(path: &Path) -> String {
+        slate_core::agents::shell_quote(&path.display().to_string())
+    }
+
     fn listing(fake: &FakeRunner, json: &str) {
         fake.answers
             .lock()
@@ -414,7 +419,7 @@ mod tests {
             fix.command,
             format!(
                 "{CLI} plugin marketplace add {}\n{CLI} plugin install sw@slate",
-                copy.display()
+                quoted(&copy)
             )
         );
         assert!(
@@ -428,7 +433,7 @@ mod tests {
             old.fix.unwrap().command,
             format!(
                 "{CLI} plugin uninstall sw@agentic-workflow --scope user\n{CLI} plugin marketplace add {}\n{CLI} plugin install sw@slate",
-                copy.display()
+                quoted(&copy)
             )
         );
     }
@@ -441,8 +446,8 @@ mod tests {
         let copy = root.path().join("data/.plugin");
         let from = |folder: &Path| {
             format!(
-                r#"[{{"id":"sw@slate","version":"0.1.0","scope":"user","readFromFolder":"{}"}}]"#,
-                folder.display()
+                r#"[{{"id":"sw@slate","version":"0.1.0","scope":"user","readFromFolder":{:?}}}]"#,
+                folder.display().to_string()
             )
         };
 
@@ -465,7 +470,7 @@ mod tests {
             repo.fix
                 .unwrap()
                 .command
-                .contains(&format!("plugin marketplace add {}", copy.display()))
+                .contains(&format!("plugin marketplace add {}", quoted(&copy)))
         );
     }
 
@@ -492,7 +497,7 @@ mod tests {
             [
                 format!("{CLI} plugin list --json"),
                 format!("{CLI} plugin uninstall sw@agentic-workflow --scope user"),
-                format!("{CLI} plugin marketplace add {}", copy.display()),
+                format!("{CLI} plugin marketplace add {}", quoted(&copy)),
                 format!("{CLI} plugin install sw@slate"),
             ]
         );
@@ -524,7 +529,7 @@ mod tests {
         let fake = FakeRunner::default();
         listing(&fake, "[]");
         fake.answers.lock().unwrap().insert(
-            format!("marketplace add {}", copy.display()),
+            format!("marketplace add {}", quoted(&copy)),
             (1, "✘ Failed to add marketplace\n".into()),
         );
 
@@ -534,7 +539,7 @@ mod tests {
             err,
             format!(
                 "`{CLI} plugin marketplace add {}` failed: ✘ Failed to add marketplace",
-                copy.display()
+                quoted(&copy)
             )
         );
         assert!(
@@ -629,8 +634,8 @@ mod tests {
     /// `sw@slate` at `version`, loading from `root`'s copy.
     fn ours(root: &Path, version: &str) -> String {
         format!(
-            r#"[{{"id":"sw@slate","version":"{version}","scope":"user","readFromFolder":"{}"}}]"#,
-            root.join("data/.plugin").display()
+            r#"[{{"id":"sw@slate","version":"{version}","scope":"user","readFromFolder":{:?}}}]"#,
+            root.join("data/.plugin").display().to_string()
         )
     }
 

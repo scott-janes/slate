@@ -1,12 +1,18 @@
 //! What differs between macOS, Linux and Windows when slate starts other
 //! programs: where CLIs live ([`find_program`], [`extra_bin_dirs`]), how one
 //! is started without a console window flashing up ([`command`]), and an
-//! AppImage's own environment kept out of it. [`Os`] is passed in where a
+//! AppImage's own environment kept out of it. Also what differs in files:
+//! names ([`Os::file_name`]) and replacing one ([`replace_file`],
+//! [`persist`]). [`Os`] is passed in where a
 //! test should cover another system than the one it runs on.
 
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
+
+use tempfile::NamedTempFile;
 
 /// The desktop systems slate runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +51,21 @@ impl Os {
             .iter()
             .map(|e| format!("{name}{}", e.to_ascii_lowercase()))
             .collect()
+    }
+
+    /// `title` as a file name: `/` and `\` become `-`, and on Windows so
+    /// does what it allows in no file name; leading dots go.
+    pub fn file_name(self, title: &str) -> String {
+        let refused = |c: char| {
+            matches!(c, '/' | '\\')
+                || self == Os::Windows
+                    && (c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        };
+        title
+            .replace(refused, "-")
+            .trim_start_matches('.')
+            .trim()
+            .to_string()
     }
 
     /// Folders under `home` and beyond that CLIs are installed in but a GUI
@@ -228,4 +249,44 @@ pub fn with_program(template: &str, program: &Path) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// How often, and how long apart, replacing a file is tried again on
+/// Windows: under a second in all.
+const REPLACE_TRIES: u32 = 40;
+const REPLACE_WAIT: Duration = Duration::from_millis(20);
+
+/// `replace`, again while Windows says access is denied: it refuses to
+/// replace a file another program (or thread) has open or is replacing
+/// right then, a virus scanner say.
+fn while_busy(mut replace: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    let mut tries = if cfg!(windows) { REPLACE_TRIES } else { 0 };
+    loop {
+        match replace() {
+            Err(e) if tries > 0 && e.kind() == io::ErrorKind::PermissionDenied => {
+                tries -= 1;
+                std::thread::sleep(REPLACE_WAIT);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Renames the file `from` to `to`, replacing what is there.
+pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    while_busy(|| std::fs::rename(from, to))
+}
+
+/// Puts the temp file at `to`, replacing what is there.
+pub fn persist(temp: NamedTempFile, to: &Path) -> io::Result<()> {
+    let mut temp = Some(temp);
+    while_busy(|| {
+        let Some(file) = temp.take() else {
+            return Ok(());
+        };
+        file.persist(to).map(drop).map_err(|e| {
+            temp = Some(e.file);
+            e.error
+        })
+    })
 }

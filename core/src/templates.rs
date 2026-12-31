@@ -8,6 +8,7 @@ use jiff::civil::Date;
 
 use crate::format::Document;
 use crate::pages::{Author, PageError, Written};
+use crate::platform::Os;
 use crate::spaces::Space;
 
 const FOLDER: &str = "templates";
@@ -276,11 +277,7 @@ fn fill(text: &str, values: &BTreeMap<String, String>) -> String {
     out
 }
 
-/// A title as a file name: `/` and `\` become `-`, leading dots go.
+/// A title as a file name on this system ([`Os::file_name`]).
 pub(crate) fn file_name(title: &str) -> String {
-    title
-        .replace(['/', '\\'], "-")
-        .trim_start_matches('.')
-        .trim()
-        .to_string()
+    Os::HERE.file_name(title)
 }

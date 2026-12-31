@@ -84,7 +84,7 @@ impl SessionPresence {
         let file = dir.join(format!("{}.json", file_name(&self.id)));
         let tmp = dir.join(format!(".{}.json.partial", file_name(&self.id)));
         std::fs::write(&tmp, serde_json::to_vec(self).expect("presence serialises"))?;
-        std::fs::rename(tmp, file)
+        crate::platform::replace_file(&tmp, &file)
     }
 }
 

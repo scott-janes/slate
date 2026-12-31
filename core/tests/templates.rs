@@ -162,7 +162,13 @@ fn a_target_path_is_a_page_or_a_folder_and_the_title_makes_a_safe_file_name() {
         create("Week 3", Some("projects/aeris/retros")).unwrap(),
         "projects/aeris/retros/Week 3.md"
     );
-    assert_eq!(create("a/b: c", None).unwrap(), "inbox/a-b: c.md");
+    // Windows allows no `:` in a file name.
+    let safe = if cfg!(windows) {
+        "inbox/a-b- c.md"
+    } else {
+        "inbox/a-b: c.md"
+    };
+    assert_eq!(create("a/b: c", None).unwrap(), safe);
 }
 
 #[test]

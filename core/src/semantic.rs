@@ -341,9 +341,7 @@ impl SemanticIndex {
         let mut file =
             tempfile::NamedTempFile::new_in(&self.dir).map_err(|e| failed(e.to_string()))?;
         std::io::Write::write_all(&mut file, &bytes).map_err(|e| failed(e.to_string()))?;
-        file.persist(self.dir.join(FILE))
-            .map_err(|e| failed(e.to_string()))?;
-        Ok(())
+        crate::platform::persist(file, &self.dir.join(FILE)).map_err(|e| failed(e.to_string()))
     }
 
     /// The Pages closest in meaning to `query`, best first, at most `limit`.

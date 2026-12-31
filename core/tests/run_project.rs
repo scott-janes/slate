@@ -398,20 +398,24 @@ fn a_repo_with_a_bar_or_a_line_break_or_holding_the_space_is_refused() {
     let space = TempSpace::new();
     space.put("_config.md", MAP);
     space.put("plans/x/plan.md", "# X\n");
-    let bar = repo(&space, "git/a|b");
-    let line = repo(&space, "git/a\nb");
+    // Windows has no such folder names.
+    let odd = if cfg!(windows) {
+        vec![]
+    } else {
+        vec![
+            (repo(&space, "git/a|b").display().to_string(), "`|`"),
+            (repo(&space, "git/a\nb").display().to_string(), "line break"),
+        ]
+    };
     let spaces = space.spaces();
     let s = spaces.default_space();
     let home = space.home();
 
-    for (repo, why) in [
-        (bar.display().to_string(), "`|`"),
-        (line.display().to_string(), "line break"),
-        (
-            space.root().display().to_string(),
-            "holds the Space's folder",
-        ),
-    ] {
+    let holds = (
+        space.root().display().to_string(),
+        "holds the Space's folder",
+    );
+    for (repo, why) in odd.into_iter().chain([holds]) {
         let err = s
             .set_run_project(
                 "plans/x/plan.md",
