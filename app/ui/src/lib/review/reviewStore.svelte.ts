@@ -3,8 +3,8 @@
 // Pages changed outside slate, the one selected and its diff, the hunk in
 // hand, side-by-side or inline, the selected Page's history and the
 // Space's log, and a commit shown in place of the review. Accepting writes
-// nothing to the Space (slate-core keeps what you reviewed in the cache
-// folder); reverting writes the Page through `coreEdit`, so the open Page is
+// no Page (slate-core keeps what you reviewed in the data folder and, for
+// your other computers, in hidden files); reverting writes the Page through `coreEdit`, so the open Page is
 // saved first and shows the write.
 import { syncText } from "../syncText";
 import {

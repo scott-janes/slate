@@ -40,6 +40,8 @@ pub async fn upload_to_server(
     stepping(window.clone(), move |state, step| {
         let done =
             super::upload_to_server(&state.config, &state.syncs, &space, login, open_web, step);
+        // Another computer may get it from there now: what is reviewed goes too.
+        state.reviewed.locked().insert(space.clone());
         let _ = window.emit(HISTORY_EVENT, &space);
         done
     })

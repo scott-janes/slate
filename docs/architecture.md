@@ -162,7 +162,9 @@ is `space-format/` (start at its `index.md`).
   (Claude `/sw:<cmd>`, OpenCode
   and T3 Code told to read the skill's SKILL.md; a headless run's prompt ends with
   `PANEL_NOTE`, `[slate panel run] …`, so the skills ask through a question
-  round and `wait_for_answers` and use no shell), the exact headless / interactive /
+  round and `wait_for_answers` and use no shell; a T3 Code run's with
+  `T3_NOTE` instead, which asks for the question round but leaves it the
+  shell, since slate doesn't limit its tools), the exact headless / interactive /
   terminal command lines (never skipping permissions, carrying the
   run's model where it applies: `--model` for Claude and OpenCode,
   `--provider` + `--model` on a new T3 thread, `t3 thread configure` before
@@ -257,14 +259,31 @@ is `space-format/` (start at its `index.md`).
   highlights.
 - `review.rs` is REVIEW: outside changes in the last week, diffed against
   what was last reviewed (kept in the Space's data folder's `review.json`
-  via `Review::of`, never in the Space), hunks accepted or reverted. The
+  via `Review::of`), hunks accepted or reverted. `review/shared.rs` shares
+  the finished reviews with the Space's other computers: `Review::share`
+  writes this computer's lists, hidden files in each project's folder
+  (`docs/space-format/reviewed.md`), only where there is a remote, and
+  `lists_to_commit` gives them to `AutoCommit`, which commits them apart
+  from Pages (`history/lists.rs`). `review/look.rs` (`Review::look`) puts
+  together what REVIEW goes by, everything it needs of git's objects in one
+  `cat-file --batch` (`history/batch.rs`): the newest review of each changed
+  Page, from here or a list. `review/changes.rs` is the outside commits and
+  `Seen`, whether the reviewer had one: reachable from their HEAD then, from
+  one `rev-list` of the window however many reviews ask. A reviewed Page is
+  pending when its text differs and there is an outside commit they didn't
+  have, or a later uncommitted change; without a known HEAD the times decide.
+  While no list is complete (`Shared::complete`), what a Space held when it
+  came to this computer counts as reviewed: commits reachable from its
+  `Space::arrival` (`history/remote.rs`: the last `clone: ` line of the repository's reflog, git's own or the one
+  `join_remote` writes when it fills an empty Space) are left out, and so are
+  reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
   `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
   groups, and `list` leaves out Pages under a plan done more than
-  `FINISHED_DAYS` (7) ago. `Space::review_gate` is the review gate: the
+  `FINISHED_DAYS` (7) ago. `Space::review_gate` (`review/gate.rs`) is the review gate: the
   specs and tickets with a pending change (only those candidates are
   diffed, their bases read in one `git cat-file --batch`,
   `Space::pages_at`), in projects whose `_config.md` row doesn't say
@@ -427,7 +446,10 @@ is `space-format/` (start at its `index.md`).
     it takes the watcher batches (`note_changes`: an outside write is
     Claude's when presence shows an MCP session wrote it), ticks every
     second (`commit_due`, `history-changed` to the windows) and flushes on
-    exit.
+    exit. `share_reviews` writes the lists of reviewed Pages and notes them
+    there, off the main thread: for a Space just reviewed in, for every
+    Space at start and every five minutes (older reviews move over so), and
+    for one that has just got a remote.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -463,9 +485,12 @@ is `space-format/` (start at its `index.md`).
     the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run
     with its step's agent and model, a plan's sessions;
     `agent_model_options` the model pickers: Claude's static aliases — no
-    CLI lists them —, `opencode models`, T3 Code's providers from its
-    `settings.json` (its model ids live inside a registered project, so
-    the model is typed).
+    CLI lists them —, `opencode models`, and T3 Code's (`agent/t3_models.rs`):
+    `local_t3_providers` reads this computer's providers (T3's
+    `settings.json`) and their models (T3's cached `model-manifest.json`,
+    `opencode models`, `pi --list-models`: T3's CLI lists none), and
+    `t3_options` turns such a list, wherever it came from, into options. A
+    step's T3 model is saved as `provider: model` (`agents::t3_pair`).
     `setup.rs` refreshes the copy on start; a failure is
     kept for Connect's skills row.
   - `setup.rs` `run`: plugins, `State`, the background threads (idle
@@ -747,7 +772,9 @@ is `space-format/` (start at its `index.md`).
   `AgentPanel.svelte` (the bottom panel), `AgentSettings.svelte` (Settings →
   Agents with Connect, `StepSettings.svelte`'s Steps table: each sw step's
   agent and model, and `ModelPicker.svelte` per agent: the discovered
-  models with Refresh, free-text when a list can't be found),
+  models with Refresh, free-text when a list can't be found; every
+  Settings row is `SettingRow.svelte` or the `.setting-*` classes: a
+  control too wide to sit beside the text goes below it),
   `PresenceBadge.svelte` ("Claude · working" / "· waiting",
   else "· edited 2m ago", on cards, ticket rows, the Page header;
   TODAY lists sessions), `RunButton.svelte`

@@ -653,6 +653,40 @@ fn a_t3_resume_with_a_model_configures_the_thread_first() {
     );
 }
 
+/// A step's own provider goes with its model, whatever T3's provider
+/// setting says, on a new thread and on a resumed one.
+#[test]
+fn a_t3_steps_provider_and_model_reach_the_command_line() {
+    let r = rig();
+    let mut req = request(
+        AgentKind::T3,
+        RunMode::Headless,
+        "x",
+        SessionUse::New("mcp:5".into()),
+    );
+    req.settings.t3_output = T3Output::Final;
+    req.settings.t3_provider = "codex".into();
+    req.model = Some("claudeAgent: claude-opus-5-6".into());
+    r.runs.run(req.clone()).unwrap();
+    assert_eq!(
+        r.fake.spawned.lock().unwrap()[0].0.args.join(" "),
+        "thread start . --provider claudeAgent --model claude-opus-5-6 x --json --wait"
+    );
+
+    let r = rig();
+    r.fake
+        .answers
+        .lock()
+        .unwrap()
+        .insert("thread show mcp:5 --json".into(), (0, "{}".into()));
+    req.session = Some(SessionUse::Resume("mcp:5".into()));
+    r.runs.run(req).unwrap();
+    assert_eq!(
+        r.fake.outputs.lock().unwrap()[1].args.join(" "),
+        "thread configure mcp:5 --provider claudeAgent --model claude-opus-5-6 --json"
+    );
+}
+
 /// A worktree run registers its worktree as a T3 project first (else
 /// its thread works in the main checkout); one already there is fine,
 /// and a refusal stops the run before anything starts.

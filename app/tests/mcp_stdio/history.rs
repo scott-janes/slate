@@ -220,3 +220,25 @@ fn a_remote_that_is_away_holds_nothing_up() {
     let work = dirs.home.join("work");
     assert_eq!(git(&work, &["show", "HEAD:mine.md"]), "# Mine\n");
 }
+
+#[test]
+fn the_lists_of_reviewed_pages_are_no_tools_business() {
+    let dirs = dirs();
+    two_spaces(&dirs);
+    let list = "notes/projects/app/.slate/reviewed/abcd1234";
+    put(&dirs, list, "slate-reviewed 1\nheron\n");
+    put(&dirs, "notes/projects/app/a.md", "a heron\n");
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    let found = mcp
+        .call_tool("search", json!({ "space": "notes", "query": "heron" }))
+        .to_string();
+    let inside = "projects/app/.slate/reviewed/abcd1234";
+    let read = mcp.call_tool("read", json!({ "space": "notes", "path": inside }));
+
+    assert!(
+        found.contains("projects/app/a.md") && !found.contains(".slate"),
+        "{found}"
+    );
+    assert_eq!(read["isError"], true, "{read}");
+}

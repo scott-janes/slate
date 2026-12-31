@@ -44,6 +44,8 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
    On a Linux box with no desktop: the install line from the README, `slate
    get`, `slate connect`; a new agent session there sees the Space, and what
    it writes arrives here.
+   Accept a change to a ticket in REVIEW, wait for its commit, sync both:
+   the second computer's REVIEW and Board let it go without a restart.
 10. **Link:** `slate://` from **Copy link**, opened from a browser's address
     bar, opens the Page.
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions

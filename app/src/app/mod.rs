@@ -7,7 +7,7 @@
 //! and open Pages are saved as the session whenever they change, and
 //! restored on start (see `slate_core::session`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -142,6 +142,9 @@ struct State {
     /// Pages waiting for their quiet period before slate commits them
     /// (see `slate_core::history::AutoCommit`), fed by the watchers.
     history: Mutex<AutoCommit>,
+    /// The Spaces whose reviewed Pages are to be listed in them (see
+    /// `share_reviews`): one just reviewed in, and all now and then.
+    reviewed: Mutex<BTreeSet<String>>,
     /// Syncs with the Spaces' remotes (see `Syncs`).
     syncs: Syncs,
     /// Tickets' repo status, kept a short while (see `crate::repo`).

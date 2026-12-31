@@ -101,7 +101,7 @@ pub(super) fn t3_poll(settings: &AgentsSettings, id: &str, path: &str) -> Comman
 }
 
 /// `t3 thread configure <id> --provider <p> --model <m>`, when the run
-/// picked a model and T3's provider is set (t3 takes only the pair).
+/// picked a model that has a provider (t3 takes only the pair).
 pub(super) fn t3_configure(
     settings: &AgentsSettings,
     id: &str,
@@ -109,7 +109,7 @@ pub(super) fn t3_configure(
     path: &str,
 ) -> Option<CommandLine> {
     let model = model.map(str::trim).filter(|m| !m.is_empty())?;
-    let provider = settings.t3_provider.trim();
+    let (provider, model) = slate_core::agents::t3_pair(settings, model);
     if provider.is_empty() {
         return None;
     }

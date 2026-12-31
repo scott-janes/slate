@@ -35,7 +35,8 @@
   const rowModel = (key: string): string => {
     const model = row(key)?.model ?? "";
     if (!model) return "";
-    return rowAgent(key) === "t3" && settings.t3_provider ? `${settings.t3_provider}: ${model}` : model;
+    // A model saved without its provider runs on T3 Code's own (`t3_provider`).
+    return rowAgent(key) === "t3" && settings.t3_provider && !splitModel(model).provider ? `${settings.t3_provider}: ${model}` : model;
   };
 
   function setAgent(key: string, agent: AgentKind) {
@@ -49,11 +50,8 @@
   function setModel(key: string, value: string) {
     save((a) => {
       a.steps = { ...(a.steps ?? {}) };
-      // T3's options are `provider: model`: the model goes on the row, the
-      // provider is the one setting T3 Code runs use, so they stay paired.
-      const { provider, model } = splitModel(value);
-      if (provider && rowAgent(key) === "t3") a.t3_provider = provider;
-      a.steps[key] = { agent: rowAgent(key), model };
+      // T3's are `provider: model`, kept whole: a step's provider is its own.
+      a.steps[key] = { agent: rowAgent(key), model: value };
     });
   }
 
@@ -73,7 +71,8 @@
   </p>
   <div class="panel" data-testid="step-table">
     {#each STEPS as step (step.key)}
-      <div class="flex flex-wrap items-center gap-3 border-b border-chrome-border px-4 py-2.5 last:border-b-0" data-step={step.key}>
+      <div class="setting-row" data-step={step.key}>
+        <div class="setting-control">
         <span class="w-24 shrink-0 text-[13px] font-medium">{step.label}</span>
         <select
           class="field w-36"
@@ -85,6 +84,7 @@
           <option value="opencode">OpenCode</option>
           <option value="t3">T3 Code</option>
         </select>
+        </div>
         <ModelPicker
           agent={rowAgent(step.key)}
           value={rowModel(step.key)}
@@ -101,6 +101,9 @@
           title="This step runs the default agent again"
           onclick={() => reset(step.key)}>Reset</button
         >
+        {#if modelOptions[rowAgent(step.key)]?.note}
+          <p class="setting-note" data-testid={`step-model-${step.key}-note`}>{modelOptions[rowAgent(step.key)]?.note}</p>
+        {/if}
       </div>
     {/each}
   </div>

@@ -699,7 +699,8 @@ fn folder_path(folder: &str) -> Result<String, PageError> {
 }
 
 /// Collects the Space-relative paths of the folders under `space/prefix`,
-/// skipping hidden names and symlinks.
+/// skipping hidden names and symlinks, and a folder whose Pages are gone and
+/// that only slate's own `.slate` still keeps.
 fn folders_in(space: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(space.join(prefix))?.filter_map(Result::ok) {
         let name = entry.file_name();
@@ -712,10 +713,22 @@ fn folders_in(space: &std::path::Path, prefix: &str, out: &mut Vec<String>) -> s
         } else {
             format!("{prefix}/{name}")
         };
+        if only_slates(&entry.path()) {
+            continue;
+        }
         folders_in(space, &path, out)?;
         out.push(path);
     }
     Ok(())
+}
+
+/// Whether `folder` holds `.slate` and nothing else.
+fn only_slates(folder: &std::path::Path) -> bool {
+    let mut names = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.file_name()));
+    names.next().is_some_and(|name| name == ".slate") && names.next().is_none()
 }
 
 /// How many times `needle` starts in `text`, counting overlapping matches.

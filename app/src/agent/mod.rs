@@ -21,6 +21,7 @@ mod process;
 #[cfg(feature = "desktop")]
 mod runs;
 mod sw_install;
+mod t3_models;
 
 pub use connect::*;
 pub use env::*;

@@ -40,6 +40,18 @@ pub struct SyncOutcome {
     pub behind: u32,
 }
 
+/// How git's reflog begins the line of a clone (never translated).
+pub(super) const CLONED: &str = "clone: ";
+
+/// A Space's coming to this computer from a remote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Arrival {
+    /// The commit it came at.
+    pub commit: String,
+    /// When, in seconds since the Unix epoch.
+    pub time: i64,
+}
+
 /// How long a remote gets to say whether it is there.
 const ASK_REMOTE: Duration = Duration::from_secs(20);
 /// How long a fetch or a push may take.
@@ -208,6 +220,23 @@ impl Space {
             let _ = std::fs::remove_dir_all(folder);
         }
         cloned.map(drop)
+    }
+
+    /// When the Space came to this computer, and at which commit: its last
+    /// clone, by slate or any git, as the repository's reflog has it. None
+    /// for one begun here, or that came longer ago than the reflog goes
+    /// back (90 days, unless git is set otherwise).
+    pub(crate) fn arrival(&self) -> Option<Arrival> {
+        let cloned = format!("--grep-reflog=^{CLONED}");
+        let args = ["log", "-g", "-1", "--basic-regexp", &cloned, "--date=unix"];
+        let args = [&args[..], &["--format=%H %gd", "HEAD", "--"]].concat();
+        let out = git_ok(self.path(), &args).ok()?;
+        // `<hash> HEAD@{<time>}`
+        let (commit, at) = out.trim().split_once(" HEAD@{")?;
+        Some(Arrival {
+            commit: commit.to_string(),
+            time: at.strip_suffix('}')?.parse().ok()?,
+        })
     }
 
     /// Whether the Space's repository has a remote to push to.

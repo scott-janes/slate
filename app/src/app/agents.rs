@@ -302,9 +302,9 @@ impl WindowSpace<'_> {
             )
                 .map_err(message)?;
             // Nobody can answer in the panel's chat: the skills ask through
-            // a question round instead (`PANEL_NOTE`).
+            // a question round instead (`PANEL_NOTE`, `T3_NOTE`).
             let prompt = match mode {
-                RunMode::Headless => slate_core::agents::panel_prompt(&prompt),
+                RunMode::Headless => slate_core::agents::panel_prompt(agent, &prompt),
                 RunMode::Terminal | RunMode::App => prompt,
             };
             let plan = space.plan_of(path);
