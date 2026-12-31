@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.4.0 — 2026-12-31
 
 - **slate updates itself:** it looks for a new version when it opens and once
   a day, and says when there is one, with **Restart to update** and what's
