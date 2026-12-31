@@ -49,6 +49,7 @@ fn every_format_file_is_listed_in_the_index() {
             "pages.md",
             "pipeline.md",
             "plans.md",
+            "reviewed.md",
             "tasks.md",
             "templates.md",
         ]

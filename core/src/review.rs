@@ -5,15 +5,29 @@
 //! its commit is yours).
 //!
 //! What you last reviewed of each Page is kept in the Space's data folder
-//! (`review.json`, see `crate::dirs`), never in the Space. A Page never reviewed is diffed
-//! against its text before the earliest outside commit in the window (or
-//! the last commit, when its outside change isn't committed yet).
+//! (`review.json`, see `crate::dirs`). In a Space with a remote, the Pages
+//! whose review is finished are also listed in the Space itself, in hidden
+//! files its other computers read (`review/shared.rs`): the newest review of
+//! a Page, here or elsewhere, is the one that counts. A Page never reviewed
+//! is diffed against its text before the earliest outside commit in the
+//! window (or the last commit, when its outside change isn't committed yet).
 //!
-//! What a Space held when it was brought to this computer (a clone) counts
-//! as reviewed: only what changed here or was synced since is looked at.
+//! A reviewed Page is pending again when it differs from what was reviewed
+//! and an outside change the reviewer didn't have is there: a commit not
+//! reachable from their HEAD then, whatever its date (a sync brings old
+//! ones late), or a later change nobody has committed (`review/changes.rs`).
+//!
+//! While no computer's list is complete, what a Space held when it was
+//! brought to this computer (a clone) counts as reviewed: only what changed
+//! here or was synced since is looked at.
+
+mod changes;
+mod gate;
+mod look;
+mod shared;
 
 use crate::format::Document;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +36,8 @@ use crate::diff::{self, Hunk};
 use crate::history::{Arrival, By, HistoryError};
 use crate::pages::{Author, PagePath, Written};
 use crate::spaces::{Space, SpacesConfig, SpacesError};
+use changes::Change;
+use look::Look;
 
 /// How far back REVIEW looks for outside changes: a week.
 pub const WINDOW_SECONDS: i64 = 7 * 24 * 60 * 60;
@@ -91,78 +107,32 @@ struct Record {
     reviewed_at: i64,
     /// The outside change this review is of (its time).
     round: i64,
+    /// When you last accepted or reverted some of it, later than any review
+    /// it follows, whatever another computer's clock says.
+    #[serde(default)]
+    at: i64,
+    /// The repository's HEAD when you finished: every commit you had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seen: Option<String>,
+    /// Git's id of `base`, once you finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blob: Option<String>,
     accepted: bool,
     reverted: bool,
     added: usize,
     removed: usize,
+    /// Read from a computer's list, not from this one's store.
+    #[serde(skip)]
+    listed: bool,
+    /// Reviewed on another computer.
+    #[serde(skip)]
+    elsewhere: bool,
 }
 
-/// An outside change to one Page.
-#[derive(Debug, Clone)]
-struct Change {
-    by: By,
-    who: String,
-    time: i64,
-    /// The commit before the earliest outside change in the window; None
-    /// when only uncommitted changes: then HEAD.
-    before: Option<String>,
-}
-
-/// Outside changes since `since` that `space`'s repository has commits of,
-/// into `changes`, their paths after `prefix`. Those it had at `arrival`
-/// are left out.
-fn committed(
-    space: &Space,
-    prefix: &str,
-    since: i64,
-    arrival: Option<&Arrival>,
-    changes: &mut BTreeMap<String, Change>,
-) {
-    let since = format!("--since=@{since}");
-    let not_these = arrival.map(|a| format!("^{}", a.commit));
-    let out = crate::platform::command("git")
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "log",
-            &since,
-            "--relative",
-            "--name-only",
-            "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
-            "--ignore-missing",
-            "HEAD",
-        ])
-        .args(not_these)
-        .args(["--", "."])
-        .current_dir(space.path())
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .output();
-    if let Some(out) = out.ok().filter(|o| o.status.success()) {
-        let text = String::from_utf8_lossy(&out.stdout);
-        for record in text.split('\x1e').filter(|r| !r.trim().is_empty()) {
-            let mut lines = record.lines();
-            let head: Vec<&str> = lines.next().unwrap_or_default().split('\x1f').collect();
-            let [hash, author, time, subject] = head[..] else {
-                continue;
-            };
-            let by = By::of_subject(subject);
-            if by == By::You {
-                continue;
-            }
-            let time: i64 = time.parse().unwrap_or(0);
-            for path in lines.filter(|l| l.to_lowercase().ends_with(".md")) {
-                let change = changes
-                    .entry(format!("{prefix}{path}"))
-                    .or_insert_with(|| Change {
-                        by,
-                        who: who(by, author),
-                        time,
-                        before: None,
-                    });
-                // Older commits come later: the earliest wins.
-                change.before = Some(format!("{hash}^"));
-            }
-        }
+impl Record {
+    /// When it is from: the newest review of a Page counts.
+    fn stamp(&self) -> i64 {
+        self.reviewed_at.max(self.round).max(self.at)
     }
 }
 
@@ -171,7 +141,7 @@ pub struct Review<'a> {
     space: &'a Space,
     file: PathBuf,
     /// Bases read ahead in one batch (`list_where`), by `(path, rev)`.
-    read_ahead: std::cell::RefCell<std::collections::HashMap<(String, String), String>>,
+    read_ahead: std::cell::RefCell<HashMap<(String, String), String>>,
     /// The Space's coming to this computer, once asked for.
     arrival: std::cell::OnceCell<Option<Arrival>>,
 }
@@ -206,8 +176,7 @@ impl<'a> Review<'a> {
             .unwrap_or_default();
         if let Some(arrival) = self.arrival().filter(|_| !store.pages.is_empty()) {
             store.pages.retain(|path, r| {
-                r.reviewed_at.max(r.round) >= arrival.time
-                    || self.space.private_repo(path).is_some()
+                r.stamp() >= arrival.time || self.space.private_repo(path).is_some()
             });
         }
         store
@@ -236,31 +205,6 @@ impl<'a> Review<'a> {
         let path = PagePath::parse(path)?;
         let file = self.space.inside(path.as_str())?;
         Ok(std::fs::read_to_string(file).unwrap_or_default())
-    }
-
-    /// Outside changes since `since`: committed ones from git, newest
-    /// first, then `uncommitted`.
-    fn changes(&self, since: i64, uncommitted: &[Uncommitted]) -> BTreeMap<String, Change> {
-        let mut changes: BTreeMap<String, Change> = BTreeMap::new();
-        // The private projects first: theirs are the newer.
-        for repo in self.space.private_repos() {
-            committed(&repo.space, &repo.prefix, since, None, &mut changes);
-        }
-        committed(self.space, "", since, self.arrival(), &mut changes);
-        for u in uncommitted {
-            let change = changes.entry(u.path.clone()).or_insert_with(|| Change {
-                by: u.by,
-                who: who(u.by, ""),
-                time: u.time,
-                before: None,
-            });
-            if u.time >= change.time {
-                change.by = u.by;
-                change.who = who(u.by, "");
-                change.time = u.time;
-            }
-        }
-        changes
     }
 
     /// The title of the plan whose `plan.md` is `plan`: its first `# `
@@ -321,7 +265,7 @@ impl<'a> Review<'a> {
         if let Some(r) = record {
             return (r.base.clone(), BaseLabel::LastReviewed);
         }
-        let rev = change.before.clone().unwrap_or_else(|| "HEAD".to_string());
+        let rev = change.start();
         let ahead = self
             .read_ahead
             .borrow()
@@ -370,14 +314,15 @@ impl<'a> Review<'a> {
         &self,
         path: &str,
         change: &Change,
-        record: Option<&Record>,
+        look: &Look,
     ) -> Option<(ReviewEntry, String, BaseLabel)> {
+        let record = look.reviewed.get(path);
         let current = self.current(path).ok()?;
         let (base, label) = self.base_of(path, change, record, &current);
         let plan = self.space.plan_md_of(path);
         let (added, removed) = diff::counts(&base, &current);
         let changed = added + removed > 0;
-        let pending = record.is_none_or(|r| change.time > r.reviewed_at) && changed;
+        let pending = changed && record.is_none_or(|r| look.unseen(r, change));
         let (state, added, removed) = match record {
             _ if pending => (ReviewState::Pending, added, removed),
             Some(r) if r.reverted && !r.accepted => (ReviewState::Reverted, r.added, r.removed),
@@ -416,30 +361,12 @@ impl<'a> Review<'a> {
         uncommitted: &[Uncommitted],
         keep: impl Fn(&str) -> bool,
     ) -> Vec<ReviewEntry> {
-        let store = self.load();
-        let changes = self.changes(now - WINDOW_SECONDS, uncommitted);
+        let look = self.look(now, uncommitted, keep);
         let today = crate::clock::date_of(now, &jiff::tz::TimeZone::system());
-        // The bases never reviewed come from git: read them in one batch.
-        let wanted: Vec<(String, String)> = changes
+        let mut entries: Vec<ReviewEntry> = look
+            .changes
             .iter()
-            .filter(|(path, _)| keep(path) && !store.pages.contains_key(*path))
-            .map(|(path, c)| {
-                (
-                    path.clone(),
-                    c.before.clone().unwrap_or_else(|| "HEAD".to_string()),
-                )
-            })
-            .collect();
-        if let Ok(texts) = self.space.pages_at(&wanted) {
-            let mut ahead = self.read_ahead.borrow_mut();
-            for (key, text) in wanted.into_iter().zip(texts) {
-                ahead.insert(key, text.unwrap_or_default());
-            }
-        }
-        let mut entries: Vec<ReviewEntry> = changes
-            .iter()
-            .filter(|(path, _)| keep(path))
-            .filter_map(|(path, change)| self.entry(path, change, store.pages.get(path)))
+            .filter_map(|(path, change)| self.entry(path, change, &look))
             .map(|(e, _, _)| e)
             .filter(|e| {
                 !e.plan
@@ -459,17 +386,20 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<ReviewDiff, HistoryError> {
+        Ok(self.reviewing(path, now, uncommitted)?.0)
+    }
+
+    /// [`Self::diff`], with what it is against when that was reviewed.
+    fn reviewing(
+        &self,
+        path: &str,
+        now: i64,
+        uncommitted: &[Uncommitted],
+    ) -> Result<(ReviewDiff, Option<Record>), HistoryError> {
         let current = self.current(path)?;
-        let store = self.load();
-        let changes = self.changes(now - WINDOW_SECONDS, uncommitted);
-        let change = changes.get(path).cloned().unwrap_or(Change {
-            by: By::You,
-            who: "you".to_string(),
-            time: 0,
-            before: None,
-        });
-        let record = store.pages.get(path);
-        Ok(match self.entry(path, &change, record) {
+        let mut look = self.look(now, uncommitted, |p| p == path);
+        let change = look.changes.remove(path).unwrap_or_else(Change::none);
+        let diff = match self.entry(path, &change, &look) {
             Some((entry, base, label)) => ReviewDiff {
                 hunks: if entry.state == ReviewState::Pending {
                     diff::diff(&base, &current)
@@ -502,29 +432,45 @@ impl<'a> Review<'a> {
                     current,
                 }
             }
-        })
+        };
+        Ok((diff, look.reviewed.remove(path)))
     }
 
     /// The record to change for the Page's current round of review, with
-    /// the change being reviewed.
-    fn round(&self, store: &mut Store, path: &str, d: &ReviewDiff) {
+    /// the change being reviewed; `last` is the review `d` is against.
+    fn round<'s>(
+        store: &'s mut Store,
+        path: &str,
+        d: &ReviewDiff,
+        last: Option<&Record>,
+        now: i64,
+    ) -> &'s mut Record {
         let record = store.pages.entry(path.to_string()).or_default();
-        if record.round != d.entry.time || record.reviewed_at >= d.entry.time {
+        let goes_on = last.is_some_and(|r| !r.listed && r.reviewed_at == 0);
+        if !goes_on || record.round != d.entry.time {
             *record = Record {
                 base: d.base.clone(),
-                reviewed_at: 0,
                 round: d.entry.time,
-                accepted: false,
-                reverted: false,
                 added: d.entry.added,
                 removed: d.entry.removed,
+                ..Record::default()
             };
         }
+        record.at = last.map_or(now, |r| now.max(r.stamp() + 1));
+        record
     }
 
-    fn finish(record: &mut Record, current: &str, now: i64) {
-        if diff::diff(&record.base, current).is_empty() {
+    /// Finishes the review if it leaves nothing of the change to `current`.
+    /// `head` is the Page's repository's HEAD from before it was read.
+    fn finish(&self, record: &mut Record, current: &str, head: Option<String>, now: i64) {
+        let left = with_bookkeeping_of(&record.base, current);
+        if diff::diff(&left, current).is_empty() {
+            record.base = current.to_string();
             record.reviewed_at = now.max(record.round);
+            record.seen = head;
+            // Without it (no repository) the commits' times say enough.
+            let ids = shared::blob_ids(self.space, &[current]);
+            record.blob = ids.ok().and_then(|mut ids| ids.pop());
         }
     }
 
@@ -544,14 +490,14 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<ReviewDiff, HistoryError> {
-        let d = self.diff(path, now, uncommitted)?;
+        let head = self.space.head_of(path);
+        let (d, last) = self.reviewing(path, now, uncommitted)?;
         let hunk = Self::hunk(&d, index)?;
         let mut store = self.load();
-        self.round(&mut store, path, &d);
-        let record = store.pages.get_mut(path).expect("round made it");
+        let record = Self::round(&mut store, path, &d, last.as_ref(), now);
         record.base = diff::apply(&record.base, &hunk);
         record.accepted = true;
-        Self::finish(record, &d.current, now);
+        self.finish(record, &d.current, head, now);
         self.save(&store)?;
         self.diff(path, now, uncommitted)
     }
@@ -565,8 +511,8 @@ impl<'a> Review<'a> {
         reviewed: &str,
         now: i64,
         uncommitted: &[Uncommitted],
-    ) -> Result<ReviewDiff, HistoryError> {
-        let d = self.diff(path, now, uncommitted)?;
+    ) -> Result<(ReviewDiff, Option<Record>), HistoryError> {
+        let (d, last) = self.reviewing(path, now, uncommitted)?;
         if d.current != reviewed {
             return Err(crate::pages::PageError::ChangedOnDisk {
                 space: self.space.name().to_string(),
@@ -575,7 +521,7 @@ impl<'a> Review<'a> {
             }
             .into());
         }
-        Ok(d)
+        Ok((d, last))
     }
 
     /// Reverts hunk `index` (0-based) of the change REVIEW showed (the Page
@@ -590,17 +536,17 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<(Written, ReviewDiff), HistoryError> {
-        let d = self.as_reviewed(path, reviewed, now, uncommitted)?;
+        let head = self.space.head_of(path);
+        let (d, last) = self.as_reviewed(path, reviewed, now, uncommitted)?;
         let hunk = Self::hunk(&d, index)?;
         let text = diff::revert(&d.current, &hunk);
         let written = self
             .space
             .write_over(path, &d.current, &text, Author::User)?;
         let mut store = self.load();
-        self.round(&mut store, path, &d);
-        let record = store.pages.get_mut(path).expect("round made it");
+        let record = Self::round(&mut store, path, &d, last.as_ref(), now);
         record.reverted = true;
-        Self::finish(record, &text, now);
+        self.finish(record, &text, head, now);
         self.save(&store)?;
         Ok((written, self.diff(path, now, uncommitted)?))
     }
@@ -612,15 +558,15 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<ReviewDiff, HistoryError> {
-        let d = self.diff(path, now, uncommitted)?;
+        let head = self.space.head_of(path);
+        let (d, last) = self.reviewing(path, now, uncommitted)?;
         let mut store = self.load();
-        self.round(&mut store, path, &d);
-        let record = store.pages.get_mut(path).expect("round made it");
+        let record = Self::round(&mut store, path, &d, last.as_ref(), now);
         if !d.hunks.is_empty() {
             record.accepted = true;
         }
         record.base = d.current.clone();
-        Self::finish(record, &d.current, now);
+        self.finish(record, &d.current, head, now);
         self.save(&store)?;
         self.diff(path, now, uncommitted)
     }
@@ -635,26 +581,17 @@ impl<'a> Review<'a> {
         now: i64,
         uncommitted: &[Uncommitted],
     ) -> Result<(Written, ReviewDiff), HistoryError> {
-        let d = self.as_reviewed(path, reviewed, now, uncommitted)?;
+        let head = self.space.head_of(path);
+        let (d, last) = self.as_reviewed(path, reviewed, now, uncommitted)?;
         let written = self
             .space
             .write_over(path, &d.current, &d.base, Author::User)?;
         let mut store = self.load();
-        self.round(&mut store, path, &d);
-        let record = store.pages.get_mut(path).expect("round made it");
+        let record = Self::round(&mut store, path, &d, last.as_ref(), now);
         record.reverted = true;
-        Self::finish(record, &d.base, now);
+        self.finish(record, &d.base, head, now);
         self.save(&store)?;
         Ok((written, self.diff(path, now, uncommitted)?))
-    }
-}
-
-fn who(by: By, author: &str) -> String {
-    match by {
-        By::Claude => "Claude".to_string(),
-        By::You => "you".to_string(),
-        By::Outside if author.is_empty() => "outside slate".to_string(),
-        By::Outside => author.to_string(),
     }
 }
 
@@ -714,57 +651,4 @@ fn with_bookkeeping_of(base: &str, current: &str) -> String {
     text.truncate(head);
     text.push_str(&base[old.body_start()..]);
     text
-}
-
-impl Space {
-    /// The review gate: the specs and tickets not done with a change REVIEW
-    /// lists as pending (as of `now`, with the watcher's `uncommitted` changes), in
-    /// projects whose `_config.md` row doesn't say `Review gate: off`, and
-    /// the `plan.md` of each one's plan.
-    /// Their next step waits until they are reviewed
-    /// ([`Space::linked_page_cards_gated`], [`Space::for_claude_gated`]).
-    pub fn review_gate(
-        &self,
-        config: &SpacesConfig,
-        now: i64,
-        uncommitted: &[Uncommitted],
-    ) -> std::collections::BTreeSet<String> {
-        let Ok(review) = Review::of(config, self) else {
-            return Default::default();
-        };
-        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
-        let gated_page = |path: &str| -> bool {
-            let text = std::fs::read_to_string(self.path().join(path)).unwrap_or_default();
-            let doc = Document::parse(text.as_str());
-            let kind = doc.value("type");
-            let gated_kind = matches!(kind, Some("spec" | "ticket"))
-                || (kind.is_none() && (path.contains("/spec/") || path.contains("/tickets/")));
-            // A done one is built: its code was reviewed in the build, and
-            // its Outcome waits in REVIEW without holding anything.
-            let done = crate::status::read(path, &doc).column == crate::page_cards::Column::Done;
-            if !gated_kind || done {
-                return false;
-            }
-            let project = path
-                .strip_prefix("projects/")
-                .and_then(|rest| rest.split('/').next())
-                .map(str::to_string)
-                .or_else(|| doc.value("project").map(str::to_string));
-            project
-                .and_then(|slug| crate::repo_status::project_row(&map, &slug))
-                .is_none_or(|row| row.review_gate)
-        };
-        // Only the candidates are diffed (each reads git): a busy week of
-        // other changes costs one `git log`.
-        let pending: std::collections::BTreeSet<String> = review
-            .list_where(now, uncommitted, gated_page)
-            .into_iter()
-            .filter(|e| e.state == ReviewState::Pending)
-            .map(|e| e.path)
-            .collect();
-        // Their plans wait too: a To do ticket or an approved spec is counted
-        // on its plan's card, whose Build or Make tickets would run it.
-        let plans: Vec<String> = pending.iter().filter_map(|p| self.plan_md_of(p)).collect();
-        pending.into_iter().chain(plans).collect()
-    }
 }
