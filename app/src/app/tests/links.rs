@@ -153,3 +153,14 @@ fn only_web_and_mail_links_open_in_the_default_browser() {
         assert!(external_url(url).is_err(), "{url}");
     }
 }
+
+#[test]
+fn a_second_launch_as_slate_capture_opens_quick_capture() {
+    let argv = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    for forwarded in [true, false] {
+        assert_eq!(
+            handoff(&argv(&["slate", "capture"]), forwarded),
+            Handoff::Capture
+        );
+    }
+}

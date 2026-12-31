@@ -298,6 +298,10 @@ is `space-format/` (start at its `index.md`).
   types and entry points, `gather.rs` what it reads from a Space (git log,
   column transitions), `compute.rs` the tiles, `weekly.rs` the weekly
   review.
+- `launcher.rs` is the `slate` in `~/.local/bin` an AppImage, the Windows
+  installer's slate or a `.app` makes at start-up (`setup.rs`
+  `install_launcher`, not in debug builds): a link, on Windows a script for
+  Git Bash and a `slate.cmd`; it replaces only what slate made.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -413,7 +417,7 @@ is `space-format/` (start at its `index.md`).
     WRITE recorded for the window, then `open-link` sent to it); the
     deep-link plugin (scheme in `tauri.conf.json`), single-instance (a
     second `slate`/`slate <slate://…>` launch hands its links over:
-    `handoff` decides focus, open, or already forwarded, since the
+    `handoff` decides focus, quick capture (`slate capture`), open, or already forwarded, since the
     deep-link plugin forwards argv only on Windows/Linux) and `open_links`
     (a link that can't open says why in a dialog) feed it. `open_external`
     opens http(s)/mailto only (`external_url`) through the opener plugin
@@ -422,7 +426,8 @@ is `space-format/` (start at its `index.md`).
     label, default keys), groups and reserved shortcuts from the core, so
     the UI doesn't repeat them; `save_settings` keeps the saved
     `[semantic]`, so only the semantic commands switch it.
-  - `capture.rs` quick capture (the system-wide shortcut) and
+  - `capture.rs` quick capture (the system-wide shortcut; a slate started by
+    `slate capture` has its first window ask `take_capture`) and
     notifications (a click opens the Page).
   - `agents.rs` the agent runner's side of the commands (`AgentEnv`, with
     the `SwPlugin` and `bundled_plugin`; Settings → Agents, preparing a run

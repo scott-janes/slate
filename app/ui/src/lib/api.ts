@@ -340,6 +340,8 @@ export const api = {
   onAgentEvent: (handler: (event: AgentEvent) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<AgentEvent>(AGENT_EVENT, (e) => handler(e.payload)),
 
+  /** Whether slate was started by `slate capture`: true once, for the first window that asks. */
+  takeCapture: () => invoke<boolean>("take_capture"),
   /** Where quick capture would save `capture` (the default Space). */
   captureTarget: (capture: Capture) => invoke<CaptureTarget>("capture_target", { capture }),
   /** Saves `capture` into the default Space; where it went. */

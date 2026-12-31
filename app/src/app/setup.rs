@@ -24,15 +24,36 @@ pub(super) fn startup_windows(config: &SpacesConfig) -> Vec<SessionWindow> {
     slate_core::session::startup_windows(&spaces, &startup, &last)
 }
 
-/// Opens the windows, then `links` (`slate://` links `slate` was started
-/// with), and runs until the last one closes. A second `slate` launch hands
-/// its links to this one and exits; links clicked anywhere arrive through
+/// Puts `slate` in `~/.local/bin` for a slate nothing else put on the `PATH`
+/// (`slate_core::launcher`). Not a development build's.
+fn install_launcher(home: &std::path::Path) {
+    use slate_core::{launcher, platform::Os};
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let appimage = std::env::var_os("APPIMAGE")
+        .filter(|i| !i.is_empty())
+        .map(PathBuf::from);
+    let target = std::env::current_exe()
+        .ok()
+        .and_then(|exe| launcher::target(Os::HERE, &exe, appimage.as_deref()));
+    if let Some(target) = target
+        && let Err(e) = launcher::install(Os::HERE, home, &target)
+    {
+        eprintln!("slate: couldn't put slate in ~/.local/bin: {e}");
+    }
+}
+
+/// Opens the windows, then what `args` asks for (`slate://` links, or quick
+/// capture), and runs until the last one closes. A second `slate` launch hands
+/// its arguments to this one and exits; links clicked anywhere arrive through
 /// the `slate://` scheme (`tauri.conf.json`).
 pub fn run(
     config: SpacesConfig,
     clock: Arc<dyn Clock>,
-    links: Vec<String>,
+    args: Vec<String>,
 ) -> Result<(), tauri::Error> {
+    install_launcher(config.home());
     let first = startup_windows(&config);
     let handle: Arc<OnceLock<tauri::AppHandle>> = Arc::new(OnceLock::new());
     let agents = crate::agent::AgentRuns::new(
@@ -115,6 +136,7 @@ pub fn run(
         .plugin(tauri_plugin_single_instance::init(
             |app, argv, _cwd| match handoff(&argv, DEEP_LINK_FORWARDS_ARGV) {
                 Handoff::Focus => focus_first(app),
+                Handoff::Capture => open_capture(app),
                 Handoff::Open(links) => open_links(app, &links),
                 Handoff::Forwarded => {}
             },
@@ -144,6 +166,7 @@ pub fn run(
             notifier: Mutex::new(notifier),
             notified: Mutex::new(HashMap::new()),
             capture_shortcut: Mutex::new(None),
+            capture_asked: AtomicBool::new(args.first().is_some_and(|a| a == CAPTURE_ARG)),
             history: Mutex::new(AutoCommit::default()),
             syncs: Syncs::default(),
             repo_status: crate::repo::RepoStatusCache::new(
@@ -260,7 +283,8 @@ pub fn run(
                     let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
                     open_links(&opened, &urls);
                 });
-                let mut links = links.clone();
+                let mut links: Vec<String> =
+                    args.iter().filter(|a| *a != CAPTURE_ARG).cloned().collect();
                 if let Ok(Some(urls)) = app.deep_link().get_current() {
                     links.extend(urls.iter().map(|u| u.to_string()));
                 }
@@ -408,6 +432,7 @@ pub fn run(
             commands::agents::agent_activity,
             commands::settings::capture_target,
             commands::settings::capture,
+            commands::settings::take_capture,
             commands::board::plan_pipeline,
             commands::board::plan_stack,
             commands::board::repo_status,

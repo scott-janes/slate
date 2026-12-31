@@ -21,6 +21,7 @@ pub mod grill_wait;
 pub mod history;
 pub mod in_progress;
 pub mod insights;
+pub mod launcher;
 pub mod lifecycle;
 pub mod links;
 pub mod mentions;

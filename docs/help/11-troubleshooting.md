@@ -9,7 +9,9 @@ checks it: **Fix…**, then **Run it**, fixes it.
   `claude mcp remove --scope user slate`, then **Run it** in Connect again.
 - After a new `make install`, restart Claude Code.
 - `slate: command not found`: run `make install` and check `~/.local/bin`
-  is on your `PATH`.
+  is on your `PATH`. An installed slate puts the command there itself when
+  it starts (an AppImage, the Windows installer, a `.app`), unless a `slate`
+  it didn't make is there; the `.deb` has it in `/usr/bin`.
 - "refuses … read-only": the Space is read-only for agents; change it in
   Settings → Spaces.
 

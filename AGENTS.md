@@ -42,7 +42,7 @@ and MCP are thin layers over it.
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
-  programs).
+  programs), `launcher.rs` (`slate` in `~/.local/bin`).
 - Search: `search.rs` (tantivy), `semantic.rs` (vectors, `Embedder`),
   `embedding.rs` (the embedder models).
 - Agents: `agents.rs` (the runner's rules, no processes;

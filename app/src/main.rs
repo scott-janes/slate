@@ -1,6 +1,8 @@
 //! The one `slate` binary.
 //!
 //! - `slate` starts the desktop app (Tauri v2, see `app`).
+//! - `slate capture` opens quick capture in the running app (else starts it),
+//!   for a shortcut set in the desktop's own settings.
 //! - `slate mcp` starts the MCP stdio server (see the `slate-mcp` crate),
 //!   with no window.
 //! - `slate hook <event>` is run by Claude Code's hooks (the sw plugin's
@@ -26,7 +28,8 @@ use std::process::ExitCode;
 
 use slate_core::spaces::{SpacesConfig, SpacesError};
 
-const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate mcp           run the MCP server over stdio\n  slate hook <event>  record a Claude Code hook (UserPromptSubmit, Stop, SessionEnd)\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
+const USAGE: &str = "usage:\n  slate               start the app\n  slate <slate://…>   open a slate link (in the running app, if there is one)\n  slate capture       open quick capture (bind it to a key in your desktop's settings)
+  slate mcp           run the MCP server over stdio\n  slate hook <event>  record a Claude Code hook (UserPromptSubmit, Stop, SessionEnd)\n  slate migrate-status <space> [--dry-run]\n                      rewrite old `state:` lines to `status:`/`stage:`\n  slate migrate-sessions <space> [--dry-run]\n                      move plans' `agent_session:` lines to slate's data folder";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -39,6 +42,7 @@ fn main() -> ExitCode {
     }
     match args.first().map(String::as_str) {
         None => run_app(Vec::new()),
+        Some(app::CAPTURE_ARG) => run_app(args),
         Some("mcp") => run_mcp(),
         Some("hook") => run_hook(args.get(1).map(String::as_str)),
         Some("migrate-status") => run_migrate_status(&args[1..]),
@@ -97,11 +101,11 @@ fn config() -> Result<SpacesConfig, SpacesError> {
     Ok(config)
 }
 
-fn run_app(links: Vec<String>) -> ExitCode {
+fn run_app(args: Vec<String>) -> ExitCode {
     let result = config()
         .map_err(Into::<Box<dyn std::error::Error>>::into)
         .and_then(|config| Ok((config, slate_core::clock::from_env()?)))
-        .and_then(|(config, clock)| Ok(app::run(config, clock, links)?));
+        .and_then(|(config, clock)| Ok(app::run(config, clock, args)?));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

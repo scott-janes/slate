@@ -913,8 +913,9 @@ fn run_session(
 /// `make install` links) when it is there, else this binary, or the
 /// AppImage it runs from (its own path is gone once slate quits).
 pub(super) fn slate_path(home: &std::path::Path) -> PathBuf {
+    // On Windows it is a script an MCP client can't start (`launcher`).
     let linked = home.join(".local/bin/slate");
-    if linked.exists() {
+    if Os::HERE != Os::Windows && linked.exists() {
         return linked;
     }
     if let Some(image) = std::env::var_os("APPIMAGE").filter(|i| !i.is_empty()) {
