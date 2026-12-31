@@ -54,6 +54,7 @@ mod settings;
 mod setup;
 mod spaces;
 mod sweep;
+mod sync;
 mod ticket_runs;
 mod watch;
 mod window_space;
@@ -67,6 +68,7 @@ pub use links::*;
 pub use settings::*;
 pub use setup::*;
 pub use spaces::*;
+pub use sync::*;
 pub use ticket_runs::*;
 pub use watch::*;
 pub use window_space::*;
@@ -132,6 +134,8 @@ struct State {
     /// Pages waiting for their quiet period before slate commits them
     /// (see `slate_core::history::AutoCommit`), fed by the watchers.
     history: Mutex<AutoCommit>,
+    /// Syncs with the Spaces' remotes (see `Syncs`).
+    syncs: Syncs,
     /// Tickets' repo status, kept a short while (see `crate::repo`).
     repo_status: crate::repo::RepoStatusCache,
     /// Plans' parallel runs under way (see `TicketRuns`).

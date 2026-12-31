@@ -4,10 +4,11 @@
   // push, as SPC g s does), and a row to clone a remote into a folder and
   // add it as a Space. The URLs are read once the section opens, so Sync
   // now is offered only where a remote is set.
-  import { onMount } from "svelte";
-  import { api, type SpaceInfo, type SyncOutcome } from "./api";
+  import { untrack } from "svelte";
+  import { api, type SpaceInfo } from "./api";
   import { message } from "./pageSession.svelte";
   import SettingRow from "./SettingRow.svelte";
+  import { syncText } from "./syncText";
 
   interface Props {
     /** The configured Spaces, one row each. */
@@ -16,9 +17,11 @@
     report: (error: string) => void;
     /** Shows a notice as a toast (Remote reachable, Pushed, …). */
     notice?: (text: string) => void;
+    /** Takes the Spaces as they are after a clone added one. */
+    onspaces?: (spaces: SpaceInfo[]) => void;
   }
 
-  let { spaces, report, notice = () => {} }: Props = $props();
+  let { spaces, report, notice = () => {}, onspaces = () => {} }: Props = $props();
 
   /** Each Space's remote URL as stored (null: none; empty: typed, not set). */
   const remotes = $state<Record<string, string | null>>({});
@@ -28,15 +31,19 @@
   let cloneUrl = $state("");
   let cloneFolder = $state("");
 
-  onMount(() => void load());
+  $effect(() => {
+    const names = spaces.map((sp) => sp.name);
+    untrack(() => void load(names));
+  });
 
-  /** Reads every Space's remote once, so Sync now knows what to offer. */
-  async function load() {
-    for (const sp of spaces) {
+  /** Reads each Space's remote once, so Sync now knows what to offer. */
+  async function load(names: string[]) {
+    for (const name of names) {
+      if (name in remotes) continue;
       try {
-        remotes[sp.name] = await api.spaceRemote(sp.name);
+        remotes[name] = await api.spaceRemote(name);
       } catch {
-        remotes[sp.name] = null;
+        remotes[name] = null;
       }
     }
   }
@@ -82,14 +89,6 @@
     }
   }
 
-  /** What a sync did, as the toast says it. */
-  function syncText(out: SyncOutcome): string {
-    if (out.pulled && out.pushed) return "Synced: pulled and pushed";
-    if (out.pulled) return `Pulled ${out.behind}`;
-    if (out.pushed) return "Pushed";
-    return "Already up to date";
-  }
-
   /** Clone: the folder picked with the system dialog. */
   async function pickFolder() {
     try {
@@ -109,7 +108,7 @@
       return;
     }
     try {
-      await api.cloneSpace(name, cloneFolder, url);
+      onspaces(await api.cloneSpace(name, cloneFolder, url));
       notice(`Cloned ${name} from the remote`);
       cloneName = "";
       cloneUrl = "";

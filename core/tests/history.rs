@@ -813,3 +813,16 @@ fn a_branch_not_named_main_pushes_and_sets_its_own_upstream() {
     assert!(on_remote.contains("work"), "{on_remote}");
     assert_eq!(space.remote().as_deref(), Some(url.as_str()));
 }
+
+#[test]
+fn an_unreachable_remote_is_told_from_one_that_refuses() {
+    let (env, space) = repo(&[("a.md", "a\n")]);
+
+    // Nothing listens on port 1.
+    let down = space.test_remote("http://127.0.0.1:1/x.git").unwrap_err();
+    assert!(down.is_unreachable(), "{down}");
+
+    let missing = env.root().join("nowhere.git");
+    let wrong = space.test_remote(missing.to_str().unwrap()).unwrap_err();
+    assert!(!wrong.is_unreachable(), "{wrong}");
+}

@@ -1,7 +1,6 @@
 //! History and REVIEW: git through slate-core's `history` and `review`,
-//! the app's auto-commit (`note_changes` from the watchers' batches,
-//! `commit_due` every second and on exit) and auto-sync (`sync_space` after
-//! a commit, at start and on the idle timer, when `[history] auto_sync`).
+//! and the app's auto-commit (`note_changes` from the watchers' batches,
+//! `commit_due` every second and on exit). Remotes are `sync.rs`'s.
 
 use super::*;
 
@@ -19,18 +18,6 @@ pub struct HistoryInfo {
     /// Commits only on the branch, as last fetched.
     pub ahead: u32,
     /// Commits only on the upstream, as last fetched.
-    pub behind: u32,
-}
-
-/// What a sync did (serialised to the UI; the counts are as they were
-/// before the pull, see `PullOutcome`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct SyncOutcome {
-    /// Remote commits were fast-forwarded in.
-    pub pulled: bool,
-    /// Local commits that went out after the pull.
-    pub pushed: bool,
-    pub ahead: u32,
     pub behind: u32,
 }
 
@@ -56,56 +43,6 @@ impl WindowSpace<'_> {
                 behind,
             })
         })
-    }
-
-    /// Pull (ff-only) then push: the one Sync the button and `SPC g s` run.
-    /// A branch with no upstream is pushed to set one (git's own choice),
-    /// which is also how a fresh remote gets its first push. The counts are
-    /// what the pull found (as in `PullOutcome`): `behind` is how many
-    /// commits came down.
-    pub fn sync(&self) -> CommandResult<SyncOutcome> {
-        self.with(|space| {
-            if !space.has_remote() {
-                return Err("this Space has no remote to sync with".to_string());
-            }
-            let (ahead, behind, pulled) = if space.has_upstream() {
-                // fetch + fast-forward; refuses when both sides moved.
-                let out = space.pull().map_err(message)?;
-                (out.ahead, out.behind, out.pulled)
-            } else {
-                (0, 0, false)
-            };
-            let pushed = if ahead > 0 || !space.has_upstream() {
-                space.push().map_err(message)?;
-                true
-            } else {
-                false
-            };
-            Ok(SyncOutcome {
-                pulled,
-                pushed,
-                ahead,
-                behind,
-            })
-        })
-    }
-
-    /// The Space's remote URL (`git remote get-url origin`), `None` with
-    /// no remote at all: Settings' Sync row reads this.
-    pub fn remote(&self) -> CommandResult<Option<String>> {
-        self.with(|space| Ok(space.remote()))
-    }
-
-    /// Points the Space's remote (`origin`) at `url`, creating it if the
-    /// Space has none yet.
-    pub fn set_remote(&self, url: &str) -> CommandResult<()> {
-        self.with(|space| space.set_remote(url).map_err(message))
-    }
-
-    /// Asks the remote at `url` for its branches (`git ls-remote`): Ok
-    /// when it answers, the git error as a message when it doesn't.
-    pub fn test_remote(&self, url: &str) -> CommandResult<()> {
-        self.with(|space| space.test_remote(url).map_err(message))
     }
 
     /// `git init` in the Space's folder.
@@ -217,91 +154,6 @@ impl WindowSpace<'_> {
     }
 }
 
-/// Clones `url` into `folder` and adds it as the Space `name` (Settings'
-/// "Clone a Space from a remote…"). The clone happens first, so a Space is
-/// only listed once its folder is really there.
-pub fn clone_space(
-    config: &SpacesConfig,
-    name: &str,
-    folder: &std::path::Path,
-    url: &str,
-) -> CommandResult<Vec<SpaceInfo>> {
-    Space::clone_into(folder, url).map_err(message)?;
-    add_space(config, name, &folder.display().to_string())
-}
-
-/// Syncs `space` with its remote quietly: pull (fast-forward), then push.
-/// `Ok(None)` when there is nothing to do (no repo, no remote, auto-sync
-/// off), `Ok(Some(outcome))` when it ran, `Err` when git refused (a
-/// diverged branch, say). Auto-sync and the timer call this.
-pub(super) fn sync_space(
-    config: &SpacesConfig,
-    settings: &slate_core::settings::Settings,
-    name: &str,
-) -> Result<Option<SyncOutcome>, String> {
-    if !settings.history.auto_sync {
-        return Ok(None);
-    }
-    let spaces = config.load().map_err(message)?;
-    let space = spaces.get(Some(name)).map_err(message)?;
-    if !space.is_repo() || !space.has_remote() || !space.has_upstream() {
-        return Ok(None);
-    }
-    let out = space.pull().map_err(message)?;
-    let mut pushed = false;
-    if out.ahead > 0 || !space.has_upstream() {
-        space.push().map_err(message)?;
-        pushed = true;
-    }
-    Ok(Some(SyncOutcome {
-        pulled: out.pulled,
-        pushed,
-        ahead: out.ahead,
-        behind: out.behind,
-    }))
-}
-
-/// How often the app's auto-sync timer runs (besides at start and after
-/// each commit): five minutes.
-pub const AUTO_SYNC_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
-/// Auto-syncs every Space (`sync_space`), one at a time, on the calling
-/// thread: called off the UI thread after a commit, at start and from the
-/// idle timer. A failure is one toast, not a dialog.
-pub(super) fn auto_sync_all<R: tauri::Runtime>(handle: &tauri::AppHandle<R>) {
-    use tauri::{Emitter, Manager};
-    let state = handle.state::<State>();
-    let Ok(settings) = state.config.load_settings() else {
-        return;
-    };
-    if !settings.history.auto_sync {
-        return;
-    }
-    let Ok(spaces) = state.config.load() else {
-        return;
-    };
-    let names: Vec<String> = spaces.list().iter().map(|s| s.name().to_string()).collect();
-    let mut errors = Vec::new();
-    for name in names {
-        match sync_space(&state.config, &settings, &name) {
-            Ok(Some(out)) => {
-                if out.pulled || out.pushed {
-                    let _ = handle.emit(HISTORY_EVENT, &name);
-                }
-            }
-            Ok(None) => {}
-            Err(e) => errors.push(format!("{name}: {e}")),
-        }
-    }
-    if !errors.is_empty() {
-        let event = crate::agent::AgentEvent::Notice {
-            text: format!("Auto-sync: {}", errors.join("; ")),
-            error: true,
-        };
-        let _ = handle.emit(AGENT_EVENT, event);
-    }
-}
-
 /// Notes a batch of changes for auto-commit (unless it is off for the
 /// Space): your own writes as yours, outside ones as Claude's when an MCP
 /// session wrote that Page lately (presence), else as outside changes.
@@ -397,24 +249,9 @@ pub(super) fn commit_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, all: bool
             Err(e) => eprintln!("slate: can't commit in `{}`: {e}", f.space),
         }
     }
-    // A commit just landed: push it (and pull) off this thread when
-    // auto-sync is on. One sync at a time per commit batch.
-    if !committed.is_empty() {
-        let handle = app.clone();
-        std::thread::spawn(move || {
-            let state = handle.state::<State>();
-            let Ok(settings) = state.config.load_settings() else {
-                return;
-            };
-            for name in &committed {
-                if let Err(e) = sync_space(&state.config, &settings, name) {
-                    let event = crate::agent::AgentEvent::Notice {
-                        text: format!("Auto-sync {name}: {e}"),
-                        error: true,
-                    };
-                    let _ = handle.emit(AGENT_EVENT, event);
-                }
-            }
-        });
+    // What was just committed goes out. Not on exit: slate is gone before a
+    // push could end, and the next start syncs.
+    if !all {
+        super::sync::auto_sync_soon(app, committed);
     }
 }

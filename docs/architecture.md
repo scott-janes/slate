@@ -398,6 +398,10 @@ is `space-format/` (start at its `index.md`).
     Claude's when presence shows an MCP session wrote it), ticks every
     second (`commit_due`, `history-changed` to the windows) and flushes on
     exit.
+  - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
+    time, `auto` is auto-sync's turn (only Spaces in `[history]
+    auto_sync_spaces`; offline says nothing, another problem is said once),
+    and `clone_space`. Never on the main thread, never holding a lock.
   - `board.rs` BOARD and TODAY's calls (Board, plans, Cards, grill rounds,
     todos, Today and INSIGHTS across Spaces). `today_date` is the core's
     clock (`SLATE_TODAY` fixes it).

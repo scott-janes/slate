@@ -226,6 +226,12 @@ impl SpacesConfig {
         Ok(spaces)
     }
 
+    /// Whether [`Self::add_space`] would take `name` at `folder`, before the
+    /// folder is there: a clone checks this first.
+    pub fn check_new_space(&self, name: &str, folder: &Path) -> Result<(), SpacesError> {
+        self.load()?.add(name, &folder.display().to_string(), false)
+    }
+
     /// Sets what `slate mcp` may do in the Space `name` and saves the config.
     pub fn set_mcp_access(&self, name: &str, access: McpAccess) -> Result<Spaces, SpacesError> {
         // Checked before taking the lock, which creates the config folder.

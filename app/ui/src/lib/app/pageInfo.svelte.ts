@@ -145,13 +145,16 @@ export class PageInfo {
             (h) => {
               if (this.w.space?.name === name) this.history = h;
             },
-            () => (this.history = null),
+            () => {
+              if (this.w.space?.name === name) this.history = null;
+            },
           );
         } else {
           this.history = null;
         }
       },
       () => {
+        if (this.w.space?.name !== name) return;
         this.git = null;
         this.history = null;
       },

@@ -226,6 +226,7 @@
             return w.saveSettings(next, true);
           }}
           onmcp={(name, access) => setMcpAccess(w, name, access)}
+          onspaces={(list) => (w.spaces = list)}
           report={(e) => toasts.error(e)}
           notice={(text) => toasts.info(text)}
           onclose={() => (w.settingsOpen = false)}

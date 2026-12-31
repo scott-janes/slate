@@ -4,11 +4,8 @@
 //! `slate (outside): …` for changes the app saw come from elsewhere), with
 //! the paths in the body. Per Page: its history ([`Space::page_history`]),
 //! its text at a commit, a commit's diff, a restore, and who last changed
-//! each line ([`Space::page_blame`]). Plus the Space's remote and sync:
-//! setting it up ([`Space::remote`], [`Space::set_remote`],
-//! [`Space::test_remote`], [`Space::clone_into`]) and the branch against
-//! its upstream ([`Space::push`], [`Space::fetch`], [`Space::ahead_behind`],
-//! [`Space::pull`]).
+//! each line ([`Space::page_blame`]). The Space's remote and sync are in
+//! `history/remote.rs`.
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -25,6 +22,9 @@ use serde::Serialize;
 use crate::diff::{self, Hunk};
 use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
+
+mod remote;
+pub use remote::{PullOutcome, SyncOutcome};
 
 /// The quiet period after a Page's last change before it is committed.
 pub const DEFAULT_QUIET: Duration = Duration::from_secs(60);
@@ -106,20 +106,6 @@ pub struct CommitDiff {
     pub hunks: Vec<Hunk>,
 }
 
-/// What [`Space::pull`] did: whether it fast-forwarded remote commits
-/// down, and how far the branch and its upstream had got apart when it
-/// ran (a pull that fast-forwarded leaves both at 0 again — these are the
-/// counts it found).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct PullOutcome {
-    /// True when the pull brought remote commits down.
-    pub pulled: bool,
-    /// Commits only on the branch (its own, not on the remote).
-    pub ahead: u32,
-    /// Commits only on the upstream (on the remote, not here yet).
-    pub behind: u32,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
     #[error("`{}` isn't in a git repository", .0.display())]
@@ -150,8 +136,36 @@ pub enum HistoryError {
     BadUrl { problem: String },
     #[error("can't clone into {}: {problem}", folder.display())]
     Clone { folder: PathBuf, problem: String },
+    #[error("this Space has no remote to sync with")]
+    NoRemote,
+    #[error("`git {command}` had no answer from the remote in {seconds} seconds")]
+    TimedOut { command: String, seconds: u64 },
     #[error(transparent)]
     Page(#[from] PageError),
+}
+
+impl HistoryError {
+    /// The remote couldn't be reached (offline, its host down or unknown),
+    /// as opposed to reached and refusing: nothing is wrong with the Space,
+    /// and trying again later may work.
+    pub fn is_unreachable(&self) -> bool {
+        const SAID: [&str; 9] = [
+            "Could not resolve host",
+            "Couldn't connect to server",
+            "Failed to connect",
+            "Connection refused",
+            "Connection timed out",
+            "Connection reset",
+            "Operation timed out",
+            "Network is unreachable",
+            "No route to host",
+        ];
+        match self {
+            Self::TimedOut { .. } => true,
+            Self::Git { problem, .. } => SAID.iter().any(|said| problem.contains(said)),
+            _ => false,
+        }
+    }
 }
 
 /// Runs git in `dir`, never taking the index lock from under the user's
@@ -167,7 +181,9 @@ fn git_cmd(dir: &Path) -> Command {
         .current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_LITERAL_PATHSPECS", "1");
+        .env("GIT_LITERAL_PATHSPECS", "1")
+        // Its messages untranslated: some are read (`is_unreachable`).
+        .env("LANGUAGE", "en");
     cmd
 }
 
@@ -222,20 +238,6 @@ fn checked_hash(hash: &str) -> Result<&str, HistoryError> {
     } else {
         Err(HistoryError::BadHash(hash.to_string()))
     }
-}
-
-/// A remote URL as the UI typed it: one word, no space or newline in it,
-/// so a pasted blob can't reach git as something else. Spaces off the ends.
-fn checked_url(url: &str) -> Result<&str, HistoryError> {
-    let url = url.trim();
-    let problem = if url.is_empty() {
-        "it's empty".to_string()
-    } else if url.chars().any(char::is_whitespace) {
-        format!("`{url}` has a space or newline in it")
-    } else {
-        return Ok(url);
-    };
-    Err(HistoryError::BadUrl { problem })
 }
 
 /// `N page(s)`.
@@ -592,190 +594,6 @@ impl Space {
             return Ok(Vec::new());
         }
         Ok(parse_blame(&String::from_utf8_lossy(&out.stdout)))
-    }
-
-    /// The URL the Space's repository pushes to (`origin`'s, else the
-    /// first remote's); `None` when it isn't a repository or has no remote.
-    pub fn remote(&self) -> Option<String> {
-        let dir = self.repo().ok()?;
-        let names = git_ok(dir, &["remote"]).ok()?;
-        let name = names
-            .lines()
-            .find(|n| *n == "origin")
-            .or_else(|| names.lines().next())?;
-        let url = git_ok(dir, &["remote", "get-url", name]).ok()?;
-        let url = url.trim();
-        (!url.is_empty()).then(|| url.to_string())
-    }
-
-    /// Points `origin` at `url`, adding the remote when the repository has
-    /// none, so the next [`Self::push`] has somewhere to go. Refuses a URL
-    /// with a space or newline in it, and a Space that isn't a repository.
-    pub fn set_remote(&self, url: &str) -> Result<(), HistoryError> {
-        let dir = self.repo()?;
-        let url = checked_url(url)?;
-        let origin =
-            git_ok(dir, &["remote"]).is_ok_and(|out| out.lines().any(|name| name == "origin"));
-        if origin {
-            git_ok(dir, &["remote", "set-url", "origin", "--", url])?;
-        } else {
-            git_ok(dir, &["remote", "add", "origin", "--", url])?;
-        }
-        Ok(())
-    }
-
-    /// Whether `url` answers: `git ls-remote` against it, so the UI can
-    /// offer a URL before a Space is wired to it. No `--exit-code`: an
-    /// empty remote's nothing-to-list is a success, not a failure.
-    pub fn test_remote(&self, url: &str) -> Result<(), HistoryError> {
-        let dir = self.repo()?;
-        let url = checked_url(url)?;
-        git_ok(dir, &["ls-remote", "--quiet", "--", url])?;
-        Ok(())
-    }
-
-    /// Clones `url` into `folder` for a new Space: parents are made, an
-    /// existing folder must be empty (a clone over Pages would hide them),
-    /// and an empty remote clones as a repository with no commits yet.
-    pub fn clone_into(folder: &Path, url: &str) -> Result<(), HistoryError> {
-        let url = checked_url(url)?;
-        let problem = |text: &str| HistoryError::Clone {
-            folder: folder.to_path_buf(),
-            problem: text.to_string(),
-        };
-        if folder.exists() {
-            let empty = std::fs::read_dir(folder)
-                .map_err(|e| problem(&e.to_string()))?
-                .next()
-                .is_none();
-            if !empty {
-                return Err(problem("it isn't an empty folder"));
-            }
-        }
-        let parent = folder.parent().filter(|p| !p.as_os_str().is_empty());
-        if let Some(dir) = parent {
-            std::fs::create_dir_all(dir).map_err(|e| problem(&e.to_string()))?;
-        }
-        let cwd = parent.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let dest = folder.to_string_lossy().into_owned();
-        git_ok(&cwd, &["clone", "--quiet", "--", url, &dest])?;
-        Ok(())
-    }
-
-    /// Whether the Space's repository has a remote to push to.
-    pub fn has_remote(&self) -> bool {
-        self.repo()
-            .ok()
-            .and_then(|dir| git_ok(dir, &["remote"]).ok())
-            .is_some_and(|out| !out.trim().is_empty())
-    }
-
-    /// Pushes the current branch to its upstream (or `origin`, setting it).
-    pub fn push(&self) -> Result<(), HistoryError> {
-        let dir = self.repo()?;
-        let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
-        if upstream.status.success() {
-            git_ok(dir, &["push", "--quiet"])?;
-        } else {
-            let remotes = git_ok(dir, &["remote"])?;
-            let remote = remotes
-                .lines()
-                .find(|r| *r == "origin")
-                .or_else(|| remotes.lines().next())
-                .unwrap_or("origin")
-                .to_string();
-            git_ok(dir, &["push", "--quiet", "--set-upstream", &remote, "HEAD"])?;
-        }
-        Ok(())
-    }
-
-    /// Whether the branch tracks a remote (its upstream), so
-    /// [`Self::ahead_behind`] and [`Self::pull`] have something to compare
-    /// against.
-    pub fn has_upstream(&self) -> bool {
-        self.repo().is_ok_and(|dir| {
-            git(
-                dir,
-                &[
-                    "rev-parse",
-                    "--abbrev-ref",
-                    "--symbolic-full-name",
-                    "@{upstream}",
-                ],
-            )
-            .is_ok_and(|out| out.status.success())
-        })
-    }
-
-    /// Fetches from the remote, changing no local branch or Page: the next
-    /// [`Self::ahead_behind`] or [`Self::pull`] sees what the remote has.
-    /// A repository with no remote has nothing to fetch — that is `Ok`, not
-    /// an error (no remote set up yet, or offline with nothing new).
-    pub fn fetch(&self) -> Result<(), HistoryError> {
-        if !self.has_remote() {
-            return Ok(());
-        }
-        git_ok(self.repo()?, &["fetch", "--quiet"])?;
-        Ok(())
-    }
-
-    /// How far the branch is from its upstream: `(ahead, behind)` — commits
-    /// only here, and only there. Without an upstream there is nothing to
-    /// compare against ([`HistoryError::NoUpstream`]); doesn't fetch, so
-    /// the counts are as last fetched.
-    pub fn ahead_behind(&self) -> Result<(u32, u32), HistoryError> {
-        let dir = self.repo()?;
-        if !self.has_upstream() {
-            return Err(HistoryError::NoUpstream);
-        }
-        // Left of `...` is only on the upstream (behind), right only here (ahead).
-        let args = ["rev-list", "--left-right", "--count", "@{upstream}...HEAD"];
-        let out = git_ok(dir, &args)?;
-        let bad = |out: &str| HistoryError::Git {
-            args: args.join(" "),
-            problem: format!("couldn't read the counts from {out}"),
-        };
-        let mut counts = out.split_whitespace();
-        let behind = counts
-            .next()
-            .and_then(|n| n.parse().ok())
-            .ok_or_else(|| bad(out.trim()))?;
-        let ahead = counts
-            .next()
-            .and_then(|n| n.parse().ok())
-            .ok_or_else(|| bad(out.trim()))?;
-        Ok((ahead, behind))
-    }
-
-    /// Fetches, then fast-forwards the branch to its upstream when only the
-    /// remote has moved (see [`PullOutcome`]). With nothing to pull it
-    /// changes nothing and says so; when both sides have moved it refuses
-    /// with [`HistoryError::Diverged`] rather than merging by itself.
-    pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
-        self.fetch()?;
-        if !self.has_upstream() {
-            return Err(HistoryError::NoUpstream);
-        }
-        let (ahead, behind) = self.ahead_behind()?;
-        if behind == 0 {
-            return Ok(PullOutcome {
-                pulled: false,
-                ahead,
-                behind,
-            });
-        }
-        if ahead > 0 {
-            return Err(HistoryError::Diverged { ahead, behind });
-        }
-        git_locking(
-            self.repo()?,
-            &["merge", "--ff-only", "--quiet", "@{upstream}"],
-        )?;
-        Ok(PullOutcome {
-            pulled: true,
-            ahead,
-            behind,
-        })
     }
 }
 

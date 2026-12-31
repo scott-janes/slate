@@ -1,0 +1,134 @@
+//! Syncing Spaces with their remotes (`Space::sync`): the one at a time rule
+//! for each Space, the app's auto-sync for the Spaces in `[history]
+//! auto_sync_spaces` (after a commit, at start, every [`AUTO_SYNC_EVERY`]),
+//! what auto-sync says when it can't, and cloning a Space. Remotes are slow
+//! or gone, so nothing here runs on the main thread or holds the windows'
+//! or watchers' locks.
+
+use super::*;
+use slate_core::history::{HistoryError, SyncOutcome};
+
+/// How often auto-sync looks at the remotes, besides at start and after
+/// each commit.
+const AUTO_SYNC_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// The syncs under way and what auto-sync last said, by Space.
+#[derive(Default)]
+pub struct Syncs {
+    /// Held while a Space syncs: a timer, a commit and `SPC g s` can ask at once.
+    running: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// The problem each Space's auto-sync last reported.
+    said: Mutex<HashMap<String, String>>,
+}
+
+impl Syncs {
+    fn slot(&self, space: &str) -> Arc<Mutex<()>> {
+        self.running
+            .locked()
+            .entry(space.to_string())
+            .or_default()
+            .clone()
+    }
+
+    /// Syncs `space` now, after any sync of it under way.
+    pub fn sync(&self, config: &SpacesConfig, space: &str) -> CommandResult<SyncOutcome> {
+        let slot = self.slot(space);
+        let _one = slot.locked();
+        let synced = with_space(config, space, |s| s.sync().map_err(message));
+        if synced.is_ok() {
+            self.said.locked().remove(space);
+        }
+        synced
+    }
+
+    /// Auto-sync's turn for `space`: `None` when it has none (not asked for,
+    /// no remote or upstream), else whether it worked and what to tell the
+    /// user. An unreachable remote is normal and says nothing; any other
+    /// problem is said once, until it changes or a sync works.
+    pub fn auto(&self, config: &SpacesConfig, space: &str) -> Option<Result<(), Option<String>>> {
+        if !config.load_settings().ok()?.history.auto_sync(space) {
+            return None;
+        }
+        let spaces = config.load().ok()?;
+        let at = spaces.get(Some(space)).ok()?;
+        if !at.has_remote() || !at.has_upstream() {
+            return None;
+        }
+        let slot = self.slot(space);
+        let _one = slot.locked();
+        Some(match at.sync() {
+            Ok(_) => {
+                self.said.locked().remove(space);
+                Ok(())
+            }
+            Err(e) => Err(self.news(space, &e)),
+        })
+    }
+
+    /// `e` as a toast, unless it is one not to show (see [`Self::auto`]).
+    fn news(&self, space: &str, e: &HistoryError) -> Option<String> {
+        if e.is_unreachable() {
+            return None;
+        }
+        let text = format!("Auto-sync {space}: {e}");
+        let before = self.said.locked().insert(space.to_string(), text.clone());
+        (before.as_ref() != Some(&text)).then_some(text)
+    }
+}
+
+/// Auto-syncs `spaces` on a thread of its own.
+pub(super) fn auto_sync_soon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, spaces: Vec<String>) {
+    if spaces.is_empty() {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || auto_sync(&handle, &spaces));
+}
+
+/// Auto-syncs every Space now and then every [`AUTO_SYNC_EVERY`], on a
+/// thread of its own.
+pub(super) fn auto_sync_forever<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            if let Ok(spaces) = handle.state::<State>().config.load() {
+                let names: Vec<String> =
+                    spaces.list().iter().map(|s| s.name().to_string()).collect();
+                auto_sync(&handle, &names);
+            }
+            std::thread::sleep(AUTO_SYNC_EVERY);
+        }
+    });
+}
+
+/// One round of auto-sync over `spaces`: the windows read a synced Space's
+/// history again (its ahead/behind badge), and a problem is one toast.
+fn auto_sync<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, spaces: &[String]) {
+    use tauri::{Emitter, Manager};
+    let state = handle.state::<State>();
+    for space in spaces {
+        let Some(done) = state.syncs.auto(&state.config, space) else {
+            continue;
+        };
+        let _ = handle.emit(HISTORY_EVENT, space);
+        if let Err(Some(text)) = done {
+            let event = crate::agent::AgentEvent::Notice { text, error: true };
+            let _ = handle.emit(AGENT_EVENT, event);
+        }
+    }
+}
+
+/// Clones `url` into `folder` and adds it as the Space `name` (Settings'
+/// "Clone a Space from a remote"). The name is checked first, so one that
+/// can't be added doesn't leave a clone behind.
+pub fn clone_space(
+    config: &SpacesConfig,
+    name: &str,
+    folder: &std::path::Path,
+    url: &str,
+) -> CommandResult<Vec<SpaceInfo>> {
+    config.check_new_space(name, folder).map_err(message)?;
+    Space::clone_into(folder, url).map_err(message)?;
+    add_space(config, name, &folder.display().to_string())
+}

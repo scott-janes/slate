@@ -485,11 +485,11 @@ describe("History settings", () => {
     await userEvent.click(toggle);
 
     const saved = onsave.mock.calls.map((c) => (c[0] as SettingsData).history);
-    expect(saved).toContainEqual({ quiet_seconds: 120, off: [], auto_sync: true });
-    expect(saved.at(-1)).toEqual({ quiet_seconds: 60, off: ["notes"], auto_sync: true });
-    // Auto-sync's toggle saves too.
-    await userEvent.click(screen.getByRole("checkbox", { name: "Auto-sync" }));
-    expect((onsave.mock.calls.at(-1)![0] as SettingsData).history?.auto_sync).toBe(false);
+    expect(saved).toContainEqual({ quiet_seconds: 120, off: [], auto_sync_spaces: [] });
+    expect(saved.at(-1)).toEqual({ quiet_seconds: 60, off: ["notes"], auto_sync_spaces: [] });
+    // Auto-sync is off until this Space is ticked.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Auto-sync notes" }));
+    expect((onsave.mock.calls.at(-1)![0] as SettingsData).history?.auto_sync_spaces).toEqual(["notes"]);
   });
 });
 

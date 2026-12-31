@@ -37,7 +37,7 @@ and MCP are thin layers over it.
   `lifecycle.rs` (the header's type and stage pills), `rollup.rs` (a plan card's tickets, grouped), `in_progress.rs` (the
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
-- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`),
+- Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync),
   `diff.rs` (the only line diff), `review.rs`, `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`).
@@ -62,7 +62,7 @@ and MCP are thin layers over it.
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
-  `history.rs`, `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
+  `history.rs`, `sync.rs` (a Space and its remote), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),

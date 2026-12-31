@@ -10,8 +10,9 @@ version (`make version V=…` sets it everywhere).
   status bar's `↑ahead ↓behind` badge, Sync in REVIEW's History list and
   the branch menu; **Settings → Spaces → Sync** sets a Space's remote URL
   (Test with `git ls-remote`, Set, Sync now) and **Clone a Space from a
-  remote**; **auto-sync** (`[history] auto_sync`, on by default) pushes
-  each commit and pulls at start and every five minutes. Push-only `P` in
+  remote**; **auto-sync**, per Space and off until you turn it on
+  (`[history] auto_sync_spaces`), pushes each commit and pulls at start and
+  every five minutes. Push-only `P` in
   History stays.
 - **CI:** GitHub Actions workflow — Linux checks (file sizes, version,
   plugin check, fmt, clippy, Rust tests, svelte-check, UI tests), Windows
