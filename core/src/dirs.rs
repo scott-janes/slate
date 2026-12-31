@@ -170,6 +170,12 @@ impl Dirs {
         self.data_root.join(".plugin")
     }
 
+    /// Durable: slate's key and known hosts for the user's own servers,
+    /// `<data root>/.server` (`crate::server`).
+    pub fn server_dir(&self) -> PathBuf {
+        self.data_root.join(".server")
+    }
+
     /// Rebuildable: a Space's indexes, `<cache root>/<space>`.
     pub fn space_cache(&self, space: &str) -> PathBuf {
         self.cache_root.join(space)

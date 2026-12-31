@@ -7,7 +7,7 @@ T3 Code). Your notes are plain markdown, in a **Space**: `~/chalk`.
 
 1. In your copy of the slate repo, run `make install`. It puts slate in
    `/Applications` and `slate` in `~/.local/bin`, which must be on your `PATH`.
-2. Open slate. Make `~/chalk`: **Create it (git init)**, or **Get it from a remote…**
+2. Open slate. Make `~/chalk`: **Create it (git init)**, or from another computer: **Get it from my server…** or **a remote…**
 
 ## Connect an agent (once)
 

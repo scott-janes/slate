@@ -14,8 +14,12 @@ version (`make version V=…` sets it everywhere).
   (`[history] auto_sync_spaces`), pushes each commit and pulls at start and
   every five minutes. Push-only `P` in
   History stays.
-- **Your Space on a new computer:** slate's first screen can get it from its
-  remote (**Get it from a remote…**), besides making an empty one.
+- **Set up my server:** give slate the address and login of a server with
+  Docker (**Settings → Spaces → Sync → My server…**), and it starts a private
+  git server (Forgejo) there, uploads the Space and keeps it synced. The
+  password is used once and never saved.
+- **Your Space on a new computer:** slate's first screen can get it from
+  your server or any git remote, besides making an empty one.
 - **Fixed: caches and data in the wrong folder.** With `XDG_CACHE_HOME` or
   `XDG_DATA_HOME` set, and always on Windows, 0.2.0 wrote straight into that
   folder rather than into `slate` in it. What it left there is moved in.

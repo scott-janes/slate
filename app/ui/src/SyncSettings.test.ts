@@ -19,6 +19,7 @@ function setup(options: Partial<FakeOptions> = {}) {
   const report = vi.fn();
   const notice = vi.fn();
   const onspaces = vi.fn();
+  const onsave = vi.fn();
   const view: SettingsView = {
     settings: defaultSettings(),
     fonts: ["Menlo"],
@@ -31,14 +32,14 @@ function setup(options: Partial<FakeOptions> = {}) {
   render(Settings, {
     view,
     spaces: SPACES,
-    onsave: vi.fn(),
+    onsave,
     onmcp: vi.fn(),
     report,
     notice,
     onspaces,
     onclose: vi.fn(),
   });
-  return { backend, report, notice, onspaces };
+  return { backend, report, notice, onspaces, onsave };
 }
 
 /** The row Settings' Sync group gives `name` (`data-setting` is its label). */
@@ -157,5 +158,56 @@ describe("Settings → Spaces → Sync", () => {
 
     expect(report).toHaveBeenCalledWith("A Space name, a remote URL and a folder are all needed");
     expect(backend.of("clone_space")).toHaveLength(0);
+  });
+
+  const fillServer = async (password: string, address = "box") => {
+    await userEvent.click(within(row("Sync notes")).getByRole("button", { name: "My server…" }));
+    const form = within(screen.getByRole("group", { name: "Set up my server for notes" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Server address" }), address);
+    await userEvent.type(form.getByRole("textbox", { name: "Server username" }), "me");
+    await userEvent.type(form.getByLabelText("Server password"), password);
+    await userEvent.click(form.getByRole("button", { name: "Set up" }));
+    return form;
+  };
+
+  it("My server… confirms the fingerprint, sets the server up, and turns auto-sync on", async () => {
+    const { backend, notice, onsave } = setup();
+    await openSection("Spaces");
+
+    const form = await fillServer("pw");
+    await form.findByLabelText("Fingerprint");
+    await userEvent.click(form.getByRole("button", { name: "It's my server, continue" }));
+
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("notes is on your server, and syncs by itself from now on"));
+    expect(backend.of("upload_to_server").map((c) => c.args)).toEqual([
+      { space: "notes", login: { address: "box", user: "me", password: "pw", fingerprint: "SHA256:box" }, openWeb: false },
+    ]);
+    expect(onsave.mock.lastCall![0].history.auto_sync_spaces).toEqual(["notes"]);
+    await waitFor(() => expect(screen.getByLabelText("Remote URL for notes")).toHaveValue("ssh://git@box:2222/slate/notes.git"));
+    expect(screen.queryByRole("group", { name: "Set up my server for notes" })).not.toBeInTheDocument();
+  });
+
+  it("a server trusted before isn't asked about; a failure keeps the form to mend", async () => {
+    const { backend, report } = setup({ history: { serverTrusted: "SHA256:box" } });
+    await openSection("Spaces");
+
+    const form = await fillServer("wrong");
+
+    await waitFor(() => expect(report).toHaveBeenCalledWith("box:22 didn't accept that username and password"));
+    expect(backend.of("upload_to_server")).toHaveLength(1);
+    expect(form.getByRole("textbox", { name: "Server address" })).toHaveValue("box");
+    expect(form.getByRole("button", { name: "Set up" })).toBeEnabled();
+  });
+
+  it("a changed fingerprint is a warning, and Back sends nothing", async () => {
+    const { backend } = setup({ history: { serverTrusted: "SHA256:before" } });
+    await openSection("Spaces");
+
+    const form = await fillServer("pw");
+
+    expect(await form.findByText("This server's fingerprint has changed.")).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Back" }));
+    expect(form.getByRole("textbox", { name: "Server address" })).toHaveValue("box");
+    expect(backend.of("upload_to_server")).toEqual([]);
   });
 });

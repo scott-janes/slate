@@ -10,6 +10,7 @@ mod capture;
 mod history;
 mod integrity;
 mod links;
+mod own_server;
 mod pages;
 mod settings;
 mod setup;

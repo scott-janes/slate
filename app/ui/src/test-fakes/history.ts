@@ -50,6 +50,20 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
       F.spaces = [...F.spaces, { name, path: String(args.folder), default: false, mcp: "read-write", exists: true }];
       return F.spaces;
     }
+    case "server_key":
+      if (String(args.address).includes("bad")) throw "Can't connect to bad:22: no answer";
+      return { fingerprint: "SHA256:box", trusted: F.history.serverTrusted ?? null };
+    case "upload_to_server":
+    case "get_from_server": {
+      const login = args.login as { password: string };
+      if (login.password === "wrong") throw "box:22 didn't accept that username and password";
+      if (cmd === "upload_to_server") {
+        F.history = { ...F.history, remote: true, remoteUrl: `ssh://git@box:2222/slate/${args.space}.git` };
+        return null;
+      }
+      F.spaces = F.spaces.map((s) => (s.name === F.current ? { ...s, exists: true } : s));
+      return F.spaceView();
+    }
     case "git_init":
       F.shown(args.space);
       F.git = { branch: "main", uncommitted: 0, pages: [] };

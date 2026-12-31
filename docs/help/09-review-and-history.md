@@ -63,6 +63,30 @@ rather than merging — merge by hand with `git` and sync again. The status
 bar shows ↑ahead / ↓behind once the branch tracks an upstream.
 **Push** in the History list only pushes.
 
+### Your own server
+
+With a server or NAS that has Docker, slate sets everything up. In Settings →
+Spaces → Sync, choose **My server…**, then type its address and the username
+and password you log in there with (no password: your SSH key is used). Check
+the fingerprint, and slate starts a private git server (Forgejo) there,
+uploads everything in the Space but what `.gitignore` leaves out, and turns
+Auto-sync on. The password is used once and never saved: this computer gets a
+key of its own, good for that Space only.
+
+- **On another computer**, slate's first screen has **Get it from my
+  server…**: the same login, and what the Space is called there.
+- **Port 2222** on the server must be open to your computers (slate takes the
+  next free one if it's in use, and says so if it can't get through).
+- **"Isn't allowed to use Docker"**: on the server, run `sudo usermod -aG
+  docker <you>`, then try again.
+- **Forgejo's web page** is on the server's port 3000, open to your network
+  only if you ticked that. Its login: `docker exec slate-forgejo cat
+  /data/gitea/slate/web-login`, on the server.
+- **Back it up**: your notes there are in the Docker volume `slate-forgejo`.
+  Every synced computer has them all too, history included.
+
+### Any git remote
+
 The remote is set in Settings → Spaces → Sync: the URL, Test, Set,
 Sync now, and Clone a Space from a remote. On a new computer, slate's first
 screen can clone your Space too: **Get it from a remote…**.

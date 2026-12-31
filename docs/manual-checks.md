@@ -38,6 +38,8 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
    Build again: the app opens with the prompt.
 9. **Sync:** a Space with a private remote: Sync pushes, and a commit made
    elsewhere is pulled.
+   **My server…** with a real server: the fingerprint, then the Space is
+   there; on a second computer **Get it from my server…** brings it back.
 10. **Link:** `slate://` from **Copy link**, opened from a browser's address
     bar, opens the Page.
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions

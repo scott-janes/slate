@@ -162,6 +162,16 @@ impl Space {
     /// existing folder must be empty (a clone over Pages would hide them),
     /// and an empty remote clones as a repository with no commits yet.
     pub fn clone_into(folder: &Path, url: &str) -> Result<(), HistoryError> {
+        Self::clone_with(folder, url, None)
+    }
+
+    /// [`Self::clone_into`], reaching the remote with `ssh`, which the clone
+    /// keeps as its `core.sshCommand`.
+    pub(crate) fn clone_with(
+        folder: &Path,
+        url: &str,
+        ssh: Option<&str>,
+    ) -> Result<(), HistoryError> {
         let url = checked_url(url)?;
         let problem = |text: &str| HistoryError::Clone {
             folder: folder.to_path_buf(),
@@ -183,7 +193,15 @@ impl Space {
         let cwd = parent.map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let dest = folder.to_string_lossy().into_owned();
         let was_there = folder.exists();
-        let cloned = git_remote(&cwd, &["clone", "--quiet", "--", url, &dest], CLONE);
+        let ssh = ssh.map(|ssh| format!("core.sshCommand={ssh}"));
+        let mut args = vec!["clone", "--quiet"];
+        if let Some(ssh) = &ssh {
+            args.extend(["-c", ssh]);
+        }
+        args.extend(["--", url, &dest]);
+        let mut cmd = git_cmd(&cwd);
+        cmd.args(&args);
+        let cloned = run_within(cmd, &["clone", url], CLONE);
         if cloned.is_err() && !was_there {
             // git clears up after itself, unless it was stopped for time:
             // half a clone would pass for the Space.

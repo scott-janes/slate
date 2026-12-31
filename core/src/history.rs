@@ -23,6 +23,7 @@ use crate::diff::{self, Hunk};
 use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
 
+mod own_server;
 mod remote;
 pub use remote::{PullOutcome, SyncOutcome};
 
@@ -138,6 +139,18 @@ pub enum HistoryError {
     Clone { folder: PathBuf, problem: String },
     #[error("this Space has no remote to sync with")]
     NoRemote,
+    #[error(
+        "this Space is a folder inside a bigger git repository, which would go to the server whole: sync that repository instead"
+    )]
+    InsideRepo,
+    #[error(
+        "this Space already syncs with {url}: to move it to your own server, run `git remote remove origin` in its folder first"
+    )]
+    OtherRemote { url: String },
+    #[error(
+        "the server already has a Space called {space} with other notes in it: get that one from the server, or give this Space another name"
+    )]
+    OtherNotes { space: String },
     #[error("`git {command}` had no answer from the remote in {seconds} seconds")]
     TimedOut { command: String, seconds: u64 },
     #[error(transparent)]

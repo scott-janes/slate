@@ -124,3 +124,18 @@ export interface OpenCounts {
   /** A grill round's unticked questions. */
   questions: number;
 }
+
+/** A login on the user's own server, whose `fingerprint` they confirmed. */
+export interface ServerLogin {
+  address: string;
+  user: string;
+  /** Used once, never kept; empty: the user's SSH keys. */
+  password: string;
+  fingerprint: string;
+}
+
+/** The fingerprint a server shows, and the one trusted before (null: not met). */
+export interface ServerKey {
+  fingerprint: string;
+  trusted: string | null;
+}

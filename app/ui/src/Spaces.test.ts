@@ -285,6 +285,34 @@ describe("a Space whose folder is missing (first run: ~/chalk)", () => {
     expect(within(offer).getByRole("button", { name: "Create it (git init)" })).toBeInTheDocument();
   });
 
+  it("offers to get it from my server: its fingerprint first, then the Space, synced from then on", async () => {
+    const backend = fakeBackend({ "plan.md": "# Plan\n" }, { spaces: CHALK });
+    render(App);
+    const offer = await screen.findByRole("region", { name: "Create Space" });
+
+    await userEvent.click(within(offer).getByRole("button", { name: "Get it from my server…" }));
+    expect(within(offer).getByRole("button", { name: "Get it" })).toBeDisabled();
+    await userEvent.type(within(offer).getByRole("textbox", { name: "Server address" }), " box ");
+    await userEvent.type(within(offer).getByRole("textbox", { name: "Server username" }), "me");
+    await userEvent.type(within(offer).getByLabelText("Server password"), "pw");
+    const from = within(offer).getByRole("textbox", { name: "Space on the server" });
+    expect(from).toHaveValue("chalk");
+    await userEvent.clear(from);
+    await userEvent.type(from, "notes{Enter}");
+
+    expect(await within(offer).findByLabelText("Fingerprint")).toHaveTextContent("SHA256:box");
+    expect(backend.of("get_from_server")).toEqual([]);
+    await userEvent.click(within(offer).getByRole("button", { name: "It's my server, continue" }));
+
+    expect(await screen.findByRole("button", { name: "plan" })).toBeInTheDocument();
+    expect(backend.of("get_from_server").map((c) => c.args)).toEqual([
+      { from: "notes", login: { address: "box", user: "me", password: "pw", fingerprint: "SHA256:box" } },
+    ]);
+    await waitFor(() => expect(backend.of("save_settings")).toHaveLength(1));
+    const saved = backend.of("save_settings")[0]!.args.settings as { history: { auto_sync_spaces: string[] } };
+    expect(saved.history.auto_sync_spaces).toEqual(["chalk"]);
+  });
+
   it("skipping creates nothing; another Space then opens in this window", async () => {
     const backend = fakeBackend({}, { spaces: CHALK, spacePages: { work: { "w.md": "" } } });
     render(App);

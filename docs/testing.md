@@ -44,6 +44,12 @@ The commands and seams are in AGENTS.md; this is the detail.
   app bundle carries it and that its version is slate's; `make check` runs
   `scripts/plugin-check.sh` over it (manifest, skill names, adapter
   boundaries, cross-links).
+- "Set up my server": `core/tests/server.rs` runs the script with `sh` and a
+  stand-in `docker`; `app/src/app/tests/own_server.rs` runs an SSH server in
+  the test and syncs through it with the system's `ssh`. After changing
+  `server/setup.sh`, try it on real Docker: `SLATE_TEST_SERVER='<address>
+  <user> <password>' cargo test -p slate --bin slate a_real_server --
+  --ignored`, with a server to spare (`docker:dind` with `sshd` will do).
 - `make bench` is in `bench.md`; it is not part of `make check`.
 
 ## UI

@@ -563,6 +563,15 @@ export class AppWindow {
     } else void this.openSettings("appearance", false);
   }
 
+  /** Turns auto-sync on for `space` (`[history] auto_sync_spaces`). */
+  async autoSync(space: string) {
+    if (!this.settings) return;
+    const next = $state.snapshot(this.settings.settings) as SettingsData;
+    const history = (next.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
+    history.auto_sync_spaces = [...history.auto_sync_spaces.filter((s) => s !== space), space];
+    await this.saveSettings(next);
+  }
+
   /** Saves the settings; returns the core's refusal, if any (also shown unless `quiet`). */
   async saveSettings(next: SettingsData, quiet = false): Promise<string | null> {
     try {

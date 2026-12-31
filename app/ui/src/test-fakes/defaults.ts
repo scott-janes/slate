@@ -349,6 +349,8 @@ export interface FakeHistory {
   remote?: boolean;
   /** The remote's URL (`space_remote`; null when it has none). */
   remoteUrl?: string | null;
+  /** The fingerprint trusted before for the user's own server (`server_key`). */
+  serverTrusted?: string | null;
   /** The branch tracks an upstream. */
   upstream?: boolean;
   ahead?: number;

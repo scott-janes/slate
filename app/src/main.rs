@@ -23,6 +23,7 @@ mod agent;
 mod app;
 mod repo;
 mod semantic;
+mod ssh;
 
 use std::process::ExitCode;
 
