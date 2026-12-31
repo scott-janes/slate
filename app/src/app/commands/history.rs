@@ -88,6 +88,7 @@ pub async fn set_space_remote(
     with_space(&state.config, &space, |s| {
         s.set_remote(&url).map_err(message)
     })?;
+    state.reviewed.locked().insert(space.clone());
     let _ = app.emit(HISTORY_EVENT, &space);
     Ok(())
 }
@@ -248,9 +249,11 @@ pub fn review_accept(
 ) -> CommandResult<ReviewDiff> {
     let held = uncommitted(&state, &space);
     let now = slate_core::presence::now_seconds();
-    on_space(&window, &state, &space, |s| {
+    let left = on_space(&window, &state, &space, |s| {
         s.review_accept(&path, hunk, now, &held)
-    })
+    })?;
+    state.reviewed.locked().insert(space);
+    Ok(left)
 }
 
 /// `gr` on hunk `hunk` (0-based), or the whole file (`hunk` null), of
@@ -266,7 +269,9 @@ pub fn review_revert(
 ) -> CommandResult<ReviewDiff> {
     let held = uncommitted(&state, &space);
     let now = slate_core::presence::now_seconds();
-    on_space(&window, &state, &space, |s| {
+    let left = on_space(&window, &state, &space, |s| {
         s.review_revert(&path, &reviewed, hunk, now, &held)
-    })
+    })?;
+    state.reviewed.locked().insert(space);
+    Ok(left)
 }

@@ -93,7 +93,7 @@
   const LEADERS = $derived(actions.map((a) => [a.name, a.label] as [LeaderAction, string]));
 
   const button = "btn btn-secondary btn-sm";
-  const row = "flex items-center gap-3 border-b border-chrome-border px-4 py-2 last:border-b-0";
+  const row = "flex flex-wrap items-center gap-3 border-b border-chrome-border px-4 py-2 last:border-b-0";
 </script>
 
 <fieldset class="space-y-6" aria-labelledby="keybindings-title">
@@ -123,9 +123,9 @@
     <tbody>
       {#each GLOBALS as [action, label] (action)}
         <tr class={row}>
-          <th scope="row" class="flex-1 text-left font-normal">{label}</th>
+          <th scope="row" class="min-w-20 flex-1 text-left font-normal">{label}</th>
           <td><kbd aria-label="Shortcut: {label}">{showShortcut(keys.shortcuts[action] ?? "")}</kbd></td>
-          <td class="flex gap-1">
+          <td class="ml-auto flex gap-1">
             {@render recorder(`shortcut ${label}`, "shortcut", () => start({ kind: "shortcut", action }), action)}
             <button
               class={button}
@@ -148,7 +148,7 @@
     <tbody>
       {#each reserved as { shortcut, what } (shortcut)}
         <tr class="{row} text-chrome-muted">
-          <th scope="row" class="flex-1 text-left font-normal">{what}</th>
+          <th scope="row" class="min-w-20 flex-1 text-left font-normal">{what}</th>
           <td><kbd>{showShortcut(shortcut)}</kbd></td>
           <td class="text-xs">fixed</td>
         </tr>
@@ -163,9 +163,9 @@
   <table class="panel w-full overflow-hidden text-sm" aria-label="Leader keys">
     <tbody>
       <tr class={row}>
-        <th scope="row" class="flex-1 text-left font-normal">Leader (in Vim normal mode)</th>
+        <th scope="row" class="min-w-20 flex-1 text-left font-normal">Leader (in Vim normal mode)</th>
         <td><kbd aria-label="Leader keys">{keys.leader === "space" ? "Space" : keys.leader}</kbd></td>
-        <td class="flex gap-1">
+        <td class="ml-auto flex gap-1">
           {@render recorder("Leader", "leader", () => start({ kind: "leader" }))}
           <button
             class={button}
@@ -177,9 +177,9 @@
       </tr>
       {#each LEADERS as [action, label] (action)}
         <tr class={row}>
-          <th scope="row" class="flex-1 text-left font-normal">{label}</th>
+          <th scope="row" class="min-w-20 flex-1 text-left font-normal">{label}</th>
           <td><kbd aria-label="Keys: {label}">{showBinding(keys.leader_bindings[action] ?? "")}</kbd></td>
-          <td class="flex gap-1">
+          <td class="ml-auto flex gap-1">
             {@render recorder(
               label,
               "binding",

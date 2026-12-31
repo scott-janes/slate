@@ -161,6 +161,40 @@ fn t3_gets_provider_and_model_only_when_the_provider_is_set() {
 }
 
 #[test]
+fn a_t3_model_can_name_its_own_provider() {
+    let line = |provider: &str, model| {
+        let settings = AgentsSettings {
+            t3_provider: provider.into(),
+            ..AgentsSettings::default()
+        };
+        headless_command(
+            &settings,
+            AgentKind::T3,
+            "x",
+            &SessionUse::New("th-1".into()),
+            &cwd(),
+            Some(model),
+        )
+        .unwrap()
+        .to_string()
+    };
+    assert_eq!(
+        line("", "claudeAgent: claude-opus-5-6"),
+        "t3 thread start . --provider claudeAgent --model claude-opus-5-6 x --json"
+    );
+    assert_eq!(
+        line("codex", "pi: opencode-go/glm-5.4"),
+        "t3 thread start . --provider pi --model opencode-go/glm-5.4 x --json",
+        "the model's own provider wins over T3's setting"
+    );
+    assert_eq!(
+        line("codex", "gpt-5.2"),
+        "t3 thread start . --provider codex --model gpt-5.2 x --json",
+        "one saved without a provider runs on T3's setting"
+    );
+}
+
+#[test]
 fn the_model_goes_on_each_agents_headless_command() {
     let settings = AgentsSettings {
         t3_provider: "claudeAgent".into(),

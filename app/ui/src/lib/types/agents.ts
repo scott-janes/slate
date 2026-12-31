@@ -17,11 +17,18 @@ export interface StepChoice {
 /** How a T3 Code run's output reaches the Agent panel (slate-core `T3Output`). */
 export type T3Output = "live" | "final";
 
+/** One model a picker offers. */
+export interface ModelOption {
+  /** What is saved (T3's are `provider: model`; one ending in `: ` is a provider whose model you type). */
+  value: string;
+  /** What the picker shows. */
+  label: string;
+}
+
 /** What `agent_model_options` answers: the models to pick from. */
 export interface ModelOptions {
   agent: AgentKind;
-  /** The model ids (T3's are `provider: model`). */
-  options: string[];
+  options: ModelOption[];
   /** Where they came from: slate's aliases, the CLI, a probe of T3 Code, or nothing. */
   source: "static" | "cli" | "probe" | "unavailable";
   /** Why there are none (the CLI isn't installed, no server, …). */

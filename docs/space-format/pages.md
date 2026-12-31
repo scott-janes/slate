@@ -12,7 +12,8 @@ Part of [the Space format](index.md).
   Page, the folder it goes in) resolves outside the Space folder, and
   doesn't list such Pages. Symlinked folders aren't walked into.
 - Hidden files and folders (names starting with `.`, such as `.git/`) are not
-  Pages.
+  Pages. One of them is slate's own: `.slate/`, the lists of
+  [reviewed Pages](reviewed.md).
 - slate keeps a file's line endings (`\n` or `\r\n`) and its trailing newline
   as it found them when it edits a line.
 

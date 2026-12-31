@@ -5,8 +5,10 @@
 //! the paths in the body. Per Page: its history ([`Space::page_history`]),
 //! its text at a commit, a commit's diff, a restore, and who last changed
 //! each line ([`Space::page_blame`]). The Space's remote and sync are in
-//! `history/remote.rs`, and the projects kept out of it, each with a
-//! history of its own, in `history/private.rs`.
+//! `history/remote.rs`, the projects kept out of it, each with a history of
+//! its own, in `history/private.rs`, reading many objects at once in
+//! `history/batch.rs`, and committing the lists of reviewed Pages in
+//! `history/lists.rs`.
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -24,11 +26,16 @@ use crate::diff::{self, Hunk};
 use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
 
+mod batch;
+mod lists;
 mod own_server;
 mod private;
 mod remote;
+pub(crate) use batch::{Object, Spec};
+pub(crate) use lists::LISTS;
 pub(crate) use private::NOT_MOVES;
 pub use private::ProjectPrivacy;
+pub(crate) use remote::Arrival;
 pub use remote::{PullOutcome, SyncOutcome};
 
 /// The quiet period after a Page's last change before it is committed.
@@ -209,6 +216,8 @@ fn git_cmd(dir: &Path) -> Command {
     // so. One the user's own Windows git made has them as CRLF: `input`
     // reads those as the LF they are, or every Page there would be changed.
     cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=input"])
+        // Paths as they are, in any language, not quoted.
+        .args(["-c", "core.quotepath=false"])
         // ... even where the user's git refuses to convert a file.
         .args(["-c", "core.safecrlf=false"])
         .current_dir(dir)
@@ -235,7 +244,11 @@ const INDEX_LOCK_WAIT: Duration = Duration::from_secs(3);
 
 /// Git's output, or its error.
 fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
-    let out = git(dir, args)?;
+    said(args, git(dir, args)?)
+}
+
+/// What git with `args` printed, or its error.
+fn said(args: &[&str], out: Output) -> Result<String, HistoryError> {
     if !out.status.success() {
         return Err(HistoryError::Git {
             args: args.join(" "),
@@ -248,10 +261,15 @@ fn git_ok(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
 /// [`git_ok`] for a command that takes the index lock: while another git
 /// holds `index.lock`, it tries again for up to [`INDEX_LOCK_WAIT`].
 fn git_locking(dir: &Path, args: &[&str]) -> Result<String, HistoryError> {
+    locking(|| git_ok(dir, args))
+}
+
+/// Runs `git`, a command that takes the index lock, as [`git_locking`] does.
+fn locking(git: impl Fn() -> Result<String, HistoryError>) -> Result<String, HistoryError> {
     let start = std::time::Instant::now();
     let mut pause = Duration::from_millis(50);
     loop {
-        match git_ok(dir, args) {
+        match git() {
             Err(HistoryError::Git { problem, .. })
                 if problem.contains("index.lock") && start.elapsed() < INDEX_LOCK_WAIT =>
             {
@@ -487,6 +505,7 @@ impl Space {
 
     /// The Space's latest commits, newest first, at most `limit`, each with
     /// the Pages it changed (Space-relative), the private projects' too.
+    /// Those of the lists of reviewed Pages are left out.
     pub fn space_history(&self, limit: usize) -> Result<Vec<LogEntry>, HistoryError> {
         let mut entries = self.own_history(limit)?;
         for repo in self.private_repos() {
@@ -514,6 +533,8 @@ impl Space {
                 "--relative",
                 "--name-only",
                 "--format=%x1e%H%x1f%h%x1f%an%x1f%ct%x1f%s",
+                "--invert-grep",
+                lists::GREP,
                 "--",
                 ".",
             ],
@@ -553,92 +574,6 @@ impl Space {
             .status
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
-    }
-
-    /// [`Space::page_at`] for many Pages at once: the text of each
-    /// `(path, rev)` (`None` where it didn't exist), read by one
-    /// `git cat-file --batch` instead of a `git show` each.
-    pub fn pages_at(
-        &self,
-        wanted: &[(String, String)],
-    ) -> Result<Vec<Option<String>>, HistoryError> {
-        use std::io::{BufRead, Read, Write};
-        if wanted.is_empty() {
-            return Ok(Vec::new());
-        }
-        if wanted
-            .iter()
-            .any(|(path, _)| self.private_repo(path).is_some())
-        {
-            return wanted.iter().map(|(p, rev)| self.page_at(p, rev)).collect();
-        }
-        let dir = self.repo()?;
-        // `<rev>:<path>` is from the repository's root: the Space may be a
-        // folder inside it, so its paths take the Space's prefix.
-        let prefix = git_ok(dir, &["rev-parse", "--show-prefix"])?;
-        let prefix = prefix.trim();
-        let mut specs = String::new();
-        for (path, rev) in wanted {
-            let path = PagePath::parse(path)?;
-            specs.push_str(&format!("{rev}:{prefix}{}\n", path.as_str()));
-        }
-        let failed = |problem: String| HistoryError::Git {
-            args: "cat-file --batch".to_string(),
-            problem,
-        };
-        let mut child = git_cmd(dir)
-            .args(["cat-file", "--batch"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|e| failed(e.to_string()))?;
-        let stdin = child.stdin.take();
-        let writer = std::thread::spawn(move || stdin.map(|mut s| s.write_all(specs.as_bytes())));
-        let read = (|| -> Result<Vec<Option<String>>, HistoryError> {
-            let stdout = child
-                .stdout
-                .take()
-                .ok_or_else(|| failed("git cat-file gave no output".to_string()))?;
-            let mut out = std::io::BufReader::new(stdout);
-            let mut texts = Vec::with_capacity(wanted.len());
-            for _ in wanted {
-                let mut header = String::new();
-                if out
-                    .read_line(&mut header)
-                    .map_err(|e| failed(e.to_string()))?
-                    == 0
-                {
-                    return Err(failed("git cat-file stopped answering".to_string()));
-                }
-                let fields: Vec<&str> = header.split_whitespace().collect();
-                match fields.as_slice() {
-                    [_, kind, size] => {
-                        let size: usize = size.parse().map_err(|_| failed(header.clone()))?;
-                        // Its bytes, then a newline.
-                        let mut body = vec![0; size + 1];
-                        out.read_exact(&mut body)
-                            .map_err(|e| failed(e.to_string()))?;
-                        body.truncate(size);
-                        // A folder (a tree) holds no Page.
-                        texts.push(
-                            (*kind == "blob").then(|| String::from_utf8_lossy(&body).into_owned()),
-                        );
-                    }
-                    // `<spec> missing`: no Page there at that revision.
-                    _ => texts.push(None),
-                }
-            }
-            Ok(texts)
-        })();
-        // Close our ends and reap git, whatever happened above.
-        let _ = writer.join();
-        let status = child.wait().map_err(|e| failed(e.to_string()))?;
-        let texts = read?;
-        if !status.success() {
-            return Err(failed(format!("git cat-file exited with {status}")));
-        }
-        Ok(texts)
     }
 
     /// What commit `hash` changed in the Page at `path`.
@@ -889,14 +824,23 @@ fn commit_waiting(waiting: &mut Waiting, take: impl Fn(By) -> bool) -> Vec<Flush
     }
     let mut flushed = Vec::new();
     for (by, paths) in by_who {
-        let result = waiting.space.commit_pages(&paths, by);
         for p in &paths {
             waiting.paths.remove(p);
         }
-        flushed.push(Flushed {
-            space: waiting.space.name().to_string(),
-            result,
-        });
+        // The lists of reviewed Pages after the Pages, in a commit apart.
+        let (lists, pages): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| lists::is_list(p));
+        let mut done = |result| {
+            flushed.push(Flushed {
+                space: waiting.space.name().to_string(),
+                result,
+            })
+        };
+        if !pages.is_empty() {
+            done(waiting.space.commit_pages(&pages, by));
+        }
+        if !lists.is_empty() {
+            done(waiting.space.commit_lists(&lists));
+        }
     }
     flushed
 }

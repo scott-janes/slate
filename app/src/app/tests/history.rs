@@ -292,3 +292,79 @@ fn on_a_new_machine_the_missing_space_is_cloned_from_its_remote() {
     let again = clone_missing_space(&config, "chalk", &url).unwrap_err();
     assert!(again.contains("it isn't an empty folder"), "{again}");
 }
+
+/// Claude's change to `plans/a.md`, a ticket now, committed in `space`.
+fn claude_changes_a_ticket(space: &std::path::Path) {
+    let ticket = "---\ntype: ticket\nstatus: todo\n---\n# A\n\nMore.\n";
+    std::fs::write(space.join("plans/a.md"), ticket).unwrap();
+    git(space, &["add", "-A"]);
+    git(
+        space,
+        &["commit", "--quiet", "-m", "slate (claude): 1 page"],
+    );
+}
+
+#[test]
+fn what_is_accepted_here_goes_out_in_one_commit_and_frees_the_card_elsewhere() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let config = config_with_space(root);
+    let space = root.join("notes");
+    claude_changes_a_ticket(&space);
+    std::fs::write(space.join("b.md"), "# B\n\nMore.\n").unwrap();
+    git(&space, &["add", "-A"]);
+    git(
+        &space,
+        &["commit", "--quiet", "-m", "slate (claude): 1 page"],
+    );
+    let history = Mutex::new(AutoCommit::default());
+    share_reviews(&config, &history, "notes").unwrap();
+    history.locked().flush();
+    Syncs::default().sync(&config, "notes").unwrap();
+    let other = SpacesConfig::new(root.join("new/config"), root.join("new/home"))
+        .with_cache_root(root.join("new/cache"))
+        .with_data_root(root.join("new/data"));
+    let url = root.join("remote.git").display().to_string();
+    clone_missing_space(&other, "chalk", &url).unwrap();
+    let there = WindowSpace::new(&other, "chalk", None);
+    assert!(there.review_gate().contains("plans/a.md"));
+
+    let now = slate_core::presence::now_seconds();
+    for page in ["plans/a.md", "b.md"] {
+        notes(&config).review_accept(page, None, now, &[]).unwrap();
+        share_reviews(&config, &history, "notes").unwrap();
+    }
+    let made: Vec<String> = history
+        .locked()
+        .flush()
+        .into_iter()
+        .map(|f| f.result.unwrap().unwrap().subject)
+        .collect();
+    Syncs::default().sync(&config, "notes").unwrap();
+    Syncs::default().sync(&other, "chalk").unwrap();
+
+    assert_eq!(made, ["slate: reviewed 2 pages"]);
+    assert!(there.review_gate().is_empty());
+}
+
+#[test]
+fn with_auto_commit_off_the_lists_wait_for_the_users_own_commit() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    bare_remote(root);
+    let config = config_with_space(root);
+    let mut settings = config.load_settings().unwrap();
+    settings.history.off = vec!["notes".to_string()];
+    config.save_settings(&settings).unwrap();
+    let history = Mutex::new(AutoCommit::default());
+
+    share_reviews(&config, &history, "notes").unwrap();
+
+    assert!(history.locked().is_empty());
+    assert!(root.join("notes/.slate/reviewed").is_dir());
+    let state = notes(&config).git_state().unwrap().unwrap();
+    assert_eq!(state.uncommitted, 0, "no uncommitted Page");
+}

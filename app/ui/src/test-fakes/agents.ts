@@ -7,10 +7,20 @@ import { fakeNextStep, front } from "./rules";
 import { type FakeState, UNHANDLED } from "./state";
 
 /** The models each agent's picker offers (as `agent_model_options` answers). */
-const MODEL_OPTIONS: Record<AgentKind, { source: ModelOptions["source"]; options: string[] }> = {
-  claude: { source: "static", options: ["default", "best", "fable", "sonnet", "opus", "haiku", "sonnet[1m]", "opus[1m]", "opusplan"] },
-  opencode: { source: "cli", options: ["anthropic/claude-sonnet-4-5", "openai/gpt-5", "qwen/qwen3-coder"] },
-  t3: { source: "probe", options: ["claudeAgent: claude-sonnet-5-6", "claudeAgent: claude-haiku-5-5", "codex: gpt-5.2"] },
+const plain = (...ids: string[]) => ids.map((id) => ({ value: id, label: id }));
+const MODEL_OPTIONS: Record<AgentKind, Pick<ModelOptions, "source" | "options">> = {
+  claude: { source: "static", options: plain("default", "best", "fable", "sonnet", "opus", "haiku", "sonnet[1m]", "opus[1m]", "opusplan") },
+  opencode: { source: "cli", options: plain("anthropic/claude-sonnet-4-5", "openai/gpt-5", "qwen/qwen3-coder") },
+  t3: {
+    source: "probe",
+    options: [
+      { value: "claudeAgent: claude-opus-5-6", label: "Claude → Opus 5.6" },
+      { value: "claudeAgent: claude-haiku-5-5", label: "Claude → Haiku 5.5" },
+      { value: "codex: gpt-5.2", label: "Codex → GPT-5.2" },
+      { value: "pi: opencode-go/glm-5.4", label: "Pi → opencode-go/glm-5.4" },
+      { value: "cursor: ", label: "Cursor → type a model id…" },
+    ],
+  },
 };
 
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */

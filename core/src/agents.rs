@@ -272,11 +272,21 @@ pub enum AgentError {
     TerminalUnsupported { terminal: &'static str },
 }
 
-/// A T3 Code run's model needs T3's provider (t3 takes `--provider` and
+/// The provider and model a T3 Code run asks for: `model` names its own
+/// provider (`codex: gpt-5.2`, as Settings' picker saves a step's), else
+/// it runs on T3's provider setting (empty when that isn't set).
+pub fn t3_pair<'a>(settings: &'a AgentsSettings, model: &'a str) -> (&'a str, &'a str) {
+    match model.split_once(": ") {
+        Some((provider, model)) => (provider.trim(), model.trim()),
+        None => (settings.t3_provider.trim(), model.trim()),
+    }
+}
+
+/// A T3 Code run's model needs a provider (t3 takes `--provider` and
 /// `--model` only as a pair): without one the model would be dropped.
 pub fn t3_model_check(settings: &AgentsSettings, model: Option<&str>) -> Result<(), AgentError> {
     match model.map(str::trim).filter(|m| !m.is_empty()) {
-        Some(model) if settings.t3_provider.trim().is_empty() => Err(AgentError::T3NoProvider {
+        Some(model) if t3_pair(settings, model).0.is_empty() => Err(AgentError::T3NoProvider {
             model: model.to_string(),
         }),
         _ => Ok(()),
@@ -469,9 +479,8 @@ pub fn headless_command(
                 .iter()
                 .position(|w| w == PROMPT)
                 .unwrap_or(words.len());
-            let provider = settings.t3_provider.trim();
             let mut inserted = Vec::new();
-            if let Some(model) = model.filter(|_| !provider.is_empty()) {
+            if let Some((provider, model)) = model.map(|m| t3_pair(settings, m)) {
                 inserted.extend([
                     "--provider".to_string(),
                     provider.to_string(),

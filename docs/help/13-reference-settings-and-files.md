@@ -36,11 +36,14 @@ to find a setting by what it does.
   Triage) runs with the agent and model set on its row, else the default
   agent and that agent's default model. Each agent's **Model** picker
   lists what slate found (Claude's aliases, `opencode models`, T3 Code's
-  providers) with **Refresh**; type the model when there's no list —
-  T3 Code's model ids live inside a registered project, so the CLI never
-  lists them outside one. A T3 Code model needs T3 Code's provider (a run
-  with a model and no provider is refused); with neither, the project's
-  default model runs, and a project with none refuses the run.
+  providers with their models) with **Refresh**; **Custom…** types any
+  other id. T3 Code's list has every provider turned on there, as
+  "Claude → Opus 5.6", without the models hidden there; for a provider
+  slate finds no models for, pick it and type the id. A step keeps its own
+  provider with its model. A model typed without one (`provider: model`)
+  runs on T3 Code's **Provider** setting, and is refused when that is
+  empty; with no model, the project's default runs, and a project with
+  none refuses the run.
 - **T3 Code**: **Output** — Live polling (the Agent panel follows the
   thread while it runs) or Final reply only; **Poll every** seconds
   (1–60) in Live mode. T3 Code runs every step in the background: its
@@ -96,7 +99,7 @@ seconds, notices five, and × dismisses one.
 | `~/.config/slate/config.toml` | the Spaces and every setting |
 | `~/.config/slate/session.toml` | open windows: each one's Space, Page and mode |
 | `~/.config/slate/pins.toml` | pins |
-| `<data root>/<space>/` | trash, conflict copies and what you've reviewed (`review.json`) |
+| `<data root>/<space>/` | trash, conflict copies, what you've reviewed (`review.json`) and this computer's name in the lists of reviewed Pages (`computer-id`, random) |
 | `<data root>/runs/` | each plan's agent runs and its current session |
 | `<cache root>/<space>/` | the search index and semantic vectors |
 | `<cache root>/.models` | the semantic search model |
@@ -122,6 +125,7 @@ A Space's own files:
 | `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow` |
 | `templates/` | your templates |
 | `reviews/weekly/` | the weekly reviews |
+| `.slate/reviewed/`, also in each project's folder | hidden, slate's own: the Pages reviewed, a file for each computer, in a Space with a remote |
 
 A project map row:
 

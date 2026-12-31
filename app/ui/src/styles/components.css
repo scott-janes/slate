@@ -266,6 +266,44 @@
     font-size: var(--text-xs);
   }
 
+  /* A row of Settings: its text, its controls, and a note under both. The text
+     keeps a readable width: a control too wide to sit beside it goes below,
+     and its parts wrap rather than run past the row. */
+  .setting-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    min-height: 52px;
+    padding: 10px 16px;
+    border-bottom: var(--line);
+  }
+  .setting-row:last-child {
+    border-bottom: 0;
+  }
+  .setting-text {
+    flex: 1 1 max(200px, 45%);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .setting-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .setting-control > * {
+    max-width: 100%;
+  }
+  .setting-note {
+    flex: 0 0 100%;
+    color: var(--chrome-muted);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
   /* A segmented control (Dark / Light, Split / Editor / Preview). */
   .segmented {
     display: inline-flex;
