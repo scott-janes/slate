@@ -6,6 +6,7 @@
   // is a single button, label and all. Used inside the hint footers
   // (`.hint-footer`), the Board's hint line and the hunk float.
   import { hintKeys, pressFrom } from "./press";
+  import { keysHere } from "./platform";
 
   interface Props {
     hints: [string, string][];
@@ -16,8 +17,6 @@
   let { hints, itemClass = "inline-flex items-center gap-1.5" }: Props = $props();
 
   const sep = (shown: string) => (shown.includes("/") && shown !== "/" ? "/" : " ");
-  /** How one alternative shows: as the hint wrote it. */
-  const showKey = (k: string) => k;
 
   function click(e: MouseEvent, keys: string) {
     pressFrom(e.currentTarget as HTMLElement, keys);
@@ -31,9 +30,9 @@
       tabindex="-1"
       class={["hint-key", itemClass]}
       data-keys={keys[0]}
-      title="{label} ({shown})"
+      title="{label} ({keysHere(shown)})"
       onmousedown={(e) => e.preventDefault()}
-      onclick={(e) => click(e, keys[0])}><kbd>{shown}</kbd> {label}</button
+      onclick={(e) => click(e, keys[0])}><kbd>{keysHere(shown)}</kbd> {label}</button
     >{" "}
   {:else}
     <span class={itemClass}
@@ -43,9 +42,9 @@
             tabindex="-1"
             class="hint-key"
             data-keys={k}
-            title="{label} ({k})"
+            title="{label} ({keysHere(k)})"
             onmousedown={(e) => e.preventDefault()}
-            onclick={(e) => click(e, k)}><kbd>{showKey(k)}</kbd></button
+            onclick={(e) => click(e, k)}><kbd>{keysHere(k)}</kbd></button
           >{/each}</span
       > {label}</span
     >{" "}

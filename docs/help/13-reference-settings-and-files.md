@@ -24,8 +24,10 @@ to find a setting by what it does.
 ## Agents and Connect
 
 - **Default agent**: what `SPC a a` and **Run** use.
-- **Terminal**: WezTerm, Terminal, Ghostty or iTerm. Automatic is WezTerm
-  when it is installed (a new tab in the running WezTerm), else Terminal.
+- **Terminal**: the ones your system has: WezTerm, Ghostty, iTerm or the
+  system's own. Automatic is WezTerm when it is installed (a new tab in the
+  running WezTerm), else the system's: Terminal, your desktop's, or Windows
+  Terminal (PowerShell without it).
 - **End idle sessions after**: minutes (30).
 - **Steps**: each sw step (Grill, Write spec, Build, Tickets, Pickup,
   Triage) runs with the agent and model set on its row, else the default
@@ -57,7 +59,7 @@ it**) or **How to fix** (commands to copy):
 
 | Check | Looks at | Fix |
 |---|---|---|
-| CLI found | the `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` | install it (`brew install --cask claude-code`; T3 Code: `brew install --cask t3-code`) |
+| CLI found | the `PATH`, then where installers put CLIs (Homebrew, npm, WinGet, Scoop, `~/.local/bin`) | install it (**How to fix** has your system's command) |
 | T3 Code server running | `t3 thread show` against T3 Code's server | start T3 Code (or `t3 service install` for the background service), then Check again |
 | slate MCP connected | `claude mcp get slate`; OpenCode: `~/.config/opencode/opencode.json`; T3 Code: `~/.t3/userdata/settings.json` under `mcpServers` | `claude mcp add --scope user slate -- slate mcp`; OpenCode and T3 Code: slate adds it, backing the file up first |
 | sw skills available | `claude plugin list --json` (`sw@slate`, loading from slate's copy); OpenCode: the sw skills folder, else the skills slate ships; T3 Code: Claude Code's plugins (its Claude provider loads them) | **Install**: slate refreshes its copy, removes the old sw plugin from before slate shipped it, then runs `claude plugin marketplace add <slate's copy>` and `claude plugin install sw@slate`. **Update**, when `sw@slate` is at another version than slate carries ("sw X installed, slate carries Y"): slate refreshes its copy, then runs `claude plugin marketplace update slate` and `claude plugin update sw@slate`. **Reinstall**, on an installed row: slate copies its skills again whatever the version, then runs Update's commands. Restart Claude sessions after any of them. OpenCode: none needed; T3 Code: the same fixes as Claude Code (its skills come through Claude Code's plugins) |
@@ -76,7 +78,7 @@ any repo without asking, add your Space's folder to
 
 ## Notifications and toasts
 
-A macOS notification comes when a card or task lands in Awaiting you in
+A notification from the system comes when a card or task lands in Awaiting you in
 any Space, from an agent, git or another editor (not you), and when an agent
 run slate started finishes. A click opens its Page. Quiet hours (22:00 to
 08:00 unless you change them) send nothing, and nothing is sent later.
@@ -101,7 +103,8 @@ The data root is `~/Library/Application Support/slate` on macOS,
 root is `~/Library/Caches/slate`, `~/.cache/slate` and `%LOCALAPPDATA%\slate`.
 
 Caches are safe to delete: slate rebuilds them. A plan's runs are in
-`~/Library/Application Support/slate/runs/<plan uid>.jsonl`, by the `uid:`
+`<data root>/runs/<plan uid>.jsonl`
+(`~/Library/Application Support/slate/runs/<plan uid>.jsonl` on macOS), by the `uid:`
 slate gives the plan, so they follow it when it moves; its session is in
 `<plan uid>.session` beside it. Delete the file to forget the history.
 `SLATE_CONFIG_DIR`, `SLATE_DATA_DIR` and `SLATE_CACHE_DIR` move these.

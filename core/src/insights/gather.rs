@@ -3,7 +3,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::Command;
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -106,7 +105,7 @@ pub(super) fn weekday_label(day: Date) -> String {
 /// `git` in `dir`, without optional locks or fsmonitor; its output, or
 /// `None` when it fails.
 pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = crate::platform::command("git")
         .args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=false"])
         .args(args)
         .current_dir(dir)

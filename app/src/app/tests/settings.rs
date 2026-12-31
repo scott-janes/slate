@@ -84,3 +84,20 @@ fn the_settings_view_carries_the_leader_actions_groups_and_reserved_shortcuts() 
             .any(|r| r["shortcut"] == "ctrl+y" && r["what"].as_str().unwrap().contains("grill"))
     );
 }
+
+#[test]
+fn quick_captures_shortcut_is_registered_with_ctrl_off_macos() {
+    use slate_core::platform::Os;
+    let given = |os| super::super::capture::system_shortcut(os, "cmd+shift+space");
+    assert_eq!(given(Os::Mac), "cmd+shift+space");
+    assert_eq!(given(Os::Linux), "ctrl+shift+space");
+    assert_eq!(given(Os::Windows), "ctrl+shift+space");
+    for shortcut in [given(Os::Mac), given(Os::Linux)] {
+        assert!(
+            shortcut
+                .parse::<tauri_plugin_global_shortcut::Shortcut>()
+                .is_ok(),
+            "{shortcut}"
+        );
+    }
+}

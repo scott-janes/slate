@@ -6,11 +6,11 @@
 
 **Plan with an agent. Build with an agent. Keep every word as markdown you own.**
 
-A keyboard-first macOS notes app where your ideas turn into grilled plans,
+A keyboard-first desktop notes app where your ideas turn into grilled plans,
 specs, tickets and shipped code, with Claude Code, OpenCode or T3 Code doing
 the work and you holding the pen.
 
-![macOS](https://img.shields.io/badge/macOS-only-000000?logo=apple&logoColor=white)
+![Platforms](https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-000000)
 ![Rust](https://img.shields.io/badge/Rust-edition%202024-b7410e?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24c8db?logo=tauri&logoColor=white)
 ![Svelte](https://img.shields.io/badge/Svelte-5-ff3e00?logo=svelte&logoColor=white)
@@ -152,20 +152,24 @@ step in Settings → Agents.
 
 | Agent | Background steps (grill, spec, tickets, check) | Terminal steps (build, pickup) | Live output |
 | --- | --- | --- | --- |
-| Claude Code | headless, in the Agent panel | a terminal window (WezTerm, Terminal, Ghostty or iTerm) | transcript |
+| Claude Code | headless, in the Agent panel | a terminal window (WezTerm, Ghostty, iTerm or the system's own) | transcript |
 | OpenCode | headless, in the Agent panel | a terminal window | transcript |
 | T3 Code | background thread in T3 Code, in the Agent panel | background thread (T3 Code has no terminal) | live or final reply |
 
 ## Quick start
 
-You'll need macOS, Rust (edition 2024), Node 22+ and
-[pnpm](https://pnpm.io).
+You'll need Rust (edition 2024), Node 22+ and [pnpm](https://pnpm.io), and
+on Linux and Windows what [Tauri needs](https://tauri.app/start/prerequisites/).
 
 ```sh
 git clone https://github.com/scott-janes/slate.git
 cd slate
-make install    # builds a release into /Applications, links `slate` into ~/.local/bin
+make install    # macOS: builds a release into /Applications, links `slate` into ~/.local/bin
+make release    # Linux, Windows: builds the package into target/release/bundle/
 ```
+
+On Linux install the `.deb` or run the AppImage; on Windows run the
+installer in `nsis/`. Shortcuts written with `⌘` here are Ctrl there.
 
 Open slate. It offers to create your first Space, `~/chalk`, as a git repo.
 Then connect an agent in **Settings (`⌘,`) → Agents → Connect**: slate

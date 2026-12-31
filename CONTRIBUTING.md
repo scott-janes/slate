@@ -16,11 +16,13 @@ Everything you need to build, test and change slate. The house rules in
 
 ## Prerequisites
 
-- macOS (the app targets macOS only).
+- macOS, Linux or Windows.
 - Rust, edition 2024 (1.85 or newer; developed on 1.101).
 - Node 22 or newer, and pnpm 10 or newer. The Tauri CLI is a dev dependency
   in `app/`, so there is no global install: run it as `pnpm tauri …`.
-- Xcode Command Line Tools (`xcode-select --install`).
+- macOS: Xcode Command Line Tools (`xcode-select --install`). Linux and
+  Windows: [Tauri's prerequisites](https://tauri.app/start/prerequisites/)
+  (the Linux packages CI installs are in `.github/workflows/ci.yml`).
 - git, which tests run for real in temp repos.
 
 ## Getting started
@@ -39,8 +41,8 @@ make dev     # the app with hot reload (Vite on :1420)
 | `make check` | File sizes, the plugin check, `cargo fmt --check`, clippy with `-D warnings`, all Rust tests, `svelte-check` and the UI tests. **Must pass before every commit.** |
 | `make test` | Rust and UI tests only. |
 | `make dev` | Runs the app with hot reload. |
-| `make app` | Debug build of `target/debug/bundle/macos/slate.app`. |
-| `make release` | Release build of `target/release/bundle/macos/slate.app`. |
+| `make app` | Debug build into `target/debug/bundle/` (`macos/slate.app`; a `.deb` and AppImage; or an installer). |
+| `make release` | Release build into `target/release/bundle/`, the same way. |
 | `make bench` | Timings on a generated 10k-Page Space against the budgets in `docs/bench.md`. |
 | `make shots` | Screenshots of every screen in dark and light themes into `target/shots/`. |
 | `make fmt` | `cargo fmt`. |

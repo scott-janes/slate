@@ -91,7 +91,9 @@ is `space-format/` (start at its `index.md`).
 - `settings.rs`'s `Keys` holds the leader bindings and the global
   `shortcuts` (`GlobalAction`); `Keys::validate` refuses clashes, prefix
   clashes and `RESERVED_SHORTCUTS` (slate's own, the grill's and picker's
-  ctrl keys, macOS's), on load and on save. `LeaderAction` holds each
+  ctrl keys, the system's), on load and on save (`validate_on(os)`: off
+  macOS `cmd` is the Ctrl key, so saving also refuses `cmd+j` there;
+  loading doesn't, so a Mac's config opens). `LeaderAction` holds each
   action's name, label and default keys, `LEADER_GROUPS` the which-key group
   names: a new leader action is a variant there plus its handler in
   `lib/app/leaderHandlers.ts`.
@@ -188,7 +190,7 @@ is `space-format/` (start at its `index.md`).
   `sessions` (its sessions from it); `cleanup.rs` cleans up after a plan
   Done more than `[agents] cleanup_days` (`Space::clean_up_sessions`):
   its Claude transcripts (and each one's folder) to the Trash through
-  `Trash` (`SystemTrash` runs macOS `trash`), its OpenCode sessions with
+  `Trash` (`SystemTrash`: macOS's `trash` command, the `trash` crate elsewhere), its OpenCode sessions with
   `opencode session delete` (T3 Code's threads stay in T3 Code: its CLI
   can't delete one, so only slate's logs go), its and its tickets' run logs and `.session`
   files deleted (kept when something was skipped, to retry), never a Page;
@@ -349,7 +351,7 @@ is `space-format/` (start at its `index.md`).
     A new command goes in its area's file and in `setup.rs`'s
     `generate_handler!` list.
   - `windows.rs` `Windows` (which window shows which Space, Page and mode:
-    the session) and opening a window (`open_window`, `mac_frame`).
+    the session) and opening a window (`open_window`, `framed`).
   - `window_space.rs` `WindowSpace`, the calling window's Space. Every core
     write goes through `WindowSpace::wrote`/`removed` so the watcher marks
     it Own. `copy_link`/`for_claude`, the pin commands and `save_image`
@@ -467,7 +469,9 @@ is `space-format/` (start at its `index.md`).
   `with_log`, each headless run's agent activity through `with_activity`
   (working on a run, waiting at Claude's `result`, gone at exit, Stop or
   a terminal T3 status),
-  `agent-event`s, `open_terminal`: WezTerm spawn when `wezterm
+  `agent-event`s, `open_terminal`: `agents/terminals.rs` gives the
+  commands to try in order per `Os` (Linux: `x-terminal-emulator` and the
+  desktops' terminals; Windows: `wt`, else PowerShell); WezTerm spawn when `wezterm
   cli list` succeeds, else a detached `wezterm start`; a titled run (a
   worktree build, its ticket's id) names Ghostty's window with `--title`,
   Terminal's and iTerm's by the title escape, WezTerm's tab with `cli
@@ -682,7 +686,8 @@ is `space-format/` (start at its `index.md`).
   (`lib/help/topics.ts`: headings, search, `MOVED` for the topics that
   went). `lib/help/helpKeys.test.ts` checks every key Help names against
   the action registry, that each feature page names at most five, that
-  only ⌘ shortcuts use Mac glyphs, and that Words (`15-words.md`) defines
+  only ⌘ shortcuts use Mac glyphs (`lib/platform.ts` `keysHere` writes them
+  as Ctrl+… on Linux and Windows), and that Words (`15-words.md`) defines
   the glossary's terms and the key notation.
 - `lib/tips.ts` holds the pills' tooltips (`stepTip`: what a step does,
   naming no agent; `chipTip`), used by the Board and TODAY;

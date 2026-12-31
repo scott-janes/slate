@@ -432,16 +432,7 @@ pub async fn agent_open_terminal(
     }
     if let Some(cli) = env.find(&settings, session.agent) {
         let commands = super::settings_mut(&mut settings, session.agent);
-        let rest: Vec<String> = commands
-            .interactive
-            .split_whitespace()
-            .skip(1)
-            .map(str::to_string)
-            .collect();
-        commands.interactive = std::iter::once(cli.display().to_string())
-            .chain(rest)
-            .collect::<Vec<_>>()
-            .join(" ");
+        commands.interactive = slate_core::platform::with_program(&commands.interactive, &cli);
     }
     state.agents.stop(&space, &plan);
     let mut line = slate_core::agents::interactive_command(

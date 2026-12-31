@@ -5,6 +5,7 @@
   // (`onchoose(name, true)`). "Add space…" picks a folder and a name and
   // saves them through the core.
   import { api, type SpaceInfo } from "./api";
+  import { isCmd, keysHere } from "./platform";
 
   interface Props {
     spaces: SpaceInfo[];
@@ -56,7 +57,7 @@
       active = Math.max(0, active - 1);
     } else if (e.key === "Enter" && shown[active]) {
       e.preventDefault();
-      onchoose(shown[active].name, e.metaKey);
+      onchoose(shown[active].name, isCmd(e));
     }
   }
 
@@ -132,7 +133,7 @@
             role="option"
             aria-selected={i === active}
             class="row h-8 cursor-default"
-            onclick={(e) => onchoose(space.name, e.metaKey)}
+            onclick={(e) => onchoose(space.name, isCmd(e))}
             onkeydown={() => {}}
             onmousemove={() => (active = i)}
           >
@@ -152,7 +153,7 @@
       <footer class="flex items-center gap-4 border-t border-chrome-border px-3 py-2 text-[11px] text-chrome-muted">
         <button class="btn btn-secondary btn-sm" onclick={pick}>Add space…</button>
         <span class="ml-auto inline-flex items-center gap-1.5"><kbd>↵</kbd> own window</span>
-        <span class="inline-flex items-center gap-1.5"><kbd>⌘↵</kbd> this window</span>
+        <span class="inline-flex items-center gap-1.5"><kbd>{keysHere("⌘↵")}</kbd> this window</span>
       </footer>
     {/if}
   </div>

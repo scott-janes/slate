@@ -4,6 +4,7 @@
 
 use super::*;
 use slate_core::in_progress::Guard;
+use slate_core::platform::{Os, split_words, with_program};
 use std::path::Path;
 
 /// Where agent CLIs are looked for: the app's `PATH` and the usual folders
@@ -28,19 +29,23 @@ const REPO_PLUGIN: Option<&str> = Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../
 #[cfg(not(debug_assertions))]
 const REPO_PLUGIN: Option<&str> = None;
 
-/// The sw plugin built into this slate: `Contents/Resources/plugin` beside
-/// the running binary when it is slate.app's, else `repo` (the repo's
-/// `plugin/`, dev builds only); None when neither has a
-/// `.claude-plugin/plugin.json`.
+/// The sw plugin built into this slate, where each system's installer puts
+/// it from the running binary: slate.app's `Contents/Resources/plugin`,
+/// `lib/slate/plugin` beside Linux's `bin` (an AppImage's too), `plugin`
+/// beside `slate.exe`; else `repo` (the repo's `plugin/`, dev builds only).
+/// None when none of them has a `.claude-plugin/plugin.json`.
 pub fn bundled_plugin(exe: Option<&Path>, repo: Option<&Path>) -> Option<PathBuf> {
-    let resources = exe
-        .and_then(Path::parent)
-        .and_then(Path::parent)
-        .map(|contents| contents.join("Resources/plugin"));
-    resources
-        .into_iter()
-        .chain(repo.map(Path::to_path_buf))
-        .find(|dir| dir.join(".claude-plugin/plugin.json").is_file())
+    let bin = exe.and_then(Path::parent);
+    let above = bin.and_then(Path::parent);
+    [
+        above.map(|contents| contents.join("Resources/plugin")),
+        above.map(|usr| usr.join("lib/slate/plugin")),
+        bin.map(|dir| dir.join("plugin")),
+        repo.map(Path::to_path_buf),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|dir| dir.join(".claude-plugin/plugin.json").is_file())
 }
 
 impl AgentEnv {
@@ -63,13 +68,10 @@ impl AgentEnv {
 
     /// `agent`'s CLI (its template's program), if found.
     pub fn find(&self, settings: &AgentsSettings, agent: AgentKind) -> Option<PathBuf> {
-        let program = settings
-            .commands(agent)
-            .headless
-            .split_whitespace()
+        let program = split_words(&settings.commands(agent).headless)
+            .into_iter()
             .next()
-            .unwrap_or(agent.name())
-            .to_string();
+            .unwrap_or_else(|| agent.name().to_string());
         slate_core::agents::find_program(&program, &self.path, &self.extra)
     }
 
@@ -81,7 +83,7 @@ impl AgentEnv {
     /// Where terminal runs open: the one chosen, else WezTerm when it is
     /// installed, else Terminal.
     pub fn terminal(&self, settings: &AgentsSettings) -> slate_core::agents::Terminal {
-        settings.terminal_for(self.wezterm().is_some())
+        settings.terminal_for(Os::HERE, self.wezterm().is_some())
     }
 
     /// `PATH` for a child.
@@ -302,7 +304,7 @@ impl WindowSpace<'_> {
         .map(str::to_string);
         let cli = env.find(&settings, agent).ok_or_else(|| {
             format!(
-                "{} isn't installed (no `{}` on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin): see Settings → Agents",
+                "{} isn't installed (no `{}` on the PATH or in the usual folders): see Settings → Agents",
                 agent.label(),
                 agent.name()
             )
@@ -310,11 +312,7 @@ impl WindowSpace<'_> {
         // Run the CLI found, not a name the app's PATH can't find.
         let commands = settings_mut(&mut settings, agent);
         for template in [&mut commands.headless, &mut commands.interactive] {
-            let rest: Vec<&str> = template.split_whitespace().skip(1).collect();
-            *template = std::iter::once(cli.display().to_string())
-                .chain(rest.iter().map(|w| w.to_string()))
-                .collect::<Vec<_>>()
-                .join(" ");
+            *template = with_program(template, &cli);
         }
         let activity = self.activity();
         self.with(|space| {
@@ -894,11 +892,15 @@ pub(super) fn settings_mut(
 }
 
 /// The `slate` to register as an MCP server: `~/.local/bin/slate` (what
-/// `make install` links) when it is there, else this binary.
+/// `make install` links) when it is there, else this binary, or the
+/// AppImage it runs from (its own path is gone once slate quits).
 pub(super) fn slate_path(home: &std::path::Path) -> PathBuf {
     let linked = home.join(".local/bin/slate");
     if linked.exists() {
         return linked;
+    }
+    if let Some(image) = std::env::var_os("APPIMAGE").filter(|i| !i.is_empty()) {
+        return PathBuf::from(image);
     }
     std::env::current_exe().unwrap_or_else(|_| PathBuf::from("slate"))
 }

@@ -2,7 +2,7 @@
 // the toggles, global shortcuts, the leader and <C-h/j/k/l> between the
 // panes on screen, then the focused sidebar or the mode's view (WRITE: the
 // grill form while it has focus). `?` in a sidebar or view opens Help.
-import { routeKey, type Pane } from "../keys";
+import { type KeyRoute, type Pane, routeEditorKey, routeKey } from "../keys";
 import { globalActionOf } from "../shortcuts";
 import type { AppWindow } from "./window.svelte";
 
@@ -27,23 +27,31 @@ export function focusPane(w: AppWindow, pane: Pane) {
   else w.sidebar?.focus();
 }
 
+/** The keys that work over everything: Settings, the Space switcher and the global shortcuts. */
+const everywhere = (w: AppWindow): Pick<KeyRoute, "toggleSettings" | "toggleSwitcher" | "shortcut"> => ({
+  toggleSettings: () => w.toggleSettings(),
+  toggleSwitcher: () => {
+    if (!w.switcherOpen) w.loadSpaces();
+    w.switcherOpen = !w.switcherOpen;
+  },
+  shortcut: (e) => {
+    const action = w.settings ? globalActionOf(e, w.settings.settings.keys.shortcuts) : null;
+    if (!action) return false;
+    w.globalHandlers[action]();
+    return true;
+  },
+});
+
+/** The window's keydown on its way to the focused element (`routeEditorKey`). */
+export const keydownFirst = (w: AppWindow, e: KeyboardEvent) => routeEditorKey(e, everywhere(w));
+
 /** The window's keydown. */
 export function keydown(w: AppWindow, e: KeyboardEvent) {
   const grillForm = w.grillForm;
   const modeView = w.modeView;
   routeKey(e, {
-    toggleSettings: () => w.toggleSettings(),
+    ...everywhere(w),
     help: () => void w.openSettings("help"),
-    toggleSwitcher: () => {
-      if (!w.switcherOpen) w.loadSpaces();
-      w.switcherOpen = !w.switcherOpen;
-    },
-    shortcut: (e) => {
-      const action = w.settings ? globalActionOf(e, w.settings.settings.keys.shortcuts) : null;
-      if (!action) return false;
-      w.globalHandlers[action]();
-      return true;
-    },
     overlayOpen: () =>
       w.switcherOpen || !!w.picker || !!w.prompt || w.harpoonOpen || !!w.filing || w.capturing || !!w.agents.sessionsFor || !!w.appMenu,
     app: (e) => w.keys.key(e),

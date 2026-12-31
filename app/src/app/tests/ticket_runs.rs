@@ -57,6 +57,7 @@ fn setup(root: &std::path::Path) -> std::path::PathBuf {
 
 fn agent_runs(fake: &Arc<FakeRunner>) -> AgentRuns {
     AgentRuns::new(fake.clone(), Arc::new(|_| {}), Arc::new(|| 1000))
+        .on(slate_core::platform::Os::Mac)
 }
 
 #[test]

@@ -4,6 +4,7 @@
 
 mod support;
 
+use slate_core::platform::Os;
 use slate_core::settings::{
     GlobalAction, Keys, LEADER_GROUPS, LeaderAction, RESERVED_SHORTCUTS, Settings,
 };
@@ -313,13 +314,33 @@ fn a_shortcut_slate_or_macos_already_uses_is_refused_saying_what_it_does() {
         keys.shortcuts
             .insert(GlobalAction::CommandPalette, taken.to_string());
 
-        let err = keys.validate().unwrap_err();
+        let err = keys.validate_on(Os::Mac).unwrap_err();
 
         assert!(
             err.contains("command-palette") && err.contains(what),
             "{taken}: {err}"
         );
     }
+}
+
+#[test]
+fn off_macos_cmd_is_ctrl_so_it_takes_the_ctrl_keys() {
+    let with = |shortcut: &str| {
+        let mut keys = Keys::default();
+        keys.shortcuts
+            .insert(GlobalAction::TogglePreview, shortcut.to_string());
+        keys
+    };
+    for os in [Os::Linux, Os::Windows] {
+        // The defaults stand, though the picker and the grill have Ctrl+P and Ctrl+Enter too.
+        assert_eq!(Keys::default().validate_on(os), Ok(()));
+        let err = with("cmd+j").validate_on(os).unwrap_err();
+        assert!(err.contains("focus the pane below"), "{err}");
+        let err = with("ctrl+shift+p").validate_on(os).unwrap_err();
+        assert!(err.contains("command-palette"), "{err}");
+    }
+    assert_eq!(with("cmd+j").validate_on(Os::Mac), Ok(()));
+    assert_eq!(with("ctrl+shift+p").validate_on(Os::Mac), Ok(()));
 }
 
 #[test]

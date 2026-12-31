@@ -30,6 +30,7 @@ pub mod pages;
 pub mod pins;
 pub mod pipeline;
 pub mod plans;
+pub mod platform;
 pub mod presence;
 pub mod project_map;
 pub mod repo_status;

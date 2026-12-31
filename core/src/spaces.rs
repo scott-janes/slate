@@ -622,7 +622,7 @@ impl Space {
         if self.path.join(".git").exists() {
             return Ok(());
         }
-        let out = std::process::Command::new("git")
+        let out = crate::platform::command("git")
             .args(["-c", "core.fsmonitor=false", "init", "--quiet"])
             .current_dir(&self.path)
             .output()

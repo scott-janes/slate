@@ -54,7 +54,7 @@
   import { AppWindow } from "./lib/app/window.svelte";
   import { saveImage } from "./lib/app/commands";
   import { modeContext, sidebarContext } from "./lib/app/contexts";
-  import { keydown } from "./lib/app/keyRouting";
+  import { keydown, keydownFirst } from "./lib/app/keyRouting";
   import { run } from "./lib/app/leaderHandlers";
   import { branchItems, closeMenu, editorMenu, findItems, modeItems, showMenu } from "./lib/app/menus";
   import { mountWindow } from "./lib/app/mount";
@@ -74,7 +74,7 @@
   onMount(() => mountWindow(w));
 </script>
 
-<svelte:window onkeydown={(e) => keydown(w, e)} />
+<svelte:window onkeydowncapture={(e) => keydownFirst(w, e)} onkeydown={(e) => keydown(w, e)} />
 
 {#if w.switcherOpen}
   <Switcher

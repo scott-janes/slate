@@ -16,7 +16,10 @@ use crate::claude::{ForClaude, SwCommand};
 use crate::spaces::Space;
 
 mod agent_settings;
+mod terminals;
+pub use crate::platform::{child_path, extra_bin_dirs, find_program};
 pub use agent_settings::{AgentCommands, AgentsSettings, RunModeDefault, StepChoice, T3Output};
+pub use terminals::{Terminal, terminal_commands, wezterm_list, wezterm_spawn, wezterm_start};
 
 /// The frontmatter key an older `plan.md` held its agent session in
 /// (moved to the run store by `crate::agent_session`).
@@ -73,33 +76,6 @@ impl AgentKind {
             Self::Claude => "Claude",
             Self::OpenCode => "OpenCode",
             Self::T3 => "T3",
-        }
-    }
-}
-
-/// The terminal a terminal run opens in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Terminal {
-    #[serde(rename = "wezterm")]
-    WezTerm,
-    #[default]
-    Terminal,
-    Ghostty,
-    #[serde(rename = "iterm")]
-    ITerm,
-}
-
-impl Terminal {
-    /// As Settings → Agents lists them.
-    pub const ALL: [Self; 4] = [Self::WezTerm, Self::Terminal, Self::Ghostty, Self::ITerm];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::WezTerm => "WezTerm",
-            Self::Terminal => "Terminal",
-            Self::Ghostty => "Ghostty",
-            Self::ITerm => "iTerm",
         }
     }
 }
@@ -288,9 +264,7 @@ pub enum AgentError {
         "T3 Code runs the model {model} only with its provider: set T3 Code's provider in Settings → Agents"
     )]
     T3NoProvider { model: String },
-    #[error(
-        "slate can't open a {terminal} window on this platform yet: run the agent headless instead"
-    )]
+    #[error("there is no {terminal} on this system: pick another terminal in Settings → Agents")]
     TerminalUnsupported { terminal: &'static str },
 }
 
@@ -307,7 +281,7 @@ pub fn t3_model_check(settings: &AgentsSettings, model: Option<&str>) -> Result<
 
 /// The template's words, the prompt word kept as [`PROMPT`].
 fn words(template: &str, agent: AgentKind) -> Result<Vec<String>, AgentError> {
-    let words: Vec<String> = template.split_whitespace().map(str::to_string).collect();
+    let words = crate::platform::split_words(template);
     if words.is_empty() {
         return Err(AgentError::EmptyTemplate {
             agent: agent.label(),
@@ -572,237 +546,6 @@ fn command(mut words: Vec<String>, cwd: &Path, stdin: Option<String>) -> Command
         env: Vec::new(),
         stdin,
     }
-}
-
-/// `wezterm cli list --format json`: read-only, and it fails when no
-/// WezTerm GUI is running, so it says whether to spawn or start.
-pub fn wezterm_list(wezterm: &Path) -> CommandLine {
-    CommandLine {
-        program: wezterm.display().to_string(),
-        args: ["cli", "list", "--format", "json"]
-            .map(str::to_string)
-            .to_vec(),
-        cwd: PathBuf::from("/"),
-        env: Vec::new(),
-        stdin: None,
-    }
-}
-
-/// `command`'s words led by `env K=V …` when it has environment: a
-/// terminal starts it in its own environment, not slate's, so the session
-/// id and `PATH` must be on the command line.
-fn words_with_env(command: &CommandLine) -> Vec<String> {
-    let mut words = Vec::new();
-    if !command.env.is_empty() {
-        words.push("env".to_string());
-        words.extend(command.env.iter().map(|(k, v)| format!("{k}={v}")));
-    }
-    words.push(command.program.clone());
-    words.extend(command.args.iter().cloned());
-    words
-}
-
-fn wezterm_with(wezterm: &Path, first: &[&str], command: &CommandLine) -> CommandLine {
-    let mut args: Vec<String> = first.iter().map(|a| a.to_string()).collect();
-    args.extend([
-        "--cwd".to_string(),
-        command.cwd.display().to_string(),
-        "--".to_string(),
-    ]);
-    args.extend(words_with_env(command));
-    CommandLine {
-        program: wezterm.display().to_string(),
-        args,
-        cwd: command.cwd.clone(),
-        env: command.env.clone(),
-        stdin: None,
-    }
-}
-
-/// `wezterm cli spawn --cwd <dir> -- <command>`: a new tab in the running
-/// WezTerm.
-pub fn wezterm_spawn(wezterm: &Path, command: &CommandLine) -> CommandLine {
-    wezterm_with(wezterm, &["cli", "spawn"], command)
-}
-
-/// `wezterm start --cwd <dir> -- <command>`: WezTerm isn't running, so this
-/// starts it (the process is its GUI: don't wait for it).
-pub fn wezterm_start(wezterm: &Path, command: &CommandLine) -> CommandLine {
-    wezterm_with(wezterm, &["start"], command)
-}
-
-/// The command that opens a new `terminal` window in `command.cwd`
-/// running `command` (Ghostty through `open -na`, iTerm and Terminal
-/// through AppleScript, WezTerm as a tab in the running one: see
-/// [`wezterm_spawn`] and [`wezterm_start`] for the app's choice).
-///
-/// Err ([`AgentError::TerminalUnsupported`]) when this platform can't open
-/// one at all yet (Windows: headless runs never come through here).
-pub fn terminal_command(
-    terminal: Terminal,
-    command: &CommandLine,
-) -> Result<CommandLine, AgentError> {
-    terminal_command_titled(terminal, command, None)
-}
-
-/// [`terminal_command`] with the window titled `title` (a ticket's id):
-/// Ghostty's `--title`; Terminal and iTerm by the title escape printed
-/// first. (WezTerm's tab is titled after it opens: the app's job.)
-pub fn terminal_command_titled(
-    terminal: Terminal,
-    command: &CommandLine,
-    title: Option<&str>,
-) -> Result<CommandLine, AgentError> {
-    if let Some(problem) = launch_error(terminal) {
-        return Err(problem);
-    }
-    let titled = title
-        .map(|t| format!("printf '\\033]0;%s\\007' {}; ", shell_quote(t)))
-        .unwrap_or_default();
-    let line = format!(
-        "{titled}cd {} && {}",
-        shell_quote(&command.cwd.display().to_string()),
-        words_with_env(command)
-            .iter()
-            .map(|w| shell_quote(w))
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    let applescript = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let (program, args) = match terminal {
-        Terminal::WezTerm => return Ok(wezterm_spawn(Path::new("wezterm"), command)),
-        Terminal::Ghostty => {
-            let mut args: Vec<String> = [
-                "-na",
-                "Ghostty",
-                "--args",
-                &format!("--working-directory={}", command.cwd.display()),
-            ]
-            .map(str::to_string)
-            .to_vec();
-            if let Some(t) = title {
-                args.push(format!("--title={t}"));
-            }
-            args.push("-e".to_string());
-            args.extend(words_with_env(command));
-            ("open".to_string(), args)
-        }
-        Terminal::ITerm => (
-            "osascript".to_string(),
-            vec![
-                "-e".to_string(),
-                "tell application \"iTerm\"".to_string(),
-                "-e".to_string(),
-                "activate".to_string(),
-                "-e".to_string(),
-                "set w to (create window with default profile)".to_string(),
-                "-e".to_string(),
-                format!(
-                    "tell current session of w to write text \"{}\"",
-                    applescript(&line)
-                ),
-                "-e".to_string(),
-                "end tell".to_string(),
-            ],
-        ),
-        Terminal::Terminal => (
-            "osascript".to_string(),
-            vec![
-                "-e".to_string(),
-                "tell application \"Terminal\"".to_string(),
-                "-e".to_string(),
-                "activate".to_string(),
-                "-e".to_string(),
-                format!("do script \"{}\"", applescript(&line)),
-                "-e".to_string(),
-                "end tell".to_string(),
-            ],
-        ),
-    };
-    Ok(CommandLine {
-        program,
-        args,
-        cwd: command.cwd.clone(),
-        env: command.env.clone(),
-        stdin: None,
-    })
-}
-
-/// Why a terminal run can't be started here, when it can't: Windows has
-/// no `open` or AppleScript for Ghostty, Terminal and iTerm yet, so slate
-/// refuses those runs with this instead of running a command that can't
-/// work (WezTerm works everywhere; headless runs never come through here).
-#[cfg(windows)]
-fn launch_error(terminal: Terminal) -> Option<AgentError> {
-    match terminal {
-        Terminal::WezTerm => None,
-        Terminal::Terminal | Terminal::Ghostty | Terminal::ITerm => {
-            Some(AgentError::TerminalUnsupported {
-                terminal: terminal.label(),
-            })
-        }
-    }
-}
-
-/// See [`launch_error`]: on macOS and Linux every terminal is built as it
-/// always was.
-#[cfg(not(windows))]
-fn launch_error(_terminal: Terminal) -> Option<AgentError> {
-    None
-}
-
-/// Folders GUI apps on macOS don't have on their `PATH` but CLIs live in.
-pub fn extra_bin_dirs(home: &Path) -> Vec<PathBuf> {
-    vec![
-        PathBuf::from("/opt/homebrew/bin"),
-        PathBuf::from("/usr/local/bin"),
-        home.join(".local/bin"),
-        home.join(".claude/local"),
-        home.join(".opencode/bin"),
-    ]
-}
-
-/// The executable `program` in the `PATH`-style list `path`, then in
-/// `extra`. A `program` with a `/` is taken as a path.
-pub fn find_program(program: &str, path: &str, extra: &[PathBuf]) -> Option<PathBuf> {
-    let executable = |file: &Path| file.is_file() && executable_bit(file);
-    if program.contains('/') {
-        let file = PathBuf::from(program);
-        return executable(&file).then_some(file);
-    }
-    std::env::split_paths(path)
-        .chain(extra.iter().cloned())
-        .map(|dir| dir.join(program))
-        .find(|file| executable(file))
-}
-
-/// Whether the file may be run: its executable bit on Unix. Windows has
-/// no such bit, so any file there counts (finding `claude.exe` for a
-/// `claude` is the port's own work).
-#[cfg(unix)]
-fn executable_bit(file: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-}
-
-/// See [`executable_bit`]: Windows has no executable bit to read.
-#[cfg(not(unix))]
-fn executable_bit(_file: &Path) -> bool {
-    true
-}
-
-/// `PATH` for a child process: `path` with `extra` after it (without
-/// repeats), so a CLI found in one of them can find its own tools.
-pub fn child_path(path: &str, extra: &[PathBuf]) -> String {
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
-    for dir in extra {
-        if !dirs.contains(dir) {
-            dirs.push(dir.clone());
-        }
-    }
-    std::env::join_paths(dirs)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| path.to_string())
 }
 
 /// A fresh random UUID (v4), for a new agent session.

@@ -23,7 +23,8 @@ fn rig() -> Rig {
             let clock = clock.clone();
             Arc::new(move || clock.load(Ordering::SeqCst))
         },
-    );
+    )
+    .on(Os::Mac);
     Rig {
         fake,
         runs,
@@ -534,6 +535,40 @@ fn wezterm_is_started_when_it_isnt_running_and_not_waited_for() {
     assert_eq!(r.fake.outputs.lock().unwrap().len(), 1, "only the check");
     assert_eq!(run.exit_code, Some(0));
     assert!(!r.runs.is_live("chalk", "plans/v1/plan.md"));
+}
+
+/// On Linux the desktop's terminal is the first one installed, started and
+/// not waited for.
+#[test]
+fn on_linux_the_first_terminal_there_opens() {
+    let mut r = rig();
+    r.runs = r.runs.on(Os::Linux);
+    *r.fake.missing.lock().unwrap() = ["xdg-terminal-exec", "x-terminal-emulator"]
+        .map(String::from)
+        .to_vec();
+    let mut req = wezterm_request();
+    req.terminal = Terminal::Terminal;
+
+    let run = r.runs.run(req.clone()).unwrap();
+
+    let spawned = r.fake.spawned();
+    assert_eq!(spawned.len(), 1);
+    assert!(
+        spawned[0].starts_with("gnome-terminal -- sh -c "),
+        "{}",
+        spawned[0]
+    );
+    assert_eq!(run.exit_code, Some(0));
+
+    // With none at all, the run fails and says so.
+    let mut r = rig();
+    r.runs = r.runs.on(Os::Windows);
+    *r.fake.missing.lock().unwrap() = ["wt.exe", "powershell.exe"].map(String::from).to_vec();
+    let err = r.runs.run(req).unwrap_err();
+    assert_eq!(
+        err,
+        "no terminal opened: can't start powershell.exe: not found"
+    );
 }
 
 #[test]

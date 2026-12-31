@@ -77,6 +77,9 @@ const THEME: ThemeRegistrationRaw = {
   ],
 };
 
+/** How long Shiki may take over a line (ms): its own half second leaves code uncoloured on a busy machine. */
+const TIME_LIMIT = 5_000;
+
 let highlighter: Promise<HighlighterCore> | undefined;
 const loading = new Map<string, Promise<void>>();
 
@@ -101,7 +104,7 @@ export async function highlight(code: string, lang: string): Promise<string | nu
   const shiki = await load();
   if (!loading.has(id)) loading.set(id, GRAMMARS[id]().then((m) => shiki.loadLanguage(m.default)));
   await loading.get(id);
-  const html = shiki.codeToHtml(code.replace(/\n$/, ""), { lang: id, theme: "slate" });
+  const html = shiki.codeToHtml(code.replace(/\n$/, ""), { lang: id, theme: "slate", tokenizeTimeLimit: TIME_LIMIT });
   const pre = document.createElement("template");
   pre.innerHTML = html;
   return pre.content.querySelector("code")?.innerHTML ?? null;

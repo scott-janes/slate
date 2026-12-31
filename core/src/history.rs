@@ -174,7 +174,7 @@ impl HistoryError {
 /// A `git` command in `dir` with slate's settings (no fsmonitor, no
 /// optional locks or prompts, literal pathspecs), not yet run.
 fn git_cmd(dir: &Path) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::platform::command("git");
     // Pages are LF text: a Windows checkout must not rewrite them to CRLF
     // (the diff, the blame and a Page's exact text depend on it).
     cmd.args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])

@@ -62,13 +62,10 @@ pub(super) fn t3_text(line: &str) -> Vec<String> {
 /// `t3 <args>`: the headless template's program, run from `/` with
 /// the child's `PATH`.
 pub(super) fn t3_cli(settings: &AgentsSettings, args: &[&str], path: &str) -> CommandLine {
-    let program = settings
-        .commands(AgentKind::T3)
-        .headless
-        .split_whitespace()
+    let program = slate_core::platform::split_words(&settings.commands(AgentKind::T3).headless)
+        .into_iter()
         .next()
-        .unwrap_or("t3")
-        .to_string();
+        .unwrap_or_else(|| "t3".to_string());
     CommandLine {
         program,
         args: args.iter().map(|a| a.to_string()).collect(),

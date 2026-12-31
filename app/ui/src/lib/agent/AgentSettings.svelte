@@ -8,7 +8,7 @@
   // first, run only once you confirm (the sw skills' Install among them);
   // a fix slate can't run is shown to copy. A failed fix is a toast, then
   // Connect looks again. Detection only reads. Projects: each project of
-  // the window's Space with its repo (`_config.md`), Browse… (Finder) and
+  // the window's Space with its repo (`_config.md`), Browse… and
   // Clear. OpenCode's settings show only when it is found or one is set.
   import { onMount } from "svelte";
   import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ModelOptions, type ProjectRepo, type Settings, api } from "../api";
@@ -17,6 +17,7 @@
   import ModelPicker from "./ModelPicker.svelte";
   import StepSettings from "./StepSettings.svelte";
   import { modelValue, splitModel } from "./modelFields";
+  import { type Os, keysHere, os, words } from "../platform";
 
   interface Props {
     settings: Settings;
@@ -54,7 +55,7 @@
     }
   }
 
-  /** Browse…: the repo picked in Finder. */
+  /** Browse…: the repo picked in the folder dialog. */
   async function browseRepo(project: string) {
     try {
       const repo = await api.pickRepo(project);
@@ -69,6 +70,12 @@
 
   const agentsSettings = $derived(settings.agents ?? defaults);
   let view = $state<AgentsView | null>(null);
+  /** The terminals each system has (slate-core's `Terminal::on`). */
+  const TERMINALS: Record<Os, [AgentTerminal, string][]> = {
+    mac: [["wezterm", "WezTerm"], ["terminal", "Terminal"], ["ghostty", "Ghostty"], ["iterm", "iTerm"]],
+    linux: [["wezterm", "WezTerm"], ["terminal", "Your desktop's terminal"], ["ghostty", "Ghostty"]],
+    windows: [["wezterm", "WezTerm"], ["terminal", "Windows Terminal, else PowerShell"]],
+  };
   let status = $state<Partial<Record<AgentKind, ConnectStatus>>>({});
   let checking = $state<Partial<Record<AgentKind, boolean>>>({});
   let tested = $state<Partial<Record<AgentKind, string>>>({});
@@ -195,7 +202,7 @@
 <fieldset>
   <legend class="mb-2 text-[13px] font-semibold">Running agents</legend>
   <div class="panel">
-    <SettingRow label="Default agent" help="What SPC a a and ⌘↵ run. SPC a s asks each time." for="setting-agent">
+    <SettingRow label="Default agent" help={keysHere("What SPC a a and ⌘↵ run. SPC a s asks each time.")} for="setting-agent">
       <select
         id="setting-agent"
         class={select}
@@ -218,11 +225,8 @@
         value={agentsSettings.terminal ?? ""}
         onchange={(e) => save((a) => (a.terminal = (e.currentTarget.value || null) as AgentTerminal | null))}
       >
-        <option value="">Automatic (WezTerm when installed, else Terminal)</option>
-        <option value="wezterm">WezTerm</option>
-        <option value="terminal">Terminal</option>
-        <option value="ghostty">Ghostty</option>
-        <option value="iterm">iTerm</option>
+        <option value="">Automatic (WezTerm when installed, else {words().terminal})</option>
+        {#each TERMINALS[os()] as [name, label] (name)}<option value={name}>{label}</option>{/each}
       </select>
     </SettingRow>
     <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it." for="setting-idle">
@@ -325,7 +329,7 @@
       {#if agentsSettings.default === agent.name}<span class="badge">default</span>{/if}
     </legend>
     <div class="panel">
-      <SettingRow label="CLI" help={agent.path ?? `No ${agent.name} on the PATH or in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin.`}>
+      <SettingRow label="CLI" help={agent.path ?? `No ${agent.name} on the PATH or in ${words().bins}.`}>
         <button class="btn btn-secondary btn-sm" disabled={!agent.path} onclick={() => void test(agent.name)}>Test</button>
       </SettingRow>
       {#if tested[agent.name]}

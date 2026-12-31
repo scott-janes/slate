@@ -4,7 +4,6 @@
 //! GitHub.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// What a finished program left: its exit code and its output.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -30,7 +29,7 @@ pub trait CommandRunner: Send + Sync {
 }
 
 /// The real runner. Programs are looked for on `PATH`, then in `extra`
-/// (the folders a GUI app on macOS isn't given: Homebrew's and so on). Git
+/// (the folders a GUI app often isn't given: Homebrew's, npm's and so on). Git
 /// never takes the index lock from under the user's own git, and neither
 /// git nor gh ever prompts.
 #[derive(Debug, Clone, Default)]
@@ -47,12 +46,12 @@ impl SystemRunner {
 impl CommandRunner for SystemRunner {
     fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<Ran, String> {
         let path = std::env::var("PATH").unwrap_or_default();
-        let found = crate::agents::find_program(program, &path, &self.extra)
+        let found = crate::platform::find_program(program, &path, &self.extra)
             .ok_or_else(|| format!("`{program}` isn't installed (or isn't on the PATH)"))?;
-        let out = Command::new(found)
+        let out = crate::platform::command(found)
             .args(args)
             .current_dir(cwd)
-            .env("PATH", crate::agents::child_path(&path, &self.extra))
+            .env("PATH", crate::platform::child_path(&path, &self.extra))
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GH_PROMPT_DISABLED", "1")

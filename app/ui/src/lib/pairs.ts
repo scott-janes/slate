@@ -11,6 +11,7 @@
 // the cursor; doing it again on already wrapped text unwraps it.
 import { EditorSelection, EditorState, type Extension, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { os } from "./platform";
 
 const CLOSERS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 const SYMMETRIC = new Set(["`", "_"]);
@@ -152,7 +153,7 @@ export function surround(view: EditorView, style: SurroundStyle): number {
 }
 
 /**
- * ⌘B bold, ⌘I italic, ⌘E code, ⌘K link: the surround without Vim (and in
+ * ⌘B bold, ⌘I italic, ⌘E code, ⌘K link (Ctrl off macOS): the surround without Vim (and in
  * Vim's insert mode).
  */
 export function surroundKeymap(): Extension {
@@ -160,10 +161,11 @@ export function surroundKeymap(): Extension {
     surround(view, style);
     return true;
   };
+  const mod = os() === "mac" ? "Meta" : "Ctrl";
   return keymap.of([
-    { key: "Meta-b", run: run("bold") },
-    { key: "Meta-i", run: run("italic") },
-    { key: "Meta-e", run: run("code") },
-    { key: "Meta-k", run: run("link") },
+    { key: `${mod}-b`, run: run("bold") },
+    { key: `${mod}-i`, run: run("italic") },
+    { key: `${mod}-e`, run: run("code") },
+    { key: `${mod}-k`, run: run("link") },
   ]);
 }
