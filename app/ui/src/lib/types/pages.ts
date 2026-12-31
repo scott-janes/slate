@@ -14,6 +14,8 @@ export interface SpaceView {
   pages: string[];
   /** Every folder, empty ones included, sorted. */
   folders: string[];
+  /** The private projects' folders (`projects/<name>`). */
+  private: string[];
   /** The Page to reopen: the one this window had open last session. */
   page: string | null;
   /** This window's app mode, from the session. */

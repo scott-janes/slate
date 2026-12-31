@@ -474,6 +474,23 @@ an absolute path (or `~/…`) to an existing folder, neither inside the
 Space's folder nor holding it. A row that breaks them is asked for again.
 An empty `Repo path` cell is no repo: it is asked for again.
 
+`_config.md` syncs with the Space, and a repo may be somewhere else on each
+computer. So in a Space whose repository has a remote, a repo given for a
+project whose cell already names another folder is kept on this computer only,
+in slate's config, and the cell is left as it is:
+
+```toml
+[[space]]
+name = "notes"
+path = "~/notes"
+
+[space.repos]
+aeris = "~/code/aeris"
+```
+
+A project's `[space.repos]` entry goes before its row's `Repo path`; the rest
+of the row holds. **Clear** removes the entry first.
+
 Settings → Agents lists every project (its `projects/<slug>/` folder or
 its row) with its repo, and writes the same cell: **Browse…** sets it to a
 folder that passes the repo rules and is a git repository (it holds a

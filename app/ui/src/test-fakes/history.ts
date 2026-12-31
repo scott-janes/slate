@@ -50,6 +50,15 @@ export function historyCommands(F: FakeState, cmd: string, args: Record<string, 
       F.spaces = [...F.spaces, { name, path: String(args.folder), default: false, mcp: "read-write", exists: true }];
       return F.spaces;
     }
+    case "project_privacy":
+      return (F.options.projectPrivacy ?? []).map((p) => ({ ...p }));
+    case "set_project_private": {
+      const found = F.options.projectPrivacy?.find((p) => p.name === args.project);
+      if (!found) throw `there is no project \`${args.project}\` in projects/`;
+      found.private = args.on as boolean;
+      if (found.private) found.synced = false;
+      return F.options.projectPrivacy!.map((p) => ({ ...p }));
+    }
     case "server_key":
       if (String(args.address).includes("bad")) throw "Can't connect to bad:22: no answer";
       return { fingerprint: "SHA256:box", trusted: F.history.serverTrusted ?? null };

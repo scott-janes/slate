@@ -55,9 +55,9 @@
     }
   }
 
-  /** A project: it runs now when its repo is known, else its repo is asked for. */
+  /** A project: it runs now when its repo is on this computer, else its repo is asked for. */
   async function pick(p: ProjectRepo) {
-    if (p.repo && (await save(p.name, null))) return;
+    if (p.found && (await save(p.name, null))) return;
     project = p.name;
     repo = p.repo ?? "";
   }
@@ -164,7 +164,7 @@
           >
             <KindIcon kind="project" />
             <span class="flex-1 truncate">{p.name}</span>
-            <span class="row-meta truncate font-mono">{p.repo ?? "no repo"}</span>
+            <span class="row-meta truncate font-mono">{p.repo && !p.found ? `${p.repo} (not on this computer)` : (p.repo ?? "no repo")}</span>
           </li>
         {/each}
         <li

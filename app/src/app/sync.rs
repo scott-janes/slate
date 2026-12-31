@@ -6,7 +6,7 @@
 //! or watchers' locks.
 
 use super::*;
-use slate_core::history::{HistoryError, SyncOutcome};
+use slate_core::history::{HistoryError, ProjectPrivacy, SyncOutcome};
 
 /// How often auto-sync looks at the remotes, besides at start and after
 /// each commit.
@@ -124,6 +124,26 @@ fn auto_sync<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, spaces: &[String])
             let _ = handle.emit(AGENT_EVENT, event);
         }
     }
+}
+
+/// Keeps `project` of the Space `name` on this computer (`on`), or shares it
+/// again, while no sync of the Space runs; its projects after it.
+pub fn set_project_private(
+    config: &SpacesConfig,
+    syncs: &Syncs,
+    name: &str,
+    project: &str,
+    on: bool,
+) -> CommandResult<Vec<ProjectPrivacy>> {
+    with_space(config, name, |space| {
+        syncs
+            .alone(name, || match on {
+                true => space.make_private(project),
+                false => space.make_shared(project),
+            })
+            .and_then(|()| space.project_privacy())
+            .map_err(message)
+    })
 }
 
 /// Clones `url` into `folder` and adds it as the Space `name` (Settings'

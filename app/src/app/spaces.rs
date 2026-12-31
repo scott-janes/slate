@@ -14,6 +14,8 @@ pub struct SpaceView {
     pub pages: Vec<String>,
     /// Every folder, empty ones included (the sidebar shows them).
     pub folders: Vec<String>,
+    /// The private projects' folders (`projects/<name>`).
+    pub private: Vec<String>,
     /// The Page to open: the one the window had open last session.
     pub page: Option<String>,
     /// The window's app mode (kept in the session).
@@ -54,6 +56,7 @@ pub fn space(
             } else {
                 Vec::new()
             },
+            private: space.private_folders(),
             page: page.map(str::to_string),
             mode,
         })

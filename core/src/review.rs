@@ -105,6 +105,54 @@ struct Change {
     before: Option<String>,
 }
 
+/// Outside changes since `since` that `space`'s repository has commits of,
+/// into `changes`, their paths after `prefix`.
+fn committed(space: &Space, prefix: &str, since: i64, changes: &mut BTreeMap<String, Change>) {
+    let since = format!("--since=@{since}");
+    let out = crate::platform::command("git")
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "log",
+            &since,
+            "--relative",
+            "--name-only",
+            "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
+            "--",
+            ".",
+        ])
+        .current_dir(space.path())
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .output();
+    if let Some(out) = out.ok().filter(|o| o.status.success()) {
+        let text = String::from_utf8_lossy(&out.stdout);
+        for record in text.split('\x1e').filter(|r| !r.trim().is_empty()) {
+            let mut lines = record.lines();
+            let head: Vec<&str> = lines.next().unwrap_or_default().split('\x1f').collect();
+            let [hash, author, time, subject] = head[..] else {
+                continue;
+            };
+            let by = By::of_subject(subject);
+            if by == By::You {
+                continue;
+            }
+            let time: i64 = time.parse().unwrap_or(0);
+            for path in lines.filter(|l| l.to_lowercase().ends_with(".md")) {
+                let change = changes
+                    .entry(format!("{prefix}{path}"))
+                    .or_insert_with(|| Change {
+                        by,
+                        who: who(by, author),
+                        time,
+                        before: None,
+                    });
+                // Older commits come later: the earliest wins.
+                change.before = Some(format!("{hash}^"));
+            }
+        }
+    }
+}
+
 /// One Space's REVIEW, its store `review.json` in the Space's data folder.
 pub struct Review<'a> {
     space: &'a Space,
@@ -164,47 +212,11 @@ impl<'a> Review<'a> {
     /// first, then `uncommitted`.
     fn changes(&self, since: i64, uncommitted: &[Uncommitted]) -> BTreeMap<String, Change> {
         let mut changes: BTreeMap<String, Change> = BTreeMap::new();
-        let since = format!("--since=@{since}");
-        let out = crate::platform::command("git")
-            .args([
-                "-c",
-                "core.fsmonitor=false",
-                "log",
-                &since,
-                "--relative",
-                "--name-only",
-                "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
-                "--",
-                ".",
-            ])
-            .current_dir(self.space.path())
-            .env("GIT_OPTIONAL_LOCKS", "0")
-            .output();
-        if let Some(out) = out.ok().filter(|o| o.status.success()) {
-            let text = String::from_utf8_lossy(&out.stdout);
-            for record in text.split('\x1e').filter(|r| !r.trim().is_empty()) {
-                let mut lines = record.lines();
-                let head: Vec<&str> = lines.next().unwrap_or_default().split('\x1f').collect();
-                let [hash, author, time, subject] = head[..] else {
-                    continue;
-                };
-                let by = By::of_subject(subject);
-                if by == By::You {
-                    continue;
-                }
-                let time: i64 = time.parse().unwrap_or(0);
-                for path in lines.filter(|l| l.to_lowercase().ends_with(".md")) {
-                    let change = changes.entry(path.to_string()).or_insert_with(|| Change {
-                        by,
-                        who: who(by, author),
-                        time,
-                        before: None,
-                    });
-                    // Older commits come later: the earliest wins.
-                    change.before = Some(format!("{hash}^"));
-                }
-            }
+        // The private projects first: theirs are the newer.
+        for repo in self.space.private_repos() {
+            committed(&repo.space, &repo.prefix, since, &mut changes);
         }
+        committed(self.space, "", since, &mut changes);
         for u in uncommitted {
             let change = changes.entry(u.path.clone()).or_insert_with(|| Change {
                 by: u.by,
@@ -298,18 +310,24 @@ impl<'a> Review<'a> {
     /// What the left side of a diff is, in words: `last reviewed`, or the
     /// commit (`HEAD a5bed79`, `a5bed79`, `nothing`). Only the diff shows it,
     /// so the list and the review gate never pay for the `git rev-parse`.
-    fn label_text(&self, label: &BaseLabel) -> String {
+    fn label_text(&self, path: &str, label: &BaseLabel) -> String {
         let rev = match label {
             BaseLabel::LastReviewed => return "last reviewed".to_string(),
             BaseLabel::Rev(rev) => rev,
         };
-        let short = crate::platform::command("git")
-            .args(["rev-parse", "--short", rev])
-            .current_dir(self.space.path())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        let short_in = |dir: &Path| {
+            crate::platform::command("git")
+                .args(["rev-parse", "--short", rev])
+                .current_dir(dir)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        };
+        let private = self.space.private_repo(path);
+        let short = private
+            .and_then(|(repo, _)| short_in(repo.space.path()))
+            .or_else(|| short_in(self.space.path()))
             .unwrap_or_default();
         match (rev.as_str(), short.is_empty()) {
             (_, true) => "nothing".to_string(),
@@ -429,13 +447,13 @@ impl<'a> Review<'a> {
                     Vec::new()
                 },
                 entry,
-                base_label: self.label_text(&label),
+                base_label: self.label_text(path, &label),
                 base,
                 current,
             },
             None => {
                 let (base, label) = self.base_of(path, &change, None, &current);
-                let base_label = self.label_text(&label);
+                let base_label = self.label_text(path, &label);
                 ReviewDiff {
                     entry: ReviewEntry {
                         path: path.to_string(),

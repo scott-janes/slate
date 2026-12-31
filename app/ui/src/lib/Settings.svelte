@@ -71,6 +71,7 @@
   import { loadHelp } from "./views";
   import Keybindings from "./Keybindings.svelte";
   import AgentSettings from "./agent/AgentSettings.svelte";
+  import PrivateProjects from "./PrivateProjects.svelte";
   import SyncSettings from "./SyncSettings.svelte";
   import AgentsIcon from "@lucide/svelte/icons/bot";
   import { MODES } from "./modes";
@@ -130,9 +131,11 @@
     notice?: (text: string) => void;
     /** The window's Space (Agents' Projects list). */
     space?: string | null;
+    /** A project was made private, or shared again. */
+    onprivate?: () => void;
   }
 
-  let { view, spaces, onsave, onsavekeys, onmcp, onspaces, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null }: Props = $props();
+  let { view, spaces, onsave, onsavekeys, onmcp, onspaces, onclose, section: initial, topic, onsection, onrun, report, notice = () => {}, space = null, onprivate }: Props = $props();
 
   let section = $state<SettingsSection>("appearance");
   let query = $state("");
@@ -189,6 +192,7 @@
   const SYNC_GROUP = "Sync";
   const AUTO_SYNC_HELP =
     "Pull (fast-forward only) and push by itself: after slate commits, at start and every few minutes. The whole branch is pushed, so in a Space inside a code repository its other commits go too.";
+  const PRIVATE_GROUP = "Private projects";
   const NOTIFY_GROUP = "Spaces that notify";
   /** Every row, the Spaces' too, for the section list and search. */
   const rows = $derived<Row[]>([
@@ -198,6 +202,7 @@
     ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Auto-sync ${sp.name}`, help: AUTO_SYNC_HELP })),
     ...spaces.map((sp) => ({ section: "spaces" as const, group: SYNC_GROUP, label: `Sync ${sp.name}`, help: "This Space's remote: its URL, Test, Set and Sync now, or a server of your own." })),
     { section: "spaces" as const, group: SYNC_GROUP, label: "Clone a Space from a remote", help: "Clone a remote into a folder and add it as a Space." },
+    ...(space ? [{ section: "spaces" as const, group: PRIVATE_GROUP, label: `Private projects in ${space}`, help: "Projects kept on this computer, out of what the Space syncs." }] : []),
     ...spaces.map((sp) => ({ section: "notifications" as const, group: NOTIFY_GROUP, label: sp.name, help: `Notifications from ${sp.name}` })),
   ]);
   const history = $derived(s.history ?? { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
@@ -644,6 +649,13 @@
                   {/if}
                 {/each}
               </div>
+            </fieldset>
+          {/if}
+
+          {#if space && groupShown(PRIVATE_GROUP)}
+            <fieldset>
+              <legend class="mb-2 text-[13px] font-semibold">{PRIVATE_GROUP} in {space}</legend>
+              <div class="panel"><PrivateProjects {space} {report} {notice} onchange={onprivate} /></div>
             </fieldset>
           {/if}
 

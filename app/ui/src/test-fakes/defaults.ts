@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 
 function splice(text: string, start: number, len: number, put: string[]): string {
@@ -249,8 +249,10 @@ export interface FakeOptions {
   ages?: Record<string, number>;
   /** What a run must ask first (`run_place`), until `set_run_project` answers it; absent: every run is placed. */
   runPlace?: RunPlace;
+  /** The projects and which are private (`project_privacy`). */
+  projectPrivacy?: ProjectPrivacy[];
   /** Connect's Projects (`project_repos`), each with its repo. */
-  projectRepos?: { name: string; repo: string | null }[];
+  projectRepos?: ProjectRepo[];
   /** The agent CLIs found (default: claude only). */
   agentPaths?: Partial<Record<AgentKind, string>>;
   /** Connect's checks that pass, per agent, over the default (a found CLI; Claude's sw skills; no MCP). */

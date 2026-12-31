@@ -120,7 +120,9 @@ is `space-format/` (start at its `index.md`).
   row). The UI asks through `lib/agent/RunProject.svelte` before every run
   (`AgentStore.run`, Send answers). Settings → Agents' Projects list is
   `Space::project_repos` and `Space::set_project_repo` (Browse… needs a git
-  repository; Clear empties the cell).
+  repository; Clear empties the cell). In a synced Space a repo that isn't
+  where the map says goes in this computer's config instead
+  (`SpacesConfig::set_repo_here`, `Space::repos_here`).
 - `worktrees.rs` is a ticket's own worktree, for Build in a worktree
   (`Space::ticket_worktree`): `<repo>/.worktrees/<plan slug>-TICK-NNN` on
   the ticket's `branch:` (else `branch_for`'s convention,
@@ -309,6 +311,10 @@ is `space-format/` (start at its `index.md`).
   known hosts and trusted fingerprints). `history/own_server.rs` is the
   Space's side: the first commit and upload, and refusing a Space that syncs
   elsewhere, sits in a bigger repository, or has other notes on the server.
+- `history/private.rs` is private projects: a project's folder made a
+  repository of its own that the Space's ignores (`.git/info/exclude`), so
+  git keeps it out of every sync. History, blame, REVIEW, INSIGHTS and
+  commits ask the repository a Page is in (`Space::private_repo`).
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 

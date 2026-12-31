@@ -325,12 +325,17 @@
 {#if space}
   <fieldset>
     <legend class="mb-2 text-[13px] font-semibold">Projects</legend>
-    <p class="mb-2 text-xs text-chrome-muted">An agent runs in its project's repo. Each project of {space} with its repo, kept in _config.md.</p>
+    <p class="mb-2 text-xs text-chrome-muted">An agent runs in its project's repo. Each project of {space} with its repo, kept in _config.md. In a synced Space, one that is elsewhere on this computer is remembered here only.</p>
     <ul class="panel" aria-label="Projects">
       {#each projects as p (p.name)}
         <li class="flex items-center gap-2 px-4 py-2 text-sm">
           <span class="font-medium">{p.name}</span>
           <span class="min-w-0 flex-1 truncate font-mono text-xs text-chrome-muted" title={p.repo ?? undefined}>{p.repo ?? "no repo"}</span>
+          {#if p.here}
+            <span class="badge" title="Only this computer has it here: _config.md, which syncs, says somewhere else">this computer</span>
+          {:else if p.repo && !p.found}
+            <span class="badge" title="That folder isn't here: Browse… to say where it is on this computer">not on this computer</span>
+          {/if}
           <button class="btn btn-secondary btn-sm" onclick={() => void browseRepo(p.name)}>Browse…</button>
           <button class="btn btn-quiet btn-sm" disabled={!p.repo} onclick={() => void clearRepo(p.name)}>Clear</button>
         </li>

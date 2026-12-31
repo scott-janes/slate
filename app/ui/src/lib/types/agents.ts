@@ -163,10 +163,14 @@ export interface NextStep {
 /** What Run must ask before a run on a plan (slate-core `RunNeed`). */
 export type RunNeed = "project" | "repo";
 
-/** A project Run's picker offers, with its repo as `_config.md` writes it. */
+/** A project Run's picker offers, with its repo as written. */
 export interface ProjectRepo {
   name: string;
   repo: string | null;
+  /** The repo is this computer's own place for it, not the one `_config.md` shares. */
+  here: boolean;
+  /** The repo is a folder on this computer. */
+  found: boolean;
 }
 
 /** Where a run on a Page starts, or what to ask first (slate-core `RunPlace`). */

@@ -423,8 +423,8 @@ describe("Settings → Agents", () => {
   it("Connect lists each project with its repo: Browse… picks one in Finder, Clear empties it, a refusal is a toast", async () => {
     const backend = await openAgents({
       projectRepos: [
-        { name: "aeris", repo: null },
-        { name: "slate", repo: "~/git/slate" },
+        { name: "aeris", repo: null, here: false, found: false },
+        { name: "slate", repo: "~/git/slate", here: false, found: true },
       ],
       picked: "/Users/me/git/aeris",
     });
@@ -447,6 +447,21 @@ describe("Settings → Agents", () => {
     await userEvent.click(within(row("slate")).getByRole("button", { name: "Browse…" }));
     await waitFor(() => expect(document.querySelector("[data-toast=error]")).toHaveTextContent("isn't a git repository"));
     expect(row("slate")).toHaveTextContent("no repo");
+  });
+
+  it("a project whose repo is elsewhere, or not, on this computer says so", async () => {
+    await openAgents({
+      projectRepos: [
+        { name: "aeris", repo: "~/code/aeris", here: true, found: true },
+        { name: "budget", repo: "~/git/budget", here: false, found: false },
+        { name: "slate", repo: "~/git/slate", here: false, found: true },
+      ],
+    });
+    const list = await screen.findByRole("list", { name: "Projects" });
+    const badge = (name: string) => within(list).getByText(name).closest("li")!.querySelector(".badge")?.textContent ?? null;
+    await waitFor(() => expect(badge("aeris")).toBe("this computer"));
+    expect(badge("budget")).toBe("not on this computer");
+    expect(badge("slate")).toBeNull();
   });
 
   it("OpenCode's settings show only when it is installed or one of them is set", async () => {

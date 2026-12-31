@@ -647,7 +647,6 @@ fn a_plan_with_no_project_is_refused_until_its_project_and_repo_are_given() {
 fn connect_sets_and_clears_a_projects_repo_through_the_window() {
     let root = tempfile::TempDir::new().unwrap();
     let config = config_with_space(root.path());
-    let env = agent_env(root.path());
     let space = root.path().join("notes");
     std::fs::create_dir_all(space.join("projects/aeris")).unwrap();
     let repo = root.path().join("code");
@@ -658,19 +657,19 @@ fn connect_sets_and_clears_a_projects_repo_through_the_window() {
         notes(&config).project_repos().unwrap(),
         [slate_core::run_project::ProjectRepo {
             name: "aeris".into(),
-            repo: None
+            repo: None,
+            here: false,
+            found: false,
         }]
     );
     notes(&config)
-        .set_project_repo("aeris", Some(&repo), &env)
+        .set_project_repo("aeris", Some(&repo))
         .unwrap();
     assert_eq!(
         notes(&config).project_repos().unwrap()[0].repo.as_deref(),
         Some(repo.as_str())
     );
-    notes(&config)
-        .set_project_repo("aeris", None, &env)
-        .unwrap();
+    notes(&config).set_project_repo("aeris", None).unwrap();
     assert_eq!(notes(&config).project_repos().unwrap()[0].repo, None);
 }
 

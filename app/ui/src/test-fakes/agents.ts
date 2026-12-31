@@ -169,8 +169,9 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       F.shown(args.space);
       const list = (F.options.projectRepos ??= []);
       const found = list.find((p) => p.name === args.project);
-      if (found) found.repo = (args.repo as string | null) ?? null;
-      else list.push({ name: args.project as string, repo: (args.repo as string | null) ?? null });
+      const repo = (args.repo as string | null) ?? null;
+      if (found) Object.assign(found, { repo, found: !!repo });
+      else list.push({ name: args.project as string, repo, here: false, found: !!repo });
       return null;
     }
     case "run_place":

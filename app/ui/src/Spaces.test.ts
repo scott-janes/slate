@@ -332,6 +332,20 @@ describe("a Space whose folder is missing (first run: ~/chalk)", () => {
   });
 });
 
+describe("a private project", () => {
+  it("has a lock on its folder in the sidebar", async () => {
+    fakeBackend(
+      { "projects/diary/a.md": "", "projects/work/b.md": "" },
+      { projectPrivacy: [{ name: "diary", private: true, synced: false }, { name: "work", private: false, synced: true }] },
+    );
+    render(App);
+    await userEvent.click(await screen.findByRole("button", { name: "projects" }));
+
+    expect(within(screen.getByRole("button", { name: /^diary/ })).getByRole("img", { name: "private" })).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "work" })).queryByRole("img", { name: "private" })).not.toBeInTheDocument();
+  });
+});
+
 describe("the session", () => {
   it("opening a Page records it for the next session", async () => {
     const backend = fakeBackend({ "a.md": "A\n", "b.md": "B\n" });

@@ -37,6 +37,23 @@ impl Space {
     /// The Space's git state, or `None` when its folder isn't in a git
     /// repository (or git can't be run).
     pub fn git_state(&self) -> Option<GitState> {
+        let mut state = self.own_git_state()?;
+        for repo in self.private_repos() {
+            let inside = repo.space.own_git_state();
+            for page in inside.into_iter().flat_map(|s| s.pages) {
+                state.pages.push(GitPage {
+                    path: format!("{}{}", repo.prefix, page.path),
+                    ..page
+                });
+            }
+        }
+        state.pages.sort_by(|a, b| a.path.cmp(&b.path));
+        state.uncommitted = state.pages.len();
+        Some(state)
+    }
+
+    /// [`Self::git_state`] of this repository, without its private projects.
+    fn own_git_state(&self) -> Option<GitState> {
         let out = crate::platform::command("git")
             .args([
                 // A repo's own config could run a program on `status`.
