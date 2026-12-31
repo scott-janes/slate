@@ -98,8 +98,9 @@ impl Space {
 
     /// Commits everything `.gitignore` doesn't leave out, with `subject`. A
     /// repository with no commits gets one, if an empty one, to push.
-    fn commit_all(&self, subject: &str) -> Result<(), HistoryError> {
+    pub(super) fn commit_all(&self, subject: &str) -> Result<(), HistoryError> {
         let dir = self.path();
+        self.ignore_private()?;
         git_locking(dir, &["add", "-A"])?;
         let born = git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?
             .status
@@ -108,11 +109,18 @@ impl Space {
         if born && !staged {
             return Ok(());
         }
+        self.commit_staged(subject, &[])
+    }
+
+    /// Commits what is staged (only `paths` of it, `-- <path>…`), even if
+    /// that is nothing.
+    pub(super) fn commit_staged(&self, subject: &str, paths: &[&str]) -> Result<(), HistoryError> {
         let identity = self.identity()?;
         let mut commit: Vec<&str> = identity.iter().map(String::as_str).collect();
         commit.extend(["-c", "commit.gpgsign=false", "commit", "--quiet"]);
         commit.extend(["--no-verify", "--allow-empty", "-m", subject]);
-        git_locking(dir, &commit)?;
+        commit.extend(paths);
+        git_locking(self.path(), &commit)?;
         Ok(())
     }
 }

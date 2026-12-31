@@ -5,7 +5,8 @@
 //! the paths in the body. Per Page: its history ([`Space::page_history`]),
 //! its text at a commit, a commit's diff, a restore, and who last changed
 //! each line ([`Space::page_blame`]). The Space's remote and sync are in
-//! `history/remote.rs`.
+//! `history/remote.rs`, and the projects kept out of it, each with a
+//! history of its own, in `history/private.rs`.
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -24,7 +25,10 @@ use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
 
 mod own_server;
+mod private;
 mod remote;
+pub(crate) use private::NOT_MOVES;
+pub use private::ProjectPrivacy;
 pub use remote::{PullOutcome, SyncOutcome};
 
 /// The quiet period after a Page's last change before it is committed.
@@ -139,6 +143,8 @@ pub enum HistoryError {
     Clone { folder: PathBuf, problem: String },
     #[error("this Space has no remote to sync with")]
     NoRemote,
+    #[error("there is no project `{0}` in projects/")]
+    NoProject(String),
     #[error(
         "this Space is a folder inside a bigger git repository, which would go to the server whole: sync that repository instead"
     )]
@@ -304,10 +310,21 @@ impl Space {
         by: By,
         subject: Option<String>,
     ) -> Result<Option<Commit>, HistoryError> {
+        let (paths, private) = self.by_repo(paths);
+        let mut made = None;
+        for (repo, paths) in private {
+            made = repo
+                .space
+                .commit_with(&paths, by, subject.clone())?
+                .or(made);
+        }
+        if paths.is_empty() {
+            return Ok(made);
+        }
         let dir = self.repo()?;
-        let changed = self.uncommitted(paths)?;
+        let changed = self.uncommitted(&paths)?;
         if changed.is_empty() {
-            return Ok(None);
+            return Ok(made);
         }
         let mut add = vec!["add", "-A", "--"];
         add.extend(changed.iter().map(String::as_str));
@@ -337,10 +354,16 @@ impl Space {
     /// Those of the Pages at `paths` (Space-relative) that differ from the
     /// last commit (edited, new or removed), sorted.
     pub(crate) fn uncommitted(&self, paths: &[String]) -> Result<Vec<String>, HistoryError> {
-        let dir = self.repo()?;
-        if paths.is_empty() {
-            return Ok(Vec::new());
+        let (paths, private) = self.by_repo(paths);
+        let mut changed: Vec<String> = Vec::new();
+        for (repo, paths) in private {
+            let inside = repo.space.uncommitted(&paths)?;
+            changed.extend(inside.iter().map(|p| format!("{}{p}", repo.prefix)));
         }
+        if paths.is_empty() {
+            return Ok(changed);
+        }
+        let dir = self.repo()?;
         let mut args = vec![
             "status",
             "--porcelain=v1",
@@ -352,7 +375,6 @@ impl Space {
         let status = git_ok(dir, &args)?;
         let prefix = git_ok(dir, &["rev-parse", "--show-prefix"])?;
         let prefix = prefix.trim_end();
-        let mut changed: Vec<String> = Vec::new();
         let mut entries = status.split('\0').filter(|e| !e.is_empty());
         while let Some(entry) = entries.next() {
             let (code, path) = entry.split_at(entry.len().min(3));
@@ -424,12 +446,50 @@ impl Space {
     /// newest first, at most `limit`.
     pub fn page_history(&self, path: &str, limit: usize) -> Result<Vec<Commit>, HistoryError> {
         let n = format!("-{limit}");
-        self.log(&[&n], Some(path))
+        // A private project's own, then what it was before that.
+        let mut commits = match self.private_repo(path) {
+            Some((repo, inside)) => repo.space.log(&[&n], Some(inside))?,
+            None => Vec::new(),
+        };
+        commits.extend(self.log(&[&n], Some(path))?);
+        commits.truncate(limit);
+        Ok(commits)
+    }
+
+    /// The commit `hash` of the repository the Page at `path` is in.
+    fn commit_of(&self, path: &str, hash: &str) -> Result<Commit, HistoryError> {
+        let hash = checked_hash(hash)?;
+        let find = |space: &Space| -> Result<Option<Commit>, HistoryError> {
+            let found = space.log(&["-1", "--end-of-options", hash], None)?;
+            Ok(found.into_iter().next())
+        };
+        if let Some((repo, _)) = self.private_repo(path)
+            && let Some(commit) = find(&repo.space)?
+        {
+            return Ok(commit);
+        }
+        find(self)?.ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))
     }
 
     /// The Space's latest commits, newest first, at most `limit`, each with
-    /// the Pages it changed (Space-relative).
+    /// the Pages it changed (Space-relative), the private projects' too.
     pub fn space_history(&self, limit: usize) -> Result<Vec<LogEntry>, HistoryError> {
+        let mut entries = self.own_history(limit)?;
+        for repo in self.private_repos() {
+            for mut entry in repo.space.own_history(limit)? {
+                for page in &mut entry.pages {
+                    page.insert_str(0, &repo.prefix);
+                }
+                entries.push(entry);
+            }
+        }
+        entries.sort_by_key(|e| std::cmp::Reverse(e.commit.time));
+        entries.truncate(limit);
+        Ok(entries)
+    }
+
+    /// [`Self::space_history`] of this repository alone.
+    fn own_history(&self, limit: usize) -> Result<Vec<LogEntry>, HistoryError> {
         let dir = self.repo()?;
         let n = format!("-{limit}");
         let out = git(
@@ -465,6 +525,13 @@ impl Space {
     /// when it wasn't there.
     pub fn page_at(&self, path: &str, rev: &str) -> Result<Option<String>, HistoryError> {
         let path = PagePath::parse(path)?;
+        if let Some((repo, inside)) = self.private_repo(path.as_str()) {
+            let text = repo.space.page_at(inside, rev)?;
+            // An older commit may be the Space's, from before it was private.
+            if text.is_some() || rev == "HEAD" {
+                return Ok(text);
+            }
+        }
         let dir = self.repo()?;
         let spec = format!("{rev}:./{}", path.as_str());
         let out = git(dir, &["show", "--end-of-options", &spec])?;
@@ -484,6 +551,12 @@ impl Space {
         use std::io::{BufRead, Read, Write};
         if wanted.is_empty() {
             return Ok(Vec::new());
+        }
+        if wanted
+            .iter()
+            .any(|(path, _)| self.private_repo(path).is_some())
+        {
+            return wanted.iter().map(|(p, rev)| self.page_at(p, rev)).collect();
         }
         let dir = self.repo()?;
         // `<rev>:<path>` is from the repository's root: the Space may be a
@@ -556,12 +629,7 @@ impl Space {
 
     /// What commit `hash` changed in the Page at `path`.
     pub fn commit_diff(&self, path: &str, hash: &str) -> Result<CommitDiff, HistoryError> {
-        let hash = checked_hash(hash)?;
-        let commit = self
-            .log(&["-1", "--end-of-options", hash], None)?
-            .into_iter()
-            .next()
-            .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
+        let commit = self.commit_of(path, hash)?;
         let after = self.page_at(path, &commit.hash)?.unwrap_or_default();
         let before = self
             .page_at(path, &format!("{}^", commit.hash))?
@@ -579,12 +647,7 @@ impl Space {
     /// commits that at once (`slate: restore <path> to <short>`). The old
     /// text comes back as a new commit; nothing is rewritten.
     pub fn restore_page(&self, path: &str, hash: &str) -> Result<(Written, Commit), HistoryError> {
-        let hash = checked_hash(hash)?;
-        let commit = self
-            .log(&["-1", "--end-of-options", hash], None)?
-            .into_iter()
-            .next()
-            .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
+        let commit = self.commit_of(path, hash)?;
         let text = self
             .page_at(path, &commit.hash)?
             .ok_or_else(|| HistoryError::NoSuchCommit(hash.to_string()))?;
@@ -600,6 +663,9 @@ impl Space {
     /// commit slate didn't make for you: Claude's and outside changes.
     /// Lines not committed yet, and your own, are left out.
     pub fn page_blame(&self, path: &str) -> Result<Vec<LineBlame>, HistoryError> {
+        if let Some((repo, inside)) = self.private_repo(path) {
+            return repo.space.page_blame(inside);
+        }
         let dir = self.repo()?;
         let out = git(dir, &["blame", "--line-porcelain", "--", path])?;
         if !out.status.success() {

@@ -624,6 +624,14 @@ impl Space {
         &self.repos
     }
 
+    /// The Space as if it were at `path`: a private project's repository.
+    pub(crate) fn at(&self, path: PathBuf) -> Self {
+        Self {
+            path,
+            ..self.clone()
+        }
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }

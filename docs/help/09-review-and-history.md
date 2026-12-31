@@ -103,6 +103,20 @@ branch: in a Space that is a folder of a code repository, that means the
 code commits too, so leave it off there unless you want that. Offline, it
 waits quietly for the next turn.
 
+### Private projects
+
+Settings → Spaces → **Private projects** keeps a project (a folder in
+`projects/`) on this computer: nothing in it is synced from then on, and the
+sidebar shows a lock on it. Its history, REVIEW and restore work as before,
+from a history of its own.
+
+- **Synced before?** slate says so first: your other computers' copies go at
+  their next sync, and what was synced stays in the server's history.
+- **Not backed up**: with one copy, use this computer's own backups.
+- **Mentions still sync**: its row in `_config.md`, links from other Pages,
+  and plans outside its folder.
+- It isn't encrypted, and agents on this computer can read it.
+
 ## In the editor
 
 WRITE's gutter marks lines that differ from the last commit. On a line

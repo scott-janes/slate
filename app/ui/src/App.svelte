@@ -227,6 +227,10 @@
           }}
           onmcp={(name, access) => setMcpAccess(w, name, access)}
           onspaces={(list) => (w.spaces = list)}
+          onprivate={() => {
+            void w.reloadSpace();
+            w.info.refreshGit();
+          }}
           report={(e) => toasts.error(e)}
           notice={(text) => toasts.info(text)}
           onclose={() => (w.settingsOpen = false)}

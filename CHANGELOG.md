@@ -21,6 +21,8 @@ version (`make version V=…` sets it everywhere).
 - **A project's repo per computer:** in a synced Space, a repo that is
   somewhere else on this computer than `_config.md` says is remembered here
   only, and Settings → Agents shows which projects aren't on this computer.
+- **Private projects:** Settings → Spaces keeps a project on this computer,
+  out of everything the Space syncs, with its own local history.
 - **Your Space on a new computer:** slate's first screen can get it from
   your server or any git remote, besides making an empty one.
 - **Fixed: caches and data in the wrong folder.** With `XDG_CACHE_HOME` or

@@ -321,7 +321,14 @@ impl Space {
         }
         git_locking(
             self.repo()?,
-            &["merge", "--ff-only", "--quiet", "@{upstream}"],
+            // Never over a file git ignores: a private project's Pages are.
+            &[
+                "merge",
+                "--ff-only",
+                "--no-overwrite-ignore",
+                "--quiet",
+                "@{upstream}",
+            ],
         )?;
         Ok(PullOutcome {
             pulled: true,

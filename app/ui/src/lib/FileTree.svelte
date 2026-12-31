@@ -10,12 +10,15 @@
   import { buildTree, type Node } from "./tree";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Lock from "@lucide/svelte/icons/lock";
   import KindIcon, { kindOf } from "./KindIcon.svelte";
 
   interface Props {
     pages: string[];
     /** Folders to show even while empty. */
     folders?: string[];
+    /** Private projects' folders, shown with a lock. */
+    locked?: string[];
     selected: string | null;
     /** Uncommitted Pages' git status, by path. */
     marks?: Record<string, GitPage["status"]>;
@@ -26,7 +29,7 @@
     onopen: (path: string) => void;
   }
 
-  let { pages, folders = [], selected, marks = {}, expandAll = false, editing = {}, onopen }: Props = $props();
+  let { pages, folders = [], locked = [], selected, marks = {}, expandAll = false, editing = {}, onopen }: Props = $props();
 
   const tree = $derived(buildTree(pages, folders));
   const open = new SvelteSet<string>();
@@ -60,6 +63,9 @@
             </span>
             <KindIcon kind={isOpen(node.path) ? "folder-open" : "folder"} />
             <span class="truncate">{node.name}</span>
+            {#if locked.includes(node.path)}
+              <span class="row-meta" role="img" aria-label="private" title="Private: only on this computer"><Lock size={12} strokeWidth={1.5} /></span>
+            {/if}
           </button>
           {#if isOpen(node.path)}
             {@render nodes(node.children, depth + 1)}

@@ -331,6 +331,7 @@
         <FileTree
           {pages}
           {folders}
+          locked={ctx.space.private}
           selected={ctx.current}
           {marks}
           {editing}

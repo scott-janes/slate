@@ -311,6 +311,10 @@ is `space-format/` (start at its `index.md`).
   known hosts and trusted fingerprints). `history/own_server.rs` is the
   Space's side: the first commit and upload, and refusing a Space that syncs
   elsewhere, sits in a bigger repository, or has other notes on the server.
+- `history/private.rs` is private projects: a project's folder made a
+  repository of its own that the Space's ignores (`.git/info/exclude`), so
+  git keeps it out of every sync. History, blame, REVIEW, INSIGHTS and
+  commits ask the repository a Page is in (`Space::private_repo`).
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 

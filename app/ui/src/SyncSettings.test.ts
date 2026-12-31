@@ -32,6 +32,7 @@ function setup(options: Partial<FakeOptions> = {}) {
   render(Settings, {
     view,
     spaces: SPACES,
+    space: "notes",
     onsave,
     onmcp: vi.fn(),
     report,
@@ -209,5 +210,46 @@ describe("Settings → Spaces → Sync", () => {
     await userEvent.click(form.getByRole("button", { name: "Back" }));
     expect(form.getByRole("textbox", { name: "Server address" })).toHaveValue("box");
     expect(backend.of("upload_to_server")).toEqual([]);
+  });
+});
+
+describe("Settings → Spaces → Private projects", () => {
+  const PROJECTS = () => [
+    { name: "diary", private: false, synced: true },
+    { name: "new", private: false, synced: false },
+    { name: "old", private: true, synced: false },
+  ];
+  const confirm = (name: string) => within(screen.getByRole("group", { name: `Confirm ${name}` }));
+
+  it("says what making a synced project private does elsewhere, then does it", async () => {
+    const { backend, notice } = setup({ projectPrivacy: PROJECTS() });
+    await openSection("Spaces");
+    const diary = await screen.findByRole("checkbox", { name: "diary" });
+
+    await userEvent.click(diary);
+
+    expect(diary).not.toBeChecked();
+    expect(confirm("diary").getByText("your other computers' copies are removed")).toBeInTheDocument();
+    expect(backend.of("set_project_private")).toEqual([]);
+    await userEvent.click(confirm("diary").getByRole("button", { name: "Make it private" }));
+
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "diary" })).toBeChecked());
+    expect(backend.of("set_project_private").map((c) => c.args)).toEqual([{ space: "notes", project: "diary", on: true }]);
+    expect(notice).toHaveBeenCalledWith("diary stays on this computer");
+    expect(screen.queryByRole("group", { name: "Confirm diary" })).not.toBeInTheDocument();
+  });
+
+  it("shares one again after asking; Cancel changes nothing", async () => {
+    const { backend } = setup({ projectPrivacy: PROJECTS() });
+    await openSection("Spaces");
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "new" }));
+    await userEvent.click(confirm("new").getByRole("button", { name: "Cancel" }));
+    expect(backend.of("set_project_private")).toEqual([]);
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "old" }));
+    await userEvent.click(confirm("old").getByRole("button", { name: "Share it" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "old" })).not.toBeChecked());
+    expect(backend.of("set_project_private").map((c) => c.args)).toEqual([{ space: "notes", project: "old", on: false }]);
   });
 });

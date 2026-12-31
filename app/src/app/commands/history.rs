@@ -104,6 +104,32 @@ pub async fn test_space_remote(
     })
 }
 
+/// The Space's projects, and which stay on this computer.
+#[tauri::command]
+pub async fn project_privacy(
+    state: tauri::State<'_, State>,
+    space: String,
+) -> CommandResult<Vec<slate_core::history::ProjectPrivacy>> {
+    with_space(&state.config, &space, |s| {
+        s.project_privacy().map_err(message)
+    })
+}
+
+/// Keeps a project on this computer, or shares it again.
+#[tauri::command]
+pub async fn set_project_private(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, State>,
+    space: String,
+    project: String,
+    on: bool,
+) -> CommandResult<Vec<slate_core::history::ProjectPrivacy>> {
+    use tauri::Emitter;
+    let done = super::set_project_private(&state.config, &state.syncs, &space, &project, on);
+    let _ = app.emit(HISTORY_EVENT, &space);
+    done
+}
+
 /// Clones `url` into `folder` and adds it as the Space `name`.
 #[tauri::command]
 pub async fn clone_space(

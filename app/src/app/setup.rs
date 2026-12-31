@@ -371,6 +371,8 @@ pub fn run(
             commands::history::set_space_remote,
             commands::history::test_space_remote,
             commands::history::clone_space,
+            commands::history::project_privacy,
+            commands::history::set_project_private,
             commands::own_server::server_key,
             commands::own_server::upload_to_server,
             commands::own_server::get_from_server,

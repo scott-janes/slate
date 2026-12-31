@@ -125,6 +125,22 @@ pub(super) fn is_page(path: &str) -> bool {
 /// The Space's commits since `since` (a day early, for time zones), newest
 /// first, with the Pages each changed and created.
 pub(super) fn space_log(space: &Space, since: Date) -> Vec<LogCommit> {
+    let mut log = own_log(space, since);
+    for repo in space.private_repos() {
+        log.extend(own_log(&repo.space, since).into_iter().map(|mut c| {
+            let files = c.files.iter_mut().map(|(path, _)| path);
+            for path in files.chain(&mut c.created) {
+                path.insert_str(0, &repo.prefix);
+            }
+            c
+        }));
+    }
+    log.sort_by_key(|c| std::cmp::Reverse(c.time));
+    log
+}
+
+/// [`space_log`] of `space`'s own repository.
+fn own_log(space: &Space, since: Date) -> Vec<LogCommit> {
     if !space.is_repo() {
         return Vec::new();
     }
@@ -178,6 +194,16 @@ pub(super) fn space_log(space: &Space, since: Date) -> Vec<LogCommit> {
 /// first: each one's time and the columns its added `status:`/`state:`
 /// lines mean. The `slate: migrate status` commit is left out.
 pub(super) fn transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> {
+    let mut changes = match space.private_repo(path) {
+        Some((repo, inside)) => own_transitions(&repo.space, inside),
+        None => Vec::new(),
+    };
+    changes.extend(own_transitions(space, path));
+    changes
+}
+
+/// [`transitions`] in `space`'s own repository.
+fn own_transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> {
     let Some(out) = git(
         space.path(),
         &[
@@ -190,6 +216,8 @@ pub(super) fn transitions(space: &Space, path: &str) -> Vec<(i64, Vec<Column>)> 
             // `slate migrate-status` rewrote words, not columns.
             "--invert-grep",
             &format!("--grep=^{}$", crate::status::MIGRATE_SUBJECT),
+            crate::history::NOT_MOVES[0],
+            crate::history::NOT_MOVES[1],
             "--",
             path,
         ],
@@ -327,8 +355,13 @@ impl Space {
         if let Some(t) = recent.get(path) {
             return date_of(*t, tz);
         }
+        let private = self.private_repo(path);
+        let (dir, inside) = match &private {
+            Some((repo, inside)) => (repo.space.path(), *inside),
+            None => (self.path(), path),
+        };
         if self.is_repo()
-            && let Some(out) = git(self.path(), &["log", "-1", "--format=%ct", "--", path])
+            && let Some(out) = git(dir, &["log", "-1", "--format=%ct", "--", inside])
             && let Ok(t) = out.trim().parse()
         {
             return date_of(t, tz);

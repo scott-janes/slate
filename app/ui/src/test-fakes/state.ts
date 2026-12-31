@@ -242,6 +242,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
       exists: info.exists,
       pages: info.exists ? Object.keys(pagesOf(current)).sort() : [],
       folders: info.exists ? foldersOf(current) : [],
+      private: (options.projectPrivacy ?? []).filter((p) => p.private).map((p) => `projects/${p.name}`),
       page: reopen,
       mode,
     };

@@ -139,3 +139,11 @@ export interface ServerKey {
   fingerprint: string;
   trusted: string | null;
 }
+
+/** A project, and whether it stays on this computer. */
+export interface ProjectPrivacy {
+  name: string;
+  private: boolean;
+  /** Pages of it have been synced: making it private takes them off the other computers. */
+  synced: boolean;
+}

@@ -67,6 +67,7 @@ fn space_lists_a_spaces_pages_and_the_page_to_reopen() {
             exists: true,
             pages: vec!["b.md".to_string(), "plans/a.md".to_string()],
             folders: vec!["plans".to_string()],
+            private: Vec::new(),
             page: Some("b.md".to_string()),
             mode: AppMode::Review,
         }

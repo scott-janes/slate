@@ -40,6 +40,7 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
    elsewhere is pulled.
    **My server…** with a real server: the fingerprint, then the Space is
    there; on a second computer **Get it from my server…** brings it back.
+   Make a project private, sync, and it is gone from the second computer.
 10. **Link:** `slate://` from **Copy link**, opened from a browser's address
     bar, opens the Page.
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions
