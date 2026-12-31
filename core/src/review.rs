@@ -8,6 +8,9 @@
 //! (`review.json`, see `crate::dirs`), never in the Space. A Page never reviewed is diffed
 //! against its text before the earliest outside commit in the window (or
 //! the last commit, when its outside change isn't committed yet).
+//!
+//! What a Space held when it was brought to this computer (a clone) counts
+//! as reviewed: only what changed here or was synced since is looked at.
 
 use crate::format::Document;
 use std::collections::BTreeMap;
@@ -16,7 +19,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::diff::{self, Hunk};
-use crate::history::{By, HistoryError};
+use crate::history::{Arrival, By, HistoryError};
 use crate::pages::{Author, PagePath, Written};
 use crate::spaces::{Space, SpacesConfig, SpacesError};
 
@@ -106,9 +109,17 @@ struct Change {
 }
 
 /// Outside changes since `since` that `space`'s repository has commits of,
-/// into `changes`, their paths after `prefix`.
-fn committed(space: &Space, prefix: &str, since: i64, changes: &mut BTreeMap<String, Change>) {
+/// into `changes`, their paths after `prefix`. Those it had at `arrival`
+/// are left out.
+fn committed(
+    space: &Space,
+    prefix: &str,
+    since: i64,
+    arrival: Option<&Arrival>,
+    changes: &mut BTreeMap<String, Change>,
+) {
     let since = format!("--since=@{since}");
+    let not_these = arrival.map(|a| format!("^{}", a.commit));
     let out = crate::platform::command("git")
         .args([
             "-c",
@@ -118,9 +129,11 @@ fn committed(space: &Space, prefix: &str, since: i64, changes: &mut BTreeMap<Str
             "--relative",
             "--name-only",
             "--format=%x1e%H%x1f%an%x1f%ct%x1f%s",
-            "--",
-            ".",
+            "--ignore-missing",
+            "HEAD",
         ])
+        .args(not_these)
+        .args(["--", "."])
         .current_dir(space.path())
         .env("GIT_OPTIONAL_LOCKS", "0")
         .output();
@@ -159,6 +172,8 @@ pub struct Review<'a> {
     file: PathBuf,
     /// Bases read ahead in one batch (`list_where`), by `(path, rev)`.
     read_ahead: std::cell::RefCell<std::collections::HashMap<(String, String), String>>,
+    /// The Space's coming to this computer, once asked for.
+    arrival: std::cell::OnceCell<Option<Arrival>>,
 }
 
 impl<'a> Review<'a> {
@@ -168,6 +183,7 @@ impl<'a> Review<'a> {
             space,
             file: config.data_dir(space)?.join("review.json"),
             read_ahead: Default::default(),
+            arrival: Default::default(),
         })
     }
 
@@ -176,11 +192,25 @@ impl<'a> Review<'a> {
         &self.file
     }
 
+    fn arrival(&self) -> Option<&Arrival> {
+        self.arrival.get_or_init(|| self.space.arrival()).as_ref()
+    }
+
+    /// What you reviewed, but for reviews from before the Space came here:
+    /// those were of an earlier copy with its name. A private project never
+    /// came from anywhere: its reviews all count.
     fn load(&self) -> Store {
-        std::fs::read_to_string(&self.file)
+        let mut store: Store = std::fs::read_to_string(&self.file)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if let Some(arrival) = self.arrival().filter(|_| !store.pages.is_empty()) {
+            store.pages.retain(|path, r| {
+                r.reviewed_at.max(r.round) >= arrival.time
+                    || self.space.private_repo(path).is_some()
+            });
+        }
+        store
     }
 
     /// Writes the store whole: a temp file beside it, then a rename.
@@ -214,9 +244,9 @@ impl<'a> Review<'a> {
         let mut changes: BTreeMap<String, Change> = BTreeMap::new();
         // The private projects first: theirs are the newer.
         for repo in self.space.private_repos() {
-            committed(&repo.space, &repo.prefix, since, &mut changes);
+            committed(&repo.space, &repo.prefix, since, None, &mut changes);
         }
-        committed(self.space, "", since, &mut changes);
+        committed(self.space, "", since, self.arrival(), &mut changes);
         for u in uncommitted {
             let change = changes.entry(u.path.clone()).or_insert_with(|| Change {
                 by: u.by,

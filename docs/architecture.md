@@ -257,7 +257,12 @@ is `space-format/` (start at its `index.md`).
   highlights.
 - `review.rs` is REVIEW: outside changes in the last week, diffed against
   what was last reviewed (kept in the Space's data folder's `review.json`
-  via `Review::of`, never in the Space), hunks accepted or reverted. The
+  via `Review::of`, never in the Space), hunks accepted or reverted. What a
+  Space held when it came to this computer counts as reviewed: commits
+  reachable from its `Space::arrival` (`history/remote.rs`: the last
+  `clone: ` line of the repository's reflog, git's own or the one
+  `join_remote` writes when it fills an empty Space) are left out, and so are
+  reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
   `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a

@@ -3,6 +3,13 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Nothing to review in a Space new to a computer:** REVIEW no longer lists
+  the last week's changes in a Space you have just cloned or got from your
+  server: what it held when it came counts as reviewed. Clones made before
+  this update are put right too.
+
 ## 0.3.1 — 2026-12-31
 
 - **Changes on two computers are put together:** a sync merges what changed
