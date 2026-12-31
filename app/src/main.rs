@@ -41,21 +41,33 @@ fn main() -> ExitCode {
 }
 
 /// The config from the environment, the app and `slate mcp` alike, after
-/// moving durable files an older slate kept in the cache to the data root.
+/// moving durable files an older slate kept elsewhere to the data root.
 /// A failed move is said and doesn't stop slate: the files stay where they
 /// were, and the next start tries again.
 fn config() -> Result<SpacesConfig, SpacesError> {
     let config = SpacesConfig::from_env()?;
-    match config.dirs().migrate() {
+    let spaces = config.load();
+    let names: Vec<&str> = spaces
+        .iter()
+        .flat_map(|s| s.list())
+        .map(|s| s.name())
+        .collect();
+    let dirs = config.dirs();
+    let migrated = dirs.migrate().and_then(|mut done| {
+        let misplaced = dirs.migrate_misplaced(&names)?;
+        done.left.extend(misplaced.left);
+        Ok(done)
+    });
+    match migrated {
         Ok(migrated) => {
             for file in migrated.left {
                 eprintln!(
-                    "slate: left {} in the cache: the data folder already has one",
+                    "slate: left {} where it is: the data folder already has one",
                     file.display()
                 );
             }
         }
-        Err(e) => eprintln!("slate: couldn't move kept files out of the cache: {e}"),
+        Err(e) => eprintln!("slate: couldn't move an older slate's files to the data folder: {e}"),
     }
     Ok(config)
 }

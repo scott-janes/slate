@@ -46,6 +46,105 @@ fn under_home_is_the_platforms_places_under_that_home() {
     assert!(dirs.data_root().starts_with(home));
 }
 
+/// The variables naming the platform's cache and data folders.
+#[cfg(not(target_os = "macos"))]
+const PLATFORM_VARS: [&str; 2] = if cfg!(windows) {
+    ["LOCALAPPDATA", "APPDATA"]
+} else {
+    ["XDG_CACHE_HOME", "XDG_DATA_HOME"]
+};
+
+/// The roots with only `set` in the environment.
+fn dirs_with(home: &Path, set: &[(&str, &Path)]) -> Dirs {
+    Dirs::from_vars(home, |name| {
+        set.iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_os_str().to_owned())
+    })
+}
+
+/// The platform's folders hold every app's files: slate's go in `slate`.
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn the_platforms_variables_move_the_roots_to_a_slate_folder_in_them() {
+    let env = TempSpace::new();
+    let (cache, data) = (env.root().join("c"), env.root().join("d"));
+    let [cache_var, data_var] = PLATFORM_VARS;
+
+    let dirs = dirs_with(&env.home(), &[(cache_var, &cache), (data_var, &data)]);
+
+    assert_eq!(dirs.cache_root(), cache.join("slate"));
+    assert_eq!(dirs.data_root(), data.join("slate"));
+    // Empty or relative ones aren't used.
+    let empty = [(cache_var, Path::new("")), (data_var, Path::new("data"))];
+    let dirs = dirs_with(&env.home(), &empty);
+    assert_eq!(dirs.cache_root(), support::cache_root(&env.home()));
+    assert_eq!(dirs.data_root(), support::data_root(&env.home()));
+}
+
+#[test]
+fn slates_own_variables_are_the_roots_and_win() {
+    let env = TempSpace::new();
+    let (cache, data) = (env.root().join("c"), env.root().join("d"));
+
+    let dirs = dirs_with(
+        &env.home(),
+        &[
+            ("XDG_CACHE_HOME", Path::new("/elsewhere")),
+            ("LOCALAPPDATA", Path::new("/elsewhere")),
+            ("SLATE_CACHE_DIR", &cache),
+            ("SLATE_DATA_DIR", &data),
+        ],
+    );
+
+    assert_eq!(dirs.cache_root(), cache);
+    assert_eq!(dirs.data_root(), data);
+}
+
+/// 0.2.0 wrote straight into the platform's folders, beside other apps'.
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn what_0_2_0_left_in_the_platforms_folders_is_brought_in() {
+    let env = TempSpace::new();
+    let (cache, data) = (env.root().join("c"), env.root().join("d"));
+    let put = |file: std::path::PathBuf| {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "kept\n").unwrap();
+    };
+    put(data.join("runs/abc123.jsonl"));
+    put(data.join("runs/abc123.session"));
+    put(data.join("runs/other-app.db"));
+    put(data.join("notes/trash/a.2026-12-24T13-05-09.md"));
+    put(data.join("notes/review.json"));
+    put(data.join("firefox/review.json"));
+    put(cache.join(".models/models--acme--embed/refs/main"));
+    let [cache_var, data_var] = PLATFORM_VARS;
+    let dirs = dirs_with(&env.home(), &[(cache_var, &cache), (data_var, &data)]);
+
+    let migrated = dirs.migrate_misplaced(&["notes"]).unwrap();
+
+    assert_eq!(migrated.moved.len(), 5);
+    assert_eq!(
+        files_under(&data),
+        [
+            "firefox/review.json",
+            "runs/other-app.db",
+            "slate/notes/review.json",
+            "slate/notes/trash/a.2026-12-24T13-05-09.md",
+            "slate/runs/abc123.jsonl",
+            "slate/runs/abc123.session",
+        ]
+    );
+    assert_eq!(
+        files_under(&cache),
+        ["slate/.models/models--acme--embed/refs/main"]
+    );
+    assert_eq!(
+        dirs.migrate_misplaced(&["notes"]).unwrap(),
+        Migrated::default()
+    );
+}
+
 #[test]
 fn the_data_root_can_be_moved_apart_from_the_cache_root() {
     let env = TempSpace::new();

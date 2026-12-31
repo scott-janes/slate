@@ -163,3 +163,6 @@ On start, the app and `slate mcp` move what an older slate kept in Caches
 (`trash/`, `conflicts/`, `review.json`, `runs/`) to Application Support. A
 file Application Support already has is never written over; the Caches copy
 is then left where it is. Once moved, a later start finds nothing to do.
+slate 0.2.0 wrote straight into the folder `$XDG_CACHE_HOME`,
+`$XDG_DATA_HOME`, `%LOCALAPPDATA%` or `%APPDATA%` names, without its own
+`slate` folder: the same files (and the models) are moved from there too.
