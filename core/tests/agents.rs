@@ -377,6 +377,7 @@ fn a_terminal_run_is_refused_on_windows_with_a_clear_error() {
         None,
         &SessionUse::Resume("u1".into()),
         Path::new("/work"),
+        None,
     )
     .unwrap();
 
