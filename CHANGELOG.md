@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.4.0 — 2026-12-31
 
 - **One ticket, one computer:** in a Space with Auto-sync on, a Build first
   takes its ticket for all your computers, and its card says **Building on
