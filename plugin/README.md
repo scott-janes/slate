@@ -95,7 +95,7 @@ differ.
 | `/sw:tickets` | spec → tracer-bullet tickets, stacked PRs or trunk order per project; offers Jira subtasks for Stories |
 | `/sw:build` | grilled plan (fast path), spec or ticket → branch or trunk, test-first via `tdd`, commit, then `check`; writes `## Outcome` + `## Follow-up` (follow-ups also to `todo.md`) |
 | `/sw:tdd` | red → green at agreed seams, good-test rules, mock only at boundaries; owns the project's `TESTING.md` profile |
-| `/sw:check` | two-axis review (Standards incl. tests / Spec) in parallel sub-agents, written to `reviews/` |
+| `/sw:check` | two-axis review (Standards incl. tests / Spec) in parallel sub-agents, written to `reviews/` (short version in chat) |
 | `/sw:retro` | environment retrospective; accepted lessons → `LESSONS.md` |
 | `/sw:handoff` | compact the session for `/sw:pickup` next time |
 | `/sw:jira` | pull / refresh a ticket; create stories, bugs, subtasks **only after you confirm** |

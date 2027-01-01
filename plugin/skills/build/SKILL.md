@@ -70,6 +70,17 @@ looks → open the Page's `assets/` images and check against them.
 
 ## 3. Build it
 
+**Keep the session small**: everything read stays in it and is paid for again
+on every later step.
+
+- Finding where something lives, across more than a few files → a sub-agent
+  with a fresh context, told to change nothing and to answer with
+  `file:line` pointers and a line on each, not file contents. Then read the
+  parts you need yourself: always read code before you change it, and don't
+  build on a pointer you haven't opened.
+- Search first, then read the part of a large file that matters. Don't
+  re-read what is already here and hasn't changed.
+
 Load `../tdd/SKILL.md` and follow it for every change: red → green, one
 slice at a time. It reads the repo's test profile (`projects/<slug>/TESTING.md`)
 first — commands, rules, default seams — and builds it once if it's missing.
@@ -77,7 +88,14 @@ Seams = the profile's defaults, plus or overridden by the plan's `Seams:`
 decision or the spec's `## Testing Decisions`.
 
 Run the profile's typecheck and single-file test commands regularly, the full
-suite once at the end. Names in the code follow `projects/<slug>/GLOSSARY.md`; a contradiction
+suite once at the end. A check that takes more than a couple of minutes: run
+it in the background with its output in a file, and wait for it once (until
+you're told it ended, when your agent does that; else one wait as long as
+your shell tool allows), rather than looking every minute or starting it
+again. Then go by its exit code, and read the failures and the final counts,
+not the whole log.
+
+Names in the code follow `projects/<slug>/GLOSSARY.md`; a contradiction
 is a modelling question — surface it, don't silently rename.
 
 Before committing, re-check `LESSONS.md`; a lesson that applies to what you
@@ -182,15 +200,21 @@ saying so: a plan that keeps taking on tickets never finishes.
   fulfilment check below first.
 - **Plan finished: fulfilment check.** Before the plan goes to `done`,
   check that it did what was decided:
-  1. `nb.read` the plan's `## Decisions` (and `## Ticket` acceptance
-     criteria, if any) and its grill rounds (`grill/round-NN.md`: the
-     answers behind each decision). With tickets, `nb.read` each one's
-     `## Outcome`; look at the diff since the plan's first commit.
+  1. Give steps 1 and 2 to a sub-agent with a fresh context (none available
+     → do them here): it reads a whole plan, and didn't build it. Pass it
+     absolute paths, not contents, the plan's first commit, and step 2's
+     rules. It changes nothing and returns one line per decision. It reads
+     the plan's `## Decisions` (and `## Ticket` acceptance criteria, if any)
+     and its grill rounds (`grill/round-NN.md`: the answers behind each
+     decision), with tickets each one's `## Outcome`, and the diff since the
+     plan's first commit.
   2. Judge each decision on its own: **met** (shipped as decided),
      **partly** (shipped, but short of what was decided) or **missed**
      (not shipped, or shipped differently without the user agreeing). A
      decision the user changed later (a later round, a spec's "Differs from
-     Decisions", a review fix they asked for) is judged against the change.
+     Decisions", a review fix they asked for) is judged against the change:
+     tell the sub-agent of any made only in this chat. Look into each
+     **partly** or **missed** yourself before you write it down.
   3. `nb.write` `reviews/YYYY-MM-DD-plan-fulfilment.md` in the plan folder:
      frontmatter `type: review`, `project`, `plan: <plan-slug>`, `created`;
      `# Plan fulfilment: <plan title>`; one line per decision,

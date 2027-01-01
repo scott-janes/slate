@@ -55,7 +55,8 @@ on another still open this round belongs to a later round.
 
 Finding _facts_ is your job, never the user's. When a question needs a fact
 from the code, the ticket or the environment, dispatch a sub-agent with a
-fresh context to find it; don't ask for anything you could look up. The
+fresh context to find it (told to answer in a few lines with where it found
+it, `file:line` or page, not file contents); don't ask for anything you could look up. The
 _decisions_ are the user's: put each to them and wait.
 
 **Push back on scope.** An answer that grows the work a lot ("include

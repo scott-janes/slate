@@ -27,7 +27,9 @@ Work from the conversation. Argument given → `nb.read` it (`slate://` link →
 
 ## 2. Explore the codebase (optional)
 
-If you haven't, explore the current code. Ticket titles use the glossary
+If you haven't, explore the current code: for a wide search, through a
+sub-agent with a fresh context that answers with what it found and where
+(`file:line`), not file contents. Ticket titles use the glossary
 vocabulary (`projects/<slug>/GLOSSARY.md`) and respect ADRs in the area.
 
 Look for prefactoring that makes the work easier: "Make the change easy,
