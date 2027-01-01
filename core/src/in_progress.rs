@@ -16,20 +16,24 @@ use crate::rollup::id_key;
 use crate::spaces::Space;
 
 /// What a ticket (or a plan) may do while one of its plan's tickets is in
-/// progress. Serialized as `{kind, activity?, id?, reason}` (`kind`:
-/// `in-progress`, `waits-for`, `busy`; `reason`: [`Guard::reason`]).
+/// progress. Serialized as `{kind, activity?, id?, computer?, reason}` (`kind`:
+/// `in-progress`, `waits-for`, `busy`; `reason`: [`Guard::reason`]), and
+/// `computer` where the ticket in progress is built on another one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Guard {
     /// It is in progress (`id`: its own id): its agent's activity, or none
-    /// (Doing, nothing heard: Build anyway is offered).
+    /// (Doing, nothing heard: Build anyway is offered). `on`: the other
+    /// computer that builds it (`crate::claim`).
     InProgress {
         id: String,
         activity: Option<ActivityState>,
+        on: Option<String>,
     },
     /// It depends on ticket `id`, which is in progress.
     WaitsFor { id: String },
-    /// Free of ticket `id`, but `id` is building in this checkout.
-    Busy { id: String },
+    /// Free of ticket `id`, but `id` is building in this checkout, or `on`
+    /// another computer.
+    Busy { id: String, on: Option<String> },
 }
 
 impl Guard {
@@ -39,7 +43,8 @@ impl Guard {
         match self {
             Guard::InProgress { .. } => None,
             Guard::WaitsFor { id } => Some(format!("waits for {id} (building)")),
-            Guard::Busy { id } => Some(format!("{id} is building in this checkout")),
+            Guard::Busy { id, on: None } => Some(format!("{id} is building in this checkout")),
+            Guard::Busy { id, on: Some(on) } => Some(format!("{id} is being built on {on}")),
         }
     }
 
@@ -47,6 +52,11 @@ impl Guard {
     /// anyway runs it again.
     pub fn refusal(&self) -> String {
         match self {
+            Guard::InProgress {
+                id, on: Some(on), ..
+            } => {
+                format!("{id} is already being built on {on}: Build anyway builds it here instead")
+            }
             Guard::InProgress { id, .. } => {
                 format!("{id} is in progress: Build anyway runs it again")
             }
@@ -64,17 +74,20 @@ impl Serialize for Guard {
             activity: Option<ActivityState>,
             #[serde(skip_serializing_if = "Option::is_none")]
             id: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            computer: Option<&'a str>,
             reason: Option<String>,
         }
-        let (kind, activity, id) = match self {
-            Guard::InProgress { id, activity } => ("in-progress", *activity, Some(id.as_str())),
-            Guard::WaitsFor { id } => ("waits-for", None, Some(id.as_str())),
-            Guard::Busy { id } => ("busy", None, Some(id.as_str())),
+        let (kind, activity, id, on) = match self {
+            Guard::InProgress { id, activity, on } => ("in-progress", *activity, id, on.as_deref()),
+            Guard::WaitsFor { id } => ("waits-for", None, id, None),
+            Guard::Busy { id, on } => ("busy", None, id, on.as_deref()),
         };
         Out {
             kind,
             activity,
-            id,
+            id: Some(id),
+            computer: on,
             reason: self.reason(),
         }
         .serialize(serializer)
@@ -95,6 +108,8 @@ pub struct GuardTicket<'a> {
     pub blocked_by: &'a [String],
     /// Its agent's activity, if any.
     pub activity: Option<ActivityState>,
+    /// The other computer that builds it, if one does.
+    pub on: Option<&'a str>,
 }
 
 /// Each guarded ticket of one plan's `tickets`, by path: empty while none is
@@ -137,12 +152,14 @@ pub fn guards(tickets: &[GuardTicket]) -> BTreeMap<String, Guard> {
                 Guard::InProgress {
                     id: t.id.to_string(),
                     activity: t.activity,
+                    on: t.on.map(str::to_string),
                 }
             } else if let Some(id) = waits_for(t) {
                 Guard::WaitsFor { id }
             } else {
                 Guard::Busy {
                     id: first.id.to_string(),
+                    on: first.on.map(str::to_string),
                 }
             };
             (t.path.to_string(), guard)
@@ -199,6 +216,7 @@ fn building<'t, 'a>(tickets: &'t [GuardTicket<'a>]) -> Vec<&'t GuardTicket<'a>> 
 fn plan_guard(tickets: &[GuardTicket]) -> Option<Guard> {
     building(tickets).first().map(|t| Guard::Busy {
         id: t.id.to_string(),
+        on: t.on.map(str::to_string),
     })
 }
 
@@ -242,6 +260,7 @@ impl Space {
                 column: t.column,
                 blocked_by: &t.blocked_by,
                 activity: activity_on(activity, self.name(), &t.path),
+                on: t.building.as_deref().filter(|on| *on != self.computer()),
             })
             .collect();
         let on_plan = plan.and_then(|p| activity_on(activity, self.name(), p));
@@ -251,7 +270,7 @@ impl Space {
     /// The guard on the Page at `path`: a ticket's own; for a plan, busy
     /// while one of its tickets is in progress; none outside a plan.
     pub fn guard_of(&self, path: &str, activity: &[Activity]) -> Option<Guard> {
-        let stack = self.stack(path).ok()?;
+        let stack = self.stack(path).unwrap_or_default();
         let plan = self.plan_of(path);
         let tickets = self.guard_tickets(&stack, plan.as_deref(), activity);
         if let Some(own) = guards(&tickets).remove(path) {
@@ -260,6 +279,21 @@ impl Space {
         (plan.as_deref() == Some(path))
             .then(|| plan_guard(&tickets))
             .flatten()
+            .or_else(|| {
+                let page = self.read(path).ok()?;
+                self.elsewhere(&PageCard::read(self.name(), path, page.text())?)
+            })
+    }
+
+    /// The guard of a card no ticket of a plan holds (a plan with no
+    /// tickets, a ticket in no plan) while another computer builds it.
+    pub(crate) fn elsewhere(&self, card: &PageCard) -> Option<Guard> {
+        let on = self.other_computer(card.building.as_deref()?)?;
+        Some(Guard::InProgress {
+            id: card.ticket_id.as_ref().unwrap_or(&card.title).clone(),
+            activity: None,
+            on: Some(on),
+        })
     }
 
     /// Guards linked `cards` (the Board's): a guarded ticket's card, and a
@@ -267,7 +301,15 @@ impl Space {
     /// carry the guard; a plan card's ticket rows carry theirs.
     pub fn guard_cards(&self, cards: &mut [PageCard], activity: &[Activity]) {
         let mut plans: BTreeMap<String, Vec<GuardTicket>> = BTreeMap::new();
-        let tickets: Vec<(String, String, Column, Vec<String>, String)> = cards
+        type Ticket = (
+            String,
+            String,
+            Column,
+            Vec<String>,
+            String,
+            Option<Box<str>>,
+        );
+        let tickets: Vec<Ticket> = cards
             .iter()
             .filter(|c| c.kind.as_deref() == Some("ticket"))
             .filter_map(|c| {
@@ -277,16 +319,20 @@ impl Space {
                     c.column,
                     c.blocked_by.to_vec(),
                     c.ticket_id.clone().unwrap_or_else(|| c.title.clone()),
+                    c.builder()
+                        .filter(|on| *on != self.computer())
+                        .map(Box::from),
                 ))
             })
             .collect();
-        for (plan, path, column, blocked_by, id) in &tickets {
+        for (plan, path, column, blocked_by, id, on) in &tickets {
             plans.entry(plan.clone()).or_default().push(GuardTicket {
                 path,
                 id,
                 column: *column,
                 blocked_by,
                 activity: activity_on(activity, self.name(), path),
+                on: on.as_deref(),
             });
         }
         // Each plan with a ticket in progress: its tickets' guards and its own.
@@ -309,7 +355,8 @@ impl Space {
                     .cloned(),
                 Some("plan") => found.get(&card.path).and_then(|(_, p)| p.clone()),
                 _ => None,
-            };
+            }
+            .or_else(|| self.elsewhere(card));
             if let (Some("plan"), Some((g, _)), Some(rollup)) = (
                 card.kind.as_deref(),
                 found.get(&card.path),

@@ -46,7 +46,7 @@ looks → open the Page's `assets/` images and check against them.
 
 ## 2. Branch
 
-- Base branch and flow: `_config.md`, else `develop` if `origin/develop`
+- Base branch and flow: from `start_run` if it gave them, else `_config.md`, else `develop` if `origin/develop`
   exists, else the default branch; flow `stacked`.
 - **Flow `trunk`, in the main checkout** (a single build): no branches.
   Switch to the base branch (ask if the tree is dirty) and commit straight
@@ -143,7 +143,9 @@ saying so: a plan that keeps taking on tickets never finishes.
 
 - **Start**: `nb.status` the ticket → `doing` (fast path: the plan →
   `doing`); append `- <ts> — claude — started <id or plan-slug> on
-  <branch>` to `projects/<slug>/notes/activity.md`.
+  <branch>` to `projects/<slug>/notes/activity.md`. It may be in `doing`
+  already, with a `building:` line: slate claimed it for this run, so go on
+  and leave that line.
 - **Blocked** (missing credential, decision needed): `nb.status` →
   `blocked` with the reason in one line (`nb.status(ticket, blocked,
   "<why>")`: the Board shows "blocked 3d: <why>"), say why, stop. A decision you need from the user in a slate

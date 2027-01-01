@@ -15,7 +15,7 @@ to find a setting by what it does.
 | Search | semantic search on or off, and its model |
 | Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
 | Spaces | what agents may do in each Space; History: the auto-commit quiet period (5 seconds or more) and auto-commit per Space; Sync: each Space's remote URL with Test, Set, Sync now and My server…, Clone a Space from a remote, and Auto-sync per Space, off by default (after slate commits, at start, every 5 minutes); Private projects: the projects kept on this computer, out of what the Space syncs |
-| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, idle sessions, the exact commands, sw skills folder, Connect |
+| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, this computer's name, idle sessions, the exact commands, sw skills folder, Connect |
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |
 | Startup | the Space a new window opens, the mode it starts in, reopening the last session |
@@ -33,6 +33,10 @@ to find a setting by what it does.
   running WezTerm), else the system's: Terminal, your desktop's, or Windows
   Terminal (PowerShell without it).
 - **End idle sessions after**: minutes (30).
+- **This computer's name**: what a ticket built here says on your other
+  computers ([Running agents](08-running-agents.md)); empty is the system's
+  name for it. Letters, digits, dots, hyphens and spaces, up to 40. Kept in
+  this computer's `config.toml` (`computer` in `[agents]`), never synced.
 - **Steps**: each sw step (Grill, Write spec, Build, Tickets, Pickup,
   Triage) runs with the agent and model set on its row, else the default
   agent and that agent's default model. Each agent's **Model** picker

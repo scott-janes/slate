@@ -277,6 +277,25 @@ pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     while_busy(|| std::fs::rename(from, to))
 }
 
+/// This computer's name as its system has it, if it says: macOS's Computer
+/// Name, else the host name, without a `.local`.
+pub fn computer_name() -> Option<String> {
+    let name = match Os::HERE {
+        Os::Windows => std::env::var("COMPUTERNAME").ok(),
+        Os::Mac => {
+            let said = command("scutil").args(["--get", "ComputerName"]).output();
+            said.ok()
+                .filter(|out| out.status.success())
+                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        }
+        Os::Linux => ["/proc/sys/kernel/hostname", "/etc/hostname"]
+            .iter()
+            .find_map(|file| std::fs::read_to_string(file).ok()),
+    }?;
+    let name = name.trim().trim_end_matches(".local").to_string();
+    (!name.is_empty() && name != "localhost").then_some(name)
+}
+
 /// Puts the temp file at `to`, replacing what is there. It isn't synced
 /// here: what must survive a power cut is before (`durable`).
 pub fn persist(temp: NamedTempFile, to: &Path) -> io::Result<()> {

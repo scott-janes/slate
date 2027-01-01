@@ -85,6 +85,7 @@ export const defaultAgents = (): AgentsSettings => ({
   default: "claude",
   idle_minutes: 30,
   run_mode: "auto",
+  computer: "",
   max_at_once: 3,
   cleanup_days: 7,
   in_order_session: "new-per-ticket",

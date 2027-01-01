@@ -3,7 +3,7 @@
   // what its column doesn't say: its kind (or a todo's list), its priority
   // mark (P1–P3), how long a Doing or Blocked card has been there ("blocked
   // 3d: <reason>" for a Blocked one with a reason), presence
-  // and progress; its title; project, agent and age; a ticket's repo
+  // and progress; its title; the computer that builds it; project, agent and age; a ticket's repo
   // status; then quiet badges: No project (else a line Card's status), its
   // stage and its action; its Jira badge. Compact, it is one line: kind
   // icon, priority, time in column, title, project, and one badge (the
@@ -57,6 +57,9 @@
   /** Why a Blocked card is blocked (`blocked_reason:`), or null. */
   const reason = $derived(card.page?.column === "blocked" ? (card.page.blocked_reason ?? null) : null);
 
+  /** Which computer builds it (`building:`), or null. */
+  const building = $derived(card.page?.building ? `Building on ${card.page.building}` : null);
+
   const kind = $derived(card.page ? kindOf(card.path, card.kind) : "todo");
 
   /** A card's one pill: No project, else a line Card's status (only blocked tinted). */
@@ -79,6 +82,7 @@
   <KindIcon {kind} />
   {#if priority}<span class="priority-mark" data-key="priority" data-level={card.priority} title="Priority {card.priority}">{priority}</span>{/if}
   {#if age}<span class="age-mark" data-testid="age" data-tone={age.tone} title="{age.days} {age.days === 1 ? 'day' : 'days'} in {age.column}">{age.text}</span>{#if reason}<span class="blocked-reason min-w-0 truncate" data-testid="blocked-reason" title="Blocked: {reason}">: {reason}</span>{/if}{/if}
+  {#if building}<span class="min-w-0 shrink-[2] truncate text-[11px] text-chrome-muted" data-testid="building" title={building}>{building}</span>{/if}
   <span class="min-w-[35%] flex-1 truncate font-medium" data-card-title>{card.title}</span>
   {#if card.project}<span class="min-w-0 shrink-[3] truncate font-mono text-[11px] text-chrome-muted" data-testid="project" title="Project: {card.project}">{card.project}</span>{/if}
   {#if agents}<PresenceBadge presence={agents.presence} activity={agents.activity} space={card.space} path={card.path} />{/if}
@@ -110,6 +114,7 @@
 {#if card.kind === "ticket" && card.page?.plan_title}
   <span class="mt-0.5 block truncate text-[11px] text-chrome-muted" data-testid="plan-title" title="Plan: {card.page.plan_title}">{card.page.plan_title}</span>
 {/if}
+{#if building}<span class="mt-0.5 block truncate text-[11px] text-chrome-muted" data-testid="building" title={building}>{building}</span>{/if}
 <span class="mt-1 flex flex-wrap gap-x-1.5 font-mono text-[11px] text-chrome-muted" data-testid="meta">
   {#each [card.project, agentName(card.agent), modified !== undefined ? ago(modified) : ""].filter(Boolean) as bit, i (i)}
     <span class="break-all">{i ? " · " : ""}{bit}</span>

@@ -328,10 +328,12 @@
 
   /**
    * Starts a core write from the text as it is now (e.g. ticking a task):
-   * edits made while it is in flight are kept, see `finishCoreEdit`.
+   * edits made while it is in flight are kept, see `finishCoreEdit`. Given
+   * `before`, the text on disk, what the editor has beside it counts as
+   * made since.
    */
-  export function startCoreEdit(): CoreEdit {
-    const edit = { before: text(), since: ChangeSet.empty(view?.state.doc.length ?? 0) };
+  export function startCoreEdit(before = text()): CoreEdit {
+    const edit = { before, since: ChangeSet.of(diffChange(before, text()), before.length) };
     inFlight.add(edit);
     return edit;
   }

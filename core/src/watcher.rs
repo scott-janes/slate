@@ -300,6 +300,15 @@ pub(crate) fn removing(space: &Space, path: &str) {
     tell(space, path, REMOVED);
 }
 
+/// Runs `f`, whose writes are to the windows as those a sync brings: one of
+/// them may have the Page open without having asked for this.
+pub(crate) fn from_outside<T>(f: impl FnOnce() -> T) -> T {
+    let told = TOLD.take();
+    let done = f();
+    TOLD.set(told);
+    done
+}
+
 fn tell(space: &Space, path: &str, text: u64) {
     TOLD.with_borrow(|told| {
         if let Some(shared) = told.as_ref().filter(|s| s.space.path() == space.path()) {

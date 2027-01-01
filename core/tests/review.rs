@@ -341,9 +341,9 @@ fn claude_edited_the_ticket(edited: &str) -> Env {
 }
 
 #[test]
-fn a_change_only_to_status_stage_done_priority_since_or_blocked_reason_is_not_reviewed() {
+fn a_change_only_to_what_slate_keeps_on_a_ticket_is_not_reviewed() {
     let e = claude_edited_the_ticket(
-        "---\ntype: ticket\nid: TICK-001\nstatus: done\nstage: built\npriority: 1\nsince: 2026-12-28\ndone: 2026-12-28\n---\n# TICK-001: Board\n\nBuild the Board.\n",
+        "---\ntype: ticket\nid: TICK-001\nstatus: done\nstage: built\npriority: 1\nsince: 2026-12-28\ndone: 2026-12-28\nbuilding: Desk k3f9x2qa\n---\n# TICK-001: Board\n\nBuild the Board.\n",
     );
 
     assert_eq!(e.review().list(now(), &[]), vec![]);

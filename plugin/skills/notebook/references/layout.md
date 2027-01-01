@@ -71,6 +71,9 @@ an existing plan folder, resume it:
 
 ## Project resolution
 
+`start_run` gave the project's slug, base branch and flow → use those and
+don't match paths (SKILL.md, Step 3).
+
 1. Read `_config.md` at the Space root. Table rows: repo path (absolute or
    `~/…`) → slug → base branch → flow. Match the repo root (`git rev-parse
    --show-toplevel`). Several repos may map to one slug when they belong to

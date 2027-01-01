@@ -28,6 +28,11 @@ repo (start at its `index.md`).
 SPACE = $SW_SPACE if set, else ~/chalk   (slate's default Space, `chalk`)
 ```
 
+**Started by slate from another computer** (you called `start_run`): its
+answer is the notebook. `SPACE` is its `folder`, its `space` goes with every
+MCP op as `space:` and `path` is the Page to work on. `project`, `repo`,
+`base_branch` and `flow` settle Step 3. Don't look for any of them again.
+
 All `nb.*` paths below are relative to `SPACE`, `.md` included. If `SPACE`
 does not exist, stop and tell the user; do not create it.
 
@@ -37,7 +42,8 @@ in slate's Help (`SPC ?`), not in the Space.
 
 ## Step 2 — the ops
 
-Two dialects. **slate MCP** when its tools (`mcp__slate__*`) are connected,
+Two dialects. **slate MCP** when its tools (`mcp__slate__*`; some agents
+write the names differently: go by the last part, `set_page`) are connected,
 else **files** (your own file tools on `SPACE`). Same ops, same results on
 disk. In MCP mode pass `space:` only when `SPACE` isn't slate's default
 Space (`spaces` lists them).
@@ -52,7 +58,7 @@ Space (`spaces` lists them).
 | `nb.search(q)` | Grep in `SPACE` (no MCP tool) | same |
 | `nb.resolve(ref)` | `resolve` (`copy_link: true` for a stable link to hand out) | see “slate links” below |
 | `nb.pages(filter)` — the Board's cards (one per Page) | `cards` (status, project, kind) | Grep frontmatter `status:` (and `stage:`) of plans, specs, tickets, grill rounds, `status:` Pages; column per conventions.md |
-| `nb.status(page, column, reason?)` — `awaiting-you`, `todo`, `doing`, `blocked` or `done`; `reason` (one line) only with `blocked` | `set_page(status: <column>)`, with `reason: <reason>` for blocked; `set_page(done: true)` for done (it rewrites an old `state:` line itself) | Edit the frontmatter `status:` line (an old `state:` line → `status:`/`stage:`, conventions.md); add it as the last key if missing; done → also `done: <today>`, leaving Done → remove `done:`; when the column changes, also set `since: <today>` (in place, or as the last key); blocked with a reason → `blocked_reason: <reason>`, leaving Blocked → remove `blocked_reason:` |
+| `nb.status(page, column, reason?)` — `awaiting-you`, `todo`, `doing`, `blocked` or `done`; `reason` (one line) only with `blocked` | `set_page(status: <column>)`, with `reason: <reason>` for blocked; `set_page(done: true)` for done (it rewrites an old `state:` line itself) | Edit the frontmatter `status:` line (an old `state:` line → `status:`/`stage:`, conventions.md); add it as the last key if missing; done → also `done: <today>`, leaving Done → remove `done:`; when the column changes, also set `since: <today>` (in place, or as the last key); blocked with a reason → `blocked_reason: <reason>`, leaving Blocked → remove `blocked_reason:`; leaving Doing → remove `building:` |
 | `nb.stage(page, word)` — a plan's `draft`/`grilling`/`grilled`/`specced`, a spec's `draft`/`ready` | `edit` the frontmatter `stage:` line (add it after `status:` if missing) | same, with Edit |
 | `nb.tasks(filter)` — tasks (task lines with a status) | `tasks` | Grep `^\s*[*-] \[[ x]\] .*\[status: ` in `SPACE` + every line of `todo.md` |
 | `nb.tick(task)` | `set_task(done: true)` | Edit `[ ]` → `[x]`, append `[done: YYYY-MM-DD]` |
@@ -105,7 +111,11 @@ Glob work. Every skill follows this in such a run:
 
 ## Step 3 — resolve the project
 
-Every project write goes under `projects/<slug>/`. Resolution (full rules in
+Every project write goes under `projects/<slug>/`. `start_run` gave a
+`project` → that is the slug, with its `base_branch` and `flow` (one that is
+`null`: the rule for an empty cell in `references/layout.md`), and `repo` is
+its folder on this computer; skip the rest, and never change `_config.md` for
+it: its paths may be another computer's. Else, resolution (full rules in
 `references/layout.md`):
 
 1. `_config.md`: match the current repo root (`git rev-parse

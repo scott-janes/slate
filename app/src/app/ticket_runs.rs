@@ -16,6 +16,7 @@ use super::{AgentEnv, CommandResult, RunFor, WindowSpace, message};
 use crate::agent::{RunRecord, RunRequest};
 
 /// One run under way: its Space, its plan and the tickets it started.
+#[derive(Clone)]
 struct Active {
     space: String,
     run: TicketRunPlan,
@@ -94,8 +95,12 @@ impl TicketRuns {
     /// run stops where core says (`run_stopped`: a ticket Blocked or
     /// Awaiting you, or nothing left it can start); a run with no open
     /// ticket left ends. What each did, for its toasts.
+    ///
+    /// A start may wait for the Space's remote (a claim), so the list isn't
+    /// locked meanwhile: the watcher's thread asks [`Self::active`]. Starts
+    /// are one at a time (`State::starting`).
     pub fn advance(&self, space: &WindowSpace, env: &AgentEnv, start: &StartRun) -> Vec<Advanced> {
-        let mut active = self.active.locked();
+        let mut active = self.active.locked().clone();
         let mut out = Vec::new();
         active.retain_mut(|a| {
             if a.space != space.space {
@@ -130,6 +135,7 @@ impl TicketRuns {
                 })
                 .unwrap_or(false)
         });
+        *self.active.locked() = active;
         out
     }
 
@@ -180,7 +186,7 @@ fn start_due(
                     req.title.get_or_insert_with(|| id.clone());
                     req
                 })
-                .and_then(start);
+                .and_then(|req| space.launch(req, start));
             match &result {
                 Ok(_) => a.started.push(ticket),
                 Err(_) => a.run.tickets.retain(|t| *t != ticket),

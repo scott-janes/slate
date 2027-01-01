@@ -121,9 +121,20 @@ impl McpSession {
 
     /// Sends a request and returns the response with the same id.
     pub fn request(&mut self, method: &str, params: Value) -> Value {
+        let id = self.ask(method, params);
+        self.answer(id)
+    }
+
+    /// Sends a request without waiting for its response; its id.
+    pub fn ask(&mut self, method: &str, params: Value) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        id
+    }
+
+    /// The response to request `id`; any other that comes first is dropped.
+    pub fn answer(&mut self, id: u64) -> Value {
         loop {
             let line = self
                 .lines

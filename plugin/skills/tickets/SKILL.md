@@ -78,7 +78,7 @@ off the base branch and fast-forwarded back into it when the ticket is done
   tickets) or `chore` (prefactors); `REF` = the plan's Jira key, else the
   plan slug's date-less topic; `NN` = ticket number. If a ticket later gets
   its own Jira subtask key, the branch keeps its name.
-- Base branch: from `_config.md`, else `develop` if `origin/develop`
+- Base branch: from `start_run` if it gave one, else `_config.md`, else `develop` if `origin/develop`
   exists, else the default branch.
 
 ## 5. Quiz the user

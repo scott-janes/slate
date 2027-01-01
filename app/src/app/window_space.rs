@@ -47,6 +47,10 @@ pub struct WindowSpace<'a> {
     /// The watcher's outside changes not yet committed (see
     /// `with_uncommitted`), for the review gate; empty unless given.
     pub(super) uncommitted: Vec<Uncommitted>,
+    /// How the tickets it builds are claimed (see `claiming`).
+    pub(super) claiming: Option<claims::Claiming<'a>>,
+    /// The other computers couldn't be asked: they aren't again.
+    pub(super) alone: std::cell::Cell<bool>,
 }
 
 impl<'a> WindowSpace<'a> {
@@ -56,6 +60,8 @@ impl<'a> WindowSpace<'a> {
             space,
             watcher,
             uncommitted: Vec::new(),
+            claiming: None,
+            alone: std::cell::Cell::new(false),
         }
     }
 

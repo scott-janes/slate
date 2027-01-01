@@ -275,6 +275,7 @@ only their own lines, and a Space can be made read-only for agents.
 | `cards` · `set_page` | the Board's cards; move one, set its priority, mark it done |
 | `tasks` · `set_task` | todos and task lines across Spaces |
 | `answer_grill` · `wait_for_answers` | answer a grill question, or wait while you answer in slate |
+| `start_run` | starts a step slate sent to this computer |
 | `templates` · `create_from_template` | make a Page from a template |
 
 The `sw` skills: `pickup`, `triage`, `grill`, `spec`, `tickets`, `build`,

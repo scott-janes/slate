@@ -13,6 +13,7 @@ export function heldReason(guard: Guard | null | undefined): string | null {
   if (guard.reason) return guard.reason;
   if (guard.activity === "working") return "In progress: the agent is working on it";
   if (guard.activity === "waiting") return "In progress: the agent is waiting for you";
+  if (guard.computer) return `Being built on ${guard.computer}: Build anyway is in its menu`;
   return "In progress (Doing), no agent heard: Build anyway is in its menu";
 }
 
@@ -24,3 +25,7 @@ export const WORKTREE_LABEL = "Build in a worktree";
 
 /** The menu's Build anyway, the same everywhere it is offered. */
 export const ANYWAY_LABEL = "Build anyway";
+
+/** The same, naming the computer it takes the ticket from. */
+export const anywayLabel = (guard: Guard | null | undefined): string =>
+  guard?.computer ? `${ANYWAY_LABEL} (building on ${guard.computer})` : ANYWAY_LABEL;

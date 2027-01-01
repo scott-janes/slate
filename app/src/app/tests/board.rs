@@ -415,6 +415,7 @@ fn agent_activity_guards_the_board_and_the_next_step() {
 
     let busy = slate_core::in_progress::Guard::Busy {
         id: "TICK-001".into(),
+        on: None,
     };
     let board = notes.board(&BoardFilter::default(), today).unwrap();
     let plan = board

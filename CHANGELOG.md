@@ -5,6 +5,25 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **One ticket, one computer:** in a Space with Auto-sync on, a Build first
+  takes its ticket for all your computers, and its card says **Building on
+  Laptop** on each. **Build anyway** takes it over. With your Git server out
+  of reach a Build still starts, and says so. The name is in Settings →
+  Agents. An older slate takes no notice, so update each computer.
+  A Space inside a bigger repository can't claim, and a Build there says so.
+- Typing in a Page while slate changes it (a Build being started from it)
+  no longer repeats what was saved meanwhile, or asks about a conflict.
+- **A sync no longer loses what you type meanwhile:** text saved in the
+  moment a sync changed the files, or committed while it merged, could be
+  replaced by the older text. A save now waits for that moment, and a merge
+  that can't be finished leaves everything as it was. Other editors don't
+  wait for slate, so for them a very small chance is left.
+- Deleting a Page that was changed since it was read is refused, so its copy
+  in the trash is always the whole text.
+- **`start_run` in `slate mcp`:** a step can be sent to an agent on another
+  computer: the agent asks slate there where the ticket, the skill and the
+  project's repo are, and slate answers once the newest ticket has arrived.
+  Nothing in slate sends one yet.
 - **An agent no longer writes over your changes:** MCP `write` replaces an
   existing Page only if it still reads as it did when that agent last read
   or wrote it. If you, a sync or another agent changed it since, nothing is

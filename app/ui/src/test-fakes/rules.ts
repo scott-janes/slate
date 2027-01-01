@@ -240,6 +240,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       since: front(text, "since"),
       age_days: fakeAgeDays(front(text, "since")),
       blocked_reason: column === "blocked" ? front(text, "blocked_reason") : null,
+      building: column === "doing" ? (front(text, "building")?.replace(/ \S*$/, "") ?? null) : null,
     },
   };
 }

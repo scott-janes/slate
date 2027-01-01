@@ -376,9 +376,10 @@ fn advance_ticket_runs<R: tauri::Runtime>(handle: &tauri::AppHandle<R>, space: &
             let _starting = state.starting.locked();
             let watcher = state.watchers.locked().share(&space);
             let ws = WindowSpace::new(&state.config, &space, watcher.as_deref());
-            state
-                .ticket_runs
-                .advance(&ws, &state.agent_env, &|req| state.agents.run(req))
+            let ws = super::claims::claiming(ws, &state);
+            state.ticket_runs.advance(&ws, &state.agent_env, &|req| {
+                super::claims::run_saying(&handle, &state, req)
+            })
         };
         for result in results {
             let (text, error) = result.notice();

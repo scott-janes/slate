@@ -16,7 +16,7 @@ import {
 } from "../api";
 import { type Chip, chip } from "../chips";
 import type { KeyBinding } from "../keymap";
-import { ANYWAY_LABEL, offersAnyway } from "./guard";
+import { ANYWAY_LABEL, anywayLabel, offersAnyway } from "./guard";
 
 /** A status column (its Cards have that status; a task's `in-progress` is Doing), Done or Recently modified. */
 export type ColumnId = "awaiting-you" | "todo" | "doing" | "blocked" | "done" | "recent";
@@ -280,7 +280,7 @@ export const MENU_ITEMS: MenuItem[] = [
 export function menuItems(card: Card): MenuItem[] {
   const items = [...MENU_ITEMS];
   if (card.page?.run) items.push({ ...RUN_ITEM, label: `Run: ${card.page.run}` });
-  else if (offersAnyway(card.page?.guard)) items.push(ANYWAY_ITEM);
+  else if (offersAnyway(card.page?.guard)) items.push({ ...ANYWAY_ITEM, label: anywayLabel(card.page?.guard) });
   if (card.page) items.push(SESSIONS_ITEM);
   return items;
 }

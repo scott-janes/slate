@@ -283,6 +283,16 @@
       />
       <span class="text-xs text-chrome-muted">tickets</span>
     </SettingRow>
+    <SettingRow label="This computer's name" help="Written on a ticket while it is built here, in a Space that syncs, so your other computers say where. Give each computer its own. Kept on this computer." for="setting-computer">
+      <input
+        id="setting-computer"
+        class="field w-48"
+        maxlength="40"
+        placeholder={view?.computer}
+        value={agentsSettings.computer ?? ""}
+        onchange={(e) => save((a) => (a.computer = e.currentTarget.value.trim()))}
+      />
+    </SettingRow>
     <SettingRow label="In-order session" help="The session an in-order run's tickets use: a new one each, or the plan's one session. A parallel run always gives each ticket its own." for="setting-in-order-session">
       <select
         id="setting-in-order-session"

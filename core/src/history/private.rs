@@ -206,6 +206,7 @@ impl Space {
                 .map_err(|e| failed("add", &e))?;
         }
         self.unignore(&folder)?;
+        let _turn = self.index_turn()?;
         git_locking(self.path(), &["add", "-A", "--", &folder])?;
         if !self.is_tracked(&folder)? {
             return Ok(());
@@ -219,7 +220,7 @@ impl Space {
     }
 
     /// `name` in the repository's git folder.
-    pub(super) fn git_path(&self, name: &str) -> Result<PathBuf, HistoryError> {
+    pub(crate) fn git_path(&self, name: &str) -> Result<PathBuf, HistoryError> {
         let path = git_ok(self.path(), &["rev-parse", "--git-path", name])?;
         Ok(self.path().join(path.trim_end()))
     }
@@ -282,6 +283,9 @@ impl Space {
     /// else that is staged goes in with it.
     fn untrack(&self, folder: &str, name: &str) -> Result<(), HistoryError> {
         let dir = self.path();
+        // A commit made between the tree read and the one put on it would
+        // be taken back.
+        let _turn = self.index_turn()?;
         let born = git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?;
         let remove = [
             "rm",

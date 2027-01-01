@@ -178,6 +178,21 @@ impl TicketRunPlan {
 }
 
 impl Space {
+    /// What a Build of the Page at `path` builds: a plan's first ready
+    /// ticket (by id; None when none is), else the Page itself.
+    pub fn built_from(&self, path: &str) -> Option<String> {
+        let mut stack = match self.plan_of(path).as_deref() == Some(path) {
+            true => self.stack(path).unwrap_or_default(),
+            false => Vec::new(),
+        };
+        if stack.is_empty() {
+            return Some(path.to_string());
+        }
+        by_id(&mut stack);
+        let next = stack.iter().find(|t| ready(t, &stack))?;
+        Some(next.path.clone())
+    }
+
     /// The plan at `plan`'s best Ticket Run Plan: two or more ready
     /// tickets (and the Run mode `auto`) → a parallel run of all its open
     /// tickets, new sessions, Settings' max at once; one ready ticket with

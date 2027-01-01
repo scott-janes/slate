@@ -155,6 +155,26 @@ name is the agent slate started (`claude`, `opencode` or t3); for an agent you
 started yourself it's the name the agent gives (Claude Code shows as
 `claude`), and `unknown-agent` when it gives none.
 
+## One ticket, several computers
+
+In a Space with **Auto-sync** on, a Build first claims its ticket for all
+your computers. The card moves to Doing and says **Building on Laptop**
+everywhere, and the others offer no Build for it. Two started at the same
+moment: one builds, and the other says where.
+
+- **Build anyway** in the card's menu takes the ticket from the other
+  computer, for one you turned off or a build that stopped. It doesn't stop
+  an agent still working there.
+- **Your Git server can't be reached:** the Build starts all the same, after
+  at most about 15 seconds, and a notice says the other computers don't know.
+- **The agent doesn't start:** the ticket goes back to where it was.
+
+The name is your system's for the computer; **This computer's name** in
+Settings → Agents changes it. Give each computer its own. A Space that
+doesn't sync by itself, and a private project, claim nothing. One that is a
+folder of a bigger repository, or on a computer with git older than 2.38,
+can't: its Builds start with the same notice. Update slate on every computer: an older one takes no notice of a claim.
+
 ## Running a plan's tickets in parallel
 
 On a plan with two or more ready tickets, the Run button says what it

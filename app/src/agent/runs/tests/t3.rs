@@ -165,8 +165,15 @@ fn until(ms: u64, ok: impl Fn() -> bool) -> bool {
     ok()
 }
 
-/// The run's record once it has ended.
+/// The run's record once it has ended and its poller has said so: the record
+/// ends first, then come its last output and, after that, its event.
 fn ended(r: &Rig, id: u64) -> Option<RunRecord> {
+    let said = r.events.lock().unwrap().iter().any(
+        |e| matches!(e, AgentEvent::Run { run } if run.id == id && !run.running && run.ended.is_some()),
+    );
+    if !said {
+        return None;
+    }
     r.runs
         .history()
         .into_iter()

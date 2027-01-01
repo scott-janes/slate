@@ -26,7 +26,8 @@ is `space-format/` (start at its `index.md`).
   read it; `page_board_guarded` adds the in-progress guard from
   `in_progress.rs`: a ticket is in progress while Doing or its agent is
   working or waiting (`activity.rs`), and meanwhile the plan's other open
-  tickets wait for it (depending on it) or find the checkout busy; a
+  tickets wait for it (depending on it) or find the checkout busy; one
+  claimed by another computer (`claim.rs`) says which (`on`); a
   guarded card loses its `run` and carries `guard`, with its reason,
   and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, open, from type and stage, with its label), `approve_spec`
@@ -211,7 +212,16 @@ is `space-format/` (start at its `index.md`).
   presence's expiry, set by `hook` (`slate hook`, mapping Claude Code's
   session id to its latest run's Page through the run log) and by the
   app's headless runs; `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
-  faked in tests).
+  faked in tests);
+  `start_run.rs` is a step sent to another computer: `StartRun::prompt`, which
+  names no path (a local run's prompt keeps its own, `agents::prompt_for`),
+  and `StartRun::start`, MCP's `start_run` there: it waits until the Space's
+  copy has the commit (`Space::has_commit`), checks the ticket's claim
+  (`claim.rs`) and says where the Space, the Page and the skill are, with the
+  project's base branch and flow from its `_config.md` row, found by slug,
+  and its repo where this computer has it (`Space::repo_dir`). Only a
+  slate that syncs with no app asks the remote; elsewhere it looks at the copy
+  the app syncs. No UI sends one yet.
 - `search.rs` is full-text search: `SearchIndex`, a tantivy index per Space
   in its cache folder (`search/`, with `pages.json`: each Page's size and
   mtime), built again when missing, unreadable or of another `VERSION`,
@@ -278,7 +288,7 @@ is `space-format/` (start at its `index.md`).
   `join_remote` writes when it fills an empty Space) are left out, and so are
   reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
-  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
+  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`, `building`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
@@ -334,6 +344,21 @@ is `space-format/` (start at its `index.md`).
   repository of its own that the Space's ignores (`.git/info/exclude`), so
   git keeps it out of every sync. History, blame, REVIEW, INSIGHTS and
   commits ask the repository a Page is in (`Space::private_repo`).
+- `claim.rs` is a Build's claim on its ticket (`building:`), so two computers
+  never build one: `Space::claim` fetches, checks the server's copy, makes
+  one commit on top of it and pushes; the push being refused is what says
+  another computer was first, and it tries again (three times). Only then
+  does the copy here take the commit in. It is made only in a Space slate
+  syncs by itself, with the last sync's commits level with the server's; what
+  can't be asked in time (`CLAIM_WITHIN`) starts unclaimed, with a warning.
+  `Space::unclaim` gives it back. `history/on_top.rs` is the git half: a
+  commit made beside the working files, and taken in without touching what
+  isn't committed. Everything in it, and in a merge settled, is read from and
+  put on commits by their ids: auto-commit and other programs' fetches move
+  `HEAD` and the upstream meanwhile. A claim is made only where slate can
+  merge (`Space::cant_merge`), since a commit here may come while it goes out.
+  `history/settle.rs` settles a sync's conflict in a claimed ticket's status
+  lines, or with its removal, so a claim never leaves one for the user.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -363,10 +388,30 @@ is `space-format/` (start at its `index.md`).
   | slate's key and known servers, a private project's git `exclude` | downloads and slate's own copies (the plugin, the launcher) |
 
   `pages/put.rs` syncs the new text first and only then takes the Space's
-  turn (a lock on its folder, shared by every slate process) to compare the
+  turn (a lock on its repository's folder, or its own where it has none,
+  shared by every slate process) to compare the
   Page with the text the new one was made from and rename: a change made
   during the sync is `ChangedOnDisk`, never written over, and the lock is
   held for no sync. `edit` starts over; the other edits say so.
+
+- Git replaces a checked-out file a moment after it has seen that nobody
+  changed it, so every git of slate's that changes Pages (`history/remote.rs`'s
+  `fast_forward`, `own_server.rs`'s first checkout) runs in `file_turn`, and
+  a save waits for it or is `ChangedOnDisk`. Two histories are merged beside
+  the files (`merge-tree`, `commit-tree`) and the branch moved on to that
+  commit: there is never a merge to abort, which would drop what a commit
+  had staged meanwhile. Three turns, always taken in this order, none twice:
+
+  | Turn | Held by | Over the network |
+  |---|---|---|
+  | sync (`.git/slate-sync.lock`) | a whole sync, a claim | yes |
+  | index (`.git/slate-index.lock`) | a commit, a git that changes files | no |
+  | Pages (`Space::turn`) | a save's compare and rename, a git that changes files | no |
+
+  A git that changes files is ended after 60 seconds and a save waits at
+  most 90, then says so. Other programs take no turns: a save by another
+  editor in the milliseconds between git's look at a file and its
+  replacement can still be lost, as with any `git pull`.
 
 ## mcp/ (slate-mcp)
 
@@ -395,7 +440,9 @@ is `space-format/` (start at its `index.md`).
   agent; its `client` is `SLATE_AGENT` when slate started it, else the
   client's name from `initialize` or, on the stateless 2026-07-28
   protocol, from each request's `_meta`, `claude-code` shown as `claude`,
-  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout.
+  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout, and
+  `start_run` for up to a minute on a ticket's arrival, both off the threads
+  the other tools run on.
   `search` opens the Space's index per call: `mode: text` the tantivy one,
   `mode: semantic` the vectors (`embedding::embedder` from `[semantic]`: an
   error while off or the model isn't downloaded; `SLATE_EMBEDDER=fake` gives
@@ -464,6 +511,13 @@ is `space-format/` (start at its `index.md`).
   - `cleanup.rs` cleans up done plans' sessions (core's
     `clean_up_sessions`) at start and once a day on the idle timer's
     thread, off it; what went is one toast, what couldn't an error toast.
+  - `claims.rs` claims a Build's ticket while its run is prepared
+    (`WindowSpace::claiming`; after every check here, before a worktree or
+    anything written) and gives it back when the run doesn't start
+    (`WindowSpace::launch`). Its network part runs in the run's command,
+    off the main thread.
+    What it changes isn't told to the watcher as slate's own (`wrote`): like
+    what a sync brings, it must reach an editor that has the ticket open.
   - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
@@ -756,7 +810,8 @@ is `space-format/` (start at its `index.md`).
   (`lib/todoStore.svelte.ts`, `ctx.todos`), shared by TODAY, its sidebar and
   the Board. Every core edit a view makes goes through `ctx.coreEdit(paths,
   run)` (`PageSession.coreEdit`: the open Page is saved first, refused while
-  a conflict waits, and shows the write in place after, cursor kept); Page
+  a conflict waits, and shows the write in place after, cursor kept; what is
+  typed and saved meanwhile is merged with it); Page
   file ops are `lib/fileOps.ts` (the Space captured up front; refused if the
   open Page can't be saved). Reads that can overlap use `latest()`
   (`lib/latest.ts`) so only the newest lands; WRITE's view is the editor,
