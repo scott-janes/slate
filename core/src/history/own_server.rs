@@ -1,8 +1,8 @@
 //! A Space and its repository on the user's own server (`crate::server`):
 //! whether it can go there, and its first upload.
 
-use super::remote::CLONED;
-use super::{HistoryError, git, git_cmd, git_locking, git_ok, locking, said};
+use super::remote::{CLONED, change_files};
+use super::{HistoryError, git, git_locking, git_ok};
 use crate::spaces::Space;
 
 const SSH_COMMAND: &str = "core.sshCommand";
@@ -103,16 +103,8 @@ impl Space {
             let take = [&take[..], &[name, "--track", theirs]].concat();
             // In the reflog as a clone, which it amounts to (`arrival`).
             let action = format!("{CLONED}from {theirs}");
-            locking(|| {
-                let mut cmd = git_cmd(dir);
-                cmd.args(&take).env("GIT_REFLOG_ACTION", &action);
-                let out = cmd.output().map_err(|e| HistoryError::Git {
-                    args: take.join(" "),
-                    problem: e.to_string(),
-                })?;
-                said(&take, out)
-            })?;
-            return Ok(());
+            let _turn = self.file_turn()?;
+            return change_files(dir, &take, &[("GIT_REFLOG_ACTION", &action)]);
         }
         if !related {
             return Err(HistoryError::OtherNotes {
@@ -134,6 +126,7 @@ impl Space {
     pub(super) fn commit_all(&self, subject: &str) -> Result<(), HistoryError> {
         let dir = self.path();
         self.ignore_private()?;
+        let _turn = self.index_turn()?;
         git_locking(dir, &["add", "-A"])?;
         let born = git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?
             .status

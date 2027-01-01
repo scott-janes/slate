@@ -296,13 +296,15 @@ fn a_server_that_takes_nothing_holds_no_build_up() {
 /// Typing with auto-commit, syncs on both computers and claims, all at once.
 #[test]
 fn nothing_typed_is_lost_or_doubled_beside_claims_and_syncs() {
-    const LINES: usize = 25;
+    // More of them: `SLATE_STRESS_LINES=500 cargo test -p slate-core --test claim nothing_typed`.
+    let lines = std::env::var("SLATE_STRESS_LINES").ok();
+    let lines: usize = lines.map_or(25, |n| n.parse().unwrap());
     let two = two();
     let over = std::sync::atomic::AtomicBool::new(false);
     let done = || over.load(std::sync::atomic::Ordering::Relaxed);
     std::thread::scope(|s| {
         s.spawn(|| {
-            for n in 0..LINES {
+            for n in 0..lines {
                 loop {
                     let text = read(&two.laptop, T1);
                     let more = format!("{text}Typed {n}.\n");
@@ -344,7 +346,7 @@ fn nothing_typed_is_lost_or_doubled_beside_claims_and_syncs() {
     two.desk.sync().unwrap();
 
     let text = read(&two.laptop, T1);
-    for n in 0..LINES {
+    for n in 0..lines {
         let line = format!("Typed {n}.\n");
         assert_eq!(text.matches(&line).count(), 1, "{line}{text}");
     }

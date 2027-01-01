@@ -143,7 +143,10 @@ impl SpacesConfig {
         };
         let page = space.read(path).map_err(rejected)?;
         let copy = self.keep_copy(space, "trash", page.path(), page.text(), at)?;
-        let path = space.delete_page(page.path()).map_err(rejected)?;
+        // What was saved since isn't in the copy.
+        let path = space
+            .delete_page_over(page.path(), page.text())
+            .map_err(rejected)?;
         // The Page is gone; a pin left behind is only not listed (`pins`).
         let _ = self.repin(space, path.as_str(), None);
         Ok(Trashed { path, copy })

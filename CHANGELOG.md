@@ -13,6 +13,13 @@ version (`make version V=…` sets it everywhere).
   A Space inside a bigger repository can't claim, and a Build there says so.
 - Typing in a Page while slate changes it (a Build being started from it)
   no longer repeats what was saved meanwhile, or asks about a conflict.
+- **A sync no longer loses what you type meanwhile:** text saved in the
+  moment a sync changed the files, or committed while it merged, could be
+  replaced by the older text. A save now waits for that moment, and a merge
+  that can't be finished leaves everything as it was. Other editors don't
+  wait for slate, so for them a very small chance is left.
+- Deleting a Page that was changed since it was read is refused, so its copy
+  in the trash is always the whole text.
 - **`start_run` in `slate mcp`:** a step can be sent to an agent on another
   computer: the agent asks slate there where the ticket, the skill and the
   project's repo are, and slate answers once the newest ticket has arrived.

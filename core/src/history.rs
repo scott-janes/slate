@@ -371,6 +371,7 @@ impl Space {
             return Ok(made);
         }
         let dir = self.repo()?;
+        let _turn = self.index_turn()?;
         let changed = self.uncommitted(&paths)?;
         if changed.is_empty() {
             return Ok(made);

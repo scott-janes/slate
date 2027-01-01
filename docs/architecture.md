@@ -388,10 +388,30 @@ is `space-format/` (start at its `index.md`).
   | slate's key and known servers, a private project's git `exclude` | downloads and slate's own copies (the plugin, the launcher) |
 
   `pages/put.rs` syncs the new text first and only then takes the Space's
-  turn (a lock on its folder, shared by every slate process) to compare the
+  turn (a lock on its repository's folder, or its own where it has none,
+  shared by every slate process) to compare the
   Page with the text the new one was made from and rename: a change made
   during the sync is `ChangedOnDisk`, never written over, and the lock is
   held for no sync. `edit` starts over; the other edits say so.
+
+- Git replaces a checked-out file a moment after it has seen that nobody
+  changed it, so every git of slate's that changes Pages (`history/remote.rs`'s
+  `fast_forward`, `own_server.rs`'s first checkout) runs in `file_turn`, and
+  a save waits for it or is `ChangedOnDisk`. Two histories are merged beside
+  the files (`merge-tree`, `commit-tree`) and the branch moved on to that
+  commit: there is never a merge to abort, which would drop what a commit
+  had staged meanwhile. Three turns, always taken in this order, none twice:
+
+  | Turn | Held by | Over the network |
+  |---|---|---|
+  | sync (`.git/slate-sync.lock`) | a whole sync, a claim | yes |
+  | index (`.git/slate-index.lock`) | a commit, a git that changes files | no |
+  | Pages (`Space::turn`) | a save's compare and rename, a git that changes files | no |
+
+  A git that changes files is ended after 60 seconds and a save waits at
+  most 90, then says so. Other programs take no turns: a save by another
+  editor in the milliseconds between git's look at a file and its
+  replacement can still be lost, as with any `git pull`.
 
 ## mcp/ (slate-mcp)
 

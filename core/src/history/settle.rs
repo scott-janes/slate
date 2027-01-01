@@ -12,7 +12,7 @@ use crate::spaces::Space;
 /// What `git merge-tree -z` says of a merge it couldn't make.
 pub(super) struct Tried {
     /// The tree it got to.
-    tree: String,
+    pub(super) tree: String,
     /// Each file in conflict: its blob in the base, here and there, where
     /// it has one. A file renamed on one side is under its new name.
     files: BTreeMap<String, [Option<String>; 3]>,

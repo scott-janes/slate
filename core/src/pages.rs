@@ -11,6 +11,7 @@ use crate::format::Document;
 use crate::spaces::Space;
 
 mod put;
+pub(crate) use put::{TURN_WAIT, take_turn};
 
 /// How often an edit starts over when the Page changes under it.
 const EDIT_TRIES: usize = 5;
@@ -508,6 +509,8 @@ impl Space {
             let folder = Folder::make(target.parent().expect("a Page file is in a folder"))?;
             crate::watcher::writing(self, target_path.as_str(), page.text());
             crate::watcher::removing(self, page.path());
+            // Else a save between the two would go with the old name.
+            let _turn = self.turn()?;
             std::fs::hard_link(&source, &target)?;
             if let Err(e) = std::fs::remove_file(&source) {
                 let _ = std::fs::remove_file(&target);
@@ -541,8 +544,37 @@ impl Space {
 
     /// Deletes the Page at `address` (its file; the folder stays).
     pub fn delete_page(&self, address: &str) -> Result<PagePath, PageError> {
+        self.delete(address, None)
+    }
+
+    /// [`Self::delete_page`], only if the Page still reads `base`, the text
+    /// a copy of it was made from; else `ChangedOnDisk`.
+    pub(crate) fn delete_page_over(
+        &self,
+        address: &str,
+        base: &str,
+    ) -> Result<PagePath, PageError> {
+        self.delete(address, Some(base))
+    }
+
+    fn delete(&self, address: &str, base: Option<&str>) -> Result<PagePath, PageError> {
         let path = self.locate(address)?;
         let file = self.file(&path)?;
+        let _turn = self.turn().map_err(|source| PageError::Files {
+            space: self.name().to_string(),
+            page: path.0.clone(),
+            source,
+        })?;
+        if let Some(base) = base {
+            let now = self.read(path.as_str())?;
+            if now.text() != base {
+                return Err(PageError::ChangedOnDisk {
+                    space: self.name().to_string(),
+                    page: path.0,
+                    disk: now.text().to_string(),
+                });
+            }
+        }
         crate::watcher::removing(self, path.as_str());
         match std::fs::remove_file(&file) {
             Ok(()) => Ok(path),

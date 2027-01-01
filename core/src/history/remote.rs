@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::settle::Tried;
-use super::{HistoryError, checked_hash, git, git_cmd, git_locking, git_ok};
+use super::{HistoryError, checked_hash, git, git_cmd, git_ok, locking};
+use crate::pages::{TURN_WAIT, take_turn};
 use crate::spaces::Space;
 
 /// What [`Space::pull`] did: whether it fast-forwarded remote commits
@@ -69,6 +70,10 @@ pub(super) fn left(by: Option<Instant>) -> Duration {
 #[cfg(unix)]
 const ENDS_WITHIN: Duration = Duration::from_secs(1);
 
+/// How long a git that changes the files checked out may take. Every save
+/// waits for it meanwhile (`Space::turn`), so it is ended after that.
+const CHANGE_FILES: Duration = Duration::from_secs(60);
+
 /// How long a clone may take.
 const CLONE: Duration = Duration::from_secs(30 * 60);
 
@@ -120,6 +125,36 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
         ));
     }
     read_back(&mut stdout).map_err(io)
+}
+
+/// Runs git with `args`, which changes the files checked out, in the
+/// caller's [`Space::file_turn`]. It never asks a remote.
+pub(super) fn change_files(
+    dir: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+) -> Result<(), HistoryError> {
+    let run = || {
+        let mut cmd = git_cmd(dir);
+        cmd.args(args).envs(envs.iter().copied());
+        run_within(cmd, args, CHANGE_FILES)
+    };
+    match locking(run) {
+        Ok(_) => Ok(()),
+        // Not the remote's doing: that would be passed over in silence.
+        Err(HistoryError::TimedOut { seconds, .. }) => Err(HistoryError::Git {
+            args: args.join(" "),
+            problem: format!("it took more than {seconds} seconds and was ended"),
+        }),
+        Err(e) => Err(e),
+    }
+}
+
+fn waited(e: std::io::Error) -> HistoryError {
+    HistoryError::Git {
+        args: "merge".to_string(),
+        problem: e.to_string(),
+    }
 }
 
 /// Ends a git that takes too long, asking first where that can be done: one
@@ -390,8 +425,24 @@ impl Space {
         self.take_in()
     }
 
-    /// Takes in what was last fetched, as [`Self::pull`] does.
+    /// Takes in what was last fetched, as [`Self::pull`] does; again when a
+    /// commit made here came in between.
     pub(super) fn take_in(&self) -> Result<PullOutcome, HistoryError> {
+        let mut tries = 0;
+        loop {
+            let from = self.commit_id("HEAD").ok();
+            match self.take_in_once() {
+                Err(HistoryError::Git { .. })
+                    if tries < 3 && self.commit_id("HEAD").ok() != from =>
+                {
+                    tries += 1;
+                }
+                done => return done,
+            }
+        }
+    }
+
+    fn take_in_once(&self) -> Result<PullOutcome, HistoryError> {
         if !self.has_upstream() {
             return Err(HistoryError::NoUpstream);
         }
@@ -411,17 +462,7 @@ impl Space {
                 behind,
             });
         }
-        git_locking(
-            self.repo()?,
-            // Never over a file git ignores: a private project's Pages are.
-            &[
-                "merge",
-                "--ff-only",
-                "--no-overwrite-ignore",
-                "--quiet",
-                "@{upstream}",
-            ],
-        )?;
+        self.fast_forward("@{upstream}")?;
         Ok(PullOutcome {
             pulled: true,
             ahead,
@@ -448,8 +489,10 @@ impl Space {
         Ok((!can).then_some("slate needs git 2.38 or newer for that"))
     }
 
-    /// Merges the upstream in, having tried it beside the files first: a
-    /// merge that can't be made whole is never begun. Not in a Space inside
+    /// Merges the upstream in. The merge is made beside the files, as a
+    /// commit the branch is then moved on to: one that can't be made whole is
+    /// never begun, and there is none to abort, which would drop what a
+    /// commit has staged meanwhile. Not in a Space inside
     /// a bigger repository, whose branches aren't slate's to merge, nor over
     /// a merge the user has begun.
     fn merge_upstream(&self, ahead: u32, behind: u32) -> Result<(), HistoryError> {
@@ -472,32 +515,47 @@ impl Space {
             ],
         )?;
         match tried.status.code() {
-            Some(0) => {}
+            Some(0) => {
+                let tried = Tried::read(&String::from_utf8_lossy(&tried.stdout));
+                let merge = self.commit_beside(&tried.tree, &[&ours, &theirs], &[], MERGED)?;
+                self.fast_forward(&merge)
+            }
             Some(1) => {
                 let tried = Tried::read(&String::from_utf8_lossy(&tried.stdout));
-                if let Some(merge) = self.settle(&tried, &ours, &theirs, MERGED)? {
-                    let args = ["merge", "--ff-only", "--no-overwrite-ignore", "--quiet"];
-                    return git_locking(dir, &[&args[..], &[&merge]].concat()).map(drop);
+                match self.settle(&tried, &ours, &theirs, MERGED)? {
+                    Some(merge) => self.fast_forward(&merge),
+                    None => Err(HistoryError::Conflict {
+                        pages: tried.paths(),
+                    }),
                 }
-                return Err(HistoryError::Conflict {
-                    pages: tried.paths(),
-                });
             }
             // A git too old to try (before 2.38), or histories with nothing
             // in common.
-            _ => return Err(HistoryError::Diverged { ahead, behind }),
+            _ => Err(HistoryError::Diverged { ahead, behind }),
         }
-        let identity = self.identity()?;
-        let mut merge: Vec<&str> = identity.iter().map(String::as_str).collect();
-        merge.extend(["-c", "commit.gpgsign=false", "merge", "--quiet"]);
-        merge.extend(["--no-verify", "--no-overwrite-ignore", "-m", MERGED]);
-        merge.push("@{upstream}");
-        let merged = git_locking(dir, &merge);
-        if merged.is_err() && self.git_path("MERGE_HEAD")?.exists() {
-            // A commit came in between: back to before, for the next sync.
-            git_locking(dir, &["merge", "--abort"])?;
-        }
-        merged.map(drop)
+    }
+
+    /// Moves the branch on to `to`, and the files with it.
+    fn fast_forward(&self, to: &str) -> Result<(), HistoryError> {
+        // Never over a file git ignores: a private project's Pages are.
+        let args = ["merge", "--ff-only", "--no-overwrite-ignore", "--quiet", to];
+        let _turn = self.file_turn()?;
+        change_files(self.path(), &args, &[])
+    }
+
+    /// The turns a git that changes the files checked out is run in, the
+    /// index's and then the Pages'. It sees that a file is as it knows it,
+    /// and replaces it a moment later: a save between the two would be gone.
+    pub(super) fn file_turn(&self) -> Result<[Option<File>; 2], HistoryError> {
+        let index = self.index_turn()?;
+        Ok([index, self.turn().map_err(waited)?])
+    }
+
+    /// This process's turn to stage and commit, which no git that moves the
+    /// branch may meet halfway. Saves don't wait for it.
+    pub(super) fn index_turn(&self) -> Result<Option<File>, HistoryError> {
+        let file = File::create(self.git_path("slate-index.lock")?).ok();
+        file.map_or(Ok(None), |f| take_turn(f, TURN_WAIT).map_err(waited))
     }
 
     /// Whether slate syncs the Space by itself: asked for in `history`, and
