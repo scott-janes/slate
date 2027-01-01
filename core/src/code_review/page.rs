@@ -31,7 +31,12 @@ pub struct Comment {
     pub id: String,
     /// What it is on; none: the whole change.
     pub location: Option<Location>,
+    /// What it says, a nit's `NBD:` left out.
     pub text: String,
+    /// A suggestion ("no big deal"): it starts with `NBD:`.
+    pub nit: bool,
+    /// It holds up Approve: open, and no suggestion.
+    pub blocking: bool,
     /// The line it was made on, as it read then.
     pub quote: Option<String>,
     /// The commit its line is counted in.
@@ -265,11 +270,17 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
     let quote = quote.map(|q| q.join("\n"));
     let text = text.join("\n").trim().to_string();
     let says = format!("{location:?}\0{text}\0{quote:?}\0{at:?}");
+    let (nit, text) = match suggestion(&text) {
+        Some(rest) => (true, rest.to_string()),
+        None => (false, text),
+    };
     Some(Block {
         comment: Comment {
             id: format!("{number}:{:08x}", line_hash(&says)),
             location,
             text,
+            nit,
+            blocking: !task.ticked && !nit,
             quote,
             at,
             resolved: task.ticked,
@@ -285,6 +296,13 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
         last: lines[end].1,
         reply_indent,
     })
+}
+
+/// What a suggestion says: a comment's text after the `NBD:` it starts
+/// with, in any case. None for a comment that isn't one.
+fn suggestion(text: &str) -> Option<&str> {
+    let (mark, rest) = text.split_at_checked(4)?;
+    mark.eq_ignore_ascii_case("NBD:").then(|| rest.trim_start())
 }
 
 /// The comment `id` names: on its line, else the one comment saying the same.
@@ -313,6 +331,9 @@ fn add(
     text: &str,
 ) -> Result<(), ReviewEditError> {
     let lines = typed(text)?;
+    if suggestion(&lines.join("\n")).is_some_and(str::is_empty) {
+        return Err(ReviewEditError::Empty);
+    }
     let first = match location {
         Some(location) => format!("{} {}", span(location), lines[0]),
         None if lines[0].starts_with(['`', '\\']) => format!("\\{}", lines[0]),

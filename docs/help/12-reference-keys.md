@@ -148,6 +148,9 @@ In a code review:
 | `c` `C` | comment on the line, on the whole file |
 | `v` | tick the file as viewed, or untick it |
 | `⌘↩` `<esc>` | in a comment: save it, close it |
+| `⌘I` | in a comment: mark it as a nit (`NBD:`), or not |
+| `gA` | approve: the ticket or plan goes to Done |
+| `y` `n` | with open comments: approve anyway, or not (`<esc>` too) |
 | `<esc>` | back to the changed Pages |
 
 ## TODAY

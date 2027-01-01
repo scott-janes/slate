@@ -7,22 +7,25 @@
 //! ([`Space::code_review`]: what changed from `review_base:` to
 //! `review_head:`, from `code_diff.rs`). The user's comments and the files
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
-//! finding, making and changing it `code_review/edits.rs`.
+//! finding, making and changing it `code_review/edits.rs`. Approving it is
+//! `code_review/approve.rs`.
 
+mod approve;
 mod edits;
 mod page;
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::code_diff::{self, CodeDiff, CodeDiffError, Sha};
 use crate::format::Document;
-use crate::page_cards::{Action, ActionKind, PageCard};
-use crate::pages::PageError;
+use crate::page_cards::{Action, ActionKind, PageCard, PageCardError};
+use crate::pages::{Page, PageError};
 use crate::runner::CommandRunner;
 use crate::spaces::Space;
 
+pub use approve::Seen;
 pub use edits::EditedReview;
 pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage};
 
@@ -32,7 +35,7 @@ pub(crate) const PAGE_TYPE: &str = "code-review";
 
 /// The commits a build made, as its Page says: from the one before its
 /// first to its last.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRange {
     /// `review_base:`, as written.
     pub base: Option<String>,
@@ -81,8 +84,18 @@ pub enum CodeReviewError {
     Diff(#[from] CodeDiffError),
     #[error(transparent)]
     Edit(#[from] ReviewEditError),
+    #[error(transparent)]
+    Card(#[from] PageCardError),
     #[error("`{page}` isn't waiting for a code review")]
     NotWaiting { page: String },
+    #[error(
+        "not approved: the build has made new commits since you opened this review. Here they are"
+    )]
+    NewCommits,
+    #[error(
+        "not approved: an open comment came in that you hadn't seen. Look at it, then approve again"
+    )]
+    NewComment,
     #[error("`{page}` has no `{key}:`, so there is nothing to compare")]
     NoSha { page: String, key: &'static str },
     #[error("`{key}: {value}` on `{page}` isn't a commit's SHA (7 to 64 hex digits)")]
@@ -202,6 +215,15 @@ impl Space {
         self.read(path).is_ok_and(|page| {
             self.waits_for_code_review(&self.project_map(), page.path(), page.text())
         })
+    }
+
+    /// The card of `page`, which must be waiting for its code review.
+    fn waiting(&self, page: &Page) -> Result<PageCard, CodeReviewError> {
+        PageCard::read(self.name(), page.path(), page.text())
+            .filter(|c| c.code_review.is_some() && self.code_review_on(&self.project_map(), c))
+            .ok_or_else(|| CodeReviewError::NotWaiting {
+                page: page.path().to_string(),
+            })
     }
 
     fn code_review_on(&self, map: &str, card: &PageCard) -> bool {

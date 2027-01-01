@@ -9,7 +9,9 @@ version (`make version V=…` sets it everywhere).
   `_config.md`, a build ends in Awaiting you instead of Done, and its card
   opens the code it wrote in REVIEW: the files that changed and their diffs.
   Comment on a line, a file or all of it, reply, resolve, and tick the files
-  you have viewed. The comments are on a Page in the plan's `reviews` folder,
+  you have viewed. **Approve** moves the ticket to Done, listing any open
+  comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
+  never holds it up. The comments are on a Page in the plan's `reviews` folder,
   where Claude can answer them. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31

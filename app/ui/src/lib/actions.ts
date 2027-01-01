@@ -27,7 +27,7 @@ import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
-import { CODE_KEYS } from "./review/code/keys";
+import { APPROVE_KEYS, CODE_KEYS } from "./review/code/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
 import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
@@ -392,8 +392,14 @@ export const SCOPES: Scope[] = [
       comment: ["button"],
       "comment-file": ["button"],
       viewed: ["button", "row"],
+      approve: ["button"],
       back: ["button"],
     },
+  },
+  {
+    id: "code-approve",
+    rows: fromBindings(APPROVE_KEYS),
+    places: { approve: ["button"], cancel: ["button"] },
   },
   {
     id: "conflict",

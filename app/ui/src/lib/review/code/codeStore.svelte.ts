@@ -2,13 +2,15 @@
 // and the sidebar's Code rows): the Pages waiting for one, the one open and
 // what changed in it, the file, hunk and line in hand, what is folded, the
 // comments (each in its place, `threads.ts`) and the one being written.
-// slate-core decides what waits, reads git and writes the review's Page
+// Approving it is `approval.svelte.ts`. slate-core decides what waits, reads git and writes the review's Page
 // (`code_review.rs`).
 import { api, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
 import type { Position } from "../reviewStore.svelte";
 import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from "./segments";
+import { Approval } from "./approval.svelte";
+import { isBlank } from "./nit";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
 /** A file with more changed lines than this starts folded. */
@@ -16,6 +18,7 @@ const LARGE = 600;
 
 export interface CodeDeps {
   space(): string | null;
+  coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   report(error: string): void;
   notice(text: string): void;
 }
@@ -60,8 +63,8 @@ export class CodeStore {
   file = $state(0);
   hunk = $state(0);
   row = $state<number | null>(null);
-  /** The last move: to a hunk, a line or a file's top. A new one each time, so the view scrolls there again. */
-  move = $state.raw<{ to: "hunk" | "line" | "file" } | null>(null);
+  /** The last move: to a hunk, a line, a file's top or that of them all. A new one each time, so the view scrolls there again. */
+  move = $state.raw<{ to: "hunk" | "line" | "file" | "top" } | null>(null);
   /** Files folded or unfolded by hand, by path. */
   private folds = $state<Record<string, boolean>>({});
   /** What of each file is shown beside its hunks, by path. */
@@ -98,7 +101,11 @@ export class CodeStore {
   private edits: Promise<unknown> = Promise.resolve();
   private edited = 0;
 
-  constructor(private deps: CodeDeps) {}
+  readonly approval: Approval;
+
+  constructor(private deps: CodeDeps) {
+    this.approval = new Approval(this, deps);
+  }
 
   get files(): CodeFile[] {
     return this.review?.diff.files ?? [];
@@ -133,6 +140,8 @@ export class CodeStore {
     if (!this.selected) return;
     const now = this.entries.find((e) => e.path === this.selected);
     if (!now) {
+      // Being approved: that closes it.
+      if (this.approval.sending === this.selected) return;
       const title = this.review?.entry.title ?? this.selected;
       this.close();
       this.deps.notice(`${title} isn't waiting for a code review any more`);
@@ -287,9 +296,25 @@ export class CodeStore {
     return this.said.get(at) ?? { head: [], rows: new Map() };
   }
 
-  /** How many comments on the file at `at` are open. */
-  openOn(at: number): number {
-    return this.threads.filter((t) => t.file === at && !t.comment.resolved).length;
+  /** How many comments on the file at `at` are open, and how many of those hold up Approve. */
+  openOn(at: number): { open: number; blocking: number } {
+    const open = this.threads.filter((t) => t.file === at && !t.comment.resolved);
+    return { open: open.length, blocking: open.filter((t) => t.comment.blocking).length };
+  }
+
+  /** The comments that hold up Approve. */
+  get blocking(): Thread[] {
+    return this.threads.filter((t) => t.comment.blocking);
+  }
+
+  /** Takes the place of a comment in hand, unfolding its file for a line. */
+  showThread({ file, row }: Thread): void {
+    if (file === null) this.move = { to: "top" };
+    else if (row === null) this.goTo(file);
+    else {
+      this.fold(this.files[file], false);
+      this.goToLine(file, row);
+    }
   }
 
   /** The box for a new comment, when it is there. */
@@ -344,7 +369,7 @@ export class CodeStore {
 
   /** <esc> in the box: closes it, keeping what was typed for when it opens again. */
   closeBox(): void {
-    if (this.draft.trim()) this.deps.notice("Your comment isn't saved yet: it is kept here, for when you open that box again");
+    if (!isBlank(this.draft)) this.deps.notice("Your comment isn't saved yet: it is kept here, for when you open that box again");
     this.box = null;
   }
 
@@ -352,7 +377,7 @@ export class CodeStore {
   async save(): Promise<void> {
     const box = this.box;
     const text = this.draft;
-    if (!box || this.saving || !text.trim()) return;
+    if (!box || this.saving || isBlank(text)) return;
     this.saving = true;
     const done = await this.edit(() => {
       if ("anchor" in box) return { kind: "comment", ...box.anchor, text };
@@ -379,6 +404,11 @@ export class CodeStore {
     if (!file) return;
     const done = await this.edit(() => ({ kind: "viewed", path: file.path, viewed: !this.isViewed(file) }));
     if (done) delete this.folds[file.path];
+  }
+
+  /** When the edits asked for so far are done. */
+  async settled(): Promise<void> {
+    await this.edits;
   }
 
   /** Changes the review's Page after the edits before it (`what` is asked for then); whether it did. */

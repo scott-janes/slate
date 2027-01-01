@@ -1,8 +1,8 @@
 // The fake backend's state (one per `fakeBackend`): every Space's Pages,
 // the settings, history, REVIEW, agents, pins, and the helpers over them.
-import { type Activity, type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewPage, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
+import { type Activity, type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
-import { type Call, type FakeHistory, type FakeOptions, type Kept, FAKE_MODEL_BYTES, defaultSettings, fakeCatalog, spaceInfo } from "./defaults";
+import { type Call, type FakeHistory, type FakeOptions, type FakeReviewPage, type Kept, FAKE_MODEL_BYTES, defaultSettings, fakeCatalog, spaceInfo } from "./defaults";
 
 /** What a command handler answers for a command that isn't its area's. */
 export const UNHANDLED = Symbol("unhandled");
@@ -51,7 +51,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
   const reviewGate = new Set(options.reviewGate ?? []);
   /** The code reviews' own Pages, by the path of their ticket or plan. */
-  const codePages: Record<string, ReviewPage> = {};
+  const codePages: Record<string, FakeReviewPage> = {};
   for (const [path, said] of Object.entries(options.codeComments ?? {})) {
     const comments = (said.comments ?? []).map((c, i) => ({ id: `${i + 1}:c${i + 1}`, location: null, quote: null, at: null, resolved: false, replies: [], ...c }));
     codePages[path] = { path: reviewPageOf(path), comments, viewed: said.viewed ?? [] };

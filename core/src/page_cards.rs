@@ -12,7 +12,7 @@ use crate::cards::{Card, DEFAULT_AGENT, PageContext, RoundCount, TODO_PAGE, Task
 use crate::claude::SwCommand;
 use crate::format::Document;
 use crate::grill;
-use crate::pages::{Author, PageError, Written};
+use crate::pages::{Author, Page, PageError, Written};
 use crate::spaces::Space;
 
 pub use crate::rollup::{RolledTicket, Rollup, TicketGroup};
@@ -803,6 +803,17 @@ impl Space {
         by: Author,
         today: Date,
     ) -> Result<EditedPage, PageCardError> {
+        self.set_read_page(&self.read(path)?, edit, by, today)
+    }
+
+    /// [`Space::set_page`] on a Page already read: refused when it changed since.
+    pub(crate) fn set_read_page(
+        &self,
+        page: &Page,
+        edit: &PageEdit,
+        by: Author,
+        today: Date,
+    ) -> Result<EditedPage, PageCardError> {
         if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
             return Err(PageCardError::BadPriority { value: priority });
         }
@@ -820,7 +831,6 @@ impl Space {
         if edit.column.is_none() && edit.priority.is_none() && edit.done.is_none() {
             return Err(PageCardError::NothingToChange);
         }
-        let page = self.read(path)?;
         let doc = page.document();
         if doc.value("type") == Some(crate::code_review::PAGE_TYPE) {
             return Err(PageCardError::CodeReview {

@@ -310,7 +310,11 @@ is `space-format/` (start at its `index.md`).
   heading, and a comment is named by its line and a hash of what it says.
   `code_review/edits.rs` finds that Page by what it is of, makes it when a
   build didn't, and writes it (`Space::code_review_page`,
-  `Space::edit_code_review`). Such a Page is never a card (`page_cards.rs`),
+  `Space::edit_code_review`). Which comments hold up Approve is on each
+  (`Comment::blocking`: open, and no `NBD:`), so the UI reads no prefix;
+  `code_review/approve.rs` (`Space::approve_code_review`) moves the ticket or
+  plan to Done through `set_page`'s own write, refused when the commits or
+  the blocking comments aren't those the user was shown (`Seen`). Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
 - `code_diff.rs` is what two commits differ by (`changes`): the files
   (added, modified, deleted, renamed) with both texts, hunks from
@@ -493,7 +497,8 @@ is `space-format/` (start at its `index.md`).
   - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`),
     async commands: they read every card or run git; and the review's own
     Page (`code_review_page`, `edit_code_review`, which returns it as it is
-    after).
+    after). `approve_code_review` writes as the Board's `set_page` does, so the
+    watcher's batch moves runs, worktrees and windows on as for that.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -871,7 +876,9 @@ is `space-format/` (start at its `index.md`).
   screen by `Lazy.svelte`; comments stand between parts, always drawn),
   `segments.ts` which rows show, how high they are and which line each is,
   `threads.ts` where each comment shows (`placeOf`), `Threads.svelte`,
-  `Thread.svelte`, `CommentBox.svelte` and `Viewed.svelte`, `keys.ts`.
+  `Thread.svelte`, `CommentBox.svelte` (`nit.ts`: its `NBD:`) and `Viewed.svelte`, `keys.ts`.
+  `approval.svelte.ts` (`code.approval`) is Approve, with what the user was
+  shown when they asked, `Approve.svelte` its question over open comments.
   `ctx.reviewCode(path)` opens one from anywhere.
 - **Pipeline and stack** are `lib/plan/PlanViews.svelte` (the Board's
   `i`/`s`, filling the view like a grill round; `plan_pipeline`,

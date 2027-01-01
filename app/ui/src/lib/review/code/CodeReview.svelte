@@ -5,7 +5,9 @@
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
-  // ticks it as viewed; <esc> goes back to REVIEW's Pages. The state is the window's `CodeStore` (`ctx.code`).
+  // ticks it as viewed; `gA` approves it all (`Approve.svelte` asks first when
+  // comments are open); <esc> goes back to REVIEW's Pages. The state is the
+  // window's `CodeStore` (`ctx.code`).
   import { tick } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -13,6 +15,7 @@
   import type { ModeViewProps } from "../../modes";
   import { pressFrom } from "../../press";
   import { reviewKeys } from "../keys";
+  import Approve from "./Approve.svelte";
   import CodeFileDiff from "./CodeFileDiff.svelte";
   import FileList from "./FileList.svelte";
   import { CODE_KEYS, LINE_ARROWS } from "./keys";
@@ -23,8 +26,10 @@
   const review = $derived(code.review);
   const files = $derived(code.files);
   const counts = $derived(files.reduce((c, f) => ({ added: c.added + f.added, removed: c.removed + f.removed }), { added: 0, removed: 0 }));
+  const asking = $derived(code.approval.asking);
   const short = (sha: string) => sha.slice(0, 7);
 
+  let host = $state<HTMLElement>();
   let scroller = $state<HTMLElement>();
   let list = $state<FileList>();
 
@@ -41,6 +46,7 @@
     const move = code.move;
     if (!move) return;
     void tick().then(() => {
+      if (move.to === "top") return void scroller?.scrollTo?.({ top: 0 });
       const section = scroller?.querySelector<HTMLElement>(`[data-code-file="${code.file}"]`);
       const row = move.to === "file" ? null : section?.querySelector<HTMLElement>("[data-in-hand]");
       if (row) row.scrollIntoView?.({ block: move.to === "hunk" ? "center" : "nearest" });
@@ -71,6 +77,8 @@
           return code.commentFile();
         case "viewed":
           return void code.toggleViewed();
+        case "approve":
+          return void code.approval.start();
         case "back":
           return code.close();
       }
@@ -88,7 +96,7 @@
   const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
-<div class="code-review" role="region" aria-label="Code review">
+<div class="code-review" role="region" aria-label="Code review" bind:this={host}>
   <header class="flex h-11 shrink-0 items-center gap-2.5 border-b border-chrome-border px-[18px] text-[13px]">
     <CodeIcon size={16} strokeWidth={1.5} class="shrink-0 text-[var(--modes-review)]" aria-hidden="true" />
     {#if review}
@@ -112,6 +120,13 @@
       </span>
       <button class="btn btn-secondary btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
       <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
+      <button
+        class="btn btn-primary btn-sm"
+        data-action="code-review.approve"
+        title="Move this {review.entry.kind} to Done (gA)"
+        disabled={!!code.approval.sending}
+        onclick={pressing("gA")}>Approve <kbd>gA</kbd></button
+      >
     {:else}
       <span class="truncate text-chrome-muted">{code.failed ? "Code review" : "Reading the change…"}</span>
       <span class="flex-1"></span>
@@ -140,6 +155,9 @@
     </div>
   {/if}
 </div>
+{#if asking}
+  <Approve {code} comments={asking} onclose={() => host?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true })} />
+{/if}
 
 <style>
   .code-review {

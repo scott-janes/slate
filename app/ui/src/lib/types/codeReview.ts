@@ -62,7 +62,12 @@ export interface CodeComment {
   id: string;
   /** null: on the whole change. */
   location: CodeLocation | null;
+  /** What it says, a nit's `NBD:` left out. */
   text: string;
+  /** A suggestion (`NBD:`). */
+  nit: boolean;
+  /** It holds up Approve. */
+  blocking: boolean;
   /** The line it was made on, as it read then. */
   quote: string | null;
   /** The commit its line is counted in. */
@@ -85,6 +90,13 @@ export type ReviewEdit =
   | { kind: "reply"; id: string; text: string }
   | { kind: "resolve"; id: string; resolved: boolean }
   | { kind: "viewed"; path: string; viewed: boolean };
+
+/** What the user had before them when they approved (slate-core `code_review::Seen`). */
+export interface CodeSeen {
+  range: ReviewRange;
+  /** The ids of the blocking comments they approved in spite of. */
+  comments: string[];
+}
 
 export interface CodeReview {
   entry: CodeEntry;

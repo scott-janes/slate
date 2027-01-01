@@ -1,10 +1,12 @@
 <script lang="ts">
   // The box a comment or a reply of a code review is typed in. What is
   // typed is the store's draft, so closing the box (or losing it to a new
-  // change) loses nothing. ⌘↵ saves it, <esc> closes the box.
+  // change) loses nothing. ⌘↵ saves it, <esc> closes the box. Nit
+  // (⌘I) starts a comment with `NBD:`, as typing that does, or takes it off.
   import { onMount } from "svelte";
   import { isCmd, keysHere } from "../../platform";
   import type { Box, CodeStore } from "./codeStore.svelte";
+  import { NIT, isBlank, nitMark } from "./nit";
 
   interface Props {
     code: CodeStore;
@@ -13,7 +15,8 @@
   let { code, box }: Props = $props();
 
   let field: HTMLTextAreaElement;
-  const empty = $derived(!code.draft.trim());
+  const empty = $derived(isBlank(code.draft));
+  const mark = $derived(nitMark(code.draft));
 
   onMount(() => field.focus());
 
@@ -33,7 +36,19 @@
     });
   }
 
+  /** The cursor stays where it was in what is typed. */
+  function toggleNit() {
+    field.setRangeText(mark ? "" : NIT, 0, mark.length, "preserve");
+    code.draft = field.value;
+    field.focus();
+  }
+
   function key(e: KeyboardEvent) {
+    if (!("reply" in box) && e.key.toLowerCase() === "i" && isCmd(e) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      return toggleNit();
+    }
     const saves = e.key === "Enter" && isCmd(e);
     if (!saves && e.key !== "Escape") return;
     e.preventDefault();
@@ -56,6 +71,12 @@
   <div class="mt-2 flex items-center gap-2">
     <button class="btn btn-primary btn-sm" disabled={empty || code.saving} onclick={save}>{"reply" in box ? "Reply" : "Comment"} <kbd>{keysHere("⌘↵")}</kbd></button>
     <button class="btn btn-quiet btn-sm" onclick={close}>Cancel <kbd>&lt;esc&gt;</kbd></button>
+    {#if !("reply" in box)}
+      <span class="flex-1"></span>
+      <button class="btn btn-quiet btn-sm" aria-pressed={!!mark} title="A suggestion: the agent may leave it, and it never holds up Approve" onclick={toggleNit}
+        >Nit <kbd>{keysHere("⌘I")}</kbd></button
+      >
+    {/if}
   </div>
 </div>
 

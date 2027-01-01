@@ -164,7 +164,7 @@ worktree, terminal and session. As each ticket reaches Done, slate
 starts the tickets it unblocked (a toast names each), until every
 ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
 nothing and keeps its slot, also one waiting for its
-[code review](09-review-and-history.md#code-reviews): mark it Done and the
+[code review](09-review-and-history.md#code-reviews): approve it and the
 run goes on. On the Board, the plan card's ▶ starts the
 same run.
 
@@ -176,7 +176,7 @@ id. The next starts when the last reaches Done. The run stops with a
 toast as soon as a ticket goes to Blocked or Awaiting you, or when the
 next one waits on a ticket outside the run ("Run stopped: TICK-003 waits
 on TICK-005"); Run again picks up from there. With code reviews on, that
-is after each ticket: mark it Done, then Run. Each ticket gets a new session. With a single ticket left,
+is after each ticket: approve it, then Run. Each ticket gets a new session. With a single ticket left,
 Run builds it as before.
 
 A run lives while slate is open: after a restart, Run again picks up from

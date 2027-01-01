@@ -46,11 +46,7 @@ impl Space {
         today: Date,
     ) -> Result<EditedReview, CodeReviewError> {
         let of = self.read(path)?;
-        let card = PageCard::read(self.name(), of.path(), of.text())
-            .filter(|c| c.code_review.is_some() && self.code_review_on(&self.project_map(), c))
-            .ok_or_else(|| CodeReviewError::NotWaiting {
-                page: of.path().to_string(),
-            })?;
+        let card = self.waiting(&of)?;
         let written = match self.find_review_page(of.path()) {
             Some(at) => {
                 let page = self.read(&at)?;

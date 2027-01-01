@@ -25,6 +25,7 @@ const NOT_SLATES: Record<string, string> = {
   "<tab>": "the picker: mark; capture: Todo or Note",
   "<c-q>": "the picker: the marked Pages as the Buffers list",
   "⌘V": "macOS: paste",
+  "⌘I": "a code review's comment box: Nit",
   "<c-x>": "Words: how a Control key is written",
   "⌘": "Words: the Command key",
 };

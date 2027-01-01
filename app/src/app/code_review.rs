@@ -1,5 +1,6 @@
 //! Code reviews (`slate_core::code_review`): the Pages waiting for one,
-//! what changed in their project's repository, and the review's own Page.
+//! what changed in their project's repository, the review's own Page, and
+//! approving one.
 
 use slate_core::runner::CommandRunner;
 
@@ -41,6 +42,23 @@ impl WindowSpace<'_> {
                 self.wrote(written);
             }
             Ok(edited.page)
+        })
+    }
+
+    /// Moves the Page at `path` to Done, as [`WindowSpace::set_page`] does,
+    /// if its code is what was `seen`.
+    pub fn approve_code_review(
+        &self,
+        path: &str,
+        seen: &Seen,
+        today: Date,
+    ) -> CommandResult<PageCard> {
+        self.with(|space| {
+            let edited = space
+                .approve_code_review(path, seen, Author::User, today)
+                .map_err(message)?;
+            self.wrote(&edited.written);
+            Ok(edited.card)
         })
     }
 }

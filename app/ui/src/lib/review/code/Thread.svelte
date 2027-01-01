@@ -2,7 +2,8 @@
   // One comment of a code review with its replies: who wrote each, its text
   // as it was typed (never as HTML), Reply and Resolve. Away from its line
   // it says which it was on, with that line as it read then. A resolved one
-  // is a single line until it is shown.
+  // is a single line until it is shown, a suggestion (`NBD:`) has a nit badge
+  // and is calmer.
   import CheckIcon from "@lucide/svelte/icons/check";
   import CommentBox from "./CommentBox.svelte";
   import type { CodeStore } from "./codeStore.svelte";
@@ -33,10 +34,15 @@
   const said = $derived([{ by: "you", text: comment.text }, ...comment.replies]);
 </script>
 
-<article class="panel thread" aria-label="Comment: {comment.text.split('\n')[0]}" data-thread={thread.key}>
+{#snippet nit()}
+  {#if comment.nit}<span class="pill shrink-0" title="A suggestion: the agent may leave it, and it never holds up Approve">nit</span>{/if}
+{/snippet}
+
+<article class={["panel thread", comment.nit && "nit"]} aria-label="Comment: {comment.text.split('\n')[0]}" data-thread={thread.key}>
   {#if folded}
     <div class="thread-resolved">
       <CheckIcon size={14} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />
+      {@render nit()}
       <span class="truncate"><span class="sr-only">Resolved:{" "}</span>{comment.text}</span>
       <span class="flex-1"></span>
       <button class="btn btn-quiet btn-sm" onclick={() => (shown = true)}>Show</button>
@@ -52,6 +58,7 @@
       {#each said as s, i (i)}
         <li class="thread-said">
           <span class={["thread-by", s.by === "you" && "you"]}>{s.by}</span>
+          {#if i === 0}{@render nit()}{/if}
           <p class="thread-text">{s.text}</p>
         </li>
       {/each}
@@ -116,6 +123,9 @@
     color: var(--chrome-fg);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .nit .thread-said:first-child .thread-text {
+    color: var(--chrome-muted);
   }
   .thread-actions {
     display: flex;

@@ -61,8 +61,18 @@ has none). From then on:
 4. Say what you think of it: see [Comments on the code](#comments-on-the-code).
 5. Tick **Viewed** on a file you have read: it folds, and the list
    counts it.
-6. **Back** returns to the changed Pages. When you're happy with the code,
-   drag the card to Done: the tickets waiting on it can be built.
+6. Happy with it? **Approve** moves the ticket (or the plan) to Done, so the
+   tickets waiting on it can be built. It doesn't merge or push anything.
+   **Back** returns to the changed Pages without approving.
+
+With comments still open, Approve lists them first: click one to go to it, or
+choose **Approve anyway**. If the agent has made new commits or there is a new
+comment you haven't seen, slate shows you that instead of approving. Dragging
+the card to Done still works, and asks nothing.
+
+After a plan's last ticket is approved, the plan stays in Doing and its card
+offers **Build**: that builds nothing more, it checks that the plan did what
+you decided.
 
 slate reads the commits from the project's repo on this computer. If it
 says a commit isn't there, run `git fetch` in the repo and choose **Try
@@ -75,13 +85,17 @@ again**. Files not committed are never part of a code review.
 - **On a file:** **Comment** in the file's header.
 - **On all of it:** **Comment** at the top.
 
+**Nit** in the box marks a small thing the agent may leave. It writes `NBD:`
+("no big deal") at the start, which you can type yourself too. Nits never hold
+up Approve.
+
 **Cancel** closes the box, and what you typed is kept for when you open it
 again. All of this has keys too: see
 [Reference: keys](12-reference-keys.md).
 
 Comments show under their line, with who wrote each. **Reply** answers one
 and **Resolve** folds it away; the number beside a file is how many of its
-comments are open. A comment on a line that isn't in the change any more is in
+comments are open, coloured when one of them isn't a nit. A comment on a line that isn't in the change any more is in
 the file's header, with the line as it was.
 
 Your comments are on a Page in the plan's `reviews` folder, named like

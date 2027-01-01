@@ -176,6 +176,61 @@ describe("commenting", () => {
   });
 });
 
+describe("a nit", () => {
+  const nit = () => screen.getByRole("button", { name: /^Nit/ });
+
+  it("is the box's button or ⌘I, which write NBD: first and take it off, the cursor staying", async () => {
+    const backend = await opened();
+    await userEvent.keyboard("jcShorter?");
+    const field = (await box(/Comment on line 2/)) as HTMLTextAreaElement;
+    field.setSelectionRange(3, 3);
+    await userEvent.click(nit());
+    expect(field).toHaveValue("NBD: Shorter?");
+    expect(nit()).toHaveAttribute("aria-pressed", "true");
+    expect(field).toHaveFocus();
+    expect(field.selectionStart).toBe(8);
+
+    await fireEvent.keyDown(field, { key: "i", metaKey: true });
+    expect(field).toHaveValue("Shorter?");
+    expect(nit()).toHaveAttribute("aria-pressed", "false");
+    await fireEvent.keyDown(field, { key: "i", metaKey: true });
+    await userEvent.click(screen.getByRole("button", { name: /^Comment ⌘/ }));
+
+    const said = await thread("Shorter?");
+    expect(said).toHaveTextContent(/^you nit Shorter\?/);
+    expect(said).not.toHaveTextContent("NBD");
+    expect(said).toHaveClass("nit");
+    expect(edits(backend)).toEqual([{ kind: "comment", location: on("src/login.ts", 2), quote: "line two", at: HEAD, text: "NBD: Shorter?" }]);
+    expect(list().getByTitle("1 open comment, 1 a nit")).not.toHaveClass("blocking");
+  });
+
+  it("is also one with NBD: typed, in any case, which is never written twice", async () => {
+    await opened();
+    await userEvent.keyboard("cnbd: ");
+    const field = await box(/Comment on/);
+    expect(nit()).toHaveAttribute("aria-pressed", "true");
+    // It says nothing yet.
+    expect(screen.getByRole("button", { name: /^Comment ⌘/ })).toBeDisabled();
+    await userEvent.type(field, "in there");
+    await userEvent.click(nit());
+    expect(field).toHaveValue("in there");
+  });
+
+  it("counts among a file's open comments, which stand out when one blocks", async () => {
+    await opened({
+      comments: [
+        { text: "NBD: one", location: on("src/login.ts") },
+        { text: "Two", location: on("src/login.ts") },
+        { text: "Three", location: on("src/login.ts"), resolved: true },
+      ],
+    });
+    expect(list().getByTitle("2 open comments, 1 a nit")).toHaveClass("blocking");
+    await userEvent.click(within(await thread("Two")).getByRole("button", { name: "Reply" }));
+    await box("Reply");
+    expect(screen.queryByRole("button", { name: /^Nit/ })).toBeNull();
+  });
+});
+
 describe("threads", () => {
   const ASKED: FakeComment = {
     text: "Why?",

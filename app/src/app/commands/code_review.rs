@@ -62,3 +62,19 @@ pub fn edit_code_review(
         s.edit_code_review(&path, &edit, today)
     })
 }
+
+/// Approves the code of the Page at `path`, which goes to Done; returns its
+/// card after. Refused when there is more to see than `seen`.
+#[tauri::command]
+pub fn approve_code_review(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    seen: Seen,
+) -> CommandResult<PageCard> {
+    let today = state.clock.today();
+    on_space(&window, &state, &space, |s| {
+        s.approve_code_review(&path, &seen, today)
+    })
+}

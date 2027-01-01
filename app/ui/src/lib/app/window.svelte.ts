@@ -195,6 +195,7 @@ export class AppWindow {
   /** REVIEW's code reviews, shared by its view and sidebar. */
   readonly code = new CodeStore({
     space: () => this.space?.name ?? null,
+    coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),
   });

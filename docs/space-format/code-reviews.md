@@ -179,24 +179,32 @@ viewed: ["src/session.ts", "src/sign in.ts"]
 comments:
   - on: src/logout.ts line 12
     text: "This leaves the refresh token behind.\nClear both, as `signOut` does."
+    suggestion: false
+    blocks: true
     quote: "  clear(session.token);"
     at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
     resolved: false
     replies: ["claude: `signOut` also calls the server. Do you want that here?", "you: Yes, the same.\nWithout waiting for it."]
   - on: src/logout.ts removed line 7
     text: "Why did this check go?"
+    suggestion: false
+    blocks: false
     quote: "if (!session) return;"
     at: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
     resolved: true
     replies: ["claude: fixed in 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607"]
   - on: src/session.ts
-    text: "NBD: this file could be two."
+    text: "this file could be two."
+    suggestion: true
+    blocks: false
     quote: none
     at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
     resolved: false
     replies: []
   - on: the whole change
     text: "The names are good. Is there a test for a lost network?"
+    suggestion: false
+    blocks: true
     quote: none
     at: none
     resolved: false
@@ -219,7 +227,8 @@ below it. Ticked, it is **resolved**. In order, it holds:
    first, it is on the whole change. The path is the file's from the repo's
    root, a renamed one's new path.
 2. **Its text**, on that line and on indented lines below it. Text starting
-   `NBD:` is a suggestion ("no big deal").
+   `NBD:` (in any case) is a **suggestion** ("no big deal"), which the agent
+   may leave.
 3. `> ` and the line it was made on, as it read then (at most 300
    characters of it).
 4. `at: ` and the commit that line is counted in: the change's last commit,
@@ -248,6 +257,9 @@ space inside each end if it starts or ends with one. The line is what follows
 the last colon, if that is a number, so a path may hold colons and spaces; a
 whole file whose own name ends like a line (`notes:3`) is written with line 0
 (`` `notes:3:0` ``).
+
+A comment **blocks Approve** while it is open and isn't a suggestion, whether
+it has replies or not.
 
 slate's edits each touch only their own lines: a comment is added after the
 last one, a reply after the comment's other lines, a box ticked, `viewed:`
@@ -330,4 +342,51 @@ viewed: [src/logout.ts, "src/sign in.ts"]
 - [ ] `src/logout.ts:12` Clear both tokens.
   > clear(session.token);
   at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+## Approve
+
+Approve ends a code review: the ticket or plan goes to `status: done`, with
+`done:` and `since:` as for any [move on the Board](cards.md#moving-a-card),
+and only those lines change. It never merges or pushes, and the review's Page
+stays as it is. Dragging the card to Done does the same, without asking.
+
+slate lists the comments that [block it](#comments) first, and approves in
+spite of them when the user says so. It approves only what the user saw: if
+`review_base:` or `review_head:` has changed since the review was opened, or a
+blocking comment came in that wasn't listed, it is refused.
+
+#### Example: code-review-approved
+
+Page: `projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+project: aeris
+id: TICK-003
+status: awaiting-you
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+since: 2026-01-15
+---
+# TICK-003: Logout
+```
+
+After (approved on 2026-01-16):
+
+```markdown
+---
+type: ticket
+project: aeris
+id: TICK-003
+status: done
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+since: 2026-01-16
+done: 2026-01-16
+---
+# TICK-003: Logout
 ```

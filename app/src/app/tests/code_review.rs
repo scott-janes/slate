@@ -119,7 +119,7 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
         page["comments"][0],
         serde_json::json!({
             "id": id, "location": { "path": "a.rs", "line": 2, "old": false },
-            "text": "Why?", "quote": "two", "at": "a1b2c3d",
+            "text": "Why?", "nit": false, "blocking": true, "quote": "two", "at": "a1b2c3d",
             "resolved": false, "replies": [],
         })
     );
@@ -142,4 +142,50 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
         serde_json::to_value(notes.code_review_page(TICKET).unwrap()).unwrap(),
         page
     );
+}
+
+#[test]
+fn approving_moves_the_ticket_to_done_as_the_boards_own_move() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let space = root.path().join("notes");
+    std::fs::write(
+        space.join("_config.md"),
+        "| Repo path | Slug | Code review |\n|---|---|---|\n| ~/app | p | on |\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(space.join("projects/p/plans/v1/tickets")).unwrap();
+    let ticket =
+        |front: &str| format!("---\ntype: ticket\nstatus: {front}\n---\n# TICK-001: Two\n");
+    std::fs::write(
+        space.join(TICKET),
+        ticket("awaiting-you\nreview_head: a1b2c3d"),
+    )
+    .unwrap();
+    let (watcher, timing, rx) = watched(&config);
+    let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+    let approve = |head: &str| {
+        let seen = serde_json::json!({ "range": { "base": null, "head": head }, "comments": [] });
+        notes.approve_code_review(
+            TICKET,
+            &serde_json::from_value(seen).unwrap(),
+            "2026-12-24".parse().unwrap(),
+        )
+    };
+
+    assert!(approve("b2c3d4e").unwrap_err().starts_with("not approved"));
+    let card = approve("a1b2c3d").unwrap();
+
+    assert_eq!(card.column, slate_core::page_cards::Column::Done);
+    assert_eq!(
+        std::fs::read_to_string(space.join(TICKET)).unwrap(),
+        ticket("done\nreview_head: a1b2c3d\ndone: 2026-12-24\nsince: 2026-12-24")
+    );
+    // The watcher's batch is what the Board, runs and worktrees go by.
+    let batch = next_batch(&watcher, &timing, &rx, &[TICKET]);
+    assert_eq!(
+        batch.changes,
+        [change(TICKET, ChangeKind::Changed, Origin::Own)]
+    );
+    assert!(notes.code_reviews().unwrap().is_empty());
 }

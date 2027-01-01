@@ -1,7 +1,8 @@
 // The fake backend's commands for code reviews.
-import { type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type CodeEntry, type CodeFile, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
+import { boardCommands } from "./board";
 import { fakeLinkedCards, front } from "./rules";
 import { type FakeState, UNHANDLED, reviewPageOf } from "./state";
 
@@ -22,12 +23,29 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
     case "edit_code_review":
       F.shown(args.space);
       return editPage(F, args.path as string, args.edit as ReviewEdit);
+    case "approve_code_review": {
+      const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
+      if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
+      const seen = args.seen as CodeSeen;
+      if (seen.range.head !== entry.range.head) throw "not approved: the build has made new commits since you opened this review. Here they are";
+      if (page(F, entry.path).comments.some((c) => c.blocking && !seen.comments.includes(c.id)))
+        throw "not approved: an open comment came in that you hadn't seen. Look at it, then approve again";
+      return boardCommands(F, "set_page", { space: args.space, path: args.path, edit: { column: "done" } });
+    }
     default:
       return UNHANDLED;
   }
 }
 
-const page = (F: FakeState, path: string): ReviewPage => structuredClone(F.codePages[path] ?? { path: null, comments: [], viewed: [] });
+/** What the fake keeps, read as slate-core reads a Page: nits by their `NBD:`. */
+function page(F: FakeState, path: string): ReviewPage {
+  const kept = structuredClone(F.codePages[path] ?? { path: null, comments: [], viewed: [] });
+  const comments = kept.comments.map((c) => {
+    const nit = /^nbd:/i.test(c.text);
+    return { ...c, text: nit ? c.text.slice(4).trim() : c.text, nit, blocking: !c.resolved && !nit };
+  });
+  return { ...kept, comments };
+}
 
 /** As slate-core's `edit_code_review`, on what the fake keeps instead of a Page's text. */
 function editPage(F: FakeState, path: string, edit: ReviewEdit): ReviewPage {

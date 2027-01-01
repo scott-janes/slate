@@ -127,9 +127,11 @@ fn as_yaml(page: &ReviewPage) -> String {
             .map(|r| format!("{:?}", format!("{}: {}", r.by, r.text)))
             .collect();
         out += &format!(
-            "  - on: {}\n    text: {:?}\n    quote: {}\n    at: {}\n    resolved: {}\n    replies: [{}]\n",
+            "  - on: {}\n    text: {:?}\n    suggestion: {}\n    blocks: {}\n    quote: {}\n    at: {}\n    resolved: {}\n    replies: [{}]\n",
             on(c),
             c.text,
+            c.nit,
+            c.blocking,
             c.quote
                 .as_ref()
                 .map_or("none".to_string(), |q| format!("{q:?}")),
@@ -340,11 +342,55 @@ fn any_path_is_read_back_as_it_was() {
 }
 
 #[test]
+fn only_open_comments_that_arent_suggestions_block_approve() {
+    let read = comments(
+        "\n- [ ] `a.rs:1` Why?\n- [x] `a.rs:2` Done.\n- [ ] `a.rs:3` NBD: a shorter name?\n- [ ] nbd:typed fast\n- [x] NBD: done too\n- [ ] `a.rs:4` Not NBD: fix it\n- [ ] Answered\n  - claude: fixed\n- [ ] é—é\n",
+    );
+
+    let read: Vec<_> = read
+        .iter()
+        .map(|c| (c.text.as_str(), c.nit, c.blocking))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("Why?", false, true),
+            ("Done.", false, false),
+            ("a shorter name?", true, false),
+            ("typed fast", true, false),
+            ("done too", true, false),
+            ("Not NBD: fix it", false, true),
+            ("Answered", false, true),
+            ("é—é", false, true),
+        ]
+    );
+}
+
+#[test]
+fn a_suggestion_is_written_with_its_nbd_and_read_without() {
+    let env = space();
+    let page = edit(&env, comment(None, None, "NBD: shorter?\nOr not."));
+    assert_eq!(page.comments[0].text, "shorter?\nOr not.");
+    assert!(page.comments[0].nit);
+    assert!(
+        env.contents(PAGE)
+            .contains("\n- [ ] NBD: shorter?\n  Or not.\n")
+    );
+    // Its id still finds it.
+    let page = edit(&env, resolve(&page.comments[0].id, true));
+    assert!(page.comments[0].resolved);
+}
+
+#[test]
 fn a_comment_that_says_nothing_or_is_nowhere_is_refused() {
     let env = space();
     let refused = |e| edit_of(&env, TICKET, e).unwrap_err();
     assert_eq!(
         refused(comment(None, None, " \n\t")),
+        "the comment is empty"
+    );
+    assert_eq!(
+        refused(comment(None, None, "nbd: \n")),
         "the comment is empty"
     );
     for path in ["", "/etc/passwd", "../a", "a/../b", "a\nb", "a//b"] {

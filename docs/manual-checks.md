@@ -57,7 +57,8 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     files opens and scrolls without a pause, and nothing jumps. Comment on a
     line, then ask Claude to reply on the review's Page: the answer shows
     under the line while the review is open, and a comment you are typing
-    meanwhile stays.
+    meanwhile stays. **Approve** with that comment open lists it; Approve
+    anyway moves the card to Done, and a parallel run starts the next ticket.
 
 ## Updating
 

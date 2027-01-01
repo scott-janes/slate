@@ -136,13 +136,18 @@ finished (§4's fixes committed; a trunk worktree merged back, §5):
    (`nb.list` the folder) → leave it exactly as it is: it holds their
    comments. None → `nb.write` it, empty, as in `layout.md` (“Code review
    page”).
-4. Write `## Outcome` and `## Follow-up` and tick the criteria as in
+4. No tickets: run the plan's fulfilment check (**Plan finished** below)
+   now, since nothing runs after the user approves. All **met** → go on;
+   leave the plan's `done` to them. Anything else → the plan stays `doing`
+   with its `## Fixes` as there, and there is no code review yet: stop.
+5. Write `## Outcome` and `## Follow-up` and tick the criteria as in
    **Done** below, then `nb.status(ticket, awaiting-you)` instead of
    `done` (no tickets: the plan; a spec waits with it).
-5. Report that the code waits in slate's REVIEW, and stop: the user marks
-   it `done`. What it blocks stays blocked until then, and so does the
-   fulfilment check: it runs once every ticket is `done`, when the user
-   runs build on the plan again or asks for it.
+6. Report that the code waits in slate's REVIEW, and stop: the user
+   approves it there, which makes it `done`. What it blocks stays blocked
+   until then. With tickets, the fulfilment check runs once every one is
+   `done`: when the user runs build on the plan (slate's Board offers it),
+   there is nothing left to build, only that check.
 
 Nothing was committed → there is nothing to review: end as without Code
 review.

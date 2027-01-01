@@ -1,6 +1,7 @@
 <script lang="ts">
   // The changed files of a code review: what happened to each, its changed
-  // lines, its open comments and its viewed tick. A click goes to the file.
+  // lines, its open comments (in the accent when one holds up Approve) and its
+  // viewed tick. A click goes to the file.
   import type { CodeStore } from "./codeStore.svelte";
   import { dirOf, nameOf, statusOf } from "./files";
   import Viewed from "./Viewed.svelte";
@@ -8,6 +9,10 @@
   let { code }: { code: CodeStore } = $props();
   const files = $derived(code.files);
   const viewed = $derived(files.filter((f) => code.isViewed(f)).length);
+
+  /** "3 open comments, 1 a nit" */
+  const countTitle = (open: number, nits: number) =>
+    `${open} open ${open === 1 ? "comment" : "comments"}${nits ? `, ${nits} ${nits === 1 ? "a nit" : "nits"}` : ""}`;
 
   let list = $state<HTMLElement>();
   /** The view scrolls it to the file in hand. */
@@ -22,7 +27,7 @@
     {files.length === 1 ? "file" : "files"}{viewed ? `, ${viewed} viewed` : ""}
   </p>
   {#each files as file, at (file.path)}
-    {const open = $derived(code.openOn(at))}
+    {const { open, blocking } = $derived(code.openOn(at))}
     <div class="flex items-center gap-1">
       <Viewed {code} {file} {at} />
       <button
@@ -34,7 +39,9 @@
         <span class="code-status" style:color={statusOf(file).color} title={statusOf(file).label}>{statusOf(file).letter}</span>
         <span class="code-name">{nameOf(file.path)}</span>
         <span class="code-dir">{dirOf(file.path).slice(0, -1)}</span>
-        {#if open}<span class="count flex-none text-center" title="{open} open {open === 1 ? 'comment' : 'comments'}">{open}</span>{/if}
+        {#if open}
+          <span class={["count flex-none text-center", blocking && "blocking"]} title={countTitle(open, open - blocking)}>{open}</span>
+        {/if}
         {#if file.added || file.removed}
           <span class="code-count"><span class="text-[var(--diff-add)]">+{file.added}</span> <span class="text-[var(--diff-del)]">-{file.removed}</span></span>
         {/if}
@@ -53,6 +60,10 @@
   }
   .seen .code-name {
     color: var(--chrome-muted);
+  }
+  .count.blocking {
+    background: color-mix(in srgb, var(--chrome-accent) 18%, transparent);
+    color: var(--chrome-fg);
   }
   .code-status {
     width: 12px;
