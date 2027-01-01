@@ -5,6 +5,18 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **One ticket, one computer:** in a Space with Auto-sync on, a Build first
+  takes its ticket for all your computers, and its card says **Building on
+  Laptop** on each. **Build anyway** takes it over. With your Git server out
+  of reach a Build still starts, and says so. The name is in Settings →
+  Agents. An older slate takes no notice, so update each computer.
+- **`start_run` in `slate mcp`:** a step can be sent to an agent on another
+  computer: the agent asks slate there where the ticket, the skill and the
+  project's repo are, and slate answers once the newest ticket has arrived.
+  Nothing in slate sends one yet.
+
+## 0.4.0 — 2026-12-31
+
 - **slate updates itself:** it looks for a new version when it opens and once
   a day, and says when there is one, with **Restart to update** and what's
   new. Nothing is installed until you choose it, and it says first if an
@@ -52,11 +64,6 @@ version (`make version V=…` sets it everywhere).
   server: what it held when it came counts as reviewed, until the computer
   the Space began on has shared its reviews. Clones made before this update
   are put right too.
-
-- **`start_run` in `slate mcp`:** a step can be sent to an agent on another
-  computer: the agent asks slate there where the ticket and the skill are, and
-  slate answers once the newest ticket has arrived. Nothing in slate sends one
-  yet.
 
 ## 0.3.1 — 2026-12-31
 

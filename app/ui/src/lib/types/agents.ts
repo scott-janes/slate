@@ -56,6 +56,8 @@ export interface AgentsSettings {
   sw_skills: string;
   /** What a plan's Run does by default: `auto` runs 2+ ready tickets in parallel; `one` builds one ticket. */
   run_mode: "auto" | "one";
+  /** What this computer is called on a ticket it builds in a synced Space; empty: the system's name for it. */
+  computer: string;
   /** A parallel run's most tickets building at once. */
   max_at_once: number;
   /** A plan Done more than this many days has its sessions cleaned up; 0 never. */
@@ -98,6 +100,8 @@ export interface AgentInfo {
 export interface AgentsView {
   agents: AgentInfo[];
   settings: AgentsSettings;
+  /** What this computer is called while `settings.computer` is empty. */
+  computer: string;
 }
 
 /** One Connect check: CLI found, slate MCP connected, sw skills available. */

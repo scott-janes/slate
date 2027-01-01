@@ -33,6 +33,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const settings = F.settings.agents ?? defaultAgents();
       return {
         settings,
+        computer: "Laptop",
         agents: (["claude", "opencode", "t3"] as const).map((name) => ({
           name,
           label: { claude: "Claude Code", opencode: "OpenCode", t3: "T3 Code" }[name],

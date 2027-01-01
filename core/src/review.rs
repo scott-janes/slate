@@ -609,13 +609,14 @@ const FINISHED_DAYS: i64 = 7;
 
 /// Frontmatter keys slate and the agents write as status bookkeeping: a
 /// change to these alone isn't a change to review.
-const BOOKKEEPING: [&str; 6] = [
+const BOOKKEEPING: [&str; 7] = [
     "status",
     "stage",
     "done",
     "priority",
     "since",
     "blocked_reason",
+    "building",
 ];
 
 /// `base` with `current`'s bookkeeping keys: `current`'s frontmatter, in

@@ -50,7 +50,10 @@ age on the Board; again `set_page` does it, files mode writes it). Optional
 `priority: 1|2|3` (1 = top) in the frontmatter orders a column, then
 `since:`, oldest first. A card moved to Blocked carries why in one line,
 `blocked_reason: <why>` (`nb.status(page, blocked, "<why>")`); leaving
-Blocked removes it.
+Blocked removes it. `building: <computer> <id>` on a card in Doing is
+slate's: the computer that builds it, written when a Build starts there.
+Never write or change it; leaving Doing removes it (`set_page` does it, in
+files mode do it yourself).
 
 Inside a Page, task lines are **plain checklists** (`- [ ] …`, no
 attributes): acceptance criteria, fixes, candidates. They show as the card's

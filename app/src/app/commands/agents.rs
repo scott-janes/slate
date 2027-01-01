@@ -187,7 +187,9 @@ fn start_ticket_run(
     let results = on_space_starting(window, state, space, |s| {
         state
             .ticket_runs
-            .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
+            .start(&claiming(s, state), run, &state.agent_env, &|req| {
+                run_saying(window, state, req)
+            })
     })?;
     let (runs, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
     let runs: Vec<_> = runs.into_iter().filter_map(Result::ok).collect();
@@ -691,10 +693,9 @@ fn start_run(
     let agent = agent.as_deref().map(agent_named).transpose()?;
     let held = uncommitted(state, space);
     on_space_starting(window, state, space, |s| {
-        let request =
-            s.with_uncommitted(held)
-                .prepare_run(path, agent, mode, purpose, &state.agent_env)?;
-        state.agents.run(request)
+        let s = claiming(s.with_uncommitted(held), state);
+        let request = s.prepare_run(path, agent, mode, purpose, &state.agent_env)?;
+        s.launch(request, |req| run_saying(window, state, req))
     })
 }
 

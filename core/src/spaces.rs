@@ -321,9 +321,14 @@ impl SpacesConfig {
             file: file.clone(),
             source,
         })?;
+        let computer = crate::claim::computer_name(&parsed.agents.computer);
         if parsed.space.is_empty() {
+            let built_in = self.space(BUILT_IN_NAME, BUILT_IN_PATH, true, McpAccess::ReadWrite);
             return Ok(Spaces {
-                spaces: vec![self.space(BUILT_IN_NAME, BUILT_IN_PATH, true, McpAccess::ReadWrite)],
+                spaces: vec![Space {
+                    computer,
+                    ..built_in
+                }],
                 home: self.home.clone(),
             });
         }
@@ -332,6 +337,7 @@ impl SpacesConfig {
             .into_iter()
             .map(|s| Space {
                 repos: s.repos,
+                computer: computer.clone(),
                 ..self.space(&s.name, &s.path, s.default, s.mcp)
             })
             .collect();
@@ -486,6 +492,15 @@ pub(crate) enum TableError {
 struct ConfigFile {
     #[serde(default)]
     space: Vec<SpaceEntry>,
+    #[serde(default)]
+    agents: AgentsTable,
+}
+
+/// `[agents] computer` (the rest is `settings`'s): every Space knows it.
+#[derive(Default, Deserialize)]
+struct AgentsTable {
+    #[serde(default)]
+    computer: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -642,6 +657,7 @@ pub struct Space {
     default: bool,
     mcp: McpAccess,
     repos: BTreeMap<String, String>,
+    computer: String,
 }
 
 impl Space {
@@ -654,7 +670,14 @@ impl Space {
             default,
             mcp,
             repos: BTreeMap::new(),
+            computer: crate::claim::computer_name(""),
         }
+    }
+
+    /// This computer's name, as the tickets it builds say it (`[agents]
+    /// computer`, else the system's).
+    pub fn computer(&self) -> &str {
+        &self.computer
     }
 
     /// Where each project's repo is on this computer, as written, by slug,

@@ -479,7 +479,7 @@ impl Space {
             after_their_plans(out)
                 .into_iter()
                 .cloned()
-                .map(BoardCard::Page)
+                .map(|c| BoardCard::Page(Box::new(c)))
                 .collect()
         };
         let window = DoneRange::from(filter.done);
@@ -499,23 +499,27 @@ impl Space {
             awaiting: column(Column::AwaitingYou),
             in_progress: column(Column::Doing),
             blocked: column(Column::Blocked),
-            done: done.into_iter().cloned().map(BoardCard::Page).collect(),
+            done: done
+                .into_iter()
+                .cloned()
+                .map(|c| BoardCard::Page(Box::new(c)))
+                .collect(),
             recent: Vec::new(),
             facets: Facets::default(),
             modified: Default::default(),
         };
         let mut recent: Vec<(i64, BoardCard)> = recent
             .into_iter()
-            .map(|(c, m)| (*m, BoardCard::Page(c.clone())))
+            .map(|(c, m)| (*m, BoardCard::Page(Box::new(c.clone()))))
             .collect();
         if let Some(todos) = todos {
-            let line = |cards: Vec<Card>| cards.into_iter().map(BoardCard::Line);
+            let line = |cards: Vec<Card>| cards.into_iter().map(|c| BoardCard::Line(Box::new(c)));
             board.todo.extend(line(todos.todo));
             board.in_progress.extend(line(todos.in_progress));
             board.done.extend(line(todos.done));
             recent.extend(todos.recent.into_iter().map(|c| {
                 let m = todos.modified.get(&c.path).copied().unwrap_or(0);
-                (m, BoardCard::Line(c))
+                (m, BoardCard::Line(Box::new(c)))
             }));
             modified.extend(todos.modified);
             let merge = |a: &mut Vec<String>, b: Vec<String>| {

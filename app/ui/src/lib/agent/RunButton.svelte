@@ -15,7 +15,7 @@
   import { latest } from "../latest";
   import { openLabel } from "./names";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
-  import { ANYWAY_LABEL, WORKTREE_LABEL, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
+  import { WORKTREE_LABEL, anywayLabel, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
 
   interface Props {
     agents: AgentStore;
@@ -98,7 +98,7 @@
   const items: Item[] = $derived([
     ...(held
       ? offersAnyway(step?.guard)
-        ? [{ id: "anyway", label: ANYWAY_LABEL, run: () => onrun(null, undefined, true), needsAgent: true }]
+        ? [{ id: "anyway", label: anywayLabel(step?.guard), run: () => onrun(null, undefined, true), needsAgent: true }]
         : offersWorktree(step?.guard) && onworktree
           ? [{ id: "worktree", label: WORKTREE_LABEL, run: onworktree, needsAgent: true }]
           : []

@@ -340,6 +340,16 @@ describe("Settings → Agents", () => {
 
   const fieldset = (agent: string) => document.querySelector(`fieldset[data-agent=${agent}]`) as HTMLElement;
 
+  it("this computer's name is the system's until one is given", async () => {
+    const backend = await openAgents();
+    const field = await screen.findByLabelText("This computer's name");
+    await waitFor(() => expect(field).toHaveAttribute("placeholder", "Laptop"));
+
+    await userEvent.type(field, " Desk {Tab}");
+
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { computer: "Desk" } } }));
+  });
+
   it("chooses the default agent, tests the CLI with --version only, and shows the exact commands", async () => {
     const backend = await openAgents();
     await waitFor(() => expect(fieldset("claude")).not.toBeNull());

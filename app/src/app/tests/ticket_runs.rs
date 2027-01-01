@@ -136,7 +136,11 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
 
     // TICK-020 Done: TICK-022 (unblocked) starts in its worktree.
     ticket(root.path(), 20, "status: done\n");
-    let next = ticket_runs.advance(&notes(&config), &env, &start);
+    let next = ticket_runs.advance(&notes(&config), &env, &|req| {
+        // The watcher's thread asks this while a start waits for a remote.
+        assert_eq!(ticket_runs.active("notes"), 1);
+        runs.run(req)
+    });
     assert_eq!(next.len(), 1);
     let next = next[0].started().unwrap().clone();
     assert_eq!(next.ticket.as_deref(), Some(T22));

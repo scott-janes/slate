@@ -268,6 +268,9 @@ pub struct CardInfo {
     /// While Blocked: why (frontmatter `blocked_reason:`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked_reason: Option<String>,
+    /// While Doing: the computer that builds it (frontmatter `building:`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub building: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -316,6 +319,7 @@ impl From<PageCard> for CardInfo {
             done_date: c.done_date.map(|d| d.to_string()),
             since: c.since.map(|d| d.to_string()),
             blocked_reason: c.blocked_reason.map(String::from),
+            building: c.building.map(String::from),
             progress: RoundCountInfo {
                 open: c.progress.open,
                 total: c.progress.total,

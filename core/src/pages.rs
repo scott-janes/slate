@@ -125,6 +125,17 @@ impl Written {
         }
     }
 
+    /// The Page at `path` now holds `text`, put there by git for slate.
+    pub(crate) fn landed(space: &Space, path: PagePath, text: String) -> Self {
+        Self {
+            space: space.name().to_string(),
+            path,
+            by: Author::Slate,
+            created: false,
+            text,
+        }
+    }
+
     pub fn space(&self) -> &str {
         &self.space
     }

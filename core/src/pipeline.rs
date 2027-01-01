@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::board::heading;
+use crate::claim::Claim;
 use crate::format::Document;
 use crate::grill;
 use crate::page_cards::{Column, tasks};
@@ -125,6 +126,8 @@ pub struct StackTicket {
     pub state: Option<String>,
     /// Its Board column, from its `status:` (or an old `state:`): its dot's colour.
     pub column: Column,
+    /// The computer that builds it, while it is Doing (`crate::claim`).
+    pub building: Option<String>,
     /// Frontmatter `branch:`.
     pub branch: Option<String>,
     /// The ids in its `blocked_by` that are tickets of the plan.
@@ -480,6 +483,7 @@ impl Space {
                     title: p.title.clone(),
                     state: state_of(&p.path, &p.doc),
                     column: crate::status::read(&p.path, &p.doc).column,
+                    building: Claim::of(&p.path, &p.doc).map(|c| c.computer),
                     branch: p.doc.value("branch").map(str::to_string),
                     blocked_by: p.doc.value("blocked_by").map(id_list).unwrap_or_default(),
                     missing: Vec::new(),

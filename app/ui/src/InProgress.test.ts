@@ -123,6 +123,20 @@ describe("the Board while a ticket is in progress", () => {
     expect(backend.of("agent_run")[0].args).toMatchObject({ anyway: true });
   });
 
+  it("a ticket built on another computer says where, on its card and in Build anyway", async () => {
+    const files = { ...pages(), "inbox/stuck.md": "---\ntype: ticket\nid: TICK-099\nstatus: doing\nbuilding: Desk k3f9x2qa\n---\n# Stuck\n" };
+    const backend = fakeBackend(files, { mode: "plan", guards: { "inbox/stuck.md": { ...DOING, computer: "Desk" } } });
+    render(App);
+    await waitFor(() => expect(card("Stuck")).toBeTruthy());
+    expect(within(card("Stuck")).getByTestId("building")).toHaveTextContent("Building on Desk");
+    expect(within(card("Stuck").parentElement!).getByTestId("card-held")).toHaveAttribute("title", "Being built on Desk: Build anyway is in its menu");
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Stuck") });
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Build anyway \(building on Desk\)/ }));
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ path: "inbox/stuck.md", anyway: true });
+  });
+
   it("no Build anyway while an agent works on it", async () => {
     fakeBackend(pages(), { mode: "plan", guards: { "inbox/stuck.md": { kind: "in-progress", activity: "waiting", reason: null } } });
     render(App);

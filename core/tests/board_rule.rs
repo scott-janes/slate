@@ -39,7 +39,7 @@ fn pages(cards: &[BoardCard]) -> Vec<&PageCard> {
     cards
         .iter()
         .map(|c| match c {
-            BoardCard::Page(p) => p,
+            BoardCard::Page(p) => p.as_ref(),
             BoardCard::Line(_) => panic!("a line Card in the Agent view"),
         })
         .collect()

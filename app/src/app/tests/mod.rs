@@ -7,6 +7,7 @@ mod agent_apps;
 mod agents;
 mod board;
 mod capture;
+mod claims;
 mod history;
 mod integrity;
 mod links;

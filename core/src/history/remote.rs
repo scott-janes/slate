@@ -58,7 +58,7 @@ const ASK_REMOTE: Duration = Duration::from_secs(20);
 /// How long a fetch or a push may take.
 const MOVE_COMMITS: Duration = Duration::from_secs(120);
 /// How long a fetch or a push may take when all is to be over `by` then.
-fn left(by: Option<Instant>) -> Duration {
+pub(super) fn left(by: Option<Instant>) -> Duration {
     by.map_or(MOVE_COMMITS, |by| {
         MOVE_COMMITS.min(by.saturating_duration_since(Instant::now()))
     })
@@ -69,7 +69,11 @@ const CLONE: Duration = Duration::from_secs(30 * 60);
 
 /// [`git_ok`] for a command that talks to a remote: ended, and
 /// [`HistoryError::TimedOut`], once it has taken `limit`.
-fn git_remote(dir: &Path, args: &[&str], limit: Duration) -> Result<String, HistoryError> {
+pub(super) fn git_remote(
+    dir: &Path,
+    args: &[&str],
+    limit: Duration,
+) -> Result<String, HistoryError> {
     let mut cmd = git_cmd(dir);
     cmd.args(args);
     run_within(cmd, args, limit)
@@ -260,7 +264,7 @@ impl Space {
         self.push_by(None)
     }
 
-    fn push_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
+    pub(super) fn push_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
         let dir = self.repo()?;
         let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
         if upstream.status.success() {
@@ -427,7 +431,13 @@ impl Space {
             Some(1) => {
                 // The tree's hash, then each file in conflict.
                 let said = String::from_utf8_lossy(&tried.stdout).into_owned();
-                let pages: Vec<&str> = said.split('\0').skip(1).filter(|p| !p.is_empty()).collect();
+                let mut said = said.split('\0').filter(|p| !p.is_empty());
+                let tree = said.next().unwrap_or_default();
+                let pages: Vec<&str> = said.collect();
+                if let Some(merge) = self.settle(tree, &pages, MERGED)? {
+                    let args = ["merge", "--ff-only", "--no-overwrite-ignore", "--quiet"];
+                    return git_locking(dir, &[&args[..], &[&merge]].concat()).map(drop);
+                }
                 return Err(HistoryError::Conflict {
                     pages: pages.join(", "),
                 });

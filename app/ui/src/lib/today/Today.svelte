@@ -34,7 +34,7 @@
   import type { ModeViewProps } from "../modes";
   import { message } from "../pageSession.svelte";
   import { chipsOf, progressOf } from "../plan/board";
-  import { ANYWAY_LABEL, heldReason, offersAnyway } from "../plan/guard";
+  import { ANYWAY_LABEL, anywayLabel, heldReason, offersAnyway } from "../plan/guard";
   import { when } from "../time";
   import { planMade, planOf } from "../todos";
   import KindIcon, { kindOf } from "../KindIcon.svelte";
@@ -565,7 +565,7 @@
                               class="btn btn-quiet btn-sm shrink-0"
                               data-action="card-menu.anyway"
                               aria-label="{ANYWAY_LABEL}: {card.title}"
-                              title="{ANYWAY_LABEL}: no agent is heard on it"
+                              title={card.page.guard.computer ? anywayLabel(card.page.guard) : `${ANYWAY_LABEL}: no agent is heard on it`}
                               disabled={ctx.agents.connected === false}
                               onclick={() => anywayAt(indexOfCard(card))}
                             >

@@ -26,7 +26,8 @@ is `space-format/` (start at its `index.md`).
   read it; `page_board_guarded` adds the in-progress guard from
   `in_progress.rs`: a ticket is in progress while Doing or its agent is
   working or waiting (`activity.rs`), and meanwhile the plan's other open
-  tickets wait for it (depending on it) or find the checkout busy; a
+  tickets wait for it (depending on it) or find the checkout busy; one
+  claimed by another computer (`claim.rs`) says which (`on`); a
   guarded card loses its `run` and carries `guard`, with its reason,
   and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, open, from type and stage, with its label), `approve_spec`
@@ -287,7 +288,7 @@ is `space-format/` (start at its `index.md`).
   `join_remote` writes when it fills an empty Space) are left out, and so are
   reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
-  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
+  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`, `building`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
@@ -343,6 +344,17 @@ is `space-format/` (start at its `index.md`).
   repository of its own that the Space's ignores (`.git/info/exclude`), so
   git keeps it out of every sync. History, blame, REVIEW, INSIGHTS and
   commits ask the repository a Page is in (`Space::private_repo`).
+- `claim.rs` is a Build's claim on its ticket (`building:`), so two computers
+  never build one: `Space::claim` fetches, checks the server's copy, makes
+  one commit on top of it and pushes; the push being refused is what says
+  another computer was first, and it tries again (three times). Only then
+  does the copy here take the commit in. It is made only in a Space slate
+  syncs by itself, with the last sync's commits level with the server's; what
+  can't be asked in time (`CLAIM_WITHIN`) starts unclaimed, with a warning.
+  `Space::unclaim` gives it back. `history/on_top.rs` is the git half: a
+  commit made beside the working files, and taken in without touching what
+  isn't committed. `history/settle.rs` settles a sync's conflict in a claimed
+  ticket's status lines, so a claim never leaves one for the user.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -440,6 +452,11 @@ is `space-format/` (start at its `index.md`).
   - `cleanup.rs` cleans up done plans' sessions (core's
     `clean_up_sessions`) at start and once a day on the idle timer's
     thread, off it; what went is one toast, what couldn't an error toast.
+  - `claims.rs` claims a Build's ticket while its run is prepared
+    (`WindowSpace::claiming`; after every check here, before a worktree or
+    anything written) and gives it back when the run doesn't start
+    (`WindowSpace::launch`). Its network part runs in the run's command,
+    off the main thread.
   - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
