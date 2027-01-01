@@ -131,6 +131,57 @@ describe("App", () => {
     expect(backend.pages["a.md"]).toBe("A\nmore");
   });
 
+  describe("a save the disk takes long over", () => {
+    async function leftWhileSaving() {
+      const backend = fakeBackend({ "a.md": "A\n", "b.md": "B\n" });
+      render(App);
+      await openPage("a");
+      const release = backend.hold("save_page");
+      typeAtEnd("more");
+      await waitFor(() => expect(backend.of("save_page")).toHaveLength(1), { timeout: SAVE_DELAY_MS * 3 });
+      return { backend, release };
+    }
+
+    it("doesn't hold up opening another Page, and what was typed meanwhile is saved too", async () => {
+      const { backend, release } = await leftWhileSaving();
+      typeAtEnd(" and more");
+
+      await userEvent.click(screen.getByRole("button", { name: "b" }));
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("B\n"));
+      expect(backend.pages["a.md"]).toBe("A\n");
+      release();
+
+      await waitFor(() => expect(backend.pages["a.md"]).toBe("A\nmore and more"));
+      expect(backend.pages["b.md"]).toBe("B\n");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("opens the Page itself again only once it is saved", async () => {
+      const { backend, release } = await leftWhileSaving();
+      await userEvent.click(screen.getByRole("button", { name: "b" }));
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("B\n"));
+
+      await userEvent.click(screen.getByRole("button", { name: "a" }));
+      await settle();
+      expect(editorView().state.doc.toString()).toBe("B\n");
+      release();
+
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("A\nmore"));
+      expect(backend.of("read_page").map((c) => c.args.path)).toEqual(["a.md", "b.md", "a.md"]);
+    });
+
+    it("that fails once the Page is left keeps the edits and says where", async () => {
+      const { backend, release } = await leftWhileSaving();
+      await userEvent.click(screen.getByRole("button", { name: "b" }));
+      await waitFor(() => expect(editorView().state.doc.toString()).toBe("B\n"));
+      backend.fail("save_page", "the disk is full");
+      release();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save a.md: the disk is full; your last edits are kept at");
+      expect(JSON.stringify(backend.kept)).toContain("A\\nmore");
+    });
+  });
+
   it("a failed save is shown", async () => {
     const backend = fakeBackend({ "a.md": "A\n" });
     render(App);

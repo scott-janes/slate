@@ -72,6 +72,10 @@ mcp`), so you can ask Claude in plain words. Every tool takes an optional
 | `resolve` | finds a Page; `copy_link` gives its `slate://` link |
 | `templates` `create_from_template` | the templates; a Page from one |
 
+An agent can't `write` over a Page it hasn't read, or one that changed since
+it last read it (you typed in it, a sync brought a newer one): nothing is
+written, and it is told what changed so it can read the Page again.
+
 Edits change only their own lines, and a read-only Space refuses every
 write. `page_cards` and `set_card`, the old names of `cards` and
 `set_task`, still work until the next release.

@@ -349,6 +349,25 @@ is `space-format/` (start at its `index.md`).
   the script needs already, so the static binary has no HTTP or TLS), the
   new folder swapped in with one rename that exchanges the two, under a lock.
 
+- `durable.rs` is a write that survives a power cut: the file synced, renamed
+  into place, then its folder synced (its doc comment has what each system
+  does; a folder or disk that can't sync never fails the save). One sync can
+  take seconds, so what slate can make again doesn't:
+
+  | Synced | Not synced |
+  |---|---|
+  | Pages (`pages/put.rs`, `create_page`, `move_page`), pasted images | the search index and vectors (the cache) |
+  | trash and conflict copies, before the Page or text goes | presence, activity, run logs, repo status |
+  | `config.toml`, pins | `session.toml` (written on the main thread at every Page opened; a broken one starts a new session) |
+  | `review.json`, `computer-id` | a Space's lists of reviewed Pages (made again from `review.json`) |
+  | slate's key and known servers, a private project's git `exclude` | downloads and slate's own copies (the plugin, the launcher) |
+
+  `pages/put.rs` syncs the new text first and only then takes the Space's
+  turn (a lock on its folder, shared by every slate process) to compare the
+  Page with the text the new one was made from and rename: a change made
+  during the sync is `ChangedOnDisk`, never written over, and the lock is
+  held for no sync. `edit` starts over; the other edits say so.
+
 ## mcp/ (slate-mcp)
 
 - Thin rmcp stdio server over slate-core; one function per tool in `lib.rs`
@@ -363,6 +382,13 @@ is `space-format/` (start at its `index.md`).
   which lists tasks under `cards`. User-facing words are card (Page card),
   task (line Card), No project (Unfiled) and Move to project; the code
   keeps the old names inside.
+  `given.rs` is what `write` checks: the text of each Page the session read
+  or wrote, in memory. `write` over an existing Page whose text the session
+  doesn't know is refused, with what changed; a write of its own makes the new
+  text known only if the one before was (`Written::before`), so an `edit` on
+  top of someone's change doesn't hide that change. No hash goes to the agent:
+  it would cost every `read` tokens and protect only an agent that passes it
+  back. Subagents sharing one server share what is known.
   `read` returns the Page's text, then (when it has images) a second content
   block listing them with absolute paths. Each session records the Pages it
   writes (presence, id from `SLATE_AGENT_SESSION` when slate started the
@@ -411,20 +437,29 @@ is `space-format/` (start at its `index.md`).
   - `commands/` the Tauri commands, one file per area (`spaces`, `pages`,
     `board`, `history`, `search`, `agents`, `settings`), each a thin call
     into slate-core through `WindowSpace` (`on_space`: Page commands name
-    the Space the UI means and are refused if the window shows another).
+    the Space the UI means; those that read are refused if the window shows
+    another, those that write act on the Space named).
     A new command goes in its area's file and in `setup.rs`'s
     `generate_handler!` list.
   - `windows.rs` `Windows` (which window shows which Space, Page and mode:
     the session) and opening a window (`open_window`, `framed`).
   - `window_space.rs` `WindowSpace`, the calling window's Space. Every core
     write goes through `WindowSpace::wrote`/`removed` so the watcher marks
-    it Own. `copy_link`/`for_claude`, the pin commands and `save_image`
+    it Own; and `with` runs in `Watcher::during`, which knows of each write
+    before the file changes, since the debounce can pass while the write
+    still waits for the disk. `copy_link`/`for_claude`, the pin commands and `save_image`
     (base64 in, the Page-relative link out) / `page_image` (a `data:` URL:
     the preview shows local images this way, which the CSP's `img-src
     data:` already allows, rather than opening the asset protocol over
     whole Spaces) are its calls. `delete_page` trashes:
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
+  - `writes.rs`: a command that writes waits for the disk, so it is a
+    `#[tauri::command(async)]` on `on_space_writing` (or `writing`): off the
+    main thread, holding no lock but its turn (`State::writing`, first come,
+    first served). Quitting waits for the writes under way. A new command
+    that writes does the same; one on the main thread would freeze slate for
+    as long as the disk takes.
   - `spaces.rs` a window's Space view, the Space list, add/create.
   - `cleanup.rs` cleans up done plans' sessions (core's
     `clean_up_sessions`) at start and once a day on the idle timer's
@@ -753,7 +788,10 @@ is `space-format/` (start at its `index.md`).
   in `lib/chips.ts`: P1 filled, P2 outlined, P3 plain, kind a muted outline)
   The open Page (open, autosave, outside changes, conflicts, ticks) is
   `lib/pageSession.svelte.ts`: a save carries the text it was based on and
-  the core refuses it if the disk changed (shown as a conflict); either
+  the core refuses it if the disk changed (shown as a conflict). Opening
+  another Page waits `SAVE_WAIT_MS` for the save, which then goes on behind it
+  (edits that can't be saved by then are kept in `conflicts/`, and a toast
+  says where); the Page being saved opens again only once it is. Either
   conflict choice first keeps the side it drops in the Space's data folder
   (`conflicts/`). The banner's Compare `gd`, Reload `gR` and Keep `gK`
   (keys only while it shows, through the editor's `conflictKey` facet) are

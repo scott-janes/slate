@@ -748,7 +748,7 @@ impl crate::spaces::Space {
             _ => {}
         }
         doc.replace_line(body_line.line, &new);
-        let written = self.save(page.path(), doc.as_str(), by)?;
+        let written = self.save(page.path(), page.text(), doc.as_str(), by)?;
         let card = parse(self.name(), page.path(), doc.as_str())
             .into_iter()
             .find(|c| c.line == id.line)
@@ -874,7 +874,7 @@ impl crate::spaces::Space {
         }
         let new = set_mark(&text, if task.ticked { ' ' } else { 'x' });
         doc.replace_line(body_line.line, &new);
-        let written = self.save(&page_path, doc.as_str(), by)?;
+        let written = self.save(&page_path, page.text(), doc.as_str(), by)?;
         Ok(ToggledTask {
             done: !task.ticked,
             text: doc.into_string(),

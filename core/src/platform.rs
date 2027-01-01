@@ -277,7 +277,8 @@ pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     while_busy(|| std::fs::rename(from, to))
 }
 
-/// Puts the temp file at `to`, replacing what is there.
+/// Puts the temp file at `to`, replacing what is there. It isn't synced
+/// here: what must survive a power cut is before (`durable`).
 pub fn persist(temp: NamedTempFile, to: &Path) -> io::Result<()> {
     let mut temp = Some(temp);
     while_busy(|| {

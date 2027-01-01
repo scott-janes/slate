@@ -186,7 +186,10 @@ impl ServerFiles {
             // A temp file is made 0600 on Unix, and keeps it when renamed.
             let mut temp = tempfile::NamedTempFile::new_in(&self.dir)?;
             temp.write_all(text.as_bytes())?;
-            crate::platform::persist(temp, file)
+            crate::durable::sync_file(temp.as_file())?;
+            crate::platform::persist(temp, file)?;
+            crate::durable::sync_folder(&self.dir);
+            Ok(())
         };
         write().map_err(|e: std::io::Error| ServerError::File {
             file: file.to_path_buf(),

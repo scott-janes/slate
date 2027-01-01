@@ -185,7 +185,7 @@ impl Space {
                 page: path.as_str().to_string(),
             });
         }
-        Ok(self.write(path.as_str(), &text, by)?)
+        Ok(self.write_over(path.as_str(), "", &text, by)?)
     }
 
     /// Makes a new Space template, `templates/<name>.md`, with
@@ -203,7 +203,7 @@ impl Space {
                 page: path.as_str().to_string(),
             });
         }
-        Ok(self.write(path.as_str(), NEW_TEMPLATE, by)?)
+        Ok(self.write_over(path.as_str(), "", NEW_TEMPLATE, by)?)
     }
 
     /// The Space's Inbox folder: `inbox`, or `Inbox` when only that exists.

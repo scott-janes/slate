@@ -260,7 +260,7 @@ impl Space {
             .expect("a free UID within 100 tries");
         let mut doc = Document::parse(page.text());
         doc.set("uid", &uid);
-        let written = self.save(page.path(), doc.as_str(), by)?;
+        let written = self.save(page.path(), page.text(), doc.as_str(), by)?;
         Ok(ensured(uid, Some(written)))
     }
 

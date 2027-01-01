@@ -11,6 +11,9 @@
 //!   tickets changed in a commit of Claude's (all 20 gated, and their
 //!   plans); the gate is timed once more with every Page in another
 //!   computer's list of reviewed ones;
+//! - save: a Page saved as the editor saves it (`write_over`), the median
+//!   and the slowest of 25, beside what the disk takes for a bare sync of the same
+//!   text (most of a save; set `TMPDIR` to time another disk than /tmp's);
 //! - watcher burst: 1k Pages written at once, until the watcher's batches
 //!   (debounced, `DEBOUNCE`) have reported every one and the search index
 //!   has followed them.
@@ -40,7 +43,7 @@ struct Budget {
     limit: Option<Duration>,
 }
 
-const BUDGETS: [Budget; 4] = [
+const BUDGETS: [Budget; 5] = [
     Budget {
         name: "cold start",
         limit: Some(Duration::from_millis(1000)),
@@ -54,10 +57,17 @@ const BUDGETS: [Budget; 4] = [
         limit: Some(Duration::from_millis(200)),
     },
     Budget {
+        name: "save",
+        limit: None,
+    },
+    Budget {
         name: "1k-file watcher burst",
         limit: None,
     },
 ];
+
+/// The Page `time_saves` saves.
+const SAVED: &str = "notes/1/note-401.md";
 
 const WORDS: [&str; 12] = [
     "heron", "reeds", "login", "schema", "cookie", "river", "ledger", "budget", "kestrel",
@@ -121,6 +131,9 @@ fn generate(space: &Path) {
 
 fn main() {
     let root = tempfile::tempdir().unwrap();
+    // `make bench` times everything; `bench save` only the saves, in
+    // seconds, for trying one disk after another.
+    let only_saves = std::env::args().nth(1).is_some_and(|a| a == "save");
     let space_dir = root.path().join("home/bench");
     let config_dir = root.path().join("config");
     write(
@@ -136,6 +149,13 @@ fn main() {
             .with_data_root(root.path().join("data"))
     };
     let today = date(2026, 12, 24);
+
+    if only_saves {
+        write(&space_dir.join(SAVED), "# Note\n\nA heron by the river.\n");
+        let spaces = config().load().unwrap();
+        println!("save: median {:?}", time_saves(spaces.default_space()));
+        return;
+    }
 
     let t = Instant::now();
     generate(&space_dir);
@@ -205,6 +225,8 @@ fn main() {
     assert_eq!(gated.len(), 40, "Claude's 20 tickets and their plans");
     assert!(!board.in_progress.is_empty());
 
+    times.push(time_saves(space));
+
     let (tx, rx) = channel();
     let watcher = Watcher::start(space, DEBOUNCE, Arc::new(RealTiming::default()), move |c| {
         let _ = tx.send(c);
@@ -240,13 +262,46 @@ fn main() {
                 missed = true;
                 format!("OVER (budget {limit:?})")
             }
-            None => format!("no budget (debounce {DEBOUNCE:?})"),
+            None => "no budget".to_string(),
         };
         println!("{:<24} {:>12?}  {verdict}", budget.name, took);
     }
     if missed {
         std::process::exit(1);
     }
+}
+
+/// The median time of saving a Page; prints the slowest too, and the disk's
+/// own time to sync the same text, taken in turn with the saves.
+fn time_saves(space: &slate_core::spaces::Space) -> Duration {
+    const SAVES: usize = 25;
+    let page = SAVED;
+    let bare = space.path().join(".bare-sync");
+    let (mut saves, mut syncs) = (Vec::new(), Vec::new());
+    for n in 0..SAVES {
+        let before = space.read(page).unwrap().text().to_string();
+        let text = format!("{before}\nLine {n}.\n");
+        let t = Instant::now();
+        space
+            .write_over(page, &before, &text, slate_core::pages::Author::User)
+            .unwrap();
+        saves.push(t.elapsed());
+        let t = Instant::now();
+        let mut file = std::fs::File::create(&bare).unwrap();
+        std::io::Write::write_all(&mut file, text.as_bytes()).unwrap();
+        file.sync_all().unwrap();
+        syncs.push(t.elapsed());
+    }
+    std::fs::remove_file(&bare).unwrap();
+    saves.sort();
+    syncs.sort();
+    println!(
+        "  saves: slowest {:?}; a bare sync on this disk: median {:?}, slowest {:?}",
+        saves[SAVES - 1],
+        syncs[SAVES / 2],
+        syncs[SAVES - 1]
+    );
+    saves[SAVES / 2]
 }
 
 /// Runs git in `dir`, its commits dated `when` (a Unix time, or now).
