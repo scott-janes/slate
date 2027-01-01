@@ -59,7 +59,7 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
     );
 
     let runner = slate_core::runner::SystemRunner::default();
-    let review = notes.code_review(TICKET, &runner).unwrap();
+    let review = notes.code_review(TICKET, false, &runner).unwrap();
     let json = serde_json::to_value(&review).unwrap();
     assert_eq!(json["entry"]["range"]["head"], head.as_str());
     assert_eq!(
@@ -72,12 +72,20 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
         })
     );
     assert_eq!(
-        notes.code_review("b.md", &runner).unwrap_err(),
+        notes.code_review("b.md", false, &runner).unwrap_err(),
         "`b.md` isn't waiting for a code review"
     );
     assert_eq!(
         json["page"],
         serde_json::json!({ "path": null, "comments": [], "viewed": [] })
+    );
+    assert_eq!(
+        (&json["round"], &json["anchors"], &json["viewed"]),
+        (
+            &serde_json::json!({ "since": null, "only_new": false, "lost": null }),
+            &serde_json::json!([]),
+            &serde_json::json!([])
+        )
     );
 }
 
@@ -131,13 +139,18 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
 
     edit(serde_json::json!({ "kind": "reply", "id": id, "text": "Never mind" }));
     edit(serde_json::json!({ "kind": "resolve", "id": id, "resolved": true }));
-    let page = edit(serde_json::json!({ "kind": "viewed", "path": "a.rs", "viewed": true }));
+    let page = edit(
+        serde_json::json!({ "kind": "viewed", "path": "a.rs", "viewed": true, "at": "a1b2c3d" }),
+    );
     assert_eq!(page["comments"][0]["resolved"], true);
     assert_eq!(
         page["comments"][0]["replies"],
         serde_json::json!([{ "by": "you", "text": "Never mind" }])
     );
-    assert_eq!(page["viewed"], serde_json::json!(["a.rs"]));
+    assert_eq!(
+        page["viewed"],
+        serde_json::json!([{ "path": "a.rs", "at": "a1b2c3d" }])
+    );
     assert_eq!(
         serde_json::to_value(notes.code_review_page(TICKET).unwrap()).unwrap(),
         page

@@ -286,7 +286,7 @@ describe("threads", () => {
       expect(section("src/login.ts")).toContainElement(await thread(text));
       expect((await thread(text)).closest(".code-said")).toBeNull();
     }
-    expect(await thread("Says something else now")).toHaveTextContent("line 21 line twenty-one");
+    expect(await thread("Says something else now")).toHaveTextContent("line 21 outdated line twenty-one");
     expect(above(await thread("By hand"))).toBe("c");
     const change = screen.getByRole("region", { name: "On the whole change" });
     expect(change).toContainElement(await thread("Another file"));
@@ -336,10 +336,10 @@ describe("the viewed tick", () => {
     await userEvent.click(within(section("src/session.ts")).getByRole("checkbox"));
     await waitFor(() => expect(row("src/session.ts", "c")).toBeDefined());
     expect(edits(backend)).toEqual([
-      { kind: "viewed", path: "src/login.ts", viewed: true },
-      { kind: "viewed", path: "src/login.ts", viewed: false },
-      { kind: "viewed", path: "src/session.ts", viewed: true },
-      { kind: "viewed", path: "src/session.ts", viewed: false },
+      { kind: "viewed", path: "src/login.ts", viewed: true, at: HEAD },
+      { kind: "viewed", path: "src/login.ts", viewed: false, at: HEAD },
+      { kind: "viewed", path: "src/session.ts", viewed: true, at: HEAD },
+      { kind: "viewed", path: "src/session.ts", viewed: false, at: HEAD },
     ]);
   });
 

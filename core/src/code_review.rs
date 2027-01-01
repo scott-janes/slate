@@ -5,11 +5,14 @@
 //! Pages wait for one ([`Space::code_reviews`]), the action that gives
 //! their cards ([`Space::mark_code_reviews`]), and opening one
 //! ([`Space::code_review`]: what changed from `review_base:` to
-//! `review_head:`, from `code_diff.rs`). The user's comments and the files
+//! `review_head:`, or only since the user's last round, from `code_diff.rs`).
+//! Where the comments of earlier rounds are now, and which viewed files still
+//! are, is `code_review/anchor.rs`. The user's comments and the files
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
 
+mod anchor;
 mod approve;
 mod changes;
 mod edits;
@@ -26,10 +29,11 @@ use crate::pages::{Page, PageError};
 use crate::runner::CommandRunner;
 use crate::spaces::Space;
 
+pub use anchor::{Anchor, AnchorState};
 pub use approve::Seen;
 pub use changes::{Asked, Changes, Requested};
 pub use edits::EditedReview;
-pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage};
+pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage, Viewed};
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card
 /// and its comments are never tasks.
@@ -74,8 +78,28 @@ pub struct CodeEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CodeReview {
     pub entry: CodeEntry,
+    /// The whole change, or what is new since the last review (`round`).
     pub diff: CodeDiff,
     pub page: ReviewPage,
+    pub round: Round,
+    /// Where each comment on a file is in `diff`.
+    pub anchors: Vec<Anchor>,
+    /// The ticks of `page` whose file hasn't changed since.
+    pub viewed: Vec<Viewed>,
+}
+
+/// Which round of a code review is open. Approving it or asking for changes
+/// is always about the whole change ([`CodeEntry::range`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Round {
+    /// The last commit of the user's last round, when the build has made
+    /// others since.
+    pub since: Option<String>,
+    /// What is shown starts at `since`, not at `review_base:`.
+    pub only_new: bool,
+    /// The Page's `head:`, when the repository has no such commit (any
+    /// more), so what is new since can't be shown.
+    pub lost: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -144,10 +168,13 @@ impl Space {
 
     /// Opens the code review of the Page at `path` (one of
     /// [`Space::code_reviews`]): what changed in its project's repository,
-    /// found as an agent run finds it (`~/` is `home`).
+    /// found as an agent run finds it (`~/` is `home`). After a round that is
+    /// what is new since (`head:` on the review's Page to `review_head:`),
+    /// unless the `whole` change is asked for.
     pub fn code_review(
         &self,
         path: &str,
+        whole: bool,
         home: &Path,
         runner: &dyn CommandRunner,
     ) -> Result<CodeReview, CodeReviewError> {
@@ -172,9 +199,34 @@ impl Space {
         let base = sha("review_base", entry.range.base.as_deref())?;
         let head = sha("review_head", Some(&entry.range.head))?;
         let repo = self.review_repo(&entry.path, entry.project.as_deref(), home)?;
-        let diff = code_diff::changes(runner, &repo, &base, &head)?;
         let page = self.code_review_page(&entry.path)?;
-        Ok(CodeReview { entry, diff, page })
+        let (since, lost) = last_round(&page, runner, &repo, &head)?;
+        let from = since.as_ref().filter(|_| !whole);
+        // In full, as the comments say theirs; gone, they are read without it.
+        let base = match from {
+            Some(_) => code_diff::commit(runner, &repo, &base).unwrap_or(base),
+            None => base,
+        };
+        let diff = code_diff::changes(runner, &repo, from.unwrap_or(&base), &head)?;
+        let commits = anchor::Commits {
+            runner,
+            repo: &repo,
+            base: &base,
+            since: since.as_ref(),
+            shown: &diff,
+        };
+        Ok(CodeReview {
+            anchors: anchor::anchors(&page.comments, &commits)?,
+            viewed: anchor::still_viewed(&page, &commits)?,
+            round: Round {
+                only_new: from.is_some(),
+                since: since.as_ref().map(|s| s.as_str().to_string()),
+                lost,
+            },
+            entry,
+            diff,
+            page,
+        })
     }
 
     /// The repository of the Page at `path`, of project `project`.
@@ -245,5 +297,28 @@ impl Space {
             .as_deref()
             .and_then(|slug| self.project_row(map, slug))
             .is_some_and(|row| row.code_review)
+    }
+}
+
+/// The commit the user's last round ended at, in full, when it isn't `head`;
+/// else the Page's `head:`, when the repository has no such commit.
+fn last_round(
+    page: &ReviewPage,
+    runner: &dyn CommandRunner,
+    repo: &Path,
+    head: &Sha,
+) -> Result<(Option<Sha>, Option<String>), CodeReviewError> {
+    let Some(written) = &page.head else {
+        return Ok((None, None));
+    };
+    let lost = Ok((None, Some(written.clone())));
+    let Some(last) = Sha::parse(written) else {
+        return lost;
+    };
+    let now = code_diff::commit(runner, repo, head)?;
+    match code_diff::commit(runner, repo, &last) {
+        Ok(last) => Ok((Some(last).filter(|l| *l != now), None)),
+        Err(CodeDiffError::NoCommit { .. }) => lost,
+        Err(e) => Err(e.into()),
     }
 }

@@ -174,6 +174,7 @@ fn what_would_be_sent_is_known_before_anything_is_written() {
             &ReviewEdit::Viewed {
                 path: "a.rs".to_string(),
                 viewed: true,
+                at: HEAD.to_string(),
             },
             Author::User,
             today,

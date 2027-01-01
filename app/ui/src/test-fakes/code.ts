@@ -14,8 +14,7 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
     case "code_review": {
       const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
       if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
-      const files = (F.options.codeReviews?.[entry.path] ?? []).map(codeFile);
-      return { entry, diff: { base: entry.range.base ?? "", head: entry.range.head, files }, page: page(F, entry.path) } satisfies CodeReview;
+      return opened(F, entry, args.whole as boolean);
     }
     case "code_review_page":
       F.shown(args.space);
@@ -38,6 +37,7 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
       const { range, note } = args.asked as ChangesAsked;
       if (range.head !== entry.range.head) throw "not sent: the build has made new commits since you opened this review. Here they are";
       if (note.trim()) editPage(F, entry.path, { kind: "comment", location: null, quote: null, at: range.head, text: note });
+      F.codeRounds[entry.path] = { ...F.codeRounds[entry.path], since: range.head };
       boardCommands(F, "set_page", { space: args.space, path: args.path, edit: { column: "doing" } });
       const prompt = `/sw:build "/notes/${entry.path}" review "/notes/${reviewPageOf(entry.path)}"`;
       return { agent: "Claude", prompt, held: F.options.changesHeld ?? null } satisfies ChangesSent;
@@ -47,10 +47,28 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
   }
 }
 
+/** What slate-core's `code_review` opens; where comments are now is as the test says (`FakeComment.now`). */
+function opened(F: FakeState, entry: CodeEntry, whole: boolean): CodeReview {
+  const { base, head } = entry.range;
+  const { since = null, lost = null, files: fresh = [] } = F.codeRounds[entry.path] ?? {};
+  const passed = since !== null && since !== head;
+  const only_new = passed && !whole;
+  const files = ((only_new ? fresh : F.options.codeReviews?.[entry.path]) ?? []).map(codeFile);
+  const said = page(F, entry.path);
+  return {
+    entry,
+    diff: { base: only_new ? since : (base ?? ""), head, files },
+    page: said,
+    round: { since: passed ? since : null, only_new, lost },
+    anchors: (F.codePages[entry.path]?.comments ?? []).flatMap(({ id, now }) => (now ? [{ id, ...structuredClone(now) }] : [])),
+    viewed: said.viewed.filter((v) => (v.at !== null && head.startsWith(v.at)) || !passed || !fresh.some((f) => f.path === v.path)),
+  };
+}
+
 /** What the fake keeps, read as slate-core reads a Page: nits by their `NBD:`. */
 function page(F: FakeState, path: string): ReviewPage {
   const kept = structuredClone(F.codePages[path] ?? { path: null, comments: [], viewed: [] });
-  const comments = kept.comments.map((c) => {
+  const comments = kept.comments.map(({ now: _, ...c }) => {
     const nit = /^nbd:/i.test(c.text);
     const for_agent = !c.resolved && (c.replies.at(-1)?.by ?? "you") === "you";
     return { ...c, text: nit ? c.text.slice(4).trim() : c.text, nit, blocking: !c.resolved && !nit, for_agent };
@@ -72,7 +90,7 @@ function editPage(F: FakeState, path: string, edit: ReviewEdit): ReviewPage {
     now.comments.push({ id: `${n}:c${n}`, location, text: text.trim(), quote, at, resolved: false, replies: [] });
   } else if (edit.kind === "reply") found().replies.push({ by: "you", text: edit.text.trim() });
   else if (edit.kind === "resolve") found().resolved = edit.resolved;
-  else now.viewed = [...now.viewed.filter((p) => p !== edit.path), ...(edit.viewed ? [edit.path] : [])];
+  else now.viewed = [...now.viewed.filter((v) => v.path !== edit.path), ...(edit.viewed ? [{ path: edit.path, at: edit.at.slice(0, 12) }] : [])];
   return page(F, path);
 }
 

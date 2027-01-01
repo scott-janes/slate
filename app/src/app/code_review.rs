@@ -12,11 +12,17 @@ impl WindowSpace<'_> {
         self.with(|space| space.code_reviews().map_err(message))
     }
 
-    /// Opens the code review of the Page at `path`; runs git.
-    pub fn code_review(&self, path: &str, runner: &dyn CommandRunner) -> CommandResult<CodeReview> {
+    /// Opens the code review of the Page at `path`: what is new since the
+    /// last round, or the `whole` change; runs git.
+    pub fn code_review(
+        &self,
+        path: &str,
+        whole: bool,
+        runner: &dyn CommandRunner,
+    ) -> CommandResult<CodeReview> {
         self.with(|space| {
             space
-                .code_review(path, self.config.home(), runner)
+                .code_review(path, whole, self.config.home(), runner)
                 .map_err(message)
         })
     }

@@ -63,6 +63,9 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     changes**: a terminal resumes that session (with Claude Code and with
     OpenCode; T3 Code's thread gets the message), fixes or answers each comment,
     and the ticket is back in Awaiting you with the new commit in the diff.
+    It opens on Since my last review: what the agent fixed is outdated in the
+    file's header, comments on lines that moved are beside them, and Whole and
+    back stays at the same line. Reply to one, and send it a second time.
     With the build's terminal still open, the prompt to paste comes up and no
     terminal opens.
 

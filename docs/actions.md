@@ -172,6 +172,7 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `c` | `code-review.comment` | comment on the line | the line's + button |
 | `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
+| `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
 | `gA` | `code-review.approve` | approve | header Approve |
 | `gR` | `code-review.request-changes` | request changes | header Request changes |
 | `<esc>` | `code-review.back` | back to the Pages | header Back |

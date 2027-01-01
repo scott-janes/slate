@@ -99,8 +99,17 @@ fn resolve(id: &str, resolved: bool) -> ReviewEdit {
 }
 
 fn viewed(path: &str, viewed: bool) -> ReviewEdit {
-    let path = path.to_string();
-    ReviewEdit::Viewed { path, viewed }
+    viewed_at(path, viewed, HEAD)
+}
+
+fn viewed_at(path: &str, viewed: bool, at: &str) -> ReviewEdit {
+    let (path, at) = (path.to_string(), at.to_string());
+    ReviewEdit::Viewed { path, viewed, at }
+}
+
+/// The viewed files' paths.
+fn ticked(page: &ReviewPage) -> Vec<&str> {
+    page.viewed.iter().map(|v| v.path.as_str()).collect()
 }
 
 /// The comments as the format doc's `Reads as:` block writes them.
@@ -116,7 +125,10 @@ fn as_yaml(page: &ReviewPage) -> String {
         "viewed: [{}]\ncomments:\n",
         page.viewed
             .iter()
-            .map(|p| format!("{p:?}"))
+            .map(|v| match &v.at {
+                Some(at) => format!("{:?} at {at}", v.path),
+                None => format!("{:?}", v.path),
+            })
             .collect::<Vec<_>>()
             .join(", ")
     );
@@ -184,7 +196,7 @@ fn each_edit_touches_only_its_own_lines() {
     edit(&env, viewed("src/logout.ts", true));
     let page = edit(&env, viewed("src/sign in.ts", true));
     assert_eq!(env.contents(PAGE), example("After (`src/logout.ts`"));
-    assert_eq!(page.viewed, ["src/logout.ts", "src/sign in.ts"]);
+    assert_eq!(ticked(&page), ["src/logout.ts", "src/sign in.ts"]);
     edit(&env, viewed("src/sign in.ts", false));
     edit(&env, viewed("src/logout.ts", false));
     assert_eq!(env.contents(PAGE), example("Before"));
@@ -230,7 +242,7 @@ fn the_first_edit_makes_the_page_and_later_ones_use_it() {
         plans.path.as_deref(),
         Some("projects/aeris/plans/2026-01-15-typo/reviews/2026-01-16-plan-code.md")
     );
-    assert_eq!(plans.viewed, ["README.md"]);
+    assert_eq!(ticked(&plans), ["README.md"]);
 }
 
 #[test]
@@ -338,7 +350,7 @@ fn any_path_is_read_back_as_it_was() {
     assert!(read.comments.iter().all(|c| c.text == "`x` is odd"));
     let mut paths: Vec<String> = places.iter().map(|p| p.clone().unwrap().path).collect();
     paths.dedup();
-    assert_eq!(read.viewed, paths);
+    assert_eq!(ticked(&read), paths);
 }
 
 #[test]
@@ -495,7 +507,7 @@ fn lines_end_as_the_files_do() {
     let expected = page(&format!(
         "\n- [x] One\n\n  more\n  - you: a\n    b\n- [ ] Two\n  lines\n  at: {HEAD}\n"
     ))
-    .replace("viewed: []", "viewed: [a.rs]")
+    .replace("viewed: []", "viewed: [a.rs@a1b2c3d4e5f6]")
     .replace('\n', "\r\n");
     assert_eq!(env.contents(PAGE), expected);
 
@@ -550,6 +562,46 @@ fn a_comment_is_found_again_after_an_agent_wrote_to_the_page() {
 }
 
 #[test]
+fn a_tick_says_the_commit_it_was_made_at_and_another_replaces_it() {
+    let env = space();
+    env.put(
+        PAGE,
+        &page("").replace(
+            "viewed: []",
+            "viewed: [by-hand.ts, a.ts@a1b2c3d4e5f6, \"@b c@x.ts@A1B2C3D\"]",
+        ),
+    );
+    let read_as = |page: &ReviewPage| -> Vec<(String, String)> {
+        page.viewed
+            .iter()
+            .map(|v| (v.path.clone(), v.at.clone().unwrap_or_default()))
+            .collect()
+    };
+    let tick = |path: &str, at: &str| (path.to_string(), at.to_string());
+    assert_eq!(
+        read_as(&read(&env)),
+        [
+            tick("by-hand.ts", ""),
+            tick("a.ts", "a1b2c3d4e5f6"),
+            tick("@b c@x.ts", "a1b2c3d")
+        ]
+    );
+
+    edit(&env, viewed_at("a.ts", true, BASE));
+    edit(&env, viewed_at("by-hand.ts", true, BASE));
+    edit(&env, viewed_at("@b c@x.ts", false, BASE));
+
+    assert!(
+        env.contents(PAGE)
+            .contains("\nviewed: [a.ts@3f9c2d1e8b7a, by-hand.ts@3f9c2d1e8b7a]\n")
+    );
+    assert_eq!(
+        edit_of(&env, TICKET, viewed_at("a.ts", true, "--all")).unwrap_err(),
+        "`--all` isn't a commit's SHA (7 to 64 hex digits)"
+    );
+}
+
+#[test]
 fn a_viewed_list_slate_cant_read_is_not_written_over() {
     for list in ["viewed: nothing yet", "viewed:\n  - a.rs", "viewed: [\"a]"] {
         let env = space();
@@ -567,7 +619,7 @@ fn a_viewed_list_slate_cant_read_is_not_written_over() {
         PAGE,
         &page("").replace("viewed: []", "viewed: ['it''s, a.rs', b c.rs , \"d\\\"\"]"),
     );
-    assert_eq!(read(&env).viewed, ["it's, a.rs", "b c.rs", "d\""]);
+    assert_eq!(ticked(&read(&env)), ["it's, a.rs", "b c.rs", "d\""]);
 }
 
 #[test]

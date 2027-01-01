@@ -153,8 +153,8 @@ export const api = {
   reviewDiff: (space: string, path: string) => invoke<ReviewDiff>("review_diff", { space, path }),
   /** The Pages waiting for a code review. */
   codeReviews: (space: string) => invoke<CodeEntry[]>("code_reviews", { space }),
-  /** Opens the code review of the Page at `path`: what changed in its project's repository. */
-  codeReview: (space: string, path: string) => invoke<CodeReview>("code_review", { space, path }),
+  /** Opens the code review of the Page at `path`: what changed in its project's repository since the last round, or the `whole` change. */
+  codeReview: (space: string, path: string, whole: boolean) => invoke<CodeReview>("code_review", { space, path, whole }),
   /** Its comments and viewed files alone, without reading git. */
   codeReviewPage: (space: string, path: string) => invoke<ReviewPage>("code_review_page", { space, path }),
   /** Comments, replies, resolves or ticks a file as viewed; returns them as they are after. */

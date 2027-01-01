@@ -1,7 +1,8 @@
 //! What a range of commits changed in a project's repository, for a code
 //! review: [`changes`] lists the files between two commits (two dots:
 //! `base..head`), each with its text at both ends and the hunks between
-//! (`diff.rs`, the one line diff). Real `git` through a [`CommandRunner`],
+//! (`diff.rs`, the one line diff), [`changes_in`] only some of them, and
+//! [`changed_paths`] only their names. Real `git` through a [`CommandRunner`],
 //! run so that nothing the repository configures is started. Only commits
 //! are read: never the working tree, so neither untracked files nor what a
 //! symlink points at. A file with no text to show (binary, a symlink, a
@@ -9,6 +10,7 @@
 //! are a [`Sha`] before git sees one; the files' texts are asked for by the
 //! blob ids git gave, so no path reaches git.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::Serialize;
@@ -106,25 +108,67 @@ pub enum CodeDiffError {
 }
 
 /// The files changed from `base` to `head` in the repository at `repo`.
+/// Neither needs to come from the other (a rebase).
 pub fn changes(
     runner: &dyn CommandRunner,
     repo: &Path,
     base: &Sha,
     head: &Sha,
 ) -> Result<CodeDiff, CodeDiffError> {
+    read(&Git { runner, repo }, base, head, |_| true)
+}
+
+/// Those of [`changes`] that are, or were, at one of `paths`; no other file
+/// is read.
+pub fn changes_in(
+    runner: &dyn CommandRunner,
+    repo: &Path,
+    base: &Sha,
+    head: &Sha,
+    paths: &BTreeSet<String>,
+) -> Result<CodeDiff, CodeDiffError> {
+    read(&Git { runner, repo }, base, head, |f| {
+        f.names().any(|p| paths.contains(p))
+    })
+}
+
+/// The paths of [`changes`], a renamed file's old one too. Reads no file.
+pub fn changed_paths(
+    runner: &dyn CommandRunner,
+    repo: &Path,
+    base: &Sha,
+    head: &Sha,
+) -> Result<BTreeSet<String>, CodeDiffError> {
+    let (_, _, files) = list(&Git { runner, repo }, base, head)?;
+    Ok(files
+        .iter()
+        .flat_map(|f| f.names().map(str::to_string))
+        .collect())
+}
+
+/// The commit `sha` names, in full.
+pub fn commit(runner: &dyn CommandRunner, repo: &Path, sha: &Sha) -> Result<Sha, CodeDiffError> {
     let git = Git { runner, repo };
     // First, so a folder that is no repository says that.
     git.ok(&["rev-parse", "--git-dir"])?;
-    let full = |sha: &Sha| {
-        git.ok(&["rev-parse", "--verify", &format!("{}^{{commit}}", sha.0)])
-            .map(|out| out.trim().to_string())
-            .map_err(|_| CodeDiffError::NoCommit {
-                sha: sha.clone(),
-                repo: repo.display().to_string(),
-            })
-    };
-    let (base, head) = (full(base)?, full(head)?);
-    let listed = listed(&git.ok(&[
+    full(&git, sha)
+}
+
+fn full(git: &Git, sha: &Sha) -> Result<Sha, CodeDiffError> {
+    git.ok(&["rev-parse", "--verify", &format!("{}^{{commit}}", sha.0)])
+        .ok()
+        .and_then(|out| Sha::parse(out.trim()))
+        .ok_or_else(|| CodeDiffError::NoCommit {
+            sha: sha.clone(),
+            repo: git.repo.display().to_string(),
+        })
+}
+
+/// What `git` lists between two commits, and the commits in full.
+fn list(git: &Git, base: &Sha, head: &Sha) -> Result<(Sha, Sha, Vec<Listed>), CodeDiffError> {
+    git.ok(&["rev-parse", "--git-dir"])?;
+    let (base, head) = (full(git, base)?, full(git, head)?);
+    let files = listed(&git.ok(&[
         "diff",
         "--no-ext-diff",
         "--no-textconv",
@@ -135,16 +179,27 @@ pub fn changes(
         "-z",
         "-M",
         "--no-abbrev",
-        &base,
-        &head,
+        base.as_str(),
+        head.as_str(),
         "--",
     ])?);
+    Ok((base, head, files))
+}
 
+/// The files between two commits that are `wanted`, with their texts.
+fn read(
+    git: &Git,
+    base: &Sha,
+    head: &Sha,
+    wanted: impl Fn(&Listed) -> bool,
+) -> Result<CodeDiff, CodeDiffError> {
+    let (base, head, mut listed) = list(git, base, head)?;
+    listed.retain(wanted);
     let sizes = each(&listed, |f| {
-        f.no_text().map_or_else(|| f.size(&git), |_| Ok(0))
+        f.no_text().map_or_else(|| f.size(git), |_| Ok(0))
     });
     let mut total = 0;
-    let mut wanted = Vec::with_capacity(listed.len());
+    let mut shown = Vec::with_capacity(listed.len());
     for (at, (file, size)) in listed.into_iter().zip(sizes).enumerate() {
         let size = size?;
         total += size;
@@ -153,12 +208,16 @@ pub fn changes(
             total -= size;
         }
         let no_text = file.no_text().or(too_big.then_some(NoText::TooBig));
-        wanted.push((file, no_text));
+        shown.push((file, no_text));
     }
-    let files = each(&wanted, |(file, no_text)| file.read(&git, *no_text))
+    let files = each(&shown, |(file, no_text)| file.read(git, *no_text))
         .into_iter()
         .collect::<Result<_, _>>()?;
-    Ok(CodeDiff { base, head, files })
+    Ok(CodeDiff {
+        base: base.0,
+        head: head.0,
+        files,
+    })
 }
 
 /// `f` of each of `items`, in order, [`READERS`] at a time.
@@ -190,6 +249,13 @@ struct Listed {
 }
 
 impl Listed {
+    /// Its path, and the one it had.
+    fn names(&self) -> impl Iterator<Item = &str> {
+        [Some(self.path.as_str()), self.old_path.as_deref()]
+            .into_iter()
+            .flatten()
+    }
+
     fn no_text(&self) -> Option<NoText> {
         let is = |mode: &str| {
             [&self.old, &self.new]

@@ -392,6 +392,7 @@ export const SCOPES: Scope[] = [
       comment: ["button"],
       "comment-file": ["button"],
       viewed: ["button", "row"],
+      range: ["button"],
       approve: ["button"],
       "request-changes": ["button"],
       back: ["button"],

@@ -83,7 +83,13 @@ export interface ReviewPage {
   /** null until the first comment or viewed file. */
   path: string | null;
   comments: CodeComment[];
-  viewed: string[];
+  viewed: CodeViewed[];
+}
+
+/** A file ticked as viewed, and the commit it was read at (slate-core `code_review::Viewed`). */
+export interface CodeViewed {
+  path: string;
+  at: string | null;
 }
 
 /** One change to it (slate-core `code_review::ReviewEdit`). */
@@ -91,7 +97,7 @@ export type ReviewEdit =
   | { kind: "comment"; location: CodeLocation | null; quote: string | null; at: string; text: string }
   | { kind: "reply"; id: string; text: string }
   | { kind: "resolve"; id: string; resolved: boolean }
-  | { kind: "viewed"; path: string; viewed: boolean };
+  | { kind: "viewed"; path: string; viewed: boolean; at: string };
 
 /** What the user had before them when they approved (slate-core `code_review::Seen`). */
 export interface CodeSeen {
@@ -117,8 +123,33 @@ export interface ChangesSent {
   held: string | null;
 }
 
+/** Which round is open (slate-core `code_review::Round`). */
+export interface CodeRound {
+  /** The last commit of the user's last round, when there are others since. */
+  since: string | null;
+  /** The diff starts there, not at `review_base:`. */
+  only_new: boolean;
+  /** The commit of the last round, when the repo hasn't got it. */
+  lost: string | null;
+}
+
+/** Where a comment on a file is now (slate-core `code_review::Anchor`). */
+export interface CodeAnchor {
+  /** `CodeComment.id`. */
+  id: string;
+  /** The file as it is named now; the line as it was made, unless it is `here`. */
+  location: CodeLocation;
+  /** `elsewhere`: a removed line only the other range shows. */
+  state: "here" | "elsewhere" | "outdated";
+}
+
 export interface CodeReview {
   entry: CodeEntry;
+  /** The whole change, or what is new since the last review. */
   diff: CodeDiff;
   page: ReviewPage;
+  round: CodeRound;
+  anchors: CodeAnchor[];
+  /** The ticks of `page` whose file is still the same. */
+  viewed: CodeViewed[];
 }

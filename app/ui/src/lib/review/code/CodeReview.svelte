@@ -1,6 +1,7 @@
 <script lang="ts">
   // A code review, in REVIEW: what a ticket's (or plan's) build changed in
-  // its project's repository, from the commit before its first to its last.
+  // its project's repository, from the commit before its first to its last, or
+  // after a round only what is new since (`gw` goes from one to the other).
   // The files on the left, their inline diffs on the right, with what has
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
@@ -37,6 +38,18 @@
   /** On the whole change, or on a file that isn't in it. */
   const said = $derived(code.saidOn(null).head);
   const box = $derived(code.boxAt(null, null));
+
+  /** `gw`: the other range, staying at the file in hand, or at the one on screen once that was scrolled away. */
+  function otherRange() {
+    const view = scroller?.getBoundingClientRect();
+    const sections = [...(scroller?.querySelectorAll<HTMLElement>("[data-code-file]") ?? [])];
+    const onScreen = (section: HTMLElement) => {
+      const { top, bottom } = section.getBoundingClientRect();
+      return !view || (bottom >= view.top && top <= view.bottom);
+    };
+    const seen = sections.filter(onScreen).map((s) => Number(s.dataset.codeFile));
+    code.round.toggle(seen.includes(code.file) ? code.file : seen[0]);
+  }
 
   // Another change starts at its top; a move brings the hunk, line or file in hand into view.
   $effect(() => {
@@ -78,6 +91,8 @@
           return code.commentFile();
         case "viewed":
           return void code.toggleViewed();
+        case "range":
+          return otherRange();
         case "approve":
           return void code.approval.start();
         case "request-changes":
@@ -106,7 +121,19 @@
     <CodeIcon size={16} strokeWidth={1.5} class="shrink-0 text-[var(--modes-review)]" aria-hidden="true" />
     {#if review}
       <span class="truncate font-semibold text-chrome-fg" title={review.entry.path}>{review.entry.title}</span>
-      <span class="shrink-0 font-mono text-xs text-chrome-muted" data-testid="code-range" title="{review.diff.base} to {review.diff.head}"
+      {#if code.round.passed}
+        {const onlyNew = $derived(code.round.onlyNew)}
+        <span class="segmented shrink-0" role="group" aria-label="What is shown">
+          <button
+            aria-pressed={onlyNew}
+            data-action="code-review.range"
+            title="Only what changed since you last sent this back (gw)"
+            onclick={onlyNew ? undefined : pressing("gw")}>Since my last review</button
+          >
+          <button aria-pressed={!onlyNew} data-action="code-review.range" title="Everything this {review.entry.kind} changed (gw)" onclick={onlyNew ? pressing("gw") : undefined}>Whole</button>
+        </span>
+      {/if}
+      <span class={["shrink-0 font-mono text-xs text-chrome-muted", code.round.passed && "code-range"]} data-testid="code-range" title="{review.diff.base} to {review.diff.head}"
         >{short(review.diff.base)}..{short(review.diff.head)}</span
       >
       <span class="flex-1"></span>
@@ -151,17 +178,29 @@
       <p>This code review didn't open.</p>
       <button class="btn btn-secondary" onclick={() => code.selected && void code.open(code.selected)}>Try again</button>
     </div>
-  {:else if review && !files.length}
-    <p class="m-auto text-chrome-muted">Nothing changed between these commits.</p>
   {:else if review}
     <div class="code-panes">
-      <FileList {code} bind:this={list} />
+      {#if files.length}<FileList {code} bind:this={list} />{/if}
       <div class="code-files" data-testid="code-files" bind:this={scroller}>
+        {#if code.round.lost}
+          <p class="text-chrome-muted">
+            The commit you last reviewed (<span class="font-mono">{short(code.round.lost)}</span>) isn't in the repo on this computer, so this is the whole change.
+          </p>
+        {/if}
         {#if said.length || box}
           <section class="code-change" aria-label="On the whole change"><Threads {code} threads={said} {box} /></section>
         {/if}
         {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
           <CodeFileDiff {code} {file} {at} />
+        {:else}
+          <div class="space-y-3 py-8 text-center text-chrome-muted">
+            {#if code.round.onlyNew}
+              <p>Nothing in the files has changed since your last review.</p>
+              <button class="btn btn-secondary" onclick={pressing("gw")}>Show the whole change</button>
+            {:else}
+              <p>Nothing changed between these commits.</p>
+            {/if}
+          </div>
         {/each}
       </div>
     </div>
@@ -195,6 +234,12 @@
   }
   .code-files > :global(*) {
     margin-top: 14px;
+  }
+  /* With the toggle beside it the header is full: its title has the room. */
+  @container (max-width: 1240px) {
+    .code-range {
+      display: none;
+    }
   }
   /* Narrow (an open panel, a small window): the files above their diffs. */
   @container (max-width: 760px) {

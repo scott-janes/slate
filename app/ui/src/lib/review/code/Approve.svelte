@@ -16,7 +16,7 @@
   }
   let { code, comments, onclose }: Props = $props();
 
-  const where = ({ comment: { location } }: Thread) =>
+  const where = ({ location }: Thread) =>
     location === null ? "The whole change" : location.line === null ? location.path : `${location.path}, ${whereOf(location)}`;
 
   function cancel() {

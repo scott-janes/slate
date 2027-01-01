@@ -257,8 +257,18 @@ OPTIONS.codeReviews = {
     { path: "ui/src/legacy-theme.ts", base: 'export const legacy = {\n  bg: "black",\n};\n' },
   ],
 };
-/** What is said about it: on a line, on a file, on all of it, and one settled. */
 const THEMES_HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+/** It is in its second round: the agent has put two dashes before the variables' names since. */
+const THEMES_LAST = "99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607";
+OPTIONS.codeRounds = {
+  [`${V1}/tickets/TICK-011-themes.md`]: {
+    since: THEMES_LAST,
+    files: OPTIONS.codeReviews[`${V1}/tickets/TICK-011-themes.md`]
+      .filter((f) => f.path === "ui/src/themes.ts")
+      .map((f) => ({ ...f, base: f.head!.replace("`--${key}`", "key") })),
+  },
+};
+/** What is said about it: on a line, on a file, on all of it, one settled, and one on a line that was fixed since. */
 OPTIONS.codeComments = {
   [`${V1}/tickets/TICK-011-themes.md`]: {
     comments: [
@@ -273,6 +283,14 @@ OPTIONS.codeComments = {
         ],
       },
       { text: "Why the two dashes?", location: { path: "ui/src/themes.ts", line: 23, old: false }, at: THEMES_HEAD, resolved: true, replies: [{ by: "claude", text: "CSS variables need them." }] },
+      {
+        text: "A CSS variable's name starts with two dashes.",
+        location: { path: "ui/src/themes.ts", line: 23, old: false },
+        quote: "    root.style.setProperty(key, value);",
+        at: THEMES_LAST,
+        now: { location: { path: "ui/src/themes.ts", line: 23, old: false }, state: "outdated" },
+        replies: [{ by: "claude", text: "They have them now. Should `root` be optional too?" }],
+      },
       { text: "NBD: this could be called muted.ts now.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
       { text: "Is there a theme for printing?", at: THEMES_HEAD },
     ],

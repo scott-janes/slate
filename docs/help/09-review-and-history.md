@@ -97,8 +97,9 @@ again. All of this has keys too: see
 
 Comments show under their line, with who wrote each. **Reply** answers one
 and **Resolve** folds it away; the number beside a file is how many of its
-comments are open, coloured when one of them isn't a nit. A comment on a line that isn't in the change any more is in
-the file's header, with the line as it was.
+comments are open, coloured when one of them isn't a nit. A comment on a line
+that isn't in the change any more is in the file's header, with the line as it
+was.
 
 Your comments are on a Page in the plan's `reviews` folder, named like
 `2026-01-16-tick-003-code.md`. Claude can read and answer them there, and its
@@ -120,7 +121,7 @@ The agent takes the comments one by one:
 - a nit it fixes only when that is small, else it says why it skipped it.
 
 Then the ticket is back in Awaiting you, with the new commits in its code
-review.
+review: see [The next round](#the-next-round).
 
 If that session is still open, slate doesn't start a second one. Your comments
 are saved, and it shows the prompt with **Copy prompt**: paste it into that
@@ -129,6 +130,30 @@ ticket. Missed it? **Copy for Claude** on the ticket does the same.
 
 slate doesn't send while another ticket of the plan is building in the same
 folder, or when the agent has made new commits you haven't seen.
+
+### The next round
+
+Once the agent hands the ticket back, its code review opens on **Since my last
+review**: only what changed after you sent it. **Whole** beside it shows
+everything the ticket changed, and you can go back and forth. You stay at the
+same file and line, and Approve is always about all of it.
+
+Your comments come along:
+
+- a line that only moved keeps its comment, at its new place;
+- a comment whose line was changed or removed is **outdated**: it is in the
+  file's header, with the line as it was when you wrote it;
+- on a file that hasn't changed since your last review, it is above the files,
+  until you choose **Whole**;
+- resolved ones are one line together, with **Show**.
+
+A file you ticked **Viewed** is unticked when it has changed since. Answer what
+the agent left open with **Reply**, then **Request changes** again sends it, as
+many rounds as you need.
+
+After a rebase, Since my last review also holds what came in with that. If the
+commit you last reviewed isn't in the repo on this computer, slate says so and
+shows the whole change.
 
 ### On more than one computer
 

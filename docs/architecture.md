@@ -319,9 +319,17 @@ is `space-format/` (start at its `index.md`).
   be sent (or why not) and writes nothing, `Space::request_changes` writes the
   note and `head:` on the review's Page, then the ticket to Doing. What goes to
   the agent is on each comment (`Comment::for_agent`: open, the last word the
-  user's). Such a Page is never a card (`page_cards.rs`),
+  user's). After a round `Space::code_review` shows what is new since
+  (`head..review_head`, `Round`), or the whole change when asked; Approve and
+  Request changes go by the entry's range in both. `code_review/anchor.rs`
+  says where the lines commented on are now (`Anchor`: here, elsewhere,
+  outdated), through the hunks from each comment's `at:` (`diff::moved`), and
+  which viewed files are unchanged since their tick. It writes nothing, and
+  reads each pair of commits once, only the commented files, at most 40 pairs.
+  Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
-- `code_diff.rs` is what two commits differ by (`changes`): the files
+- `code_diff.rs` is what two commits differ by (`changes`; `changes_in` only
+  some files, `changed_paths` only their names): the files
   (added, modified, deleted, renamed) with both texts, hunks from
   `diff.rs`, or why there is no text (`NoText`). It reads commits only,
   never the working tree, and blobs by the ids git listed, so no path
@@ -886,10 +894,13 @@ is `space-format/` (start at its `index.md`).
   `CodeRows.svelte` its rows (from `rows.ts`, drawn in parts near the
   screen by `Lazy.svelte`; comments stand between parts, always drawn),
   `segments.ts` which rows show, how high they are and which line each is,
-  `threads.ts` where each comment shows (`placeOf`), `Threads.svelte`,
+  `threads.ts` where each comment shows (`threadsOf`: by core's `anchors`, one
+  made since the review was opened by its commit and quote), `Threads.svelte`,
   `Thread.svelte`, `CommentBox.svelte` (`nit.ts`: its `NBD:`) and `Viewed.svelte`, `keys.ts`.
   `approval.svelte.ts` (`code.approval`) is Approve, with what the user was
   shown when they asked, `Approve.svelte` its question over open comments.
+  `round.svelte.ts` (`code.round`) is the range shown, since the last review or
+  whole, and the place in it that is kept from one to the other.
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.

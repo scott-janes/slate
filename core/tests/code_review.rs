@@ -239,7 +239,7 @@ fn opening_one_reads_what_changed_in_the_projects_repo() {
         );
         env.spaces()
             .default_space()
-            .code_review(TICKET, &env.home(), &SystemRunner::default())
+            .code_review(TICKET, false, &env.home(), &SystemRunner::default())
             .map_err(|e| e.to_string())
     };
 

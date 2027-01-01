@@ -54,8 +54,9 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const codePages: Record<string, FakeReviewPage> = {};
   for (const [path, said] of Object.entries(options.codeComments ?? {})) {
     const comments = (said.comments ?? []).map((c, i) => ({ id: `${i + 1}:c${i + 1}`, location: null, quote: null, at: null, resolved: false, replies: [], ...c }));
-    codePages[path] = { path: reviewPageOf(path), comments, viewed: said.viewed ?? [] };
+    codePages[path] = { path: reviewPageOf(path), comments, viewed: (said.viewed ?? []).map((path) => ({ path, at: null })) };
   }
+  const codeRounds = structuredClone(options.codeRounds ?? {});
   const guards = options.guards ?? {};
   const ticketRuns = options.ticketRuns ?? {};
   const runChoices = options.runChoices ?? {};
@@ -355,6 +356,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     repo,
     reviewGate,
     codePages,
+    codeRounds,
     guards,
     ticketRuns,
     runChoices,

@@ -79,6 +79,19 @@ pub fn diff(old: &str, new: &str) -> Vec<Hunk> {
     hunks
 }
 
+/// Where line `n` (1-based) of the old text is in the new one, by the hunks
+/// between them; `None` when it was changed or removed.
+pub fn moved(hunks: &[Hunk], n: usize) -> Option<usize> {
+    let at = n.checked_sub(1)?;
+    match hunks.iter().rev().find(|h| h.old_start <= at) {
+        Some(h) => {
+            let after = at.checked_sub(h.old_start + h.old.len())?;
+            Some(h.new_start + h.new.len() + after + 1)
+        }
+        None => Some(n),
+    }
+}
+
 /// The whole of `new` against `old`, a line each: `- ` for a line only in
 /// `old`, `+ ` for one only in `new`, `  ` for the rest (what a fix shows
 /// before it is run).
@@ -335,6 +348,14 @@ mod tests {
             "  a\n- b\n+ B\n  c\n+ d"
         );
         assert_eq!(marked("", "x\n"), "+ x");
+    }
+
+    #[test]
+    fn a_line_is_followed_over_the_changes_before_it() {
+        let hunks = diff("a\nb\nc\nd\ne\n", "new\na\nB\nB2\nc\ne\n");
+        let to: Vec<_> = (0..=6).map(|n| moved(&hunks, n)).collect();
+        assert_eq!(to, [None, Some(2), None, Some(5), None, Some(6), Some(7)]);
+        assert_eq!(moved(&[], 3), Some(3));
     }
 
     #[test]

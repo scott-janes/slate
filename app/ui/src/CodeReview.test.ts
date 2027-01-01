@@ -242,7 +242,7 @@ describe("a card waiting for its code review", () => {
 
     expect(await view()).toHaveTextContent("TICK-001: Login");
     await screen.findByRole("region", { name: "src/login.ts" });
-    expect(backend.of("code_review").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET }]);
+    expect(backend.of("code_review").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET, whole: false }]);
     expect(backend.of("review_diff")).toEqual([]);
   });
 

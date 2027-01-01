@@ -19,20 +19,22 @@ pub async fn code_reviews(
     WindowSpace::new(&state.config, &space, None).code_reviews()
 }
 
-/// What changed in the code of the Page at `path`.
+/// What changed in the code of the Page at `path`: since the user's last
+/// round, when there was one, else (or asked for) the `whole` change.
 #[tauri::command]
 pub async fn code_review(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
+    whole: bool,
 ) -> CommandResult<CodeReview> {
     state
         .windows
         .locked()
         .space_checked(window.label(), &space)?;
     let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
-    WindowSpace::new(&state.config, &space, None).code_review(&path, &runner)
+    WindowSpace::new(&state.config, &space, None).code_review(&path, whole, &runner)
 }
 
 /// The comments and viewed files of the code review of the Page at `path`,

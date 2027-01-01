@@ -20,7 +20,19 @@ pub struct ReviewPage {
     /// In file order.
     pub comments: Vec<Comment>,
     /// The files ticked as viewed.
-    pub viewed: Vec<String>,
+    pub viewed: Vec<Viewed>,
+    /// `head:`, as written: the last commit of the user's last round.
+    #[serde(skip)]
+    pub head: Option<String>,
+}
+
+/// A file ticked as viewed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Viewed {
+    pub path: String,
+    /// The commit it was read at. None, when somebody else wrote the tick:
+    /// the Page's `head:`.
+    pub at: Option<String>,
 }
 
 /// One comment and its replies.
@@ -83,8 +95,12 @@ pub enum ReviewEdit {
     Reply { id: String, text: String },
     /// Ticks the comment `id`, or opens it again.
     Resolve { id: String, resolved: bool },
-    /// Ticks a file of the change as viewed, or not.
-    Viewed { path: String, viewed: bool },
+    /// Ticks a file of the change as viewed at the commit `at`, or not.
+    Viewed {
+        path: String,
+        viewed: bool,
+        at: String,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -108,6 +124,8 @@ const SECTION: &str = "## Comments";
 const YOU: &str = "you";
 /// The most of a quoted line that is kept, in characters.
 const QUOTE: usize = 300;
+/// How many digits of its commit a viewed file is written with.
+const SHORT: usize = 12;
 
 /// The comments and viewed files of a code review's Page (its `path` is the
 /// caller's to fill in).
@@ -117,6 +135,7 @@ pub(super) fn read(text: &str) -> ReviewPage {
         path: None,
         comments: blocks(&doc).1.into_iter().map(|b| b.comment).collect(),
         viewed: viewed(&doc).unwrap_or_default(),
+        head: doc.value("head").map(str::to_string),
     }
 }
 
@@ -154,15 +173,27 @@ pub(super) fn apply(text: &str, edit: &ReviewEdit) -> Result<String, ReviewEditE
                 );
             }
         }
-        ReviewEdit::Viewed { path, viewed: on } => {
+        ReviewEdit::Viewed {
+            path,
+            viewed: on,
+            at,
+        } => {
             check_path(path)?;
-            let mut list = viewed(&doc).ok_or(ReviewEditError::BadViewed)?;
-            if list.contains(path) != *on {
-                match on {
-                    true => list.push(path.clone()),
-                    false => list.retain(|p| p != path),
-                }
-                let list: Vec<String> = list.iter().map(|p| yaml_string(p)).collect();
+            let at = Sha::parse(at).ok_or_else(|| ReviewEditError::BadSha(at.clone()))?;
+            let at = at.as_str().chars().take(SHORT).collect::<String>();
+            let before = viewed(&doc).ok_or(ReviewEditError::BadViewed)?;
+            let mut list = before.clone();
+            let ticked = |v: &Viewed| v.path == *path && v.at.as_ref() == Some(&at);
+            if !(*on && list.iter().any(ticked)) {
+                // Ticked again, it is at this commit and no other.
+                list.retain(|v| v.path != *path);
+                list.extend(on.then(|| Viewed {
+                    path: path.clone(),
+                    at: Some(at),
+                }));
+            }
+            if list != before {
+                let list: Vec<String> = list.iter().map(yaml_string).collect();
                 doc.set("viewed", &format!("[{}]", list.join(", ")));
             }
         }
@@ -364,8 +395,7 @@ fn add(
     let mut new = vec![format!("- [ ] {first}")];
     new.extend(nested(&lines[1..], 2));
     if let Some(quote) = quote {
-        let quote: String = clean(quote).chars().take(QUOTE).collect();
-        new.push(format!("  > {quote}").trim_end().to_string());
+        new.push(format!("  > {}", quoted(quote)).trim_end().to_string());
     }
     new.push(format!("  at: {}", at.as_str()));
     match blocks(doc).0 {
@@ -416,6 +446,11 @@ fn typed(text: &str) -> Result<Vec<String>, ReviewEditError> {
         return Err(ReviewEditError::Empty);
     }
     Ok(lines.split('\n').map(str::to_string).collect())
+}
+
+/// A line of a file as a comment quotes it.
+pub(super) fn quoted(line: &str) -> String {
+    clean(line).chars().take(QUOTE).collect()
 }
 
 fn clean(line: &str) -> String {
@@ -575,8 +610,9 @@ fn check_path(path: &str) -> Result<(), ReviewEditError> {
         .ok_or_else(|| ReviewEditError::BadPath(path.to_string()))
 }
 
-/// The paths in `viewed:`; `None` when it isn't a list on its line.
-fn viewed(doc: &Document) -> Option<Vec<String>> {
+/// The files in `viewed:`, each `path@commit`; `None` when it isn't a list
+/// on its line.
+fn viewed(doc: &Document) -> Option<Vec<Viewed>> {
     let value = doc.get("viewed").unwrap_or_default().trim();
     if value.is_empty() {
         // Its items on lines of their own wouldn't survive an edit of this one.
@@ -607,7 +643,17 @@ fn viewed(doc: &Document) -> Option<Vec<String>> {
         };
     }
     out.retain(|p: &String| !p.is_empty());
-    Some(out)
+    let read = |item: String| match item.rsplit_once('@') {
+        Some((path, at)) if !path.is_empty() && Sha::parse(at).is_some() => Viewed {
+            path: path.to_string(),
+            at: Some(at.to_ascii_lowercase()),
+        },
+        _ => Viewed {
+            path: item,
+            at: None,
+        },
+    };
+    Some(out.into_iter().map(read).collect())
 }
 
 /// Where the quoted string `text` starts with ends, its quote included.
@@ -628,13 +674,18 @@ fn string_end(text: &str) -> Option<usize> {
     None
 }
 
-/// `path` in a YAML list: as it is when it is plain, else double-quoted.
-fn yaml_string(path: &str) -> String {
-    let plain = path
+/// A viewed file in a YAML list: as it is when it is plain, else
+/// double-quoted.
+fn yaml_string(Viewed { path, at }: &Viewed) -> String {
+    let text = match at {
+        Some(at) => format!("{path}@{at}"),
+        None => path.clone(),
+    };
+    let plain = text
         .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-'));
-    match plain && !path.starts_with('-') {
-        true => path.to_string(),
-        false => serde_json::Value::from(path).to_string(),
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-' | '@'));
+    match plain && !text.starts_with(['-', '@']) {
+        true => text,
+        false => serde_json::Value::from(text).to_string(),
     }
 }

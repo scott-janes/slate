@@ -1,7 +1,8 @@
 // The Code view's keys: `]c` `[c` walk the hunks over every file, `]f` `[f`
 // the files, `j` `k` (and the arrows) the lines; `c` comments on the line in
-// hand, `C` on its file, `v` ticks the file as viewed, `gA`
-// approves the whole change, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
+// hand, `C` on its file, `v` ticks the file as viewed, `gw`
+// shows what is new since the last review or the whole change, `gA`
+// approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
 // runs the keys.
 import type { KeyBinding } from "../../keymap";
 import type { ReviewKey } from "../keys";
@@ -16,6 +17,7 @@ export type CodeAction =
   | "comment"
   | "comment-file"
   | "viewed"
+  | "range"
   | "approve"
   | "request-changes"
   | "back";
@@ -30,6 +32,7 @@ export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "c", action: "comment", label: "comment on the line" },
   { keys: "C", action: "comment-file", label: "comment on the file" },
   { keys: "v", action: "viewed", label: "viewed" },
+  { keys: "gw", action: "range", label: "since my last review, or whole" },
   { keys: "gA", action: "approve", label: "approve" },
   { keys: "gR", action: "request-changes", label: "request changes" },
   { keys: "Escape", action: "back", label: "back to the Pages" },

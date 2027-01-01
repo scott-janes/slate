@@ -127,8 +127,10 @@ Its frontmatter:
 - `base`: the `review_base:` it was made with.
 - `head`: the last `review_head:` the user has finished reading. Left out
   until a round of the review is over (see [Request changes](#request-changes)).
-- `viewed`: the files ticked as viewed, a YAML list on one line; a path with
-  anything but letters, digits, `_`, `.`, `/` and `-` is in double quotes.
+- `viewed`: the files ticked as viewed, a YAML list on one line, each
+  `path@commit` with the first 12 digits of the `review_head:` it was viewed
+  at (see [Later rounds](#later-rounds)); one with anything but letters,
+  digits, `_`, `.`, `/`, `-` and `@` is in double quotes.
 
 slate finds the Page by its `type:` and by `page:`, not by its date. Only the
 file name of `page:` counts, inside the same plan folder, so a plan filed to
@@ -150,7 +152,7 @@ plan: 2026-01-14-auth
 page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
 base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
 head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
-viewed: [src/session.ts, "src/sign in.ts"]
+viewed: [src/session.ts@a1b2c3d4e5f6, "src/sign in.ts@a1b2c3d4e5f6"]
 ---
 # Code review: TICK-003: Logout
 
@@ -175,7 +177,7 @@ viewed: [src/session.ts, "src/sign in.ts"]
 Reads as:
 
 ```yaml
-viewed: ["src/session.ts", "src/sign in.ts"]
+viewed: ["src/session.ts" at a1b2c3d4e5f6, "src/sign in.ts" at a1b2c3d4e5f6]
 comments:
   - on: src/logout.ts line 12
     text: "This leaves the refresh token behind.\nClear both, as `signOut` does."
@@ -335,7 +337,7 @@ After (`src/logout.ts` and `src/sign in.ts` viewed):
 ---
 type: code-review
 page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
-viewed: [src/logout.ts, "src/sign in.ts"]
+viewed: [src/logout.ts@a1b2c3d4e5f6, "src/sign in.ts@a1b2c3d4e5f6"]
 ---
 # Code review: TICK-003: Logout
 
@@ -427,7 +429,7 @@ Before (the review):
 type: code-review
 page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
 base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
-viewed: [src/session.ts]
+viewed: [src/session.ts@a1b2c3d4e5f6]
 ---
 # Code review: TICK-003: Logout
 
@@ -445,7 +447,7 @@ After (the review, sent on 2026-01-16 with a note):
 type: code-review
 page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
 base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
-viewed: [src/session.ts]
+viewed: [src/session.ts@a1b2c3d4e5f6]
 head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
 ---
 # Code review: TICK-003: Logout
@@ -489,3 +491,34 @@ since: 2026-01-16
 ---
 # TICK-003: Logout
 ```
+
+## Later rounds
+
+Once the review's Page has a `head:` and the ticket another `review_head:`, a
+round has passed. slate then shows what is new since the user's last review
+(`git diff <head> <review_head>`), or the whole change (`git diff
+<review_base> <review_head>`) when asked. The first is a plain comparison of
+two commits, so after a rebase it holds what came with that too. When `head:`
+is the `review_head:`, or isn't a commit in the repo on this computer, there
+is only the whole change. Approve and Request changes are about the whole
+change, whichever is shown.
+
+**Where a comment is now.** A comment's line is counted in its `at:` commit,
+for good: nothing rewrites it. To show it, slate follows the line through what
+changed from `at:` to `review_head:`, a renamed file to its new name:
+
+- It wasn't changed: the comment is at the line's new number.
+- It was changed or removed, or its file was: the comment is **outdated**, and
+  shows with the line it quotes instead. It is open, resolved, for the agent
+  and blocks Approve as any other.
+- A removed line (`path:-7`) is followed to the commit the shown change starts
+  from. It is outdated once neither range removes it, as when the line is back.
+- The `at:` commit isn't in the repo: the comment stays at its number if that
+  line still reads as the quote does, else it is outdated.
+
+**Viewed files.** A file in `viewed:` counts as viewed while it is the same at
+`review_head:` as at the commit behind its `@`. One that changed since, or whose
+commit isn't in the repo, reads as not viewed; ticked again it replaces the
+old entry with the new commit, and the other entries stay as they are. An entry
+with no `@commit`, written by hand, is of the Page's `head:`; before there is
+one, it counts as viewed.

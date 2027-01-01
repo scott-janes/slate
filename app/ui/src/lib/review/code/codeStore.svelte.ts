@@ -2,8 +2,9 @@
 // and the sidebar's Code rows): the Pages waiting for one, the one open and
 // what changed in it, the file, hunk and line in hand, what is folded, the
 // comments (each in its place, `threads.ts`) and the one being written.
-// Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`. slate-core decides what waits, reads git and writes the review's Page
-// (`code_review.rs`).
+// Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
+// what is new since the last round or all of it `round.svelte.ts`. slate-core
+// decides what waits, reads git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
@@ -12,6 +13,7 @@ import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from
 import { Approval } from "./approval.svelte";
 import { Changes } from "./changes.svelte";
 import { isBlank } from "./nit";
+import { type Held, Round, rowNear } from "./round.svelte";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
 /** A file with more changed lines than this starts folded. */
@@ -74,10 +76,12 @@ export class CodeStore {
   box = $state.raw<Box | null>(null);
   /** What was typed and not saved, by box: a closed one's is there when it opens again. */
   private drafts = $state<Record<string, string>>({});
+  /** The whole change was asked for, not only what is new. */
+  private whole = false;
   /** The box's comment is on its way. */
   saving = $state(false);
 
-  private threads = $derived(this.review ? threadsOf(this.review.diff, this.page.comments) : []);
+  private threads = $derived(this.review ? threadsOf(this.review.diff, this.page.comments, this.review.anchors) : []);
   /** Where the box for a new comment is. */
   private boxPlace = $derived.by((): Place | null => {
     const box = this.box;
@@ -95,6 +99,13 @@ export class CodeStore {
     return all;
   });
 
+  /** The files ticked as viewed that are as they were then. */
+  private viewed = $derived.by(() => {
+    const head = this.review?.diff.head ?? "";
+    const still = new Set(this.review?.viewed.map((v) => `${v.path}@${v.at}`));
+    return new Set(this.page.viewed.filter((v) => (v.at && head.startsWith(v.at)) || still.has(`${v.path}@${v.at}`)).map((v) => v.path));
+  });
+
   private lists = latest();
   private opens = latest();
   private pages = latest();
@@ -104,6 +115,7 @@ export class CodeStore {
 
   readonly approval: Approval;
   readonly changes: Changes;
+  readonly round = new Round(this);
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
@@ -169,25 +181,25 @@ export class CodeStore {
     }
   }
 
-  /** Opens the code review of the Page at `path`. */
+  /** Opens the code review of the Page at `path`; the one that is open, read again, in the range it shows. */
   async open(path: string): Promise<void> {
     const space = this.deps.space();
     if (!space) return;
     const newest = this.opens.start();
-    if (this.selected !== path) this.review = null;
+    if (this.selected !== path) {
+      this.review = null;
+      this.whole = false;
+    }
     this.selected = path;
     this.failed = false;
     const before = this.edited;
     try {
-      const review = await api.codeReview(space, path);
+      const review = await api.codeReview(space, path, this.whole);
       if (!newest()) return;
-      this.review = review;
-      this.page = review.page;
       this.folds = {};
-      this.opened = {};
+      this.show(review, before);
       this.take(0);
       this.move = null;
-      if (before !== this.edited) void this.readPage();
     } catch (e) {
       if (!newest()) return;
       this.review = null;
@@ -196,10 +208,47 @@ export class CodeStore {
     }
   }
 
+  /** Shows the whole change of the review that is open, or only what is new, staying where `held` is; on a failure nothing changes. */
+  async showRange(whole: boolean, held: Held | null): Promise<void> {
+    const [space, path] = [this.deps.space(), this.selected];
+    if (!space || !path) return;
+    const newest = this.opens.start();
+    const before = this.edited;
+    try {
+      const review = await api.codeReview(space, path, whole);
+      if (!newest()) return;
+      const moved = this.move !== null || held?.path !== this.files[this.file]?.path;
+      this.whole = whole;
+      this.show(review, before);
+      const at = this.files.findIndex((f) => f.path === held?.path);
+      const line = at < 0 || !this.showsRows(at) ? null : (held?.line ?? null);
+      const row = line === null ? null : rowNear(this.files[at], line);
+      this.take(Math.max(at, 0));
+      this.move = null;
+      if (!moved) return;
+      if (row === null) this.move = { to: at < 0 ? "top" : "file" };
+      else {
+        this.goToLine(at, row);
+        this.move = { to: "hunk" };
+      }
+    } catch (e) {
+      if (newest()) this.deps.report(message(e));
+    }
+  }
+
+  /** Takes what was read for the one shown; `before`: the edits begun or ended when it was asked for. */
+  private show(review: CodeReview, before: number): void {
+    this.review = review;
+    this.page = review.page;
+    this.opened = {};
+    if (before !== this.edited) void this.readPage();
+  }
+
   /** Back to REVIEW's Pages. */
   close(): void {
     this.opens.start();
     this.selected = null;
+    this.whole = false;
     this.review = null;
     this.failed = false;
     this.box = null;
@@ -214,7 +263,7 @@ export class CodeStore {
   }
 
   isViewed(file: CodeFile): boolean {
-    return this.page.viewed.includes(file.path);
+    return this.viewed.has(file.path);
   }
 
   openedOf(file: CodeFile): Opened {
@@ -364,7 +413,8 @@ export class CodeStore {
     const anchor = anchorOf(this.review.diff, on, row);
     const where = anchor.location;
     const label = where === null ? "the whole change" : where.line === null ? where.path : `${whereOf(where)} of ${where.path}`;
-    this.openBox({ key: where ? `${where.path}:${where.old ? "-" : ""}${where.line ?? ""}` : "", label: `Comment on ${label}`, anchor });
+    // A removed line is another one in the other range.
+    this.openBox({ key: where ? `${where.path}:${where.old ? `${anchor.at}-` : ""}${where.line ?? ""}` : "", label: `Comment on ${label}`, anchor });
   }
 
   reply(thread: Thread): void {
@@ -421,8 +471,9 @@ export class CodeStore {
   /** `v`: ticks the file at `at` (else the one in hand) as viewed, which folds it, or unticks it. */
   async toggleViewed(at = this.file): Promise<void> {
     const file = this.files[at];
-    if (!file) return;
-    const done = await this.edit(() => ({ kind: "viewed", path: file.path, viewed: !this.isViewed(file) }));
+    const head = this.review?.diff.head;
+    if (!file || !head) return;
+    const done = await this.edit(() => ({ kind: "viewed", path: file.path, viewed: !this.isViewed(file), at: head }));
     if (done) delete this.folds[file.path];
   }
 

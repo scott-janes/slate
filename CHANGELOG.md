@@ -13,7 +13,8 @@ version (`make version V=…` sets it everywhere).
   comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
   never holds it up. **Request changes** sends your comments to the agent
   session that built it, which fixes or answers each one and hands the ticket
-  back. The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
+  back. The next round opens on what changed since your last review, with your
+  comments at their lines' new places. The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31
 

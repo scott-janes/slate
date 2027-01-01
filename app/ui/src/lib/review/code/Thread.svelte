@@ -1,7 +1,8 @@
 <script lang="ts">
   // One comment of a code review with its replies: who wrote each, its text
   // as it was typed (never as HTML), Reply and Resolve. Away from its line
-  // it says which it was on, with that line as it read then. A resolved one
+  // it says which it is or was on, with that line as it read then, and when
+  // it is outdated: the line was changed or removed since. A resolved one
   // is a single line until it is shown, a suggestion (`NBD:`) has a nit badge
   // and is calmer.
   import CheckIcon from "@lucide/svelte/icons/check";
@@ -19,7 +20,7 @@
   const box = $derived(code.replyBox(thread));
   /** What it is on, when its place doesn't say. */
   const where = $derived.by(() => {
-    const on = comment.location;
+    const on = thread.location;
     if (!on || thread.row !== null || (on.line === null && thread.file !== null)) return null;
     return thread.file === null && on.line !== null ? `${on.path}, ${whereOf(on)}` : whereOf(on);
   });
@@ -51,6 +52,11 @@
     {#if where}
       <div class="thread-where">
         <span class="font-mono">{where}</span>
+        {#if thread.state === "outdated"}
+          <span class="pill shrink-0" title="This line was changed or removed after the comment">outdated</span>
+        {:else if thread.state === "elsewhere" && code.round.passed}
+          <span class="shrink-0">{code.round.onlyNew ? "see Whole" : "see Since my last review"}</span>
+        {/if}
         {#if comment.quote?.trim()}<code>{comment.quote}</code>{/if}
       </div>
     {/if}
@@ -98,7 +104,7 @@
     color: var(--chrome-muted);
     font-size: 11px;
   }
-  .thread-where > span {
+  .thread-where > span:first-child {
     flex: none;
     max-width: 50%;
     overflow-wrap: anywhere;
