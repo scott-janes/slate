@@ -13,6 +13,7 @@ pub mod cleanup;
 pub mod clock;
 pub mod diff;
 pub mod dirs;
+mod durable;
 pub mod embedding;
 pub mod filing;
 pub mod format;

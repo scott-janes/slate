@@ -23,6 +23,7 @@ use crate::page_cards::{Column, PageCard};
 use crate::pages::{Author, Written};
 use crate::settings::History;
 use crate::spaces::Space;
+use crate::watcher::from_outside;
 
 /// The key of the claim in a Page's frontmatter.
 pub const KEY: &str = "building";
@@ -188,7 +189,9 @@ impl Space {
             computer: self.computer().to_string(),
             id: RandomUids.next_uid(),
         };
-        match self.make_claim(path, past, claim, today, Instant::now() + limit) {
+        let by = Instant::now() + limit;
+        let made = from_outside(|| self.make_claim(path, past, claim, today, by));
+        match made {
             Ok(made) => Ok(Claimed::Made(Box::new(made))),
             Err(Not::Free(refused)) => Err(refused),
             Err(Not::Known(e)) if e.is_unreachable() => {
@@ -387,7 +390,11 @@ impl Space {
     /// no answer from the remote it changes here, and the next sync tells the
     /// others. The Page here, when it changed.
     pub fn unclaim(&self, made: &Made, limit: Duration) -> Result<Option<Written>, HistoryError> {
-        match self.take_back(made, Instant::now() + limit) {
+        from_outside(|| self.give_back(made, Instant::now() + limit))
+    }
+
+    fn give_back(&self, made: &Made, by: Instant) -> Result<Option<Written>, HistoryError> {
+        match self.take_back(made, by) {
             Ok(written) => Ok(written),
             Err(_) => {
                 let page = self.read(&made.path)?;

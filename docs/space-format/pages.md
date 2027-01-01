@@ -193,6 +193,15 @@ done: 2026-01-15
 # Grill — round 1
 ```
 
+## Writing a Page
+
+slate writes a Page whole (a hidden `.<name>.<random>.partial` beside it,
+synced to the disk, then a rename), and a change made from an older text of it is refused, not written
+over the newer one: the app shows a conflict, and MCP `write` refuses a Page
+that its session never read, or that changed (more than its line endings),
+moved or was deleted since it read or wrote it. MCP `edit` applies to the Page
+as it is now.
+
 ## Page UIDs
 
 A Page UID is a short random ID in frontmatter `uid:` that `slate://` links

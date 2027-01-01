@@ -176,6 +176,7 @@ pub fn run(
                 crate::repo::REPO_STATUS_TTL,
             ),
             starting: Mutex::default(),
+            writing: Turns::default(),
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
@@ -463,6 +464,7 @@ pub fn run(
             }
             // Quitting ends every agent process; the next run resumes by id.
             tauri::RunEvent::Exit => {
+                super::writes::finish_writing(&app.state::<State>());
                 app.state::<State>().agents.stop_all();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);

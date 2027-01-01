@@ -462,3 +462,106 @@ fn a_write_based_on_a_page_since_deleted_writes_it_again() {
 
     assert_eq!(env.contents("gone.md"), "# Back\n");
 }
+
+#[test]
+fn a_write_says_what_the_page_read_before() {
+    let env = env();
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let made = space.write("a.md", "# A\n", Author::User).unwrap();
+    let again = space.write("a.md", "# B\n", Author::User).unwrap();
+    let edited = space.edit("a.md", "B", "C", Author::User).unwrap();
+
+    assert_eq!(made.before(), None);
+    assert_eq!(again.before(), Some("# A\n"));
+    assert_eq!(edited.before(), Some("# B\n"));
+}
+
+#[test]
+fn edits_at_once_all_land() {
+    let env = env();
+    let lines: String = (0..8).map(|n| format!("line {n}.\n")).collect();
+    env.put("a.md", &lines);
+    let space = env.spaces().get(None).unwrap().clone();
+
+    std::thread::scope(|scope| {
+        for n in 0..8 {
+            let space = &space;
+            scope.spawn(move || {
+                let (old, new) = (format!("line {n}."), format!("line {n}, edited."));
+                // Each try that fails is one another edit won.
+                while let Err(e) = space.edit("a.md", &old, &new, Author::User) {
+                    assert!(e.to_string().contains("changed on disk"), "{e}");
+                }
+            });
+        }
+    });
+
+    let edited: String = (0..8).map(|n| format!("line {n}, edited.\n")).collect();
+    assert_eq!(env.contents("a.md"), edited);
+}
+
+#[test]
+fn of_writes_at_once_from_one_base_only_one_lands() {
+    let env = env();
+    env.put("a.md", "# A\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let landed: Vec<String> = std::thread::scope(|scope| {
+        let writes: Vec<_> = (0..8)
+            .map(|n| {
+                let space = &space;
+                let text = format!("# A, by {n}\n");
+                scope.spawn(move || {
+                    let done = space.write_over("a.md", "# A\n", &text, Author::User);
+                    done.ok().map(|w| w.text().to_string())
+                })
+            })
+            .collect();
+        writes
+            .into_iter()
+            .filter_map(|w| w.join().unwrap())
+            .collect()
+    });
+
+    assert_eq!(landed, [env.contents("a.md")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_in_a_folder_that_cant_be_synced_still_lands() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = env();
+    env.put("odd/a.md", "# A\n");
+    let space = env.spaces().get(None).unwrap().clone();
+    let odd = env.dir().join("odd");
+    let allow = |mode| std::fs::set_permissions(&odd, PermissionsExt::from_mode(mode)).unwrap();
+    // Files can be made in it, but it can't be opened, so nor synced.
+    allow(0o300);
+
+    let saved = space.write_over("odd/a.md", "# A\n", "# A, mine\n", Author::User);
+    let made = space.create_page("odd/b.md", "# B\n", Author::User);
+
+    allow(0o700);
+    saved.unwrap();
+    made.unwrap();
+    assert_eq!(env.contents("odd/a.md"), "# A, mine\n");
+    assert_eq!(env.contents("odd/b.md"), "# B\n");
+}
+
+#[test]
+fn a_refused_write_leaves_nothing_behind() {
+    let env = env();
+    env.put("a.md", "# A, theirs\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    space
+        .write_over("a.md", "# A\n", "# A, mine\n", Author::User)
+        .unwrap_err();
+
+    let files: Vec<_> = std::fs::read_dir(env.dir())
+        .unwrap()
+        .map(|f| f.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["a.md"]);
+}

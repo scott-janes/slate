@@ -74,7 +74,11 @@ impl<'a> WindowSpace<'a> {
     }
 
     pub(super) fn with<T>(&self, f: impl FnOnce(&Space) -> CommandResult<T>) -> CommandResult<T> {
-        with_space(self.config, self.space, f)
+        let run = || with_space(self.config, self.space, f);
+        match self.watcher {
+            Some(watcher) => watcher.during(run),
+            None => run(),
+        }
     }
 
     pub(super) fn wrote(&self, written: &slate_core::pages::Written) {

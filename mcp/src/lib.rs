@@ -27,6 +27,7 @@ use slate_core::start_run::{ARRIVES_WITHIN, StartRun};
 use slate_core::templates::{NewPage, TemplateSource};
 
 mod agent_name;
+mod given;
 mod listing;
 mod schema;
 mod sync;
@@ -97,6 +98,9 @@ pub struct SlateServer {
     presence: Arc<Mutex<Option<SessionPresence>>>,
     /// This session's writes waiting to be committed as Claude's.
     history: Arc<Mutex<AutoCommit>>,
+    /// The text of each Page this session read or wrote: what `write` may
+    /// replace.
+    given: Arc<Mutex<given::Given>>,
     tool_router: ToolRouter<Self>,
 }
 
@@ -114,6 +118,7 @@ impl SlateServer {
             started_agent: std::env::var("SLATE_AGENT").ok(),
             presence: Arc::new(Mutex::new(None)),
             history: Arc::new(Mutex::new(AutoCommit::default())),
+            given: Arc::default(),
             tool_router: schema::standard_formats(Self::tool_router()),
         }
     }
@@ -145,6 +150,7 @@ impl SlateServer {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
         let page = space.read(path.as_str()).map_err(|e| e.to_string())?;
+        self.given.locked().read(space, &page);
         let images = space.page_images(page.path()).map_err(|e| e.to_string())?;
         let mut content = vec![ContentBlock::text(page.text())];
         if !images.is_empty() {
@@ -161,7 +167,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Write a whole Page by Space-relative path (`.md`), creating it and its folders if needed. Replaces any existing text; for a small change use `edit`."
+        description = "Write a whole Page by Space-relative path (`.md`), creating it and its folders if needed. Replaces any existing text; for a small change use `edit`. `read` an existing Page first: if it changed since, or you never read it, nothing is written and the error says what changed."
     )]
     async fn write(
         &self,
@@ -171,9 +177,8 @@ impl SlateServer {
         let spaces = self.load_spaces()?;
         let (space, path) = locate(&spaces, &args.path, args.space.as_deref())?;
         self.writable(space)?;
-        let written = space
-            .write(path.as_str(), &args.text, self.agent(&context))
-            .map_err(|e| e.to_string())?;
+        let by = self.agent(&context);
+        let written = self.given.locked().write(space, &path, &args.text, by)?;
         self.seen(&context, &written);
         Ok(Json(written.into()))
     }
@@ -556,10 +561,12 @@ impl SlateServer {
         Author::Agent(self.agent_name(context))
     }
 
-    /// Notes a write by the connected client in this session's presence
-    /// and publishes it for the app. Presence is best effort: a failure
+    /// Notes a write by the connected client: its text, as known to the
+    /// agent (`given`), and the Page in this session's presence,
+    /// published for the app. Presence is best effort: a failure
     /// to publish never fails the write.
     fn seen(&self, context: &RequestContext<RoleServer>, written: &Written) {
+        self.given.locked().wrote(written);
         let client = self.agent_name(context);
         let mut presence = self.presence.locked();
         let session =

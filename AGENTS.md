@@ -28,7 +28,8 @@ and MCP are thin layers over it.
 
 **`core/` (slate-core)**, all logic, one file per concept:
 - Spaces and Pages: `spaces.rs` (config, `SpacesConfig`), `pages.rs`,
-  `dirs.rs` (cache vs data roots), `session.rs`, `settings.rs` (settings,
+  `dirs.rs` (cache vs data roots), `durable.rs` (writes that survive a power
+  cut, and what needn't), `session.rs`, `settings.rs` (settings,
   `Keys`, leader actions), `templates.rs`, `links.rs` (`slate://`, UIDs,
   `locate`), `wiki.rs` (wiki links, `LinksGraph`), `mentions.rs` (unlinked
   mentions, "link it"), `pins.rs`, `assets.rs`
@@ -65,13 +66,14 @@ and MCP are thin layers over it.
   `clock.rs`, `sync.rs` (`Locked`: lock without `unwrap()`).
 
 **`mcp/` (slate-mcp)**: `lib.rs` the rmcp server, one function per tool;
-`types.rs` the tools' argument and result types; `sync.rs` syncing where no app runs.
+`types.rs` the tools' argument and result types; `given.rs` what `write` may replace; `sync.rs` syncing where no app runs.
 
 **`app/` (the `slate` binary)**: `src/main.rs` (no arguments: the app;
 `slate mcp`: the server).
 - `src/app/` the desktop app: `mod.rs` (`State`, event names, helpers),
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
+  `writes.rs` (writes off the main thread, in turns),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
@@ -151,7 +153,8 @@ it in `make check`.
   `SLATE_CONFIG_DIR`, `HOME` (and `SLATE_CACHE_DIR`/`SLATE_DATA_DIR`) to
   temp dirs. `SLATE_TODAY` fixes the clock.
 - Every core write from the app goes through `WindowSpace` (`wrote`/
-  `removed`) so the watcher marks it as slate's own.
+  `removed`) so the watcher marks it as slate's own. A command that writes
+  waits for the disk: `#[tauri::command(async)]` on `on_space_writing`.
 - No source file (`.rs`, `.ts`, `.svelte`, `.css`, `.js`) over 1,000 lines
   (`scripts/file-size.sh`, tested by `scripts/file-size-test.sh`); aim for 800.
   Split by area; `scripts/file-size-allow.txt` is for generated files and

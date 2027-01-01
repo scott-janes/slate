@@ -12,6 +12,7 @@
 //! The debounce runs on a [`Timing`], so tests drive it with
 //! [`ManualTiming`] (see AGENTS.md: watcher timing is one of the fakes).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -242,26 +243,33 @@ impl Watcher {
         })
     }
 
+    /// Runs `f`, in which each Page slate-core writes, moves or deletes in
+    /// this Space (on this thread) is known as slate's own before the file
+    /// changes. After it can be too late: the write waits for the disk
+    /// (`durable`), which can take longer than the debounce.
+    pub fn during<T>(&self, f: impl FnOnce() -> T) -> T {
+        /// Goes back to the watcher before, also when `f` panics.
+        struct Before(Option<Arc<Shared>>);
+        impl Drop for Before {
+            fn drop(&mut self) {
+                TOLD.set(self.0.take());
+            }
+        }
+        let _before = Before(TOLD.replace(Some(self.shared.clone())));
+        f()
+    }
+
     /// Tells the watcher slate wrote this, so the change it causes is
     /// marked [`Origin::Own`]. Call it right after the write.
     pub fn wrote(&self, written: &Written) {
-        let mut state = self.shared.state.locked();
-        let own = state.own.entry(written.path().to_string()).or_default();
-        own.push_back(hash(written.text().as_bytes()));
-        if own.len() > OWN_WRITES_KEPT {
-            own.pop_front();
-        }
+        self.shared
+            .own(written.path(), hash(written.text().as_bytes()));
     }
 
     /// Tells the watcher slate removed the Page at `path` (deleted it, or
     /// moved it away), so its removal is marked [`Origin::Own`].
     pub fn removed(&self, path: &str) {
-        let mut state = self.shared.state.locked();
-        let own = state.own.entry(path.to_string()).or_default();
-        own.push_back(REMOVED);
-        if own.len() > OWN_WRITES_KEPT {
-            own.pop_front();
-        }
+        self.shared.own(path, REMOVED);
     }
 
     /// The Space-relative paths with events waiting for the debounce.
@@ -277,7 +285,50 @@ impl Drop for Watcher {
     }
 }
 
+thread_local! {
+    /// The watcher told of this thread's writes (see [`Watcher::during`]).
+    static TOLD: RefCell<Option<Arc<Shared>>> = const { RefCell::new(None) };
+}
+
+/// slate-core is about to write `text` as the Page at `path`.
+pub(crate) fn writing(space: &Space, path: &str, text: &str) {
+    tell(space, path, hash(text.as_bytes()));
+}
+
+/// slate-core is about to delete the Page at `path`, or move it away.
+pub(crate) fn removing(space: &Space, path: &str) {
+    tell(space, path, REMOVED);
+}
+
+/// Runs `f`, whose writes are to the windows as those a sync brings: one of
+/// them may have the Page open without having asked for this.
+pub(crate) fn from_outside<T>(f: impl FnOnce() -> T) -> T {
+    let told = TOLD.take();
+    let done = f();
+    TOLD.set(told);
+    done
+}
+
+fn tell(space: &Space, path: &str, text: u64) {
+    TOLD.with_borrow(|told| {
+        if let Some(shared) = told.as_ref().filter(|s| s.space.path() == space.path()) {
+            shared.own(path, text);
+        }
+    });
+}
+
 impl Shared {
+    /// Notes the text (its hash) slate itself wrote as the Page at `path`.
+    fn own(&self, path: &str, text: u64) {
+        let mut state = self.state.locked();
+        let own = state.own.entry(path.to_string()).or_default();
+        own.retain(|known| *known != text);
+        own.push_back(text);
+        if own.len() > OWN_WRITES_KEPT {
+            own.pop_front();
+        }
+    }
+
     /// Notes file events at time `now`.
     fn saw(&self, paths: &[PathBuf], now: Duration) {
         let mut state = self.state.locked();

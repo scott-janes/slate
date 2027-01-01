@@ -7,14 +7,17 @@ pub fn settings(state: tauri::State<'_, State>) -> CommandResult<SettingsView> {
     super::settings(&state.config, state.fonts())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_settings(
     app: tauri::AppHandle,
     state: tauri::State<'_, State>,
     settings: Settings,
 ) -> CommandResult<SettingsView> {
     let before = state.config.load_settings().ok();
-    let view = super::save_settings(&state.config, state.fonts(), settings)?;
+    let view = super::writes::writing(&state, || {
+        super::save_settings(&state.config, state.fonts(), settings)
+    })?;
+    // After its turn: this waits for the main thread.
     super::register_capture_shortcut(&app, &view.settings);
     // Another embedder model: forget the loaded one and the vectors, so
     // the next search loads the new model and re-embeds every Page.
@@ -41,11 +44,13 @@ pub fn capture_target(
 }
 
 /// Saves `capture` into the default Space; returns where it went.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn capture(
     state: tauri::State<'_, State>,
     capture: Capture,
 ) -> CommandResult<super::CaptureTarget> {
-    let watchers = state.watchers.locked();
-    super::capture(&state.config, &watchers, &capture, state.clock.today())
+    super::writes::writing(&state, || {
+        let watcher = |space: &str| state.watchers.locked().share(space);
+        super::capture(&state.config, watcher, &capture, state.clock.today())
+    })
 }

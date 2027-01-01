@@ -144,7 +144,7 @@ impl Space {
             mention.found
         );
         let new = format!("{}{link}{}", &text[..at], &text[end..]);
-        Ok(self.write(&mention.path, &new, by)?)
+        Ok(self.write_over(&mention.path, &text, &new, by)?)
     }
 }
 

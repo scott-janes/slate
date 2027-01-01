@@ -302,7 +302,8 @@ impl Review<'_> {
         let write = || {
             let me = name_computer(self.data())?;
             std::fs::create_dir_all(&dir)?;
-            crate::spaces::write_atomically(&dir, &me, text)?;
+            // Made again from `review.json`: not synced.
+            crate::spaces::write_unsynced(&dir, &me, text)?;
             Ok(dir.join(me))
         };
         write().map_err(|e: std::io::Error| HistoryError::Store {

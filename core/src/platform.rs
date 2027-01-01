@@ -296,7 +296,8 @@ pub fn computer_name() -> Option<String> {
     (!name.is_empty() && name != "localhost").then_some(name)
 }
 
-/// Puts the temp file at `to`, replacing what is there.
+/// Puts the temp file at `to`, replacing what is there. It isn't synced
+/// here: what must survive a power cut is before (`durable`).
 pub fn persist(temp: NamedTempFile, to: &Path) -> io::Result<()> {
     let mut temp = Some(temp);
     while_busy(|| {

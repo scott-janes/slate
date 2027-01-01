@@ -20,23 +20,31 @@ fn quick_capture_saves_into_the_default_space_and_says_where() {
     );
     let watchers = SpaceWatchers::default();
     assert_eq!(
-        capture(&config, &watchers, &note, day).unwrap(),
+        capture(&config, |s| watchers.share(s), &note, day).unwrap(),
         target("notes", "inbox/plan-a-csv-import.md")
     );
     // Never over it: the next one takes the next name.
     assert_eq!(
-        capture(&config, &watchers, &note, day).unwrap(),
+        capture(&config, |s| watchers.share(s), &note, day).unwrap(),
         target("notes", "inbox/plan-a-csv-import-2.md")
     );
     assert_eq!(
-        capture(&config, &watchers, &todo, day).unwrap(),
+        capture(&config, |s| watchers.share(s), &todo, day).unwrap(),
         target("notes", "todo.md")
     );
     assert_eq!(
         std::fs::read_to_string(root.path().join("notes/todo.md")).unwrap(),
         "* [ ] Book dentist\n"
     );
-    assert!(capture(&config, &watchers, &Capture::Todo(" ".to_string()), day).is_err());
+    assert!(
+        capture(
+            &config,
+            |s| watchers.share(s),
+            &Capture::Todo(" ".to_string()),
+            day
+        )
+        .is_err()
+    );
 }
 
 #[test]

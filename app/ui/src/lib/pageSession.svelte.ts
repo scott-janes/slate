@@ -12,6 +12,13 @@ import { api, type PageChange } from "./api";
 import { SAVE_DELAY_MS, createAutosave, type Autosave } from "./autosave";
 import type Editor from "./Editor.svelte";
 
+/**
+ * How long opening another Page waits for the open one's save. A save waits
+ * for the disk, which can take seconds on a slow one; then it goes on behind
+ * the next Page.
+ */
+export const SAVE_WAIT_MS = 300;
+
 type EditorPane = ReturnType<typeof Editor>;
 
 export interface PageText {
@@ -59,6 +66,8 @@ export class PageSession {
    * from an older one, what was saved since would be put in twice.
    */
   readonly #inFlight = new Set<CoreEdit>();
+  /** Pages left while their last edits were still being saved, by path: as `#synced` was for them. */
+  readonly #leaving = new Map<string, PageText & { space: string }>();
 
   constructor(host: PageSessionHost) {
     this.#host = host;
@@ -97,7 +106,10 @@ export class PageSession {
   /** Opens the Page at `path`, saving the open one first. False if it didn't open. */
   async open(path: string): Promise<boolean> {
     if (this.page?.path === path || this.blockedByConflict()) return false;
-    await this.flush();
+    const saved = this.flush();
+    // The Page asked for may itself still be saving: its text is on its way.
+    if (this.#autosave.busy(path)) await saved;
+    else await Promise.race([saved, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
     if (this.blockedByConflict()) return false;
     const space = this.#host.space();
     if (!space) return false;
@@ -105,6 +117,7 @@ export class PageSession {
       const text = await api.readPage(space, path);
       if (this.#host.space() !== space) return false;
       this.#inFlight.clear();
+      this.#leave();
       this.page = { path, text };
       this.liveText = text;
       this.#synced = { space, path, text };
@@ -115,6 +128,14 @@ export class PageSession {
       this.#host.report(message(e));
       return false;
     }
+  }
+
+  /** The open Page is being left for another: what isn't saved of it yet still is. */
+  #leave() {
+    const left = this.#synced;
+    if (!left || !this.#autosave.busy(left.path)) return;
+    this.#leaving.set(left.path, left);
+    void this.flush().finally(() => this.#leaving.delete(left.path));
   }
 
   /** Closes the open Page, saving it first. False if it couldn't (a conflict waits). */
@@ -171,10 +192,19 @@ export class PageSession {
   async #save(path: string, text: string): Promise<void> {
     // Held while a conflict is unresolved; the edits stay in the editor.
     if (this.conflict?.path === path) return;
-    const synced = this.#synced;
-    if (synced?.path !== path) throw `${path} isn't open any more`;
-    this.saveState = "saving";
-    const saved = await api.savePage(synced.space, path, synced.text, text);
+    const synced = this.#synced?.path === path ? this.#synced : this.#leaving.get(path);
+    if (!synced) throw `${path} isn't open any more`;
+    if (this.#synced === synced) this.saveState = "saving";
+    let saved;
+    try {
+      saved = await api.savePage(synced.space, path, synced.text, text);
+    } catch (e) {
+      if (this.#synced === synced) throw e;
+      // The Page was left meanwhile, so its edits are nowhere else.
+      const file = await api.keepConflict(synced.space, path, text);
+      this.#host.report(`Couldn't save ${path}: ${message(e)}; your last edits are kept at ${file}`);
+      return;
+    }
     if (saved.kind === "changed" && saved.disk !== text) {
       if (this.#synced === synced) {
         if (this.#merge(saved.disk)) return this.#save(path, this.liveText);
@@ -191,8 +221,10 @@ export class PageSession {
       this.#synced = { ...synced, text };
       this.#rebase(text);
       this.saveState = this.liveText === text ? "saved" : "unsaved";
+      this.#host.report(null);
+    } else if (this.#leaving.get(path) === synced) {
+      this.#leaving.set(path, { ...synced, text });
     }
-    this.#host.report(null);
     this.#host.wrote();
   }
 

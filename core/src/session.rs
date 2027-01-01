@@ -101,7 +101,10 @@ impl SpacesConfig {
 
     pub fn save_session(&self, session: &Session) -> Result<(), SessionError> {
         let text = toml::to_string(session).expect("a session always serialises");
-        self.write_file(FILE_NAME, &text)
+        // Written at every Page opened, from the main thread, and made again
+        // as you go (a broken one starts a new session): never synced.
+        std::fs::create_dir_all(self.dir())
+            .and_then(|()| crate::spaces::write_unsynced(self.dir(), FILE_NAME, &text))
             .map_err(|source| SessionError::Write {
                 file: self.file_named(FILE_NAME),
                 source,

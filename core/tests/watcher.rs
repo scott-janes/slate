@@ -269,3 +269,41 @@ fn a_page_deleted_outside_after_slate_wrote_it_is_outside() {
         vec![change("a.md", ChangeKind::Removed, Origin::Outside)]
     );
 }
+
+#[test]
+fn a_write_still_waiting_for_the_disk_when_its_change_is_seen_is_own() {
+    let w = watch(&[("a.md", "# A\n"), ("b.md", "# B\n"), ("c.md", "# C\n")]);
+    let space = w.env.spaces().default_space().clone();
+
+    // The whole batch comes before the writer is back to call `wrote`.
+    let batch = w.watcher.during(|| {
+        space.write("a.md", "# A, mine\n", Author::User).unwrap();
+        space.move_page("b.md", "done/b.md", Author::User).unwrap();
+        space.delete_page("c.md").unwrap();
+        space.create_page("d.md", "# D\n", Author::User).unwrap();
+        w.seen(&["a.md", "b.md", "c.md", "d.md"]);
+        w.settle();
+        w.timing.advance(DEBOUNCE);
+        w.next_batch()
+    });
+
+    assert_eq!(
+        batch,
+        vec![
+            change("a.md", ChangeKind::Changed, Origin::Own),
+            change("b.md", ChangeKind::Removed, Origin::Own),
+            change("c.md", ChangeKind::Removed, Origin::Own),
+            change("d.md", ChangeKind::Added, Origin::Own),
+            change("done/b.md", ChangeKind::Added, Origin::Own),
+        ]
+    );
+
+    // Only what slate writes, and only until it is done.
+    space.write("a.md", "# A, again\n", Author::User).unwrap();
+    w.seen(&["a.md"]);
+    w.timing.advance(DEBOUNCE);
+    assert_eq!(
+        w.next_batch(),
+        vec![change("a.md", ChangeKind::Changed, Origin::Outside)]
+    );
+}

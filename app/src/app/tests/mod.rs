@@ -19,6 +19,7 @@ mod spaces;
 mod ticket_runs;
 mod watch;
 mod worktrees;
+mod writes;
 
 fn config_with_space(root: &std::path::Path) -> SpacesConfig {
     let space = root.join("notes");

@@ -161,6 +161,7 @@ fn write_keeps_a_pages_uid_and_edit_refuses_to_change_it() {
     .unwrap();
     let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
 
+    mcp.call_tool("read", json!({ "path": "spec.md" }));
     let write = mcp.call_tool(
         "write",
         json!({ "path": "spec.md", "text": "# Rewritten\n" }),
