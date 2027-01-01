@@ -11,13 +11,15 @@
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
-//! What check said of the code is `code_review/report.rs`.
+//! What check said of the code is `code_review/report.rs`, and the checkout a
+//! language server reads it in `code_review/checkout.rs`.
 //! Reading it commit by commit is `code_review/commits.rs`, and the user's
 //! settings for it `code_review/settings.rs`.
 
 mod anchor;
 mod approve;
 mod changes;
+mod checkout;
 mod commits;
 mod edits;
 mod page;
@@ -38,6 +40,7 @@ use crate::spaces::Space;
 pub use anchor::{Anchor, AnchorState};
 pub use approve::Seen;
 pub use changes::{Asked, Changes, Requested};
+pub use checkout::ReviewHead;
 pub use commits::{CommitPlace, Held, ReviewCommits};
 pub use edits::EditedReview;
 pub use page::{

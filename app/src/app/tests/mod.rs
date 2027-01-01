@@ -11,6 +11,7 @@ mod code_review;
 mod history;
 mod integrity;
 mod links;
+mod lsp;
 mod own_server;
 mod pages;
 mod review_run;

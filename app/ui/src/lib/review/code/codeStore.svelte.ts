@@ -4,7 +4,8 @@
 // comments (each in its place, `threads.ts`) and the one being written.
 // Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
 // what is new since the last round or all of it `round.svelte.ts`, reading it
-// commit by commit `commits.svelte.ts`, check's findings `findings.ts`. slate-core
+// commit by commit `commits.svelte.ts`, check's findings `findings.ts`, what a
+// symbol under the mouse is `hovers.svelte.ts`. slate-core
 // decides what waits, reads git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
@@ -15,6 +16,7 @@ import { Approval } from "./approval.svelte";
 import { Changes } from "./changes.svelte";
 import { Commits } from "./commits.svelte";
 import { Findings, undecided } from "./findings";
+import { Hovers } from "./hovers.svelte";
 import { isBlank } from "./nit";
 import { type Held, Round, rowNear } from "./round.svelte";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
@@ -141,12 +143,14 @@ export class CodeStore {
   readonly round = new Round(this);
   readonly commits: Commits;
   readonly findings: Findings;
+  readonly hovers: Hovers;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
     this.changes = new Changes(this, deps);
     this.commits = new Commits(this, deps);
     this.findings = new Findings(this, deps);
+    this.hovers = new Hovers(this, deps);
   }
 
   /** The files shown: the change's, or those of the commits that are open. */
@@ -227,6 +231,7 @@ export class CodeStore {
     if (!space) return;
     const newest = this.opens.start();
     if (this.selected !== path) {
+      if (this.selected) this.hovers.close();
       this.review = null;
       this.whole = false;
       this.commits.reset();
@@ -289,12 +294,14 @@ export class CodeStore {
     this.review = review;
     this.page = review.page;
     this.opened = {};
+    void this.hovers.open();
     if (before !== this.edited) void this.readPage();
   }
 
   /** Back to REVIEW's Pages. */
   close(): void {
     this.opens.start();
+    if (this.selected) this.hovers.close();
     this.selected = null;
     this.whole = false;
     this.review = null;

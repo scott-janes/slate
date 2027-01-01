@@ -7,9 +7,9 @@ use slate_core::watcher::ChangeKind;
 
 use super::*;
 
-const TICKET: &str = "projects/p/plans/v1/tickets/TICK-001.md";
+pub(super) const TICKET: &str = "projects/p/plans/v1/tickets/TICK-001.md";
 
-fn git(dir: &std::path::Path, args: &[&str]) -> String {
+pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
         .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
@@ -21,11 +21,11 @@ fn git(dir: &std::path::Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-#[test]
-fn a_window_lists_its_code_reviews_and_opens_one() {
-    let root = tempfile::tempdir().unwrap();
-    let config = config_with_space(root.path());
-    let repo = root.path().join("repo");
+/// The Space `notes` with the ticket [`TICKET`] built in a repository of its
+/// own (`root`/repo), and its range.
+pub(super) fn built(root: &std::path::Path) -> (SpacesConfig, String, String) {
+    let config = config_with_space(root);
+    let repo = root.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "--quiet"]);
     std::fs::write(repo.join("a.rs"), "one\n").unwrap();
@@ -35,7 +35,7 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
     std::fs::write(repo.join("a.rs"), "one\ntwo\n").unwrap();
     git(&repo, &["commit", "--quiet", "-am", "TICK-001: two"]);
     let head = git(&repo, &["rev-parse", "HEAD"]);
-    let space = root.path().join("notes");
+    let space = root.join("notes");
     std::fs::write(
         space.join("_config.md"),
         format!(
@@ -50,6 +50,13 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
         format!("---\ntype: ticket\nstatus: awaiting-you\nreview_base: {base}\nreview_head: {head}\n---\n# TICK-001: Two\n"),
     )
     .unwrap();
+    (config, base, head)
+}
+
+#[test]
+fn a_window_lists_its_code_reviews_and_opens_one() {
+    let root = tempfile::tempdir().unwrap();
+    let (config, base, head) = built(root.path());
     let notes = notes(&config);
 
     let listed = notes.code_reviews().unwrap();

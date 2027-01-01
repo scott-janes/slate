@@ -29,6 +29,15 @@ The commands and seams are in AGENTS.md; this is the detail.
   modules or the filesystem (use temp dirs). Tests run git for real in temp
   repos; model discovery runs its stub CLIs (shell scripts on a temp
   `PATH`) the same way. No test loads or downloads the real embedding model.
+- The fake language server (`core/tests/support/fake_lsp.rs`, slate-core's
+  `fake-lsp` program) speaks the protocol over stdio and answers from a JSON
+  file; it can also crash, hang, send garbage or ask first. It is in
+  slate-core, as cargo gives tests the path of their own package's programs
+  only, and every program of the app's package would be bundled.
+  `core/tests/lsp.rs` starts it for real, as the user's command for
+  rust-analyzer, and checks that none is left. It holds a lock while it runs
+  and logs what it is told. No test starts a real language server: their
+  quirks are `manual-checks.md`'s.
 - Tests never touch the real home: set `SLATE_CONFIG_DIR` and `HOME` to temp
   dirs (`SpacesConfig::with_cache_root`/`with_data_root`, or
   `SLATE_CACHE_DIR`/`SLATE_DATA_DIR`; the stdio harness unsets both unless
@@ -72,6 +81,9 @@ The commands and seams are in AGENTS.md; this is the detail.
   `options.changesHeld` is why Request changes starts no agent,
   `options.codeRounds` what changed since the last round and its commit, and a
   comment's `now` where slate-core follows its line to;
+  `options.codeServers` is what opening it says of the language servers and
+  `options.codeHovers` what they say; jsdom has no layout, so a hover test
+  sets `document.caretPositionFromPoint`;
   to answer as an agent would, change `backend.codePages` and send a change of
   the review's Page with `outside`.
 - The fake keeps Pages per Space (`spacePages`, `pagesOf`) and refuses Page

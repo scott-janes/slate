@@ -10,8 +10,9 @@
   // scrollbar moves the text in both, so a narrow pane still shows them. A
   // click takes a line in hand; the line in hand, and the one under the mouse,
   // have a button to comment on them: in the left half on a removed line as it
-  // was, on an unchanged one as it is. What a repository holds is shown as
-  // text, never as HTML.
+  // was, on an unchanged one as it is. A symbol on a line as it is now is asked
+  // about when the mouse rests on it (`hovers.svelte.ts`). What a repository
+  // holds is shown as text, never as HTML.
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnfoldVerticalIcon from "@lucide/svelte/icons/unfold-vertical";
   import type { CodeFile } from "../../api";
@@ -20,7 +21,8 @@
   import Lazy from "./Lazy.svelte";
   import type { CodeStore } from "./codeStore.svelte";
   import type { Highlights } from "./highlight.svelte";
-  import { GAP, ROW, type Segment, heightOf, pairOf, rowOfLine, widestOf } from "./segments";
+  import { GAP, ROW, type Segment, heightOf, lineAt, pairOf, rowOfLine, widestOf } from "./segments";
+  import { symbolAt } from "./symbol";
   import Threads from "./Threads.svelte";
   import type { Thread } from "./threads";
 
@@ -86,6 +88,16 @@
     const line = lineUnder(e);
     hovered = line?.row ? keyOf({ row: line.row, half: line.half }) : null;
   }
+  const answers = $derived(code.hovers.answers(file));
+  /** The symbol under the mouse, on a line as it is now. */
+  function point(e: MouseEvent) {
+    const under = answers && !e.buttons ? lineUnder(e) : undefined;
+    const line = under?.row && under.half !== "old" ? lineAt(file, Number(under.row)) : null;
+    const symbol = line && !line.old ? symbolAt(e) : null;
+    // The nearest text may be another line's.
+    if (line && symbol && symbol.line.closest("[data-row]")?.contains(e.target as Node)) code.hovers.over({ path: file.path, line: line.n, column: symbol.column }, symbol.box);
+    else code.hovers.over(null);
+  }
   function click(e: MouseEvent) {
     const row = lineUnder(e)?.row;
     // Not at the end of selecting some of the text.
@@ -143,7 +155,11 @@
       onclick={click}
       onmousedown={(e) => (selecting = (lineUnder(e)?.half as Half | undefined) ?? null)}
       onmouseover={hover}
-      onmouseleave={() => (hovered = null)}
+      onmousemove={point}
+      onmouseleave={() => {
+        hovered = null;
+        code.hovers.over(null);
+      }}
     >
       {#each segments as s (`${split ? "split" : "inline"}:${s.kind}:${s.from}`)}
         {#if s.kind === "gap"}

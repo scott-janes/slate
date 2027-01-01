@@ -60,15 +60,7 @@ impl Process for RealProcess {
 
     fn kill(&mut self) {
         self.stdin = None;
-        let mut child = self.child.locked();
-        // On Windows a batch file's `node` lives on without its parent.
-        #[cfg(windows)]
-        {
-            let _ = slate_core::platform::command("taskkill")
-                .args(["/T", "/F", "/PID", &child.id().to_string()])
-                .output();
-        }
-        let _ = child.kill();
+        slate_core::platform::kill(&mut self.child.locked());
     }
 }
 

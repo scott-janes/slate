@@ -40,7 +40,7 @@ and MCP are thin layers over it.
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer; `history/batch.rs`: many objects read at once; `history/lists.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
-  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `code_review.rs` (code reviews: which Pages wait for one, opening it; `code_review/page.rs`: the comments on a review's own Page, `code_review/edits.rs`: finding, making and changing it, `code_review/approve.rs`: Approve, `code_review/report.rs`: check's report, `code_review/changes.rs`: Request changes, `code_review/anchor.rs`: where earlier rounds' comments are now, `code_review/commits.rs`: by commit, `code_review/settings.rs`: `[code_review]`), `code_diff.rs` (what two commits of a project's repo differ by; `code_diff/commits.rs`: a range commit by commit), `git.rs`, `repo_status.rs`, `project_map.rs` (the
+  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `code_review.rs` (code reviews: which Pages wait for one, opening it; `code_review/page.rs`: the comments on a review's own Page, `code_review/edits.rs`: finding, making and changing it, `code_review/approve.rs`: Approve, `code_review/report.rs`: check's report, `code_review/changes.rs`: Request changes, `code_review/anchor.rs`: where earlier rounds' comments are now, `code_review/commits.rs`: by commit, `code_review/settings.rs`: `[code_review]`, `code_review/checkout.rs`: the checkout a language server reads), `lsp.rs` (language servers, for hover in a code review; `lsp/table.rs`: which there are, `lsp/client.rs`: talking to one), `code_diff.rs` (what two commits of a project's repo differ by; `code_diff/commits.rs`: a range commit by commit), `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
@@ -71,7 +71,7 @@ and MCP are thin layers over it.
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
-  `history.rs`, `code_review.rs`, `review_run.rs` (Request changes' run), `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
+  `history.rs`, `code_review.rs`, `review_run.rs` (Request changes' run), `lsp.rs` (code reviews' language servers), `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
@@ -144,7 +144,7 @@ it in `make check`.
   format-doc examples. Core tests build Spaces in temp dirs with
   `TempSpace` (`core/tests/support`).
 - Mock only the clock, UID randomness, the embedder, watcher timing, `gh`,
-  `opencode`, the Trash (`cleanup::Trash`) and Tauri `invoke`. Never the core's own modules or the filesystem.
+  `opencode`, language servers (the `fake-lsp` program), the Trash (`cleanup::Trash`) and Tauri `invoke`. Never the core's own modules or the filesystem.
 - Tests never touch the real home, config, cache or data: set
   `SLATE_CONFIG_DIR`, `HOME` (and `SLATE_CACHE_DIR`/`SLATE_DATA_DIR`) to
   temp dirs. `SLATE_TODAY` fixes the clock.

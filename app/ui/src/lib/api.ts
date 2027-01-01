@@ -9,6 +9,7 @@ import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEd
 import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
+import type { CodeServers, HoverPart, LanguageServer } from "./types/languageServers";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { UpdateView } from "./types/updates";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -20,6 +21,7 @@ export * from "./types/history";
 export * from "./types/codeReview";
 export * from "./types/board";
 export * from "./types/insights";
+export * from "./types/languageServers";
 export * from "./types/updates";
 
 /** The Tauri event the app sends each debounced batch of outside changes on. */
@@ -167,6 +169,14 @@ export const api = {
   approveCodeReview: (space: string, path: string, seen: CodeSeen) => invoke<Card>("approve_code_review", { space, path, seen }),
   /** Saves the round and sends its comments to the agent that built the Page at `path`, which goes to Doing. */
   requestCodeChanges: (space: string, path: string, asked: ChangesAsked) => invoke<ChangesSent>("request_code_changes", { space, path, asked }),
+  /** Starts the language servers of the code review this window shows (the range `codeReview` was asked for). */
+  openCodeServers: (space: string, path: string, whole: boolean) => invoke<CodeServers>("open_code_servers", { space, path, whole }),
+  /** This window shows no code review any more: they stop. */
+  closeCodeServers: () => invoke<void>("close_code_servers"),
+  /** What a symbol of a file of that review is, as it is now: `line` from 1, `column` a string offset. */
+  codeHover: (path: string, line: number, column: number) => invoke<HoverPart[]>("code_hover", { path, line, column }),
+  /** Settings → Agents: the language servers slate knows, and which are on this computer. */
+  languageServers: () => invoke<LanguageServer[]>("language_servers"),
   /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */
   diffTexts: (disk: string, mine: string) => invoke<Hunk[]>("diff_texts", { old: disk, new: mine }),
   /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */

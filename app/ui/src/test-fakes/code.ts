@@ -1,10 +1,16 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type LanguageServer, type ReviewEdit, type ReviewPage } from "../lib/api";
 import { countLines, diffLines, linesOf } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
 import { boardCommands } from "./board";
 import { fakeLinkedCards, front } from "./rules";
 import { type FakeState, UNHANDLED, reviewPageOf } from "./state";
+
+/** Two of slate-core's table. */
+const SERVERS = [
+  { name: "rust-analyzer", extensions: ["rs"], command: "rust-analyzer" },
+  { name: "svelteserver", extensions: ["svelte"], command: "svelteserver --stdio" },
+];
 
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
 export function codeCommands(F: FakeState, cmd: string, args: Record<string, unknown>): unknown {
@@ -52,6 +58,18 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
       const prompt = `/sw:build "/notes/${entry.path}" review "/notes/${reviewPageOf(entry.path)}"`;
       return { agent: "Claude", prompt, held: F.options.changesHeld ?? null } satisfies ChangesSent;
     }
+    case "open_code_servers":
+      F.shown(args.space);
+      return { paths: [], missing: [], no_checkout: null, ...F.options.codeServers } satisfies CodeServers;
+    case "close_code_servers":
+      return null;
+    case "code_hover":
+      return F.options.codeHovers?.[`${args.path}:${args.line}:${args.column}`] ?? [];
+    case "language_servers":
+      return SERVERS.map(({ name, extensions, command }) => {
+        const program = (F.settings.code_review?.servers?.[name]?.command || command).split(" ")[0];
+        return { name, extensions, command, found: F.options.serverPaths?.[program] ?? null };
+      }) satisfies LanguageServer[];
     default:
       return UNHANDLED;
   }

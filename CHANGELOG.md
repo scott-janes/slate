@@ -18,7 +18,9 @@ version (`make version V=…` sets it everywhere).
   back. The next round opens on what changed since your last review, with your
   comments at their lines' new places. What `/sw:check` found and build didn't
   fix is there as dimmed comments to **Keep** or **Dismiss**, with a link to its
-  report. The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
+  report. Rest the mouse on a name to see its type and docs, from the language
+  server installed for that language (Settings → Agents → Language servers).
+  The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31
 

@@ -54,6 +54,7 @@ pub async fn switch_space(
         other.set_focus().map_err(message)?;
         return Ok(None);
     }
+    state.servers.close(&label);
     let _ = window.set_title(&title(&name));
     sync_watchers(&app);
     state.save_session();

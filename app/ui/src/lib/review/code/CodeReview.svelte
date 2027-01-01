@@ -23,6 +23,7 @@
   import CodeFileDiff from "./CodeFileDiff.svelte";
   import CommitList from "./CommitList.svelte";
   import FileList from "./FileList.svelte";
+  import HoverTip from "./HoverTip.svelte";
   import RequestChanges from "./RequestChanges.svelte";
   import { Highlights } from "./highlight.svelte";
   import { CODE_KEYS, LINE_ARROWS } from "./keys";
@@ -53,7 +54,10 @@
   });
   $effect(() => {
     const open = highlights;
-    return () => open.stop();
+    return () => {
+      open.stop();
+      code.hovers.hide();
+    };
   });
 
   /** The file in hand, or the one on screen once that was scrolled away: where `gw` and `gc` stay. */
@@ -154,6 +158,10 @@
   );
 
   export function key(e: KeyboardEvent): boolean {
+    if (e.key === "Escape" && code.hovers.tip) {
+      code.hovers.hide();
+      return true;
+    }
     const by = LINE_ARROWS[e.key];
     if (!by || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return handle(e);
     code.moveLine(by);
@@ -217,6 +225,11 @@
           <button aria-pressed={!byCommit} data-action="code-review.by-commit" title="Each file, with all that changed in it (gc)" onclick={byCommit ? pressing("gc") : undefined}>By file</button>
           <button aria-pressed={byCommit} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
         </span>
+        {#if code.hovers.noCheckout}
+          <span class="text-2xs text-chrome-muted" title="Hover asks a language server, which needs the repo's folder, or the ticket's worktree, to be at the last commit of this change"
+            >No checkout at <span class="font-mono">{code.hovers.noCheckout}</span>: no hover</span
+          >
+        {/if}
         <span class="flex-1"></span>
         <button class="btn btn-quiet btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
         <button
@@ -249,7 +262,7 @@
   {:else if review}
     <div class="code-panes">
       {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
-      <div class="code-files" data-testid="code-files" bind:this={scroller}>
+      <div class="code-files" data-testid="code-files" bind:this={scroller} onscrollcapture={() => code.hovers.hide()}>
         {#if code.round.lost}
           <p class="text-chrome-muted">
             The commit you last reviewed (<span class="font-mono">{short(code.round.lost)}</span>) isn't in the repo on this computer, so this is the whole change.
@@ -287,6 +300,9 @@
     </div>
   {/if}
 </div>
+{#if code.hovers.tip}
+  <HoverTip hovers={code.hovers} tip={code.hovers.tip} {highlights} />
+{/if}
 {#if asking}
   <Approve {code} comments={asking} onclose={toPane} />
 {:else if code.changes.asking}

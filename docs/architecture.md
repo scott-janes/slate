@@ -336,9 +336,31 @@ is `space-format/` (start at its `index.md`).
   UI wants to stay at), `Space::code_review_commit` what one changed, refused
   for a commit that isn't of the range. `code_review/settings.rs` is
   `[code_review]` in `config.toml` (`CodeReviewSettings`: `view`, by file or by
-  commit), a field of `Settings`.
+  commit, and `servers`, what was changed of a language server), a field of
+  `Settings`. `code_review/checkout.rs` (`Space::code_review_head`) gives the
+  language servers the changed files as they are at the last commit, and the
+  root of a checkout at it: the ticket's worktree, else the repo's folder,
+  else none. Uncommitted changes don't rule one out.
   Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
+- `lsp.rs` is the language servers, for hover in a code review. `Servers` is
+  those running: one process per checkout, commit and command, held by the
+  windows whose open review uses it (`open`, `close`, `stop_all`), started
+  again once when it ends by itself and then given up until slate quits. A
+  window can only ask about the files `open` was given for it (`hover`), which
+  the server is told from git's text (`didOpen`); other files it reads from
+  disk, which uncommitted changes make differ. `lsp/table.rs` is the built-in
+  servers by extension with the user's settings over them, and where a program
+  may come from: never a folder relative to slate's, one in the checkout or a
+  `node_modules`,
+  also not on the server's own `PATH`. It also has the options that keep a
+  server from running or loading the repository's code. What is left: a server
+  reads the repository's own settings, and those of `cargo` or `go`, which it
+  starts, can name programs; TypeScript is taken from the repository when none
+  is installed beside the server. `lsp/client.rs` is one process (in a group of
+  its own on Unix, ended with what it started) and its requests, each with a
+  time limit; `lsp/framing.rs` the messages, of bounded size; `lsp/hover.rs`
+  turns what it says into code and plain text.
 - `code_diff.rs` is what two commits differ by (`changes`; `changes_in` only
   some files, `changed_paths` only their names): the files
   (added, modified, deleted, renamed) with both texts, hunks from
@@ -521,6 +543,11 @@ is `space-format/` (start at its `index.md`).
     there, off the main thread: for a Space just reviewed in, for every
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
+  - `lsp.rs` hover in code reviews (`open_code_servers`, `close_code_servers`,
+    `code_hover`) and Settings' list (`language_servers`). `State::servers`
+    has the servers by window label: closing a window or switching its Space
+    lets go of its own, quitting ends all. What waits for a server runs on a
+    thread of its own (`spawn_blocking`).
   - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`,
     `code_review_commits`, `code_review_commit`), async commands: they read every card or run git; and the review's own
     Page (`code_review_page`, `edit_code_review`, which returns it as it is
@@ -927,6 +954,11 @@ is `space-format/` (start at its `index.md`).
   the same file of two commits apart). A commit is read when it is opened; the
   keys open the next one. `CommitList.svelte` draws them. Whether it is on is
   kept in the settings (`CodeDeps.setByCommit`).
+  `hovers.svelte.ts` (`code.hovers`) is hover: it has the servers started and
+  stopped, asks once a symbol when the mouse rests on it, and says once what
+  is missing. `symbol.ts` finds the word under the mouse and its column,
+  `HoverTip.svelte` draws the answer as text. By commit, a file is asked about
+  only when it reads as it does at the last commit.
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.

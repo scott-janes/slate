@@ -3,7 +3,10 @@
 
 mod support;
 
+use std::collections::BTreeMap;
+
 use slate_core::code_review::{CodeReviewSettings, CodeView};
+use slate_core::lsp::ServerSettings;
 use slate_core::semantic::SemanticSettings;
 use slate_core::session::AppMode;
 
@@ -55,6 +58,13 @@ fn custom() -> Settings {
         updates: Default::default(),
         code_review: CodeReviewSettings {
             view: CodeView::ByCommit,
+            servers: BTreeMap::from([(
+                "gopls".to_string(),
+                ServerSettings {
+                    command: "gopls -remote=auto".to_string(),
+                    off: true,
+                },
+            )]),
         },
     }
 }
@@ -100,6 +110,7 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             },
             code_review: CodeReviewSettings {
                 view: CodeView::ByFile,
+                servers: BTreeMap::new(),
             },
             updates: Updates {
                 check: true,
@@ -151,6 +162,10 @@ enabled = true
 
 [code_review]
 view = "by-commit"
+
+[code_review.servers.gopls]
+command = "gopls -remote=auto"
+off = true
 "#,
     );
 
@@ -374,7 +389,10 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "history": { "quiet_seconds": 60, "off": [], "auto_sync_spaces": [], "sync_without_app": false },
             "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" },
             "updates": { "check": true, "install_without_app": true },
-            "code_review": { "view": "by-commit" }
+            "code_review": {
+                "view": "by-commit",
+                "servers": { "gopls": { "command": "gopls -remote=auto", "off": true } }
+            }
         })
     );
     json["keys"] = keys;
@@ -549,4 +567,34 @@ fn a_code_review_opens_by_file_until_by_commit_is_chosen() {
 
     assert!(config_text(&env).contains("[code_review]\nview = \"by-commit\"\n"));
     assert_eq!(view(), CodeView::ByCommit);
+}
+
+#[test]
+fn what_is_set_of_a_language_server_is_kept_until_it_is_put_back() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[code_review.servers.rust-analyzer]\ncommand = \"ra-multiplex\"\n\n[code_review.servers.gopls]\noff = true\n",
+    );
+    let set = |command: &str, off| ServerSettings {
+        command: command.to_string(),
+        off,
+    };
+    let mut settings = env.config().load_settings().unwrap();
+    assert_eq!(
+        settings.code_review.servers,
+        BTreeMap::from([
+            ("rust-analyzer".to_string(), set("ra-multiplex", false)),
+            ("gopls".to_string(), set("", true)),
+        ])
+    );
+
+    settings.code_review.servers.remove("gopls");
+    env.config().save_settings(&settings).unwrap();
+    assert_eq!(env.config().load_settings().unwrap(), settings);
+    assert!(!config_text(&env).contains("gopls"));
+
+    settings.code_review.servers.clear();
+    env.config().save_settings(&settings).unwrap();
+    assert!(!config_text(&env).contains("servers"));
 }

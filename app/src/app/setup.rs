@@ -179,6 +179,7 @@ pub fn run(
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
+            servers: Arc::default(),
             updates: super::updates::Updates::default(),
         })
         .setup(move |app| {
@@ -300,6 +301,7 @@ pub fn run(
             use tauri::Manager;
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.state::<State>();
+                state.servers.close(window.label());
                 if !state.quitting.load(Ordering::Relaxed) {
                     state.windows.locked().close(window.label());
                     state.save_session();
@@ -389,6 +391,10 @@ pub fn run(
             commands::code_review::edit_code_review,
             commands::code_review::approve_code_review,
             commands::code_review::request_code_changes,
+            commands::lsp::open_code_servers,
+            commands::lsp::close_code_servers,
+            commands::lsp::code_hover,
+            commands::lsp::language_servers,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,
@@ -472,6 +478,7 @@ pub fn run(
             // Quitting ends every agent process; the next run resumes by id.
             tauri::RunEvent::Exit => {
                 app.state::<State>().agents.stop_all();
+                app.state::<State>().servers.stop_all();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);
             }

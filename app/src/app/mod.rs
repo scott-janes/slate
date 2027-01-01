@@ -55,6 +55,7 @@ mod code_review;
 mod commands;
 mod history;
 mod links;
+mod lsp;
 mod own_server;
 mod review_run;
 mod settings;
@@ -73,6 +74,7 @@ pub use board::*;
 pub use capture::*;
 pub use history::*;
 pub use links::*;
+pub use lsp::*;
 pub use own_server::*;
 pub use review_run::*;
 pub use settings::*;
@@ -168,6 +170,8 @@ struct State {
     sweeping: AtomicBool,
     /// A sweep asked for: the running one goes round again.
     sweep_again: AtomicBool,
+    /// The language servers of the open code reviews, by window.
+    servers: Arc<slate_core::lsp::Servers>,
     /// A newer slate, if one was found (see `updates`).
     updates: updates::Updates,
 }

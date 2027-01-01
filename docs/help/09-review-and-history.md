@@ -84,6 +84,39 @@ slate reads the commits from the project's repo on this computer. If it
 says a commit isn't there, run `git fetch` in the repo and choose **Try
 again**. Files not committed are never part of a code review.
 
+### What a name is
+
+Rest the mouse on a name in the new code to see its type and its docs. The
+mouse can go into the box to scroll it or select text.
+
+slate asks the file's **language server**, a program editors use too. It
+starts the ones a change needs when you open the review and stops them when
+you close it. It never installs one:
+
+| Files | Install |
+|---|---|
+| Rust | `rustup component add rust-analyzer` |
+| TypeScript, JavaScript | `npm install -g typescript-language-server typescript` |
+| Svelte | `npm install -g svelte-language-server` |
+| Go | `go install golang.org/x/tools/gopls@latest` |
+| Python | `npm install -g pyright` |
+
+Settings → Agents → **Language servers** shows which are found, and is where to
+set another command for one or switch it off.
+
+- It needs the code on disk at the change's last commit: the ticket's own
+  worktree, or the project's repo folder. If neither is, the top says **No
+  checkout at a1b2c3d: no hover**.
+- Just after opening, a server is still reading the repo, and a name may show
+  nothing yet. Try it again a little later.
+- Old lines never show anything. In **By commit**, nor do files that a later
+  commit changed again.
+- A server reads the repo and its settings, and may start the language's own
+  tools there (Cargo, Go). slate switches off what would run the repo's code
+  where the server has a switch for it: build scripts and macros in Rust,
+  `svelte.config.js` in Svelte. If you don't trust a repo that far, switch its
+  server off.
+
 ### Comments on the code
 
 - **On a line:** the **+** that shows beside it under the mouse. Removed lines

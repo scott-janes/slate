@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -235,6 +235,12 @@ export interface FakeOptions {
   codeRounds?: Record<string, { since?: string; lost?: string; files?: FakeCodeFile[] }>;
   /** The commits of a code review, oldest first, by the path of its ticket or plan: what each changed. Which one a comment (or a line) belongs to goes by what it quotes. */
   codeCommits?: Record<string, FakeCodeCommit[]>;
+  /** What opening a code review says of its language servers (slate-core `lsp::CodeServers`); default: none answers for any file. */
+  codeServers?: Partial<CodeServers>;
+  /** What they say, by `<path>:<line>:<column>` of a symbol's start. */
+  codeHovers?: Record<string, HoverPart[]>;
+  /** Where the language servers' programs are, by what Settings has as their command (default: none is here). */
+  serverPaths?: Record<string, string>;
   /** Why Request changes starts no agent (the app's `ChangesSent.held`). */
   changesHeld?: string;
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */

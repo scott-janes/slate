@@ -26,6 +26,7 @@ pub mod insights;
 pub mod launcher;
 pub mod lifecycle;
 pub mod links;
+pub mod lsp;
 pub mod mentions;
 pub mod notify;
 pub mod page_cards;

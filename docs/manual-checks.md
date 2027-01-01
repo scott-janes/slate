@@ -77,6 +77,17 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     at the top is still there. Reply to one, and send it a second time.
     With the build's terminal still open, the prompt to paste comes up and no
     terminal opens.
+13. **Hover in a code review**, on each system, with the real language servers
+    (no test has them): for Rust, TypeScript, Svelte, Go and Python, install
+    the server as Help says, open a code review with such a file and rest the
+    mouse on a name: its type shows beside it, in colour, inside the window,
+    also inline and side by side and after `é` or an emoji in the line. Select
+    text in it; scroll, and it goes. Settings → Agents → Language servers
+    lists it as found when slate was started from the desktop, not a terminal.
+    Uninstall or rename one: one toast names it, on the first review only.
+    While a server runs (`ps`, the Task Manager), close the review, then quit
+    with one open: it and what it started (`node`, `cargo`) are gone. Check out
+    another commit in the repo: the top says No checkout.
 
 ## Updating
 

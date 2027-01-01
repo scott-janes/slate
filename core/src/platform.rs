@@ -9,7 +9,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::Duration;
 
 use tempfile::NamedTempFile;
@@ -180,6 +180,18 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         }
     }
     cmd
+}
+
+/// Ends `child` and, on Windows, what it started: a batch file's `node`
+/// lives on there without its parent.
+pub fn kill(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let _ = command("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .output();
+    }
+    let _ = child.kill();
 }
 
 /// What a program outside the AppImage mounted at `appdir` needs changed in

@@ -3,6 +3,7 @@
 // Types only, as the app's commands send them; `lib/api.ts` re-exports them.
 import type { AgentsSettings } from "./agents";
 import type { HistorySettings } from "./history";
+import type { ServerSettings } from "./languageServers";
 
 export type ThemeId =
   | "tokyo-night-moon"
@@ -78,8 +79,8 @@ export interface Settings {
   semantic?: { enabled: boolean; model: string };
   /** `[updates]` (slate-core `settings::Updates`): the app looks for a newer slate; a server's `slate mcp` installs one. Left out: both on. */
   updates?: { check: boolean; install_without_app: boolean };
-  /** `[code_review]` (slate-core `CodeReviewSettings`): how a code review opens. Left out: the defaults. */
-  code_review?: { view: "by-file" | "by-commit" };
+  /** `[code_review]` (slate-core `CodeReviewSettings`): how a code review opens, and what was changed of the language servers. Left out: the defaults. */
+  code_review?: { view: "by-file" | "by-commit"; servers?: Record<string, ServerSettings> };
 }
 
 /** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */

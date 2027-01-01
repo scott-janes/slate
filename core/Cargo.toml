@@ -5,6 +5,15 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+# The fake language server of `tests/lsp.rs`: here, as cargo gives tests the
+# path of their own package's programs, and every program of the app's package
+# would be in its bundle.
+[[bin]]
+name = "fake-lsp"
+path = "tests/support/fake_lsp.rs"
+test = false
+doc = false
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -37,9 +46,10 @@ minisign = "0.11"
 tempfile = "3"
 serde_json = "1"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# Swaps two folders in one step; tempfile has it in the tree already.
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+[target.'cfg(unix)'.dependencies]
+# Swaps two folders in one step, and ends a language server with what it
+# started; tempfile has it in the tree already.
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 trash = "5.4.2"

@@ -192,7 +192,25 @@ pub fn ensure(
     })
 }
 
+/// Where the ticket `id` of the plan at `plan` has its worktree.
+fn folder_of(repo: &Path, plan: &str, id: &str) -> PathBuf {
+    let slug = Path::new(plan)
+        .parent()
+        .and_then(Path::file_name)
+        .unwrap_or_default();
+    repo.join(FOLDER)
+        .join(format!("{}-{id}", slug.to_string_lossy()))
+}
+
 impl Space {
+    /// Where the ticket at `path` has its worktree in `repo`, made or not;
+    /// `None` for another Page.
+    pub(crate) fn worktree_folder(&self, path: &str, repo: &Path) -> Option<PathBuf> {
+        let stack = self.stack(path).ok()?;
+        let me = stack.iter().find(|t| t.path == path)?;
+        Some(folder_of(repo, &self.plan_of(path)?, &me.id))
+    }
+
     /// Writes `branch: <branch>` on the ticket at `path` when it has no
     /// `branch:` (a worktree made by the convention), so its build works
     /// on the branch its worktree is on; `None` when it had one.
@@ -291,7 +309,7 @@ impl Space {
                 })
                 .unwrap_or(base),
         };
-        let dir = repo.join(FOLDER).join(format!("{plan_slug}-{}", me.id));
+        let dir = folder_of(&repo, &plan, &me.id);
         ensure(runner, &repo, &dir, &branch_of(me), &from)
     }
 

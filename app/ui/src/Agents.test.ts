@@ -360,6 +360,33 @@ describe("Settings → Agents", () => {
     expect(document.querySelector('[data-setting="sw skills folder"]')).toHaveTextContent("optional: empty uses the skills slate ships");
   });
 
+  it("Language servers: what is found, another command and a switch, saved and read back", async () => {
+    const backend = await openAgents({ serverPaths: { "rust-analyzer": "/opt/bin/rust-analyzer", "my-svelte": "/opt/bin/my-svelte" } });
+    const row = (name: string) => document.querySelector(`[data-setting="${name}"]`) as HTMLElement;
+    await waitFor(() => expect(row("svelteserver")).not.toBeNull());
+    expect(row("rust-analyzer")).toHaveTextContent(".rs files. /opt/bin/rust-analyzer");
+    expect(row("svelteserver")).toHaveTextContent("not found");
+    const command = screen.getByLabelText("svelteserver command");
+    expect(command).toHaveAttribute("placeholder", "svelteserver --stdio");
+    const saved = () => (backend.of("save_settings").at(-1)!.args.settings as { code_review: unknown }).code_review;
+
+    await userEvent.type(command, "my-svelte --stdio");
+    await userEvent.tab();
+    await waitFor(() => expect(row("svelteserver")).toHaveTextContent(".svelte files. /opt/bin/my-svelte"));
+    expect(row("svelteserver")).not.toHaveTextContent("not found");
+    expect(saved()).toEqual({ view: "by-file", servers: { svelteserver: { command: "my-svelte --stdio", off: false } } });
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Use rust-analyzer" }));
+    await waitFor(() => expect(screen.getByLabelText("rust-analyzer command")).toBeDisabled());
+    expect(saved()).toMatchObject({ servers: { "rust-analyzer": { command: "", off: true } } });
+
+    // Put back as it comes: nothing of it is kept.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Use rust-analyzer" }));
+    await userEvent.clear(screen.getByLabelText("svelteserver command"));
+    await userEvent.tab();
+    await waitFor(() => expect(saved()).toEqual({ view: "by-file", servers: {} }));
+  });
+
   it("Connect lists each check; a fix shows its exact command and runs only once confirmed; Check again looks again", async () => {
     const backend = await openAgents();
     const connection = await screen.findByRole("list", { name: "Claude Code connection" });
