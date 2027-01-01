@@ -44,6 +44,7 @@ import { Toasts } from "../toasts.svelte";
 import { Updates } from "../updates.svelte";
 import { closeCompare, keepMyEdits, reloadFromDisk } from "./conflict";
 import { ReviewStore } from "../review/reviewStore.svelte";
+import { CodeStore } from "../review/code/codeStore.svelte";
 import { InsightsStore } from "../insights/insightsStore.svelte";
 import type { GlobalAction, NextStep, Project, RunOptions, RunPlace } from "../api";
 import type { MenuItem } from "../actions";
@@ -190,6 +191,16 @@ export class AppWindow {
     },
     refreshGit: () => this.info.refreshGit(),
   });
+
+  /** REVIEW's code reviews, shared by its view and sidebar. */
+  readonly code = new CodeStore({
+    space: () => this.space?.name ?? null,
+    report: (e) => this.toasts.error(e),
+    notice: (text) => this.toasts.info(text),
+  });
+
+  /** REVIEW shows a code review: one is open, and neither a commit nor Conflict Compare is over it. */
+  readonly codeShown = $derived(!!this.code.selected && !this.review.showing && !this.review.comparing);
 
   /** INSIGHTS' range, Space and tile, shared by its view and sidebar. */
   readonly insights = new InsightsStore({

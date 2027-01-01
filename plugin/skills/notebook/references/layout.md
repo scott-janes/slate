@@ -4,7 +4,7 @@
 
 ```
 <Space root>  (~/chalk, a local git repo; slate auto-commits)
-├── _config.md                   project map: repo path → slug, base branch, flow
+├── _config.md                   project map: repo path → slug, base branch, flow, code review
 ├── todo.md                      the user's own todos (tasks; build adds follow-ups)
 ├── inbox/                       STAGING: new pages, plans without a project, Board-added cards (cards.md)
 └── projects/
@@ -77,7 +77,9 @@ an existing plan folder, resume it:
    the same project. Base branch empty → `develop` if `origin/develop`
    exists, else the remote's default branch. Flow: `trunk` (commit straight
    to the base branch, no stacked PRs) or `stacked` (one branch + PR per
-   ticket, stacked on its blocker); empty → `stacked`.
+   ticket, stacked on its blocker); empty → `stacked`. Code review: `on`
+   makes a build end at `awaiting-you` for the user to read the code in
+   slate (build → “Code review”); empty or no column → off.
 2. No row → slug = repo directory basename, lowercased, `[^\w]+` → `-`
    (`My-Repo` → `my-repo`). A row with that slug still gives the base branch
    and flow: `_config.md` syncs, and the repo may be elsewhere on this
@@ -99,6 +101,8 @@ status: awaiting-you    # the Board column: awaiting-you | todo | doing | blocke
 stage: draft            # draft | grilling | grilled | specced (moved: an inbox pointer)
 size: small             # small | large, set by grill when it finishes: small = one PR
 created: 2026-01-14
+review_base: <sha>      # with Code review on, a plan built without tickets: as on a ticket
+review_head: <sha>
 ---
 ```
 
@@ -143,6 +147,8 @@ blocked_by: [TICK-001]  # same plan; [] if none
 branch: feat/ENG-142-01-schema   # set by `tickets` on every flow: its stacked-PR layer, or its worktree branch on trunk
 jira: ENG-150           # optional — Jira subtask key once created
 status: todo            # todo | doing | awaiting-you (to review) | blocked | done
+review_base: <sha>      # with Code review on, set by build: the commit before the ticket's first
+review_head: <sha>      # and its last; slate's REVIEW shows what changed between them
 created: 2026-01-14
 ---
 ```

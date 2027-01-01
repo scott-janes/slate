@@ -113,6 +113,28 @@ fn project_map_flow() {
 }
 
 #[test]
+fn project_map_code_review() {
+    let map = block("project-map-code-review", "Input");
+    let read = |map: &str, slug: &str| {
+        let row = project_row(map, slug).unwrap();
+        (row.review_gate, row.code_review)
+    };
+    assert_eq!(read(&map, "slate"), (false, true));
+    assert_eq!(read(&map, "aeris"), (true, false));
+    assert_eq!(read(&map, "budget"), (true, false));
+
+    // Whichever of the two comes first, and with either one alone.
+    let before = "| Repo path | Slug | Code review | Review gate |\n|---|---|---|---|\n| ~/a | a | on | off |\n| ~/b | b | off | on |\n";
+    assert_eq!(read(before, "a"), (false, true));
+    assert_eq!(read(before, "b"), (true, false));
+    let alone = "| Repo path | Slug | `Code Review` |\n|---|---|---|\n| ~/a | a | `ON` |\n| ~/b | b | off |\n";
+    assert_eq!(read(alone, "a"), (true, true));
+    assert_eq!(read(alone, "b"), (true, false));
+    let gate = "| Repo path | Slug | Review |\n|---|---|---|\n| ~/a | a | off |\n";
+    assert_eq!(read(gate, "a"), (false, false));
+}
+
+#[test]
 fn the_project_map_is_the_first_table_with_repo_and_slug_columns() {
     let map = "# Owners\n\n| Who | Owns |\n|---|---|\n| me | slate |\n\n# Project map\n\n\
 | Repo path | Slug | Base branch | Flow |\n|---|---|---|---|\n| ~/git/slate | `slate` | main | trunk |\n";

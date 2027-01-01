@@ -496,15 +496,21 @@ its row) with its repo, and writes the same cell: **Browse…** sets it to a
 folder that passes the repo rules and is a git repository (it holds a
 `.git`), **Clear** empties it, keeping the row.
 
-A column whose header contains `Review` (`Review gate`) holds the
+A column whose header contains `Review` (`Review gate`; not `Code review`) holds the
 project's **review gate**: empty or `on` is on, `off` is off. While it is
 on, a spec or ticket not yet done with a change REVIEW still lists as
 pending can't run
 its next step (its Board card says "Review first", and Run and Copy for
 Claude refuse it) until that change is accepted; nor can its plan, whose
 card's Build or Make tickets would run it. A done one (a built ticket's
-Outcome) holds nothing: its change stays in REVIEW to read. A map slate
-makes has the column.
+Outcome) holds nothing: its change stays in REVIEW to read; nor
+does a ticket waiting for its [code review](#code-review), which is its
+review. A map slate makes has the column.
+
+The `Code review` column turns [code reviews](#code-review) on for the
+project: `on` is on, empty or `off` is off. A map slate makes has the
+column, after `Review gate`: a slate from before code reviews reads the
+first column with `Review` in its header as the gate.
 
 #### Example: agent-run-folder
 
@@ -559,4 +565,108 @@ type: config
 |---|---|---|---|---|
 | ~/git/personal/slate | slate | main | trunk | local only |
 | ~/git/budget | budget |  |  |  |
+```
+
+### Code review
+
+In a project with `Code review` `on` (its row in `_config.md`), a build
+ends at Awaiting you instead of Done, with the commits it made on the
+ticket, or on the plan when it was built without tickets (`size: small`):
+
+- `review_base`: the commit before its first one.
+- `review_head`: its last commit. When a build's commits are rebased onto
+  the base branch, both are the commits as they landed there.
+
+Each is a commit's SHA in the project's repo, 7 to 64 hex digits; a build
+writes them in full. slate shows what changed between the two (`git diff
+<review_base> <review_head>`), so uncommitted and untracked files are never
+part of it.
+
+A ticket or plan **waits for its code review** while it is in Awaiting you
+with a `review_head:` and its project has Code review on. REVIEW lists it
+under its plan as a Code entry, and its card's action is `code-review` (see
+[the Board rule](cards.md#the-board-rule)). Otherwise the two keys do
+nothing, and they stay on the Page once it is Done.
+
+#### Example: project-map-code-review
+
+Page: `_config.md`
+
+Input:
+
+```markdown
+| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |
+|---|---|---|---|---|---|---|
+| ~/git/slate | slate | main | trunk | off | on | |
+| ~/git/aeris | aeris | | | on | off | |
+| ~/git/budget | budget | | | | | |
+```
+
+Reads as:
+
+```yaml
+slate: { review_gate: false, code_review: true }
+aeris: { review_gate: true, code_review: false }
+budget: { review_gate: true, code_review: false }
+```
+
+#### Example: code-review-waiting
+
+Page `_config.md`:
+
+```markdown
+| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |
+|---|---|---|---|---|---|---|
+| ~/git/aeris | aeris | main | trunk | | on | |
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+status: doing
+stage: specced
+---
+# Auth
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-003
+blocked_by: []
+status: awaiting-you
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+---
+# TICK-003: Logout
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/tickets/TICK-004-tokens.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-004
+blocked_by: []
+status: doing
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
+---
+# TICK-004: Tokens
+```
+
+Reads as:
+
+```yaml
+# TICK-004 isn't in Awaiting you: nothing of it waits.
+waiting: [projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md]
+action: { kind: code-review, label: "Review TICK-003's code" }
 ```

@@ -144,7 +144,7 @@ A Space's own files:
 | `todo.md` | your todos |
 | `inbox/` | new plans and captured notes |
 | `projects/<project>/` | a project's plans, `TESTING.md`, handoffs, retros |
-| `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow` |
+| `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow`, `Review gate`, `Code review` |
 | `templates/` | your templates |
 | `reviews/weekly/` | the weekly reviews |
 | `.slate/reviewed/`, also in each project's folder | hidden, slate's own: the Pages reviewed, a file for each computer, in a Space with a remote |
@@ -152,10 +152,13 @@ A Space's own files:
 A project map row:
 
 ```markdown
-| Repo path | Slug | Base branch | Flow |
-|---|---|---|---|
-| ~/code/my-app | my-app | main | stacked |
+| Repo path | Slug | Base branch | Flow | Review gate | Code review |
+|---|---|---|---|---|---|
+| ~/code/my-app | my-app | main | stacked | on | off |
 ```
+
+`Review gate` is on unless it says **off**; `Code review` is off unless it
+says **on** ([REVIEW](09-review-and-history.md)).
 
 ## A Space's MCP access
 

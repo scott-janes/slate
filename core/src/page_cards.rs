@@ -83,6 +83,9 @@ pub enum ActionKind {
     Approve,
     /// Review a ticket in REVIEW.
     Review,
+    /// Review the code a ticket or small plan changed, in REVIEW
+    /// (`crate::code_review`).
+    CodeReview,
     /// Open the Page in WRITE (a plan, any other Page).
     Open,
 }
@@ -170,6 +173,10 @@ pub struct PageCard {
     /// The in-progress guard (`crate::in_progress`), boxed as few cards have
     /// one: set instead of `run` by [`Space::guard_cards`].
     pub guard: Option<Box<crate::in_progress::Guard>>,
+    /// A ticket's or plan's `review_base:` and `review_head:`, in Awaiting
+    /// you. [`Space::mark_code_reviews`] keeps it only where the project
+    /// has Code review on: then the card waits for its code review.
+    pub code_review: Option<Box<crate::code_review::ReviewRange>>,
 }
 
 impl PageCard {
@@ -279,6 +286,10 @@ impl PageCard {
             };
             Action { kind, label }
         });
+        let code_review = (action.is_some() && matches!(kind.as_deref(), Some("ticket" | "plan")))
+            .then(|| crate::code_review::ReviewRange::of(&doc))
+            .flatten()
+            .map(Box::new);
         let blocked_by = match kind.as_deref() {
             Some("ticket") => doc
                 .value("blocked_by")
@@ -338,6 +349,7 @@ impl PageCard {
             run: None,
             review_first: false,
             guard: None,
+            code_review,
         })
     }
 
@@ -671,6 +683,7 @@ impl Space {
     pub(crate) fn linked_cards(&self) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.page_cards()?;
         link(&mut cards);
+        self.mark_code_reviews(&mut cards);
         Ok(cards)
     }
 
@@ -839,8 +852,9 @@ impl Space {
             new.set("priority", &priority.to_string());
         }
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
-        let card = PageCard::read(self.name(), page.path(), new.as_str())
+        let mut card = PageCard::read(self.name(), page.path(), new.as_str())
             .expect("a Page with a status: is a Page card");
+        self.mark_code_reviews(std::slice::from_mut(&mut card));
         Ok(EditedPage { card, written })
     }
 

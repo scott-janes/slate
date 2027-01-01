@@ -138,6 +138,14 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 The Changed list: `<cr>` diff, `ga` accept, `gr` revert, `A` accept all,
 `]g` next. History: `<cr>` show the commit, `R` restore, `P` push, `S` sync.
 
+In a code review:
+
+| Keys | Does |
+|---|---|
+| `]c` `[c` | next, previous change, over every file |
+| `]f` `[f` | next, previous file |
+| `<esc>` | back to the changed Pages |
+
 ## TODAY
 
 | Keys | Does |

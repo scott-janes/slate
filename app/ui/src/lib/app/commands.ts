@@ -54,6 +54,10 @@ export function toggleInline(w: AppWindow) {
     void w.setMode("review");
     return;
   }
+  if (w.codeShown) {
+    w.toasts.info("A code review always shows inline");
+    return;
+  }
   w.review.inline = !w.review.inline;
 }
 
@@ -68,8 +72,19 @@ export async function showHistory(w: AppWindow) {
 
 /** The Board's review action: REVIEW on that Page. */
 export async function reviewPage(w: AppWindow, path: string) {
+  w.code.close();
   await w.setMode("review");
   await w.review.select(path);
+}
+
+/** The code review of a built ticket or plan (its card's action, its row in REVIEW's sidebar): REVIEW on that, its keys at hand. */
+export async function reviewCode(w: AppWindow, path: string) {
+  w.review.showing = null;
+  w.review.comparing = null;
+  const opened = w.code.open(path);
+  await w.setMode("review");
+  w.viewHost?.focus();
+  await opened;
 }
 
 /**
@@ -82,6 +97,7 @@ export async function reviewPlan(w: AppWindow, plan: string) {
   const entries = space ? await api.reviewList(space).catch(() => []) : [];
   const held = entries.find((e) => e.state === "pending" && e.plan === plan && e.path !== plan);
   if (held) return reviewPage(w, held.path);
+  w.code.close();
   await w.setMode("review");
 }
 

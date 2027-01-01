@@ -250,6 +250,28 @@ fn a_continuous_run_stops_at_a_ticket_blocked_or_awaiting_you() {
     assert_eq!(stop.why, StopWhy::Column(Column::Blocked));
     assert_eq!(stop.to_string(), "Run stopped: TICK-004 is Blocked");
 
+    // Built, in a project with Code review on: it says what it waits for.
+    env.put(
+        "_config.md",
+        "| Repo path | Slug | Code review |\n|---|---|---|\n| ~/git/app | app | on |\n",
+    );
+    ticket(
+        &env,
+        4,
+        "status: awaiting-you\nproject: app\nreview_base: 1111111\nreview_head: 2222222\nblocked_by: [TICK-001]\n",
+    );
+    let stop = space.run_stopped(&run, &started).unwrap().unwrap();
+    assert_eq!(stop.why, StopWhy::CodeReview);
+    assert_eq!(
+        stop.to_string(),
+        "Run stopped: TICK-004 is built and waits for your code review"
+    );
+    assert!(space.tickets_to_start(&run, &started).unwrap().is_empty());
+    assert_eq!(
+        space.checked_run(run.clone()).unwrap_err(),
+        "TICK-004 waits for your code review"
+    );
+
     // A parallel run never stops: a ticket Awaiting you only unblocks nothing.
     let mut parallel = run.clone();
     parallel.mode = TicketRunMode::Parallel;

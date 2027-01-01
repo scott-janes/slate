@@ -112,6 +112,35 @@ fn cards_lists_one_card_per_page_with_its_column_and_set_page_moves_it() {
 }
 
 #[test]
+fn a_ticket_waiting_for_its_code_review_says_so() {
+    let dirs = dirs();
+    card_spaces(&dirs);
+    put(
+        &dirs,
+        "notes/_config.md",
+        "| Repo path | Slug | Code review |\n|---|---|---|\n| ~/git/aeris | aeris | on |\n",
+    );
+    put(
+        &dirs,
+        "notes/projects/aeris/tickets/TICK-002-login.md",
+        "---\ntype: ticket\nstatus: awaiting-you\nreview_base: 1111111\nreview_head: 2222222\n---\n# TICK-002: Login\n",
+    );
+    let mut mcp = McpSession::start_on(&dirs.config_dir, &dirs.home, Some("2026-01-16"));
+
+    let shown = mcp.call_tool("cards", json!({ "space": "notes" }));
+
+    let cards = shown["structuredContent"]["cards"].as_array().unwrap();
+    let card = cards
+        .iter()
+        .find(|c| c["path"] == "projects/aeris/tickets/TICK-002-login.md")
+        .unwrap();
+    assert_eq!(
+        card["action"],
+        json!({ "kind": "code-review", "label": "Review TICK-002's code" })
+    );
+}
+
+#[test]
 fn cards_follows_the_board_rule_and_can_include_rolled_up_tickets() {
     let dirs = dirs();
     card_spaces(&dirs);

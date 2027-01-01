@@ -42,7 +42,7 @@ Tests use these blocks verbatim as fixtures and expected values.
 - [Pages, frontmatter and UIDs](pages.md): paths and names, the frontmatter keys, Page UIDs.
 - [Tasks and todos](tasks.md): task lines and their attributes, `todo.md`, done and due dates, capture.
 - [Grill rounds](grill-rounds.md): a round of questions, the answer protocol, reopening and rephrasing.
-- [Plans](plans.md): plans, tickets, acceptance criteria, a plan's agent session, where a run starts.
+- [Plans](plans.md): plans, tickets, acceptance criteria, a plan's agent session, where a run starts, code reviews.
 - [Cards and the Board](cards.md): status and stage, old `state:`, what a card shows, the Board rule, moving cards.
 - [Pipeline, stack, repo status and Insights](pipeline.md): a plan's pipeline and stack, a ticket's repo status, Insights and the weekly review.
 - [Reviewed Pages](reviewed.md): the hidden lists of what each computer has reviewed.

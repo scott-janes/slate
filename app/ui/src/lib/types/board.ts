@@ -204,8 +204,8 @@ export interface RepoStatus {
 
 /** What Enter does on a card in Awaiting you. */
 export interface PageAction {
-  kind: "answer" | "approve" | "review" | "open";
-  /** "Answer 3 questions", "Approve spec", "Review TICK-011". */
+  kind: "answer" | "approve" | "review" | "code-review" | "open";
+  /** "Answer 3 questions", "Approve spec", "Review TICK-011", "Review TICK-011's code". */
   label: string;
 }
 

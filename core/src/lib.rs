@@ -10,6 +10,8 @@ pub mod cards;
 pub mod claude;
 pub mod cleanup;
 pub mod clock;
+pub mod code_diff;
+pub mod code_review;
 pub mod diff;
 pub mod dirs;
 pub mod embedding;

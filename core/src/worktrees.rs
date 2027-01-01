@@ -306,7 +306,7 @@ impl Space {
         home: &Path,
         runner: &dyn CommandRunner,
     ) -> Result<WorktreeSweep, String> {
-        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let map = self.project_map();
         let mut swept = WorktreeSweep::default();
         let mut plans: Option<Vec<String>> = None;
         let here = self.repos_here().keys().cloned();

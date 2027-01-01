@@ -27,6 +27,7 @@ import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
+import { CODE_KEYS } from "./review/code/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
 import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
@@ -150,7 +151,7 @@ interface Scope {
 
 const fromBindings = <A extends string>(table: readonly KeyBinding<A>[]) =>
   table.map((b) => ({ keys: shownKeys(b), action: b.action as string, label: b.label }));
-const fromReview = (table: ReviewKey[]) => table.map((k) => ({ keys: k.keys, action: k.action as string, label: k.label }));
+const fromReview = (table: ReviewKey<string>[]) => table.map((k) => ({ keys: k.keys, action: k.action, label: k.label }));
 
 /** Every view's, sidebar's and overlay's keys. Each action's places must cover its key. */
 export const SCOPES: Scope[] = [
@@ -377,6 +378,11 @@ export const SCOPES: Scope[] = [
       "conflict-reload": ["button"],
       "conflict-keep": ["button"],
     },
+  },
+  {
+    id: "code-review",
+    rows: fromReview(CODE_KEYS),
+    places: { "next-hunk": ["button"], "prev-hunk": ["button"], "next-file": ["button", "row"], "prev-file": ["button", "row"], back: ["button"] },
   },
   {
     id: "conflict",

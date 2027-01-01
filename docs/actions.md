@@ -162,6 +162,14 @@ Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
 | `SPC g d` | `diff-inline` | inline / side by side | text only | → header segmented |
 | `gR` `gK` | `review.conflict-reload` / `conflict-keep` | reload from disk / keep my edits | Conflict Compare's header buttons | — |
 
+A code review (`CODE_KEYS`, in REVIEW while one is open):
+
+| Key | Action | Label | Click |
+|---|---|---|---|
+| `]c` `[c` | `code-review.next-hunk` / `prev-hunk` | next / previous hunk | header ↑ ↓ |
+| `]f` `[f` | `code-review.next-file` / `prev-file` | next / previous file | header ‹ ›, the file list's rows |
+| `<esc>` | `code-review.back` | back to the Pages | header Back |
+
 The conflict banner (`CONFLICT_KEYS`, in the editor while "changed outside
 slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`
 `conflict.keep`, each a banner button with its key. Without the banner,

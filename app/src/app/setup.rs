@@ -381,6 +381,8 @@ pub fn run(
             commands::own_server::upload_to_server,
             commands::own_server::get_from_server,
             commands::own_server::get_new_from_server,
+            commands::code_review::code_reviews,
+            commands::code_review::code_review,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,

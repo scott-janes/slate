@@ -120,6 +120,7 @@ frontmatter: {}
 | `spec` | ticket | the parent spec's `id`. |
 | `blocked_by` | ticket | list of ticket `id`s in the same plan, `[]` if none. |
 | `branch` | ticket | the ticket's branch, on every flow (on trunk, the short-lived branch a worktree build uses; a build in the main checkout commits onto the base). |
+| `review_base`, `review_head` | ticket, plan | the commit before the build's first, and its last: what its [code review](plans.md#code-review) shows. Written by build when the project has Code review on. |
 | `jira` | ticket | a Jira subtask key. |
 | `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
 | `source` | plan | absolute path of an external plan file. |

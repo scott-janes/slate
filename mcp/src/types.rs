@@ -251,7 +251,7 @@ pub struct CardInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub round: Option<RoundCountInfo>,
     /// In Awaiting you: the one thing the user does, e.g. `{ kind: answer, label: "Answer 3 questions" }`
-    /// (kinds: `answer`, `approve`, `review`, `open`).
+    /// (kinds: `answer`, `approve`, `review`, `code-review`, `open`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<ActionInfo>,
     /// A ticket's, grill round's or spec's plan: its `plan.md` path.
@@ -272,7 +272,7 @@ pub struct CardInfo {
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ActionInfo {
-    /// `answer`, `approve`, `review` or `open`.
+    /// `answer`, `approve`, `review`, `code-review` (the code a build changed) or `open`.
     pub kind: String,
     pub label: String,
 }

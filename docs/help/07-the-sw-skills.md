@@ -44,7 +44,9 @@ The first row that fits wins: a plan's folder outranks its stage.
 - **/sw:build** builds the next ready ticket (or the one you name, or a
   small plan: the fast path) test-first, through `/sw:tdd`. It moves the
   card to Doing, never pushes unless asked, and writes `## Outcome` and
-  `## Follow-up` when it is done.
+  `## Follow-up` when it is done. With
+  [code reviews](09-review-and-history.md#code-reviews) on, it stops at
+  Awaiting you for you to read the code first.
 - **/sw:check** reviews the change two ways, against the repo's rules and
   against what was asked. Problems become a `## Fixes` list on a review
   that waits in Awaiting you; a clean review goes to Done.

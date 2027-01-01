@@ -36,6 +36,8 @@ pub struct ProjectRow {
     /// `Review gate`: on unless the cell says `off` (empty, or no such
     /// column, is on).
     pub review_gate: bool,
+    /// `Code review`: off unless the cell says `on`.
+    pub code_review: bool,
 }
 
 /// `slug`'s row in a `_config.md` project map (see [`MapTable::find`]),
@@ -64,6 +66,7 @@ fn any_row(map: &str, slug: &str) -> Option<(Option<String>, ProjectRow)> {
             _ => Flow::Stacked,
         },
         review_gate: cell(table.gate).map(|g| g.to_lowercase()).as_deref() != Some("off"),
+        code_review: cell(table.code_review).map(|c| c.to_lowercase()).as_deref() == Some("on"),
     };
     Some((cell(Some(table.repo)), row))
 }
@@ -300,6 +303,11 @@ impl Space {
             })
     }
 
+    /// `_config.md`'s text, empty without one.
+    pub(crate) fn project_map(&self) -> String {
+        std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default()
+    }
+
     /// [`project_row`], with the repo where it is on this computer
     /// ([`Space::repos_here`]) when that isn't where `map` says.
     pub(crate) fn project_row(&self, map: &str, slug: &str) -> Option<ProjectRow> {
@@ -314,6 +322,7 @@ impl Space {
                 base: None,
                 flow: Flow::Stacked,
                 review_gate: true,
+                code_review: false,
             })
         })
     }
@@ -322,7 +331,7 @@ impl Space {
     /// repo folder (`~/` as `home`) when that folder exists.
     pub fn project_repo(&self, path: &str, home: &Path) -> Option<(ProjectRow, PathBuf)> {
         let slug = self.project_of(path)?;
-        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let map = self.project_map();
         let row = self.project_row(&map, &slug)?;
         let dir = crate::spaces::expand(&row.repo, home);
         dir.is_dir().then_some((row, dir))

@@ -51,6 +51,10 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions
     after** at 1, a done plan's Claude sessions are in the Trash or Recycle
     Bin the next day.
+12. **Code review:** `on` in a project's `Code review` column, then Build a
+    small ticket: it ends in Awaiting you, its card opens the code in
+    REVIEW, and the diff is the ticket's commits. A change of a few hundred
+    files opens and scrolls without a pause, and nothing jumps.
 
 ## Updating
 

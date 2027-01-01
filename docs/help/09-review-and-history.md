@@ -44,6 +44,27 @@ When every hunk is accepted or reverted, REVIEW moves to the next Page. If
 the Page changes again later it comes back, diffed against what you
 accepted.
 
+### Code reviews
+
+To read the code an agent built before it counts as done, write **on** in the
+project's `Code review` column in `_config.md` (add the column if the table
+has none). From then on:
+
+1. A build ends in **Awaiting you** instead of Done, and notes which commits
+   it made on the ticket (on the plan, if it has no tickets).
+2. Its card says **Review TICK-001's code**. Click it, or the row marked
+   **Code** under its plan in REVIEW's sidebar.
+3. The files that changed are on the left, their diffs on the right. The
+   buttons above step through the files and the changes. Only the lines
+   around a change show: **Show 40 unchanged lines** opens a gap, **Whole
+   file** the rest. Deleted files and very large diffs start folded.
+4. **Back** returns to the changed Pages. When you're happy with the code,
+   drag the card to Done: the tickets waiting on it can be built.
+
+slate reads the commits from the project's repo on this computer. If it
+says a commit isn't there, run `git fetch` in the repo and choose **Try
+again**. Files not committed are never part of a code review.
+
 ### On more than one computer
 
 In a Space that syncs, what you review on one computer is reviewed on the

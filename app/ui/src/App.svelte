@@ -402,8 +402,7 @@
     ? {
         pending: review.pending,
         reverted: review.reverted,
-        file: review.index >= 0 ? [review.index + 1, review.entries.length] : null,
-        hunk: review.diff?.hunks.length ? [review.hunk + 1, review.diff.hunks.length] : null,
+        ...(w.codeShown ? w.code.position : review.position),
       }
     : null}
   work={w.info.work}

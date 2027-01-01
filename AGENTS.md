@@ -40,7 +40,7 @@ and MCP are thin layers over it.
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer; `history/batch.rs`: many objects read at once; `history/lists.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
-  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `git.rs`, `repo_status.rs`, `project_map.rs` (the
+  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `code_review.rs` (code reviews: which Pages wait for one, opening it), `code_diff.rs` (what two commits of a project's repo differ by), `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
@@ -71,7 +71,7 @@ and MCP are thin layers over it.
   `commands/` (the Tauri commands, one file per area), `windows.rs`,
   `window_space.rs` (`WindowSpace`: every Page command and write),
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
-  `history.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
+  `history.rs`, `code_review.rs`, `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
   `sweep.rs` (merged worktrees removed), `cleanup.rs` (done plans'
   sessions cleaned up),
@@ -102,7 +102,7 @@ Vim)**:
   `lib/keys.ts` + `lib/keymap.ts` key routing and key tables;
   `lib/actions.ts` the action registry; `lib/modes.ts` the app modes.
 - Per area: `lib/picker/`, `lib/sidebar/`, `lib/plan/` (the Board, BOARD mode),
-  `lib/today/`, `lib/grill/`, `lib/review/`, `lib/insights/`, `lib/agent/`,
+  `lib/today/`, `lib/grill/`, `lib/review/` (`code/`: code reviews), `lib/insights/`, `lib/agent/`,
   `lib/help/`; `lib/themes.ts` and `app.css` (which imports
   `styles/`: tokens, base, components, preview, areas) are the look.
 - `test-fakes.ts` + `test-fakes/`: the fake backend the UI tests use.

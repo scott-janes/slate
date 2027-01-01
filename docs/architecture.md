@@ -29,7 +29,7 @@ is `space-format/` (start at its `index.md`).
   tickets wait for it (depending on it) or find the checkout busy; a
   guarded card loses its `run` and carries `guard`, with its reason,
   and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
-  approve, review, open, from type and stage, with its label), `approve_spec`
+  approve, review, code-review, open, from type and stage, with its label; `code_review.rs` gives the code-review one), `approve_spec`
   (`status: todo`, `stage: ready`), `set_page` (moves one in its
   frontmatter `status:`, an old `state:` line rewritten first; `done:` on Done;
   `priority:`; a grill round refused) and `add_page_card` (the Board's `a`),
@@ -153,7 +153,8 @@ is `space-format/` (start at its `index.md`).
   why not).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
-  slug columns, other tables skipped; `slugs`, `with_repo`), for
+  slug columns, other tables skipped; where its `Review gate` and `Code
+  review` columns are; `slugs`, `with_repo`), for
   `repo_status.rs` and `run_project.rs`.
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
   settings (per-step agent and model in `steps`, keyed by
@@ -294,7 +295,20 @@ is `space-format/` (start at its `index.md`).
   Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
   `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
   buttons' label (`next_step_gated`) and Copy for Claude
-  (`for_claude_gated`: `ForClaudeError::ReviewFirst`).
+  (`for_claude_gated`: `ForClaudeError::ReviewFirst`). A ticket waiting for
+  its code review isn't held.
+- `code_review.rs` is code reviews: the tickets and plans in Awaiting you
+  with a `review_head:` whose project has `Code review` on
+  (`Space::code_reviews`, each a `CodeEntry` with its plan and
+  `ReviewRange`), their cards' action (`mark_code_reviews`, which every
+  read of linked cards goes through) and opening one (`Space::code_review`:
+  the entry and a `CodeDiff`, the repo found as a run finds it).
+- `code_diff.rs` is what two commits differ by (`changes`): the files
+  (added, modified, deleted, renamed) with both texts, hunks from
+  `diff.rs`, or why there is no text (`NoText`). It reads commits only,
+  never the working tree, and blobs by the ids git listed, so no path
+  reaches git; a SHA from a Page is a `Sha` (7 to 64 hex digits) first.
+  External diffs and textconv are off, and sizes are capped.
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
   (`Space::stack`: tickets after their `blocked_by`, with depth, missing
@@ -467,6 +481,8 @@ is `space-format/` (start at its `index.md`).
     there, off the main thread: for a Space just reviewed in, for every
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
+  - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`),
+    async commands: they read every card or run git.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -832,7 +848,15 @@ is `space-format/` (start at its `index.md`).
   `ctx.review`; `Review.svelte` the diff with the hunk float and History;
   `rows.ts` side-by-side/inline rows with word highlights from
   `lib/diff.ts`; `keys.ts` the hunk/file/history key tables) and
-  `lib/sidebar/ReviewSidebar.svelte` (Changed / History, Push).
+  `lib/sidebar/ReviewSidebar.svelte` (Changed / History, Push). Code
+  reviews are `lib/review/code/`: `codeStore.svelte.ts` `CodeStore` as
+  `ctx.code` (the entries, the one open, the file and hunk in hand, the
+  folds), `CodeReview.svelte` (loaded the first time one opens; shown in
+  `Review.svelte` while one is open and no commit or Conflict Compare is
+  over it), `CodeFileDiff.svelte` a file, `CodeRows.svelte` its rows (from
+  `rows.ts`, drawn in parts near the screen by `Lazy.svelte`),
+  `segments.ts` which rows show and how high they are, `keys.ts`.
+  `ctx.reviewCode(path)` opens one from anywhere.
 - **Pipeline and stack** are `lib/plan/PlanViews.svelte` (the Board's
   `i`/`s`, filling the view like a grill round; `plan_pipeline`,
   `plan_stack`), the repo status line on ticket cards and stack rows is

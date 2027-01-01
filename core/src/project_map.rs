@@ -18,6 +18,8 @@ pub struct MapTable {
     pub flow: Option<usize>,
     /// The `Review gate` column, when it has one (`off` turns the gate off).
     pub gate: Option<usize>,
+    /// The `Code review` column, when it has one (`on` turns it on).
+    pub code_review: Option<usize>,
 }
 
 /// A table line's cells, trimmed, as written (backticks kept).
@@ -68,7 +70,11 @@ impl MapTable {
                     slug,
                     base: header.iter().position(|h| h.contains("base")),
                     flow: header.iter().position(|h| h == "flow"),
-                    gate: header.iter().position(|h| h.contains("review")),
+                    // `Code review` holds "review" too, and is never the gate.
+                    gate: header
+                        .iter()
+                        .position(|h| h.contains("review") && h != CODE_REVIEW),
+                    code_review: header.iter().position(|h| h == CODE_REVIEW),
                 });
             }
         }
@@ -107,23 +113,26 @@ pub fn slugs(map: &str) -> Vec<String> {
         .collect()
 }
 
-/// The header a new map is made with.
-const HEADER: &str =
-    "| Repo path | Slug | Base branch | Flow | Review gate | Notes |\n|---|---|---|---|---|---|\n";
+/// The `Code review` column's header, lowercase.
+const CODE_REVIEW: &str = "code review";
+
+/// The header a new map is made with. `Code review` comes after `Review
+/// gate`: a slate from before it takes the first "review" for the gate.
+const HEADER: &str = "| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |\n|---|---|---|---|---|---|---|\n";
 
 /// `map` (none: a new one) with `project`'s repo: its row's repo cell
 /// replaced, else a row added at the end of the table, else a table added.
 pub fn with_repo(map: Option<&str>, project: &str, repo: &str) -> String {
     let Some(map) = map else {
         return format!(
-            "---\ntype: config\n---\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |\n"
+            "---\ntype: config\n---\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |  |\n"
         );
     };
     let lines: Vec<&str> = map.lines().collect();
     let Some(table) = MapTable::find(&lines) else {
         let sep = if map.ends_with('\n') { "" } else { "\n" };
         return format!(
-            "{map}{sep}\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |\n"
+            "{map}{sep}\n# Project map\n\n{HEADER}| {repo} | {project} |  |  |  |  |  |\n"
         );
     };
     let width = cells(lines[table.lines[0]]).len();

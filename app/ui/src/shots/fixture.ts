@@ -22,6 +22,7 @@ export const PAGES: Record<string, string> = {
   "inbox/reading-list-sync.md": "# Reading list sync\n\nSync the reading list from Safari.\n",
   "inbox/cards.md": "- [ ] Reply to Sam about the API [status: awaiting-you]\n",
   "notes/meeting-2026-12-23.md": "# Meeting 2026-12-23\n\n- Agreed the Board columns.\n- Next: TICK-009.\n",
+  "_config.md": "# Project map\n\n| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |\n|---|---|---|---|---|---|---|\n| ~/git/slate | slate | main | trunk |  | on |  |\n",
   "README.md": "# chalk\n\nNotes, plans and the work done with Claude.\n",
   "projects/budget-app/plans/2026-12-02-budgets/plan.md":
     "---\ntype: plan\nstatus: done\ndone: 2026-12-22\n---\n# Budgets\n\n- [x] Categories\n- [x] Monthly view\n",
@@ -51,7 +52,7 @@ export const PAGES: Record<string, string> = {
     "[ ] Unfiled",
     "[ ] Saved views",
   ]),
-  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "blocked_by: [TICK-009]\nbranch: slate/themes\n", ["[x] Moon", "[ ] Light"]),
+  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "blocked_by: [TICK-009]\nbranch: slate/themes\nreview_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c\nreview_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n", ["[x] Moon", "[ ] Light"]),
   [`${V1}/tickets/TICK-013-lualine-counts.md`]: ticket("TICK-013 Lualine counts", "todo", "blocked_by: [TICK-009]\nbranch: slate/lualine\n", [
     "[ ] Open",
     "[ ] Awaiting",
@@ -213,6 +214,48 @@ OPTIONS.history = {
     "README.md": { base: "", by: "outside", who: "Scott Janes", time: NOW - minutes(60 * 27), reviewed: done(1, 5, "reverted") },
     [`${V1}/tickets/TICK-011-themes.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 28), reviewed: done(7, 2) },
   },
+};
+
+/** TICK-011's code review: a theme added, the picker of themes changed. */
+const THEMES_BEFORE = `import { dark } from "./themes/dark";
+
+export interface Theme {
+  name: string;
+  colors: Record<string, string>;
+}
+
+const THEMES: Theme[] = [dark];
+
+/** The theme called \`name\`, else the first. */
+export function themeOf(name: string): Theme {
+  return THEMES.find((t) => t.name === name) ?? THEMES[0];
+}
+
+export function names(): string[] {
+  return THEMES.map((t) => t.name);
+}
+
+/** Sets a theme's colours as CSS variables. */
+export function applyTheme(theme: Theme, root: HTMLElement) {
+  for (const [key, value] of Object.entries(theme.colors)) {
+    root.style.setProperty(key, value);
+  }
+}
+`;
+OPTIONS.codeReviews = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    {
+      path: "ui/src/themes.ts",
+      base: THEMES_BEFORE,
+      head: THEMES_BEFORE.replace('import { dark } from "./themes/dark";\n', 'import { dark } from "./themes/dark";\nimport { moon } from "./themes/moon";\n')
+        .replace("[dark];", "[dark, moon];")
+        .replace("    root.style.setProperty(key, value);\n", "    root.style.setProperty(`--${key}`, value);\n"),
+    },
+    { path: "ui/src/themes/moon.ts", head: 'import type { Theme } from "../themes";\n\nexport const moon: Theme = {\n  name: "moon",\n  colors: { bg: "#222436", fg: "#c8d3f5", accent: "#82aaff" },\n};\n' },
+    { path: "ui/assets/moon.png", no_text: "binary" },
+    { path: "ui/src/palette.ts", old_path: "ui/src/colors.ts", base: "export const MUTED = 0.6;\nexport const LOUD = 1;\n", head: "export const MUTED = 0.55;\nexport const LOUD = 1;\n" },
+    { path: "ui/src/legacy-theme.ts", base: 'export const legacy = {\n  bg: "black",\n};\n' },
+  ],
 };
 
 /** INSIGHTS' sample numbers (the ModeInsights artboard's), scaled a little by the range. */

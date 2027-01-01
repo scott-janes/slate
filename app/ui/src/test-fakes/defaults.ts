@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeFile, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -213,7 +213,12 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
   ...more,
 });
 
+/** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
+export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
+
 export interface FakeOptions {
+  /** What each built ticket or plan changed, by its path (slate-core `code_review`); a Page waits for one by its frontmatter and `_config.md`. */
+  codeReviews?: Record<string, FakeCodeFile[]>;
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */
   reviewGate?: string[];
   /** The in-progress guard by path (slate-core `in_progress`, from agent activity): a guarded card or ticket row offers no step; `next_step` carries it. */

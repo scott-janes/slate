@@ -135,6 +135,32 @@ fn a_merged_done_ticket_loses_its_worktree_and_branch_the_rest_stay() {
     assert!(!git(&repo, &["worktree", "list"]).contains("TICK-001"));
 }
 
+/// Merged back before its code review: the worktree goes once it is Done.
+#[test]
+fn a_ticket_waiting_for_its_code_review_keeps_its_worktree() {
+    let (env, repo, dirs) = setup();
+    env.put(
+        "_config.md",
+        "| Repo path | Slug | Base branch | Flow | Code review |\n|---|---|---|---|---|\n| ~/git/app | app | main | trunk | on |\n",
+    );
+    let base = git(&repo, &["rev-parse", "HEAD"]);
+    commit(&dirs[0], "one", "TICK-001: one");
+    git(&repo, &["merge", "--quiet", "--ff-only", "feat/t1"]);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let range = format!("review_base: {base}review_head: {}", head.trim());
+    let sweep = |status: &str| {
+        ticket(&env, 1, &format!("{status}\n{range}"));
+        let space = env.spaces().default_space().clone();
+        let waiting = space.code_reviews().unwrap().len();
+        let swept = space.sweep_worktrees(&env.home(), &SystemRunner::default());
+        (waiting, swept.unwrap().removed)
+    };
+
+    assert_eq!(sweep("awaiting-you"), (1, vec![]));
+    assert!(dirs[0].exists());
+    assert_eq!(sweep("done"), (0, vec![dirs[0].clone()]));
+}
+
 #[test]
 fn a_worktree_whose_ticket_slate_cant_find_is_kept() {
     let (env, repo, dirs) = setup();

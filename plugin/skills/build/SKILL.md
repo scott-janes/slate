@@ -118,6 +118,30 @@ hand, or clean the main checkout and run build again), then
 `nb.status(ticket, awaiting-you)`; say so in the report. Never stash, reset
 or force anything in the main checkout.
 
+## 6. Code review
+
+Only when the project's `_config.md` row has `Code review` `on`; off or
+empty → skip this section and end at `done` as written below. On, the user
+reads the change in slate before it counts as done. Once the work is
+finished (§4's fixes committed; a trunk worktree merged back, §5):
+
+1. Find the ticket's commits (a fast path's or spec's: the plan's): `head`
+   is the last one, `base` the commit before the first one
+   (`git rev-parse <first>^`), both as full SHAs. After a merge-back, take
+   them as they landed on the base branch.
+2. `nb.edit` both into the ticket's frontmatter (no tickets: the plan's),
+   replacing old ones: `review_base: <base>`, `review_head: <head>`.
+3. Write `## Outcome` and `## Follow-up` and tick the criteria as in
+   **Done** below, then `nb.status(ticket, awaiting-you)` instead of
+   `done` (no tickets: the plan; a spec waits with it).
+4. Report that the code waits in slate's REVIEW, and stop: the user marks
+   it `done`. What it blocks stays blocked until then, and so does the
+   fulfilment check: it runs once every ticket is `done`, when the user
+   runs build on the plan again or asks for it.
+
+Nothing was committed → there is nothing to review: end as without Code
+review.
+
 ## New requirements mid-flow
 
 When the user adds something while a plan is being built, decide which
@@ -171,7 +195,7 @@ saying so: a plan that keeps taking on tickets never finishes.
   bigger than a line → an inbox note (`inbox/<date>-<topic>.md`, `type:
   note`, `stage: inbox`, linking back) instead. Nothing loose →
   `## Follow-up` says none.
-  Then (on a trunk worktree build, only once §5 merged it; else it stays
+  Then (with Code review on: §6 instead; on a trunk worktree build, only once §5 merged it; else it stays
   `awaiting-you` with the reason on the ticket) `nb.status` the ticket →
   `done` (fast path: the plan → `done`, so it
   leaves Doing and offers no Build); a spec fully delivered → `done` too.

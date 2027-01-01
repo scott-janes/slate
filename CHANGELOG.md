@@ -3,6 +3,13 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Code review in slate:** with `on` in a project's `Code review` column in
+  `_config.md`, a build ends in Awaiting you instead of Done, and its card
+  opens the code it wrote in REVIEW: the files that changed and their diffs.
+  Off unless you turn it on.
+
 ## 0.4.0 — 2026-12-31
 
 - **slate updates itself:** it looks for a new version when it opens and once

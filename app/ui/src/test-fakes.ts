@@ -4,11 +4,12 @@
 // mean and are refused if the window shows another one by then.
 // The parts: `test-fakes/defaults.ts` (settings, options), `rules.ts` (the
 // rough stand-ins for slate-core's rules), `state.ts` (one backend's state)
-// and a file of commands per area (`pages`, `history`, `board`, `agents`,
+// and a file of commands per area (`pages`, `history`, `code`, `board`, `agents`,
 // `updates`).
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { agentsCommands } from "./test-fakes/agents";
 import { boardCommands } from "./test-fakes/board";
+import { codeCommands } from "./test-fakes/code";
 import { historyCommands } from "./test-fakes/history";
 import { pagesCommands } from "./test-fakes/pages";
 import { updatesCommands } from "./test-fakes/updates";
@@ -20,7 +21,7 @@ import { emit } from "@tauri-apps/api/event";
 export * from "./test-fakes/defaults";
 export * from "./test-fakes/rules";
 
-const AREAS = [pagesCommands, historyCommands, boardCommands, agentsCommands, updatesCommands];
+const AREAS = [pagesCommands, historyCommands, codeCommands, boardCommands, agentsCommands, updatesCommands];
 
 export function fakeBackend(pages: Record<string, string>, options: FakeOptions = {}) {
   const F = fakeState(pages, options);
