@@ -8,7 +8,8 @@
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
-  // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gA` approves it all (`Approve.svelte` asks first when
+  // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gd` (or a cmd-click) opens the file
+  // the symbol in hand is defined in, over all this (`FileView.svelte`), where <esc> comes back; `gA` approves it all (`Approve.svelte` asks first when
   // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. The state is the
   // window's `CodeStore` (`ctx.code`).
   import { tick, untrack } from "svelte";
@@ -23,10 +24,11 @@
   import CodeFileDiff from "./CodeFileDiff.svelte";
   import CommitList from "./CommitList.svelte";
   import FileList from "./FileList.svelte";
+  import FileView from "./FileView.svelte";
   import HoverTip from "./HoverTip.svelte";
   import RequestChanges from "./RequestChanges.svelte";
   import { Highlights } from "./highlight.svelte";
-  import { CODE_KEYS, LINE_ARROWS } from "./keys";
+  import { CODE_KEYS, FILE_KEYS, FILE_SCROLL, LINE_ARROWS } from "./keys";
   import Threads from "./Threads.svelte";
 
   let { ctx }: ModeViewProps = $props();
@@ -34,6 +36,9 @@
   const review = $derived(code.review);
   const files = $derived(code.files);
   const counts = $derived((review?.diff.files ?? []).reduce((c, f) => ({ added: c.added + f.added, removed: c.removed + f.removed }), { added: 0, removed: 0 }));
+  /** The files gone to from a symbol, over the review. */
+  const opened = $derived(code.definitions.views);
+  const under = $derived(opened.length ? "hidden" : undefined);
   const asking = $derived(code.approval.asking);
   /** The height (px) of a file's header, which stays over its lines. */
   const HEAD = 36;
@@ -42,6 +47,7 @@
   let host = $state<HTMLElement>();
   let scroller = $state<HTMLElement>();
   let list = $state<FileList>();
+  let views = $state<(FileView | undefined)[]>([]);
 
   /** On the whole change, or on a file that isn't in it. */
   const said = $derived(code.saidOn(null).head);
@@ -118,7 +124,7 @@
   }
 
   const handle = reviewKeys(
-    () => CODE_KEYS,
+    () => (opened.length ? FILE_KEYS : CODE_KEYS),
     (action) => {
       switch (action) {
         case "next-hunk":
@@ -147,12 +153,14 @@
           return code.round.toggle(fileOnScreen());
         case "by-commit":
           return code.commits.toggle(fileOnScreen());
+        case "definition":
+          return void code.definitions.go();
         case "approve":
           return void code.approval.start();
         case "request-changes":
           return code.changes.start();
         case "back":
-          return code.close();
+          return opened.length ? code.definitions.back() : code.close();
       }
     },
   );
@@ -162,20 +170,31 @@
       code.hovers.hide();
       return true;
     }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return handle(e);
     const by = LINE_ARROWS[e.key];
-    if (!by || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return handle(e);
-    code.moveLine(by);
+    const file = opened.length ? views[opened.length - 1] : null;
+    if (file && (by || e.key in FILE_SCROLL)) file.scroll(by ?? FILE_SCROLL[e.key]);
+    else if (by) code.moveLine(by);
+    else return handle(e);
     return true;
   }
 
   const toPane = () => host?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true });
+
+  // A file opened or closed over the review, and what had the focus is unseen or gone: the keys go on working.
+  $effect(() => {
+    void opened;
+    const on = document.activeElement;
+    if (!on || on === document.body || host?.contains(on)) toPane();
+  });
 
   /** A header button: presses its key on the view, as typed. */
   const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
 <div class="code-review" role="region" aria-label="Code review" bind:this={host}>
-  <header class="code-head">
+  <!-- Under an opened file the review stays as it is, only unseen: where it is scrolled to, what is typed. -->
+  <header class="code-head" style:visibility={under}>
     <div class="code-bar">
       <CodeIcon size={16} strokeWidth={1.5} class="shrink-0 text-[var(--modes-review)]" aria-hidden="true" />
       {#if review}
@@ -226,7 +245,7 @@
           <button aria-pressed={byCommit} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
         </span>
         {#if code.hovers.noCheckout}
-          <span class="text-2xs text-chrome-muted" title="Hover asks a language server, which needs the repo's folder, or the ticket's worktree, to be at the last commit of this change"
+          <span class="text-2xs text-chrome-muted" title="Hover and go to definition ask a language server, which needs the repo's folder, or the ticket's worktree, to be at the last commit of this change"
             >No checkout at <span class="font-mono">{code.hovers.noCheckout}</span>: no hover</span
           >
         {/if}
@@ -260,7 +279,7 @@
       <button class="btn btn-secondary" onclick={() => code.selected && void code.open(code.selected)}>Try again</button>
     </div>
   {:else if review}
-    <div class="code-panes">
+    <div class="code-panes" style:visibility={under}>
       {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
       <div class="code-files" data-testid="code-files" bind:this={scroller} onscrollcapture={() => code.hovers.hide()}>
         {#if code.round.lost}
@@ -299,9 +318,15 @@
       </div>
     </div>
   {/if}
+  {#if review}
+    {#each opened as file, i (file)}
+      {const top = $derived(i === opened.length - 1)}
+      <FileView {code} {file} head={review.diff.head} {highlights} hidden={!top} bind:this={views[i]} />
+    {/each}
+  {/if}
 </div>
 {#if code.hovers.tip}
-  <HoverTip hovers={code.hovers} tip={code.hovers.tip} {highlights} />
+  <HoverTip hovers={code.hovers} tip={code.hovers.tip} {highlights} ondefinition={() => void code.definitions.go()} />
 {/if}
 {#if asking}
   <Approve {code} comments={asking} onclose={toPane} />
@@ -312,6 +337,7 @@
 <style>
   .code-review {
     container-type: inline-size;
+    position: relative;
     display: flex;
     flex: 1;
     min-height: 0;

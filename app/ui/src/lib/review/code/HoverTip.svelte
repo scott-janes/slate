@@ -2,9 +2,11 @@
   // What a language server says of the symbol under the mouse: above it, or
   // below when there is more room, and always inside the window. The mouse can
   // go into it to select its text or scroll it. What it says comes from the
-  // repository: it is drawn as text, its code in the code's colours.
+  // repository: it is drawn as text, its code in the code's colours. Its
+  // button goes to where the symbol is defined, as `gd` does.
   import { tick } from "svelte";
   import { linesOf } from "../../diff";
+  import { keysHere } from "../../platform";
   import CodeText from "./CodeText.svelte";
   import type { Highlights } from "./highlight.svelte";
   import type { Hovers, Tip } from "./hovers.svelte";
@@ -13,8 +15,9 @@
     hovers: Hovers;
     tip: Tip;
     highlights: Highlights;
+    ondefinition: () => void;
   }
-  let { hovers, tip, highlights }: Props = $props();
+  let { hovers, tip, highlights, ondefinition }: Props = $props();
 
   /** Clear of the window's edges (px). */
   const EDGE = 8;
@@ -57,6 +60,14 @@
       <p>{part.text}</p>
     {/if}
   {/each}
+  <div class="flex">
+    <button
+      class="btn btn-quiet btn-sm"
+      data-action="code-review.definition"
+      title="Open the file this is defined in, at its line (gd, or {keysHere('⌘')}-click)"
+      onclick={ondefinition}>Go to definition <kbd>gd</kbd></button
+    >
+  </div>
 </div>
 
 <style>

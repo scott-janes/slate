@@ -343,13 +343,14 @@ is `space-format/` (start at its `index.md`).
   else none. Uncommitted changes don't rule one out.
   Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
-- `lsp.rs` is the language servers, for hover in a code review. `Servers` is
-  those running: one process per checkout, commit and command, held by the
-  windows whose open review uses it (`open`, `close`, `stop_all`), started
-  again once when it ends by itself and then given up until slate quits. A
-  window can only ask about the files `open` was given for it (`hover`), which
-  the server is told from git's text (`didOpen`); other files it reads from
-  disk, which uncommitted changes make differ. `lsp/table.rs` is the built-in
+- `lsp.rs` is the language servers, for hover and go to definition in a code
+  review. `Servers` is those running: one process per checkout, commit and
+  command, held by the windows whose open review uses it (`open`, `close`,
+  `stop_all`), started again once when it ends by itself and then given up
+  until slate quits. A window can only ask about the files `open` was given for
+  it, and those its definitions opened (`hover`, `definition`), which the
+  server is told from git's text (`didOpen`); other files it reads from disk,
+  which uncommitted changes make differ. `lsp/table.rs` is the built-in
   servers by extension with the user's settings over them, and where a program
   may come from: never a folder relative to slate's, one in the checkout or a
   `node_modules`,
@@ -360,7 +361,13 @@ is `space-format/` (start at its `index.md`).
   is installed beside the server. `lsp/client.rs` is one process (in a group of
   its own on Unix, ended with what it started) and its requests, each with a
   time limit; `lsp/framing.rs` the messages, of bounded size; `lsp/hover.rs`
-  turns what it says into code and plain text.
+  turns what it says into code and plain text. `lsp/definition.rs` reads where
+  a symbol is defined: only a `file://` URI of a file really inside the
+  checkout (by its name first, then with links followed) becomes a path.
+  `Servers::definition` takes the first of those that is in the review's last
+  commit, with its text from git (`code_diff::text_at`), and lets the window
+  ask about that file too when the same server answers for it; else it says
+  `Outside` or `Unknown`, never a path.
 - `code_diff.rs` is what two commits differ by (`changes`; `changes_in` only
   some files, `changed_paths` only their names): the files
   (added, modified, deleted, renamed) with both texts, hunks from
@@ -368,6 +375,9 @@ is `space-format/` (start at its `index.md`).
   never the working tree, and blobs by the ids git listed, so no path
   reaches git; a SHA from a Page is a `Sha` (7 to 64 hex digits) first.
   External diffs and textconv are off, and sizes are capped.
+  `code_diff/file.rs` (`text_at`) reads one file at a commit: its path, which
+  must be a plain one from the root, is looked up literally with `ls-tree`, and
+  the blob found read; a symlink, submodule, binary or big file is refused.
   `code_diff/commits.rs` is the range commit by commit (`commits`, oldest
   first, at most 200; `commit_changes` against the first parent, or the empty
   tree for a history's first; a merge has no files).
@@ -543,8 +553,8 @@ is `space-format/` (start at its `index.md`).
     there, off the main thread: for a Space just reviewed in, for every
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
-  - `lsp.rs` hover in code reviews (`open_code_servers`, `close_code_servers`,
-    `code_hover`) and Settings' list (`language_servers`). `State::servers`
+  - `lsp.rs` hover and go to definition in code reviews (`open_code_servers`,
+    `close_code_servers`, `code_hover`, `code_definition`) and Settings' list (`language_servers`). `State::servers`
     has the servers by window label: closing a window or switching its Space
     lets go of its own, quitting ends all. What waits for a server runs on a
     thread of its own (`spawn_blocking`).
@@ -959,6 +969,11 @@ is `space-format/` (start at its `index.md`).
   is missing. `symbol.ts` finds the word under the mouse and its column,
   `HoverTip.svelte` draws the answer as text. By commit, a file is asked about
   only when it reads as it does at the last commit.
+  `definitions.svelte.ts` (`code.definitions`) is go to definition: the symbol
+  in hand for `gd`, and the files opened, each from the one before.
+  `FileView.svelte` draws one (`partsOf` in `segments.ts`, `Lazy.svelte`) over
+  the review, which stays mounted under it, only unseen, so Back has nothing to
+  put back; `keys.ts`' `FILE_KEYS` run while one is open.
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.

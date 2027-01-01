@@ -6,8 +6,9 @@ use std::process::Command;
 
 use slate_core::code_diff::{
     CodeDiff, CodeDiffError, CodeFile, FileStatus, NoText, Sha, changes, commit_changes, commits,
+    text_at,
 };
-use slate_core::runner::SystemRunner;
+use slate_core::runner::{CommandRunner, Ran, SystemRunner};
 use tempfile::TempDir;
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -427,4 +428,101 @@ fn past_200_commits_only_the_oldest_are_listed_with_how_many_more_there_are() {
     assert_eq!((list.commits.len(), list.more), (200, 3));
     assert_eq!(list.commits[0].subject, "Commit 1");
     assert_eq!(list.commits[199].subject, "Commit 200");
+}
+
+#[test]
+fn a_file_is_read_as_it_is_at_a_commit() {
+    let dir = repo();
+    let dir = dir.path();
+    put(dir, "src/a [b]*.rs", "fn é() {}\r\n");
+    put(dir, "src/a b.rs", "another\n");
+    put(dir, ":(top)x", "odd\n");
+    put(dir, "gone.rs", "gone\n");
+    let head = commit(dir, "Start");
+    // Neither the disk nor a later commit is looked at.
+    std::fs::remove_file(dir.join("gone.rs")).unwrap();
+    put(dir, "src/a [b]*.rs", "changed\n");
+    put(dir, "new.rs", "new\n");
+    let later = commit(dir, "Later");
+    put(dir, "untracked.rs", "untracked\n");
+    let at = |sha: &Sha, path: &str| text_at(&SystemRunner::default(), dir, sha, path);
+
+    let short = Sha::parse(head.short()).unwrap();
+    assert_eq!(at(&short, "src/a [b]*.rs").unwrap(), "fn é() {}\r\n");
+    assert_eq!(at(&later, "src/a [b]*.rs").unwrap(), "changed\n");
+    assert_eq!(at(&head, "gone.rs").unwrap(), "gone\n");
+    assert_eq!(at(&head, ":(top)x").unwrap(), "odd\n");
+    // From the root, wherever in the repository it is asked.
+    let sub = dir.join("src");
+    let from_sub = text_at(&SystemRunner::default(), &sub, &head, "src/a b.rs");
+    assert_eq!(from_sub.unwrap(), "another\n");
+
+    for path in ["new.rs", "src", "src/*", "src/nothing.rs"] {
+        let err = at(&head, path).unwrap_err();
+        let why = format!("`{path}` isn't a file in commit {}", head.short());
+        assert_eq!(err.to_string(), why);
+    }
+    assert!(at(&later, "untracked.rs").is_err());
+}
+
+#[test]
+fn a_path_that_could_leave_the_repository_never_reaches_git() {
+    struct Only;
+    impl CommandRunner for Only {
+        fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<Ran, String> {
+            assert!(!args.contains(&"ls-tree"), "{args:?}");
+            SystemRunner::default().run(program, args, cwd)
+        }
+    }
+    let dir = repo();
+    put(dir.path(), "a.rs", "a\n");
+    let head = commit(dir.path(), "Start");
+    for path in [
+        "",
+        "/etc/passwd",
+        "../a.rs",
+        "src/../a.rs",
+        "./a.rs",
+        "src//a.rs",
+        "a.rs/",
+        "a\0.rs",
+        "a\n.rs",
+    ] {
+        assert!(
+            matches!(
+                text_at(&Only, dir.path(), &head, path),
+                Err(CodeDiffError::NoFile { .. })
+            ),
+            "{path:?}"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_no_text_to_show_isnt_read() {
+    let dir = repo();
+    let dir = dir.path();
+    put(dir, "image.png", "\0one");
+    put(dir, "big.json", &"0123456789abcde\n".repeat(40_000));
+    put(dir, "empty", "");
+    let base = commit(dir, "Start");
+    let sub = format!("160000,{},vendor", base.as_str());
+    git(dir, &["update-index", "--add", "--cacheinfo", &sub]);
+    let outside = git(dir, &["hash-object", "-w", "empty"]);
+    let link = format!("120000,{outside},link");
+    git(dir, &["update-index", "--add", "--cacheinfo", &link]);
+    git(dir, &["commit", "--quiet", "-m", "Change"]);
+    let head = Sha::parse(&git(dir, &["rev-parse", "HEAD"])).unwrap();
+    let at = |path: &str| text_at(&SystemRunner::default(), dir, &head, path);
+
+    for (path, why) in [
+        ("image.png", "a binary file"),
+        ("big.json", "too big"),
+        ("vendor", "a submodule"),
+        ("link", "a symlink"),
+    ] {
+        let said = format!("slate doesn't show `{path}`: it is {why}");
+        assert_eq!(at(path).unwrap_err().to_string(), said);
+    }
+    assert_eq!(at("empty").unwrap(), "");
 }

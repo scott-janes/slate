@@ -24,6 +24,7 @@ export interface Spot {
 
 /** What is shown, beside the symbol at `box` on screen. */
 export interface Tip {
+  spot: Spot;
   parts: HoverPart[];
   box: DOMRect;
 }
@@ -39,6 +40,8 @@ function missing(server: MissingServer): string {
 
 export class Hovers {
   tip = $state.raw<Tip | null>(null);
+  /** The last symbol the mouse was on: the one in hand for `gd`, when it is on the line in hand. */
+  pointed: Spot | null = null;
   private servers = $state.raw<CodeServers | null>(null);
   private paths = $derived(new Set(this.servers?.paths));
   /** The symbol the mouse is on. */
@@ -87,6 +90,7 @@ export class Hovers {
 
   private reset(): () => boolean {
     this.hide();
+    this.pointed = null;
     this.servers = null;
     this.asked.clear();
     return this.opens.start();
@@ -97,6 +101,7 @@ export class Hovers {
     const key = spot && `${spot.path}:${spot.line}:${spot.column}`;
     if (key === this.on) return;
     this.on = key;
+    if (spot) this.pointed = spot;
     clearTimeout(this.resting);
     if (this.tip) this.leave();
     if (spot && box) this.resting = setTimeout(() => void this.show(key!, spot, box), REST);
@@ -106,7 +111,7 @@ export class Hovers {
     const parts = await this.ask(key, spot);
     if (this.on !== key || !parts.length) return;
     this.stay();
-    this.tip = { parts, box };
+    this.tip = { spot, parts, box };
   }
 
   private ask(key: string, { path, line, column }: Spot): Promise<HoverPart[]> {

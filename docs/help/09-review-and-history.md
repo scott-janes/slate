@@ -89,6 +89,12 @@ again**. Files not committed are never part of a code review.
 Rest the mouse on a name in the new code to see its type and its docs. The
 mouse can go into the box to scroll it or select text.
 
+To see where it is defined, choose **Go to definition** in the box, or click
+the name with ⌘ held down. Its file opens at the line, to read only, as it is at
+the change's last commit. Names in it work the same way. **Back** returns to
+where you were in the change, one file at a time. What is defined outside the
+repo's own code (the standard library, a package) isn't opened.
+
 slate asks the file's **language server**, a program editors use too. It
 starts the ones a change needs when you open the review and stops them when
 you close it. It never installs one:
@@ -106,7 +112,7 @@ set another command for one or switch it off.
 
 - It needs the code on disk at the change's last commit: the ticket's own
   worktree, or the project's repo folder. If neither is, the top says **No
-  checkout at a1b2c3d: no hover**.
+  checkout at a1b2c3d: no hover**, and there are no definitions either.
 - Just after opening, a server is still reading the repo, and a name may show
   nothing yet. Try it again a little later.
 - Old lines never show anything. In **By commit**, nor do files that a later

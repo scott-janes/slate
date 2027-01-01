@@ -394,6 +394,7 @@ pub fn run(
             commands::lsp::open_code_servers,
             commands::lsp::close_code_servers,
             commands::lsp::code_hover,
+            commands::lsp::code_definition,
             commands::lsp::language_servers,
             commands::history::page_history,
             commands::history::space_history,

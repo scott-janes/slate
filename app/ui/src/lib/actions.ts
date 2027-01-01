@@ -396,6 +396,7 @@ export const SCOPES: Scope[] = [
       dismiss: ["button"],
       range: ["button"],
       "by-commit": ["button"],
+      definition: ["button"],
       approve: ["button"],
       "request-changes": ["button"],
       back: ["button"],

@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -239,6 +239,8 @@ export interface FakeOptions {
   codeServers?: Partial<CodeServers>;
   /** What they say, by `<path>:<line>:<column>` of a symbol's start. */
   codeHovers?: Record<string, HoverPart[]>;
+  /** Where they say it is defined, by the same; default: nowhere they know. */
+  codeDefinitions?: Record<string, Definition>;
   /** Where the language servers' programs are, by what Settings has as their command (default: none is here). */
   serverPaths?: Record<string, string>;
   /** Why Request changes starts no agent (the app's `ChangesSent.held`). */

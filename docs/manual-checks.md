@@ -88,6 +88,14 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     While a server runs (`ps`, the Task Manager), close the review, then quit
     with one open: it and what it started (`node`, `cargo`) are gone. Check out
     another commit in the repo: the top says No checkout.
+14. **Go to definition in a code review**, with the same servers: hold cmd
+    (Ctrl on Linux and Windows) and click a name defined in another file: that
+    file opens at the line, in the middle and marked, and a long one scrolls
+    smoothly. Go on from a name in it, then Back twice: the change is scrolled
+    to where it was, with what was folded and a half-written comment as they
+    were. Point at a name on the line in hand and press `gd`: the same. A name
+    from the standard library, and in TypeScript one from `node_modules`, says
+    it is outside the repo's code.
 
 ## Updating
 

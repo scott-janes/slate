@@ -1,8 +1,8 @@
-//! Commands behind hover in code reviews and Settings' Language servers. A
-//! server may take seconds to answer, so what waits for one has a thread of
-//! its own.
+//! Commands behind hover and go to definition in code reviews, and Settings'
+//! Language servers. A server may take seconds to answer, so what waits for
+//! one has a thread of its own.
 
-use slate_core::lsp::{CodeServers, HoverPart, Position, ServerRow};
+use slate_core::lsp::{CodeServers, Definition, HoverPart, Position, ServerRow};
 
 use super::*;
 
@@ -53,7 +53,8 @@ pub fn close_code_servers(window: WebviewWindow, state: tauri::State<'_, State>)
 
 /// What the language server says at a place of the file at `path` as it is at
 /// the review's last commit: `line` from 1, `column` from 0 in UTF-16 units.
-/// The file is one of the open review's, else there is nothing.
+/// The file is one of the open review's, or was opened from it by
+/// [`code_definition`], else there is nothing.
 #[tauri::command]
 pub async fn code_hover(
     window: WebviewWindow,
@@ -67,6 +68,27 @@ pub async fn code_hover(
     waiting(move || {
         servers
             .hover(&label, &path, Position { line, column })
+            .map_err(message)
+    })
+    .await
+}
+
+/// Where the symbol at that place is defined, with the text of its file as it
+/// is at the review's last commit. Only ever a file of the repository.
+#[tauri::command]
+pub async fn code_definition(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    path: String,
+    line: u32,
+    column: u32,
+) -> CommandResult<Definition> {
+    let label = window.label().to_string();
+    let (servers, env) = (state.servers.clone(), state.agent_env.clone());
+    waiting(move || {
+        let runner = slate_core::runner::SystemRunner::new(env.extra.clone());
+        servers
+            .definition(&label, &path, Position { line, column }, &runner)
             .map_err(message)
     })
     .await

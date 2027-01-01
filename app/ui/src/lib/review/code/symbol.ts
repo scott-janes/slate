@@ -3,8 +3,6 @@
 // where it is on screen.
 
 export interface CodeSymbol {
-  /** The line of code it is in. */
-  line: HTMLElement;
   /** Its first column, from 0. */
   column: number;
   box: DOMRect;
@@ -38,10 +36,15 @@ function rangeOf(line: HTMLElement, from: number, to: number): Range {
   return range;
 }
 
-export function symbolAt({ clientX: x, clientY: y }: MouseEvent): CodeSymbol | null {
+/** The row (`data-row`) an event is on. */
+export const rowUnder = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>("[data-row]");
+
+export function symbolAt(e: MouseEvent): CodeSymbol | null {
+  const { clientX: x, clientY: y } = e;
   const caret = caretAt(x, y);
   const line = (caret?.node instanceof Element ? caret.node : caret?.node.parentElement)?.closest<HTMLElement>(".code-text");
-  if (!caret || !line) return null;
+  // The nearest text may be another line's.
+  if (!caret || !line || !rowUnder(e)?.contains(line)) return null;
   const before = document.createRange();
   before.setStart(line, 0);
   before.setEnd(caret.node, caret.offset);
@@ -54,7 +57,7 @@ export function symbolAt({ clientX: x, clientY: y }: MouseEvent): CodeSymbol | n
     if (at > column + word[0].length || /^\d/.test(word[0])) continue;
     // The nearest text may be far off: past the end of the line.
     const box = rangeOf(line, column, column + word[0].length).getBoundingClientRect();
-    return x >= box.left && x <= box.right ? { line, column, box } : null;
+    return x >= box.left && x <= box.right ? { column, box } : null;
   }
   return null;
 }

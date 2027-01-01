@@ -1,16 +1,19 @@
-//! Language servers, for hover in a code review: which one a file has and
-//! how it is started (`lsp/table.rs`), talking to one over its stdio
-//! (`lsp/client.rs`, its messages `lsp/framing.rs`), what a hover says
-//! (`lsp/hover.rs`), and here [`Servers`], those running for the code reviews
-//! that are open: one per checkout, commit and server, started when a review
-//! opens and stopped when the last review using it closes.
+//! Language servers, for hover and go to definition in a code review: which
+//! one a file has and how it is started (`lsp/table.rs`), talking to one over
+//! its stdio (`lsp/client.rs`, its messages `lsp/framing.rs`), what a hover
+//! says (`lsp/hover.rs`), where a definition is (`lsp/definition.rs`), and
+//! here [`Servers`], those running for the code reviews that are open: one per
+//! checkout, commit and server, started when a review opens and stopped when
+//! the last review using it closes.
 //!
 //! A program only ever comes from the built-in table or the user's own
 //! `config.toml`, never from a Page or a repository. A server answers about
 //! the files of the change as they are at the review's last commit (that text
-//! comes from git); the rest of the repository it reads from the checkout.
+//! comes from git), and about those its definitions led to; the rest of the
+//! repository it reads from the checkout.
 
 mod client;
+mod definition;
 mod framing;
 mod hover;
 mod table;
@@ -21,13 +24,16 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::code_diff::Sha;
+use crate::code_diff::{self, CodeDiffError, Sha};
 use crate::code_review::ReviewHead;
+use crate::runner::CommandRunner;
 use crate::sync::Locked;
 use client::Client;
 
 pub use client::LspError;
+pub use definition::Definition;
 pub use hover::HoverPart;
 pub use table::{Found, Launch, Programs, ServerRow, ServerSettings, find, rows, server_of};
 
@@ -78,6 +84,16 @@ pub struct MissingServer {
     pub extensions: Vec<&'static str>,
 }
 
+/// Why a definition can't be shown.
+#[derive(Debug, thiserror::Error)]
+pub enum DefinitionError {
+    #[error(transparent)]
+    Server(#[from] LspError),
+    /// Its file can't be read, or has no text to show.
+    #[error(transparent)]
+    File(#[from] CodeDiffError),
+}
+
 /// A server's process: the same for every review at that commit there.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Key {
@@ -108,7 +124,7 @@ struct State {
     /// How often each window opened or closed a review: a slow opening that
     /// another has overtaken starts nothing.
     turns: HashMap<String, u64>,
-    /// The files of each window's open review.
+    /// The files of each window's open review, and those opened from it.
     files: HashMap<String, HashMap<String, Source>>,
     running: HashMap<Key, Running>,
     /// Those being stopped, politely: quitting doesn't wait for that.
@@ -258,13 +274,94 @@ impl Servers {
     }
 
     /// What is at `at` of the file at `path` in the review window `holder`
-    /// shows; nothing for a file that isn't one of its change's.
+    /// shows; nothing for a file that is neither one of its change's nor
+    /// was opened from it.
     pub fn hover(
         &self,
         holder: &str,
         path: &str,
         at: Position,
     ) -> Result<Vec<HoverPart>, LspError> {
+        let said = self.ask_in(holder, path, |client, uri| client.hover(uri, at))?;
+        Ok(said.map(|(_, s)| hover::parts(&s)).unwrap_or_default())
+    }
+
+    /// Where what is at `at` of that file is defined: the first place of the
+    /// server's that is a file of the repository at the review's last commit,
+    /// with its text there. `holder` can then ask about that file too, when it
+    /// is the same server's.
+    pub fn definition(
+        &self,
+        holder: &str,
+        path: &str,
+        at: Position,
+        runner: &dyn CommandRunner,
+    ) -> Result<Definition, DefinitionError> {
+        let said = self.ask_in(holder, path, |client, uri| client.definition(uri, at))?;
+        let Some((key, said)) = said else {
+            return Ok(Definition::Unknown);
+        };
+        let Some(head) = Sha::parse(&key.head) else {
+            return Ok(Definition::Unknown);
+        };
+        let places = definition::places(&said);
+        for (uri, at) in &places {
+            let Some(path) = definition::path_in(&key.checkout, uri) else {
+                continue;
+            };
+            let text = match code_diff::text_at(runner, &key.checkout, &head, &path) {
+                Ok(text) => text,
+                // In the checkout, but not the repository's: an installed package.
+                Err(CodeDiffError::NoFile { .. }) => continue,
+                Err(e) => return Err(e.into()),
+            };
+            return Ok(Definition::Here {
+                answers: self.add(holder, &key, &path, &text),
+                path,
+                line: at.line,
+                column: at.column,
+                text,
+            });
+        }
+        Ok(match places.is_empty() {
+            true => Definition::Unknown,
+            false => Definition::Outside,
+        })
+    }
+
+    /// Lets `holder` ask `key`'s server about one more file; whether it can
+    /// ask some server about it.
+    fn add(&self, holder: &str, key: &Key, path: &str, text: &str) -> bool {
+        let mut state = self.state.locked();
+        // Else the review was closed meanwhile.
+        let Some(files) = state
+            .files
+            .get_mut(holder)
+            .filter(|files| files.values().any(|s| s.key == *key))
+        else {
+            return false;
+        };
+        if let Some((server, language)) = server_of(path)
+            && server.name == key.launch.server.name
+        {
+            files.entry(path.to_string()).or_insert_with(|| Source {
+                key: key.clone(),
+                language,
+                text: text.into(),
+            });
+        }
+        files.contains_key(path)
+    }
+
+    /// Asks the server of the file at `path` of `holder`'s review about it,
+    /// by its URI. `None`: it isn't one of the files it can ask about, or as
+    /// [`Servers::ask`].
+    fn ask_in(
+        &self,
+        holder: &str,
+        path: &str,
+        question: impl Fn(&Client, &str) -> Result<Value, LspError>,
+    ) -> Result<Option<(Key, Value)>, LspError> {
         let source = {
             let state = self.state.locked();
             state.files.get(holder).and_then(|f| f.get(path)).cloned()
@@ -275,14 +372,14 @@ impl Servers {
             text,
         }) = source
         else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let uri = client::file_uri(&key.checkout, path);
         let said = self.ask(&key, |client| {
             client.did_open(&uri, language, &text)?;
-            client.hover(&uri, at)
+            question(client, &uri)
         })?;
-        Ok(said.map(|s| hover::parts(&s)).unwrap_or_default())
+        Ok(said.map(|said| (key, said)))
     }
 
     /// Asks a server that is wanted, starting it if it isn't running. One
@@ -364,7 +461,7 @@ fn give_up(state: &mut State, key: &Key, why: &str) -> LspError {
         .map(|e| format!(".{e}"))
         .collect();
     let said = format!(
-        "{} doesn't run, so there is no hover in {} files until slate restarts: {why}",
+        "{} doesn't run, so there is no hover or definition in {} files until slate restarts: {why}",
         key.launch.server.name,
         extensions.join(", ")
     );

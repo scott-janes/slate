@@ -1,6 +1,6 @@
-//! Hover in code reviews (`slate_core::lsp`): the language servers of the
-//! review a window shows, asking one, and Settings' list of them. The servers
-//! that run are the app's (`State::servers`), by window label.
+//! Hover and go to definition in code reviews (`slate_core::lsp`): the
+//! language servers of the review a window shows, and Settings' list of them.
+//! The servers that run are the app's (`State::servers`), by window label.
 
 use std::sync::Arc;
 

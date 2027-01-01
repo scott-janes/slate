@@ -9,7 +9,7 @@ import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEd
 import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
-import type { CodeServers, HoverPart, LanguageServer } from "./types/languageServers";
+import type { CodeServers, Definition, HoverPart, LanguageServer } from "./types/languageServers";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { UpdateView } from "./types/updates";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -175,6 +175,8 @@ export const api = {
   closeCodeServers: () => invoke<void>("close_code_servers"),
   /** What a symbol of a file of that review is, as it is now: `line` from 1, `column` a string offset. */
   codeHover: (path: string, line: number, column: number) => invoke<HoverPart[]>("code_hover", { path, line, column }),
+  /** Where that symbol is defined, and the text of its file: one that can then be asked about too. */
+  codeDefinition: (path: string, line: number, column: number) => invoke<Definition>("code_definition", { path, line, column }),
   /** Settings → Agents: the language servers slate knows, and which are on this computer. */
   languageServers: () => invoke<LanguageServer[]>("language_servers"),
   /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */

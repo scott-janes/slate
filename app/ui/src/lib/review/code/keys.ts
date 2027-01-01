@@ -3,7 +3,7 @@
 // hand, `C` on its file, `v` ticks the file as viewed, `gk` `gx`
 // keep and dismiss check's finding there, `gw`
 // shows what is new since the last review or the whole change, `gc` the
-// files or the commits, `gA`
+// files or the commits, `gd` the definition of the symbol in hand, `gA`
 // approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
 // runs the keys.
 import type { KeyBinding } from "../../keymap";
@@ -23,6 +23,7 @@ export type CodeAction =
   | "dismiss"
   | "range"
   | "by-commit"
+  | "definition"
   | "approve"
   | "request-changes"
   | "back";
@@ -41,16 +42,23 @@ export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "gx", action: "dismiss", label: "dismiss check's finding" },
   { keys: "gw", action: "range", label: "since my last review, or whole" },
   { keys: "gc", action: "by-commit", label: "by file, or by commit" },
+  { keys: "gd", action: "definition", label: "go to definition" },
   { keys: "gA", action: "approve", label: "approve" },
   { keys: "gR", action: "request-changes", label: "request changes" },
   { keys: "Escape", action: "back", label: "back to the Pages" },
 ];
+
+/** Those that work in a file a definition is in (`FileView.svelte`), over the review: `gd` goes on, <esc> back. */
+export const FILE_KEYS = CODE_KEYS.filter((k) => k.action === "definition" || k.action === "back");
 
 /** Approve's question, when open comments hold it up (`Approve.svelte`). */
 export const APPROVE_KEYS: KeyBinding<"approve" | "cancel">[] = [
   { keys: ["y"], action: "approve", label: "approve anyway" },
   { keys: ["Escape", "n"], action: "cancel", label: "cancel", show: "<esc>" },
 ];
+
+/** `j` `k` in a file a definition is in: no line is in hand there, so they scroll it, as the arrows do. */
+export const FILE_SCROLL: Record<string, 1 | -1> = { j: 1, k: -1 };
 
 /** Keys that stand for another, by `KeyboardEvent.key`. */
 export const LINE_ARROWS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowUp: -1 };

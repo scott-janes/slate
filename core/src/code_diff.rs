@@ -9,9 +9,10 @@
 //! submodule, very big) is listed with why. SHAs come from Pages, so they
 //! are a [`Sha`] before git sees one; the files' texts are asked for by the
 //! blob ids git gave, so no path reaches git. The range's commits one by one
-//! are `code_diff/commits.rs`.
+//! are `code_diff/commits.rs`, and one file at a commit `code_diff/file.rs`.
 
 mod commits;
+mod file;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -24,6 +25,8 @@ use crate::runner::CommandRunner;
 
 pub use commits::{Commit, CommitList, commit_changes, commits};
 pub(crate) use commits::{commit_changes_in, renames};
+pub(crate) use file::is_repo_path;
+pub use file::text_at;
 
 /// The biggest text shown, in bytes (either end of a file).
 const MAX_FILE: u64 = 512 * 1024;
@@ -64,7 +67,7 @@ pub enum FileStatus {
     Renamed,
 }
 
-/// Why a changed file's text isn't shown.
+/// Why a file's text isn't shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NoText {
@@ -73,6 +76,17 @@ pub enum NoText {
     Submodule,
     /// It is over the limit, or so is the change before it.
     TooBig,
+}
+
+impl NoText {
+    fn why(self) -> &'static str {
+        match self {
+            Self::Binary => "it is a binary file",
+            Self::Symlink => "it is a symlink",
+            Self::Submodule => "it is a submodule",
+            Self::TooBig => "it is too big",
+        }
+    }
 }
 
 /// One changed file.
@@ -111,6 +125,10 @@ pub enum CodeDiffError {
         sha.short()
     )]
     NoCommit { sha: Sha, repo: String },
+    #[error("`{path}` isn't a file in commit {}", sha.short())]
+    NoFile { path: String, sha: Sha },
+    #[error("slate doesn't show `{path}`: {}", why.why())]
+    NoText { path: String, why: NoText },
 }
 
 /// The files changed from `base` to `head` in the repository at `repo`.

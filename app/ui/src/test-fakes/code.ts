@@ -1,5 +1,5 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type LanguageServer, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type Definition, type LanguageServer, type ReviewEdit, type ReviewPage } from "../lib/api";
 import { countLines, diffLines, linesOf } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
 import { boardCommands } from "./board";
@@ -65,6 +65,8 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
       return null;
     case "code_hover":
       return F.options.codeHovers?.[`${args.path}:${args.line}:${args.column}`] ?? [];
+    case "code_definition":
+      return F.options.codeDefinitions?.[`${args.path}:${args.line}:${args.column}`] ?? ({ kind: "unknown" } satisfies Definition);
     case "language_servers":
       return SERVERS.map(({ name, extensions, command }) => {
         const program = (F.settings.code_review?.servers?.[name]?.command || command).split(" ")[0];

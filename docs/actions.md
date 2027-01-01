@@ -176,9 +176,13 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
 | `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit |
+| `gd`, a cmd-click on a name | `code-review.definition` | go to definition | Go to definition, in what hover shows |
 | `gA` | `code-review.approve` | approve | header Approve |
 | `gR` | `code-review.request-changes` | request changes | header Request changes |
 | `<esc>` | `code-review.back` | back to the Pages | header Back |
+
+In a file `gd` opened (`FILE_KEYS`) only `gd` and `<esc>` (its header's Back,
+to what was there before) work; `j` `k` and the arrows scroll it.
 
 Approve's question, when open comments hold it up (`APPROVE_KEYS`): `y`
 `code-approve.approve` Approve anyway, `<esc>` or `n` `code-approve.cancel`

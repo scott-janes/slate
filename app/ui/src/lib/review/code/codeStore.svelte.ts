@@ -5,7 +5,8 @@
 // Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
 // what is new since the last round or all of it `round.svelte.ts`, reading it
 // commit by commit `commits.svelte.ts`, check's findings `findings.ts`, what a
-// symbol under the mouse is `hovers.svelte.ts`. slate-core
+// symbol under the mouse is `hovers.svelte.ts`, and the files its definition
+// was gone to in `definitions.svelte.ts`. slate-core
 // decides what waits, reads git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
@@ -15,6 +16,7 @@ import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from
 import { Approval } from "./approval.svelte";
 import { Changes } from "./changes.svelte";
 import { Commits } from "./commits.svelte";
+import { Definitions } from "./definitions.svelte";
 import { Findings, undecided } from "./findings";
 import { Hovers } from "./hovers.svelte";
 import { isBlank } from "./nit";
@@ -144,6 +146,7 @@ export class CodeStore {
   readonly commits: Commits;
   readonly findings: Findings;
   readonly hovers: Hovers;
+  readonly definitions: Definitions;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
@@ -151,6 +154,7 @@ export class CodeStore {
     this.commits = new Commits(this, deps);
     this.findings = new Findings(this, deps);
     this.hovers = new Hovers(this, deps);
+    this.definitions = new Definitions(this, deps);
   }
 
   /** The files shown: the change's, or those of the commits that are open. */
@@ -232,6 +236,7 @@ export class CodeStore {
     const newest = this.opens.start();
     if (this.selected !== path) {
       if (this.selected) this.hovers.close();
+      this.definitions.reset();
       this.review = null;
       this.whole = false;
       this.commits.reset();
@@ -294,6 +299,7 @@ export class CodeStore {
     this.review = review;
     this.page = review.page;
     this.opened = {};
+    this.definitions.reset();
     void this.hovers.open();
     if (before !== this.edited) void this.readPage();
   }
@@ -302,6 +308,7 @@ export class CodeStore {
   close(): void {
     this.opens.start();
     if (this.selected) this.hovers.close();
+    this.definitions.reset();
     this.selected = null;
     this.whole = false;
     this.review = null;

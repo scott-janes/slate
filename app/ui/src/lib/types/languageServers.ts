@@ -1,8 +1,23 @@
-// Language servers, for hover in a code review (slate-core `lsp`).
+// Language servers, for hover and go to definition in a code review (slate-core `lsp`).
 // Types only, as the app's commands send them; `lib/api.ts` re-exports them.
 
 /** A part of what a server says of a symbol (slate-core `lsp::HoverPart`): code, or prose as plain text. */
 export type HoverPart = { kind: "code"; code: string; language: string } | { kind: "text"; text: string };
+
+/** Where a symbol is defined (slate-core `lsp::Definition`): in a file of the repository, with its text at the review's last commit; only outside it; or the server names no place. */
+export type Definition =
+  | {
+      kind: "here";
+      path: string;
+      /** From 1, and a string offset. */
+      line: number;
+      column: number;
+      text: string;
+      /** Whether its own symbols can be asked about. */
+      answers: boolean;
+    }
+  | { kind: "outside" }
+  | { kind: "unknown" };
 
 /** A server the change needs that isn't on this computer. */
 export interface MissingServer {

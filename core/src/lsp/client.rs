@@ -146,6 +146,7 @@ impl Client {
                         "textDocument": {
                             "synchronization": {},
                             "hover": { "contentFormat": ["markdown", "plaintext"] },
+                            "definition": { "linkSupport": true },
                         },
                     },
                 }),
@@ -179,8 +180,18 @@ impl Client {
 
     /// Its `Hover` for a place, `null` when it has none.
     pub fn hover(&self, uri: &str, at: Position) -> Result<Value, LspError> {
+        self.ask_at("textDocument/hover", uri, at)
+    }
+
+    /// Where it says what is at a place is defined, in any of the shapes
+    /// `definition::places` reads.
+    pub fn definition(&self, uri: &str, at: Position) -> Result<Value, LspError> {
+        self.ask_at("textDocument/definition", uri, at)
+    }
+
+    fn ask_at(&self, method: &str, uri: &str, at: Position) -> Result<Value, LspError> {
         self.request(
-            "textDocument/hover",
+            method,
             json!({
                 "textDocument": { "uri": uri },
                 "position": { "line": at.line.saturating_sub(1), "character": at.column },

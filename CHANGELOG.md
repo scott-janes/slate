@@ -19,7 +19,9 @@ version (`make version V=…` sets it everywhere).
   comments at their lines' new places. What `/sw:check` found and build didn't
   fix is there as dimmed comments to **Keep** or **Dismiss**, with a link to its
   report. Rest the mouse on a name to see its type and docs, from the language
-  server installed for that language (Settings → Agents → Language servers).
+  server installed for that language (Settings → Agents → Language servers),
+  and cmd-click it (Ctrl on Linux and Windows) to read the file it is defined
+  in, and come back.
   The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31

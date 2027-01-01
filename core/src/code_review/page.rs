@@ -698,14 +698,9 @@ fn span(location: &Location) -> String {
     format!("{ticks}{pad}{held}{pad}{ticks}")
 }
 
-/// A path as git names a file of a repository: relative, inside it, with no
-/// control character (which one line of a Page couldn't hold).
+/// A path one line of a Page can hold, as git names a file of a repository.
 fn check_path(path: &str) -> Result<(), ReviewEditError> {
-    let ok = !path.trim().is_empty()
-        && !path.chars().any(char::is_control)
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..");
+    let ok = !path.trim().is_empty() && crate::code_diff::is_repo_path(path);
     ok.then_some(())
         .ok_or_else(|| ReviewEditError::BadPath(path.to_string()))
 }

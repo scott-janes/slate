@@ -152,6 +152,7 @@ In a code review:
 | `⌘I` | in a comment: mark it as a nit (`NBD:`), or not |
 | `gw` | after a round: what is new since your last review, or the whole change |
 | `gc` | by file, or by commit |
+| `gd` or a `⌘` click | go to where the name is defined: with `gd`, the one you last pointed at on the line in hand. Then `<esc>` goes back, `j` `k` scroll |
 | `gA` | approve: the ticket or plan goes to Done |
 | `gR` | request changes: your open comments go back to the agent (`⌘↩` sends) |
 | `y` `n` | with open comments: approve anyway, or not (`<esc>` too) |

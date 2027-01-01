@@ -11,7 +11,8 @@
   // click takes a line in hand; the line in hand, and the one under the mouse,
   // have a button to comment on them: in the left half on a removed line as it
   // was, on an unchanged one as it is. A symbol on a line as it is now is asked
-  // about when the mouse rests on it (`hovers.svelte.ts`). What a repository
+  // about when the mouse rests on it (`hovers.svelte.ts`), and a cmd-click goes
+  // to its definition (`definitions.svelte.ts`). What a repository
   // holds is shown as text, never as HTML.
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnfoldVerticalIcon from "@lucide/svelte/icons/unfold-vertical";
@@ -22,7 +23,8 @@
   import type { CodeStore } from "./codeStore.svelte";
   import type { Highlights } from "./highlight.svelte";
   import { GAP, ROW, type Segment, heightOf, lineAt, pairOf, rowOfLine, widestOf } from "./segments";
-  import { symbolAt } from "./symbol";
+  import { isCmd } from "../../platform";
+  import { rowUnder, symbolAt } from "./symbol";
   import Threads from "./Threads.svelte";
   import type { Thread } from "./threads";
 
@@ -83,25 +85,29 @@
 
   const shows = (s: Segment, row: number | null) => row !== null && drawn(row) >= s.from - 1 && drawn(row) < s.to;
   const keyOf = (line: { row: number | string; half?: string }) => `${line.row}${line.half ?? ""}`;
-  const lineUnder = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset;
+  const lineUnder = (e: Event) => rowUnder(e)?.dataset;
   function hover(e: MouseEvent) {
     const line = lineUnder(e);
     hovered = line?.row ? keyOf({ row: line.row, half: line.half }) : null;
   }
   const answers = $derived(code.hovers.answers(file));
   /** The symbol under the mouse, on a line as it is now. */
-  function point(e: MouseEvent) {
-    const under = answers && !e.buttons ? lineUnder(e) : undefined;
+  function pointedAt(e: MouseEvent) {
+    const under = answers ? lineUnder(e) : undefined;
     const line = under?.row && under.half !== "old" ? lineAt(file, Number(under.row)) : null;
     const symbol = line && !line.old ? symbolAt(e) : null;
-    // The nearest text may be another line's.
-    if (line && symbol && symbol.line.closest("[data-row]")?.contains(e.target as Node)) code.hovers.over({ path: file.path, line: line.n, column: symbol.column }, symbol.box);
-    else code.hovers.over(null);
+    return line && symbol && { spot: { path: file.path, line: line.n, column: symbol.column }, box: symbol.box };
+  }
+  function point(e: MouseEvent) {
+    const on = e.buttons ? null : pointedAt(e);
+    code.hovers.over(on?.spot ?? null, on?.box);
   }
   function click(e: MouseEvent) {
     const row = lineUnder(e)?.row;
     // Not at the end of selecting some of the text.
     if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row));
+    const on = isCmd(e) ? pointedAt(e) : null;
+    if (on) void code.definitions.go(on.spot);
   }
   function comment(row: number) {
     code.goToLine(at, row);

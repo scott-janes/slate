@@ -4,6 +4,8 @@
 //! - `hover`: what it says at each `"<line>:<character>"` (both from 0), a
 //!   `Hover`; or a string, what it does instead: `crash`, `crash once` (only
 //!   the first server started from this file), `hang`, `garbage`, `error`.
+//! - `definition`: where it says what is at each of them is defined, `$ROOT`
+//!   in it being the `rootUri` it was given, and `$PATH` that with no `file://`.
 //! - `start`: what it does instead of answering `initialize`, the same words
 //!   and `huge` (says a length no message has).
 //! - `encoding`: the `positionEncoding` it answers.
@@ -14,6 +16,7 @@
 //! What it was started with and every message it gets is a line of
 //! `<file>.log`. While it (or its program) runs it holds `<file>.lock`.
 
+use std::cell::OnceCell;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -35,6 +38,7 @@ fn main() {
     let fake = Fake {
         says: serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap(),
         file,
+        root: OnceCell::new(),
     };
     fake.note(&json!({
         "cwd": std::env::current_dir().unwrap(),
@@ -56,6 +60,8 @@ fn forever() -> ! {
 struct Fake {
     says: Value,
     file: PathBuf,
+    /// The `rootUri` it was given.
+    root: OnceCell<String>,
 }
 
 impl Fake {
@@ -70,6 +76,8 @@ impl Fake {
             let id = &message["id"];
             match message["method"].as_str() {
                 Some("initialize") => {
+                    let root = message["params"]["rootUri"].as_str().unwrap();
+                    self.root.set(root.to_string()).unwrap();
                     for (n, asks) in self.says["asks"]
                         .as_array()
                         .into_iter()
@@ -86,7 +94,10 @@ impl Fake {
                     }
                     let encoding = &self.says["encoding"];
                     say(&json!({ "id": id, "result": {
-                        "capabilities": { "hoverProvider": true, "positionEncoding": encoding },
+                        "capabilities": {
+                            "hoverProvider": true, "definitionProvider": true,
+                            "positionEncoding": encoding,
+                        },
                     } }));
                 }
                 Some("textDocument/hover") => {
@@ -102,6 +113,17 @@ impl Fake {
                         None => {}
                     }
                     say(&json!({ "method": "window/logMessage", "params": { "message": "hm" } }));
+                    say(&json!({ "id": id, "result": said }));
+                }
+                Some("textDocument/definition") => {
+                    let at = &message["params"]["position"];
+                    let at = format!("{}:{}", at["line"], at["character"]);
+                    let said = self.says["definition"][at].to_string();
+                    let root = self.root.get().unwrap();
+                    let said = said
+                        .replace("$ROOT", root)
+                        .replace("$PATH", root.strip_prefix("file://").unwrap());
+                    let said: Value = serde_json::from_str(&said).unwrap();
                     say(&json!({ "id": id, "result": said }));
                 }
                 Some("shutdown") if !stubborn => say(&json!({ "id": id, "result": null })),

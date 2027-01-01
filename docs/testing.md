@@ -82,8 +82,8 @@ The commands and seams are in AGENTS.md; this is the detail.
   `options.codeRounds` what changed since the last round and its commit, and a
   comment's `now` where slate-core follows its line to;
   `options.codeServers` is what opening it says of the language servers and
-  `options.codeHovers` what they say; jsdom has no layout, so a hover test
-  sets `document.caretPositionFromPoint`;
+  `options.codeHovers` and `options.codeDefinitions` what they say of a symbol;
+  jsdom has no layout, so a test of those sets `document.caretPositionFromPoint`;
   to answer as an agent would, change `backend.codePages` and send a change of
   the review's Page with `outside`.
 - The fake keeps Pages per Space (`spacePages`, `pagesOf`) and refuses Page

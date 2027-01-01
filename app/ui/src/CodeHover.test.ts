@@ -205,7 +205,7 @@ describe("Hover in a code review", () => {
 
   it("a server that doesn't run is said once", async () => {
     const backend = await opened();
-    backend.fail("code_hover", "rust-analyzer doesn't run, so there is no hover in .rs files until slate restarts: it ended");
+    backend.fail("code_hover", "rust-analyzer doesn't run, so there is no hover or definition in .rs files until slate restarts: it ended");
     await rest(NEW, 4);
     await waitFor(() => expect(toasts()).toHaveLength(1));
     await userEvent.click(document.querySelector<HTMLElement>("[data-toast] button")!);

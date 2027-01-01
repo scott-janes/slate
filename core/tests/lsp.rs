@@ -1,6 +1,6 @@
 //! Language servers (`slate_core::lsp`) against the fake one in
 //! `support/fake_lsp.rs`, started for real over its stdio: what hover says, what
-//! a server is told, and what happens when it misbehaves. No test starts a
+//! a server is told, where a definition is, and what happens when it misbehaves. No test starts a
 //! real language server.
 
 use std::collections::BTreeMap;
@@ -11,8 +11,10 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use slate_core::code_review::ReviewHead;
 use slate_core::lsp::{
-    CodeServers, HoverPart, LspError, Patience, Position, Programs, ServerSettings, Servers,
+    CodeServers, Definition, HoverPart, LspError, Patience, Position, Programs, ServerSettings,
+    Servers,
 };
+use slate_core::runner::SystemRunner;
 
 const HEAD: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
@@ -286,7 +288,7 @@ fn a_server_that_ends_is_started_again_once_and_then_given_up() {
     let why = given_up(env.hover(1, 2));
     assert_eq!(
         why,
-        "rust-analyzer doesn't run, so there is no hover in .rs files until slate restarts: it ended (error: no such toolchain)"
+        "rust-analyzer doesn't run, so there is no hover or definition in .rs files until slate restarts: it ended (error: no such toolchain)"
     );
     // For good, also in a review opened later.
     env.open_as("other", &env.head(&[("src/a b.rs", "")]));
@@ -486,4 +488,200 @@ fn without_a_checkout_or_when_overtaken_nothing_starts() {
 
     assert_eq!(env.hover(1, 0).unwrap(), []);
     assert_eq!(env.starts(), 0);
+}
+
+/// A review of `src/a b.rs` in a checkout that is a real repository, with
+/// `files` in it too, committed.
+fn in_git(says: &Value, files: &[(&str, &str)]) -> Env {
+    let env = env(says);
+    let checkout = env.checkout();
+    for (path, text) in files {
+        let file = checkout.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+            .args(args)
+            .current_dir(&checkout)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "Start"]);
+    let mut head = env.head(&[("src/a b.rs", "fn é() {}\n")]);
+    head.head = git(&["rev-parse", "HEAD"]);
+    env.open_as("main", &head);
+    env
+}
+
+impl Env {
+    fn definition(&self, path: &str, column: u32) -> Definition {
+        let at = Position { line: 1, column };
+        let runner = SystemRunner::default();
+        self.servers.definition("main", path, at, &runner).unwrap()
+    }
+}
+
+fn here(path: &str, line: u32, column: u32, text: &str, answers: bool) -> Definition {
+    Definition::Here {
+        path: path.into(),
+        line,
+        column,
+        text: text.into(),
+        answers,
+    }
+}
+
+/// A `Location`.
+fn location(uri: &str, line: u32, character: u32) -> Value {
+    let at = json!({ "line": line, "character": character });
+    json!({ "uri": uri, "range": { "start": at, "end": at } })
+}
+
+#[test]
+fn a_definition_is_the_place_the_server_says_with_the_commits_text() {
+    let says = json!({
+        "definition": {
+            "0:3": location("$ROOT/src/caf%C3%A9/b%20c.rs", 1, 4),
+            "0:0": location("$ROOT/notes.md", 0, 0),
+        },
+        "hover": { "0:0": { "contents": "yes" } },
+    });
+    let env = in_git(
+        &says,
+        &[("src/café/b c.rs", "\npub é()\n"), ("notes.md", "# N\n")],
+    );
+    let at = Position { line: 1, column: 0 };
+    let hover = |path: &str| env.servers.hover("main", path, at).unwrap();
+    assert_eq!(hover("src/café/b c.rs"), []);
+    // What is on disk by now isn't what is reviewed.
+    std::fs::write(env.checkout().join("src/café/b c.rs"), "later\n").unwrap();
+
+    assert_eq!(
+        env.definition("src/a b.rs", 3),
+        here("src/café/b c.rs", 2, 4, "\npub é()\n", true)
+    );
+
+    // From there on, that file can be asked about, with the text shown.
+    assert_eq!(hover("src/café/b c.rs"), [text("yes")]);
+    let told = &env.told("textDocument/didOpen")[1]["params"]["textDocument"];
+    assert_eq!(told["text"], "\npub é()\n");
+    assert_eq!(env.definition("src/café/b c.rs", 9), Definition::Unknown);
+
+    // One that isn't this server's can be read, not asked about.
+    assert_eq!(
+        env.definition("src/a b.rs", 0),
+        here("notes.md", 1, 0, "# N\n", false)
+    );
+    assert_eq!(hover("notes.md"), []);
+
+    // All of it goes with the review.
+    env.servers.close("main");
+    assert_eq!(hover("src/café/b c.rs"), []);
+    assert_eq!(env.definition("src/a b.rs", 3), Definition::Unknown);
+}
+
+#[test]
+fn every_shape_of_a_definition_is_read_and_the_first_in_the_repository_taken() {
+    let b = location("$ROOT/src/b.rs", 2, 1);
+    let at = |line: u32| json!({ "start": { "line": line, "character": 7 } });
+    let link = json!({ "targetUri": "$ROOT/src/b.rs", "targetRange": at(0), "targetSelectionRange": at(1) });
+    let package = location("$ROOT/node_modules/p/index.d.ts", 0, 0);
+    let says = json!({ "definition": {
+        "0:0": null,
+        "0:1": [],
+        "0:2": [b],
+        "0:3": [link],
+        "0:4": [location("file:///nowhere/std.rs", 0, 0), package, b, location("$ROOT/src/a%20b.rs", 0, 0)],
+        "0:5": [7, { "uri": 3 }, { "uri": "$ROOT/src/b.rs" }, location("$ROOT/src/b.rs", 0, 0)["range"]],
+        "0:6": [package],
+    } });
+    let files = [
+        ("src/b.rs", "1\n2\n3\n"),
+        (".gitignore", "node_modules\n"),
+        ("node_modules/p/index.d.ts", ""),
+    ];
+    let env = in_git(&says, &files);
+    let found = |column| env.definition("src/a b.rs", column);
+    let b = |line, column| here("src/b.rs", line, column, "1\n2\n3\n", true);
+
+    assert_eq!(found(0), Definition::Unknown);
+    assert_eq!(found(1), Definition::Unknown);
+    assert_eq!(found(2), b(3, 1));
+    assert_eq!(found(3), b(2, 7));
+    assert_eq!(found(4), b(3, 1));
+    assert_eq!(found(5), Definition::Unknown);
+    // In the checkout's folder, but nothing of the repository's.
+    assert_eq!(found(6), Definition::Outside);
+}
+
+#[test]
+fn a_definition_outside_the_checkout_is_never_opened() {
+    let mut uris = vec![
+        "$ROOT/../outside.rs",
+        "$ROOT/%2e%2e/outside.rs",
+        "$ROOT/src/..%2F..%2foutside.rs",
+        "$ROOT/src/../b.rs",
+        "$ROOT",
+        "$ROOT/src",
+        "$ROOT/src/gone.rs",
+        "$ROOT/.git/config",
+        "$ROOT/b.rs%00",
+        "$ROOT/b.rs%0A",
+        "$ROOT/b.rs%",
+        "$ROOT/b.rs%+1",
+        "$ROOT/%FF.rs",
+        "$ROOT/b.rs?x",
+        "$ROOT/b.rs#L1",
+        "$ROOT 2/b.rs",
+        "file:///etc/passwd",
+        "b.rs",
+        "",
+        "https://example.com/b.rs",
+        "jdt://contents/b.rs",
+    ];
+    // The same file on another computer, or by another scheme.
+    uris.extend([
+        "file://example.com$PATH/b.rs",
+        "file:/$PATH/b.rs",
+        "file:$PATH/b.rs",
+        "http://localhost$PATH/b.rs",
+    ]);
+    #[cfg(unix)]
+    uris.extend(["$ROOT/src/link/outside.rs", "$ROOT/src/link.rs"]);
+    // The checkout's own are, however they are written.
+    let inside = [
+        "$ROOT/b.rs",
+        "$ROOT/%62.rs",
+        "File://localhost$PATH/b.rs",
+        "FILE://$PATH/b.rs",
+    ];
+    let outside = uris.len();
+    uris.extend(inside);
+    let all = uris.iter().enumerate();
+    let all = all.map(|(n, uri)| (format!("0:{n}"), location(uri, 0, 0)));
+    let says = json!({ "definition": all.collect::<serde_json::Map<_, _>>() });
+    let env = in_git(&says, &[("b.rs", "b\n")]);
+    std::fs::write(env.dir.path().join("outside.rs"), "secret\n").unwrap();
+    #[cfg(unix)]
+    {
+        let src = env.checkout().join("src");
+        std::os::unix::fs::symlink(env.dir.path(), src.join("link")).unwrap();
+        std::os::unix::fs::symlink("../../outside.rs", src.join("link.rs")).unwrap();
+    }
+
+    for (n, uri) in uris.iter().enumerate() {
+        let found = env.definition("src/a b.rs", u32::try_from(n).unwrap());
+        let expected = match n < outside {
+            true => Definition::Outside,
+            false => here("b.rs", 1, 0, "b\n", true),
+        };
+        assert_eq!(found, expected, "{uri}");
+    }
 }

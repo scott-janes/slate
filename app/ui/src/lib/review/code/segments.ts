@@ -41,6 +41,18 @@ export function headLines(file: CodeFile): string[] {
   return lines;
 }
 
+/** The rows `from` up to `to` in parts to draw one by one: none too long, each of `ends` (in order) ending one. */
+export function partsOf(from: number, to: number, ends: readonly number[] = []): Segment[] {
+  const parts: Segment[] = [];
+  while (from < to) {
+    const end = ends.find((m) => m >= from) ?? to;
+    const next = Math.min(from + PIECE, end + 1, to);
+    parts.push({ kind: "rows", from, to: next });
+    from = next;
+  }
+  return parts;
+}
+
 /** The row side by side that the inline row `row` is in. */
 export function pairOf(file: CodeFile, row: number): number {
   let removed = 0;
@@ -101,18 +113,7 @@ export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly numbe
 
   const drawn = (row: number) => (split ? pairOf(file, row) : row);
   const ends = marks.map(drawn).sort((a, b) => a - b);
-  return out.flatMap((s) => {
-    if (s.kind === "gap") return s;
-    const pieces: Segment[] = [];
-    const last = drawn(s.to);
-    for (let from = drawn(s.from); from < last; ) {
-      const end = ends.find((m) => m >= from) ?? last;
-      const to = Math.min(from + PIECE, end + 1, last);
-      pieces.push({ kind: "rows", from, to });
-      from = to;
-    }
-    return pieces;
-  });
+  return out.flatMap((s) => (s.kind === "gap" ? s : partsOf(drawn(s.from), drawn(s.to), ends)));
 }
 
 export const heightOf = (s: Segment) => (s.kind === "gap" ? GAP : (s.to - s.from) * ROW);
