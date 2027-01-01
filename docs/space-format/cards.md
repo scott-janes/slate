@@ -1006,7 +1006,14 @@ anywhere else. slate removes it with every move into or out of Doing; a hand
 edit or an older slate may leave it behind, which does no harm. A move within
 Doing keeps it. When a sync finds a ticket's status lines changed on both
 sides and one side is a claim, slate settles those lines itself: a move out of
-Doing wins over a claim, and of two claims the one on the server.
+Doing wins over a claim, and of two claims the one on the server. A ticket
+removed on one side and only claimed on the other is removed.
+
+Two computers may have the same name: each keeps the ids of the claims it made
+(`slate-claims` in the repository's `.git`), which are never synced.
+
+No claim is made in a Space inside a bigger repository: slate never merges
+there, so a commit made while the claim goes out would leave two histories.
 
 It is slate's own bookkeeping: a change to it alone is nothing to review.
 

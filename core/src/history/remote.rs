@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use super::settle::Tried;
 use super::{HistoryError, checked_hash, git, git_cmd, git_locking, git_ok};
 use crate::spaces::Space;
 
@@ -64,6 +65,10 @@ pub(super) fn left(by: Option<Instant>) -> Duration {
     })
 }
 
+/// How long a git told to end may take to clear up.
+#[cfg(unix)]
+const ENDS_WITHIN: Duration = Duration::from_secs(1);
+
 /// How long a clone may take.
 const CLONE: Duration = Duration::from_secs(30 * 60);
 
@@ -101,8 +106,7 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
             break status;
         }
         if start.elapsed() >= limit {
-            let _ = child.kill();
-            let _ = child.wait();
+            end(&mut child);
             return Err(HistoryError::TimedOut {
                 command: args.first().copied().unwrap_or_default().to_string(),
                 seconds: limit.as_secs(),
@@ -116,6 +120,29 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
         ));
     }
     read_back(&mut stdout).map_err(io)
+}
+
+/// Ends a git that takes too long, asking first where that can be done: one
+/// that is just killed leaves its lock files, and with them no later fetch
+/// or push works.
+fn end(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pid = child.id().to_string();
+        let asked = crate::platform::command("kill")
+            .args(["-TERM", &pid])
+            .stderr(std::process::Stdio::null())
+            .status();
+        let start = Instant::now();
+        while asked.as_ref().is_ok_and(|s| s.success()) && start.elapsed() < ENDS_WITHIN {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// What a finished command wrote to `file`.
@@ -402,44 +429,58 @@ impl Space {
         })
     }
 
+    /// Whether the Space is a folder inside a bigger repository.
+    fn is_inside(&self) -> Result<bool, HistoryError> {
+        let prefix = git_ok(self.repo()?, &["rev-parse", "--show-prefix"])?;
+        Ok(!prefix.trim().is_empty())
+    }
+
+    /// Why slate couldn't bring this Space's history and the remote's
+    /// together again were both to move on; None when it can.
+    pub(crate) fn cant_merge(&self) -> Result<Option<&'static str>, HistoryError> {
+        if self.is_inside()? {
+            return Ok(Some(
+                "this Space is in a bigger repository, which slate doesn't merge",
+            ));
+        }
+        let args = ["merge-tree", "--write-tree", "HEAD", "HEAD"];
+        let can = git(self.path(), &args)?.status.success();
+        Ok((!can).then_some("slate needs git 2.38 or newer for that"))
+    }
+
     /// Merges the upstream in, having tried it beside the files first: a
     /// merge that can't be made whole is never begun. Not in a Space inside
     /// a bigger repository, whose branches aren't slate's to merge, nor over
     /// a merge the user has begun.
     fn merge_upstream(&self, ahead: u32, behind: u32) -> Result<(), HistoryError> {
         let dir = self.repo()?;
-        let inside = !git_ok(dir, &["rev-parse", "--show-prefix"])?
-            .trim()
-            .is_empty();
-        if inside || self.git_path("MERGE_HEAD")?.exists() {
+        if self.is_inside()? || self.git_path("MERGE_HEAD")?.exists() {
             return Err(HistoryError::Diverged { ahead, behind });
         }
+        // By their ids: a commit made here meanwhile, or a fetch, moves the
+        // names, and a merge settled from older text would take it back.
+        let (ours, theirs) = (self.commit_id("HEAD")?, self.commit_id("@{upstream}")?);
         let tried = git(
             dir,
             &[
                 "merge-tree",
                 "--write-tree",
-                "--name-only",
                 "--no-messages",
                 "-z",
-                "HEAD",
-                "@{upstream}",
+                &ours,
+                &theirs,
             ],
         )?;
         match tried.status.code() {
             Some(0) => {}
             Some(1) => {
-                // The tree's hash, then each file in conflict.
-                let said = String::from_utf8_lossy(&tried.stdout).into_owned();
-                let mut said = said.split('\0').filter(|p| !p.is_empty());
-                let tree = said.next().unwrap_or_default();
-                let pages: Vec<&str> = said.collect();
-                if let Some(merge) = self.settle(tree, &pages, MERGED)? {
+                let tried = Tried::read(&String::from_utf8_lossy(&tried.stdout));
+                if let Some(merge) = self.settle(&tried, &ours, &theirs, MERGED)? {
                     let args = ["merge", "--ff-only", "--no-overwrite-ignore", "--quiet"];
                     return git_locking(dir, &[&args[..], &[&merge]].concat()).map(drop);
                 }
                 return Err(HistoryError::Conflict {
-                    pages: pages.join(", "),
+                    pages: tried.paths(),
                 });
             }
             // A git too old to try (before 2.38), or histories with nothing
@@ -592,6 +633,20 @@ fn changed_ago(file: &Path) -> Option<Duration> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// Git clears up its locks when it is asked to end, not when it is killed.
+    #[test]
+    fn a_remote_command_ended_leaves_no_lock_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("main.lock");
+        let mut slow = Command::new("sh");
+        let script = "trap 'rm \"$0\"; exit 1' TERM; : > \"$0\"; while :; do sleep 0.05; done";
+        slow.args(["-c", script]).arg(&lock);
+
+        run_within(slow, &["fetch"], Duration::from_millis(500)).unwrap_err();
+
+        assert!(!lock.exists());
+    }
 
     /// A remote that never answers can't hold slate up: the command ends at
     /// its limit, helpers it started or not.

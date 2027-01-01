@@ -65,15 +65,13 @@ impl<'a> WindowSpace<'a> {
                     warning: Some(warning),
                 }
             }
-            Claimed::Made(made) => {
-                if let Some(written) = &made.written {
-                    self.wrote(written);
-                }
-                RunClaim {
-                    made: Some(made),
-                    warning: None,
-                }
-            }
+            // To the windows its change is one from outside, as what a sync
+            // brings is: the ticket may be open in an editor that didn't ask
+            // for this (the next one of a plan's run).
+            Claimed::Made(made) => RunClaim {
+                made: Some(made),
+                warning: None,
+            },
         })
     }
 
@@ -81,10 +79,8 @@ impl<'a> WindowSpace<'a> {
     pub(super) fn give_back(&self, claim: &RunClaim) {
         let Some(made) = &claim.made else { return };
         let given = self.with(|space| space.unclaim(made, CLAIM_WITHIN).map_err(message));
-        match given {
-            Ok(Some(written)) => self.wrote(&written),
-            Ok(None) => {}
-            Err(e) => eprintln!("slate: `{}` still says it is being built: {e}", made.path),
+        if let Err(e) = given {
+            eprintln!("slate: `{}` still says it is being built: {e}", made.path);
         }
     }
 

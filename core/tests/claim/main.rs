@@ -1,7 +1,10 @@
 //! Two computers, one ticket: the claim (`building:`) that one of them wins
 //! on the remote, taken in here without ever leaving a Space in conflict.
 
+#[path = "../support/mod.rs"]
 mod support;
+
+mod faults;
 
 use std::path::Path;
 use std::time::Duration;
@@ -91,20 +94,25 @@ fn two_at(inside: &str, desk_clone: &[&str]) -> Two {
         .output()
         .unwrap();
     assert!(out.status.success());
-    let space = |name: &str, computer: &str| {
-        let dir = env.root().join(format!("config-{name}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let folder = at(name).display().to_string().replace('\\', "\\\\");
-        std::fs::write(
-            dir.join("config.toml"),
-            format!("[agents]\ncomputer = \"{computer}\"\n\n[[space]]\nname = \"{name}\"\npath = \"{folder}\"\n"),
-        )
-        .unwrap();
-        let config = slate_core::spaces::SpacesConfig::new(dir, env.home());
-        config.load().unwrap().default_space().clone()
-    };
-    let (laptop, desk) = (space("laptop", "Laptop"), space("desk", "Desk"));
+    let (laptop, desk) = (
+        space_on(&env, "laptop", &at("laptop"), "Laptop"),
+        space_on(&env, "desk", &at("desk"), "Desk"),
+    );
     Two { env, laptop, desk }
+}
+
+/// The Space `name` in `folder`, on a computer called `computer`.
+fn space_on(env: &TempSpace, name: &str, folder: &Path, computer: &str) -> Space {
+    let dir = env.root().join(format!("config-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let folder = folder.display().to_string().replace('\\', "\\\\");
+    std::fs::write(
+        dir.join("config.toml"),
+        format!("[agents]\ncomputer = \"{computer}\"\n\n[[space]]\nname = \"{name}\"\npath = \"{folder}\"\n"),
+    )
+    .unwrap();
+    let config = slate_core::spaces::SpacesConfig::new(dir, env.home());
+    config.load().unwrap().default_space().clone()
 }
 
 fn synced() -> History {
@@ -428,22 +436,23 @@ fn commits_here_and_there_since_the_last_sync_go_first() {
 }
 
 #[test]
-fn in_a_bigger_repository_a_claim_never_leaves_two_histories() {
+fn in_a_bigger_repository_no_claim_is_made() {
     let two = two_at("notes", &[]);
-    made(claim(&two.laptop, T1, Past::Nothing));
-    assert_eq!(two.laptop.ahead_behind().unwrap(), (0, 0));
-    // Diverged already, and never slate's to merge: another's claim is still
-    // seen, and nothing is added to it.
-    write(&two.desk, T2, &ticket(2).replace("And how.", "Or not."));
-    commit(&two.desk, T2);
-    let refused = claim(&two.desk, T1, Past::Nothing).unwrap_err();
+    let before = git(two.laptop.path(), &["rev-parse", "HEAD", "@{upstream}"]);
+
+    let claimed = claim(&two.laptop, T1, Past::Nothing).unwrap();
+
     assert_eq!(
-        refused.to_string(),
-        "TICK-001 is already being built on Laptop"
+        claimed,
+        Claimed::Unchecked(
+            "Couldn't check your other computers: this Space is in a bigger repository, which slate doesn't merge".into()
+        )
     );
-    let unchecked = claim(&two.desk, T2, Past::Others).unwrap();
-    assert!(matches!(unchecked, Claimed::Unchecked(_)), "{unchecked:?}");
-    assert_eq!(two.desk.ahead_behind().unwrap(), (1, 1));
+    assert_eq!(read(&two.laptop, T1), ticket(1));
+    assert_eq!(
+        git(two.laptop.path(), &["rev-parse", "HEAD", "@{upstream}"]),
+        before
+    );
 }
 
 #[test]
@@ -546,7 +555,7 @@ fn a_claim_counts_only_while_doing_and_goes_with_any_move() {
     let two = two();
     write(&two.laptop, T1, &block("claim-made", "After"));
     let card = PageCard::read("s", T1, &read(&two.laptop, T1)).unwrap();
-    assert_eq!(card.building.as_deref(), Some("Laptop"));
+    assert_eq!(card.builder(), Some("Laptop"));
     let keeps = PageEdit {
         column: Some(Column::Doing),
         priority: Some(1),

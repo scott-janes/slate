@@ -32,6 +32,12 @@ pub const CLAIM_WITHIN: Duration = Duration::from_secs(15);
 const TRIES: usize = 3;
 /// The longest a computer's name is on a ticket, in characters.
 const NAME_LENGTH: usize = 40;
+/// How long another push gets to end before a claim's is made again.
+const PUSH_PAUSE: Duration = Duration::from_millis(300);
+/// The ids of the last claims made here, a line each, beside the repository's
+/// own files.
+const MADE_HERE: &str = "slate-claims";
+const MADE_KEPT: usize = 200;
 /// The keys a claim changes, or a move of the ticket does.
 const KEYS: [&str; 6] = ["status", "state", "done", "since", "blocked_reason", KEY];
 
@@ -203,13 +209,27 @@ impl Space {
     ) -> Result<Made, Not> {
         let top = OnTop::begin(self, by)?;
         let edit = |text: &str| claimed(path, text, &claim, today);
+        let mut tip = None;
         for _ in 0..TRIES {
             top.fetch()?;
+            if tip.replace(top.tip()).is_some_and(|last| last == top.tip()) {
+                // Refused with nothing new there: another push is under way.
+                std::thread::sleep(PUSH_PAUSE.min(by.saturating_duration_since(Instant::now())));
+                top.fetch()?;
+            }
             // Before anything else: the copy here may be unable to follow.
             self.is_free(&top, path, past)?;
-            match top.level() {
-                Err(e) if e.is_behind() => continue,
-                done => done?,
+            let seen = top.tip();
+            if let Put::Behind = top.level()? {
+                continue;
+            }
+            if top.tip() != seen {
+                self.is_free(&top, path, past)?;
+            }
+            // A commit made here while the claim goes out must be able to
+            // come together with it.
+            if let Some(why) = self.cant_merge()? {
+                return Err(Not::Sure(why.to_string()));
             }
             let Some(before) = top.page(path)? else {
                 return Err(Not::Sure(format!("{path} isn't on the server yet")));
@@ -225,6 +245,7 @@ impl Space {
             let after = edit(&before);
             let name = self.named(path, &before);
             let subject = format!("slate: {name} is being built on {}", claim.computer);
+            self.remember(&claim)?;
             match top.put(path, &after, &subject)? {
                 Put::Behind => continue,
                 Put::Taken(commit) => {
@@ -242,52 +263,65 @@ impl Space {
                 }
             }
         }
+        // Only another computer's commits make the ticket theirs to wait for:
+        // a server that takes nothing may not hold every Build up.
+        top.fetch()?;
+        if tip.is_some_and(|last| last == top.tip()) {
+            return Err(Not::Sure("the server didn't take the claim".to_string()));
+        }
         Err(Not::Free(Refused(
             "Your other computers are changing this Space right now: try again".to_string(),
         )))
     }
 
     /// Whether the Page at `path` is free on the remote, as `past` allows.
+    /// What was moved here and hasn't gone out yet counts as moved.
     fn is_free(&self, top: &OnTop, path: &str, past: Past) -> Result<(), Not> {
+        if past == Past::Anything {
+            return Ok(());
+        }
         let Some(text) = top.page(path)? else {
             return Ok(());
         };
-        let Some(card) =
-            PageCard::read(self.name(), path, &text).filter(|_| past != Past::Anything)
-        else {
-            return Ok(());
+        let plan = self.plan_of(path).filter(|plan| plan != path);
+        let there = match plan.as_deref().and_then(|p| p.strip_suffix("plan.md")) {
+            Some(folder) => top.pages_in(folder)?,
+            None => vec![(path.to_string(), text.clone())],
         };
+        // With no commit in common nothing here is known to be newer.
+        let base = top.base().ok();
+        let wanted: Vec<(String, String)> = there
+            .iter()
+            .filter_map(|(path, _)| Some((path.clone(), base.clone()?)))
+            .collect();
+        let mut before = self.pages_at(&wanted)?;
+        before.resize(there.len(), None);
+        let cards: Vec<PageCard> = there
+            .iter()
+            .zip(&before)
+            .filter_map(|((path, text), before)| self.newest(path, text, before.as_deref()))
+            .collect();
         let refuse = |why: String| Err(Not::Free(Refused(why)));
         let name = self.named(path, &text);
-        let here = self
-            .read(path)
-            .ok()
-            .and_then(|p| PageCard::read(self.name(), path, p.text()));
-        if card.done() && !here.is_some_and(|c| c.done()) {
-            return refuse(format!("{name} is Done already, on another computer"));
-        }
-        if let Some(Guard::InProgress { on: Some(on), .. }) = self.elsewhere(&card) {
-            return refuse(format!("{name} is already being built on {on}"));
-        }
-        let plan = self.plan_of(path).filter(|plan| plan != path);
-        let Some(folder) = plan.as_deref().and_then(|p| p.strip_suffix("plan.md")) else {
+        let Some(card) = cards.iter().find(|c| c.path == path) else {
             return Ok(());
         };
-        let cards: Vec<PageCard> = top
-            .pages_in(folder)?
-            .iter()
-            .filter_map(|(path, text)| PageCard::read(self.name(), path, text))
-            .filter(|c| c.kind.as_deref() == Some("ticket"))
-            .collect();
+        if card.done() && !self.card_here(path).is_some_and(|c| c.done()) {
+            return refuse(format!("{name} is Done already, on another computer"));
+        }
+        if let Some(Guard::InProgress { on: Some(on), .. }) = self.elsewhere(card) {
+            return refuse(format!("{name} is already being built on {on}"));
+        }
         let tickets: Vec<GuardTicket> = cards
             .iter()
+            .filter(|c| plan.is_some() && c.kind.as_deref() == Some("ticket"))
             .map(|c| GuardTicket {
                 path: &c.path,
                 id: c.ticket_id.as_deref().unwrap_or(&c.title),
                 column: c.column,
                 blocked_by: &c.blocked_by,
                 activity: None,
-                on: c.building.as_deref().filter(|on| *on != self.computer()),
+                on: c.builder().filter(|on| *on != self.computer()),
             })
             .collect();
         match guards(&tickets).remove(path) {
@@ -295,6 +329,50 @@ impl Space {
             Some(Guard::Busy { .. }) if past == Past::Others => Ok(()),
             Some(guard) => refuse(guard.refusal()),
         }
+    }
+
+    fn card_here(&self, path: &str) -> Option<PageCard> {
+        let page = self.read(path).ok()?;
+        PageCard::read(self.name(), path, page.text())
+    }
+
+    /// The card of the Page at `path` that is the newest: the remote's
+    /// (`there`), or the one here when only that has been moved since both
+    /// were the same (`before`). None when that one is gone.
+    fn newest(&self, path: &str, there: &str, before: Option<&str>) -> Option<PageCard> {
+        let card = |text: &str| PageCard::read(self.name(), path, text);
+        let at = |c: &PageCard| (c.column, c.building.clone());
+        let remote = card(there)?;
+        match before.and_then(card) {
+            Some(before) if at(&before) == at(&remote) => self.card_here(path),
+            _ => Some(remote),
+        }
+    }
+
+    /// Notes `claim` as one of this computer's, in the repository's own
+    /// folder: another computer may have the same name.
+    fn remember(&self, claim: &Claim) -> Result<(), HistoryError> {
+        let file = self.git_path(MADE_HERE)?;
+        let made = std::fs::read_to_string(&file).unwrap_or_default();
+        let old: Vec<&str> = made.lines().collect();
+        let mut kept = old[old.len().saturating_sub(MADE_KEPT)..].join("\n");
+        kept.push_str(&format!("\n{}\n", claim.id));
+        std::fs::write(&file, kept).map_err(|e| HistoryError::Git {
+            args: "claim".to_string(),
+            problem: format!("{}: {e}", file.display()),
+        })
+    }
+
+    /// The other computer `claim` is on, as it is said; None for this one.
+    pub(crate) fn other_computer(&self, claim: &Claim) -> Option<String> {
+        if claim.computer != self.computer() {
+            return Some(claim.computer.clone());
+        }
+        let made = self
+            .git_path(MADE_HERE)
+            .map(|file| std::fs::read_to_string(file).unwrap_or_default());
+        let here = claim.id.is_empty() || made.is_ok_and(|m| m.lines().any(|id| id == claim.id));
+        (!here).then(|| format!("another computer called {}", claim.computer))
     }
 
     /// A ticket's id, else its title.
@@ -325,9 +403,8 @@ impl Space {
         let top = OnTop::begin(self, by)?;
         for _ in 0..TRIES {
             top.fetch()?;
-            match top.level() {
-                Err(e) if e.is_behind() => continue,
-                done => done?,
+            if let Put::Behind = top.level()? {
+                continue;
             }
             let there = top.page(&made.path)?.unwrap_or_default();
             let Some(old) = made.undone(&there) else {
@@ -412,4 +489,14 @@ pub(crate) fn settled(path: &str, base: &str, ours: &str, theirs: &str) -> Optio
         copy_keys(&side, &mut doc);
         doc.into_string()
     }))
+}
+
+/// Whether `text` is `base` with nothing but a claim made or given back.
+pub(crate) fn only_claimed(base: &str, text: &str) -> bool {
+    let [base, mut doc] = [base, text].map(Document::parse);
+    if base.value(KEY).is_none() && doc.value(KEY).is_none() {
+        return false;
+    }
+    copy_keys(&base, &mut doc);
+    doc.as_str() == base.as_str()
 }

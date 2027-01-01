@@ -219,7 +219,7 @@ impl Space {
     }
 
     /// `name` in the repository's git folder.
-    pub(super) fn git_path(&self, name: &str) -> Result<PathBuf, HistoryError> {
+    pub(crate) fn git_path(&self, name: &str) -> Result<PathBuf, HistoryError> {
         let path = git_ok(self.path(), &["rev-parse", "--git-path", name])?;
         Ok(self.path().join(path.trim_end()))
     }

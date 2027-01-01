@@ -171,8 +171,9 @@ moment: one builds, and the other says where.
 
 The name is your system's for the computer; **This computer's name** in
 Settings → Agents changes it. Give each computer its own. A Space that
-doesn't sync by itself, and a private project, claim nothing. Update slate on
-every computer: an older one takes no notice of a claim.
+doesn't sync by itself, and a private project, claim nothing. One that is a
+folder of a bigger repository, or on a computer with git older than 2.38,
+can't: its Builds start with the same notice. Update slate on every computer: an older one takes no notice of a claim.
 
 ## Running a plan's tickets in parallel
 

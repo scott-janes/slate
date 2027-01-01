@@ -353,8 +353,12 @@ is `space-format/` (start at its `index.md`).
   can't be asked in time (`CLAIM_WITHIN`) starts unclaimed, with a warning.
   `Space::unclaim` gives it back. `history/on_top.rs` is the git half: a
   commit made beside the working files, and taken in without touching what
-  isn't committed. `history/settle.rs` settles a sync's conflict in a claimed
-  ticket's status lines, so a claim never leaves one for the user.
+  isn't committed. Everything in it, and in a merge settled, is read from and
+  put on commits by their ids: auto-commit and other programs' fetches move
+  `HEAD` and the upstream meanwhile. A claim is made only where slate can
+  merge (`Space::cant_merge`), since a commit here may come while it goes out.
+  `history/settle.rs` settles a sync's conflict in a claimed ticket's status
+  lines, or with its removal, so a claim never leaves one for the user.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -457,6 +461,8 @@ is `space-format/` (start at its `index.md`).
     anything written) and gives it back when the run doesn't start
     (`WindowSpace::launch`). Its network part runs in the run's command,
     off the main thread.
+    What it changes isn't told to the watcher as slate's own (`wrote`): like
+    what a sync brings, it must reach an editor that has the ticket open.
   - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
@@ -749,7 +755,8 @@ is `space-format/` (start at its `index.md`).
   (`lib/todoStore.svelte.ts`, `ctx.todos`), shared by TODAY, its sidebar and
   the Board. Every core edit a view makes goes through `ctx.coreEdit(paths,
   run)` (`PageSession.coreEdit`: the open Page is saved first, refused while
-  a conflict waits, and shows the write in place after, cursor kept); Page
+  a conflict waits, and shows the write in place after, cursor kept; what is
+  typed and saved meanwhile is merged with it); Page
   file ops are `lib/fileOps.ts` (the Space captured up front; refused if the
   open Page can't be saved). Reads that can overlap use `latest()`
   (`lib/latest.ts`) so only the newest lands; WRITE's view is the editor,

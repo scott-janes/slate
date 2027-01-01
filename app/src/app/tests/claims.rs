@@ -271,3 +271,28 @@ fn a_space_slate_doesnt_sync_by_itself_is_built_in_as_ever() {
     assert_eq!(req.claim.warning, None);
     assert_eq!(s.here(T20), before);
 }
+
+/// An editor with the ticket open shows what the claim changed, asked for
+/// there or not: with the old text, its next save would be a conflict.
+#[test]
+fn a_claim_and_its_end_reach_the_windows() {
+    let s = synced(true);
+    let (watcher, timing, rx) = watched(&s.config);
+    let env = agent_env(s.root.path());
+    let space = WindowSpace::new(&s.config, "notes", Some(&watcher)).claiming(Claiming {
+        history: &s.history,
+        today: "2026-01-16".parse().unwrap(),
+    });
+    let outside = |batch: PageChanges| {
+        let mut changes = batch.changes.into_iter();
+        changes.any(|c| c.path == T21 && c.origin == Origin::Outside)
+    };
+
+    let req = space
+        .prepare_run(T21, None, None, RunFor::NextStep, &env)
+        .unwrap();
+    assert!(outside(next_batch(&watcher, &timing, &rx, &[T21])));
+    space.launch(req, |_| Err("no".into())).unwrap_err();
+
+    assert!(outside(next_batch(&watcher, &timing, &rx, &[T21])));
+}

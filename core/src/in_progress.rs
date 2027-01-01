@@ -288,11 +288,11 @@ impl Space {
     /// The guard of a card no ticket of a plan holds (a plan with no
     /// tickets, a ticket in no plan) while another computer builds it.
     pub(crate) fn elsewhere(&self, card: &PageCard) -> Option<Guard> {
-        let on = card.building.as_deref()?;
-        (on != self.computer()).then(|| Guard::InProgress {
+        let on = self.other_computer(card.building.as_deref()?)?;
+        Some(Guard::InProgress {
             id: card.ticket_id.as_ref().unwrap_or(&card.title).clone(),
             activity: None,
-            on: Some(on.to_string()),
+            on: Some(on),
         })
     }
 
@@ -319,7 +319,9 @@ impl Space {
                     c.column,
                     c.blocked_by.to_vec(),
                     c.ticket_id.clone().unwrap_or_else(|| c.title.clone()),
-                    c.building.clone().filter(|on| **on != *self.computer()),
+                    c.builder()
+                        .filter(|on| *on != self.computer())
+                        .map(Box::from),
                 ))
             })
             .collect();

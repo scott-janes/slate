@@ -319,7 +319,7 @@ impl From<PageCard> for CardInfo {
             done_date: c.done_date.map(|d| d.to_string()),
             since: c.since.map(|d| d.to_string()),
             blocked_reason: c.blocked_reason.map(String::from),
-            building: c.building.map(String::from),
+            building: c.building.map(|claim| claim.computer),
             progress: RoundCountInfo {
                 open: c.progress.open,
                 total: c.progress.total,

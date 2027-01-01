@@ -3,13 +3,16 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## 0.4.0 — 2026-12-31
+## Unreleased
 
 - **One ticket, one computer:** in a Space with Auto-sync on, a Build first
   takes its ticket for all your computers, and its card says **Building on
   Laptop** on each. **Build anyway** takes it over. With your Git server out
   of reach a Build still starts, and says so. The name is in Settings →
   Agents. An older slate takes no notice, so update each computer.
+  A Space inside a bigger repository can't claim, and a Build there says so.
+- Typing in a Page while slate changes it (a Build being started from it)
+  no longer repeats what was saved meanwhile, or asks about a conflict.
 - **`start_run` in `slate mcp`:** a step can be sent to an agent on another
   computer: the agent asks slate there where the ticket, the skill and the
   project's repo are, and slate answers once the newest ticket has arrived.
