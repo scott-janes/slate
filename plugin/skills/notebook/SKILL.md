@@ -30,8 +30,8 @@ SPACE = $SW_SPACE if set, else ~/chalk   (slate's default Space, `chalk`)
 
 **Started by slate from another computer** (you called `start_run`): its
 answer is the notebook. `SPACE` is its `folder`, its `space` goes with every
-MCP op as `space:`, `path` is the Page to work on and `project` /
-`base_branch` settle Step 3. Don't look for the Space again.
+MCP op as `space:` and `path` is the Page to work on. `project`, `repo`,
+`base_branch` and `flow` settle Step 3. Don't look for any of them again.
 
 All `nb.*` paths below are relative to `SPACE`, `.md` included. If `SPACE`
 does not exist, stop and tell the user; do not create it.
@@ -111,7 +111,11 @@ Glob work. Every skill follows this in such a run:
 
 ## Step 3 — resolve the project
 
-Every project write goes under `projects/<slug>/`. Resolution (full rules in
+Every project write goes under `projects/<slug>/`. `start_run` gave a
+`project` → that is the slug, with its `base_branch` and `flow` (one that is
+`null`: the rule for an empty cell in `references/layout.md`), and `repo` is
+its folder on this computer; skip the rest, and never change `_config.md` for
+it: its paths may be another computer's. Else, resolution (full rules in
 `references/layout.md`):
 
 1. `_config.md`: match the current repo root (`git rev-parse

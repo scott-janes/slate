@@ -46,7 +46,7 @@ looks → open the Page's `assets/` images and check against them.
 
 ## 2. Branch
 
-- Base branch and flow: `_config.md`, else `develop` if `origin/develop`
+- Base branch and flow: from `start_run` if it gave them, else `_config.md`, else `develop` if `origin/develop`
   exists, else the default branch; flow `stacked`.
 - **Flow `trunk`, in the main checkout** (a single build): no branches.
   Switch to the base branch (ask if the tree is dirty) and commit straight

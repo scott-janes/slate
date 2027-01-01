@@ -216,7 +216,9 @@ is `space-format/` (start at its `index.md`).
   names no path (a local run's prompt keeps its own, `agents::prompt_for`),
   and `StartRun::start`, MCP's `start_run` there: it waits until the Space's
   copy has the commit (`Space::has_commit`), checks the ticket's claim
-  (`claim.rs`) and says where the Space, the Page and the skill are. Only a
+  (`claim.rs`) and says where the Space, the Page and the skill are, with the
+  project's base branch and flow from its `_config.md` row, found by slug,
+  and its repo where this computer has it (`Space::repo_dir`). Only a
   slate that syncs with no app asks the remote; elsewhere it looks at the copy
   the app syncs. No UI sends one yet.
 - `search.rs` is full-text search: `SearchIndex`, a tantivy index per Space

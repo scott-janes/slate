@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use slate_core::history::By;
+use slate_core::repo_status::Flow;
 use slate_core::spaces::Space;
 use slate_core::start_run::{StartRun, StartRunError, Started};
 use support::TempSpace;
@@ -45,7 +46,7 @@ fn computers(sync_without_app: bool) -> (TempSpace, Space) {
     );
     env.put(
         "_config.md",
-        "| Project | Slug | Repo path | Base branch |\n| --- | --- | --- | --- |\n| Shop | shop | ~/shop | develop |\n",
+        "| Project | Slug | Repo path | Base branch | Flow |\n| --- | --- | --- | --- | --- |\n| Shop | shop | ~/git/personal/shop | develop | trunk |\n",
     );
     git(&env.dir(), &["init", "--quiet", "-b", "main"]);
     git(&env.dir(), &["remote", "add", "origin", &url]);
@@ -136,11 +137,53 @@ fn it_fetches_the_ticket_and_says_where_things_are_here() {
             skill: support::data_root(&env.home()).join(".plugin/skills/build/SKILL.md"),
             argument: server.join(TICKET),
             project: Some("shop".into()),
+            repo: None,
             base_branch: Some("develop".into()),
+            flow: Some(Flow::Trunk),
             version: env!("CARGO_PKG_VERSION"),
         }
     );
     assert_eq!(git(&server, &["status", "--porcelain"]), "", "read only");
+}
+
+#[test]
+fn the_repo_is_where_this_computer_has_it_not_where_the_map_says() {
+    let (env, laptop) = computers(true);
+    send(&env, &laptop, "status: todo\n");
+    let repo = |env: &TempSpace| start(env, &build(None, None), LONG).unwrap().repo;
+    let mapped = env.home().join("git/personal/shop");
+    std::fs::create_dir_all(&mapped).unwrap();
+    assert_eq!(repo(&env), Some(mapped));
+
+    let here = env.home().join("git/shop");
+    std::fs::create_dir_all(&here).unwrap();
+    let config = env.config_dir().join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, text + "\n[space.repos]\nshop = \"~/git/shop\"\n").unwrap();
+    assert_eq!(repo(&env), Some(here));
+}
+
+#[test]
+fn a_ticket_with_no_project_of_its_own_has_its_plans() {
+    let (env, laptop) = computers(true);
+    let ticket_path = "plans/pay/tickets/TICK-021-t.md";
+    env.put(
+        "plans/pay/plan.md",
+        "---\ntype: plan\nproject: shop\n---\n# Pay\n",
+    );
+    env.put(ticket_path, &ticket("status: todo\n"));
+    laptop
+        .commit_pages(
+            &["plans/pay/plan.md".to_string(), ticket_path.to_string()],
+            By::You,
+        )
+        .unwrap();
+    laptop.sync().unwrap();
+
+    let started = start(&env, &build(None, None), LONG).unwrap();
+
+    assert_eq!(started.project.as_deref(), Some("shop"));
+    assert_eq!(started.base_branch.as_deref(), Some("develop"));
 }
 
 #[test]

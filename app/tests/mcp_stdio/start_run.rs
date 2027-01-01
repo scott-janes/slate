@@ -50,7 +50,9 @@ fn on_a_server_it_brings_the_ticket_in_and_says_where_things_are() {
             "skill": dirs.home.join("data/.plugin/skills/build/SKILL.md").display().to_string(),
             "argument": work.join("ticket.md").display().to_string(),
             "project": null,
+            "repo": null,
             "base_branch": null,
+            "flow": null,
             "version": env!("CARGO_PKG_VERSION"),
         }),
         "{started}"

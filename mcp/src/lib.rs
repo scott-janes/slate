@@ -521,7 +521,7 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Start a step (a sw skill) that slate sent to this computer: call it first, with exactly what the prompt gives. Waits up to 60 seconds until this computer's copy of the notes has the newest ticket, checks that the ticket is still claimed for this run, and returns the Space (`space`, `folder`), the Page (`path`), the skill file to read (`skill`), the argument to follow it with (`argument`), the project's slug and base branch. Changes nothing. On an error, change nothing either: reply with the error and stop."
+        description = "Start a step (a sw skill) that slate sent to this computer: call it first, with exactly what the prompt gives. Waits up to 60 seconds until this computer's copy of the notes has the newest ticket, checks that the ticket is still claimed for this run, and returns the Space (`space`, `folder`), the Page (`path`), the skill file to read (`skill`), the argument to follow it with (`argument`), the project's slug, its repo folder here, base branch and flow (use these, don't look them up again). Changes nothing. On an error, change nothing either: reply with the error and stop."
     )]
     async fn start_run(
         &self,

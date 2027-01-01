@@ -233,9 +233,10 @@ impl Space {
         Ok(self.write(CONFIG, &with_repo(map.as_deref(), project, repo), by)?)
     }
 
-    /// `project`'s repo folder from the map, when it passes
+    /// `project`'s repo folder on this computer ([`Space::repos_here`], else
+    /// the map's), when it passes
     /// `check_repo` (a hand-written row too).
-    fn repo_dir(&self, project: &str, home: &Path) -> Option<PathBuf> {
+    pub(crate) fn repo_dir(&self, project: &str, home: &Path) -> Option<PathBuf> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).unwrap_or_default();
         let repo = self.project_row(&map, project)?.repo;
         self.check_repo(&repo, home).ok()

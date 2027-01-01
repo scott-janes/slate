@@ -683,8 +683,14 @@ pub struct StartRunInfo {
     pub argument: String,
     /// The slug of the Page's project; `null` outside a project.
     pub project: Option<String>,
+    /// The project's repo folder on this computer; `null` when slate doesn't
+    /// know one here.
+    pub repo: Option<String>,
     /// The project's base branch; `null` when the Space doesn't name one.
     pub base_branch: Option<String>,
+    /// `trunk` or `stacked`; `null` when the Space's project map doesn't
+    /// have the project.
+    pub flow: Option<String>,
     /// slate's version on this computer.
     pub version: String,
 }
@@ -698,7 +704,9 @@ impl From<slate_core::start_run::Started> for StartRunInfo {
             skill: s.skill.display().to_string(),
             argument: s.argument.display().to_string(),
             project: s.project,
+            repo: s.repo.map(|repo| repo.display().to_string()),
             base_branch: s.base_branch,
+            flow: s.flow.map(|flow| flow.name().to_string()),
             version: s.version.to_string(),
         }
     }

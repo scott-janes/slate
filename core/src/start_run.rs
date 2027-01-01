@@ -15,6 +15,7 @@ use crate::claude::SwCommand;
 use crate::history::HistoryError;
 use crate::links::Link;
 use crate::pages::PageError;
+use crate::repo_status::Flow;
 use crate::settings::History;
 use crate::spaces::{Space, Spaces, SpacesConfig};
 
@@ -54,10 +55,14 @@ pub struct Started {
     pub skill: PathBuf,
     /// The skill's argument: the Page's file.
     pub argument: PathBuf,
-    /// The slug of the Page's project, if it is in one.
+    /// The slug of the Page's project (else its plan's), if it is in one.
     pub project: Option<String>,
+    /// The project's repo folder on this computer, when it is here.
+    pub repo: Option<PathBuf>,
     /// The project's base branch, when the Space's `_config.md` names one.
     pub base_branch: Option<String>,
+    /// How the project ships, when `_config.md` has it.
+    pub flow: Option<Flow>,
     pub version: &'static str,
 }
 
@@ -248,12 +253,17 @@ impl StartRun {
                     step.name()
                 ))
             })?;
-        let project = space.project_of(&path);
-        let map = std::fs::read_to_string(space.path().join("_config.md")).unwrap_or_default();
-        let base_branch = project
-            .as_deref()
-            .and_then(|slug| space.project_row(&map, slug))
-            .and_then(|row| row.base);
+        // By slug: the map syncs, so its paths may be another computer's.
+        let project = space.project_of(&path).or_else(|| {
+            let plan = space.plan_of(&path)?;
+            space.project_of(&plan)
+        });
+        let slug = project.as_deref();
+        let repo = slug.and_then(|slug| space.repo_dir(slug, config.home()));
+        let (base_branch, flow) = match slug.and_then(|slug| space.project_ships(slug)) {
+            Some((base, flow)) => (base, Some(flow)),
+            None => (None, None),
+        };
         Ok(Started {
             space: space.name().to_string(),
             folder: space.path().to_path_buf(),
@@ -261,7 +271,9 @@ impl StartRun {
             path,
             skill,
             project,
+            repo,
             base_branch,
+            flow,
             version: env!("CARGO_PKG_VERSION"),
         })
     }
