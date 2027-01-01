@@ -52,7 +52,7 @@ export const PAGES: Record<string, string> = {
     "[ ] Unfiled",
     "[ ] Saved views",
   ]),
-  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "blocked_by: [TICK-009]\nbranch: slate/themes\nreview_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c\nreview_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n", ["[x] Moon", "[ ] Light"]),
+  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "id: TICK-011\nblocked_by: [TICK-009]\nbranch: slate/themes\nreview_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c\nreview_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n", ["[x] Moon", "[ ] Light"]),
   [`${V1}/tickets/TICK-013-lualine-counts.md`]: ticket("TICK-013 Lualine counts", "todo", "blocked_by: [TICK-009]\nbranch: slate/lualine\n", [
     "[ ] Open",
     "[ ] Awaiting",
@@ -61,6 +61,8 @@ export const PAGES: Record<string, string> = {
   ]),
   [`${V1}/reviews/2026-12-23-milestone-1.md`]:
     "---\ntype: review\n---\n# Review — milestone 1\n\n- [x] Fix: picker keeps its query\n- [ ] Fix: filters forget the project\n",
+  [`${V1}/reviews/2026-12-23-themes.md`]:
+    "---\ntype: review\nticket: TICK-011\nstatus: done\ndone: 2026-12-23\nhard: 0\nsoft: 2\n---\n# Review: TICK-011: Themes\n",
   [`${V1}/tickets/TICK-014-mcp-server.md`]: ticket("TICK-014 MCP server", "blocked", "blocked_by: [TICK-013, TICK-021]\nbranch: slate/mcp\n", ["[ ] stdio"]),
 };
 
@@ -303,6 +305,13 @@ OPTIONS.codeComments = {
       },
       { text: "NBD: this could be called muted.ts now.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
       { text: "Is there a theme for printing?", at: THEMES_HEAD },
+      { text: "check: soft: `palette.ts` only mutes one colour now, so its name says too much.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
+      {
+        text: "check: soft: The list and the type both name every theme. Derive one from the other.",
+        location: { path: "ui/src/themes.ts", line: 9, old: false },
+        quote: "const THEMES: Theme[] = [dark, moon];",
+        at: THEMES_HEAD,
+      },
     ],
     viewed: ["ui/src/themes/moon.ts"],
   },

@@ -4,7 +4,8 @@
 //! lines. What the user types can't become structure: a line of it that
 //! would read as a quote, a reply or `at:` is written with a backslash, and
 //! every line after the first is indented, so none is a heading or another
-//! comment. Lines slate doesn't know are left alone.
+//! comment; a first line that would read as a finding of check's has one too.
+//! Lines slate doesn't know are left alone.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,14 +44,17 @@ pub struct Comment {
     pub id: String,
     /// What it is on; none: the whole change.
     pub location: Option<Location>,
-    /// What it says, a nit's `NBD:` left out.
+    /// What it says, a nit's `NBD:` and a finding's `check:` left out.
     pub text: String,
+    /// It is a finding of check's, and how bad; none: the user's comment.
+    /// Open, it waits for them to keep or dismiss it.
+    pub check: Option<Severity>,
     /// A suggestion ("no big deal"): it starts with `NBD:`.
     pub nit: bool,
-    /// It holds up Approve: open, and no suggestion.
+    /// It holds up Approve: open, and neither a suggestion nor a finding.
     pub blocking: bool,
-    /// Request changes sends it to the agent: open, and the last word on it
-    /// is the user's.
+    /// Request changes sends it to the agent: open, no finding, and the last
+    /// word on it is the user's.
     pub for_agent: bool,
     /// The line it was made on, as it read then.
     pub quote: Option<String>,
@@ -58,6 +62,14 @@ pub struct Comment {
     pub at: Option<String>,
     pub resolved: bool,
     pub replies: Vec<Reply>,
+}
+
+/// How bad check says a finding is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Hard,
+    Soft,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -91,8 +103,13 @@ pub enum ReviewEdit {
         at: String,
         text: String,
     },
-    /// The user's reply to the comment `id`, after its others.
+    /// The user's reply to the comment `id`, after its others. It keeps a
+    /// finding of check's, so the agent is sent both.
     Reply { id: String, text: String },
+    /// Makes the finding `id` the user's own comment.
+    Keep { id: String },
+    /// Ticks the finding `id`, with the user's reply that they dismissed it.
+    Dismiss { id: String },
     /// Ticks the comment `id`, or opens it again.
     Resolve { id: String, resolved: bool },
     /// Ticks a file of the change as viewed at the commit `at`, or not.
@@ -122,6 +139,8 @@ pub enum ReviewEditError {
 const SECTION: &str = "## Comments";
 /// How the user signs.
 const YOU: &str = "you";
+/// What they say to a finding they don't want.
+const DISMISSED: &str = "dismissed";
 /// The most of a quoted line that is kept, in characters.
 const QUOTE: usize = 300;
 /// How many digits of its commit a viewed file is written with.
@@ -157,20 +176,30 @@ pub(super) fn apply(text: &str, edit: &ReviewEdit) -> Result<String, ReviewEditE
         }
         ReviewEdit::Reply { id, text } => {
             let block = find(&doc, id)?;
-            let indent = block.reply_indent.unwrap_or(2);
-            let lines = typed(text)?;
-            let mut new = vec![format!("{}- {YOU}: {}", " ".repeat(indent), lines[0])];
-            new.extend(nested(&lines[1..], indent + 2));
-            insert_after(&mut doc, block.last, &new);
+            answer(&mut doc, &block, &typed(text)?);
+            keep(&mut doc, &block);
+        }
+        ReviewEdit::Keep { id } => {
+            let block = find(&doc, id)?;
+            if !block.comment.resolved {
+                keep(&mut doc, &block);
+            }
+        }
+        ReviewEdit::Dismiss { id } => {
+            let block = find(&doc, id)?;
+            if block.comment.check.is_some() && !block.comment.resolved {
+                // Opened again since, it says so already.
+                let last = block.comment.replies.last();
+                if !last.is_some_and(|r| r.by == YOU && r.text == DISMISSED) {
+                    answer(&mut doc, &block, &[DISMISSED.to_string()]);
+                }
+                tick(&mut doc, &block, true);
+            }
         }
         ReviewEdit::Resolve { id, resolved } => {
             let block = find(&doc, id)?;
             if block.comment.resolved != *resolved {
-                let line = doc.line_text(block.head).to_string();
-                doc.replace_line(
-                    block.head,
-                    &set_mark(&line, if *resolved { 'x' } else { ' ' }),
-                );
+                tick(&mut doc, &block, *resolved);
             }
         }
         ReviewEdit::Viewed {
@@ -221,8 +250,9 @@ pub(super) fn finish_round(text: &str, head: &str, note: &str) -> Result<String,
 /// A comment where it stands in the text.
 struct Block {
     comment: Comment,
-    /// Its checklist line.
+    /// Its checklist line, and where in it what it says starts.
     head: Line,
+    says_at: usize,
     /// The last line that is its own.
     last: Line,
     /// How far its replies are indented, once it has one.
@@ -288,10 +318,18 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
     let task = Task::parse(line)?;
     let first = line[task.text_start..].trim();
     let (location, first) = match location(first) {
-        Some((location, rest)) => (Some(location), rest.to_string()),
-        None => (None, unescape_first(first)),
+        Some((location, rest)) => (Some(location), rest),
+        None => (None, first),
     };
-    let mut text = vec![first];
+    let says_at = line.trim_end().len() - first.len();
+    let (check, first, plain) = match finding(first) {
+        Some((check, says)) => (Some(check), says, true),
+        None => match unescape_first(first, location.is_some()) {
+            Some(typed) => (None, typed, true),
+            None => (None, first, false),
+        },
+    };
+    let mut text = vec![first.to_string()];
     let mut quote: Option<Vec<&str>> = None;
     let mut at = None;
     let mut replies: Vec<(&str, Vec<String>)> = Vec::new();
@@ -322,8 +360,8 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
     let text = text.join("\n").trim().to_string();
     let says = format!("{location:?}\0{text}\0{quote:?}\0{at:?}");
     let (nit, text) = match suggestion(&text) {
-        Some(rest) => (true, rest.to_string()),
-        None => (false, text),
+        Some(rest) if !plain => (true, rest.to_string()),
+        _ => (false, text),
     };
     let answered = replies.last().is_some_and(|(by, _)| *by != YOU);
     Some(Block {
@@ -331,9 +369,10 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
             id: format!("{number}:{:08x}", line_hash(&says)),
             location,
             text,
+            check,
             nit,
-            blocking: !task.ticked && !nit,
-            for_agent: !task.ticked && !answered,
+            blocking: !task.ticked && !nit && check.is_none(),
+            for_agent: !task.ticked && !answered && check.is_none(),
             quote,
             at,
             resolved: task.ticked,
@@ -346,6 +385,7 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
                 .collect(),
         },
         head,
+        says_at,
         last: lines[end].1,
         reply_indent,
     })
@@ -356,6 +396,49 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
 fn suggestion(text: &str) -> Option<&str> {
     let (mark, rest) = text.split_at_checked(4)?;
     mark.eq_ignore_ascii_case("NBD:").then(|| rest.trim_start())
+}
+
+/// How bad a finding of check's is, and what it says: the text of a comment's
+/// first line after the `check: hard:` or `check: soft:` it starts with, in
+/// any case. None for a comment that isn't one.
+fn finding(first: &str) -> Option<(Severity, &str)> {
+    let (check, rest) = first.split_once(':')?;
+    let (severity, says) = rest.split_once(':')?;
+    let severity = [("hard", Severity::Hard), ("soft", Severity::Soft)]
+        .into_iter()
+        .find(|(name, _)| severity.trim().eq_ignore_ascii_case(name))?
+        .1;
+    check
+        .eq_ignore_ascii_case("check")
+        .then(|| (severity, says.trim()))
+}
+
+/// Puts the user's reply after the other lines of a comment.
+fn answer(doc: &mut Document, block: &Block, lines: &[String]) {
+    let indent = block.reply_indent.unwrap_or(2);
+    let mut new = vec![format!("{}- {YOU}: {}", " ".repeat(indent), lines[0])];
+    new.extend(nested(&lines[1..], indent + 2));
+    insert_after(doc, block.last, &new);
+}
+
+fn tick(doc: &mut Document, block: &Block, on: bool) {
+    let line = doc.line_text(block.head).to_string();
+    doc.replace_line(block.head, &set_mark(&line, if on { 'x' } else { ' ' }));
+}
+
+/// Makes a finding the user's comment, saying the same: takes its `check:`
+/// off. Any other comment stays as it is.
+fn keep(doc: &mut Document, block: &Block) {
+    let (before, first) = doc.line_text(block.head).split_at(block.says_at);
+    let Some((_, says)) = finding(first.trim_end()) else {
+        return;
+    };
+    let says = match suggestion(says) {
+        Some(_) => format!("\\{says}"),
+        None => escape_first(says, block.comment.location.is_some()),
+    };
+    let line = format!("{before}{says}");
+    doc.replace_line(block.head, &line);
 }
 
 /// The comment `id` names: on its line, else the one comment saying the same.
@@ -388,9 +471,8 @@ fn add(
         return Err(ReviewEditError::Empty);
     }
     let first = match location {
-        Some(location) => format!("{} {}", span(location), lines[0]),
-        None if lines[0].starts_with(['`', '\\']) => format!("\\{}", lines[0]),
-        None => lines[0].clone(),
+        Some(location) => format!("{} {}", span(location), escape_first(&lines[0], true)),
+        None => escape_first(&lines[0], false),
     };
     let mut new = vec![format!("- [ ] {first}")];
     new.extend(nested(&lines[1..], 2));
@@ -504,13 +586,31 @@ fn at_slashes(line: &str) -> Option<usize> {
     colon.starts_with(':').then(|| after.len() - colon.len())
 }
 
-/// A comment with no location whose text starts with a backtick has a
-/// backslash before it.
-fn unescape_first(text: &str) -> String {
-    match text.strip_prefix('\\') {
-        Some(typed) if typed.starts_with(['`', '\\']) => typed.to_string(),
-        _ => text.to_string(),
+/// A comment's first line as it is written (after its location, when it is
+/// `located`): with a backslash before it where it would read as a location,
+/// as a finding of check's, or as so escaped.
+fn escape_first(text: &str, located: bool) -> String {
+    let marked = match located {
+        true => is_marked(text.trim_start_matches('\\')) && suggestion(text).is_none(),
+        false => text.starts_with(['`', '\\']) || finding(text).is_some(),
+    };
+    match marked {
+        true => format!("\\{text}"),
+        false => text.to_string(),
     }
+}
+
+/// What was typed, when [`escape_first`] (or [`keep`]) put a backslash before
+/// it.
+fn unescape_first(text: &str, located: bool) -> Option<&str> {
+    let typed = text.strip_prefix('\\')?;
+    let escaped = is_marked(typed.trim_start_matches('\\'));
+    (escaped || !located && typed.starts_with(['`', '\\'])).then_some(typed)
+}
+
+/// It starts as a finding or a suggestion does.
+fn is_marked(text: &str) -> bool {
+    finding(text).is_some() || suggestion(text).is_some()
 }
 
 /// `- <name>: <text>` at the start of a nested line.

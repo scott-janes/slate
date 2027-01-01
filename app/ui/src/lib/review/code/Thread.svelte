@@ -4,10 +4,12 @@
   // (or under a removed one beside the line that replaced it) it says which it is or was on, with that line as it read then, and when
   // it is outdated: the line was changed or removed since. A resolved one
   // is a single line until it is shown, a suggestion (`NBD:`) has a nit badge
-  // and is calmer.
+  // and is calmer. A finding of check's says how bad it is, and is dimmed, with
+  // Keep and Dismiss, until the user has decided.
   import CheckIcon from "@lucide/svelte/icons/check";
   import CommentBox from "./CommentBox.svelte";
   import type { CodeStore } from "./codeStore.svelte";
+  import { undecided } from "./findings";
   import { type Thread, whereOf } from "./threads";
 
   interface Props {
@@ -33,19 +35,21 @@
     void code.resolve(thread, resolved);
   }
   const folded = $derived(comment.resolved && !shown && !box);
-  /** `you`, `claude`: the user is who reads this. */
-  const said = $derived([{ by: "you", text: comment.text }, ...comment.replies]);
+  const deciding = $derived(undecided(comment));
+  /** `you`, `claude`, `check`: the user is who reads this. */
+  const said = $derived([{ by: comment.check ? "check" : "you", text: comment.text }, ...comment.replies]);
 </script>
 
-{#snippet nit()}
+{#snippet mark()}
+  {#if comment.check}<span class="pill shrink-0" title={comment.check === "hard" ? "It breaks a rule or a requirement" : "A judgement call"}>{comment.check}</span>{/if}
   {#if comment.nit}<span class="pill shrink-0" title="A suggestion: the agent may leave it, and it never holds up Approve">nit</span>{/if}
 {/snippet}
 
-<article class={["panel thread", comment.nit && "nit"]} aria-label="Comment: {comment.text.split('\n')[0]}" data-thread={thread.key}>
+<article class={["panel thread", comment.nit && "nit", deciding && "finding"]} aria-label="Comment: {comment.text.split('\n')[0]}" data-thread={thread.key}>
   {#if folded}
     <div class="thread-resolved">
       <CheckIcon size={14} strokeWidth={1.5} class="shrink-0" aria-hidden="true" />
-      {@render nit()}
+      {@render mark()}
       <span class="truncate"><span class="sr-only">Resolved:{" "}</span>{comment.text}</span>
       <span class="flex-1"></span>
       <button class="btn btn-quiet btn-sm" onclick={() => (shown = true)}>Show</button>
@@ -66,7 +70,7 @@
       {#each said as s, i (i)}
         <li class="thread-said">
           <span class={["thread-by", s.by === "you" && "you"]}>{s.by}</span>
-          {#if i === 0}{@render nit()}{/if}
+          {#if i === 0}{@render mark()}{/if}
           <p class="thread-text">{s.text}</p>
         </li>
       {/each}
@@ -75,8 +79,14 @@
       <CommentBox {code} {box} />
     {:else}
       <div class="thread-actions">
-        <button class="btn btn-quiet btn-sm" onclick={() => code.reply(thread)}>Reply</button>
-        <button class="btn btn-quiet btn-sm" onclick={() => resolve(!comment.resolved)}>{comment.resolved ? "Reopen" : "Resolve"}</button>
+        {#if deciding}
+          <button class="btn btn-secondary btn-sm" data-action="code-review.keep" title="Make it your comment, which Request changes sends (gk)" onclick={() => void code.findings.decide(thread, true)}>Keep</button>
+          <button class="btn btn-quiet btn-sm" data-action="code-review.dismiss" title="Resolve it, nothing to change (gx)" onclick={() => void code.findings.decide(thread, false)}>Dismiss</button>
+        {/if}
+        <button class="btn btn-quiet btn-sm" title={comment.check ? "Your reply keeps it too" : undefined} onclick={() => code.reply(thread)}>Reply</button>
+        {#if !deciding}
+          <button class="btn btn-quiet btn-sm" onclick={() => resolve(!comment.resolved)}>{comment.resolved ? "Reopen" : "Resolve"}</button>
+        {/if}
         {#if comment.resolved}
           <span class="flex-1"></span>
           <button class="btn btn-quiet btn-sm" onclick={() => (shown = false)}>Hide</button>
@@ -132,7 +142,12 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .nit .thread-said:first-child .thread-text {
+  .finding {
+    border-style: dashed;
+    background: transparent;
+  }
+  .nit .thread-said:first-child .thread-text,
+  .finding .thread-said:first-child .thread-text {
     color: var(--chrome-muted);
   }
   .thread-actions {

@@ -147,6 +147,7 @@ In a code review:
 | `j` `k` or the arrows | next, previous line |
 | `c` `C` | comment on the line, on the whole file |
 | `v` | tick the file as viewed, or untick it |
+| `gk` `gx` | keep, dismiss what check found on the line, else in the file |
 | `⌘↩` `<esc>` | in a comment: save it, close it |
 | `⌘I` | in a comment: mark it as a nit (`NBD:`), or not |
 | `gw` | after a round: what is new since your last review, or the whole change |

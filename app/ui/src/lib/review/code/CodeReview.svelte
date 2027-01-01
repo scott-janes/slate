@@ -8,7 +8,7 @@
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
-  // ticks it as viewed; `gA` approves it all (`Approve.svelte` asks first when
+  // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gA` approves it all (`Approve.svelte` asks first when
   // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. The state is the
   // window's `CodeStore` (`ctx.code`).
   import { tick, untrack } from "svelte";
@@ -135,6 +135,10 @@
           return code.commentFile();
         case "viewed":
           return void code.toggleViewed();
+        case "keep":
+          return code.findings.decideInHand(true);
+        case "dismiss":
+          return code.findings.decideInHand(false);
         case "range":
           return code.round.toggle(fileOnScreen());
         case "by-commit":
@@ -244,7 +248,7 @@
     </div>
   {:else if review}
     <div class="code-panes">
-      {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} bind:this={list} />{/if}
+      {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
       <div class="code-files" data-testid="code-files" bind:this={scroller}>
         {#if code.round.lost}
           <p class="text-chrome-muted">

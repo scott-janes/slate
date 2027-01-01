@@ -305,13 +305,15 @@ is `space-format/` (start at its `index.md`).
   the entry, a `CodeDiff`, the repo found as a run finds it, and the
   `ReviewPage`). `code_review/page.rs` is the text of the review's own Page
   (`type: code-review`): `read` its comments and viewed files, `apply` one
-  `ReviewEdit` (comment, reply, resolve, viewed) to its own lines. What the
-  user types is escaped and indented, so it can't be another comment or a
+  `ReviewEdit` (comment, reply, keep, dismiss, resolve, viewed) to its own
+  lines. What the user types is escaped and indented, so it can't be another comment or a
   heading, and a comment is named by its line and a hash of what it says.
   `code_review/edits.rs` finds that Page by what it is of, makes it when a
   build didn't, and writes it (`Space::code_review_page`,
   `Space::edit_code_review`). Which comments hold up Approve is on each
-  (`Comment::blocking`: open, and no `NBD:`), so the UI reads no prefix;
+  (`Comment::blocking`: open, and no `NBD:`), so the UI reads no prefix; a
+  finding of check's (`Comment::check`, hard or soft) does not until the user
+  keeps it, which leaves its id as it is;
   `code_review/approve.rs` (`Space::approve_code_review`) moves the ticket or
   plan to Done through `set_page`'s own write, refused when the commits or
   the blocking comments aren't those the user was shown (`Seen`).
@@ -326,6 +328,8 @@ is `space-format/` (start at its `index.md`).
   outdated), through the hunks from each comment's `at:` (`diff::moved`), and
   which viewed files are unchanged since their tick. It writes nothing, and
   reads each pair of commits once, only the commented files, at most 40 pairs.
+  `code_review/report.rs` finds check's report on the ticket or plan
+  (`Space::check_report`) and reads the counts in its frontmatter.
   `code_review/commits.rs` is By commit: `Space::code_review_commits` lists the
   range's commits and the one each comment belongs to (`homes`, found with the
   same anchors, one commit at a time as the change shown; `held` is a line the
@@ -915,6 +919,8 @@ is `space-format/` (start at its `index.md`).
   shown when they asked, `Approve.svelte` its question over open comments.
   `round.svelte.ts` (`code.round`) is the range shown, since the last review or
   whole, and the place in it that is kept from one to the other.
+  `findings.ts` (`code.findings`) is check's findings: which wait, Keep and
+  Dismiss; `FileList.svelte` links to its report.
   `commits.svelte.ts` (`code.commits`) is By commit: the commits, which are
   open, and the files of those, which are then `code.files` (one list over the
   commits, so keys, folds and boxes work on it as by file; `code.keyOf` tells

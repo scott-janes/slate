@@ -214,12 +214,12 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
 });
 
 /** A comment of a fake code review. */
-export type FakeComment = { text: string } & Partial<Omit<CodeComment, "id" | "nit" | "blocking" | "for_agent">> & {
+export type FakeComment = { text: string } & Partial<Omit<CodeComment, "id" | "check" | "nit" | "blocking" | "for_agent">> & {
     /** Where slate-core follows its line to, for one of an earlier round. */
     now?: Omit<CodeAnchor, "id">;
   };
-/** A review's Page as the fake keeps it: its comments as written, a nit's `NBD:` in its text. */
-export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: (Omit<CodeComment, "nit" | "blocking" | "for_agent"> & Pick<FakeComment, "now">)[] };
+/** A review's Page as the fake keeps it: its comments as written, a nit's `NBD:` and a finding's `check:` in its text. */
+export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: (Omit<CodeComment, "check" | "nit" | "blocking" | "for_agent"> & Pick<FakeComment, "now">)[] };
 /** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
 export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
 

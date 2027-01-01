@@ -210,6 +210,10 @@ indented under it:
 
 `` `src/a.ts` `` alone is the whole file, `` `src/a.ts:-7` `` a removed line (in
 the old file), no backticks the whole change; `NBD:` first is a suggestion.
+`check: hard:` or `check: soft:` first
+(`` - [ ] `src/a.ts:12` check: soft: <text> ``) is a finding of check's the user
+hasn't decided on: not their comment, and nothing to act on until they keep it,
+which takes the mark off.
 Change one comment at a time with `nb.edit`, adding a reply as its last line;
 never reword, move or delete what the user wrote.
 

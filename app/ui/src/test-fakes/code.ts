@@ -1,5 +1,5 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
 import { countLines, diffLines, linesOf } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
 import { boardCommands } from "./board";
@@ -14,7 +14,7 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
     case "code_review": {
       const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
       if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
-      return opened(F, entry, args.whole as boolean);
+      return { ...opened(F, entry, args.whole as boolean), check: reportOn(F.pagesOf(F.shown(args.space)), entry) } satisfies CodeReview;
     }
     case "code_review_commits":
     case "code_review_commit": {
@@ -58,7 +58,7 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
 }
 
 /** What slate-core's `code_review` opens; where comments are now is as the test says (`FakeComment.now`). */
-function opened(F: FakeState, entry: CodeEntry, whole: boolean): CodeReview {
+function opened(F: FakeState, entry: CodeEntry, whole: boolean): Omit<CodeReview, "check"> {
   const { base, head } = entry.range;
   const { since = null, lost = null, files: fresh = [] } = F.codeRounds[entry.path] ?? {};
   const passed = since !== null && since !== head;
@@ -73,6 +73,16 @@ function opened(F: FakeState, entry: CodeEntry, whole: boolean): CodeReview {
     anchors: (F.codePages[entry.path]?.comments ?? []).flatMap(({ id, now }) => (now ? [{ id, ...structuredClone(now) }] : [])),
     viewed: said.viewed.filter((v) => (v.at !== null && head.startsWith(v.at)) || !passed || !fresh.some((f) => f.path === v.path)),
   };
+}
+
+/** Roughly slate-core's `check_report`: the ticket's last `type: review` Page. */
+function reportOn(here: Record<string, string>, entry: CodeEntry): CheckReport | null {
+  const folder = `${entry.path.replace(/(\/tickets)?\/[^/]+$/, "")}/reviews/`;
+  const of = (path: string) => front(here[path], "type") === "review" && front(here[path], "ticket") === front(here[entry.path], "id");
+  const path = Object.keys(here).filter((p) => p.startsWith(folder) && of(p)).sort().at(-1);
+  if (!path) return null;
+  const [hard, soft] = [front(here[path], "hard"), front(here[path], "soft")];
+  return { path, findings: hard && soft ? { hard: +hard, soft: +soft } : null };
 }
 
 /** What each commit of the range shown changed. */
@@ -107,13 +117,17 @@ function listed(F: FakeState, entry: CodeEntry, diffs: CodeDiff[], held: CodeHel
   return { commits, more: 0, homes, held: held && home(held.location, text) };
 }
 
-/** What the fake keeps, read as slate-core reads a Page: nits by their `NBD:`. */
+const FINDING = /^check: (hard|soft): /;
+
+/** What the fake keeps, read as slate-core reads a Page: nits by their `NBD:`, findings by their `check:`. */
 function page(F: FakeState, path: string): ReviewPage {
   const kept = structuredClone(F.codePages[path] ?? { path: null, comments: [], viewed: [] });
   const comments = kept.comments.map(({ now: _, ...c }) => {
     const nit = /^nbd:/i.test(c.text);
-    const for_agent = !c.resolved && (c.replies.at(-1)?.by ?? "you") === "you";
-    return { ...c, text: nit ? c.text.slice(4).trim() : c.text, nit, blocking: !c.resolved && !nit, for_agent };
+    const check = (FINDING.exec(c.text)?.[1] ?? null) as CodeComment["check"];
+    const text = nit ? c.text.slice(4).trim() : c.text.replace(FINDING, "");
+    const for_agent = !check && !c.resolved && (c.replies.at(-1)?.by ?? "you") === "you";
+    return { ...c, text, check, nit, blocking: !c.resolved && !nit && !check, for_agent };
   });
   return { ...kept, comments };
 }
@@ -130,9 +144,18 @@ function editPage(F: FakeState, path: string, edit: ReviewEdit): ReviewPage {
     const { location, quote, at, text } = edit;
     const n = now.comments.length + 1;
     now.comments.push({ id: `${n}:c${n}`, location, text: text.trim(), quote, at, resolved: false, replies: [] });
-  } else if (edit.kind === "reply") found().replies.push({ by: "you", text: edit.text.trim() });
-  else if (edit.kind === "resolve") found().resolved = edit.resolved;
-  else now.viewed = [...now.viewed.filter((v) => v.path !== edit.path), ...(edit.viewed ? [{ path: edit.path, at: edit.at.slice(0, 12) }] : [])];
+  } else if (edit.kind === "viewed") {
+    now.viewed = [...now.viewed.filter((v) => v.path !== edit.path), ...(edit.viewed ? [{ path: edit.path, at: edit.at.slice(0, 12) }] : [])];
+  } else if (edit.kind === "resolve") found().resolved = edit.resolved;
+  else if (edit.kind === "dismiss") {
+    const comment = found();
+    comment.resolved = true;
+    comment.replies.push({ by: "you", text: "dismissed" });
+  } else {
+    const comment = found();
+    if (edit.kind === "reply") comment.replies.push({ by: "you", text: edit.text.trim() });
+    comment.text = comment.text.replace(FINDING, "");
+  }
   return page(F, path);
 }
 

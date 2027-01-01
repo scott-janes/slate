@@ -11,6 +11,7 @@
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
+//! What check said of the code is `code_review/report.rs`.
 //! Reading it commit by commit is `code_review/commits.rs`, and the user's
 //! settings for it `code_review/settings.rs`.
 
@@ -20,6 +21,7 @@ mod changes;
 mod commits;
 mod edits;
 mod page;
+mod report;
 mod settings;
 
 use std::path::{Path, PathBuf};
@@ -38,7 +40,10 @@ pub use approve::Seen;
 pub use changes::{Asked, Changes, Requested};
 pub use commits::{CommitPlace, Held, ReviewCommits};
 pub use edits::EditedReview;
-pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage, Viewed};
+pub use page::{
+    Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage, Severity, Viewed,
+};
+pub use report::CheckReport;
 pub use settings::{CodeReviewSettings, CodeView};
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card
@@ -92,6 +97,8 @@ pub struct CodeReview {
     pub anchors: Vec<Anchor>,
     /// The ticks of `page` whose file hasn't changed since.
     pub viewed: Vec<Viewed>,
+    /// Check's report on the code, when it wrote one.
+    pub check: Option<CheckReport>,
 }
 
 /// Which round of a code review is open. Approving it or asking for changes
@@ -221,6 +228,7 @@ impl Space {
         Ok(CodeReview {
             anchors: anchor::anchors(&range.page.comments, &commits)?,
             viewed: anchor::still_viewed(&range.page, &commits)?,
+            check: self.check_report(&range.entry.path),
             round: range.round,
             entry: range.entry,
             page: range.page,

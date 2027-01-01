@@ -136,7 +136,7 @@ impl Space {
 
     /// The folder a code review Page goes in: `reviews/` in the plan's
     /// folder, or beside a plan (or ticket) that has none.
-    fn reviews_of(&self, card: &PageCard) -> String {
+    pub(super) fn reviews_of(&self, card: &PageCard) -> String {
         let plan = self.plan_md_of(&card.path);
         let of = plan
             .filter(|p| card.kind.as_deref() != Some("plan") || *p == card.path)
@@ -187,7 +187,7 @@ fn stem(card: &PageCard) -> String {
     }
 }
 
-fn file_stem(path: &str) -> &str {
+pub(super) fn file_stem(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.strip_suffix(".md").unwrap_or(name)
 }

@@ -4,7 +4,7 @@
 // comments (each in its place, `threads.ts`) and the one being written.
 // Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
 // what is new since the last round or all of it `round.svelte.ts`, reading it
-// commit by commit `commits.svelte.ts`. slate-core
+// commit by commit `commits.svelte.ts`, check's findings `findings.ts`. slate-core
 // decides what waits, reads git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
@@ -14,6 +14,7 @@ import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from
 import { Approval } from "./approval.svelte";
 import { Changes } from "./changes.svelte";
 import { Commits } from "./commits.svelte";
+import { Findings, undecided } from "./findings";
 import { isBlank } from "./nit";
 import { type Held, Round, rowNear } from "./round.svelte";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
@@ -37,7 +38,7 @@ const sameRange = (a: ReviewRange, b: ReviewRange) => a.base === b.base && a.hea
 export const isLarge = (file: CodeFile) => file.added + file.removed > LARGE;
 
 function countOpen(threads: Thread[]) {
-  const open = threads.filter((t) => !t.comment.resolved);
+  const open = threads.filter((t) => !t.comment.resolved && !undecided(t.comment));
   return { open: open.length, blocking: open.filter((t) => t.comment.blocking).length };
 }
 
@@ -95,7 +96,8 @@ export class CodeStore {
   /** The box's comment is on its way. */
   saving = $state(false);
 
-  private threads = $derived.by((): Thread[] => {
+  /** Every comment, in its place. */
+  threads = $derived.by((): Thread[] => {
     if (!this.review) return [];
     const { diff, anchors } = this.review;
     return this.commits.on ? this.commits.threads(diff, this.page.comments, anchors) : threadsOf(diff, this.page.comments, anchors);
@@ -138,11 +140,13 @@ export class CodeStore {
   readonly changes: Changes;
   readonly round = new Round(this);
   readonly commits: Commits;
+  readonly findings: Findings;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
     this.changes = new Changes(this, deps);
     this.commits = new Commits(this, deps);
+    this.findings = new Findings(this, deps);
   }
 
   /** The files shown: the change's, or those of the commits that are open. */
@@ -535,11 +539,9 @@ export class CodeStore {
     const text = this.draft;
     if (!box || this.saving || isBlank(text)) return;
     this.saving = true;
-    const done = await this.edit(() => {
-      if ("anchor" in box) return { kind: "comment", ...box.anchor, text };
-      const thread = this.threads.find((t) => t.key === box.reply);
-      return thread ? { kind: "reply", id: thread.comment.id, text } : null;
-    });
+    const done = await ("anchor" in box
+      ? this.edit(() => ({ kind: "comment", ...box.anchor, text }))
+      : this.change({ key: box.reply }, (id) => ({ kind: "reply", id, text })));
     this.saving = false;
     if (!done) return;
     delete this.drafts[box.key];
@@ -562,9 +564,14 @@ export class CodeStore {
 
   /** Ticks a thread, or opens it again. */
   async resolve(thread: Thread, resolved: boolean): Promise<void> {
-    await this.edit(() => {
+    await this.change(thread, (id) => ({ kind: "resolve", id, resolved }));
+  }
+
+  /** Makes an edit to a thread's comment, by the id it has by then. */
+  change(thread: Pick<Thread, "key">, edit: (id: string) => ReviewEdit): Promise<boolean> {
+    return this.edit(() => {
       const now = this.threads.find((t) => t.key === thread.key);
-      return now ? { kind: "resolve", id: now.comment.id, resolved } : null;
+      return now ? edit(now.comment.id) : null;
     });
   }
 

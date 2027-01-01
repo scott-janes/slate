@@ -154,7 +154,7 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
         page["comments"][0],
         serde_json::json!({
             "id": id, "location": { "path": "a.rs", "line": 2, "old": false },
-            "text": "Why?", "nit": false, "blocking": true, "for_agent": true, "quote": "two", "at": "a1b2c3d",
+            "text": "Why?", "check": null, "nit": false, "blocking": true, "for_agent": true, "quote": "two", "at": "a1b2c3d",
             "resolved": false, "replies": [],
         })
     );
@@ -164,6 +164,11 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
         [change(path, ChangeKind::Added, Origin::Own)]
     );
 
+    // No finding of check's: there is nothing to decide.
+    for kind in ["keep", "dismiss"] {
+        let same = edit(serde_json::json!({ "kind": kind, "id": id }));
+        assert_eq!(same["comments"], page["comments"]);
+    }
     edit(serde_json::json!({ "kind": "reply", "id": id, "text": "Never mind" }));
     edit(serde_json::json!({ "kind": "resolve", "id": id, "resolved": true }));
     let page = edit(

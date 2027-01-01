@@ -4,7 +4,7 @@
 
 mod support;
 
-use slate_core::code_review::{Comment, Location, ReviewEdit, ReviewPage};
+use slate_core::code_review::{Comment, Location, ReviewEdit, ReviewPage, Severity};
 use slate_core::history::By;
 use slate_core::page_cards::PageEdit;
 use slate_core::pages::Author;
@@ -139,8 +139,13 @@ fn as_yaml(page: &ReviewPage) -> String {
             .map(|r| format!("{:?}", format!("{}: {}", r.by, r.text)))
             .collect();
         out += &format!(
-            "  - on: {}\n    text: {:?}\n    suggestion: {}\n    blocks: {}\n    quote: {}\n    at: {}\n    resolved: {}\n    replies: [{}]\n",
+            "  - on: {}\n{}    text: {:?}\n    suggestion: {}\n    blocks: {}\n    quote: {}\n    at: {}\n    resolved: {}\n    replies: [{}]\n",
             on(c),
+            match c.check {
+                Some(Severity::Hard) => "    finding: hard\n",
+                Some(Severity::Soft) => "    finding: soft\n",
+                None => "",
+            },
             c.text,
             c.nit,
             c.blocking,
@@ -165,6 +170,12 @@ fn a_page_reads_as_its_comments_and_viewed_files() {
 
     assert_eq!(read.path.as_deref(), Some(PAGE));
     assert_eq!(as_yaml(&read), block("code-review-page", "Reads as"));
+
+    env.put(PAGE, &block("code-review-findings", "Before"));
+    assert_eq!(
+        as_yaml(&self::read(&env)),
+        block("code-review-findings", "Reads as")
+    );
 }
 
 #[test]

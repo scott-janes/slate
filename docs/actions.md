@@ -172,6 +172,7 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `c` | `code-review.comment` | comment on the line | the line's + button |
 | `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
+| `gk` `gx` | `code-review.keep` / `dismiss` | keep / dismiss check's finding | the finding's Keep and Dismiss |
 | `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
 | `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit |
@@ -189,7 +190,8 @@ or Close closes that dialog.
 
 In the comment box ⌘↵ saves, `<esc>` closes it and ⌘I makes it a nit, each a
 button too. A
-comment on the whole change, Reply and Resolve are buttons only.
+comment on the whole change, Reply, Resolve, and the links to check's report and
+the next finding under the file list are buttons only.
 
 The conflict banner (`CONFLICT_KEYS`, in the editor while "changed outside
 slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`

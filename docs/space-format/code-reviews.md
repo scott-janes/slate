@@ -230,7 +230,8 @@ below it. Ticked, it is **resolved**. In order, it holds:
    root, a renamed one's new path.
 2. **Its text**, on that line and on indented lines below it. Text starting
    `NBD:` (in any case) is a **suggestion** ("no big deal"), which the agent
-   may leave.
+   may leave. Text starting `check: hard:` or `check: soft:` on the checklist
+   line is a [finding of check's](#checks-findings), not the user's.
 3. `> ` and the line it was made on, as it read then (at most 300
    characters of it).
 4. `at: ` and the commit that line is counted in: the change's last commit,
@@ -255,7 +256,7 @@ Where a line of a comment belongs, when it isn't that plain:
   line isn't part of the text, nor is the one in `at\:`. slate writes it where
   a line the user typed would otherwise be a quote, a reply or `at:`. In the
   same way a comment on the whole change that starts with a backtick is
-  written `` \` ``.
+  written `` \` ``, and one that says `check: hard:` itself `\check: hard:`.
 
 A path holding backticks is in a longer run of them, as in markdown, with a
 space inside each end if it starts or ends with one. The line is what follows
@@ -266,7 +267,7 @@ whole file whose own name ends like a line (`notes:3`) is written with line 0
 A comment **blocks Approve** while it is open and isn't a suggestion, whether
 it has replies or not. It is **for the agent** while it is open and the last
 word on it is the user's: one whose last reply is anyone else's waits for the
-user.
+user. A finding of check's is neither.
 
 slate's edits each touch only their own lines: a comment is added after the
 last one, a reply after the comment's other lines, a box ticked, `viewed:`
@@ -349,6 +350,131 @@ viewed: [src/logout.ts@a1b2c3d4e5f6, "src/sign in.ts@a1b2c3d4e5f6"]
 - [ ] `src/logout.ts:12` Clear both tokens.
   > clear(session.token);
   at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+### Check's findings
+
+Check, the agent's own review of its code, writes what it found and nobody
+fixed as comments too: `check: hard:` for a broken rule or requirement,
+`check: soft:` for a judgement call. The mark comes after the location, with
+the text after it on the same line. Everything else is as in any comment.
+
+An open finding waits for the user, and until they decide it blocks nothing,
+is sent to no one, and isn't counted among the open comments. They can:
+
+- **Keep** it: the mark goes, and nothing else, so it is their own comment from
+  then on. Where what is left would read as something else, it gets a `\`
+  (`\NBD:`).
+- **Dismiss** it: it is ticked, with the reply `- you: dismissed`.
+- Reply to it, which also keeps it, so the agent gets both.
+
+#### Example: code-review-findings
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Before:
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` check: hard: `signOut` can fail here, and nothing says so.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+- [ ] `src/session.ts` check: soft: This file does two jobs.
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+Reads as:
+
+```yaml
+viewed: []
+comments:
+  - on: src/logout.ts line 12
+    finding: hard
+    text: "`signOut` can fail here, and nothing says so."
+    suggestion: false
+    blocks: false
+    quote: "clear(session.token);"
+    at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+    resolved: false
+    replies: []
+  - on: src/session.ts
+    finding: soft
+    text: "This file does two jobs."
+    suggestion: false
+    blocks: false
+    quote: none
+    at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+    resolved: false
+    replies: []
+```
+
+After (the first kept, the second dismissed):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` `signOut` can fail here, and nothing says so.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+- [x] `src/session.ts` check: soft: This file does two jobs.
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+  - you: dismissed
+```
+
+### Check's report
+
+What check found in all, fixed since or not, is in its report: a `type: review`
+Page in the plan's `reviews/` with the ticket in its `ticket:` (its id, or a
+link to it). slate links to the last one by file name. A plan built without
+tickets has the last `type: review` Page there, its fulfilment review
+(`…-plan-fulfilment.md`) aside. Two frontmatter keys count what it found:
+
+- `hard`: broken rules and requirements.
+- `soft`: judgement calls.
+
+With both, slate shows them ("check: 0 hard, 2 soft"); without, only the link.
+It reads nothing else of the report.
+
+#### Example: code-review-report
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-logout.md`
+
+Input:
+
+```markdown
+---
+type: review
+project: aeris
+plan: 2026-01-14-auth
+ticket: TICK-003
+created: 2026-01-16
+status: done
+done: 2026-01-16
+hard: 0
+soft: 2
+---
+# Review: TICK-003: Logout
+```
+
+Reads as:
+
+```yaml
+check: { hard: 0, soft: 2 }
 ```
 
 ## Approve

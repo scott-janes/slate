@@ -1,6 +1,7 @@
 // The Code view's keys: `]c` `[c` walk the hunks over every file, `]f` `[f`
 // the files, `j` `k` (and the arrows) the lines; `c` comments on the line in
-// hand, `C` on its file, `v` ticks the file as viewed, `gw`
+// hand, `C` on its file, `v` ticks the file as viewed, `gk` `gx`
+// keep and dismiss check's finding there, `gw`
 // shows what is new since the last review or the whole change, `gc` the
 // files or the commits, `gA`
 // approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
@@ -18,6 +19,8 @@ export type CodeAction =
   | "comment"
   | "comment-file"
   | "viewed"
+  | "keep"
+  | "dismiss"
   | "range"
   | "by-commit"
   | "approve"
@@ -34,6 +37,8 @@ export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "c", action: "comment", label: "comment on the line" },
   { keys: "C", action: "comment-file", label: "comment on the file" },
   { keys: "v", action: "viewed", label: "viewed" },
+  { keys: "gk", action: "keep", label: "keep check's finding" },
+  { keys: "gx", action: "dismiss", label: "dismiss check's finding" },
   { keys: "gw", action: "range", label: "since my last review, or whole" },
   { keys: "gc", action: "by-commit", label: "by file, or by commit" },
   { keys: "gA", action: "approve", label: "approve" },

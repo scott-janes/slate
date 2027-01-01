@@ -62,13 +62,15 @@ export interface CodeComment {
   id: string;
   /** null: on the whole change. */
   location: CodeLocation | null;
-  /** What it says, a nit's `NBD:` left out. */
+  /** What it says, a nit's `NBD:` and a finding's `check:` left out. */
   text: string;
+  /** A finding of check's, and how bad; null: the user's comment. */
+  check: "hard" | "soft" | null;
   /** A suggestion (`NBD:`). */
   nit: boolean;
   /** It holds up Approve. */
   blocking: boolean;
-  /** Request changes sends it: open, and the last word on it is the user's. */
+  /** Request changes sends it: open, no finding, and the last word on it is the user's. */
   for_agent: boolean;
   /** The line it was made on, as it read then. */
   quote: string | null;
@@ -96,6 +98,7 @@ export interface CodeViewed {
 export type ReviewEdit =
   | { kind: "comment"; location: CodeLocation | null; quote: string | null; at: string; text: string }
   | { kind: "reply"; id: string; text: string }
+  | { kind: "keep" | "dismiss"; id: string }
   | { kind: "resolve"; id: string; resolved: boolean }
   | { kind: "viewed"; path: string; viewed: boolean; at: string };
 
@@ -188,4 +191,12 @@ export interface CodeReview {
   anchors: CodeAnchor[];
   /** The ticks of `page` whose file is still the same. */
   viewed: CodeViewed[];
+  check: CheckReport | null;
+}
+
+/** Check's report on the code (slate-core `code_review::CheckReport`). */
+export interface CheckReport {
+  path: string;
+  /** null: it doesn't count them. */
+  findings: { hard: number; soft: number } | null;
 }

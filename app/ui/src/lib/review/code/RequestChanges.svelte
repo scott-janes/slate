@@ -3,6 +3,7 @@
   // change. ⌘↵ sends, <esc> closes the box and keeps the note.
   import { isCmd, keysHere } from "../../platform";
   import type { CodeStore } from "./codeStore.svelte";
+  import { undecided } from "./findings";
   import { isBlank } from "./nit";
 
   interface Props {
@@ -16,7 +17,8 @@
   const nits = $derived(code.forAgent.filter((c) => c.nit).length);
   const comments = $derived(code.forAgent.length - nits);
   /** Open, with the agent's answer last. */
-  const answered = $derived(code.page.comments.filter((c) => !c.resolved && !c.for_agent).length);
+  const answered = $derived(code.page.comments.filter((c) => !c.resolved && !c.for_agent && !undecided(c)).length);
+  const findings = $derived(code.findings.open.length);
   const nothing = $derived(!code.forAgent.length && isBlank(code.changes.note));
   const sends = $derived([comments && many(comments, "comment"), nits && many(nits, "nit")].filter(Boolean).join(" and "));
 
@@ -60,6 +62,7 @@
         <p>{sends ? `Sends ${sends} to the agent that built this.` : "No open comments to send: say here what to change."}</p>
         {#if nits}<p>It may leave a nit.</p>{/if}
         {#if answered}<p>{many(answered, "comment")} the agent has answered {answered === 1 ? "stays" : "stay"} open: reply to send {answered === 1 ? "it" : "them"} too.</p>{/if}
+        {#if findings}<p>{many(findings, "finding")} of check's {findings === 1 ? "isn't" : "aren't"} sent: keep {findings === 1 ? "it" : "one"} to send it.</p>{/if}
       </div>
     </header>
     <div class="px-4 pb-3">

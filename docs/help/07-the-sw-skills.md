@@ -50,7 +50,9 @@ The first row that fits wins: a plan's folder outranks its stage.
   send back.
 - **/sw:check** reviews the change two ways, against the repo's rules and
   against what was asked. Problems become a `## Fixes` list on a review
-  that waits in Awaiting you; a clean review goes to Done.
+  that waits in Awaiting you; a clean review goes to Done. With code reviews
+  on, what it found and build didn't fix is in the code review, for you to
+  [keep or dismiss](09-review-and-history.md#what-check-found).
 - **/sw:triage** sorts the Inbox: each Page gets a category and a stage,
   and the ones worth doing move into a project.
 - **/sw:pickup** starts a session from the latest handoff; **/sw:handoff**

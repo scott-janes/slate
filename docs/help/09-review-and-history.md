@@ -110,6 +110,23 @@ Your comments are on a Page in the plan's `reviews` folder, named like
 answers show in the code review as they come. The Page is never a card, and
 REVIEW doesn't list it with the changed Pages.
 
+### What check found
+
+Before it hands you the code, the agent reviews it itself with `/sw:check`. What
+that found and the agent didn't fix is here too, as dimmed comments marked
+**check**: **hard** for a broken rule or requirement, **soft** for a matter of
+taste.
+
+- **Keep** makes one your own comment, so Request changes sends it. Replying
+  to it does too.
+- **Dismiss** resolves it.
+
+Until you choose, a finding is only there to read: it doesn't hold up Approve,
+isn't sent, and isn't in the numbers beside the files.
+
+Under the files is what check found in all, as in **check: 0 hard, 2 soft**: click
+it for the whole report. **2 to decide** beside it goes to the next finding.
+
 ### One commit at a time
 
 **By file** and **By commit** at the top are two ways to read the same change.
