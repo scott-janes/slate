@@ -225,6 +225,20 @@ describe("Hover in a code review", () => {
     expect(backend.of("code_hover")).toHaveLength(0);
   });
 
+  it("why slate couldn't make a checkout is said once, and the review opens", async () => {
+    await opened({ codeServers: { no_checkout: "a1b2c3d", no_checkout_why: "no space left on device" } });
+    await waitFor(() =>
+      expect(toasts()).toEqual([
+        expect.stringContaining("slate couldn't make a checkout of a1b2c3d for the language server, so there is no hover: no space left on device"),
+      ]),
+    );
+    expect(screen.getByRole("toolbar", { name: "How it is shown" })).toHaveTextContent("No checkout at a1b2c3d: no hover");
+    await userEvent.click(document.querySelector<HTMLElement>("[data-toast] button")!);
+    await show(1);
+    await aWhile();
+    expect(toasts()).toEqual([]);
+  });
+
   it("by commit, asks only about a file no later commit changed", async () => {
     const backend = await opened({
       codeCommits: {

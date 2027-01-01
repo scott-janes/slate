@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
@@ -45,7 +45,8 @@ pub enum LspError {
 
 pub struct Client {
     launch: Launch,
-    root: String,
+    /// The checkout it runs in.
+    pub root: PathBuf,
     patience: Patience,
     child: Mutex<Option<Child>>,
     to: SyncSender<Value>,
@@ -113,7 +114,7 @@ impl Client {
         }
         Ok(Self {
             launch: launch.clone(),
-            root: uri_of(&root.to_string_lossy()),
+            root: root.to_path_buf(),
             patience,
             child: Mutex::new(Some(child)),
             to,
@@ -131,6 +132,7 @@ impl Client {
 
     fn initialize(&self) -> Result<(), LspError> {
         let ended = |why: &str| LspError::Ended(why.to_string());
+        let root = uri_of(&self.root.to_string_lossy());
         let answer = self
             .request(
                 "initialize",
@@ -138,8 +140,8 @@ impl Client {
                     // A server ends by itself when slate is gone.
                     "processId": std::process::id(),
                     "clientInfo": { "name": "slate", "version": env!("CARGO_PKG_VERSION") },
-                    "rootUri": self.root,
-                    "workspaceFolders": [{ "uri": self.root, "name": "review" }],
+                    "rootUri": root,
+                    "workspaceFolders": [{ "uri": root, "name": "review" }],
                     "initializationOptions": self.launch.options(),
                     "capabilities": {
                         "general": { "positionEncodings": ["utf-16"] },
@@ -251,9 +253,11 @@ impl Client {
         self.kill();
     }
 
-    /// Ends it, and what it started, at once.
+    /// Ends it, and what it started, at once. It is gone when this returns,
+    /// also when something else is ending it.
     pub fn kill(&self) {
-        let Some(mut child) = self.child.locked().take() else {
+        let mut held = self.child.locked();
+        let Some(mut child) = held.take() else {
             return;
         };
         // Before it is waited for: until then its group's id is its own.

@@ -250,7 +250,7 @@
         </SettingRow>
       {/if}
     {/each}
-    <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it." for="setting-idle">
+    <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it. A code review's language server that nobody asks anything for as long stops too, until you next hover." for="setting-idle">
       <input
         id="setting-idle"
         class="field w-20"

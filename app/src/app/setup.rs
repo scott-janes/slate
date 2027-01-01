@@ -187,7 +187,8 @@ pub fn run(
             let _ = handle.set(app.handle().clone());
             let handle = app.handle().clone();
             {
-                // Idle agent sessions end after `[agents] idle_minutes`;
+                // Idle agent sessions, and language servers nobody asks
+                // anything, end after `[agents] idle_minutes`;
                 // merged worktrees and done plans' sessions go at start and
                 // once a day.
                 let handle = handle.clone();
@@ -211,6 +212,7 @@ pub fn run(
                         state
                             .agents
                             .reap_idle(slate_core::presence::now_seconds(), idle);
+                        state.servers.stop_idle(idle);
                     }
                 });
             }

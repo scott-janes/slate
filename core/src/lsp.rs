@@ -4,7 +4,8 @@
 //! says (`lsp/hover.rs`), where a definition is (`lsp/definition.rs`), and
 //! here [`Servers`], those running for the code reviews that are open: one per
 //! checkout, commit and server, started when a review opens and stopped when
-//! the last review using it closes.
+//! the last review using it closes, or when nobody has asked it anything for a
+//! while ([`Servers::stop_idle`]): the next question then starts it again.
 //!
 //! A program only ever comes from the built-in table or the user's own
 //! `config.toml`, never from a Page or a repository. A server answers about
@@ -18,8 +19,9 @@ mod framing;
 mod hover;
 mod table;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -30,12 +32,16 @@ use crate::code_diff::{self, CodeDiffError, Sha};
 use crate::code_review::ReviewHead;
 use crate::runner::CommandRunner;
 use crate::sync::Locked;
+use crate::worktrees::canonical;
 use client::Client;
 
 pub use client::LspError;
 pub use definition::Definition;
 pub use hover::HoverPart;
 pub use table::{Found, Launch, Programs, ServerRow, ServerSettings, find, rows, server_of};
+
+/// How long the servers in a checkout get to be gone ([`Servers::leave`]).
+const GONE: Duration = Duration::from_secs(10);
 
 /// How long a server gets before it counts as not answering.
 #[derive(Debug, Clone, Copy)]
@@ -70,9 +76,11 @@ pub struct CodeServers {
     pub paths: Vec<String>,
     /// The servers it would need that aren't on this computer.
     pub missing: Vec<MissingServer>,
-    /// The commit (shortened) no checkout is at, so the servers the change
-    /// has can't start.
+    /// The commit (shortened) no checkout is at, so the servers that are
+    /// here for the change can't start.
     pub no_checkout: Option<String>,
+    /// Why slate couldn't make one.
+    pub no_checkout_why: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -117,6 +125,8 @@ struct Running {
     client: Option<Arc<Client>>,
     /// It ended by itself once, and was started again.
     restarted: bool,
+    /// When it was last asked something, in seconds.
+    asked: i64,
 }
 
 #[derive(Default)]
@@ -134,17 +144,52 @@ struct State {
     quit: bool,
 }
 
+/// The time now, in seconds since the epoch.
+pub type Now = Arc<dyn Fn() -> i64 + Send + Sync>;
+
 /// The language servers of every window's open code review.
-#[derive(Default)]
 pub struct Servers {
     patience: Patience,
+    now: Now,
     state: Mutex<State>,
 }
 
+impl Default for Servers {
+    fn default() -> Self {
+        Self::new(Patience::default(), Arc::new(crate::presence::now_seconds))
+    }
+}
+
+/// Whether a server would run for `code`, had it a checkout: one of its files
+/// has one that is on this computer and not off.
+pub fn has_server(
+    code: &ReviewHead,
+    settings: &BTreeMap<String, ServerSettings>,
+    programs: &Programs,
+) -> bool {
+    let servers = code.files.iter().filter_map(|(path, _)| server_of(path));
+    let servers: HashSet<_> = servers.map(|(server, _)| server).collect();
+    servers
+        .into_iter()
+        .any(|s| matches!(find(s, settings, programs, None), Found::At(_)))
+}
+
+impl State {
+    /// Stops `clients` in the background.
+    fn stop(&mut self, clients: Vec<Arc<Client>>) {
+        self.stopping.retain(|c| c.strong_count() > 0);
+        self.stopping.extend(clients.iter().map(Arc::downgrade));
+        for client in clients {
+            std::thread::spawn(move || client.stop());
+        }
+    }
+}
+
 impl Servers {
-    pub fn new(patience: Patience) -> Self {
+    pub fn new(patience: Patience, now: Now) -> Self {
         Self {
             patience,
+            now,
             state: Mutex::default(),
         }
     }
@@ -165,25 +210,9 @@ impl Servers {
         holder: &str,
         turn: u64,
         code: &ReviewHead,
-        settings: &std::collections::BTreeMap<String, ServerSettings>,
+        settings: &BTreeMap<String, ServerSettings>,
         programs: &Programs,
     ) -> CodeServers {
-        let Some(checkout) = &code.checkout else {
-            self.replace(holder, turn, HashMap::new());
-            let on = |(path, _): &(String, String)| {
-                server_of(path).is_some_and(|(s, _)| !settings.get(s.name).is_some_and(|s| s.off))
-            };
-            if !code.files.iter().any(on) {
-                return CodeServers::default();
-            }
-            return CodeServers {
-                no_checkout: Some(
-                    Sha::parse(&code.head)
-                        .map_or_else(|| code.head.clone(), |sha| sha.short().to_string()),
-                ),
-                ..CodeServers::default()
-            };
-        };
         let mut found = HashMap::new();
         let mut files = HashMap::new();
         let mut out = CodeServers::default();
@@ -193,7 +222,7 @@ impl Servers {
             };
             let found = found
                 .entry(server.name)
-                .or_insert_with(|| find(server, settings, programs, Some(checkout)));
+                .or_insert_with(|| find(server, settings, programs, code.checkout.as_deref()));
             match found {
                 Found::Off => {}
                 Found::Missing { program } => {
@@ -206,6 +235,10 @@ impl Servers {
                     }
                 }
                 Found::At(launch) => {
+                    let Some(checkout) = &code.checkout else {
+                        out.no_checkout = Sha::parse(&code.head).map(|s| s.short().to_string());
+                        continue;
+                    };
                     if !client::is_inside(checkout, path) {
                         continue;
                     }
@@ -259,18 +292,69 @@ impl Servers {
         });
         let mut new = Vec::new();
         for key in wanted {
-            if !state.running.contains_key(&key) {
-                new.push(key.clone());
-            }
-            let running = state.running.entry(key).or_default();
+            let running = state.running.entry(key.clone()).or_default();
             running.holders.insert(holder.to_string());
+            // Also one stopped for being idle.
+            if running.client.is_none() {
+                new.push(key);
+            }
         }
-        state.stopping.retain(|c| c.strong_count() > 0);
-        state.stopping.extend(unused.iter().map(Arc::downgrade));
-        for client in unused {
-            std::thread::spawn(move || client.stop());
-        }
+        state.stop(unused);
         new
+    }
+
+    /// Stops those nobody has asked anything for `minutes`; the next question
+    /// starts one again. How many.
+    pub fn stop_idle(&self, minutes: u32) -> usize {
+        let now = (self.now)();
+        let mut state = self.state.locked();
+        let mut idle = Vec::new();
+        for running in state.running.values_mut() {
+            let due = now - running.asked >= i64::from(minutes) * 60;
+            // Another holder of it is a question still waiting for its answer.
+            let free = |c: &Arc<Client>| Arc::strong_count(c) == 1;
+            if due && running.client.as_ref().is_some_and(free) {
+                idle.extend(running.client.take());
+            }
+        }
+        let stopped = idle.len();
+        state.stop(idle);
+        stopped
+    }
+
+    /// Ends every server in `checkout`, which is about to be removed, and
+    /// forgets the files windows could ask them about. Returns once they are
+    /// gone; false when they aren't in time.
+    pub fn leave(&self, checkout: &Path) -> bool {
+        let checkout = canonical(checkout);
+        let inside = |dir: &Path| canonical(dir) == checkout;
+        let mut ending = {
+            let mut state = self.state.locked();
+            for files in state.files.values_mut() {
+                files.retain(|_, source| !inside(&source.key.checkout));
+            }
+            let mut ending: Vec<_> = state.stopping.iter().filter_map(Weak::upgrade).collect();
+            state.running.retain(|key, running| {
+                let leaves = inside(&key.checkout);
+                if leaves {
+                    ending.extend(running.client.take());
+                }
+                !leaves
+            });
+            ending
+        };
+        ending.retain(|client| inside(&client.root));
+        let (done, ended) = mpsc::channel::<()>();
+        for client in ending {
+            let done = done.clone();
+            std::thread::spawn(move || {
+                client.stop();
+                drop(done);
+            });
+        }
+        drop(done);
+        // Nothing is sent: it is over when every thread has dropped its end.
+        ended.recv_timeout(GONE) == Err(RecvTimeoutError::Disconnected)
     }
 
     /// What is at `at` of the file at `path` in the review window `holder`
@@ -399,8 +483,11 @@ impl Servers {
                 let Some(running) = state.running.get_mut(key) else {
                     return Ok(None);
                 };
+                running.asked = (self.now)();
                 match &running.client {
                     Some(client) => client.clone(),
+                    // Removed since: that is no fault of the server's.
+                    None if !key.checkout.is_dir() => return Ok(None),
                     None => match Client::start(&key.launch, &key.checkout, self.patience) {
                         Ok(client) => running.client.insert(Arc::new(client)).clone(),
                         Err(why) => return Err(give_up(&mut state, key, &why)),
@@ -471,6 +558,5 @@ fn give_up(state: &mut State, key: &Key, why: &str) -> LspError {
 
 /// Whether `dir` is the checkout at `checkout`, or in it.
 fn is_under(dir: &Path, checkout: &Path) -> bool {
-    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    real(dir).starts_with(real(checkout))
+    canonical(dir).starts_with(canonical(checkout))
 }

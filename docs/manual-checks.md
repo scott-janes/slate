@@ -87,7 +87,12 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     Uninstall or rename one: one toast names it, on the first review only.
     While a server runs (`ps`, the Task Manager), close the review, then quit
     with one open: it and what it started (`node`, `cargo`) are gone. Check out
-    another commit in the repo: the top says No checkout.
+    another commit in the repo and open the review again: hover still works,
+    from `.worktrees/review-…` in the repo. Approve with a second window on the
+    same review: that folder is gone and the servers with it (on Windows too,
+    where a running one would hold it). With End idle sessions after at 1, leave
+    a review open two minutes: its servers are gone, and the next hover starts
+    them.
 14. **Go to definition in a code review**, with the same servers: hold cmd
     (Ctrl on Linux and Windows) and click a name defined in another file: that
     file opens at the line, in the middle and marked, and a long one scrolls

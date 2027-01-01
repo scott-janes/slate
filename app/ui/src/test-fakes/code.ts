@@ -60,7 +60,7 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
     }
     case "open_code_servers":
       F.shown(args.space);
-      return { paths: [], missing: [], no_checkout: null, ...F.options.codeServers } satisfies CodeServers;
+      return { paths: [], missing: [], no_checkout: null, no_checkout_why: null, ...F.options.codeServers } satisfies CodeServers;
     case "close_code_servers":
       return null;
     case "code_hover":

@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use slate_core::lsp::{Found, Launch, Programs, ServerSettings, find, rows, server_of};
+use slate_core::code_review::ReviewHead;
+use slate_core::lsp::{Found, Launch, Programs, ServerSettings, find, has_server, rows, server_of};
 use slate_core::runner::SystemRunner;
 use support::TempSpace;
 
@@ -240,6 +241,27 @@ fn settings_lists_every_server_with_what_is_found() {
             ),
         ]
     );
+}
+
+#[test]
+fn a_change_has_a_server_when_one_of_its_files_has_one_that_is_here_and_on() {
+    let dir = tempfile::tempdir().unwrap();
+    program(dir.path(), "gopls");
+    let here = programs(dir.path(), &[dir.path()]);
+    let has = |files: &[&str], settings| {
+        let of = ReviewHead {
+            head: "a1b2c3d".into(),
+            files: files.iter().map(|f| (f.to_string(), "".into())).collect(),
+            repo: dir.path().to_path_buf(),
+            checkout: None,
+        };
+        has_server(&of, &settings, &here)
+    };
+
+    assert!(has(&["notes.md", "a.rs", "b.go"], BTreeMap::new()));
+    assert!(!has(&["notes.md", "a.rs"], BTreeMap::new()));
+    assert!(!has(&["b.go"], set("gopls", "", true)));
+    assert!(!has(&["b.go"], set("gopls", "nowhere", false)));
 }
 
 const PLAN: &str = "projects/app/plans/2026-01-14-auth/plan.md";

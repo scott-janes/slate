@@ -34,6 +34,8 @@ export interface CodeServers {
   missing: MissingServer[];
   /** The commit, shortened, that no checkout is at: no server runs. */
   no_checkout: string | null;
+  /** Why slate couldn't make one. */
+  no_checkout_why: string | null;
 }
 
 /** What the user set of a server (slate-core `lsp::ServerSettings`, `[code_review.servers.<name>]`). */

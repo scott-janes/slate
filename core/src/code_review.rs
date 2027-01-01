@@ -12,7 +12,8 @@
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
 //! What check said of the code is `code_review/report.rs`, and the checkout a
-//! language server reads it in `code_review/checkout.rs`.
+//! language server reads it in `code_review/checkout.rs`, which
+//! `code_review/worktree.rs` makes when there is none.
 //! Reading it commit by commit is `code_review/commits.rs`, and the user's
 //! settings for it `code_review/settings.rs`.
 
@@ -25,6 +26,7 @@ mod edits;
 mod page;
 mod report;
 mod settings;
+mod worktree;
 
 use std::path::{Path, PathBuf};
 

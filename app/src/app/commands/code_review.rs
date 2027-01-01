@@ -109,7 +109,8 @@ pub fn edit_code_review(
 }
 
 /// Approves the code of the Page at `path`, which goes to Done; returns its
-/// card after. Refused when there is more to see than `seen`.
+/// card after. Refused when there is more to see than `seen`. The worktrees
+/// slate made for the review go in the background.
 #[tauri::command]
 pub fn approve_code_review(
     window: WebviewWindow,
@@ -119,9 +120,11 @@ pub fn approve_code_review(
     seen: Seen,
 ) -> CommandResult<PageCard> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
+    let card = on_space(&window, &state, &space, |s| {
         s.approve_code_review(&path, &seen, today)
-    })
+    })?;
+    super::sweep::review_approved(window.app_handle(), space, path);
+    Ok(card)
 }
 
 /// Sends the code of the Page at `path` back to the agent that built it: the

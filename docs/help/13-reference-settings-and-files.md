@@ -32,7 +32,8 @@ to find a setting by what it does.
   system's own. Automatic is WezTerm when it is installed (a new tab in the
   running WezTerm), else the system's: Terminal, your desktop's, or Windows
   Terminal (PowerShell without it).
-- **End idle sessions after**: minutes (30).
+- **End idle sessions after**: minutes (30). Also for the language servers of
+  an open code review, which start again when you next hover.
 - **Steps**: each sw step (Grill, Write spec, Build, Tickets, Pickup,
   Triage) runs with the agent and model set on its row, else the default
   agent and that agent's default model. Each agent's **Model** picker

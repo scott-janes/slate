@@ -81,7 +81,8 @@ The commands and seams are in AGENTS.md; this is the detail.
   `options.changesHeld` is why Request changes starts no agent,
   `options.codeRounds` what changed since the last round and its commit, and a
   comment's `now` where slate-core follows its line to;
-  `options.codeServers` is what opening it says of the language servers and
+  `options.codeServers` is what opening it says of the language servers (and of
+  a checkout that couldn't be made) and
   `options.codeHovers` and `options.codeDefinitions` what they say of a symbol;
   jsdom has no layout, so a test of those sets `document.caretPositionFromPoint`;
   to answer as an agent would, change `backend.codePages` and send a change of

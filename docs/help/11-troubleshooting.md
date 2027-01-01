@@ -55,8 +55,13 @@ language server is there:
 - "doesn't run, so there is no hover": the program ended twice by itself, and
   what it said last is in the brackets. For Rust that is often a missing
   component: `rustup component add rust-analyzer`. Fix it and restart slate.
-- **No checkout at …: no hover**: check out that commit in the project's repo,
-  and open the review again.
+- **No checkout at …: no hover**: slate couldn't make a worktree at that
+  commit, and a message said why. If something else is at
+  `.worktrees/review-…` in the repo, move it away. Or check out that commit in
+  the repo yourself. Then open the review again.
+- "Kept a review worktree with uncommitted changes": you approved, and the
+  worktree slate had made for the review has changes in it. Take what you want
+  from it, then `git worktree remove --force` it in the repo.
 
 ## A Page changed outside slate
 

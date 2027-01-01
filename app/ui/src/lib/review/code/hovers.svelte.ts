@@ -3,8 +3,9 @@
 // opens, and stops them when it closes (slate-core `lsp.rs`). They know the
 // code as it is at the review's last commit, so only the new side is asked
 // about, and of a commit's files those no later one changed. A server that
-// isn't installed, or doesn't run, is said once, until the window closes; no
-// checkout at that commit shows in the toolbar.
+// isn't installed, or doesn't run, is said once, until the window closes, and so
+// is why slate couldn't make a checkout at that commit; that there is none shows
+// in the toolbar.
 import { api, type CodeFile, type CodeServers, type HoverPart, type MissingServer } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
@@ -78,6 +79,8 @@ export class Hovers {
       if (!newest()) return;
       this.servers = servers;
       for (const server of servers.missing) this.tell(missing(server), this.deps.notice);
+      const why = servers.no_checkout_why;
+      if (why) this.tell(`slate couldn't make a checkout of ${servers.no_checkout} for the language server, so there is no hover: ${why}`, this.deps.report);
     } catch (e) {
       if (newest()) this.tell(message(e), this.deps.report);
     }

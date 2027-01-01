@@ -1,7 +1,8 @@
 //! What a language server needs of a code review (`crate::lsp`): the files
 //! of the change as they are at its last commit, and a checkout of the
 //! project's repository at that commit. That is the ticket's own worktree
-//! when it is at it, else the repository's folder. Uncommitted changes don't
+//! when it is at it, else the repository's folder, else one made for it
+//! (`code_review/worktree.rs`). Uncommitted changes don't
 //! rule a checkout out: the server is given the change's files from git, and
 //! only what it reads besides them is as it is on disk.
 
@@ -21,7 +22,9 @@ pub struct ReviewHead {
     /// Each changed file there with a text to show: its path from the
     /// checkout's root, and that text.
     pub files: Vec<(String, String)>,
-    /// The root of a checkout at that commit.
+    /// Its project's repository, as `_config.md` has it.
+    pub repo: PathBuf,
+    /// The root of a checkout at that commit: the ticket's worktree or `repo`.
     pub checkout: Option<PathBuf>,
 }
 
@@ -52,13 +55,14 @@ impl Space {
         Ok(ReviewHead {
             files: shown.map(|f| (f.path, f.head)).collect(),
             head: diff.head,
+            repo: range.repo,
             checkout,
         })
     }
 }
 
 /// The root of the checkout `folder` is in, when that is at the commit `head`.
-fn root_at(runner: &dyn CommandRunner, folder: &Path, head: &str) -> Option<PathBuf> {
+pub(super) fn root_at(runner: &dyn CommandRunner, folder: &Path, head: &str) -> Option<PathBuf> {
     let git = Git {
         runner,
         repo: folder,

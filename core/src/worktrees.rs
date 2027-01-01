@@ -7,9 +7,13 @@
 //! repo's `info/exclude` (written once), so the main checkout stays clean.
 //! A worktree goes once its branch is merged into the base (`git branch
 //! --merged`: a squash merge isn't seen) and its ticket is Done, with its
-//! branch, unless it has uncommitted changes ([`Space::sweep_worktrees`]). Every git call goes through [`CommandRunner`].
+//! branch, unless it has uncommitted changes ([`Space::sweep_worktrees`]). A
+//! code review's `review-<sha>` (`code_review/worktree.rs`) is beside them, on
+//! no branch, so neither [`list`] nor the sweep has it. Every git call goes
+//! through [`CommandRunner`].
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::page_cards::{Column, ticket_id};
@@ -30,9 +34,9 @@ pub struct Worktree {
     pub created: bool,
 }
 
-/// What a sweep of merged worktrees did: the worktrees it removed (with
-/// their branches), those it kept for their uncommitted changes, and what
-/// failed (the sweep goes on past each).
+/// What removing worktrees did: the worktrees it removed (merged
+/// ones with their branches), those it kept for their uncommitted changes, and what
+/// failed (it goes on past each).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct WorktreeSweep {
     pub removed: Vec<PathBuf>,
@@ -113,41 +117,93 @@ pub fn exclude(runner: &dyn CommandRunner, repo: &Path) -> Result<bool, String> 
     Ok(true)
 }
 
-/// slate's worktrees of `repo` (those in its `.worktrees/`), from `git
-/// worktree list`; each `created: false`. One whose folder is gone (git
-/// marks it `prunable`) is left out.
-pub fn list(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Worktree>, String> {
-    let git = Git { runner, repo };
-    let out = git
+/// A worktree in the repo's `.worktrees/`, as git has it.
+pub(crate) struct Entry {
+    /// The name of its folder there.
+    pub name: OsString,
+    /// Its commit, in full.
+    pub head: String,
+    /// None: it is on no branch.
+    pub branch: Option<String>,
+    /// Its folder isn't there any more.
+    pub gone: bool,
+    /// By the user, or by git until it is made.
+    pub locked: bool,
+}
+
+/// Every worktree in `repo`'s `.worktrees/`, from `git worktree list`.
+pub(crate) fn entries(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Entry>, String> {
+    let out = Git { runner, repo }
         .ok(&["worktree", "list", "--porcelain"])
         .map_err(git_err)?;
     let folder = canonical(&repo.join(FOLDER));
-    let mut found = Vec::new();
-    for entry in out.split("\n\n") {
-        let path = entry.lines().find_map(|l| l.strip_prefix("worktree "));
-        let branch = entry
-            .lines()
-            .find_map(|l| l.strip_prefix("branch refs/heads/"));
-        let gone = entry.lines().any(|l| l.starts_with("prunable"));
-        if let (Some(path), Some(branch)) = (path, branch)
-            && !gone
-            && Path::new(path).is_dir()
-            && canonical(Path::new(path)).starts_with(&folder)
-        {
+    let entry = |entry: &str| {
+        let value = |key: &str| entry.lines().find_map(|l| l.strip_prefix(key));
+        let path = Path::new(value("worktree ")?);
+        // Its own links are resolved by git already; the folder may be gone.
+        (canonical(path.parent()?) == folder).then(|| Entry {
+            name: path.file_name().unwrap_or_default().to_os_string(),
+            head: value("HEAD ").unwrap_or_default().to_string(),
+            branch: value("branch refs/heads/").map(str::to_string),
+            gone: value("prunable").is_some() || !path.is_dir(),
+            locked: value("locked").is_some(),
+        })
+    };
+    Ok(out.split("\n\n").filter_map(entry).collect())
+}
+
+/// slate's worktrees of `repo` (those in its `.worktrees/` on a branch), each
+/// `created: false`. One whose folder is gone is left out.
+pub fn list(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Worktree>, String> {
+    let on_branch = |e: Entry| {
+        Some(Worktree {
             // Under `repo` as given (git names it with links resolved).
-            let name = Path::new(path).file_name().unwrap_or_default();
-            found.push(Worktree {
-                path: repo.join(FOLDER).join(name),
-                branch: branch.to_string(),
-                created: false,
-            });
+            path: repo.join(FOLDER).join(e.name),
+            branch: e.branch.filter(|_| !e.gone)?,
+            created: false,
+        })
+    };
+    Ok(entries(runner, repo)?
+        .into_iter()
+        .filter_map(on_branch)
+        .collect())
+}
+
+/// Removes the worktree at `path`, which slate made, unless it has
+/// uncommitted changes, untracked files too; what git ignores goes with it.
+/// Whether it is gone; `swept` says what else.
+pub(crate) fn remove(
+    runner: &dyn CommandRunner,
+    repo: &Path,
+    path: &Path,
+    swept: &mut WorktreeSweep,
+) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // Asked here, as git goes by the user's `status.showUntrackedFiles`.
+    let status =
+        Git { runner, repo: path }.ok(&["status", "--porcelain", "--untracked-files=normal"]);
+    match status {
+        Ok(s) if s.trim().is_empty() => {}
+        Ok(_) => {
+            swept.dirty.push(path.to_path_buf());
+            return false;
+        }
+        Err(e) => {
+            swept.errors.push(format!("{name} not removed: {e}"));
+            return false;
         }
     }
-    Ok(found)
+    let at = path.display().to_string();
+    if let Err(e) = (Git { runner, repo }).ok(&["worktree", "remove", &at]) {
+        swept.errors.push(format!("{name} not removed: {e}"));
+        return false;
+    }
+    swept.removed.push(path.to_path_buf());
+    true
 }
 
 /// `path` with links resolved (macOS's `/var` is `/private/var`), else as given.
-fn canonical(path: &Path) -> PathBuf {
+pub(crate) fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
@@ -392,25 +448,7 @@ impl Space {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            let status = Git {
-                runner,
-                repo: &wt.path,
-            }
-            .ok(&["status", "--porcelain"]);
-            match status {
-                Ok(s) if s.trim().is_empty() => {}
-                Ok(_) => {
-                    swept.dirty.push(wt.path);
-                    continue;
-                }
-                Err(e) => {
-                    swept.errors.push(format!("{name} not removed: {e}"));
-                    continue;
-                }
-            }
-            let at = wt.path.display().to_string();
-            if let Err(e) = git.ok(&["worktree", "remove", &at]) {
-                swept.errors.push(format!("{name} not removed: {e}"));
+            if !remove(runner, repo, &wt.path, swept) {
                 continue;
             }
             // Merged into the base (checked above): -D, as the main
@@ -420,7 +458,6 @@ impl Space {
                     .errors
                     .push(format!("{name}'s branch {} not deleted: {e}", wt.branch));
             }
-            swept.removed.push(wt.path);
         }
         Ok(())
     }

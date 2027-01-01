@@ -111,8 +111,11 @@ Settings → Agents → **Language servers** shows which are found, and is where
 set another command for one or switch it off.
 
 - It needs the code on disk at the change's last commit: the ticket's own
-  worktree, or the project's repo folder. If neither is, the top says **No
-  checkout at a1b2c3d: no hover**, and there are no definitions either.
+  worktree, or the project's repo folder. If neither is, slate makes a git
+  worktree for it, `.worktrees/review-a1b2c3d` in the repo, and removes it
+  when you approve, unless it has uncommitted changes. If it can't make one, the
+  top says **No checkout at a1b2c3d: no hover**, and there are no definitions
+  either.
 - Just after opening, a server is still reading the repo, and a name may show
   nothing yet. Try it again a little later.
 - Old lines never show anything. In **By commit**, nor do files that a later

@@ -129,7 +129,8 @@ is `space-format/` (start at its `index.md`).
   `feat/<plan topic>-<NN>-<ticket topic>`), off the base on trunk or its
   blocker's branch on stacked, reused once made, for a ready ticket only;
   `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
-  reads `git worktree list`; `Space::sweep_worktrees` removes each one
+  reads `git worktree list` (a code review's `review-<sha>` is on no branch, so
+  not in it); `Space::sweep_worktrees` removes each one
   whose branch is merged into the base (`git branch --merged`) and whose
   ticket (found from the folder name in any plan) is Done, with its
   branch, keeping (and reporting, `WorktreeSweep`) one with uncommitted
@@ -340,14 +341,25 @@ is `space-format/` (start at its `index.md`).
   `Settings`. `code_review/checkout.rs` (`Space::code_review_head`) gives the
   language servers the changed files as they are at the last commit, and the
   root of a checkout at it: the ticket's worktree, else the repo's folder,
-  else none. Uncommitted changes don't rule one out.
+  else none. Uncommitted changes don't rule one out. With none, and a server
+  that would run (`lsp::has_server`), `code_review/worktree.rs` makes one
+  (`Space::review_worktree`): `.worktrees/review-<sha>`, detached, with the
+  repo's hooks off. One that git lists there, on no branch and at that commit,
+  is used again; anything else of that name is left as it is, and the review
+  opens with no hover. `Space::remove_review_worktrees`, after Approve, removes
+  those at the commits the ticket and the review's Page name, except one with
+  uncommitted changes or at the head of another review that waits in the Space.
+  Making and removing take turns.
   Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
 - `lsp.rs` is the language servers, for hover and go to definition in a code
   review. `Servers` is those running: one process per checkout, commit and
   command, held by the windows whose open review uses it (`open`, `close`,
   `stop_all`), started again once when it ends by itself and then given up
-  until slate quits. A window can only ask about the files `open` was given for
+  until slate quits. `stop_idle` stops those asked nothing for Settings' idle
+  minutes, which the next question starts again; `leave` ends those in a
+  checkout about to be removed, in every window, and waits until they are
+  gone. A window can only ask about the files `open` was given for
   it, and those its definitions opened (`hover`, `definition`), which the
   server is told from git's text (`didOpen`); other files it reads from disk,
   which uncommitted changes make differ. `lsp/table.rs` is the built-in
@@ -519,7 +531,8 @@ is `space-format/` (start at its `index.md`).
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
     after); what it kept for uncommitted changes is one toast, what failed
-    an error toast.
+    an error toast. `review_approved` does the same for a code review's own
+    worktrees.
   - `ticket_runs.rs` `TicketRuns`, the plans' parallel and continuous
     runs under way (in `State`, lost on quit): `start` starts what core's
     `tickets_to_start` says (a parallel run's tickets as

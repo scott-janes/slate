@@ -161,6 +161,45 @@ fn a_ticket_waiting_for_its_code_review_keeps_its_worktree() {
     assert_eq!(sweep("done"), (0, vec![dirs[0].clone()]));
 }
 
+/// They go when their review is approved (`code_review_worktree.rs`).
+#[test]
+fn a_code_reviews_worktree_is_left_alone_and_a_plan_named_review_is_not() {
+    let (env, repo, dirs) = setup_in("plans/review-tools");
+    assert!(dirs[0].ends_with(".worktrees/review-tools-TICK-001"));
+    commit(&dirs[0], "one", "TICK-001: one");
+    git(&repo, &["merge", "--quiet", "--ff-only", "feat/t1"]);
+    ticket_in(&env, "plans/review-tools", 1, "done");
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let review = repo.join(format!(".worktrees/review-{}", &head[..7]));
+    let at = review.to_str().unwrap();
+    git(&repo, &["worktree", "add", "--quiet", "--detach", at]);
+    // Work of the user's own in one, merged.
+    let own = repo.join(".worktrees/review-a1b2c3d");
+    let at = own.to_str().unwrap();
+    git(&repo, &["worktree", "add", "--quiet", "-b", "own", at]);
+    let space = env.spaces().default_space().clone();
+
+    let swept = space
+        .sweep_worktrees(&env.home(), &SystemRunner::default())
+        .unwrap();
+
+    assert_eq!(
+        swept,
+        WorktreeSweep {
+            removed: vec![dirs[0].clone()],
+            ..WorktreeSweep::default()
+        }
+    );
+    assert!(review.join("readme").is_file() && own.join("readme").is_file());
+    // Nor does such a plan's ticket lose its own.
+    let again = space.ticket_worktree(
+        "plans/review-tools/tickets/TICK-002-t2.md",
+        &env.home(),
+        &SystemRunner::default(),
+    );
+    assert!(!again.unwrap().created);
+}
+
 #[test]
 fn a_worktree_whose_ticket_slate_cant_find_is_kept() {
     let (env, repo, dirs) = setup();

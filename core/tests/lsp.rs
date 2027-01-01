@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -21,6 +22,8 @@ const HEAD: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 struct Env {
     dir: tempfile::TempDir,
     servers: Arc<Servers>,
+    /// The time, in seconds.
+    now: Arc<AtomicI64>,
 }
 
 impl Drop for Env {
@@ -53,9 +56,13 @@ fn env(says: &Value) -> Env {
 }
 
 fn env_waiting(says: &Value, patience: Patience) -> Env {
+    let now = Arc::new(AtomicI64::new(1_000_000));
+    let clock = now.clone();
+    let clock = Arc::new(move || clock.load(Ordering::Relaxed));
     let env = Env {
         dir: tempfile::tempdir().unwrap(),
-        servers: Arc::new(Servers::new(patience)),
+        servers: Arc::new(Servers::new(patience, clock)),
+        now,
     };
     std::fs::create_dir_all(env.checkout().join("src")).unwrap();
     std::fs::write(env.checkout().join("src/a b.rs"), "on disk\n").unwrap();
@@ -80,6 +87,7 @@ impl Env {
         ReviewHead {
             head: HEAD.into(),
             files: files.iter().map(file).collect(),
+            repo: self.checkout(),
             checkout: Some(self.checkout()),
         }
     }
@@ -488,6 +496,92 @@ fn without_a_checkout_or_when_overtaken_nothing_starts() {
 
     assert_eq!(env.hover(1, 0).unwrap(), []);
     assert_eq!(env.starts(), 0);
+}
+
+#[test]
+fn a_server_nobody_asks_for_the_idle_minutes_stops_until_the_next_question() {
+    let env = env(&json!({ "hover": { "0:0": { "contents": "yes" }, "0:1": "crash once" } }));
+    let after = |minutes: i64| env.now.fetch_add(minutes * 60, Ordering::Relaxed);
+    env.open();
+    env.hover(1, 0).unwrap();
+    after(9);
+    assert_eq!(env.servers.stop_idle(10), 0);
+    // Asked again, it has as long again.
+    env.hover(1, 0).unwrap();
+    after(9);
+    assert_eq!(env.servers.stop_idle(10), 0);
+    assert!(env.is_running());
+
+    // However often, that isn't ending by itself.
+    for started in 1..=3 {
+        after(10);
+        assert!(wait_for(|| env.servers.stop_idle(10) == 1));
+        assert!(env.is_gone());
+        assert_eq!(env.servers.stop_idle(10), 0);
+        assert_eq!(env.starts(), started);
+        assert_eq!(env.hover(1, 0).unwrap(), [text("yes")]);
+    }
+    assert!(wait_for(|| env.told("exit").len() == 3));
+    // It still gets its second chance.
+    assert_eq!(env.hover(1, 1).unwrap(), []);
+    assert_eq!(env.hover(1, 0).unwrap(), [text("yes")]);
+
+    // A review opened (again) starts it, before anything is asked.
+    after(10);
+    assert!(wait_for(|| env.servers.stop_idle(10) == 1));
+    env.open();
+    assert!(wait_for(|| env.starts() == 6));
+}
+
+#[test]
+fn a_server_still_answering_isnt_idle() {
+    let patience = Patience {
+        start: Duration::from_secs(20),
+        answer: Duration::from_secs(3),
+    };
+    let env = env_waiting(&json!({ "hover": { "0:0": "hang" } }), patience);
+    env.open();
+    std::thread::scope(|scope| {
+        scope.spawn(|| env.hover(1, 0).unwrap());
+        assert!(wait_for(|| env.told("textDocument/hover").len() == 1));
+        assert_eq!(env.servers.stop_idle(0), 0);
+    });
+    // No minutes at all: as soon as nobody waits for it.
+    assert!(wait_for(|| env.servers.stop_idle(0) == 1));
+    assert!(env.is_gone());
+}
+
+#[test]
+fn a_checkout_that_goes_ends_its_servers_first_and_no_server_is_given_up_for_it() {
+    let env = env(&json!({ "stubborn": true, "hover": { "0:0": { "contents": "yes" } } }));
+    env.open();
+    env.open_as("other", &env.head(&[("src/a b.rs", "fn é() {}\n")]));
+    env.hover(1, 0).unwrap();
+
+    assert!(env.servers.leave(env.dir.path()));
+    assert!(env.is_running(), "only those in the checkout itself");
+    // One that is being stopped already is waited for too.
+    env.servers.close("other");
+    env.servers.close("main");
+    assert!(env.servers.leave(&env.checkout()));
+    assert!(env.is_gone());
+
+    env.open();
+    env.hover(1, 0).unwrap();
+    assert!(env.servers.leave(&env.checkout()));
+    assert!(env.is_gone());
+    assert_eq!(env.hover(1, 0).unwrap(), [], "nothing to ask");
+
+    // Removed by hand while its server was stopped.
+    env.open();
+    env.hover(1, 0).unwrap();
+    assert!(wait_for(|| env.servers.stop_idle(0) == 1));
+    assert!(env.is_gone());
+    let away = env.dir.path().join("away");
+    std::fs::rename(env.checkout(), &away).unwrap();
+    assert_eq!(env.hover(1, 0).unwrap(), []);
+    std::fs::rename(&away, env.checkout()).unwrap();
+    assert_eq!(env.hover(1, 0).unwrap(), [text("yes")]);
 }
 
 /// A review of `src/a b.rs` in a checkout that is a real repository, with

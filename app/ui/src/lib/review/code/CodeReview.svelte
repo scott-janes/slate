@@ -245,7 +245,7 @@
           <button aria-pressed={byCommit} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
         </span>
         {#if code.hovers.noCheckout}
-          <span class="text-2xs text-chrome-muted" title="Hover and go to definition ask a language server, which needs the repo's folder, or the ticket's worktree, to be at the last commit of this change"
+          <span class="text-2xs text-chrome-muted" title="Hover and go to definition ask a language server, which needs a checkout at the last commit of this change: the repo's folder, the ticket's worktree, or one slate makes"
             >No checkout at <span class="font-mono">{code.hovers.noCheckout}</span>: no hover</span
           >
         {/if}
