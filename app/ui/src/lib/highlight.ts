@@ -1,6 +1,7 @@
-// Code highlighting for the preview with Shiki, loaded on first use: the
-// core, the JavaScript regex engine (no wasm) and each language only when a
-// Page has a block in it. Colours are the theme's `--code-*` variables
+// Code highlighting with Shiki, for the preview and code reviews
+// (`review/code/highlight.svelte.ts`), loaded on first use: the core, the
+// JavaScript regex engine (no wasm) and each language only when there is
+// code in it to show. Colours are the theme's `--code-*` variables
 // (themes.ts), so switching theme needs no re-highlighting.
 import type { HighlighterCore, LanguageRegistration, ThemeRegistrationRaw } from "shiki/core";
 
@@ -30,6 +31,8 @@ const GRAMMARS: Record<string, Grammar> = {
 
 const ALIASES: Record<string, string> = {
   ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
   js: "javascript",
   mjs: "javascript",
   cjs: "javascript",
@@ -43,11 +46,12 @@ const ALIASES: Record<string, string> = {
   py: "python",
   golang: "go",
   yml: "yaml",
+  htm: "html",
   md: "markdown",
   patch: "diff",
 };
 
-/** The Shiki id for a fence's language, or null if it isn't offered. */
+/** The Shiki id for a fence's language or a file's extension, or null if it isn't offered. */
 export function languageOf(lang: string): string | null {
   const name = lang.trim().toLowerCase();
   const id = ALIASES[name] ?? name;
@@ -80,6 +84,12 @@ const THEME: ThemeRegistrationRaw = {
 /** How long Shiki may take over a line (ms): its own half second leaves code uncoloured on a busy machine. */
 const TIME_LIMIT = 5_000;
 
+/** What highlighting goes by, whatever the language. */
+export const OPTIONS = { theme: THEME.name!, tokenizeTimeLimit: TIME_LIMIT };
+
+/** The colour of text that is nothing in particular. */
+export const PLAIN = v("fg");
+
 let highlighter: Promise<HighlighterCore> | undefined;
 const loading = new Map<string, Promise<void>>();
 
@@ -94,6 +104,14 @@ function load(): Promise<HighlighterCore> {
   return highlighter;
 }
 
+/** Shiki, with the language `id` (from `languageOf`) loaded. */
+export async function shikiWith(id: string): Promise<HighlighterCore> {
+  const shiki = await load();
+  if (!loading.has(id)) loading.set(id, GRAMMARS[id]().then((m) => shiki.loadLanguage(m.default)));
+  await loading.get(id);
+  return shiki;
+}
+
 /**
  * `code` highlighted as fence language `lang`: the inner HTML of a `<code>`
  * (one `<span class="line">` per line). Null when the language isn't offered.
@@ -101,10 +119,8 @@ function load(): Promise<HighlighterCore> {
 export async function highlight(code: string, lang: string): Promise<string | null> {
   const id = languageOf(lang);
   if (!id) return null;
-  const shiki = await load();
-  if (!loading.has(id)) loading.set(id, GRAMMARS[id]().then((m) => shiki.loadLanguage(m.default)));
-  await loading.get(id);
-  const html = shiki.codeToHtml(code.replace(/\n$/, ""), { lang: id, theme: "slate", tokenizeTimeLimit: TIME_LIMIT });
+  const shiki = await shikiWith(id);
+  const html = shiki.codeToHtml(code.replace(/\n$/, ""), { lang: id, ...OPTIONS });
   const pre = document.createElement("template");
   pre.innerHTML = html;
   return pre.content.querySelector("code")?.innerHTML ?? null;

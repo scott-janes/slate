@@ -3,7 +3,9 @@
 // line with comments shows wherever it is. Counted from the hunks alone, as
 // ranges of the file's inline rows (`../rows.ts`), so a file's height is
 // known before its rows are made and only the parts near the screen make
-// theirs. Also which row a line is, and the other way round.
+// theirs. Side by side a hunk's removed and added lines share rows ("pairs"):
+// the same parts, counted in those. Also which row a line is, and the other
+// way round.
 import type { CodeFile } from "../../api";
 import { linesOf } from "../../diff";
 
@@ -18,7 +20,7 @@ const PIECE = 200;
 export const ROW = 20;
 export const GAP = 26;
 
-/** A part of the file's inline rows, `from` up to `to`: shown, or a gap. */
+/** A part of the file's rows, `from` up to `to`: shown, or a gap (always counted in inline rows). */
 export interface Segment {
   kind: "rows" | "gap";
   from: number;
@@ -39,8 +41,26 @@ export function headLines(file: CodeFile): string[] {
   return lines;
 }
 
-/** The segments of `file`. A rows segment ends after each row in `marks` (rows with something under them), which are always shown. */
-export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly number[] = []): Segment[] {
+/** The row side by side that the inline row `row` is in. */
+export function pairOf(file: CodeFile, row: number): number {
+  let removed = 0;
+  let shared = 0;
+  for (const h of file.hunks) {
+    const into = row - (h.new_start + removed);
+    if (into < 0) break;
+    if (into < h.old.length) return row - shared;
+    if (into < h.old.length + h.new.length) return row - shared - h.old.length;
+    removed += h.old.length;
+    shared += Math.min(h.old.length, h.new.length);
+  }
+  return row - shared;
+}
+
+/**
+ * The segments of `file`, inline or side by side (`split`). A rows segment ends after each row in `marks` (inline rows with
+ * something under them), which are always shown.
+ */
+export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly number[] = [], split = false): Segment[] {
   const out: Segment[] = [];
   const add = (kind: Segment["kind"], from: number, to: number) => {
     if (to <= from) return;
@@ -79,12 +99,15 @@ export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly numbe
   });
   unchanged(row, headLines(file).length - line, !file.hunks.length, true);
 
+  const drawn = (row: number) => (split ? pairOf(file, row) : row);
+  const ends = marks.map(drawn).sort((a, b) => a - b);
   return out.flatMap((s) => {
     if (s.kind === "gap") return s;
     const pieces: Segment[] = [];
-    for (let from = s.from; from < s.to; ) {
-      const mark = marks.find((m) => m >= from) ?? s.to;
-      const to = Math.min(from + PIECE, mark + 1, s.to);
+    const last = drawn(s.to);
+    for (let from = drawn(s.from); from < last; ) {
+      const end = ends.find((m) => m >= from) ?? last;
+      const to = Math.min(from + PIECE, end + 1, last);
       pieces.push({ kind: "rows", from, to });
       from = to;
     }
@@ -93,6 +116,36 @@ export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly numbe
 }
 
 export const heightOf = (s: Segment) => (s.kind === "gap" ? GAP : (s.to - s.from) * ROW);
+
+/** How many columns a line takes, about: a tab to the next fourth, a wide character (CJK, emoji) two. */
+function columns(text: string): number {
+  let n = 0;
+  for (const c of text) n += c === "\t" ? 4 - (n % 4) : c >= "\u1100" ? 2 : 1;
+  return n;
+}
+
+/** The columns of the longest line shown. */
+export function widestOf(file: CodeFile, segments: Segment[]): number {
+  const gaps = segments.filter((s) => s.kind === "gap");
+  let row = 0;
+  let widest = 0;
+  const see = (lines: string[]) => {
+    for (const text of lines) {
+      if (!gaps.some((g) => g.from <= row && row < g.to)) widest = Math.max(widest, columns(text));
+      row++;
+    }
+  };
+  const head = headLines(file);
+  let line = 0;
+  for (const h of file.hunks) {
+    see(head.slice(line, h.new_start));
+    see(h.old);
+    see(h.new);
+    line = h.new_start + h.new.length;
+  }
+  see(head.slice(line));
+  return widest;
+}
 
 /** The shown row after (or before) `row`, over the gaps; null at the end. No row: the first (or last). */
 export function stepRow(segments: Segment[], row: number | null, by: 1 | -1): number | null {

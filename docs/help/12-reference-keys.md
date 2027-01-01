@@ -38,7 +38,7 @@ Keybindings.
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
 | `SPC g s` | sync the Space: pull (fast-forward only), then push |
-| `SPC g d` | REVIEW's diff inline or side by side |
+| `SPC g d` | REVIEW's diff, or a code review's, inline or side by side |
 | `SPC ,` or `⌘,` | Settings |
 | `SPC ?` or `F1` | Help, at Start here |
 | `⌘⇧O` | switch Space |

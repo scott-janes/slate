@@ -64,7 +64,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC a s` | `agent-pick` | Run with an agent… | Run menu | — |
 | `SPC a o` | `agent-run-options` | Run with options… | Run button's ▾ on a plan, WRITE's ⋯ | — (TICK-008, parallel ticket runs) |
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
-| `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
+| `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side, a code review's header columns button |
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
 | `SPC =` | `format` | Format Page | WRITE header brush | — |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
@@ -172,6 +172,7 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `c` | `code-review.comment` | comment on the line | the line's + button |
 | `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
+| `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
 | `gA` | `code-review.approve` | approve | header Approve |
 | `gR` | `code-review.request-changes` | request changes | header Request changes |

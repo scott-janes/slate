@@ -8,6 +8,7 @@
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import type { CodeFile } from "../../api";
   import type { CodeStore } from "./codeStore.svelte";
+  import type { Highlights } from "./highlight.svelte";
   import { isLarge } from "./codeStore.svelte";
   import CodeRows from "./CodeRows.svelte";
   import { dirOf, nameOf, statusOf } from "./files";
@@ -19,8 +20,9 @@
     file: CodeFile;
     /** Its place in the change. */
     at: number;
+    highlights: Highlights;
   }
-  let { code, file, at }: Props = $props();
+  let { code, file, at, highlights }: Props = $props();
 
   const NO_TEXT = {
     binary: "A binary file: slate doesn't show it.",
@@ -33,7 +35,7 @@
   const inHand = $derived(code.file === at);
   const whole = $derived(code.openedOf(file).whole);
   const said = $derived(code.saidOn(at).head);
-  const box = $derived(code.boxAt(at, null));
+  const box = $derived(code.boxOn(at));
 
   /** Instead of a diff, when there is none. */
   const note = $derived.by(() => {
@@ -76,7 +78,7 @@
       <button class="btn btn-quiet btn-sm" onclick={() => code.fold(file, false)}>Show</button>
     </p>
   {:else}
-    <CodeRows {code} {file} {at} />
+    <CodeRows {code} {file} {at} {highlights} />
   {/if}
 </section>
 

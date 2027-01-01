@@ -57,7 +57,9 @@ has none). From then on:
 3. The files that changed are on the left, their diffs on the right. The
    buttons above step through the files and the changes. Only the lines
    around a change show: **Show 40 unchanged lines** opens a gap, **Whole
-   file** the rest. Deleted files and very large diffs start folded.
+   file** the rest. Deleted files and very large diffs start folded. The
+   columns button at the top puts the old code beside the new.
+   Slide sideways over long lines to read the rest of them.
 4. Say what you think of it: see [Comments on the code](#comments-on-the-code).
 5. Tick **Viewed** on a file you have read: it folds, and the list
    counts it.

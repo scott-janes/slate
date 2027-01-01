@@ -48,17 +48,14 @@ export async function formatOpenPage(w: AppWindow) {
   }
 }
 
-/** SPC g d: REVIEW's diff side by side or inline (in REVIEW). */
+/** SPC g d: REVIEW's diff side by side or inline (in REVIEW): the code review that is open, else the Pages'. */
 export function toggleInline(w: AppWindow) {
   if (w.mode !== "review") {
     void w.setMode("review");
     return;
   }
-  if (w.codeShown) {
-    w.toasts.info("A code review always shows inline");
-    return;
-  }
-  w.review.inline = !w.review.inline;
+  if (w.codeShown) w.code.split = !w.code.split;
+  else w.review.inline = !w.review.inline;
 }
 
 /** SPC g g: the Space's full log, in REVIEW's sidebar. */

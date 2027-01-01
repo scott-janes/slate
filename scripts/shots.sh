@@ -80,6 +80,7 @@ SCREENS="
 16-review|mode=review&steps=focus:view,key:],key:c,wait:300
 16b-review-inline|mode=review&steps=focus:view,key:SPACE,key:g,key:d,wait:300
 16d-review-code|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:],key:c,wait:300
+16g-review-code-split|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:SPACE,key:g,key:d,wait:600
 16e-review-code-comment|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:j,key:c,type:Say%20why%20in%20the%20commit.,wait:300
 16c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
 20-insights|mode=insights&steps=focus:view,wait:400

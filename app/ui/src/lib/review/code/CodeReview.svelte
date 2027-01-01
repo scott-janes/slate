@@ -2,16 +2,18 @@
   // A code review, in REVIEW: what a ticket's (or plan's) build changed in
   // its project's repository, from the commit before its first to its last, or
   // after a round only what is new since (`gw` goes from one to the other).
-  // The files on the left, their inline diffs on the right, with what has
+  // The files on the left, their diffs on the right (inline, or side by side
+  // with `SPC g d`), with what has
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
   // ticks it as viewed; `gA` approves it all (`Approve.svelte` asks first when
   // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. The state is the
   // window's `CodeStore` (`ctx.code`).
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+  import Columns2Icon from "@lucide/svelte/icons/columns-2";
   import CodeIcon from "@lucide/svelte/icons/code-xml";
   import type { ModeViewProps } from "../../modes";
   import { pressFrom } from "../../press";
@@ -20,6 +22,7 @@
   import CodeFileDiff from "./CodeFileDiff.svelte";
   import FileList from "./FileList.svelte";
   import RequestChanges from "./RequestChanges.svelte";
+  import { Highlights } from "./highlight.svelte";
   import { CODE_KEYS, LINE_ARROWS } from "./keys";
   import Threads from "./Threads.svelte";
 
@@ -29,6 +32,8 @@
   const files = $derived(code.files);
   const counts = $derived(files.reduce((c, f) => ({ added: c.added + f.added, removed: c.removed + f.removed }), { added: 0, removed: 0 }));
   const asking = $derived(code.approval.asking);
+  /** The height (px) of a file's header, which stays over its lines. */
+  const HEAD = 36;
   const short = (sha: string) => sha.slice(0, 7);
 
   let host = $state<HTMLElement>();
@@ -37,7 +42,17 @@
 
   /** On the whole change, or on a file that isn't in it. */
   const said = $derived(code.saidOn(null).head);
-  const box = $derived(code.boxAt(null, null));
+  const box = $derived(code.boxOn(null));
+
+  /** The colours of its code, while it is open. */
+  const highlights = $derived.by(() => {
+    void code.selected;
+    return new Highlights();
+  });
+  $effect(() => {
+    const open = highlights;
+    return () => open.stop();
+  });
 
   /** `gw`: the other range, staying at the file in hand, or at the one on screen once that was scrolled away. */
   function otherRange() {
@@ -68,6 +83,32 @@
       list?.follow();
     });
   });
+
+  // The layouts differ in height: the line in hand, or the first one on screen when that was scrolled away, stays where it is.
+  let stays: { file: number; row: number; top: number } | null = null;
+  $effect.pre(() => {
+    void code.split;
+    untrack(() => {
+      stays = onScreenLine();
+      code.kept = stays;
+    });
+  });
+  $effect(() => {
+    void code.split;
+    if (!stays || !scroller) return;
+    const line = scroller.querySelector<HTMLElement>(`[data-code-file="${stays.file}"] [data-row="${stays.row}"]`);
+    if (line) scroller.scrollTop += line.getBoundingClientRect().top - stays.top;
+  });
+  function onScreenLine(): typeof stays {
+    const view = scroller?.getBoundingClientRect();
+    if (!scroller || !view) return null;
+    const top = (line: HTMLElement) => line.getBoundingClientRect().top;
+    const shows = (line: HTMLElement) => top(line) >= view.top + HEAD && top(line) < view.bottom;
+    const inHand = scroller.querySelector<HTMLElement>("[data-in-hand]");
+    const line = inHand && shows(inHand) ? inHand : [...scroller.querySelectorAll<HTMLElement>("[data-row]")].find(shows);
+    const file = line?.closest<HTMLElement>("[data-code-file]")?.dataset.codeFile;
+    return line ? { file: Number(file), row: Number(line.dataset.row), top: top(line) } : null;
+  }
 
   const handle = reviewKeys(
     () => CODE_KEYS,
@@ -150,6 +191,14 @@
           <ChevronDownIcon size={14} strokeWidth={1.5} />
         </button>
       </span>
+      <button
+        class="titlebar-icon"
+        aria-label="Side by side"
+        aria-pressed={code.split}
+        title="{code.split ? 'Inline' : 'Side by side'} (SPC g d)"
+        data-action="diff-inline"
+        onclick={() => ctx.run?.("diff-inline")}><Columns2Icon size={14} strokeWidth={1.5} /></button
+      >
       <button class="btn btn-secondary btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
       <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
       <button
@@ -191,7 +240,7 @@
           <section class="code-change" aria-label="On the whole change"><Threads {code} threads={said} {box} /></section>
         {/if}
         {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
-          <CodeFileDiff {code} {file} {at} />
+          <CodeFileDiff {code} {file} {at} {highlights} />
         {:else}
           <div class="space-y-3 py-8 text-center text-chrome-muted">
             {#if code.round.onlyNew}

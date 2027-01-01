@@ -1,7 +1,7 @@
 <script lang="ts">
   // One comment of a code review with its replies: who wrote each, its text
   // as it was typed (never as HTML), Reply and Resolve. Away from its line
-  // it says which it is or was on, with that line as it read then, and when
+  // (or under a removed one beside the line that replaced it) it says which it is or was on, with that line as it read then, and when
   // it is outdated: the line was changed or removed since. A resolved one
   // is a single line until it is shown, a suggestion (`NBD:`) has a nit badge
   // and is calmer.
@@ -21,6 +21,8 @@
   /** What it is on, when its place doesn't say. */
   const where = $derived.by(() => {
     const on = thread.location;
+    // Side by side it is under a row of two lines.
+    if (on?.old && thread.row !== null && code.split) return whereOf(on);
     if (!on || thread.row !== null || (on.line === null && thread.file !== null)) return null;
     return thread.file === null && on.line !== null ? `${on.path}, ${whereOf(on)}` : whereOf(on);
   });

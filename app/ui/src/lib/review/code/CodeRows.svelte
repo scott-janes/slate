@@ -1,47 +1,95 @@
 <script lang="ts">
-  // A file's inline diff in a code review: both line numbers, removed lines
-  // above added ones with the changed words marked, and the unchanged lines
-  // away from a change folded into "Show 40 lines" gaps. The rows are made
+  // A file's diff in a code review. Inline: both line numbers, removed lines
+  // above added ones. Side by side (`code.split`): as it was on the left, as
+  // it is on the right. The changed words are marked, the code is coloured
+  // once that is worked out (`highlight.svelte.ts`), and the unchanged lines
+  // away from a change are folded into "Show 40 lines" gaps. The rows are made
   // when a part of them is first drawn (`Lazy.svelte`); the comments under a
-  // row are always there, so their height is never guessed. A click takes a
-  // line in hand; the line in hand, and the one under the mouse, have a
-  // button to comment on them. What a repository holds is shown as text,
-  // never as HTML.
+  // row are always there, so their height is never guessed. Lines never wrap,
+  // for the same reason: side by side both halves stay on screen, and one
+  // scrollbar moves the text in both, so a narrow pane still shows them. A
+  // click takes a line in hand; the line in hand, and the one under the mouse,
+  // have a button to comment on them: in the left half on a removed line as it
+  // was, on an unchanged one as it is. What a repository holds is shown as
+  // text, never as HTML.
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnfoldVerticalIcon from "@lucide/svelte/icons/unfold-vertical";
   import type { CodeFile } from "../../api";
-  import { inlineRows } from "../rows";
+  import { type InlineRow, type Row, inlineRows, sideBySide } from "../rows";
+  import CodeText from "./CodeText.svelte";
   import Lazy from "./Lazy.svelte";
   import type { CodeStore } from "./codeStore.svelte";
-  import { GAP, ROW, heightOf } from "./segments";
+  import type { Highlights } from "./highlight.svelte";
+  import { GAP, ROW, type Segment, heightOf, pairOf, rowOfLine, widestOf } from "./segments";
   import Threads from "./Threads.svelte";
+  import type { Thread } from "./threads";
 
   interface Props {
     code: CodeStore;
     file: CodeFile;
     /** Its place in the change. */
     at: number;
+    highlights: Highlights;
   }
-  let { code, file, at }: Props = $props();
+  let { code, file, at, highlights }: Props = $props();
 
+  type Half = "old" | "now";
+  /** A line as it is drawn: a row, or half of one. */
+  type Line = Pick<InlineRow, "kind" | "hunk" | "text" | "pieces"> & { row: number; numbers: (number | "")[]; was: boolean; n: number; half?: Half };
+
+  const split = $derived(code.split);
   const segments = $derived(code.segmentsAt(at));
-  const said = $derived(code.saidOn(at).rows);
+  /** Which drawn row an inline row (a line) is in. */
+  const drawn = (row: number) => (split ? pairOf(file, row) : row);
+  /** What is said under each drawn row. */
+  const said = $derived.by(() => {
+    const all = new Map<number, Thread[]>();
+    for (const [row, threads] of [...code.saidOn(at).rows].sort(([a], [b]) => a - b)) all.set(drawn(row), [...(all.get(drawn(row)) ?? []), ...threads]);
+    return all;
+  });
+  const boxRow = $derived(code.boxRow(at));
   /** The hunk and the row in hand, when this file is. */
   const hunk = $derived(code.file === at ? code.hunk : null);
   const inHand = $derived(code.file === at ? code.row : null);
-  let hovered = $state<number | null>(null);
+  /** The line under the mouse. */
+  let hovered = $state<string | null>(null);
+  /** The half a selection began in: it takes none of the other's text. */
+  let selecting = $state<Half | null>(null);
+  /** How far the text is scrolled sideways (px). */
+  let aside = $state(0);
+
   // Read only inside a drawn part: a derived nobody reads isn't computed.
   const rows = $derived(inlineRows(file.base, file.head, file.hunks));
+  const pairs = $derived(sideBySide(file.base, file.head, file.hunks));
+  const before = $derived(highlights.of(file.old_path ?? file.path, file.base));
+  const after = $derived(highlights.of(file.path, file.head));
   const marker = { same: " ", del: "-", add: "+" } as const;
 
-  const rowUnder = (e: Event): number | null => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset.row;
-    return row === undefined ? null : Number(row);
-  };
+  function inlineLine({ kind, hunk, n, old, text, pieces }: InlineRow, row: number): Line {
+    const was = kind === "del";
+    return { kind, hunk, text, pieces, row, was, n, numbers: was ? [n, ""] : [old ?? "", n] };
+  }
+
+  /** A half of a row side by side; null: nothing is there. */
+  function halfLine({ hunk, left, right }: Row, half: Half): Line | null {
+    const was = half === "old";
+    const side = was ? left : right;
+    if (!side) return null;
+    const row = hunk === null ? rowOfLine(file, right!.n, false) : rowOfLine(file, side.n, was);
+    return { kind: hunk === null ? "same" : was ? "del" : "add", hunk, text: side.text, pieces: side.pieces, row: row!, was, n: side.n, numbers: [side.n], half };
+  }
+
+  const shows = (s: Segment, row: number | null) => row !== null && drawn(row) >= s.from - 1 && drawn(row) < s.to;
+  const keyOf = (line: { row: number | string; half?: string }) => `${line.row}${line.half ?? ""}`;
+  const lineUnder = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset;
+  function hover(e: MouseEvent) {
+    const line = lineUnder(e);
+    hovered = line?.row ? keyOf({ row: line.row, half: line.half }) : null;
+  }
   function click(e: MouseEvent) {
-    const row = rowUnder(e);
+    const row = lineUnder(e)?.row;
     // Not at the end of selecting some of the text.
-    if (row !== null && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, row);
+    if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row));
   }
   function comment(row: number) {
     code.goToLine(at, row);
@@ -49,53 +97,84 @@
   }
 </script>
 
-<div class="code-rows" role="group" aria-label="Changes in {file.path}" style:--code-row="{ROW}px" style:--code-gap="{GAP}px">
-  <!-- The keys move the line in hand (`j` `k`): a click is the mouse's way. -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_mouse_events_have_key_events -->
-  <div class="code-lines" onclick={click} onmouseover={(e) => (hovered = rowUnder(e))} onmouseleave={() => (hovered = null)}>
-    {#each segments as s (`${s.kind}:${s.from}`)}
-      {#if s.kind === "gap"}
-        <button class="code-gap" onclick={() => code.showMore(file, { gap: s })}>
-          <UnfoldVerticalIcon size={12} strokeWidth={1.5} aria-hidden="true" /> Show {s.to - s.from} unchanged lines
-        </button>
-      {:else}
-        <Lazy height={heightOf(s)} now={inHand !== null && inHand >= s.from - 1 && inHand < s.to}>
-          {#each rows.slice(s.from, s.to) as row, i (i)}
-            {const here = $derived(s.from + i)}
-            <div
-              class={["code-row", row.kind !== "same" && row.kind, row.hunk !== null && row.hunk === hunk && "current", here === inHand && "in-hand"]}
-              data-kind={row.kind}
-              data-row={here}
-              data-in-hand={here === inHand ? "" : undefined}
-            >
-              {#if here === inHand || here === hovered}
-                <button
-                  class="code-add"
-                  aria-label="Comment on this line"
-                  title="Comment on this line (c)"
-                  data-action="code-review.comment"
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    comment(here);
-                  }}><PlusIcon size={12} strokeWidth={2.5} aria-hidden="true" /></button
-                >
-              {/if}
-              <span class="code-n">{row.kind === "del" ? row.n : (row.old ?? "")}</span>
-              <span class="code-n">{row.kind === "del" ? "" : row.n}</span>
-              <span class="code-mark">{marker[row.kind]}</span>
-              <span class="code-text"
-                >{#if row.pieces}{#each row.pieces as p, k (k)}<span class={p.changed ? "word" : undefined}>{p.text}</span>{/each}{:else}{row.text}{/if}</span
-              >
-            </div>
-          {/each}
-        </Lazy>
-        {const under = $derived(said.get(s.to - 1))}
-        {const box = $derived(code.boxAt(at, s.to - 1))}
-        {#if under || box}
-          <div class="code-said"><Threads {code} threads={under ?? []} {box} /></div>
+{#snippet drawLine(line: Line)}
+  {const held = $derived(line.row === inHand)}
+  <div
+    class={["code-row", line.half, line.kind !== "same" && line.kind, line.hunk !== null && line.hunk === hunk && "current", held && "in-hand"]}
+    data-kind={line.kind}
+    data-row={line.row}
+    data-half={line.half}
+    data-in-hand={held ? "" : undefined}
+  >
+    <!-- An unchanged line in hand is in both halves: one button will do. -->
+    {#if hovered === keyOf(line) || (held && !(line.was && line.kind === "same"))}
+      <button
+        class="code-add"
+        aria-label="Comment on this line"
+        title="Comment on this line (c)"
+        data-action="code-review.comment"
+        onclick={(e) => {
+          e.stopPropagation();
+          comment(line.row);
+        }}><PlusIcon size={12} strokeWidth={2.5} aria-hidden="true" /></button
+      >
+    {/if}
+    {#each line.numbers as n, i (i)}<span class="code-n">{n}</span>{/each}
+    <span class="code-mark">{marker[line.kind]}</span>
+    <span class="code-clip"><CodeText text={line.text} pieces={line.pieces} tints={(line.was ? before : after).lines[line.n - 1]} /></span>
+  </div>
+{/snippet}
+
+<div
+  class={["code-rows", split && "split"]}
+  role="group"
+  aria-label="Changes in {file.path}"
+  style:--code-row="{ROW}px"
+  style:--code-gap="{GAP}px"
+  style:--code-widest={split ? `${widestOf(file, segments)}ch` : undefined}
+  style:--code-aside="{aside}px"
+  onscroll={(e) => (aside = e.currentTarget.scrollLeft)}
+>
+  <div class="code-wide">
+    <!-- The keys move the line in hand (`j` `k`): a click is the mouse's way. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_mouse_events_have_key_events -->
+    <div
+      class={["code-lines", selecting && `from-${selecting}`]}
+      onclick={click}
+      onmousedown={(e) => (selecting = (lineUnder(e)?.half as Half | undefined) ?? null)}
+      onmouseover={hover}
+      onmouseleave={() => (hovered = null)}
+    >
+      {#each segments as s (`${split ? "split" : "inline"}:${s.kind}:${s.from}`)}
+        {#if s.kind === "gap"}
+          <button class="code-gap" onclick={() => code.showMore(file, { gap: s })}>
+            <UnfoldVerticalIcon size={12} strokeWidth={1.5} aria-hidden="true" /> Show {s.to - s.from} unchanged lines
+          </button>
+        {:else}
+          <Lazy height={heightOf(s)} now={shows(s, inHand) || (code.kept?.file === at && shows(s, code.kept.row))}>
+            {#if split}
+              {#each pairs.slice(s.from, s.to) as pair, i (i)}
+                <div class="code-pair">
+                  {#each ["old", "now"] as const as half (half)}
+                    {const line = $derived(halfLine(pair, half))}
+                    {#if line}{@render drawLine(line)}{:else}<div class={["code-row none", half]}></div>{/if}
+                  {/each}
+                </div>
+              {/each}
+            {:else}
+              {#each rows.slice(s.from, s.to) as row, i (i)}
+                {@render drawLine(inlineLine(row, s.from + i))}
+              {/each}
+            {/if}
+          </Lazy>
+          {const under = $derived(said.get(s.to - 1))}
+          {const box = $derived(boxRow !== null && drawn(boxRow) === s.to - 1 ? code.box : null)}
+          {#if under || box}
+            <div class="code-said"><Threads {code} threads={under ?? []} {box} /></div>
+          {/if}
         {/if}
-      {/if}
-    {/each}
+      {/each}
+    </div>
   </div>
 </div>
 
@@ -106,7 +185,7 @@
     font: 12.5px / var(--code-row) var(--font-mono);
   }
   /* As wide as the longest line, so a changed line's colour reaches its end. */
-  .code-lines {
+  .code-wide {
     width: max-content;
     min-width: 100%;
   }
@@ -133,9 +212,41 @@
     text-align: center;
     user-select: none;
   }
-  .code-text {
-    padding-right: 16px;
-    color: var(--editor-fg);
+  /* Side by side: as much wider than the screen as the longest line is than its half (62px are the number and the mark), so there is
+     that much to scroll, while the lines stay and only their text moves. */
+  .split .code-wide {
+    width: calc(100cqw + max(0px, var(--code-widest) + 78px - 50cqw));
+  }
+  .split .code-lines {
+    position: sticky;
+    left: 0;
+    width: 100cqw;
+  }
+  .code-pair {
+    display: flex;
+  }
+  .code-pair .code-row {
+    width: 50%;
+    flex: none;
+  }
+  .code-pair .code-row.old {
+    border-right: var(--line);
+  }
+  .code-pair .code-row.none {
+    background: var(--chrome-sidebar);
+  }
+  .code-pair .code-clip {
+    flex: 1;
+    min-width: 0;
+    overflow: clip;
+  }
+  .code-pair .code-clip > :global(.code-text) {
+    display: inline-block;
+    transform: translateX(calc(-1 * var(--code-aside)));
+  }
+  .from-old .now,
+  .from-now .old {
+    user-select: none;
   }
   .code-row.del {
     background: color-mix(in srgb, var(--diff-del) 16%, transparent);
@@ -175,15 +286,6 @@
     width: 100cqw;
     border-block: var(--line);
     background: var(--chrome-bg);
-  }
-  .word {
-    border-radius: 2px;
-  }
-  .del .word {
-    background: color-mix(in srgb, var(--diff-del) 35%, transparent);
-  }
-  .add .word {
-    background: color-mix(in srgb, var(--diff-add) 32%, transparent);
   }
   .code-gap {
     display: flex;

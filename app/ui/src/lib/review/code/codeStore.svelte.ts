@@ -68,6 +68,10 @@ export class CodeStore {
   row = $state<number | null>(null);
   /** The last move: to a hunk, a line, a file's top or that of them all. A new one each time, so the view scrolls there again. */
   move = $state.raw<{ to: "hunk" | "line" | "file" | "top" } | null>(null);
+  /** Side by side (`SPC g d`), not inline. Rows are counted inline in both: a row is one line. */
+  split = $state(false);
+  /** A line to draw wherever it is: the one kept in its place from one layout to the other. */
+  kept = $state.raw<Place | null>(null);
   /** Files folded or unfolded by hand, by path. */
   private folds = $state<Record<string, boolean>>({});
   /** What of each file is shown beside its hunks, by path. */
@@ -278,14 +282,16 @@ export class CodeStore {
   }
 
   /** The parts of the file at `at`, each row with something under it ending one. */
-  segmentsAt(at: number): Segment[] {
+  segmentsAt(at: number, split = this.split): Segment[] {
     const file = this.files[at];
     const marks = new Set(this.saidOn(at).rows.keys());
-    if (this.boxPlace?.file === at && this.boxPlace.row !== null) marks.add(this.boxPlace.row);
+    const box = this.boxRow(at);
+    if (box !== null) marks.add(box);
     return segmentsOf(
       file,
       this.openedOf(file),
       [...marks].sort((a, b) => a - b),
+      split,
     );
   }
 
@@ -321,11 +327,11 @@ export class CodeStore {
     this.row = to ? (startsOf(to)[hunk] ?? null) : null;
   }
 
-  /** `j` / `k`: the next or previous line shown, on into the next or previous file that shows any, stopping at the ends. */
+  /** `j` / `k`: the next or previous line shown (side by side too a change's removed lines, then its added ones), on into the next or previous file that shows any, stopping at the ends. */
   moveLine(by: 1 | -1): void {
     for (let at = this.file, row = this.row; this.files[at]; at += by, row = null) {
       if (!this.showsRows(at)) continue;
-      const next = stepRow(this.segmentsAt(at), row, by);
+      const next = stepRow(this.segmentsAt(at, false), row, by);
       if (next !== null) return this.goToLine(at, next);
     }
   }
@@ -386,9 +392,14 @@ export class CodeStore {
     }
   }
 
-  /** The box for a new comment, when it is there. */
-  boxAt(file: number | null, row: number | null): Box | null {
-    return this.boxPlace?.file === file && this.boxPlace.row === row ? this.box : null;
+  /** The box for a new comment, when it is on the whole file at `file` (null: on the whole change). */
+  boxOn(file: number | null): Box | null {
+    return this.boxPlace?.file === file && this.boxPlace.row === null ? this.box : null;
+  }
+
+  /** The row of the file at `at` that box is under. */
+  boxRow(at: number): number | null {
+    return this.boxPlace?.file === at ? this.boxPlace.row : null;
   }
 
   /** `c`: a comment on the line in hand, or on its file when no line of that shows. */

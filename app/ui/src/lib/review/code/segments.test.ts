@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { CodeFile } from "../../api";
 import { countLines, diffLines } from "../../diff";
-import { inlineRows } from "../rows";
-import { hunkAt, lineAt, rowOfLine, segmentsOf, startsOf, stepRow } from "./segments";
+import { inlineRows, sideBySide } from "../rows";
+import { hunkAt, lineAt, pairOf, rowOfLine, segmentsOf, startsOf, stepRow, widestOf } from "./segments";
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
 const text = (l: string[]) => l.map((x) => `${x}\n`).join("");
@@ -117,5 +117,39 @@ describe("a code review's file", () => {
     expect([stepRow(parts, 13, 1), stepRow(parts, 14, 1), stepRow(parts, 34, 1), stepRow(parts, null, 1)]).toEqual([14, 28, null, 6]);
     expect([stepRow(parts, 29, -1), stepRow(parts, 28, -1), stepRow(parts, 6, -1), stepRow(parts, null, -1)]).toEqual([28, 14, null, 34]);
     expect([6, 9, 14, 30, 31, 34].map((r) => hunkAt(changed, r))).toEqual([0, 0, 0, 0, 1, 1]);
+  });
+
+  it("side by side shows the same lines, in the rows a hunk's two sides share", () => {
+    const pairs = sideBySide(changed.base, changed.head, changed.hunks);
+    expect(pairs).toHaveLength(41);
+    inlineRows(changed.base, changed.head, changed.hunks).forEach((r, i) => {
+      const pair = pairs[pairOf(changed, i)];
+      expect(r.kind === "del" ? pair.left : pair.right).toMatchObject({ n: r.n, text: r.text });
+    });
+    expect(pairOf(changed, 42)).toBe(41);
+
+    const split = (marks: number[]) => segmentsOf(changed, { whole: false, gaps: [] }, marks, true).map((s) => [s.kind, s.from, s.to]);
+    // A gap is counted in inline rows, so that it is the same one in both.
+    expect(split([])).toEqual([
+      ["gap", 0, 6],
+      ["rows", 6, 14],
+      ["gap", 15, 28],
+      ["rows", 27, 34],
+      ["gap", 35, 42],
+    ]);
+    // Under the removed line and under the one it became: one row.
+    expect(split([9, 10]).slice(1, 3)).toEqual([
+      ["rows", 6, 10],
+      ["rows", 10, 14],
+    ]);
+  });
+
+  it("the longest line counts only where it shows; tabs and wide characters are wider", () => {
+    const wide = file(lines(20), ["a much longer first line", ...lines(20).slice(1, 19), "\tend 漢字"]);
+    const far = file(lines(20), [...lines(20).slice(0, 19), "x"]);
+    expect(widestOf(wide, segmentsOf(wide, { whole: false, gaps: [] }))).toBe(24);
+    expect(widestOf(far, segmentsOf(far, { whole: false, gaps: [] }))).toBe(7);
+    const only = file([], ["\tend 漢字"]);
+    expect(widestOf(only, segmentsOf(only, { whole: false, gaps: [] }))).toBe(12);
   });
 });

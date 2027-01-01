@@ -891,9 +891,13 @@ is `space-format/` (start at its `index.md`).
   read again), `CodeReview.svelte` (loaded the first time one opens; shown in
   `Review.svelte` while one is open and no commit or Conflict Compare is
   over it), `FileList.svelte`, `CodeFileDiff.svelte` a file,
-  `CodeRows.svelte` its rows (from `rows.ts`, drawn in parts near the
-  screen by `Lazy.svelte`; comments stand between parts, always drawn),
-  `segments.ts` which rows show, how high they are and which line each is,
+  `CodeRows.svelte` its rows, inline or side by side (`code.split`; from
+  `rows.ts`, drawn in parts near the screen by `Lazy.svelte`; comments stand
+  between parts, always drawn), `CodeText.svelte` a line's text,
+  `highlight.svelte.ts` its colours (the preview's Shiki, by extension, a few
+  lines at a time once a file is drawn; a big file stays plain),
+  `segments.ts` which rows show, how high they are and which line each is (a
+  line is always counted by its inline row; `pairOf` is its row side by side),
   `threads.ts` where each comment shows (`threadsOf`: by core's `anchors`, one
   made since the review was opened by its commit and quote), `Threads.svelte`,
   `Thread.svelte`, `CommentBox.svelte` (`nit.ts`: its `NBD:`) and `Viewed.svelte`, `keys.ts`.

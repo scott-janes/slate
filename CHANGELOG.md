@@ -7,7 +7,8 @@ version (`make version V=…` sets it everywhere).
 
 - **Code review in slate:** with `on` in a project's `Code review` column in
   `_config.md`, a build ends in Awaiting you instead of Done, and its card
-  opens the code it wrote in REVIEW: the files that changed and their diffs.
+  opens the code it wrote in REVIEW: the files that changed and their diffs,
+  in colour, inline or side by side (`SPC g d`).
   Comment on a line, a file or all of it, reply, resolve, and tick the files
   you have viewed. **Approve** moves the ticket to Done, listing any open
   comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
