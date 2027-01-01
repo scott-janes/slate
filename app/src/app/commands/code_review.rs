@@ -37,6 +37,49 @@ pub async fn code_review(
     WindowSpace::new(&state.config, &space, None).code_review(&path, whole, &runner)
 }
 
+/// The commits of that change, oldest first, and the one each comment (and
+/// the line `held`) belongs to.
+#[tauri::command]
+pub async fn code_review_commits(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    whole: bool,
+    held: Option<Held>,
+) -> CommandResult<ReviewCommits> {
+    state
+        .windows
+        .locked()
+        .space_checked(window.label(), &space)?;
+    let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
+    WindowSpace::new(&state.config, &space, None).code_review_commits(
+        &path,
+        whole,
+        held.as_ref(),
+        &runner,
+    )
+}
+
+/// What the commit `sha` changed: one of [`code_review_commits`], else
+/// refused.
+#[tauri::command]
+pub async fn code_review_commit(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    whole: bool,
+    sha: String,
+) -> CommandResult<CodeDiff> {
+    state
+        .windows
+        .locked()
+        .space_checked(window.label(), &space)?;
+    let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
+    WindowSpace::new(&state.config, &space, None).code_review_commit(&path, whole, &sha, &runner)
+}
+
 /// The comments and viewed files of the code review of the Page at `path`,
 /// without reading git.
 #[tauri::command]

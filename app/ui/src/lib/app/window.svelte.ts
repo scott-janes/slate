@@ -195,6 +195,8 @@ export class AppWindow {
   /** REVIEW's code reviews, shared by its view and sidebar. */
   readonly code = new CodeStore({
     space: () => this.space?.name ?? null,
+    byCommit: () => this.settings?.settings.code_review?.view === "by-commit",
+    setByCommit: (on) => void this.changeSettings((s) => (s.code_review = { ...s.code_review, view: on ? "by-commit" : "by-file" })),
     coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),
@@ -395,10 +397,7 @@ export class AppWindow {
   }
 
   setLayout(next: PreviewLayout) {
-    if (!this.settings || next === this.layout) return;
-    const changed = $state.snapshot(this.settings.settings) as SettingsData;
-    changed.preview.layout = next;
-    void this.saveSettings(changed);
+    if (next !== this.layout) void this.changeSettings((s) => (s.preview.layout = next));
   }
 
   togglePreview() {
@@ -588,10 +587,17 @@ export class AppWindow {
 
   /** Turns auto-sync on for `space` (`[history] auto_sync_spaces`). */
   async autoSync(space: string) {
+    await this.changeSettings((next) => {
+      const history = (next.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
+      history.auto_sync_spaces = [...history.auto_sync_spaces.filter((s) => s !== space), space];
+    });
+  }
+
+  /** Changes something of the settings, and saves them. */
+  private async changeSettings(change: (next: SettingsData) => void) {
     if (!this.settings) return;
     const next = $state.snapshot(this.settings.settings) as SettingsData;
-    const history = (next.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
-    history.auto_sync_spaces = [...history.auto_sync_spaces.filter((s) => s !== space), space];
+    change(next);
     await this.saveSettings(next);
   }
 

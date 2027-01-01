@@ -158,6 +158,15 @@ export function stepRow(segments: Segment[], row: number | null, by: 1 | -1): nu
   return s ? Math.min(s.to, row ?? s.to) - 1 : null;
 }
 
+/** `row` when that line was changed, else where the hunk before it starts (the first, when none is); null: nothing is changed. */
+export function changedRow(file: CodeFile, row: number | null): number | null {
+  const starts = startsOf(file);
+  if (!starts.length) return null;
+  const at = row === null ? 0 : hunkAt(file, row);
+  const { old, new: now } = file.hunks[at];
+  return row !== null && row >= starts[at] && row < starts[at] + old.length + now.length ? row : starts[at];
+}
+
 /** The row each hunk starts at. */
 export function startsOf(file: CodeFile): number[] {
   let removed = 0;

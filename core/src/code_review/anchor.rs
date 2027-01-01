@@ -320,7 +320,7 @@ fn known<T>(read: Result<T, CodeDiffError>) -> Result<Option<T>, CodeDiffError> 
 }
 
 /// Whether `at`, as a Page says it, is the commit `full`.
-fn same(at: &str, full: &str) -> bool {
+pub(super) fn same(at: &str, full: &str) -> bool {
     Sha::parse(at).is_some_and(|at| full.starts_with(at.as_str()))
 }
 

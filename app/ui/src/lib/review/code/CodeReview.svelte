@@ -3,7 +3,8 @@
   // its project's repository, from the commit before its first to its last, or
   // after a round only what is new since (`gw` goes from one to the other).
   // The files on the left, their diffs on the right (inline, or side by side
-  // with `SPC g d`), with what has
+  // with `SPC g d`), or the commits, each with its files
+  // (`gc`, `CommitList.svelte`), with what has
   // been said about them: under a line, in a file's header, or above the
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
@@ -20,6 +21,7 @@
   import { reviewKeys } from "../keys";
   import Approve from "./Approve.svelte";
   import CodeFileDiff from "./CodeFileDiff.svelte";
+  import CommitList from "./CommitList.svelte";
   import FileList from "./FileList.svelte";
   import RequestChanges from "./RequestChanges.svelte";
   import { Highlights } from "./highlight.svelte";
@@ -30,7 +32,7 @@
   const code = $derived(ctx.code);
   const review = $derived(code.review);
   const files = $derived(code.files);
-  const counts = $derived(files.reduce((c, f) => ({ added: c.added + f.added, removed: c.removed + f.removed }), { added: 0, removed: 0 }));
+  const counts = $derived((review?.diff.files ?? []).reduce((c, f) => ({ added: c.added + f.added, removed: c.removed + f.removed }), { added: 0, removed: 0 }));
   const asking = $derived(code.approval.asking);
   /** The height (px) of a file's header, which stays over its lines. */
   const HEAD = 36;
@@ -54,8 +56,8 @@
     return () => open.stop();
   });
 
-  /** `gw`: the other range, staying at the file in hand, or at the one on screen once that was scrolled away. */
-  function otherRange() {
+  /** The file in hand, or the one on screen once that was scrolled away: where `gw` and `gc` stay. */
+  function fileOnScreen(): number | undefined {
     const view = scroller?.getBoundingClientRect();
     const sections = [...(scroller?.querySelectorAll<HTMLElement>("[data-code-file]") ?? [])];
     const onScreen = (section: HTMLElement) => {
@@ -63,12 +65,13 @@
       return !view || (bottom >= view.top && top <= view.bottom);
     };
     const seen = sections.filter(onScreen).map((s) => Number(s.dataset.codeFile));
-    code.round.toggle(seen.includes(code.file) ? code.file : seen[0]);
+    return seen.includes(code.file) ? code.file : seen[0];
   }
 
+  const diff = $derived(review?.diff);
   // Another change starts at its top; a move brings the hunk, line or file in hand into view.
   $effect(() => {
-    void review;
+    void diff;
     if (scroller) scroller.scrollTop = 0;
   });
   $effect(() => {
@@ -133,7 +136,9 @@
         case "viewed":
           return void code.toggleViewed();
         case "range":
-          return otherRange();
+          return code.round.toggle(fileOnScreen());
+        case "by-commit":
+          return code.commits.toggle(fileOnScreen());
         case "approve":
           return void code.approval.start();
         case "request-changes":
@@ -158,68 +163,78 @@
 </script>
 
 <div class="code-review" role="region" aria-label="Code review" bind:this={host}>
-  <header class="flex h-11 shrink-0 items-center gap-2.5 border-b border-chrome-border px-[18px] text-[13px]">
-    <CodeIcon size={16} strokeWidth={1.5} class="shrink-0 text-[var(--modes-review)]" aria-hidden="true" />
-    {#if review}
-      <span class="truncate font-semibold text-chrome-fg" title={review.entry.path}>{review.entry.title}</span>
-      {#if code.round.passed}
-        {const onlyNew = $derived(code.round.onlyNew)}
-        <span class="segmented shrink-0" role="group" aria-label="What is shown">
-          <button
-            aria-pressed={onlyNew}
-            data-action="code-review.range"
-            title="Only what changed since you last sent this back (gw)"
-            onclick={onlyNew ? undefined : pressing("gw")}>Since my last review</button
-          >
-          <button aria-pressed={!onlyNew} data-action="code-review.range" title="Everything this {review.entry.kind} changed (gw)" onclick={onlyNew ? pressing("gw") : undefined}>Whole</button>
-        </span>
+  <header class="code-head">
+    <div class="code-bar">
+      <CodeIcon size={16} strokeWidth={1.5} class="shrink-0 text-[var(--modes-review)]" aria-hidden="true" />
+      {#if review}
+        <span class="code-title" title={review.entry.path}>{review.entry.title}</span>
+        <span class="code-range" data-testid="code-range" title="{review.diff.base} to {review.diff.head}">{short(review.diff.base)}..{short(review.diff.head)}</span>
+        <span class="shrink-0 font-mono text-2xs" data-testid="code-counts"
+          ><span class="text-[var(--diff-add)]">+{counts.added}</span> <span class="text-[var(--diff-del)]">-{counts.removed}</span></span
+        >
+        <span class="flex-1"></span>
+        <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
+        <button
+          class="btn btn-secondary btn-sm"
+          data-action="code-review.request-changes"
+          title="Send your open comments to the agent that built this (gR)"
+          disabled={!!code.leaving}
+          onclick={pressing("gR")}>Request changes{code.forAgent.length ? ` (${code.forAgent.length})` : ""} <kbd>gR</kbd></button
+        >
+        <button
+          class="btn btn-primary btn-sm"
+          data-action="code-review.approve"
+          title="Move this {review.entry.kind} to Done (gA)"
+          disabled={!!code.leaving}
+          onclick={pressing("gA")}>Approve <kbd>gA</kbd></button
+        >
+      {:else}
+        <span class="truncate text-chrome-muted">{code.failed ? "Code review" : "Reading the change…"}</span>
+        <span class="flex-1"></span>
       {/if}
-      <span class={["shrink-0 font-mono text-xs text-chrome-muted", code.round.passed && "code-range"]} data-testid="code-range" title="{review.diff.base} to {review.diff.head}"
-        >{short(review.diff.base)}..{short(review.diff.head)}</span
-      >
-      <span class="flex-1"></span>
-      <span class="shrink-0 font-mono text-2xs" data-testid="code-counts"
-        ><span class="text-[var(--diff-add)]">+{counts.added}</span> <span class="text-[var(--diff-del)]">-{counts.removed}</span></span
-      >
-      <span class="flex items-center gap-1" role="group" aria-label="Move">
-        <button class="titlebar-icon" aria-label="Previous file" title="Previous file ([f)" data-action="code-review.prev-file" onclick={pressing("[f")}>‹</button>
-        <button class="titlebar-icon" aria-label="Next file" title="Next file (]f)" data-action="code-review.next-file" onclick={pressing("]f")}>›</button>
-        <button class="titlebar-icon" aria-label="Previous hunk" title="Previous hunk ([c)" data-action="code-review.prev-hunk" onclick={pressing("[c")}>
-          <ChevronUpIcon size={14} strokeWidth={1.5} />
-        </button>
-        <button class="titlebar-icon" aria-label="Next hunk" title="Next hunk (]c)" data-action="code-review.next-hunk" onclick={pressing("]c")}>
-          <ChevronDownIcon size={14} strokeWidth={1.5} />
-        </button>
-      </span>
-      <button
-        class="titlebar-icon"
-        aria-label="Side by side"
-        aria-pressed={code.split}
-        title="{code.split ? 'Inline' : 'Side by side'} (SPC g d)"
-        data-action="diff-inline"
-        onclick={() => ctx.run?.("diff-inline")}><Columns2Icon size={14} strokeWidth={1.5} /></button
-      >
-      <button class="btn btn-secondary btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
-      <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
-      <button
-        class="btn btn-secondary btn-sm"
-        data-action="code-review.request-changes"
-        title="Send your open comments to the agent that built this (gR)"
-        disabled={!!code.leaving}
-        onclick={pressing("gR")}>Request changes{code.forAgent.length ? ` (${code.forAgent.length})` : ""} <kbd>gR</kbd></button
-      >
-      <button
-        class="btn btn-primary btn-sm"
-        data-action="code-review.approve"
-        title="Move this {review.entry.kind} to Done (gA)"
-        disabled={!!code.leaving}
-        onclick={pressing("gA")}>Approve <kbd>gA</kbd></button
-      >
-    {:else}
-      <span class="truncate text-chrome-muted">{code.failed ? "Code review" : "Reading the change…"}</span>
-      <span class="flex-1"></span>
+      <button class="btn btn-quiet btn-sm" data-action="code-review.back" title="Back to the changed Pages (<esc>)" onclick={pressing("<esc>")}>Back <kbd>&lt;esc&gt;</kbd></button>
+    </div>
+    {#if review}
+      <div class="code-bar code-tools" role="toolbar" aria-label="How it is shown">
+        {#if code.round.passed}
+          {const onlyNew = $derived(code.round.onlyNew)}
+          <span class="segmented" role="group" aria-label="What is shown">
+            <button
+              aria-pressed={onlyNew}
+              data-action="code-review.range"
+              title="Only what changed since you last sent this back (gw)"
+              onclick={onlyNew ? undefined : pressing("gw")}>Since my last review</button
+            >
+            <button aria-pressed={!onlyNew} data-action="code-review.range" title="Everything this {review.entry.kind} changed (gw)" onclick={onlyNew ? pressing("gw") : undefined}>Whole</button>
+          </span>
+        {/if}
+        {const byCommit = $derived(code.commits.on)}
+        <span class="segmented" role="group" aria-label="Split by">
+          <button aria-pressed={!byCommit} data-action="code-review.by-commit" title="Each file, with all that changed in it (gc)" onclick={byCommit ? pressing("gc") : undefined}>By file</button>
+          <button aria-pressed={byCommit} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
+        </span>
+        <span class="flex-1"></span>
+        <button class="btn btn-quiet btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
+        <button
+          class="titlebar-icon"
+          aria-label="Side by side"
+          aria-pressed={code.split}
+          title="{code.split ? 'Inline' : 'Side by side'} (SPC g d)"
+          data-action="diff-inline"
+          onclick={() => ctx.run?.("diff-inline")}><Columns2Icon size={14} strokeWidth={1.5} /></button
+        >
+        <span class="flex items-center gap-1" role="group" aria-label="Move">
+          <button class="titlebar-icon" aria-label="Previous file" title="Previous file ([f)" data-action="code-review.prev-file" onclick={pressing("[f")}>‹</button>
+          <button class="titlebar-icon" aria-label="Next file" title="Next file (]f)" data-action="code-review.next-file" onclick={pressing("]f")}>›</button>
+          <button class="titlebar-icon" aria-label="Previous hunk" title="Previous hunk ([c)" data-action="code-review.prev-hunk" onclick={pressing("[c")}>
+            <ChevronUpIcon size={14} strokeWidth={1.5} />
+          </button>
+          <button class="titlebar-icon" aria-label="Next hunk" title="Next hunk (]c)" data-action="code-review.next-hunk" onclick={pressing("]c")}>
+            <ChevronDownIcon size={14} strokeWidth={1.5} />
+          </button>
+        </span>
+      </div>
     {/if}
-    <button class="btn btn-quiet btn-sm" data-action="code-review.back" title="Back to the changed Pages" onclick={pressing("<esc>")}>Back <kbd>&lt;esc&gt;</kbd></button>
   </header>
 
   {#if code.failed}
@@ -229,7 +244,7 @@
     </div>
   {:else if review}
     <div class="code-panes">
-      {#if files.length}<FileList {code} bind:this={list} />{/if}
+      {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} bind:this={list} />{/if}
       <div class="code-files" data-testid="code-files" bind:this={scroller}>
         {#if code.round.lost}
           <p class="text-chrome-muted">
@@ -237,20 +252,33 @@
           </p>
         {/if}
         {#if said.length || box}
-          <section class="code-change" aria-label="On the whole change"><Threads {code} threads={said} {box} /></section>
+          <section class="code-change" aria-label={code.commits.on ? "On the whole change, or in no commit" : "On the whole change"}><Threads {code} threads={said} {box} /></section>
         {/if}
-        {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
-          <CodeFileDiff {code} {file} {at} {highlights} />
+        {#if code.commits.on}
+          {#if code.commits.parts}
+            <CommitList {code} {highlights} />
+          {:else if code.commits.failed}
+            <div class="space-y-3 py-8 text-center">
+              <p>The commits couldn't be read.</p>
+              <button class="btn btn-secondary" onclick={() => void code.commits.read()}>Try again</button>
+            </div>
+          {:else}
+            <p class="py-8 text-center text-chrome-muted">Reading the commits…</p>
+          {/if}
         {:else}
-          <div class="space-y-3 py-8 text-center text-chrome-muted">
-            {#if code.round.onlyNew}
-              <p>Nothing in the files has changed since your last review.</p>
-              <button class="btn btn-secondary" onclick={pressing("gw")}>Show the whole change</button>
-            {:else}
-              <p>Nothing changed between these commits.</p>
-            {/if}
-          </div>
-        {/each}
+          {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
+            <CodeFileDiff {code} {file} {at} {highlights} />
+          {:else}
+            <div class="space-y-3 py-8 text-center text-chrome-muted">
+              {#if code.round.onlyNew}
+                <p>Nothing in the files has changed since your last review.</p>
+                <button class="btn btn-secondary" onclick={pressing("gw")}>Show the whole change</button>
+              {:else}
+                <p>Nothing changed between these commits.</p>
+              {/if}
+            </div>
+          {/each}
+        {/if}
       </div>
     </div>
   {/if}
@@ -284,9 +312,46 @@
   .code-files > :global(*) {
     margin-top: 14px;
   }
-  /* With the toggle beside it the header is full: its title has the room. */
-  @container (max-width: 1240px) {
-    .code-range {
+  .code-head {
+    flex: none;
+    border-bottom: var(--line);
+  }
+  /* What doesn't fit goes on to a line of its own, so nothing is cut off. */
+  .code-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 44px;
+    padding: 6px 18px;
+    font-size: 13px;
+  }
+  .code-bar > :global(*) {
+    flex-shrink: 0;
+  }
+  .code-tools {
+    min-height: 32px;
+    padding-top: 0;
+  }
+  /* As wide as it is, or cut short before a button has to move. */
+  .code-title {
+    flex: 1000 1 160px;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--chrome-fg);
+    font-weight: 600;
+  }
+  .code-range {
+    color: var(--chrome-muted);
+    font: var(--text-xs) var(--font-mono);
+  }
+  /* Less room: the title has it, and the keys are in the buttons' tips. */
+  @container (max-width: 1000px) {
+    .code-range,
+    .code-bar kbd {
       display: none;
     }
   }

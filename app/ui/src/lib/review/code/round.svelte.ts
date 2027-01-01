@@ -5,7 +5,7 @@
 // typed. Approve and Request changes are about the whole change in both.
 import type { CodeFile } from "../../api";
 import type { CodeStore } from "./codeStore.svelte";
-import { headLines, lineAt, rowOfLine, segmentsOf, startsOf } from "./segments";
+import { type CodeLine, headLines, lineAt, rowOfLine, segmentsOf, startsOf } from "./segments";
 
 /** A place that the same change in another range has too: a file, and a line of it as it is now. */
 export interface Held {
@@ -29,6 +29,15 @@ export function rowNear(file: CodeFile, line: number): number | null {
   if (shown) return row;
   const starts = startsOf(file);
   return starts.length ? starts.reduce((near, s) => (Math.abs(s - row) < Math.abs(near - row) ? s : near)) : null;
+}
+
+/** The row of a line of another change to the file: one that reads the same, the nearest to its number; else what is near that. */
+export function rowLike(file: CodeFile, { n, old, text }: CodeLine): number | null {
+  const same = old
+    ? file.hunks.flatMap((h) => h.old.flatMap((l, i) => (l === text ? [h.old_start + i + 1] : [])))
+    : headLines(file).flatMap((l, i) => (l === text ? [i + 1] : []));
+  if (!same.length) return rowNear(file, n);
+  return rowOfLine(file, same.reduce((near, m) => (Math.abs(m - n) < Math.abs(near - n) ? m : near)), old);
 }
 
 export class Round {

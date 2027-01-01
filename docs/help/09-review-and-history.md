@@ -60,6 +60,8 @@ has none). From then on:
    file** the rest. Deleted files and very large diffs start folded. The
    columns button at the top puts the old code beside the new.
    Slide sideways over long lines to read the rest of them.
+   **By commit** shows the same change one commit at a time: see
+   [One commit at a time](#one-commit-at-a-time).
 4. Say what you think of it: see [Comments on the code](#comments-on-the-code).
 5. Tick **Viewed** on a file you have read: it folds, and the list
    counts it.
@@ -107,6 +109,22 @@ Your comments are on a Page in the plan's `reviews` folder, named like
 `2026-01-16-tick-003-code.md`. Claude can read and answer them there, and its
 answers show in the code review as they come. The Page is never a card, and
 REVIEW doesn't list it with the changed Pages.
+
+### One commit at a time
+
+**By file** and **By commit** at the top are two ways to read the same change.
+By commit lists what the agent committed, oldest first: click one to see its
+files, or step on with the same buttons, which open the next. An agent often
+makes one commit for each thing it was asked. slate remembers which way you
+read, for the next code review.
+
+You comment in the same way, and a comment shows in both: by commit it is in
+the commit that changed its line, and the number on a closed commit is how many
+of its comments are open. One on a line that no commit changed is above the
+commits. If a later commit changed the line again, your comment is
+**outdated** by file, and still beside its line by commit.
+
+Viewed ticks are only in By file, and a merge shows no files of its own.
 
 ### Sending it back
 

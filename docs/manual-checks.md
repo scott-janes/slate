@@ -68,7 +68,11 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     and the ticket is back in Awaiting you with the new commit in the diff.
     It opens on Since my last review: what the agent fixed is outdated in the
     file's header, comments on lines that moved are beside them, and Whole and
-    back stays at the same line. Reply to one, and send it a second time.
+    back stays at the same line. **By commit** lists the ticket's commits, opens
+    the one with the line in hand, and shows each comment in the commit that
+    changed its line; comment on a line there, and By file has it at the same
+    line. It opens that way next time. Narrow the window to 700 px: every button
+    at the top is still there. Reply to one, and send it a second time.
     With the build's terminal still open, the prompt to paste comes up and no
     terminal opens.
 

@@ -268,6 +268,16 @@ OPTIONS.codeRounds = {
       .map((f) => ({ ...f, base: f.head!.replace("`--${key}`", "key") })),
   },
 };
+/** Its commits: one for each criterion, then what the user asked for. */
+const [themes, moon, icon, palette, legacy] = OPTIONS.codeReviews[`${V1}/tickets/TICK-011-themes.md`];
+const THEMES_FIRST = OPTIONS.codeRounds[`${V1}/tickets/TICK-011-themes.md`].files![0].base!;
+OPTIONS.codeCommits = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    { sha: "5d41402abc4b2a76b9719d911017c592aaaabbbb", subject: "TICK-011: Moon is a theme", files: [moon, icon, { ...themes, head: THEMES_FIRST }] },
+    { sha: THEMES_LAST, subject: "TICK-011: Muted text reads at 4.5:1, and the old theme is gone", files: [palette, legacy] },
+    { sha: THEMES_HEAD, subject: "TICK-011: Two dashes before a variable's name", files: [{ ...themes, base: THEMES_FIRST }] },
+  ],
+};
 /** What is said about it: on a line, on a file, on all of it, one settled, and one on a line that was fixed since. */
 OPTIONS.codeComments = {
   [`${V1}/tickets/TICK-011-themes.md`]: {

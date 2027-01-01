@@ -3,6 +3,7 @@
 
 mod support;
 
+use slate_core::code_review::{CodeReviewSettings, CodeView};
 use slate_core::semantic::SemanticSettings;
 use slate_core::session::AppMode;
 
@@ -52,6 +53,9 @@ fn custom() -> Settings {
             ..SemanticSettings::default()
         },
         updates: Default::default(),
+        code_review: CodeReviewSettings {
+            view: CodeView::ByCommit,
+        },
     }
 }
 
@@ -93,6 +97,9 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             semantic: SemanticSettings {
                 enabled: false,
                 ..SemanticSettings::default()
+            },
+            code_review: CodeReviewSettings {
+                view: CodeView::ByFile,
             },
             updates: Updates {
                 check: true,
@@ -141,6 +148,9 @@ mode = "write"
 
 [semantic]
 enabled = true
+
+[code_review]
+view = "by-commit"
 "#,
     );
 
@@ -363,7 +373,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
             "history": { "quiet_seconds": 60, "off": [], "auto_sync_spaces": [], "sync_without_app": false },
             "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" },
-            "updates": { "check": true, "install_without_app": true }
+            "updates": { "check": true, "install_without_app": true },
+            "code_review": { "view": "by-commit" }
         })
     );
     json["keys"] = keys;
@@ -524,4 +535,18 @@ fn no_space_syncs_by_itself_until_it_is_named() {
     let history = env.config().load_settings().unwrap().history;
     assert!(history.auto_sync("notes"));
     assert!(!history.auto_sync("work"));
+}
+
+#[test]
+fn a_code_review_opens_by_file_until_by_commit_is_chosen() {
+    let env = TempSpace::empty();
+    let view = || env.config().load_settings().unwrap().code_review.view;
+    assert_eq!(view(), CodeView::ByFile);
+
+    let mut settings = env.config().load_settings().unwrap();
+    settings.code_review.view = CodeView::ByCommit;
+    env.config().save_settings(&settings).unwrap();
+
+    assert!(config_text(&env).contains("[code_review]\nview = \"by-commit\"\n"));
+    assert_eq!(view(), CodeView::ByCommit);
 }

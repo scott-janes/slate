@@ -11,12 +11,16 @@
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
+//! Reading it commit by commit is `code_review/commits.rs`, and the user's
+//! settings for it `code_review/settings.rs`.
 
 mod anchor;
 mod approve;
 mod changes;
+mod commits;
 mod edits;
 mod page;
+mod settings;
 
 use std::path::{Path, PathBuf};
 
@@ -32,8 +36,10 @@ use crate::spaces::Space;
 pub use anchor::{Anchor, AnchorState};
 pub use approve::Seen;
 pub use changes::{Asked, Changes, Requested};
+pub use commits::{CommitPlace, Held, ReviewCommits};
 pub use edits::EditedReview;
 pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage, Viewed};
+pub use settings::{CodeReviewSettings, CodeView};
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card
 /// and its comments are never tasks.
@@ -134,6 +140,31 @@ pub enum CodeReviewError {
     },
     #[error("the repo of project `{project}` isn't on this computer: set it in Settings → Agents")]
     NoRepo { project: String },
+    #[error("commit {commit} isn't one of this code review's")]
+    NotInRange { commit: String },
+}
+
+/// The commits a code review goes by, and the repository they are in.
+struct Range {
+    entry: CodeEntry,
+    repo: PathBuf,
+    page: ReviewPage,
+    /// `review_base:` and `review_head:`.
+    base: Sha,
+    head: Sha,
+    round: Round,
+    /// `round.since`.
+    since: Option<Sha>,
+}
+
+impl Range {
+    /// The commit that what is shown starts at.
+    fn from(&self) -> &Sha {
+        match &self.since {
+            Some(since) if self.round.only_new => since,
+            _ => &self.base,
+        }
+    }
 }
 
 impl Space {
@@ -178,6 +209,33 @@ impl Space {
         home: &Path,
         runner: &dyn CommandRunner,
     ) -> Result<CodeReview, CodeReviewError> {
+        let range = self.review_range(path, whole, home, runner)?;
+        let diff = code_diff::changes(runner, &range.repo, range.from(), &range.head)?;
+        let commits = anchor::Commits {
+            runner,
+            repo: &range.repo,
+            base: &range.base,
+            since: range.since.as_ref(),
+            shown: &diff,
+        };
+        Ok(CodeReview {
+            anchors: anchor::anchors(&range.page.comments, &commits)?,
+            viewed: anchor::still_viewed(&range.page, &commits)?,
+            round: range.round,
+            entry: range.entry,
+            page: range.page,
+            diff,
+        })
+    }
+
+    /// Which commits [`Space::code_review`] shows.
+    fn review_range(
+        &self,
+        path: &str,
+        whole: bool,
+        home: &Path,
+        runner: &dyn CommandRunner,
+    ) -> Result<Range, CodeReviewError> {
         let entry = self
             .code_reviews()?
             .into_iter()
@@ -201,31 +259,24 @@ impl Space {
         let repo = self.review_repo(&entry.path, entry.project.as_deref(), home)?;
         let page = self.code_review_page(&entry.path)?;
         let (since, lost) = last_round(&page, runner, &repo, &head)?;
-        let from = since.as_ref().filter(|_| !whole);
+        let only_new = since.is_some() && !whole;
         // In full, as the comments say theirs; gone, they are read without it.
-        let base = match from {
-            Some(_) => code_diff::commit(runner, &repo, &base).unwrap_or(base),
-            None => base,
+        let base = match only_new {
+            true => code_diff::commit(runner, &repo, &base).unwrap_or(base),
+            false => base,
         };
-        let diff = code_diff::changes(runner, &repo, from.unwrap_or(&base), &head)?;
-        let commits = anchor::Commits {
-            runner,
-            repo: &repo,
-            base: &base,
-            since: since.as_ref(),
-            shown: &diff,
-        };
-        Ok(CodeReview {
-            anchors: anchor::anchors(&page.comments, &commits)?,
-            viewed: anchor::still_viewed(&page, &commits)?,
+        Ok(Range {
             round: Round {
-                only_new: from.is_some(),
+                only_new,
                 since: since.as_ref().map(|s| s.as_str().to_string()),
                 lost,
             },
             entry,
-            diff,
+            repo,
             page,
+            base,
+            head,
+            since,
         })
     }
 

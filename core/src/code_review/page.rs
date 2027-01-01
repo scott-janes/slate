@@ -36,7 +36,7 @@ pub struct Viewed {
 }
 
 /// One comment and its replies.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Comment {
     /// `<line>:<hash of what it says>`: names it in an edit, also after
     /// other lines of the Page moved it. A reply or a tick keeps the hash.

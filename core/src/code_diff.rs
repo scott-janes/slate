@@ -8,7 +8,10 @@
 //! symlink points at. A file with no text to show (binary, a symlink, a
 //! submodule, very big) is listed with why. SHAs come from Pages, so they
 //! are a [`Sha`] before git sees one; the files' texts are asked for by the
-//! blob ids git gave, so no path reaches git.
+//! blob ids git gave, so no path reaches git. The range's commits one by one
+//! are `code_diff/commits.rs`.
+
+mod commits;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,6 +21,9 @@ use serde::Serialize;
 use crate::diff::{self, Hunk};
 use crate::repo_status::{Git, RepoError};
 use crate::runner::CommandRunner;
+
+pub use commits::{Commit, CommitList, commit_changes, commits};
+pub(crate) use commits::{commit_changes_in, renames};
 
 /// The biggest text shown, in bytes (either end of a file).
 const MAX_FILE: u64 = 512 * 1024;
@@ -139,8 +145,9 @@ pub fn changed_paths(
     base: &Sha,
     head: &Sha,
 ) -> Result<BTreeSet<String>, CodeDiffError> {
-    let (_, _, files) = list(&Git { runner, repo }, base, head)?;
-    Ok(files
+    let git = Git { runner, repo };
+    let (base, head) = ends(&git, base, head)?;
+    Ok(list_between(&git, base.as_str(), head.as_str())?
         .iter()
         .flat_map(|f| f.names().map(str::to_string))
         .collect())
@@ -164,11 +171,16 @@ fn full(git: &Git, sha: &Sha) -> Result<Sha, CodeDiffError> {
         })
 }
 
-/// What `git` lists between two commits, and the commits in full.
-fn list(git: &Git, base: &Sha, head: &Sha) -> Result<(Sha, Sha, Vec<Listed>), CodeDiffError> {
+/// Two commits in full, in a folder that is a repository.
+fn ends(git: &Git, base: &Sha, head: &Sha) -> Result<(Sha, Sha), CodeDiffError> {
+    // First, so a folder that is no repository says that.
     git.ok(&["rev-parse", "--git-dir"])?;
-    let (base, head) = (full(git, base)?, full(git, head)?);
-    let files = listed(&git.ok(&[
+    Ok((full(git, base)?, full(git, head)?))
+}
+
+/// What `git` lists between two trees, named in full.
+fn list_between(git: &Git, base: &str, head: &str) -> Result<Vec<Listed>, CodeDiffError> {
+    Ok(listed(&git.ok(&[
         "diff",
         "--no-ext-diff",
         "--no-textconv",
@@ -179,11 +191,10 @@ fn list(git: &Git, base: &Sha, head: &Sha) -> Result<(Sha, Sha, Vec<Listed>), Co
         "-z",
         "-M",
         "--no-abbrev",
-        base.as_str(),
-        head.as_str(),
+        base,
+        head,
         "--",
-    ])?);
-    Ok((base, head, files))
+    ])?))
 }
 
 /// The files between two commits that are `wanted`, with their texts.
@@ -193,7 +204,18 @@ fn read(
     head: &Sha,
     wanted: impl Fn(&Listed) -> bool,
 ) -> Result<CodeDiff, CodeDiffError> {
-    let (base, head, mut listed) = list(git, base, head)?;
+    let (base, head) = ends(git, base, head)?;
+    read_between(git, base.as_str(), head.as_str(), wanted)
+}
+
+/// [`read`] of two trees, named in full.
+fn read_between(
+    git: &Git,
+    base: &str,
+    head: &str,
+    wanted: impl Fn(&Listed) -> bool,
+) -> Result<CodeDiff, CodeDiffError> {
+    let mut listed = list_between(git, base, head)?;
     listed.retain(wanted);
     let sizes = each(&listed, |f| {
         f.no_text().map_or_else(|| f.size(git), |_| Ok(0))
@@ -214,14 +236,14 @@ fn read(
         .into_iter()
         .collect::<Result<_, _>>()?;
     Ok(CodeDiff {
-        base: base.0,
-        head: head.0,
+        base: base.to_string(),
+        head: head.to_string(),
         files,
     })
 }
 
 /// `f` of each of `items`, in order, [`READERS`] at a time.
-fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let f = &f;
     std::thread::scope(|scope| {
         let readers: Vec<_> = items

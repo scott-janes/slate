@@ -1,6 +1,6 @@
 //! Code reviews (`slate_core::code_review`): the Pages waiting for one,
-//! what changed in their project's repository, the review's own Page, and
-//! approving one.
+//! what changed in their project's repository (all at once or commit by
+//! commit), the review's own Page, and approving one.
 
 use slate_core::runner::CommandRunner;
 
@@ -23,6 +23,38 @@ impl WindowSpace<'_> {
         self.with(|space| {
             space
                 .code_review(path, whole, self.config.home(), runner)
+                .map_err(message)
+        })
+    }
+
+    /// The commits of the code review of the Page at `path`, in the range
+    /// [`WindowSpace::code_review`] shows, with where its comments (and the
+    /// line `held`) are among them; runs git.
+    pub fn code_review_commits(
+        &self,
+        path: &str,
+        whole: bool,
+        held: Option<&Held>,
+        runner: &dyn CommandRunner,
+    ) -> CommandResult<ReviewCommits> {
+        self.with(|space| {
+            space
+                .code_review_commits(path, whole, held, self.config.home(), runner)
+                .map_err(message)
+        })
+    }
+
+    /// What the commit `sha`, one of those, changed; runs git.
+    pub fn code_review_commit(
+        &self,
+        path: &str,
+        whole: bool,
+        sha: &str,
+        runner: &dyn CommandRunner,
+    ) -> CommandResult<CodeDiff> {
+        self.with(|space| {
+            space
+                .code_review_commit(path, whole, sha, self.config.home(), runner)
                 .map_err(message)
         })
     }

@@ -167,13 +167,14 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | Key | Action | Label | Click |
 |---|---|---|---|
 | `]c` `[c` | `code-review.next-hunk` / `prev-hunk` | next / previous hunk | header ↑ ↓ |
-| `]f` `[f` | `code-review.next-file` / `prev-file` | next / previous file | header ‹ ›, the file list's rows |
+| `]f` `[f` | `code-review.next-file` / `prev-file` | next / previous file | header ‹ ›, the file list's rows (by commit, its commits too) |
 | `j` `k`, arrows | `code-review.next-line` / `prev-line` | next / previous line | a click on the line |
 | `c` | `code-review.comment` | comment on the line | the line's + button |
 | `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
 | `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
+| `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit |
 | `gA` | `code-review.approve` | approve | header Approve |
 | `gR` | `code-review.request-changes` | request changes | header Request changes |
 | `<esc>` | `code-review.back` | back to the Pages | header Back |

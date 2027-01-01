@@ -3,7 +3,8 @@
 // when it is on the whole change or on a file that isn't in it. So a
 // comment always shows somewhere. Where the line of an earlier round is now
 // is slate-core's (`CodeAnchor`), worked out when the review was opened; a
-// comment made since is placed by its commit and what it quotes.
+// comment made since is placed by its commit and what it quotes. Read by
+// commit, where each shows is `commits.svelte.ts`'s.
 import type { CodeAnchor, CodeComment, CodeDiff, CodeFile, CodeLocation } from "../../api";
 import { lineAt, rowOfLine } from "./segments";
 
@@ -18,6 +19,8 @@ export interface Thread extends Place {
   /** What it is on now; as it was made when that isn't shown. */
   location: CodeLocation | null;
   state: CodeAnchor["state"];
+  /** The commit it shows in, read by commit: with no `file` while that isn't open. */
+  commit: string | null;
   /** Its own while other comments come and go (`comment.id` changes with its line). */
   key: string;
 }
@@ -29,7 +32,7 @@ export type Anchor = Pick<CodeComment, "location" | "quote" | "at">;
 // eslint-disable-next-line no-control-regex
 const quoted = (text: string) => [...text.replace(/(?!\t)[\x00-\x1f\x7f-\x9f]/g, "")].slice(0, 300).join("").trim();
 
-function placeAt(diff: CodeDiff, location: CodeLocation | null): Place {
+export function placeAt(diff: CodeDiff, location: CodeLocation | null): Place {
   const file = location ? diff.files.findIndex((f) => f.path === location.path || f.old_path === location.path) : -1;
   if (!location || file < 0) return { file: null, row: null };
   const { line, old } = location;
@@ -46,24 +49,28 @@ export function placeOf(diff: CodeDiff, { location, quote, at }: Anchor): Place 
 }
 
 /** What a comment says, in its id: the same once other lines of the Page moved it. */
-const hashOf = ({ id }: { id: string }) => id.slice(id.indexOf(":") + 1);
+export const hashOf = ({ id }: { id: string }) => id.slice(id.indexOf(":") + 1);
 
-export function threadsOf(diff: CodeDiff, comments: CodeComment[], anchors: CodeAnchor[]): Thread[] {
+export const threadsOf = (diff: CodeDiff, comments: CodeComment[], anchors: CodeAnchor[]): Thread[] =>
+  threadsBy(comments, anchors, (comment, anchor) => nowOf(diff, comment, anchor));
+
+/** A thread for each comment, where `place` says, given what slate-core says of its line. */
+export function threadsBy(comments: CodeComment[], anchors: CodeAnchor[], place: (comment: CodeComment, anchor?: CodeAnchor) => Omit<Thread, "comment" | "key">): Thread[] {
   const now = new Map(anchors.map((a) => [hashOf(a), a]));
   const seen: Record<string, number> = {};
   return comments.map((comment) => {
     const hash = hashOf(comment);
     seen[hash] = (seen[hash] ?? 0) + 1;
-    return { comment, key: `${hash}#${seen[hash]}`, ...nowOf(diff, comment, now.get(hash)) };
+    return { comment, key: `${hash}#${seen[hash]}`, ...place(comment, now.get(hash)) };
   });
 }
 
-function nowOf(diff: CodeDiff, comment: CodeComment, anchor?: CodeAnchor): Place & Pick<Thread, "location" | "state"> {
+export function nowOf(diff: CodeDiff, comment: CodeComment, anchor?: CodeAnchor): Omit<Thread, "comment" | "key"> {
   const { location, state } = anchor ?? { location: comment.location, state: "here" };
   const at = placeAt(diff, location);
-  if (anchor) return { location, state, file: at.file, row: state === "here" ? at.row : null };
+  if (anchor) return { location, state, commit: null, file: at.file, row: state === "here" ? at.row : null };
   const { row } = placeOf(diff, comment);
-  return { location, file: at.file, row, state: row === at.row ? "here" : "outdated" };
+  return { location, commit: null, file: at.file, row, state: row === at.row ? "here" : "outdated" };
 }
 
 /** What a comment on `row` of `file` (null: the whole file) is on. */

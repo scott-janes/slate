@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use slate_core::code_diff::{CodeDiff, CodeDiffError, CodeFile, FileStatus, NoText, Sha, changes};
+use slate_core::code_diff::{
+    CodeDiff, CodeDiffError, CodeFile, FileStatus, NoText, Sha, changes, commit_changes, commits,
+};
 use slate_core::runner::SystemRunner;
 use tempfile::TempDir;
 
@@ -228,6 +230,17 @@ fn nothing_a_repository_configures_is_run() {
     ] {
         git(dir, &["config", key, "touch ran; true"]);
     }
+    // Nor does what it says of `git log` change the list.
+    for (key, value) in [
+        ("log.showSignature", "true"),
+        ("log.decorate", "full"),
+        ("color.ui", "always"),
+        ("format.pretty", "fuller"),
+    ] {
+        git(dir, &["config", key, value]);
+    }
+    let found = by_commit(dir, &base, &head);
+    assert_eq!(found, [("Change".into(), vec!["a.txt +1 -1".into()])]);
 
     let diff = read(dir, &base, &head);
 
@@ -254,4 +267,164 @@ fn a_sha_is_7_to_64_hex_digits_and_nothing_else() {
         assert_eq!(Sha::parse(bad), None, "{bad:?}");
     }
     assert_eq!(Sha::parse(&"a".repeat(65)), None);
+}
+
+/// The commits of `base..head`: each subject, and its files.
+fn by_commit(dir: &Path, base: &Sha, head: &Sha) -> Vec<(String, Vec<String>)> {
+    let runner = SystemRunner::default();
+    let list = commits(&runner, dir, base, head).unwrap();
+    list.commits
+        .iter()
+        .map(|c| {
+            let diff = commit_changes(&runner, dir, c).unwrap();
+            let files = diff.files.iter();
+            (
+                c.subject.clone(),
+                files
+                    .map(|f| format!("{} +{} -{}", f.path, f.added, f.removed))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_ranges_commits_are_listed_oldest_first_each_with_its_own_files_and_hunks() {
+    let dir = repo();
+    let dir = dir.path();
+    put(dir, "a.rs", "one\ntwo\n");
+    let base = commit(dir, "Start");
+    put(dir, "a.rs", "one\n2\n");
+    put(dir, "b.rs", "new\n");
+    let first = commit(dir, "TICK-001: \"two\" is\u{1f} 2 -- né");
+    git(dir, &["mv", "b.rs", "c.rs"]);
+    let second = commit(dir, "TICK-001: b is c");
+    let empty = commit(dir, "TICK-001: nothing");
+    put(dir, "a.rs", "1\n2\n");
+    let head = commit(dir, "TICK-001: one is 1");
+    commit(dir, "After it");
+
+    let list = commits(&SystemRunner::default(), dir, &base, &head).unwrap();
+
+    assert_eq!(list.more, 0);
+    let shas: Vec<_> = list
+        .commits
+        .iter()
+        .map(|c| (c.sha.as_str(), c.parent.as_deref(), c.merge))
+        .collect();
+    assert_eq!(
+        shas,
+        [
+            (first.as_str(), Some(base.as_str()), false),
+            (second.as_str(), Some(first.as_str()), false),
+            (empty.as_str(), Some(second.as_str()), false),
+            (head.as_str(), Some(empty.as_str()), false),
+        ]
+    );
+    let time = git(dir, &["log", "-1", "--format=%at", first.as_str()]);
+    assert_eq!(list.commits[0].time.to_string(), time);
+    let found = by_commit(dir, &base, &head);
+    let found: Vec<_> = found
+        .iter()
+        .map(|(subject, files)| (subject.as_str(), files.join(", ")))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "TICK-001: \"two\" is\u{1f} 2 -- né",
+                "a.rs +1 -1, b.rs +1 -0".to_string()
+            ),
+            ("TICK-001: b is c", "c.rs +0 -0".to_string()),
+            ("TICK-001: nothing", String::new()),
+            ("TICK-001: one is 1", "a.rs +1 -1".to_string()),
+        ]
+    );
+    let diff = commit_changes(&SystemRunner::default(), dir, &list.commits[3]).unwrap();
+    assert_eq!(
+        (diff.base.as_str(), diff.head.as_str()),
+        (empty.as_str(), head.as_str())
+    );
+    let hunk = &file(&diff, "a.rs").hunks[0];
+    assert_eq!(
+        (hunk.old_start, hunk.old.join(""), hunk.new.join("")),
+        (0, "one\n".to_string(), "1\n".to_string())
+    );
+    assert!(
+        commits(&SystemRunner::default(), dir, &head, &head)
+            .unwrap()
+            .commits
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_root_commit_is_all_new_and_a_merge_has_no_files_of_its_own() {
+    let dir = repo();
+    let dir = dir.path();
+    put(dir, "old.rs", "x\n");
+    let base = commit(dir, "Another history");
+    git(dir, &["checkout", "--quiet", "--orphan", "new"]);
+    std::fs::remove_file(dir.join("old.rs")).unwrap();
+    put(dir, "a.rs", "one\ntwo\n");
+    commit(dir, "Root");
+    git(dir, &["checkout", "--quiet", "-b", "side"]);
+    put(dir, "side.rs", "s\n");
+    commit(dir, "On the side");
+    git(dir, &["checkout", "--quiet", "new"]);
+    put(dir, "b.rs", "b\n");
+    commit(dir, "On the branch");
+    git(
+        dir,
+        &["merge", "--quiet", "--no-ff", "-m", "Merge side", "side"],
+    );
+    let head = Sha::parse(&git(dir, &["rev-parse", "HEAD"])).unwrap();
+
+    let list = commits(&SystemRunner::default(), dir, &base, &head).unwrap();
+    assert_eq!(list.commits[0].parent, None);
+    assert!(list.commits[3].merge);
+    let mut found = by_commit(dir, &base, &head);
+    assert_eq!(found[0], ("Root".into(), vec!["a.rs +2 -0".into()]));
+    assert_eq!(found[3], ("Merge side".into(), vec![]));
+    found[1..3].sort();
+    assert_eq!(
+        found[1..3],
+        [
+            ("On the branch".into(), vec!["b.rs +1 -0".into()]),
+            ("On the side".into(), vec!["side.rs +1 -0".into()]),
+        ]
+    );
+}
+
+#[test]
+fn past_200_commits_only_the_oldest_are_listed_with_how_many_more_there_are() {
+    let dir = repo();
+    let dir = dir.path();
+    let base = commit(dir, "Start");
+    let mut import = String::new();
+    for n in 1..=203 {
+        let message = format!("Commit {n}");
+        import += &format!(
+            "commit refs/heads/many\ncommitter T <t@example.com> {n} +0000\ndata {}\n{message}\n",
+            message.len()
+        );
+        if n == 1 {
+            import += &format!("from {}\n", base.as_str());
+        }
+    }
+    put(dir, "import", &import);
+    let out = Command::new("git")
+        .args(["fast-import", "--quiet"])
+        .stdin(std::fs::File::open(dir.join("import")).unwrap())
+        .current_dir(dir)
+        .status()
+        .unwrap();
+    assert!(out.success());
+    let head = Sha::parse(&git(dir, &["rev-parse", "many"])).unwrap();
+
+    let list = commits(&SystemRunner::default(), dir, &base, &head).unwrap();
+
+    assert_eq!((list.commits.len(), list.more), (200, 3));
+    assert_eq!(list.commits[0].subject, "Commit 1");
+    assert_eq!(list.commits[199].subject, "Commit 200");
 }

@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]`, `[semantic]` and `[updates]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]`, `[semantic]`, `[updates]` and `[code_review]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -41,6 +41,8 @@ pub struct Settings {
     pub semantic: crate::semantic::SemanticSettings,
     #[serde(default)]
     pub updates: Updates,
+    #[serde(default)]
+    pub code_review: crate::code_review::CodeReviewSettings,
 }
 
 /// `[updates]`: looking for a newer slate (`crate::update`), once a day.

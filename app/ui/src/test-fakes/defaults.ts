@@ -223,6 +223,9 @@ export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: (Omit<Co
 /** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
 export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
 
+/** A commit of a fake code review, compared with the one before it. */
+export type FakeCodeCommit = { sha: string; subject: string; merge?: boolean; files?: FakeCodeFile[] };
+
 export interface FakeOptions {
   /** What each built ticket or plan changed, by its path (slate-core `code_review`); a Page waits for one by its frontmatter and `_config.md`. */
   codeReviews?: Record<string, FakeCodeFile[]>;
@@ -230,6 +233,8 @@ export interface FakeOptions {
   codeComments?: Record<string, { comments?: FakeComment[]; viewed?: string[] }>;
   /** What changed since the user's last round of a code review, and the commit that ended at (Request changes sets it), or why there is none. */
   codeRounds?: Record<string, { since?: string; lost?: string; files?: FakeCodeFile[] }>;
+  /** The commits of a code review, oldest first, by the path of its ticket or plan: what each changed. Which one a comment (or a line) belongs to goes by what it quotes. */
+  codeCommits?: Record<string, FakeCodeCommit[]>;
   /** Why Request changes starts no agent (the app's `ChangesSent.held`). */
   changesHeld?: string;
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */

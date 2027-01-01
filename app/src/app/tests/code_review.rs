@@ -87,6 +87,33 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
             &serde_json::json!([])
         )
     );
+
+    let held =
+        serde_json::json!({ "location": { "path": "a.rs", "line": 2, "old": false }, "at": head });
+    let held = serde_json::from_value(held).unwrap();
+    let commits = notes.code_review_commits(TICKET, false, Some(&held), &runner);
+    let json = serde_json::to_value(commits.unwrap()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "commits": [{
+                "sha": head, "parent": base, "merge": false,
+                "subject": "TICK-001: two", "time": json["commits"][0]["time"],
+            }],
+            "more": 0,
+            "homes": {},
+            "held": { "commit": head, "location": { "path": "a.rs", "line": 2, "old": false } },
+        })
+    );
+    let diff = notes.code_review_commit(TICKET, false, &head, &runner);
+    assert_eq!(diff.unwrap(), review.diff);
+    assert_eq!(
+        notes.code_review_commit(TICKET, false, &base, &runner),
+        Err(format!(
+            "commit {} isn't one of this code review's",
+            &base[..12]
+        ))
+    );
 }
 
 #[test]

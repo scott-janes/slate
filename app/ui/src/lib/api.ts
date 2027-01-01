@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { ChangesAsked, ChangesSent, CodeEntry, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
+import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
@@ -155,6 +155,10 @@ export const api = {
   codeReviews: (space: string) => invoke<CodeEntry[]>("code_reviews", { space }),
   /** Opens the code review of the Page at `path`: what changed in its project's repository since the last round, or the `whole` change. */
   codeReview: (space: string, path: string, whole: boolean) => invoke<CodeReview>("code_review", { space, path, whole }),
+  /** The commits of that change, and which one each comment, and the line `held`, belongs to. */
+  codeReviewCommits: (space: string, path: string, whole: boolean, held: CodeHeld | null) => invoke<CodeCommits>("code_review_commits", { space, path, whole, held }),
+  /** What the commit `sha`, one of those, changed. */
+  codeReviewCommit: (space: string, path: string, whole: boolean, sha: string) => invoke<CodeDiff>("code_review_commit", { space, path, whole, sha }),
   /** Its comments and viewed files alone, without reading git. */
   codeReviewPage: (space: string, path: string) => invoke<ReviewPage>("code_review_page", { space, path }),
   /** Comments, replies, resolves or ticks a file as viewed; returns them as they are after. */

@@ -1,5 +1,5 @@
-// How a code review names a changed file: its folder and name apart, and
-// the letter, word and colour of what happened to it.
+// How a code review names a changed file: its folder and name apart, the
+// letter, word and colour of what happened to it, and its open comments.
 import type { CodeFile } from "../../api";
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -12,5 +12,11 @@ const STATUS: Record<CodeFile["status"], { letter: string; label: string; color:
   deleted: { letter: "D", label: "deleted", color: "var(--diff-del)" },
   renamed: { letter: "R", label: "renamed", color: "var(--chrome-accent)" },
 };
+
+/** "3 open comments, 1 a nit" */
+export function openTitle({ open, blocking }: { open: number; blocking: number }): string {
+  const nits = open - blocking;
+  return `${open} open ${open === 1 ? "comment" : "comments"}${nits ? `, ${nits} ${nits === 1 ? "a nit" : "nits"}` : ""}`;
+}
 
 export const statusOf = (file: CodeFile) => STATUS[file.status];

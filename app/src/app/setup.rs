@@ -383,6 +383,8 @@ pub fn run(
             commands::own_server::get_new_from_server,
             commands::code_review::code_reviews,
             commands::code_review::code_review,
+            commands::code_review::code_review_commits,
+            commands::code_review::code_review_commit,
             commands::code_review::code_review_page,
             commands::code_review::edit_code_review,
             commands::code_review::approve_code_review,

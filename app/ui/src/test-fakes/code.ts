@@ -1,6 +1,6 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CodeEntry, type CodeFile, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
-import { countLines, diffLines } from "../lib/diff";
+import { type ChangesAsked, type ChangesSent, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { countLines, diffLines, linesOf } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
 import { boardCommands } from "./board";
 import { fakeLinkedCards, front } from "./rules";
@@ -15,6 +15,16 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
       const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
       if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
       return opened(F, entry, args.whole as boolean);
+    }
+    case "code_review_commits":
+    case "code_review_commit": {
+      const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
+      if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
+      const diffs = commitDiffs(F, entry, args.whole as boolean);
+      if (cmd === "code_review_commits") return listed(F, entry, diffs, args.held as CodeHeld | null);
+      const diff = diffs.find((d) => d.head === args.sha);
+      if (!diff) throw `commit ${args.sha} isn't one of this code review's`;
+      return diff;
     }
     case "code_review_page":
       F.shown(args.space);
@@ -63,6 +73,38 @@ function opened(F: FakeState, entry: CodeEntry, whole: boolean): CodeReview {
     anchors: (F.codePages[entry.path]?.comments ?? []).flatMap(({ id, now }) => (now ? [{ id, ...structuredClone(now) }] : [])),
     viewed: said.viewed.filter((v) => (v.at !== null && head.startsWith(v.at)) || !passed || !fresh.some((f) => f.path === v.path)),
   };
+}
+
+/** What each commit of the range shown changed. */
+function commitDiffs(F: FakeState, entry: CodeEntry, whole: boolean): CodeDiff[] {
+  const all = F.options.codeCommits?.[entry.path] ?? [];
+  const since = F.codeRounds[entry.path]?.since;
+  const diffs = all.map(({ sha, files = [] }, i) => ({ base: all[i - 1]?.sha ?? entry.range.base ?? "", head: sha, files: files.map(codeFile) }));
+  return diffs.slice(whole ? 0 : diffs.findIndex((d) => d.head === since) + 1);
+}
+
+/** What slate-core's `code_review_commits` lists. It follows lines through git; here one is in the last commit that changes a line reading the same. */
+function listed(F: FakeState, entry: CodeEntry, diffs: CodeDiff[], held: CodeHeld | null): CodeCommits {
+  const home = (location: CodeLocation, text: string | null | undefined): CodeCommitPlace | null => {
+    for (const { head: commit, files } of [...diffs].reverse()) {
+      for (const hunk of files.find((f) => f.path === location.path)?.hunks ?? []) {
+        const at = (location.old ? hunk.old : hunk.new).indexOf(text ?? "");
+        if (at >= 0) return { commit, location: { ...location, line: (location.old ? hunk.old_start : hunk.new_start) + at + 1 } };
+      }
+    }
+    return null;
+  };
+  const homes: CodeCommits["homes"] = {};
+  for (const { id, location, quote } of page(F, entry.path).comments) {
+    if (location) homes[id] = home(location, quote);
+  }
+  const whole = opened(F, entry, true).diff.files.find((f) => f.path === held?.location.path);
+  const text = held && whole && linesOf(held.location.old ? whole.base : whole.head)[held.location.line! - 1];
+  const commits = (F.options.codeCommits?.[entry.path] ?? []).flatMap(({ sha, subject, merge = false }, i) => {
+    const diff = diffs.find((d) => d.head === sha);
+    return diff ? [{ sha, parent: diff.base, merge, subject, time: 1798113600 + i * 60 }] : [];
+  });
+  return { commits, more: 0, homes, held: held && home(held.location, text) };
 }
 
 /** What the fake keeps, read as slate-core reads a Page: nits by their `NBD:`. */

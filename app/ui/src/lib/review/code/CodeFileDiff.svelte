@@ -62,10 +62,10 @@
       <button class="btn btn-quiet btn-sm" aria-pressed={whole} onclick={() => code.showMore(file, { whole: !whole })}>{whole ? "Only the changes" : "Whole file"}</button>
     {/if}
     {#if file.added || file.removed}
-      <span class="font-mono text-2xs"><span class="text-[var(--diff-add)]">+{file.added}</span> <span class="text-[var(--diff-del)]">-{file.removed}</span></span>
+      <span class="shrink-0 font-mono text-2xs"><span class="text-[var(--diff-add)]">+{file.added}</span> <span class="text-[var(--diff-del)]">-{file.removed}</span></span>
     {/if}
     <button class="btn btn-quiet btn-sm" title="Comment on the whole file (C)" data-action="code-review.comment-file" onclick={() => code.commentFile(at)}>Comment</button>
-    <Viewed {code} {file} {at} label />
+    {#if !code.commits.on}<Viewed {code} {file} {at} label />{/if}
   </div>
   {#if said.length || box}
     <div class="code-file-said"><Threads {code} threads={said} {box} /></div>

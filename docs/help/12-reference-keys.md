@@ -150,6 +150,7 @@ In a code review:
 | `⌘↩` `<esc>` | in a comment: save it, close it |
 | `⌘I` | in a comment: mark it as a nit (`NBD:`), or not |
 | `gw` | after a round: what is new since your last review, or the whole change |
+| `gc` | by file, or by commit |
 | `gA` | approve: the ticket or plan goes to Done |
 | `gR` | request changes: your open comments go back to the agent (`⌘↩` sends) |
 | `y` `n` | with open comments: approve anyway, or not (`<esc>` too) |

@@ -20,7 +20,10 @@ use slate_core::board::{BoardFilter, DoneWindow, PageBoard, Plan, RecentPage, Sp
 use slate_core::capture::Capture;
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
-use slate_core::code_review::{Asked, CodeEntry, CodeReview, ReviewEdit, ReviewPage, Seen};
+use slate_core::code_diff::CodeDiff;
+use slate_core::code_review::{
+    Asked, CodeEntry, CodeReview, Held, ReviewCommits, ReviewEdit, ReviewPage, Seen,
+};
 use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;

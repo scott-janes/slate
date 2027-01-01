@@ -234,7 +234,10 @@ below it. Ticked, it is **resolved**. In order, it holds:
 3. `> ` and the line it was made on, as it read then (at most 300
    characters of it).
 4. `at: ` and the commit that line is counted in: the change's last commit,
-   or for a removed line the commit before its first. 7 to 64 hex digits.
+   or for a removed line the commit before its first. Made while
+   [reading by commit](#by-commit) it is that commit, or for a removed line
+   the one before it. Any commit will do, as the line is followed from there.
+   7 to 64 hex digits.
 5. **Replies**, each a list item `- <name>: <text>` with one word for the
    name: `you` is the user, `claude` the agent. More lines of a reply are
    indented below it.
@@ -522,3 +525,23 @@ commit isn't in the repo, reads as not viewed; ticked again it replaces the
 old entry with the new commit, and the other entries stay as they are. An entry
 with no `@commit`, written by hand, is of the Page's `head:`; before there is
 one, it counts as viewed.
+
+## By commit
+
+slate shows the same change file by file, or commit by commit: the commits of
+the range shown (`git log <from>..<review_head>`), oldest first, each against
+its first parent. A merge is listed with no files, since what it brought in is
+in its own commits; what was changed in the merge itself shows by file. Past
+200 commits only the oldest 200 are listed.
+
+Nothing on the Page says which way it was read. A comment shows in one commit:
+
+- The one whose own change has its line: the line is followed from `at:` to
+  each commit as [above](#later-rounds), and the last that adds it (a removed
+  line: removes it) has it.
+- When there is none, the commit it was made on, if that changed the file. A
+  comment on a whole file is always with that one.
+- Else no commit has it, and it shows above them.
+
+A comment made on a commit's line that a later commit changed is outdated by
+file, and still at its line in that commit.

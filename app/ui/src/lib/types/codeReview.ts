@@ -99,6 +99,42 @@ export type ReviewEdit =
   | { kind: "resolve"; id: string; resolved: boolean }
   | { kind: "viewed"; path: string; viewed: boolean; at: string };
 
+/** One commit of a code review (slate-core `code_diff::Commit`). */
+export interface CodeCommit {
+  sha: string;
+  /** What it is compared with; null: it is a history's first. */
+  parent: string | null;
+  /** It brought other commits in; its files aren't shown. */
+  merge: boolean;
+  subject: string;
+  /** Seconds since 1970. */
+  time: number;
+}
+
+/** A line, or a whole file, in one commit's change (slate-core `code_review::CommitPlace`). */
+export interface CodeCommitPlace {
+  commit: string;
+  location: CodeLocation;
+}
+
+/** A line of the change, and the commit it is counted in (slate-core `code_review::Held`). */
+export interface CodeHeld {
+  location: CodeLocation;
+  at: string;
+}
+
+/** The commits of the range shown (slate-core `code_review::ReviewCommits`). */
+export interface CodeCommits {
+  /** Oldest first. */
+  commits: CodeCommit[];
+  /** How many newer ones are left out. */
+  more: number;
+  /** Where each comment on a file is, by `CodeComment.id`; null: in none of them. */
+  homes: Record<string, CodeCommitPlace | null>;
+  /** Where the line asked for is. */
+  held: CodeCommitPlace | null;
+}
+
 /** What the user had before them when they approved (slate-core `code_review::Seen`). */
 export interface CodeSeen {
   range: ReviewRange;

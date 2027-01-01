@@ -326,6 +326,13 @@ is `space-format/` (start at its `index.md`).
   outdated), through the hunks from each comment's `at:` (`diff::moved`), and
   which viewed files are unchanged since their tick. It writes nothing, and
   reads each pair of commits once, only the commented files, at most 40 pairs.
+  `code_review/commits.rs` is By commit: `Space::code_review_commits` lists the
+  range's commits and the one each comment belongs to (`homes`, found with the
+  same anchors, one commit at a time as the change shown; `held` is a line the
+  UI wants to stay at), `Space::code_review_commit` what one changed, refused
+  for a commit that isn't of the range. `code_review/settings.rs` is
+  `[code_review]` in `config.toml` (`CodeReviewSettings`: `view`, by file or by
+  commit), a field of `Settings`.
   Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
 - `code_diff.rs` is what two commits differ by (`changes`; `changes_in` only
@@ -335,6 +342,9 @@ is `space-format/` (start at its `index.md`).
   never the working tree, and blobs by the ids git listed, so no path
   reaches git; a SHA from a Page is a `Sha` (7 to 64 hex digits) first.
   External diffs and textconv are off, and sizes are capped.
+  `code_diff/commits.rs` is the range commit by commit (`commits`, oldest
+  first, at most 200; `commit_changes` against the first parent, or the empty
+  tree for a history's first; a merge has no files).
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
   (`Space::stack`: tickets after their `blocked_by`, with depth, missing
@@ -507,8 +517,8 @@ is `space-format/` (start at its `index.md`).
     there, off the main thread: for a Space just reviewed in, for every
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
-  - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`),
-    async commands: they read every card or run git; and the review's own
+  - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`,
+    `code_review_commits`, `code_review_commit`), async commands: they read every card or run git; and the review's own
     Page (`code_review_page`, `edit_code_review`, which returns it as it is
     after). `approve_code_review` writes as the Board's `set_page` does, so the
     watcher's batch moves runs, worktrees and windows on as for that.
@@ -905,6 +915,12 @@ is `space-format/` (start at its `index.md`).
   shown when they asked, `Approve.svelte` its question over open comments.
   `round.svelte.ts` (`code.round`) is the range shown, since the last review or
   whole, and the place in it that is kept from one to the other.
+  `commits.svelte.ts` (`code.commits`) is By commit: the commits, which are
+  open, and the files of those, which are then `code.files` (one list over the
+  commits, so keys, folds and boxes work on it as by file; `code.keyOf` tells
+  the same file of two commits apart). A commit is read when it is opened; the
+  keys open the next one. `CommitList.svelte` draws them. Whether it is on is
+  kept in the settings (`CodeDeps.setByCommit`).
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.
