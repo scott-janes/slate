@@ -182,7 +182,7 @@ impl<'a> Review<'a> {
         store
     }
 
-    /// Writes the store whole: a temp file beside it, then a rename.
+    /// Writes the store whole: a temp file beside it, synced, then a rename.
     fn save(&self, store: &Store) -> Result<(), HistoryError> {
         let text = serde_json::to_string_pretty(store).expect("the store serialises");
         let problem = |e: std::io::Error| HistoryError::Store {
@@ -194,9 +194,8 @@ impl<'a> Review<'a> {
             .parent()
             .expect("review.json is in the data folder");
         std::fs::create_dir_all(dir).map_err(problem)?;
-        let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(problem)?;
-        std::io::Write::write_all(&mut temp, text.as_bytes()).map_err(problem)?;
-        crate::platform::persist(temp, &self.file).map_err(problem)
+        let name = self.file.file_name().expect("review.json has a name");
+        crate::spaces::write_atomically(dir, &name.to_string_lossy(), &text).map_err(problem)
     }
 
     /// The Page's text on disk; a missing Page reads empty. A path that

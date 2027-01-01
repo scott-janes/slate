@@ -366,6 +366,7 @@ async fn install_found(app: &AppHandle, anyway: bool) -> CommandResult<Option<St
 fn before_quit(app: &AppHandle) {
     let state = app.state::<State>();
     state.quitting.store(true, Ordering::Relaxed);
+    super::writes::finish_writing(&state);
     state.agents.stop_all();
     commit_due(app, true);
     app.cleanup_before_exit();

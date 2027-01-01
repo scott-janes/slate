@@ -10,6 +10,11 @@ version (`make version V=…` sets it everywhere).
   or wrote it. If you, a sync or another agent changed it since, nothing is
   written and the agent is told what changed and to read it again. The same
   goes for a Page it never read. Edits to one part of a Page work as before.
+- **A save survives a power cut:** slate waits until the text is really on the
+  disk before it replaces the old one, so a Page holds the old text or the
+  new, never half of it or nothing. Your settings, reviews, trash and pasted
+  images are kept the same way. On a slow disk the save takes longer, but
+  typing, opening another Page and the rest of slate don't wait for it.
 
 ## 0.4.0 — 2026-12-31
 

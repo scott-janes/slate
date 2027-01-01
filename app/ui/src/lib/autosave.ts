@@ -9,6 +9,8 @@ export interface Autosave {
   change(path: string, text: string): void;
   /** Save any pending change now, and wait for a save already under way (e.g. before opening another Page). */
   flush(): Promise<void>;
+  /** Whether a change of the Page at `path` is being saved, or waits to be. */
+  busy(path: string): boolean;
   /** Drop any pending change without saving it (e.g. reloading from disk). */
   cancel(): void;
 }
@@ -22,6 +24,8 @@ export function createAutosave(
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The save under way, if any: saves run one at a time. */
   let saving: Promise<void> = Promise.resolve();
+  /** The paths of the saves under way and queued, in order. */
+  const paths: string[] = [];
 
   function flush(): Promise<void> {
     clearTimeout(timer);
@@ -29,12 +33,14 @@ export function createAutosave(
     const change = pending;
     pending = null;
     if (change) {
+      paths.push(change.path);
       saving = saving.then(async () => {
         try {
           await save(change.path, change.text);
         } catch (error) {
           onError(error);
         }
+        paths.shift();
       });
     }
     return saving;
@@ -48,6 +54,7 @@ export function createAutosave(
       timer = setTimeout(() => void flush(), delayMs);
     },
     flush,
+    busy: (path) => pending?.path === path || paths.includes(path),
     cancel() {
       clearTimeout(timer);
       timer = undefined;

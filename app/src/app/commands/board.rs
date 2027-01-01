@@ -17,62 +17,57 @@ pub fn board(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     edit: PageEdit,
 ) -> CommandResult<PageCard> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.set_page(&path, &edit, today))
+    on_space_writing(&state, &space, |s| s.set_page(&path, &edit, today))
 }
 
 /// WRITE's type pill.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_page_type(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     kind: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.set_page_type(&path, &kind))
+    on_space_writing(&state, &space, |s| s.set_page_type(&path, &kind))
 }
 
 /// WRITE's stage pill.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_page_stage(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     stage: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.set_page_stage(&path, &stage))
+    on_space_writing(&state, &space, |s| s.set_page_stage(&path, &stage))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn approve_spec(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<PageCard> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.approve_spec(&path, today))
+    on_space_writing(&state, &space, |s| s.approve_spec(&path, today))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_card(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     title: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.add_page_card(&title, today))
+    on_space_writing(&state, &space, |s| s.add_page_card(&title, today))
 }
 
 /// A plan's pipeline: its stages, idea to done.
@@ -155,18 +150,15 @@ pub fn projects(
     on_space(&window, &state, &space, |s| s.projects())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_plan(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     plan: String,
     project: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
-        s.file_plan(&plan, &project, today)
-    })
+    on_space_writing(&state, &space, |s| s.file_plan(&plan, &project, today))
 }
 
 #[tauri::command]
@@ -179,16 +171,15 @@ pub fn recent_pages(
     on_space(&window, &state, &space, |s| s.recent_pages(limit))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_task(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     id: String,
     edit: CardEdit,
 ) -> CommandResult<Card> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.set_card(&id, &edit, today))
+    on_space_writing(&state, &space, |s| s.set_card(&id, &edit, today))
 }
 
 #[tauri::command]
@@ -201,9 +192,8 @@ pub fn grill_questions(
     on_space(&window, &state, &space, |s| s.grill_questions(&path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn answer_grill(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
@@ -211,123 +201,99 @@ pub fn answer_grill(
     answer: Option<String>,
 ) -> CommandResult<Vec<Question>> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
+    on_space_writing(&state, &space, |s| {
         s.answer_grill(&path, &question, answer.as_deref(), today)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reopen_grill(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     question: String,
 ) -> CommandResult<Vec<Question>> {
-    on_space(&window, &state, &space, |s| {
-        s.reopen_grill(&path, &question)
-    })
+    on_space_writing(&state, &space, |s| s.reopen_grill(&path, &question))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rephrase_grill(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     question: String,
 ) -> CommandResult<Vec<Question>> {
-    on_space(&window, &state, &space, |s| {
-        s.rephrase_grill(&path, &question)
-    })
+    on_space_writing(&state, &space, |s| s.rephrase_grill(&path, &question))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_task(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     title: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.add_card(&title))
+    on_space_writing(&state, &space, |s| s.add_card(&title))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_todo(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     title: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.add_todo(&title))
+    on_space_writing(&state, &space, |s| s.add_todo(&title))
 }
 
-#[tauri::command]
-pub fn push_todo(
-    window: WebviewWindow,
-    state: tauri::State<'_, State>,
-    space: String,
-    id: String,
-) -> CommandResult<Card> {
+#[tauri::command(async)]
+pub fn push_todo(state: tauri::State<'_, State>, space: String, id: String) -> CommandResult<Card> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.push_todo(&id, today))
+    on_space_writing(&state, &space, |s| s.push_todo(&id, today))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn make_plan(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     id: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.make_plan(&id, today))
+    on_space_writing(&state, &space, |s| s.make_plan(&id, today))
 }
 
-#[tauri::command]
-pub fn delete_todo(
-    window: WebviewWindow,
-    state: tauri::State<'_, State>,
-    space: String,
-    id: String,
-) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.delete_todo(&id))
+#[tauri::command(async)]
+pub fn delete_todo(state: tauri::State<'_, State>, space: String, id: String) -> CommandResult<()> {
+    on_space_writing(&state, &space, |s| s.delete_todo(&id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_ticket(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     plan: String,
     title: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
-        s.add_ticket(&plan, &title, today)
-    })
+    on_space_writing(&state, &space, |s| s.add_ticket(&plan, &title, today))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_grill_round(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     plan: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.add_grill_round(&plan, today))
+    on_space_writing(&state, &space, |s| s.add_grill_round(&plan, today))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cycle_state(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.cycle_state(&path, today))
+    on_space_writing(&state, &space, |s| s.cycle_state(&path, today))
 }
 
 /// Today's date from the app's clock (`SLATE_TODAY` fixes it), `YYYY-MM-DD`.
@@ -355,14 +321,10 @@ pub async fn insights(
 
 /// `SPC t w`: this week's review page in the window's Space, written
 /// once (never over one that is there).
-#[tauri::command]
-pub fn weekly_review(
-    window: WebviewWindow,
-    state: tauri::State<'_, State>,
-    space: String,
-) -> CommandResult<WeeklyReview> {
+#[tauri::command(async)]
+pub fn weekly_review(state: tauri::State<'_, State>, space: String) -> CommandResult<WeeklyReview> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| s.weekly_review(today))
+    on_space_writing(&state, &space, |s| s.weekly_review(today))
 }
 
 /// Today across every Space (not only this window's).

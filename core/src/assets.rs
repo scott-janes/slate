@@ -184,7 +184,8 @@ impl Space {
             source,
         };
         let dir = self.inside(&format!("{folder}assets"))?;
-        std::fs::create_dir_all(&dir).map_err(|e| files(&format!("{folder}assets"), e))?;
+        let made =
+            crate::durable::Folder::make(&dir).map_err(|e| files(&format!("{folder}assets"), e))?;
         // Checked again now the folder is there: it must not lead out.
         self.inside(&format!("{folder}assets/x"))?;
         let taken: Vec<String> = std::fs::read_dir(&dir)
@@ -205,7 +206,10 @@ impl Space {
                 .open(&file)
             {
                 Ok(mut out) => {
-                    out.write_all(bytes).map_err(|e| files(&path, e))?;
+                    out.write_all(bytes)
+                        .and_then(|()| crate::durable::sync_file(&out))
+                        .map_err(|e| files(&path, e))?;
+                    made.sync();
                     return Ok(SavedImage { path, link, file });
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use crate::durable::{self, Folder};
 use crate::format::Document;
 use crate::spaces::Space;
 
@@ -445,9 +446,12 @@ impl Space {
             let dir = file
                 .parent()
                 .expect("a Page file is inside the Space folder");
-            std::fs::create_dir_all(dir)?;
+            let folder = Folder::make(dir)?;
             let file_name = file.file_name().expect("a Page path ends in a file name");
-            crate::spaces::create_atomically(dir, &file_name.to_string_lossy(), text)
+            crate::watcher::writing(self, path.as_str(), text);
+            crate::spaces::create_atomically(dir, &file_name.to_string_lossy(), text)?;
+            folder.sync();
+            Ok(())
         };
         match write() {
             Ok(()) => {}
@@ -489,12 +493,17 @@ impl Space {
         // A link, then the old name removed: a Page made at `to` meanwhile
         // (even by a racing move) is never replaced, unlike a rename.
         let moved = || -> std::io::Result<()> {
-            std::fs::create_dir_all(target.parent().expect("a Page file is in a folder"))?;
+            let folder = Folder::make(target.parent().expect("a Page file is in a folder"))?;
+            crate::watcher::writing(self, target_path.as_str(), page.text());
+            crate::watcher::removing(self, page.path());
             std::fs::hard_link(&source, &target)?;
             if let Err(e) = std::fs::remove_file(&source) {
                 let _ = std::fs::remove_file(&target);
                 return Err(e);
             }
+            // The text was on the disk already; its new name goes first.
+            folder.sync();
+            durable::sync_folder(source.parent().expect("a Page file is in a folder"));
             Ok(())
         };
         match moved() {
@@ -522,6 +531,7 @@ impl Space {
     pub fn delete_page(&self, address: &str) -> Result<PagePath, PageError> {
         let path = self.locate(address)?;
         let file = self.file(&path)?;
+        crate::watcher::removing(self, path.as_str());
         match std::fs::remove_file(&file) {
             Ok(()) => Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(PageError::NotFound {

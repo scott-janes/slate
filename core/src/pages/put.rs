@@ -4,11 +4,13 @@
 use std::fs::File;
 
 use super::{PageError, PagePath};
+use crate::durable::Folder;
 use crate::spaces::Space;
 
 impl Space {
     /// Writes the file through a hidden temp file of its own and a rename, so a
-    /// reader never sees half a Page. Creates missing folders inside the
+    /// reader never sees half a Page, and synced, so a power cut leaves the old
+    /// text or the new (`durable`). Creates missing folders inside the
     /// Space, never the Space folder itself.
     ///
     /// With a `base`, only if the file still reads it (or is gone), else
@@ -30,10 +32,12 @@ impl Space {
         let dir = file
             .parent()
             .expect("a Page file is inside the Space folder");
-        std::fs::create_dir_all(dir).map_err(failed)?;
+        let folder = Folder::make(dir).map_err(failed)?;
         let name = file.file_name().expect("a Page path ends in a file name");
-        let temp = crate::spaces::temp_with(dir, &name.to_string_lossy(), text).map_err(failed)?;
-        let _turn = self.turn();
+        let temp =
+            crate::spaces::synced_temp(dir, &name.to_string_lossy(), text).map_err(failed)?;
+        // The slow part, the sync, is done: the turn is short.
+        let turn = self.turn();
         if let Some(base) = base {
             match std::fs::read_to_string(&file) {
                 Ok(disk) if disk != base => {
@@ -54,7 +58,11 @@ impl Space {
                 }
             }
         }
-        crate::platform::persist(temp, &file).map_err(failed)
+        crate::watcher::writing(self, path.as_str(), text);
+        crate::platform::persist(temp, &file).map_err(failed)?;
+        drop(turn);
+        folder.sync();
+        Ok(())
     }
 
     /// This write's turn among every slate process's in the Space, held

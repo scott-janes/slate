@@ -275,6 +275,13 @@ impl SpacesConfig {
             )),
             _ => rejected(e),
         })?;
+        // For the watcher, before its events: the writes below wait for the disk.
+        for m in &moves {
+            if let Ok(page) = space.read(&m.from) {
+                crate::watcher::writing(space, &m.to, page.text());
+                crate::watcher::removing(space, &m.from);
+            }
+        }
         let mut done: Vec<&(String, String)> = Vec::new();
         let undo = |done: &[&(String, String)]| {
             for (from, to) in done.iter().rev() {

@@ -526,3 +526,42 @@ fn of_writes_at_once_from_one_base_only_one_lands() {
 
     assert_eq!(landed, [env.contents("a.md")]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_save_in_a_folder_that_cant_be_synced_still_lands() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = env();
+    env.put("odd/a.md", "# A\n");
+    let space = env.spaces().get(None).unwrap().clone();
+    let odd = env.dir().join("odd");
+    let allow = |mode| std::fs::set_permissions(&odd, PermissionsExt::from_mode(mode)).unwrap();
+    // Files can be made in it, but it can't be opened, so nor synced.
+    allow(0o300);
+
+    let saved = space.write_over("odd/a.md", "# A\n", "# A, mine\n", Author::User);
+    let made = space.create_page("odd/b.md", "# B\n", Author::User);
+
+    allow(0o700);
+    saved.unwrap();
+    made.unwrap();
+    assert_eq!(env.contents("odd/a.md"), "# A, mine\n");
+    assert_eq!(env.contents("odd/b.md"), "# B\n");
+}
+
+#[test]
+fn a_refused_write_leaves_nothing_behind() {
+    let env = env();
+    env.put("a.md", "# A, theirs\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    space
+        .write_over("a.md", "# A\n", "# A, mine\n", Author::User)
+        .unwrap_err();
+
+    let files: Vec<_> = std::fs::read_dir(env.dir())
+        .unwrap()
+        .map(|f| f.unwrap().file_name())
+        .collect();
+    assert_eq!(files, ["a.md"]);
+}

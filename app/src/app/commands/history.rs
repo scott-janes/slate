@@ -195,15 +195,14 @@ pub fn page_blame(
     on_space(&window, &state, &space, |s| s.page_blame(&path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     hash: String,
 ) -> CommandResult<Commit> {
-    on_space(&window, &state, &space, |s| s.restore_page(&path, &hash))
+    on_space_writing(&state, &space, |s| s.restore_page(&path, &hash))
 }
 
 #[tauri::command]
@@ -239,9 +238,8 @@ pub fn review_diff(
 }
 
 /// `ga` on hunk `hunk` (0-based), or `gA` the file (`hunk` null).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn review_accept(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
@@ -249,18 +247,15 @@ pub fn review_accept(
 ) -> CommandResult<ReviewDiff> {
     let held = uncommitted(&state, &space);
     let now = slate_core::presence::now_seconds();
-    let left = on_space(&window, &state, &space, |s| {
-        s.review_accept(&path, hunk, now, &held)
-    })?;
+    let left = on_space_writing(&state, &space, |s| s.review_accept(&path, hunk, now, &held))?;
     state.reviewed.locked().insert(space);
     Ok(left)
 }
 
 /// `gr` on hunk `hunk` (0-based), or the whole file (`hunk` null), of
 /// the change shown when the Page read `reviewed`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn review_revert(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
@@ -269,7 +264,7 @@ pub fn review_revert(
 ) -> CommandResult<ReviewDiff> {
     let held = uncommitted(&state, &space);
     let now = slate_core::presence::now_seconds();
-    let left = on_space(&window, &state, &space, |s| {
+    let left = on_space_writing(&state, &space, |s| {
         s.review_revert(&path, &reviewed, hunk, now, &held)
     })?;
     state.reviewed.locked().insert(space);

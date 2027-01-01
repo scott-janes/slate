@@ -23,12 +23,13 @@ pub fn capture_target(config: &SpacesConfig, capture: &Capture) -> CommandResult
 /// Saves `capture` into the default Space, as slate's own write.
 pub fn capture(
     config: &SpacesConfig,
-    watchers: &SpaceWatchers,
+    watcher: impl FnOnce(&str) -> Option<Arc<Watcher>>,
     capture: &Capture,
     today: Date,
 ) -> CommandResult<CaptureTarget> {
     let space = load(config)?.default_space().name().to_string();
-    let target = WindowSpace::new(config, &space, watchers.get(&space));
+    let watcher = watcher(&space);
+    let target = WindowSpace::new(config, &space, watcher.as_deref());
     let written = target.with(|s| s.capture(capture, Author::User, today).map_err(message))?;
     target.wrote(&written);
     Ok(CaptureTarget {
