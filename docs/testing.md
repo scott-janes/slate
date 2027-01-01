@@ -65,7 +65,9 @@ The commands and seams are in AGENTS.md; this is the detail.
   with `mockIPC` through `fakeBackend` (`app/ui/src/test-fakes.ts`, the
   rest in `test-fakes/`). A code review is a Page with `review_head:` in a
   project `_config.md` has `Code review` on for; `options.codeReviews` is
-  what its files were and are.
+  what its files were and are, `options.codeComments` what is said about them;
+  to answer as an agent would, change `backend.codePages` and send a change of
+  the review's Page with `outside`.
 - The fake keeps Pages per Space (`spacePages`, `pagesOf`) and refuses Page
   commands for a Space the window no longer shows; `backend.outside({...},
   space?)` writes Pages as Claude would and sends the `page-changes` and

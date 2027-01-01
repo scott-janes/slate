@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { CodeEntry, CodeReview } from "./types/codeReview";
+import type { CodeEntry, CodeReview, ReviewEdit, ReviewPage } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
@@ -155,6 +155,10 @@ export const api = {
   codeReviews: (space: string) => invoke<CodeEntry[]>("code_reviews", { space }),
   /** Opens the code review of the Page at `path`: what changed in its project's repository. */
   codeReview: (space: string, path: string) => invoke<CodeReview>("code_review", { space, path }),
+  /** Its comments and viewed files alone, without reading git. */
+  codeReviewPage: (space: string, path: string) => invoke<ReviewPage>("code_review_page", { space, path }),
+  /** Comments, replies, resolves or ticks a file as viewed; returns them as they are after. */
+  editCodeReview: (space: string, path: string, edit: ReviewEdit) => invoke<ReviewPage>("edit_code_review", { space, path, edit }),
   /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */
   diffTexts: (disk: string, mine: string) => invoke<Hunk[]>("diff_texts", { old: disk, new: mine }),
   /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */

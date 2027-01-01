@@ -1,0 +1,333 @@
+# Code reviews
+
+Part of [the Space format](index.md).
+
+## Code reviews
+
+In a project with `Code review` `on` (its row in `_config.md`), a build
+ends at Awaiting you instead of Done, with the commits it made on the
+ticket, or on the plan when it was built without tickets (`size: small`):
+
+- `review_base`: the commit before its first one.
+- `review_head`: its last commit. When a build's commits are rebased onto
+  the base branch, both are the commits as they landed there.
+
+Each is a commit's SHA in the project's repo, 7 to 64 hex digits; a build
+writes them in full. slate shows what changed between the two (`git diff
+<review_base> <review_head>`), so uncommitted and untracked files are never
+part of it.
+
+A ticket or plan **waits for its code review** while it is in Awaiting you
+with a `review_head:` and its project has Code review on. REVIEW lists it
+under its plan as a Code entry, and its card's action is `code-review` (see
+[the Board rule](cards.md#the-board-rule)). Otherwise the two keys do
+nothing, and they stay on the Page once it is Done.
+
+#### Example: project-map-code-review
+
+Page: `_config.md`
+
+Input:
+
+```markdown
+| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |
+|---|---|---|---|---|---|---|
+| ~/git/slate | slate | main | trunk | off | on | |
+| ~/git/aeris | aeris | | | on | off | |
+| ~/git/budget | budget | | | | | |
+```
+
+Reads as:
+
+```yaml
+slate: { review_gate: false, code_review: true }
+aeris: { review_gate: true, code_review: false }
+budget: { review_gate: true, code_review: false }
+```
+
+#### Example: code-review-waiting
+
+Page `_config.md`:
+
+```markdown
+| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |
+|---|---|---|---|---|---|---|
+| ~/git/aeris | aeris | main | trunk | | on | |
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+status: doing
+stage: specced
+---
+# Auth
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-003
+blocked_by: []
+status: awaiting-you
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+---
+# TICK-003: Logout
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/tickets/TICK-004-tokens.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-004
+blocked_by: []
+status: doing
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
+---
+# TICK-004: Tokens
+```
+
+Reads as:
+
+```yaml
+# TICK-004 isn't in Awaiting you: nothing of it waits.
+waiting: [projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md]
+action: { kind: code-review, label: "Review TICK-003's code" }
+```
+
+## The code review Page
+
+What is said in a code review is on a Page of its own, which an agent reads
+and answers with the tools it has for any Page:
+`reviews/YYYY-MM-DD-<page>-code.md` in the plan folder, where `<page>` is the
+ticket's id in lowercase (`tick-003`), or `plan` for a plan built without
+tickets. There is one for each ticket or plan, kept over every round of its
+review, and the date is that of its first. Build makes it when it stops for
+the review; slate makes it, when it isn't there, with the first comment or
+viewed file.
+
+Its frontmatter:
+
+- `type: code-review`. Such a Page is never a card, whatever its other keys
+  say, and its comments are never [tasks](tasks.md#tasks). REVIEW doesn't
+  list it with the changed Pages: its replies show in the code review.
+- `project`, `plan`: as on the ticket.
+- `page`: the Space path of the ticket or `plan.md` it is the review of.
+- `base`: the `review_base:` it was made with.
+- `head`: the last `review_head:` the user has finished reading. Left out
+  until a round of the review is over.
+- `viewed`: the files ticked as viewed, a YAML list on one line; a path with
+  anything but letters, digits, `_`, `.`, `/` and `-` is in double quotes.
+
+slate finds the Page by its `type:` and by `page:`, not by its date. Only the
+file name of `page:` counts, inside the same plan folder, so a plan filed to
+another folder keeps its reviews. A ticket renamed since is found by its id in
+the review's file name. When there are two for one ticket (made on two
+computers), the first by file name is the one used, always.
+
+#### Example: code-review-page
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Input:
+
+```markdown
+---
+type: code-review
+project: aeris
+plan: 2026-01-14-auth
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+viewed: [src/session.ts, "src/sign in.ts"]
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` This leaves the refresh token behind.
+  Clear both, as `signOut` does.
+  >   clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+  - claude: `signOut` also calls the server. Do you want that here?
+  - you: Yes, the same.
+    Without waiting for it.
+- [x] `src/logout.ts:-7` Why did this check go?
+  > if (!session) return;
+  at: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+  - claude: fixed in 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
+- [ ] `src/session.ts` NBD: this file could be two.
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+- [ ] The names are good. Is there a test for a lost network?
+```
+
+Reads as:
+
+```yaml
+viewed: ["src/session.ts", "src/sign in.ts"]
+comments:
+  - on: src/logout.ts line 12
+    text: "This leaves the refresh token behind.\nClear both, as `signOut` does."
+    quote: "  clear(session.token);"
+    at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+    resolved: false
+    replies: ["claude: `signOut` also calls the server. Do you want that here?", "you: Yes, the same.\nWithout waiting for it."]
+  - on: src/logout.ts removed line 7
+    text: "Why did this check go?"
+    quote: "if (!session) return;"
+    at: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+    resolved: true
+    replies: ["claude: fixed in 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607"]
+  - on: src/session.ts
+    text: "NBD: this file could be two."
+    quote: none
+    at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+    resolved: false
+    replies: []
+  - on: the whole change
+    text: "The names are good. Is there a test for a lost network?"
+    quote: none
+    at: none
+    resolved: false
+    replies: []
+```
+
+### Comments
+
+Comments are under the heading `## Comments`, which is the Page's last
+section, so a comment added at the end of the Page is in it. It ends at the
+next `# ` or `## ` heading. A checklist line anywhere else isn't a comment,
+and slate leaves the rest of the Page alone.
+
+A comment is a checklist line at the start of a line, and what is indented
+below it. Ticked, it is **resolved**. In order, it holds:
+
+1. **Where it is**, in backticks, right after the box: `` `path:12` `` a line
+   of the file as it is now, `` `path:-7` `` a removed line, counted in the
+   file as it was, `` `path` `` the whole file. With nothing in backticks
+   first, it is on the whole change. The path is the file's from the repo's
+   root, a renamed one's new path.
+2. **Its text**, on that line and on indented lines below it. Text starting
+   `NBD:` is a suggestion ("no big deal").
+3. `> ` and the line it was made on, as it read then (at most 300
+   characters of it).
+4. `at: ` and the commit that line is counted in: the change's last commit,
+   or for a removed line the commit before its first. 7 to 64 hex digits.
+5. **Replies**, each a list item `- <name>: <text>` with one word for the
+   name: `you` is the user, `claude` the agent. More lines of a reply are
+   indented below it.
+
+Where a line of a comment belongs, when it isn't that plain:
+
+- Blank lines inside a comment or a reply are kept. It ends at the next line
+  that isn't indented.
+- Once there is a reply, every line that isn't a new one belongs to it, also
+  `> ` and `at:`. An item indented further than the first reply is part of a
+  reply.
+- Any other indented line is text, so nothing anyone writes is lost. Code
+  fences have no say: a `- [ ]` at the start of a line is a comment.
+- The `\` in front of `>`, `\`, `-`, `*` or `+` at the start of an indented
+  line isn't part of the text, nor is the one in `at\:`. slate writes it where
+  a line the user typed would otherwise be a quote, a reply or `at:`. In the
+  same way a comment on the whole change that starts with a backtick is
+  written `` \` ``.
+
+A path holding backticks is in a longer run of them, as in markdown, with a
+space inside each end if it starts or ends with one. The line is what follows
+the last colon, if that is a number, so a path may hold colons and spaces; a
+whole file whose own name ends like a line (`notes:3`) is written with line 0
+(`` `notes:3:0` ``).
+
+slate's edits each touch only their own lines: a comment is added after the
+last one, a reply after the comment's other lines, a box ticked, `viewed:`
+replaced. They find the comment by what it says and where it is, so a Page an
+agent is writing to meanwhile is safe: an edit of a comment that is gone, or
+says something else, is refused. Lines end as the file's do.
+
+#### Example: code-review-comments
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Before:
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+After (a comment on the whole file `src/session.ts`, of three lines):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+- [ ] `src/session.ts` Two things:
+  \- [ ] a test
+  \- [ ] a name
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+After (the first comment answered, then resolved):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [x] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+  - you: Never mind, they are one now.
+```
+
+After (`src/logout.ts` and `src/sign in.ts` viewed):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: [src/logout.ts, "src/sign in.ts"]
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```

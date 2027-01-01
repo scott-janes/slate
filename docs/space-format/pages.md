@@ -106,7 +106,7 @@ frontmatter: {}
 
 | Key | On | Meaning |
 |---|---|---|
-| `type` | every artifact | what the Page is: `plan`, `grill-round`, `spec`, `ticket`, `review`, `retro`, `handoff`, `adr`, `note`, `testing`, `template`. Drives a task's inferred `kind`. |
+| `type` | every artifact | what the Page is: `plan`, `grill-round`, `spec`, `ticket`, `review`, `code-review`, `retro`, `handoff`, `adr`, `note`, `testing`, `template`. Drives a task's inferred `kind`. |
 | `project` | most | the project slug. Used for a task's project when the path doesn't give one. |
 | `uid` | any Page | the **Page UID** (see [Page UIDs](#page-uids)). Added by slate. |
 | `id` | spec, ticket | the artifact ID, e.g. `SPEC-001`, `TICK-003`. **Not** a Page UID. |
@@ -120,7 +120,8 @@ frontmatter: {}
 | `spec` | ticket | the parent spec's `id`. |
 | `blocked_by` | ticket | list of ticket `id`s in the same plan, `[]` if none. |
 | `branch` | ticket | the ticket's branch, on every flow (on trunk, the short-lived branch a worktree build uses; a build in the main checkout commits onto the base). |
-| `review_base`, `review_head` | ticket, plan | the commit before the build's first, and its last: what its [code review](plans.md#code-review) shows. Written by build when the project has Code review on. |
+| `review_base`, `review_head` | ticket, plan | the commit before the build's first, and its last: what its [code review](code-reviews.md#code-reviews) shows. Written by build when the project has Code review on. |
+| `page`, `base`, `head`, `viewed` | code-review | the Page it is the review of, and how far that has come: see [The code review Page](code-reviews.md#the-code-review-page). |
 | `jira` | ticket | a Jira subtask key. |
 | `ticket`, `ticket_type`, `ticket_updated` | plan | Jira key, issue type and last pull time. |
 | `source` | plan | absolute path of an external plan file. |

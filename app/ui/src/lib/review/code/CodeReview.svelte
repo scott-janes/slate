@@ -1,9 +1,11 @@
 <script lang="ts">
   // A code review, in REVIEW: what a ticket's (or plan's) build changed in
   // its project's repository, from the commit before its first to its last.
-  // The files on the left, their inline diffs on the right; `]c` `[c` walk
-  // the hunks over every file, `]f` `[f` the files, <esc> goes back to
-  // REVIEW's Pages. The state is the window's `CodeStore` (`ctx.code`).
+  // The files on the left, their inline diffs on the right, with what has
+  // been said about them: under a line, in a file's header, or above the
+  // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
+  // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
+  // ticks it as viewed; <esc> goes back to REVIEW's Pages. The state is the window's `CodeStore` (`ctx.code`).
   import { tick } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -12,8 +14,9 @@
   import { pressFrom } from "../../press";
   import { reviewKeys } from "../keys";
   import CodeFileDiff from "./CodeFileDiff.svelte";
-  import { dirOf, nameOf, statusOf } from "./files";
-  import { CODE_KEYS } from "./keys";
+  import FileList from "./FileList.svelte";
+  import { CODE_KEYS, LINE_ARROWS } from "./keys";
+  import Threads from "./Threads.svelte";
 
   let { ctx }: ModeViewProps = $props();
   const code = $derived(ctx.code);
@@ -23,9 +26,13 @@
   const short = (sha: string) => sha.slice(0, 7);
 
   let scroller = $state<HTMLElement>();
-  let list = $state<HTMLElement>();
+  let list = $state<FileList>();
 
-  // Another change starts at its top; a move brings the hunk (or file) in hand into view.
+  /** On the whole change, or on a file that isn't in it. */
+  const said = $derived(code.saidOn(null).head);
+  const box = $derived(code.boxAt(null, null));
+
+  // Another change starts at its top; a move brings the hunk, line or file in hand into view.
   $effect(() => {
     void review;
     if (scroller) scroller.scrollTop = 0;
@@ -35,10 +42,10 @@
     if (!move) return;
     void tick().then(() => {
       const section = scroller?.querySelector<HTMLElement>(`[data-code-file="${code.file}"]`);
-      const hunk = move.to === "hunk" ? section?.querySelector<HTMLElement>("[data-current-hunk]") : null;
-      if (hunk) hunk.scrollIntoView?.({ block: "center" });
+      const row = move.to === "file" ? null : section?.querySelector<HTMLElement>("[data-in-hand]");
+      if (row) row.scrollIntoView?.({ block: move.to === "hunk" ? "center" : "nearest" });
       else section?.scrollIntoView?.({ block: "start" });
-      list?.querySelector<HTMLElement>("[aria-current=true]")?.scrollIntoView?.({ block: "nearest" });
+      list?.follow();
     });
   });
 
@@ -54,6 +61,16 @@
           return code.moveFile(1);
         case "prev-file":
           return code.moveFile(-1);
+        case "next-line":
+          return code.moveLine(1);
+        case "prev-line":
+          return code.moveLine(-1);
+        case "comment":
+          return code.comment();
+        case "comment-file":
+          return code.commentFile();
+        case "viewed":
+          return void code.toggleViewed();
         case "back":
           return code.close();
       }
@@ -61,7 +78,10 @@
   );
 
   export function key(e: KeyboardEvent): boolean {
-    return handle(e);
+    const by = LINE_ARROWS[e.key];
+    if (!by || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return handle(e);
+    code.moveLine(by);
+    return true;
   }
 
   /** A header button: presses its key on the view, as typed. */
@@ -90,6 +110,7 @@
           <ChevronDownIcon size={14} strokeWidth={1.5} />
         </button>
       </span>
+      <button class="btn btn-secondary btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
       <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
     {:else}
       <span class="truncate text-chrome-muted">{code.failed ? "Code review" : "Reading the change…"}</span>
@@ -107,25 +128,11 @@
     <p class="m-auto text-chrome-muted">Nothing changed between these commits.</p>
   {:else if review}
     <div class="code-panes">
-      <nav class="code-list" aria-label="Changed files" bind:this={list}>
-        <p class="section-label px-2 pt-3 pb-1">{files.length} {files.length === 1 ? "file" : "files"}</p>
-        {#each files as file, at (file.path)}
-          <button
-            class={["row text-xs", at === code.file && "selected"]}
-            aria-current={at === code.file}
-            title={file.old_path ? `${file.old_path} → ${file.path}` : file.path}
-            onclick={() => code.goTo(at)}
-          >
-            <span class="code-status" style:color={statusOf(file).color} title={statusOf(file).label}>{statusOf(file).letter}</span>
-            <span class="code-name">{nameOf(file.path)}</span>
-            <span class="code-dir">{dirOf(file.path).slice(0, -1)}</span>
-            {#if file.added || file.removed}
-              <span class="code-count"><span class="text-[var(--diff-add)]">+{file.added}</span> <span class="text-[var(--diff-del)]">-{file.removed}</span></span>
-            {/if}
-          </button>
-        {/each}
-      </nav>
+      <FileList {code} bind:this={list} />
       <div class="code-files" data-testid="code-files" bind:this={scroller}>
+        {#if said.length || box}
+          <section class="code-change" aria-label="On the whole change"><Threads {code} threads={said} {box} /></section>
+        {/if}
         {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
           <CodeFileDiff {code} {file} {at} />
         {/each}
@@ -147,13 +154,6 @@
     flex: 1;
     min-height: 0;
   }
-  .code-list {
-    width: 260px;
-    flex: none;
-    overflow-y: auto;
-    padding: 0 6px 8px;
-    border-right: var(--line);
-  }
   .code-files {
     position: relative;
     flex: 1;
@@ -164,42 +164,10 @@
   .code-files > :global(*) {
     margin-top: 14px;
   }
-  .code-status {
-    width: 12px;
-    flex: none;
-    text-align: center;
-    font: 600 11px/16px var(--font-mono);
-  }
-  .code-name {
-    flex: none;
-    max-width: 65%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .code-dir {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--chrome-muted);
-    font-size: 11px;
-  }
-  .code-count {
-    flex: none;
-    font: 11px/16px var(--font-mono);
-  }
   /* Narrow (an open panel, a small window): the files above their diffs. */
   @container (max-width: 760px) {
     .code-panes {
       flex-direction: column;
-    }
-    .code-list {
-      width: auto;
-      max-height: 168px;
-      border-right: none;
-      border-bottom: var(--line);
     }
   }
 </style>

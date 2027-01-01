@@ -131,10 +131,15 @@ finished (§4's fixes committed; a trunk worktree merged back, §5):
    them as they landed on the base branch.
 2. `nb.edit` both into the ticket's frontmatter (no tickets: the plan's),
    replacing old ones: `review_base: <base>`, `review_head: <head>`.
-3. Write `## Outcome` and `## Follow-up` and tick the criteria as in
+3. The user's comments go on a **code review page** in the plan's
+   `reviews/`. One whose `page:` is this ticket (or plan) is there already
+   (`nb.list` the folder) → leave it exactly as it is: it holds their
+   comments. None → `nb.write` it, empty, as in `layout.md` (“Code review
+   page”).
+4. Write `## Outcome` and `## Follow-up` and tick the criteria as in
    **Done** below, then `nb.status(ticket, awaiting-you)` instead of
    `done` (no tickets: the plan; a spec waits with it).
-4. Report that the code waits in slate's REVIEW, and stop: the user marks
+5. Report that the code waits in slate's REVIEW, and stop: the user marks
    it `done`. What it blocks stays blocked until then, and so does the
    fulfilment check: it runs once every ticket is `done`, when the user
    runs build on the plan again or asks for it.

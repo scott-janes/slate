@@ -23,7 +23,7 @@
             ├── grill/round-NN.md          one Page per set of questions
             ├── spec/SPEC-NNN-<topic>.md
             ├── tickets/TICK-NNN-<topic>.md
-            └── reviews/YYYY-MM-DD-<topic>.md
+            └── reviews/YYYY-MM-DD-<topic>.md   also YYYY-MM-DD-tick-NNN-code.md, a code review's comments
 ```
 
 Nothing is created up front. `nb.write` creates folders lazily; create
@@ -175,6 +175,42 @@ it waits on the user, `status: done` + `done:` once handled. A plan's
 `build` when the plan's last ticket is done) is one of these: one line per
 decision (met / partly / missed); the plan goes to `done` only when all are
 met.
+
+Code review page (`…/plans/<plan-slug>/reviews/YYYY-MM-DD-tick-NNN-code.md`,
+`-plan-code.md` for a plan built without tickets): the user's comments on the
+code of one ticket, in slate. Made by `build` when it stops for the review,
+one per ticket for all its rounds; slate finds it by `type:` and `page:`.
+
+```markdown
+---
+type: code-review
+project: <slug>
+plan: <plan-slug>
+page: projects/<slug>/plans/<plan-slug>/tickets/TICK-NNN-<topic>.md
+base: <the ticket's review_base>
+viewed: []
+---
+# Code review: TICK-NNN: <title>
+
+## Comments
+```
+
+`viewed:` is slate's (the files the user has read). No `status:` (it is never
+a card), and nothing after `## Comments`. Each
+comment there is a checklist line, ticked once resolved, with its details
+indented under it:
+
+```markdown
+- [ ] `src/a.ts:12` The comment.
+  > the line it is on
+  at: <sha the line number is counted in>
+  - claude: a reply, one list item each; more lines of it indented below
+```
+
+`` `src/a.ts` `` alone is the whole file, `` `src/a.ts:-7` `` a removed line (in
+the old file), no backticks the whole change; `NBD:` first is a suggestion.
+Change one comment at a time with `nb.edit`, adding a reply as its last line;
+never reword, move or delete what the user wrote.
 
 Any Page may carry `uid:` (slate adds it on Copy link) and `priority:
 1|2|3`. Never remove or change a `uid:`.

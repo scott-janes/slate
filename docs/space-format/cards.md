@@ -394,7 +394,7 @@ The Board shows work that needs the user or is moving, not every Page:
   | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
   | spec (any stage but `ready`) | `approve` | `Approve spec` |
   | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
-  | ticket waiting for its [code review](plans.md#code-review) | `code-review` (opens it in REVIEW) | `Review <id>'s code` |
+  | ticket waiting for its [code review](code-reviews.md#code-reviews) | `code-review` (opens it in REVIEW) | `Review <id>'s code` |
   | plan | `open` (opens it in WRITE) | `Review plan` |
   | plan waiting for its code review (built with no tickets) | `code-review` | `Review the code` |
   | any other (a spec already `ready` too) | `open` | `Open page` |

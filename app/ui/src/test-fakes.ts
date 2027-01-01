@@ -111,6 +111,8 @@ export function fakeBackend(pages: Record<string, string>, options: FakeOptions 
     },
     /** The Space's history (heads, commits, REVIEW's changed Pages): change it as a commit would. */
     history: F.history,
+    /** What is said in each code review, by its ticket or plan: change it as an agent would, then send a change of its Page (`outside`). */
+    codePages: F.codePages,
     /** The Pages the review gate holds: take one out as a review of it would. */
     reviewGate: F.reviewGate,
     /** Sends `history-changed` for the Space, as the app does after a commit. */

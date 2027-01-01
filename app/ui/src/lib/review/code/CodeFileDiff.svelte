@@ -1,7 +1,9 @@
 <script lang="ts">
   // One changed file in a code review: its header (sticky: the fold, the
-  // path, what happened to it, the lines changed) and its diff. A file with
-  // no text to show, or with no changed line, says why instead.
+  // path, what happened to it, the lines changed, Comment and the viewed
+  // tick), what is said on the file as a whole or on lines no longer in it,
+  // and its diff. A file with no text to show, or with no changed line, says
+  // why instead.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import type { CodeFile } from "../../api";
@@ -9,6 +11,8 @@
   import { isLarge } from "./codeStore.svelte";
   import CodeRows from "./CodeRows.svelte";
   import { dirOf, nameOf, statusOf } from "./files";
+  import Threads from "./Threads.svelte";
+  import Viewed from "./Viewed.svelte";
 
   interface Props {
     code: CodeStore;
@@ -27,7 +31,9 @@
 
   const folded = $derived(code.isFolded(file));
   const inHand = $derived(code.file === at);
-  let whole = $state(false);
+  const whole = $derived(code.openedOf(file).whole);
+  const said = $derived(code.saidOn(at).head);
+  const box = $derived(code.boxAt(at, null));
 
   /** Instead of a diff, when there is none. */
   const note = $derived.by(() => {
@@ -51,21 +57,26 @@
     {#if file.status !== "modified"}<span class="badge">{statusOf(file).label}</span>{/if}
     <span class="flex-1"></span>
     {#if file.hunks.length && !folded}
-      <button class="btn btn-quiet btn-sm" aria-pressed={whole} onclick={() => (whole = !whole)}>{whole ? "Only the changes" : "Whole file"}</button>
+      <button class="btn btn-quiet btn-sm" aria-pressed={whole} onclick={() => code.showMore(file, { whole: !whole })}>{whole ? "Only the changes" : "Whole file"}</button>
     {/if}
     {#if file.added || file.removed}
       <span class="font-mono text-2xs"><span class="text-[var(--diff-add)]">+{file.added}</span> <span class="text-[var(--diff-del)]">-{file.removed}</span></span>
     {/if}
+    <button class="btn btn-quiet btn-sm" title="Comment on the whole file (C)" data-action="code-review.comment-file" onclick={() => code.commentFile(at)}>Comment</button>
+    <Viewed {code} {file} {at} label />
   </div>
+  {#if said.length || box}
+    <div class="code-file-said"><Threads {code} threads={said} {box} /></div>
+  {/if}
   {#if note}
     <p class="code-file-note">{note}</p>
   {:else if folded}
     <p class="code-file-note">
-      {file.status === "deleted" ? "A deleted file" : isLarge(file) ? "A large diff" : "Folded"}: {file.added + file.removed} changed lines.
+      {code.isViewed(file) ? "Viewed" : file.status === "deleted" ? "A deleted file" : isLarge(file) ? "A large diff" : "Folded"}: {file.added + file.removed} changed lines.
       <button class="btn btn-quiet btn-sm" onclick={() => code.fold(file, false)}>Show</button>
     </p>
   {:else}
-    <CodeRows {file} hunk={inHand ? code.hunk : null} {whole} />
+    <CodeRows {code} {file} {at} />
   {/if}
 </section>
 
@@ -98,6 +109,9 @@
     white-space: nowrap;
     font: 12px/16px var(--font-mono);
     color: var(--chrome-fg);
+  }
+  .code-file-said {
+    border-bottom: var(--line);
   }
   .code-file-note {
     display: flex;

@@ -168,7 +168,14 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 |---|---|---|---|
 | `]c` `[c` | `code-review.next-hunk` / `prev-hunk` | next / previous hunk | header ↑ ↓ |
 | `]f` `[f` | `code-review.next-file` / `prev-file` | next / previous file | header ‹ ›, the file list's rows |
+| `j` `k`, arrows | `code-review.next-line` / `prev-line` | next / previous line | a click on the line |
+| `c` | `code-review.comment` | comment on the line | the line's + button |
+| `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
+| `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
 | `<esc>` | `code-review.back` | back to the Pages | header Back |
+
+In the comment box ⌘↵ saves and `<esc>` closes it, each a button too. A
+comment on the whole change, Reply and Resolve are buttons only.
 
 The conflict banner (`CONFLICT_KEYS`, in the editor while "changed outside
 slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`

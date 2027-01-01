@@ -1,6 +1,7 @@
-//! Commands behind REVIEW's code reviews. They read every card, or run git
-//! on a project's repository, so they run off the main thread and hold no
-//! lock a window's other commands wait on.
+//! Commands behind REVIEW's code reviews. Those that read every card, or run
+//! git on a project's repository, run off the main thread and hold no lock a
+//! window's other commands wait on; those on the review's own Page are as
+//! quick as any Page's.
 
 use super::*;
 
@@ -32,4 +33,32 @@ pub async fn code_review(
         .space_checked(window.label(), &space)?;
     let runner = slate_core::runner::SystemRunner::new(state.agent_env.extra.clone());
     WindowSpace::new(&state.config, &space, None).code_review(&path, &runner)
+}
+
+/// The comments and viewed files of the code review of the Page at `path`,
+/// without reading git.
+#[tauri::command]
+pub fn code_review_page(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<ReviewPage> {
+    on_space(&window, &state, &space, |s| s.code_review_page(&path))
+}
+
+/// Comments, replies, resolves or ticks a file as viewed in the code review
+/// of the Page at `path`; returns its comments and viewed files after.
+#[tauri::command]
+pub fn edit_code_review(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    edit: ReviewEdit,
+) -> CommandResult<ReviewPage> {
+    let today = state.clock.today();
+    on_space(&window, &state, &space, |s| {
+        s.edit_code_review(&path, &edit, today)
+    })
 }

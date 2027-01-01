@@ -8,7 +8,9 @@ version (`make version V=…` sets it everywhere).
 - **Code review in slate:** with `on` in a project's `Code review` column in
   `_config.md`, a build ends in Awaiting you instead of Done, and its card
   opens the code it wrote in REVIEW: the files that changed and their diffs.
-  Off unless you turn it on.
+  Comment on a line, a file or all of it, reply, resolve, and tick the files
+  you have viewed. The comments are on a Page in the plan's `reviews` folder,
+  where Claude can answer them. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31
 

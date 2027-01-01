@@ -1,5 +1,5 @@
 //! Which Pages wait for a code review, what their cards offer, and opening
-//! one ("Code review" in `docs/space-format/plans.md`), on temp Spaces with
+//! one ("Code reviews" in `docs/space-format/code-reviews.md`), on temp Spaces with
 //! a `_config.md` row and real git in temp repositories.
 
 mod support;

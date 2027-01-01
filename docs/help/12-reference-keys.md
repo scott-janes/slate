@@ -144,6 +144,10 @@ In a code review:
 |---|---|
 | `]c` `[c` | next, previous change, over every file |
 | `]f` `[f` | next, previous file |
+| `j` `k` or the arrows | next, previous line |
+| `c` `C` | comment on the line, on the whole file |
+| `v` | tick the file as viewed, or untick it |
+| `⌘↩` `<esc>` | in a comment: save it, close it |
 | `<esc>` | back to the changed Pages |
 
 ## TODAY

@@ -224,6 +224,9 @@ impl PageCard {
         }
         let doc = Document::parse(text);
         let page_type = doc.value("type");
+        if page_type == Some(crate::code_review::PAGE_TYPE) {
+            return None;
+        }
         let plan_md = path == "plan.md" || path.ends_with("/plan.md");
         // A Page in a `tickets/` folder is a ticket without saying so (see
         // "The Board rule" in `docs/space-format/cards.md`).
@@ -606,6 +609,8 @@ pub struct ApprovedSpec {
 pub enum PageCardError {
     #[error(transparent)]
     Page(#[from] PageError),
+    #[error("`{page}` holds a code review's comments and is never a card: move the Page it is of")]
+    CodeReview { page: String },
     #[error(
         "`{page}` is a grill round: it moves to Done by itself once every \
          question is answered (answer them in the grill form, or with \
@@ -817,6 +822,11 @@ impl Space {
         }
         let page = self.read(path)?;
         let doc = page.document();
+        if doc.value("type") == Some(crate::code_review::PAGE_TYPE) {
+            return Err(PageCardError::CodeReview {
+                page: page.path().to_string(),
+            });
+        }
         let now = PageCard::read(self.name(), page.path(), page.text());
         let current = now.as_ref().map_or(Column::Todo, |c| c.column);
         let target = edit.column.or(match edit.done {

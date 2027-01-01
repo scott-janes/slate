@@ -1,6 +1,7 @@
 // Code reviews (slate-core `code_review`, `code_diff`): the Pages waiting
-// for one and what a build changed in a project's repository. Types only,
-// as the app's commands send them; `lib/api.ts` re-exports them.
+// for one, what a build changed in a project's repository and what is said
+// about it. Types only, as the app's commands send them; `lib/api.ts`
+// re-exports them.
 import type { Hunk } from "./history";
 
 /** The commits a build made (slate-core `code_review::ReviewRange`), as its Page says. */
@@ -46,7 +47,47 @@ export interface CodeDiff {
   files: CodeFile[];
 }
 
+/** A file of the change, or a line of it (slate-core `code_review::Location`). */
+export interface CodeLocation {
+  path: string;
+  /** 1-based; null: the whole file. */
+  line: number | null;
+  /** A removed line, counted in the file as it was. */
+  old: boolean;
+}
+
+/** A comment and its replies (slate-core `code_review::Comment`). */
+export interface CodeComment {
+  /** `<line>:<hash>`, naming it in an edit. The hash alone stays while other lines of the Page move it. */
+  id: string;
+  /** null: on the whole change. */
+  location: CodeLocation | null;
+  text: string;
+  /** The line it was made on, as it read then. */
+  quote: string | null;
+  /** The commit its line is counted in. */
+  at: string | null;
+  resolved: boolean;
+  replies: { by: string; text: string }[];
+}
+
+/** What is said in a code review, on its own Page (slate-core `code_review::ReviewPage`). */
+export interface ReviewPage {
+  /** null until the first comment or viewed file. */
+  path: string | null;
+  comments: CodeComment[];
+  viewed: string[];
+}
+
+/** One change to it (slate-core `code_review::ReviewEdit`). */
+export type ReviewEdit =
+  | { kind: "comment"; location: CodeLocation | null; quote: string | null; at: string; text: string }
+  | { kind: "reply"; id: string; text: string }
+  | { kind: "resolve"; id: string; resolved: boolean }
+  | { kind: "viewed"; path: string; viewed: boolean };
+
 export interface CodeReview {
   entry: CodeEntry;
   diff: CodeDiff;
+  page: ReviewPage;
 }

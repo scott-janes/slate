@@ -54,7 +54,10 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
 12. **Code review:** `on` in a project's `Code review` column, then Build a
     small ticket: it ends in Awaiting you, its card opens the code in
     REVIEW, and the diff is the ticket's commits. A change of a few hundred
-    files opens and scrolls without a pause, and nothing jumps.
+    files opens and scrolls without a pause, and nothing jumps. Comment on a
+    line, then ask Claude to reply on the review's Page: the answer shows
+    under the line while the review is open, and a comment you are typing
+    meanwhile stays.
 
 ## Updating
 

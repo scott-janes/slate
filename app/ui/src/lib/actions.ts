@@ -382,7 +382,18 @@ export const SCOPES: Scope[] = [
   {
     id: "code-review",
     rows: fromReview(CODE_KEYS),
-    places: { "next-hunk": ["button"], "prev-hunk": ["button"], "next-file": ["button", "row"], "prev-file": ["button", "row"], back: ["button"] },
+    places: {
+      "next-hunk": ["button"],
+      "prev-hunk": ["button"],
+      "next-file": ["button", "row"],
+      "prev-file": ["button", "row"],
+      "next-line": ["row"],
+      "prev-line": ["row"],
+      comment: ["button"],
+      "comment-file": ["button"],
+      viewed: ["button", "row"],
+      back: ["button"],
+    },
   },
   {
     id: "conflict",

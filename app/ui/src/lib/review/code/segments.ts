@@ -1,12 +1,13 @@
 // What of a file the Code view shows: its changed hunks with a few
-// unchanged lines around each, the rest in gaps opened one at a time.
-// Counted from the hunks alone, as ranges of the file's inline rows
-// (`../rows.ts`), so a file's height is known before its rows are made
-// and only the parts near the screen make theirs.
+// unchanged lines around each, the rest in gaps opened one at a time; a
+// line with comments shows wherever it is. Counted from the hunks alone, as
+// ranges of the file's inline rows (`../rows.ts`), so a file's height is
+// known before its rows are made and only the parts near the screen make
+// theirs. Also which row a line is, and the other way round.
 import type { CodeFile } from "../../api";
 import { linesOf } from "../../diff";
 
-/** Unchanged lines shown before and after a hunk. */
+/** Unchanged lines shown before and after a hunk (and a commented line). */
 const CONTEXT = 3;
 /** A gap hides at least this many lines; fewer are shown. */
 const SMALLEST_GAP = 4;
@@ -24,8 +25,22 @@ export interface Segment {
   to: number;
 }
 
-/** The segments of `file`: gaps starting at a row in `open` are shown, all of them with `whole`. */
-export function segmentsOf(file: CodeFile, open: ReadonlySet<number>, whole: boolean): Segment[] {
+/** What of a file is shown beside its hunks: all of it, or the gaps opened (`from` up to `to`). */
+export interface Opened {
+  whole: boolean;
+  gaps: readonly (readonly [number, number])[];
+}
+
+const heads = new WeakMap<CodeFile, string[]>();
+/** The lines of a file as it is now. */
+export function headLines(file: CodeFile): string[] {
+  let lines = heads.get(file);
+  if (!lines) heads.set(file, (lines = linesOf(file.head)));
+  return lines;
+}
+
+/** The segments of `file`. A rows segment ends after each row in `marks` (rows with something under them), which are always shown. */
+export function segmentsOf(file: CodeFile, opened: Opened, marks: readonly number[] = []): Segment[] {
   const out: Segment[] = [];
   const add = (kind: Segment["kind"], from: number, to: number) => {
     if (to <= from) return;
@@ -33,12 +48,23 @@ export function segmentsOf(file: CodeFile, open: ReadonlySet<number>, whole: boo
     if (kind === "rows" && last?.kind === "rows") last.to = to;
     else out.push({ kind, from, to });
   };
+  const hidden = (from: number, to: number) => {
+    const shown = opened.whole || to - from < SMALLEST_GAP || opened.gaps.some(([a, b]) => a <= from && to <= b);
+    add(shown ? "rows" : "gap", from, to);
+  };
   const unchanged = (from: number, length: number, first: boolean, last: boolean) => {
     const start = from + (first ? 0 : CONTEXT);
     const end = from + length - (last ? 0 : CONTEXT);
-    if (whole || open.has(start) || end - start < SMALLEST_GAP) return add("rows", from, from + length);
+    if (end <= start) return add("rows", from, from + length);
     add("rows", from, start);
-    add("gap", start, end);
+    let at = start;
+    for (const mark of marks) {
+      if (mark < start || mark >= end) continue;
+      hidden(at, Math.max(at, mark - CONTEXT));
+      at = Math.min(end, mark + CONTEXT + 1);
+      add("rows", Math.max(start, mark - CONTEXT), at);
+    }
+    hidden(at, end);
     add("rows", end, from + length);
   };
 
@@ -51,20 +77,77 @@ export function segmentsOf(file: CodeFile, open: ReadonlySet<number>, whole: boo
     row += h.old.length + h.new.length;
     line = h.new_start + h.new.length;
   });
-  unchanged(row, linesOf(file.head).length - line, !file.hunks.length, true);
+  unchanged(row, headLines(file).length - line, !file.hunks.length, true);
 
   return out.flatMap((s) => {
     if (s.kind === "gap") return s;
     const pieces: Segment[] = [];
-    for (let from = s.from; from < s.to; from += PIECE) pieces.push({ kind: "rows", from, to: Math.min(from + PIECE, s.to) });
+    for (let from = s.from; from < s.to; ) {
+      const mark = marks.find((m) => m >= from) ?? s.to;
+      const to = Math.min(from + PIECE, mark + 1, s.to);
+      pieces.push({ kind: "rows", from, to });
+      from = to;
+    }
     return pieces;
   });
 }
 
 export const heightOf = (s: Segment) => (s.kind === "gap" ? GAP : (s.to - s.from) * ROW);
 
-/** The row a hunk starts at. */
-export function rowOf(file: CodeFile, hunk: number): number {
-  const removed = file.hunks.slice(0, hunk).reduce((n, h) => n + h.old.length, 0);
-  return file.hunks[hunk].new_start + removed;
+/** The shown row after (or before) `row`, over the gaps; null at the end. No row: the first (or last). */
+export function stepRow(segments: Segment[], row: number | null, by: 1 | -1): number | null {
+  const shown = segments.filter((s) => s.kind === "rows");
+  if (by === 1) {
+    const s = shown.find((s) => row === null || s.to > row + 1);
+    return s ? Math.max(s.from, row === null ? 0 : row + 1) : null;
+  }
+  const s = shown.filter((s) => row === null || s.from < row).at(-1);
+  return s ? Math.min(s.to, row ?? s.to) - 1 : null;
+}
+
+/** The row each hunk starts at. */
+export function startsOf(file: CodeFile): number[] {
+  let removed = 0;
+  return file.hunks.map((h) => {
+    removed += h.old.length;
+    return h.new_start + removed - h.old.length;
+  });
+}
+
+/** The hunk a row is in, else the last one before it (the first, when none is). */
+export function hunkAt(file: CodeFile, row: number): number {
+  return Math.max(0, startsOf(file).filter((s) => s <= row).length - 1);
+}
+
+/** A line of a change: its 1-based number, in the file as it is now or (`old`: a removed line) as it was. */
+export interface CodeLine {
+  n: number;
+  old: boolean;
+  text: string;
+}
+
+/** The line on a row; null past the end. */
+export function lineAt(file: CodeFile, row: number): CodeLine | null {
+  let removed = 0;
+  for (const h of file.hunks) {
+    const into = row - (h.new_start + removed);
+    if (into < 0) break;
+    if (into < h.old.length) return { n: h.old_start + into + 1, old: true, text: h.old[into] };
+    removed += h.old.length;
+  }
+  const text = headLines(file)[row - removed];
+  return text === undefined ? null : { n: row - removed + 1, old: false, text };
+}
+
+/** The row of line `n` (`old`: a removed one); null when the change shows no such line. */
+export function rowOfLine(file: CodeFile, n: number, old: boolean): number | null {
+  let removed = 0;
+  for (const h of file.hunks) {
+    if (old) {
+      const into = n - 1 - h.old_start;
+      if (into >= 0 && into < h.old.length) return h.new_start + removed + into;
+    } else if (n - 1 < h.new_start) break;
+    removed += h.old.length;
+  }
+  return !old && n >= 1 && n <= headLines(file).length ? n - 1 + removed : null;
 }

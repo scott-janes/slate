@@ -1,11 +1,16 @@
 //! Code reviews: the change a build made, waiting for the user. A ticket
 //! (or a plan built with none) is one while it is in Awaiting you with a
 //! `review_head:`, in a project whose `_config.md` row says `Code review:
-//! on` (see "Code review" in `docs/space-format/plans.md`). Here are which
+//! on` (see `docs/space-format/code-reviews.md`). Here are which
 //! Pages wait for one ([`Space::code_reviews`]), the action that gives
 //! their cards ([`Space::mark_code_reviews`]), and opening one
 //! ([`Space::code_review`]: what changed from `review_base:` to
-//! `review_head:`, from `code_diff.rs`).
+//! `review_head:`, from `code_diff.rs`). The user's comments and the files
+//! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
+//! finding, making and changing it `code_review/edits.rs`.
+
+mod edits;
+mod page;
 
 use std::path::Path;
 
@@ -17,6 +22,13 @@ use crate::page_cards::{Action, ActionKind, PageCard};
 use crate::pages::PageError;
 use crate::runner::CommandRunner;
 use crate::spaces::Space;
+
+pub use edits::EditedReview;
+pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage};
+
+/// A code review Page's `type:`. Whatever else is on it, it is never a card
+/// and its comments are never tasks.
+pub(crate) const PAGE_TYPE: &str = "code-review";
 
 /// The commits a build made, as its Page says: from the one before its
 /// first to its last.
@@ -53,11 +65,12 @@ pub struct CodeEntry {
     pub range: ReviewRange,
 }
 
-/// A code review opened: the Page and what changed.
+/// A code review opened: the Page, what changed, and what has been said.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CodeReview {
     pub entry: CodeEntry,
     pub diff: CodeDiff,
+    pub page: ReviewPage,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -66,6 +79,8 @@ pub enum CodeReviewError {
     Page(#[from] PageError),
     #[error(transparent)]
     Diff(#[from] CodeDiffError),
+    #[error(transparent)]
+    Edit(#[from] ReviewEditError),
     #[error("`{page}` isn't waiting for a code review")]
     NotWaiting { page: String },
     #[error("`{page}` has no `{key}:`, so there is nothing to compare")]
@@ -145,7 +160,8 @@ impl Space {
             });
         };
         let diff = code_diff::changes(runner, &repo, &base, &head)?;
-        Ok(CodeReview { entry, diff })
+        let page = self.code_review_page(&entry.path)?;
+        Ok(CodeReview { entry, diff, page })
     }
 
     /// Gives each of `cards` that waits for a code review that action

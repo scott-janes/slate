@@ -1,6 +1,6 @@
 // The fake backend's state (one per `fakeBackend`): every Space's Pages,
 // the settings, history, REVIEW, agents, pins, and the helpers over them.
-import { type Activity, type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
+import { type Activity, type AgentKind, type AgentRun, type AgentSessionInfo, type AppMode, type ConnectStatus, type Density, type LiveSession, type Presence, type RepoStatus, type ReviewDiff, type ReviewPage, type ReviewState, type RunMode, type RunPlace, type SettingsView, type SpaceView } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
 import { type Call, type FakeHistory, type FakeOptions, type Kept, FAKE_MODEL_BYTES, defaultSettings, fakeCatalog, spaceInfo } from "./defaults";
 
@@ -50,6 +50,12 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
   const history: FakeHistory = structuredClone(options.history ?? {});
   const repo: Record<string, RepoStatus | null> = structuredClone(options.repo ?? {});
   const reviewGate = new Set(options.reviewGate ?? []);
+  /** The code reviews' own Pages, by the path of their ticket or plan. */
+  const codePages: Record<string, ReviewPage> = {};
+  for (const [path, said] of Object.entries(options.codeComments ?? {})) {
+    const comments = (said.comments ?? []).map((c, i) => ({ id: `${i + 1}:c${i + 1}`, location: null, quote: null, at: null, resolved: false, replies: [], ...c }));
+    codePages[path] = { path: reviewPageOf(path), comments, viewed: said.viewed ?? [] };
+  }
   const guards = options.guards ?? {};
   const ticketRuns = options.ticketRuns ?? {};
   const runChoices = options.runChoices ?? {};
@@ -348,6 +354,7 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
     history,
     repo,
     reviewGate,
+    codePages,
     guards,
     ticketRuns,
     runChoices,
@@ -381,6 +388,13 @@ export function fakeState(pages: Record<string, string>, options: FakeOptions) {
 
 /** The fake backend's state and helpers, as the command handlers see them. */
 export type FakeState = ReturnType<typeof fakeState>;
+
+/** Where slate-core makes the code review's own Page of a ticket (or plan). */
+export function reviewPageOf(path: string): string {
+  const folder = path.replace(/(\/tickets)?\/[^/]+$/, "");
+  const stem = /TICK-\d+/.exec(path)?.[0].toLowerCase() ?? "plan";
+  return `${folder}/reviews/2026-12-24-${stem}-code.md`;
+}
 
 /** slate-core's plan of a Page for REVIEW: the nearest folder above it holding a plan.md, titled by its heading, else its folder. */
 function fakePlanOf(here: Record<string, string>, path: string): { plan: string | null; plan_title: string | null } {

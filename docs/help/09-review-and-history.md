@@ -58,12 +58,36 @@ has none). From then on:
    buttons above step through the files and the changes. Only the lines
    around a change show: **Show 40 unchanged lines** opens a gap, **Whole
    file** the rest. Deleted files and very large diffs start folded.
-4. **Back** returns to the changed Pages. When you're happy with the code,
+4. Say what you think of it: see [Comments on the code](#comments-on-the-code).
+5. Tick **Viewed** on a file you have read: it folds, and the list
+   counts it.
+6. **Back** returns to the changed Pages. When you're happy with the code,
    drag the card to Done: the tickets waiting on it can be built.
 
 slate reads the commits from the project's repo on this computer. If it
 says a commit isn't there, run `git fetch` in the repo and choose **Try
 again**. Files not committed are never part of a code review.
+
+### Comments on the code
+
+- **On a line:** the **+** that shows beside it under the mouse. Removed lines
+  work too.
+- **On a file:** **Comment** in the file's header.
+- **On all of it:** **Comment** at the top.
+
+**Cancel** closes the box, and what you typed is kept for when you open it
+again. All of this has keys too: see
+[Reference: keys](12-reference-keys.md).
+
+Comments show under their line, with who wrote each. **Reply** answers one
+and **Resolve** folds it away; the number beside a file is how many of its
+comments are open. A comment on a line that isn't in the change any more is in
+the file's header, with the line as it was.
+
+Your comments are on a Page in the plan's `reviews` folder, named like
+`2026-01-16-tick-003-code.md`. Claude can read and answer them there, and its
+answers show in the code review as they come. The Page is never a card, and
+REVIEW doesn't list it with the changed Pages.
 
 ### On more than one computer
 

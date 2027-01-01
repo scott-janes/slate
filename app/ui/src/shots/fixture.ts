@@ -257,6 +257,28 @@ OPTIONS.codeReviews = {
     { path: "ui/src/legacy-theme.ts", base: 'export const legacy = {\n  bg: "black",\n};\n' },
   ],
 };
+/** What is said about it: on a line, on a file, on all of it, and one settled. */
+const THEMES_HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+OPTIONS.codeComments = {
+  [`${V1}/tickets/TICK-011-themes.md`]: {
+    comments: [
+      {
+        text: "Does every theme have to be in the first chunk?\nMoon is only needed once it is picked.",
+        location: { path: "ui/src/themes.ts", line: 9, old: false },
+        quote: "const THEMES: Theme[] = [dark, moon];",
+        at: THEMES_HEAD,
+        replies: [
+          { by: "claude", text: "They are 300 bytes each. Loading them later would flash the first theme at start." },
+          { by: "you", text: "Fair. Leave it, with a line saying so." },
+        ],
+      },
+      { text: "Why the two dashes?", location: { path: "ui/src/themes.ts", line: 23, old: false }, at: THEMES_HEAD, resolved: true, replies: [{ by: "claude", text: "CSS variables need them." }] },
+      { text: "NBD: this could be called muted.ts now.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
+      { text: "Is there a theme for printing?", at: THEMES_HEAD },
+    ],
+    viewed: ["ui/src/themes/moon.ts"],
+  },
+};
 
 /** INSIGHTS' sample numbers (the ModeInsights artboard's), scaled a little by the range. */
 OPTIONS.insights = (days: number, space: string | null): Insights => {

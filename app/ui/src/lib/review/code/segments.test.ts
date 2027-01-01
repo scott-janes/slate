@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { CodeFile } from "../../api";
 import { countLines, diffLines } from "../../diff";
 import { inlineRows } from "../rows";
-import { rowOf, segmentsOf } from "./segments";
+import { hunkAt, lineAt, rowOfLine, segmentsOf, startsOf, stepRow } from "./segments";
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
 const text = (l: string[]) => l.map((x) => `${x}\n`).join("");
@@ -18,8 +18,8 @@ function file(base: string[], head: string[]): CodeFile {
 const before = lines(40);
 const after = [...before.slice(0, 9), "ten", "ten and a half", ...before.slice(10, 29), ...before.slice(30)];
 const changed = file(before, after);
-const none = new Set<number>();
-const shown = (f: CodeFile, open: Set<number> = none, whole = false) => segmentsOf(f, open, whole).map((s) => [s.kind, s.from, s.to]);
+const shown = (f: CodeFile, { gaps = [] as [number, number][], whole = false, marks = [] as number[] } = {}) =>
+  segmentsOf(f, { gaps, whole }, marks).map((s) => [s.kind, s.from, s.to]);
 
 describe("a code review's file", () => {
   it("shows each hunk with three lines around it, and gaps between", () => {
@@ -38,17 +38,17 @@ describe("a code review's file", () => {
 
   it("a hunk starts at its first row", () => {
     const rows = inlineRows(changed.base, changed.head, changed.hunks);
-    expect([rowOf(changed, 0), rowOf(changed, 1)]).toEqual([9, 31]);
+    expect(startsOf(changed)).toEqual([9, 31]);
     expect(rows[31]).toMatchObject({ hunk: 1, kind: "del", text: "line 30" });
   });
 
   it("an opened gap joins the lines around it; the whole file has none", () => {
-    expect(shown(changed, new Set([15]))).toEqual([
+    expect(shown(changed, { gaps: [[15, 28]] })).toEqual([
       ["gap", 0, 6],
       ["rows", 6, 35],
       ["gap", 35, 42],
     ]);
-    expect(shown(changed, none, true)).toEqual([["rows", 0, 42]]);
+    expect(shown(changed, { whole: true })).toEqual([["rows", 0, 42]]);
   });
 
   it("a few hidden lines are shown, not folded; a new file is all rows", () => {
@@ -63,5 +63,59 @@ describe("a code review's file", () => {
       ["rows", 200, 400],
       ["rows", 400, 450],
     ]);
+  });
+
+  it("a row with something under it ends a piece, and shows with the lines around it", () => {
+    // Under the added row 10, and under row 21, in the gap.
+    expect(shown(changed, { marks: [10, 21] })).toEqual([
+      ["gap", 0, 6],
+      ["rows", 6, 11],
+      ["rows", 11, 22],
+      ["rows", 22, 35],
+      ["gap", 35, 42],
+    ]);
+    expect(shown(changed, { marks: [1, 41] })).toEqual([
+      ["rows", 0, 2],
+      ["rows", 2, 15],
+      ["gap", 15, 28],
+      ["rows", 28, 42],
+    ]);
+    // A gap once opened stays open around it.
+    const long = file(lines(60), [...lines(59), "end"]);
+    expect(shown(long, { marks: [20] })).toEqual([
+      ["gap", 0, 17],
+      ["rows", 17, 21],
+      ["rows", 21, 24],
+      ["gap", 24, 56],
+      ["rows", 56, 61],
+    ]);
+    expect(shown(long, { marks: [20], gaps: [[0, 56]] })).toEqual([
+      ["rows", 0, 21],
+      ["rows", 21, 61],
+    ]);
+    expect(shown(long, { marks: [20], gaps: [[24, 56]] })).toEqual([
+      ["gap", 0, 17],
+      ["rows", 17, 21],
+      ["rows", 21, 61],
+    ]);
+  });
+
+  it("every row is a line, and every line of it a row", () => {
+    const rows = inlineRows(changed.base, changed.head, changed.hunks);
+    rows.forEach((r, i) => {
+      const line = { n: r.n, old: r.kind === "del", text: r.text };
+      expect(lineAt(changed, i)).toEqual(line);
+      expect(rowOfLine(changed, line.n, line.old)).toBe(i);
+    });
+    expect(lineAt(changed, 42)).toBeNull();
+    // Not a removed line, past the end, no line.
+    expect([rowOfLine(changed, 11, true), rowOfLine(changed, 41, false), rowOfLine(changed, 0, false)]).toEqual([null, null, null]);
+  });
+
+  it("the lines are stepped over the gaps, and each belongs to the hunk it is in or after", () => {
+    const parts = segmentsOf(changed, { whole: false, gaps: [] });
+    expect([stepRow(parts, 13, 1), stepRow(parts, 14, 1), stepRow(parts, 34, 1), stepRow(parts, null, 1)]).toEqual([14, 28, null, 6]);
+    expect([stepRow(parts, 29, -1), stepRow(parts, 28, -1), stepRow(parts, 6, -1), stepRow(parts, null, -1)]).toEqual([28, 14, null, 34]);
+    expect([6, 9, 14, 30, 31, 34].map((r) => hunkAt(changed, r))).toEqual([0, 0, 0, 0, 1, 1]);
   });
 });

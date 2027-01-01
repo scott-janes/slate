@@ -3,6 +3,8 @@
 
 use std::process::Command;
 
+use slate_core::watcher::ChangeKind;
+
 use super::*;
 
 const TICKET: &str = "projects/p/plans/v1/tickets/TICK-001.md";
@@ -72,5 +74,72 @@ fn a_window_lists_its_code_reviews_and_opens_one() {
     assert_eq!(
         notes.code_review("b.md", &runner).unwrap_err(),
         "`b.md` isn't waiting for a code review"
+    );
+    assert_eq!(
+        json["page"],
+        serde_json::json!({ "path": null, "comments": [], "viewed": [] })
+    );
+}
+
+#[test]
+fn what_is_said_in_a_code_review_is_the_apps_own_write() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let space = root.path().join("notes");
+    std::fs::write(
+        space.join("_config.md"),
+        "| Repo path | Slug | Code review |\n|---|---|---|\n| ~/app | p | on |\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(space.join("projects/p/plans/v1/tickets")).unwrap();
+    std::fs::write(
+        space.join(TICKET),
+        "---\ntype: ticket\nstatus: awaiting-you\nreview_head: a1b2c3d\n---\n# TICK-001: Two\n",
+    )
+    .unwrap();
+    // Its folder is there before the watcher: see the weekly review's test.
+    std::fs::create_dir_all(space.join("projects/p/plans/v1/reviews")).unwrap();
+    let (watcher, timing, rx) = watched(&config);
+    let notes = WindowSpace::new(&config, "notes", Some(&watcher));
+    let edit = |edit: serde_json::Value| {
+        let edit = serde_json::from_value(edit).unwrap();
+        let page = notes.edit_code_review(TICKET, &edit, "2026-12-24".parse().unwrap());
+        serde_json::to_value(page.unwrap()).unwrap()
+    };
+
+    let page = edit(serde_json::json!({
+        "kind": "comment", "location": { "path": "a.rs", "line": 2, "old": false },
+        "quote": "two", "at": "a1b2c3d", "text": "Why?",
+    }));
+
+    let path = "projects/p/plans/v1/reviews/2026-12-24-tick-001-code.md";
+    assert_eq!(page["path"], path);
+    let id = page["comments"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        page["comments"][0],
+        serde_json::json!({
+            "id": id, "location": { "path": "a.rs", "line": 2, "old": false },
+            "text": "Why?", "quote": "two", "at": "a1b2c3d",
+            "resolved": false, "replies": [],
+        })
+    );
+    let batch = next_batch(&watcher, &timing, &rx, &[path]);
+    assert_eq!(
+        batch.changes,
+        [change(path, ChangeKind::Added, Origin::Own)]
+    );
+
+    edit(serde_json::json!({ "kind": "reply", "id": id, "text": "Never mind" }));
+    edit(serde_json::json!({ "kind": "resolve", "id": id, "resolved": true }));
+    let page = edit(serde_json::json!({ "kind": "viewed", "path": "a.rs", "viewed": true }));
+    assert_eq!(page["comments"][0]["resolved"], true);
+    assert_eq!(
+        page["comments"][0]["replies"],
+        serde_json::json!([{ "by": "you", "text": "Never mind" }])
+    );
+    assert_eq!(page["viewed"], serde_json::json!(["a.rs"]));
+    assert_eq!(
+        serde_json::to_value(notes.code_review_page(TICKET).unwrap()).unwrap(),
+        page
     );
 }

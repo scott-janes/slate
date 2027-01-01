@@ -1,11 +1,15 @@
 // The code reviews of this window's Space, shared by REVIEW (the Code view
 // and the sidebar's Code rows): the Pages waiting for one, the one open and
-// what changed in it, the file and hunk in hand, and which files are
-// folded. slate-core decides what waits and reads git (`code_review.rs`).
-import { api, type CodeEntry, type CodeFile, type CodeReview, type ReviewRange } from "../../api";
+// what changed in it, the file, hunk and line in hand, what is folded, the
+// comments (each in its place, `threads.ts`) and the one being written.
+// slate-core decides what waits, reads git and writes the review's Page
+// (`code_review.rs`).
+import { api, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
 import type { Position } from "../reviewStore.svelte";
+import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from "./segments";
+import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
 /** A file with more changed lines than this starts folded. */
 const LARGE = 600;
@@ -21,6 +25,25 @@ const sameRange = (a: ReviewRange, b: ReviewRange) => a.base === b.base && a.hea
 /** A file too long to show before it is asked for. */
 export const isLarge = (file: CodeFile) => file.added + file.removed > LARGE;
 
+const NO_PAGE: ReviewPage = { path: null, comments: [], viewed: [] };
+const HUNKS_ONLY: Opened = { whole: false, gaps: [] };
+
+/** The comment being written: a reply to a thread, or a new one on its anchor. */
+export type Box = {
+  /** Its draft's, and its own. */
+  key: string;
+  /** "Comment on line 12 of src/login.ts" */
+  label: string;
+} & ({ reply: string } | { anchor: Anchor & { at: string } });
+
+/** What shows in one file besides its diff, or above the files. */
+export interface Said {
+  /** In its header. */
+  head: Thread[];
+  /** Under a row. */
+  rows: Map<number, Thread[]>;
+}
+
 export class CodeStore {
   /** The Pages waiting for a code review, in path order. */
   entries = $state<CodeEntry[]>([]);
@@ -31,16 +54,49 @@ export class CodeStore {
   review = $state.raw<CodeReview | null>(null);
   /** It couldn't be opened (the error was a toast). */
   failed = $state(false);
-  /** The file in hand, and its hunk (0-based). */
+  /** Its comments and viewed files: read again on their own. */
+  page = $state.raw<ReviewPage>(NO_PAGE);
+  /** The file in hand, its hunk (0-based) and its line, a row of its inline diff. */
   file = $state(0);
   hunk = $state(0);
-  /** The last move: to a hunk or to a file's top. A new one each time, so the view scrolls there again. */
-  move = $state.raw<{ to: "hunk" | "file" } | null>(null);
+  row = $state<number | null>(null);
+  /** The last move: to a hunk, a line or a file's top. A new one each time, so the view scrolls there again. */
+  move = $state.raw<{ to: "hunk" | "line" | "file" } | null>(null);
   /** Files folded or unfolded by hand, by path. */
   private folds = $state<Record<string, boolean>>({});
+  /** What of each file is shown beside its hunks, by path. */
+  private opened = $state.raw<Record<string, Opened>>({});
+
+  box = $state.raw<Box | null>(null);
+  /** What was typed and not saved, by box: a closed one's is there when it opens again. */
+  private drafts = $state<Record<string, string>>({});
+  /** The box's comment is on its way. */
+  saving = $state(false);
+
+  private threads = $derived(this.review ? threadsOf(this.review.diff, this.page.comments) : []);
+  /** Where the box for a new comment is. */
+  private boxPlace = $derived.by((): Place | null => {
+    const box = this.box;
+    return this.review && box && "anchor" in box ? placeOf(this.review.diff, box.anchor) : null;
+  });
+  /** What is said on each file of the change; `null`: on all of it. */
+  private said = $derived.by(() => {
+    const all = new Map<number | null, Said>();
+    for (const t of this.threads) {
+      let here = all.get(t.file);
+      if (!here) all.set(t.file, (here = { head: [], rows: new Map() }));
+      if (t.row === null) here.head.push(t);
+      else here.rows.set(t.row, [...(here.rows.get(t.row) ?? []), t]);
+    }
+    return all;
+  });
 
   private lists = latest();
   private opens = latest();
+  private pages = latest();
+  /** Edits go one after another; how many began or ended says whether a read was before one. */
+  private edits: Promise<unknown> = Promise.resolve();
+  private edited = 0;
 
   constructor(private deps: CodeDeps) {}
 
@@ -57,7 +113,10 @@ export class CodeStore {
     };
   }
 
-  /** Reads what waits again; the open one follows (closed when it no longer waits, read again when its commits changed). */
+  /**
+   * Reads what waits again; the open one follows: closed when it no longer
+   * waits, read again when its commits changed, else only its comments.
+   */
   async load(): Promise<void> {
     const space = this.deps.space();
     const newest = this.lists.start();
@@ -78,6 +137,24 @@ export class CodeStore {
       this.close();
       this.deps.notice(`${title} isn't waiting for a code review any more`);
     } else if (this.review && !sameRange(now.range, this.review.entry.range)) await this.open(now.path);
+    else if (this.review) await this.readPage();
+  }
+
+  /** Reads the comments and viewed files again (an agent answered): nothing else of the view changes. */
+  private async readPage(): Promise<void> {
+    const [space, path] = [this.deps.space(), this.selected];
+    if (!space || !path) return;
+    const newest = this.pages.start();
+    const before = this.edited;
+    try {
+      const page = await api.codeReviewPage(space, path);
+      if (!newest() || this.selected !== path) return;
+      // An edit meanwhile: this may be from before it.
+      if (before !== this.edited) return await this.readPage();
+      this.page = page;
+    } catch (e) {
+      if (newest()) this.deps.report(message(e));
+    }
   }
 
   /** Opens the code review of the Page at `path`. */
@@ -88,14 +165,17 @@ export class CodeStore {
     if (this.selected !== path) this.review = null;
     this.selected = path;
     this.failed = false;
+    const before = this.edited;
     try {
       const review = await api.codeReview(space, path);
       if (!newest()) return;
       this.review = review;
+      this.page = review.page;
       this.folds = {};
-      this.file = 0;
-      this.hunk = 0;
+      this.opened = {};
+      this.take(0);
       this.move = null;
+      if (before !== this.edited) void this.readPage();
     } catch (e) {
       if (!newest()) return;
       this.review = null;
@@ -110,20 +190,51 @@ export class CodeStore {
     this.selected = null;
     this.review = null;
     this.failed = false;
+    this.box = null;
   }
 
   isFolded(file: CodeFile): boolean {
-    return this.folds[file.path] ?? (isLarge(file) || file.status === "deleted");
+    return this.folds[file.path] ?? (isLarge(file) || file.status === "deleted" || this.isViewed(file));
   }
 
   fold(file: CodeFile, folded: boolean): void {
     this.folds[file.path] = folded;
   }
 
-  /** `]c` / `[c`: the next or previous hunk, on into the next or previous file, stopping at the ends. */
+  isViewed(file: CodeFile): boolean {
+    return this.page.viewed.includes(file.path);
+  }
+
+  openedOf(file: CodeFile): Opened {
+    return this.opened[file.path] ?? HUNKS_ONLY;
+  }
+
+  /** Shows more of a file (or less): all of it, or one more gap. */
+  showMore(file: CodeFile, more: { whole: boolean } | { gap: Segment }): void {
+    const now = this.openedOf(file);
+    const next = "whole" in more ? { ...now, whole: more.whole } : { ...now, gaps: [...now.gaps, [more.gap.from, more.gap.to] as const] };
+    this.opened = { ...this.opened, [file.path]: next };
+  }
+
+  /** The parts of the file at `at`, each row with something under it ending one. */
+  segmentsAt(at: number): Segment[] {
+    const file = this.files[at];
+    const marks = new Set(this.saidOn(at).rows.keys());
+    if (this.boxPlace?.file === at && this.boxPlace.row !== null) marks.add(this.boxPlace.row);
+    return segmentsOf(
+      file,
+      this.openedOf(file),
+      [...marks].sort((a, b) => a - b),
+    );
+  }
+
+  /** `]c` / `[c`: the next or previous hunk from the line in hand, on into the next or previous file, stopping at the ends. */
   moveHunk(by: 1 | -1): void {
-    const last = (this.files[this.file]?.hunks.length ?? 0) - 1;
-    if (this.hunk + by >= 0 && this.hunk + by <= last) return this.goTo(this.file, this.hunk + by);
+    const here = this.files[this.file];
+    const row = this.row ?? 0;
+    const starts = here ? startsOf(here) : [];
+    const next = by === 1 ? starts.findIndex((s) => s > row) : starts.filter((s) => s < row).length - 1;
+    if (next >= 0) return this.goTo(this.file, next);
     for (let at = this.file + by; this.files[at]; at += by) {
       const hunks = this.files[at].hunks.length;
       if (hunks) return this.goTo(at, by === 1 ? 0 : hunks - 1);
@@ -137,9 +248,163 @@ export class CodeStore {
 
   /** Takes a file in hand, at hunk `hunk`, unfolding it for one. */
   goTo(file: number, hunk?: number): void {
-    this.file = file;
-    this.hunk = hunk ?? 0;
+    this.take(file, hunk);
     if (hunk !== undefined) this.fold(this.files[file], false);
     this.move = { to: hunk === undefined ? "file" : "hunk" };
+  }
+
+  private take(file: number, hunk = 0): void {
+    const to = this.files[file];
+    this.file = file;
+    this.hunk = hunk;
+    this.row = to ? (startsOf(to)[hunk] ?? null) : null;
+  }
+
+  /** `j` / `k`: the next or previous line shown, on into the next or previous file that shows any, stopping at the ends. */
+  moveLine(by: 1 | -1): void {
+    for (let at = this.file, row = this.row; this.files[at]; at += by, row = null) {
+      if (!this.showsRows(at)) continue;
+      const next = stepRow(this.segmentsAt(at), row, by);
+      if (next !== null) return this.goToLine(at, next);
+    }
+  }
+
+  /** Takes a line in hand. */
+  goToLine(file: number, row: number): void {
+    this.file = file;
+    this.row = row;
+    this.hunk = hunkAt(this.files[file], row);
+    this.move = { to: "line" };
+  }
+
+  private showsRows(at: number): boolean {
+    const file = this.files[at];
+    return !!file && !file.no_text && !!file.hunks.length && !this.isFolded(file);
+  }
+
+  /** What is said on the file at `at`; null: above the files. */
+  saidOn(at: number | null): Said {
+    return this.said.get(at) ?? { head: [], rows: new Map() };
+  }
+
+  /** How many comments on the file at `at` are open. */
+  openOn(at: number): number {
+    return this.threads.filter((t) => t.file === at && !t.comment.resolved).length;
+  }
+
+  /** The box for a new comment, when it is there. */
+  boxAt(file: number | null, row: number | null): Box | null {
+    return this.boxPlace?.file === file && this.boxPlace.row === row ? this.box : null;
+  }
+
+  /** `c`: a comment on the line in hand, or on its file when no line of that shows. */
+  comment(): void {
+    this.write(this.file, this.showsRows(this.file) ? this.row : null);
+  }
+
+  /** `C`: a comment on the whole file at `at`, else the one in hand. */
+  commentFile(at = this.file): void {
+    this.write(at, null);
+  }
+
+  /** A comment on the whole change. */
+  commentChange(): void {
+    this.write(null, null);
+  }
+
+  private write(file: number | null, row: number | null): void {
+    if (!this.review) return;
+    const on = file === null ? null : this.files[file];
+    if (file !== null && !on) return;
+    const anchor = anchorOf(this.review.diff, on, row);
+    const where = anchor.location;
+    const label = where === null ? "the whole change" : where.line === null ? where.path : `${whereOf(where)} of ${where.path}`;
+    this.openBox({ key: where ? `${where.path}:${where.old ? "-" : ""}${where.line ?? ""}` : "", label: `Comment on ${label}`, anchor });
+  }
+
+  reply(thread: Thread): void {
+    this.openBox({ key: `reply:${thread.key}`, label: "Reply", reply: thread.key });
+  }
+
+  /** The box of a reply to `thread`, when it is open. */
+  replyBox(thread: Thread): Box | null {
+    return this.box && "reply" in this.box && this.box.reply === thread.key ? this.box : null;
+  }
+
+  private openBox(box: Box): void {
+    this.box = { ...box, key: [this.deps.space(), this.selected, box.key].join("\n") };
+  }
+
+  get draft(): string {
+    return (this.box && this.drafts[this.box.key]) ?? "";
+  }
+  set draft(text: string) {
+    if (this.box) this.drafts[this.box.key] = text;
+  }
+
+  /** <esc> in the box: closes it, keeping what was typed for when it opens again. */
+  closeBox(): void {
+    if (this.draft.trim()) this.deps.notice("Your comment isn't saved yet: it is kept here, for when you open that box again");
+    this.box = null;
+  }
+
+  /** Saves the box's comment or reply. It stays open, its text too, when that fails. */
+  async save(): Promise<void> {
+    const box = this.box;
+    const text = this.draft;
+    if (!box || this.saving || !text.trim()) return;
+    this.saving = true;
+    const done = await this.edit(() => {
+      if ("anchor" in box) return { kind: "comment", ...box.anchor, text };
+      const thread = this.threads.find((t) => t.key === box.reply);
+      return thread ? { kind: "reply", id: thread.comment.id, text } : null;
+    });
+    this.saving = false;
+    if (!done) return;
+    delete this.drafts[box.key];
+    if (this.box?.key === box.key) this.box = null;
+  }
+
+  /** Ticks a thread, or opens it again. */
+  async resolve(thread: Thread, resolved: boolean): Promise<void> {
+    await this.edit(() => {
+      const now = this.threads.find((t) => t.key === thread.key);
+      return now ? { kind: "resolve", id: now.comment.id, resolved } : null;
+    });
+  }
+
+  /** `v`: ticks the file at `at` (else the one in hand) as viewed, which folds it, or unticks it. */
+  async toggleViewed(at = this.file): Promise<void> {
+    const file = this.files[at];
+    if (!file) return;
+    const done = await this.edit(() => ({ kind: "viewed", path: file.path, viewed: !this.isViewed(file) }));
+    if (done) delete this.folds[file.path];
+  }
+
+  /** Changes the review's Page after the edits before it (`what` is asked for then); whether it did. */
+  private edit(what: () => ReviewEdit | null): Promise<boolean> {
+    const [space, path] = [this.deps.space(), this.selected];
+    const run = async () => {
+      if (!space || !path || this.selected !== path) return false;
+      const edit = what();
+      if (!edit) {
+        this.deps.report("That comment isn't there any more");
+        return false;
+      }
+      this.edited++;
+      try {
+        const page = await api.editCodeReview(space, path, edit);
+        if (this.selected === path) this.page = page;
+        return true;
+      } catch (e) {
+        this.deps.report(message(e));
+        return false;
+      } finally {
+        this.edited++;
+      }
+    };
+    const done = this.edits.then(run);
+    this.edits = done;
+    return done;
   }
 }

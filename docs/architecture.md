@@ -302,7 +302,16 @@ is `space-format/` (start at its `index.md`).
   (`Space::code_reviews`, each a `CodeEntry` with its plan and
   `ReviewRange`), their cards' action (`mark_code_reviews`, which every
   read of linked cards goes through) and opening one (`Space::code_review`:
-  the entry and a `CodeDiff`, the repo found as a run finds it).
+  the entry, a `CodeDiff`, the repo found as a run finds it, and the
+  `ReviewPage`). `code_review/page.rs` is the text of the review's own Page
+  (`type: code-review`): `read` its comments and viewed files, `apply` one
+  `ReviewEdit` (comment, reply, resolve, viewed) to its own lines. What the
+  user types is escaped and indented, so it can't be another comment or a
+  heading, and a comment is named by its line and a hash of what it says.
+  `code_review/edits.rs` finds that Page by what it is of, makes it when a
+  build didn't, and writes it (`Space::code_review_page`,
+  `Space::edit_code_review`). Such a Page is never a card (`page_cards.rs`),
+  holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
 - `code_diff.rs` is what two commits differ by (`changes`): the files
   (added, modified, deleted, renamed) with both texts, hunks from
   `diff.rs`, or why there is no text (`NoText`). It reads commits only,
@@ -482,7 +491,9 @@ is `space-format/` (start at its `index.md`).
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
   - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`),
-    async commands: they read every card or run git.
+    async commands: they read every card or run git; and the review's own
+    Page (`code_review_page`, `edit_code_review`, which returns it as it is
+    after).
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -850,12 +861,17 @@ is `space-format/` (start at its `index.md`).
   `lib/diff.ts`; `keys.ts` the hunk/file/history key tables) and
   `lib/sidebar/ReviewSidebar.svelte` (Changed / History, Push). Code
   reviews are `lib/review/code/`: `codeStore.svelte.ts` `CodeStore` as
-  `ctx.code` (the entries, the one open, the file and hunk in hand, the
-  folds), `CodeReview.svelte` (loaded the first time one opens; shown in
+  `ctx.code` (the entries, the one open, the file, hunk and line in hand,
+  the folds and gaps, the review's Page, the comment box and its drafts;
+  edits go one at a time, and when the Page changes outside only it is
+  read again), `CodeReview.svelte` (loaded the first time one opens; shown in
   `Review.svelte` while one is open and no commit or Conflict Compare is
-  over it), `CodeFileDiff.svelte` a file, `CodeRows.svelte` its rows (from
-  `rows.ts`, drawn in parts near the screen by `Lazy.svelte`),
-  `segments.ts` which rows show and how high they are, `keys.ts`.
+  over it), `FileList.svelte`, `CodeFileDiff.svelte` a file,
+  `CodeRows.svelte` its rows (from `rows.ts`, drawn in parts near the
+  screen by `Lazy.svelte`; comments stand between parts, always drawn),
+  `segments.ts` which rows show, how high they are and which line each is,
+  `threads.ts` where each comment shows (`placeOf`), `Threads.svelte`,
+  `Thread.svelte`, `CommentBox.svelte` and `Viewed.svelte`, `keys.ts`.
   `ctx.reviewCode(path)` opens one from anywhere.
 - **Pipeline and stack** are `lib/plan/PlanViews.svelte` (the Board's
   `i`/`s`, filling the view like a grill round; `plan_pipeline`,
