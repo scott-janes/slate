@@ -342,9 +342,10 @@ pub fn prompt_for(
                 .join(next.command.name())
                 .join("SKILL.md");
             Ok(format!(
-                "Read the skill at {} and follow it, with the argument \"{}\".",
+                "Read the skill at {} and follow it, with the argument{} {}.",
                 skill.display(),
-                next.file.display()
+                if next.review.is_some() { "s" } else { "" },
+                next.arguments()
             ))
         }
     }

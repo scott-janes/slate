@@ -119,7 +119,7 @@ fn what_is_said_in_a_code_review_is_the_apps_own_write() {
         page["comments"][0],
         serde_json::json!({
             "id": id, "location": { "path": "a.rs", "line": 2, "old": false },
-            "text": "Why?", "nit": false, "blocking": true, "quote": "two", "at": "a1b2c3d",
+            "text": "Why?", "nit": false, "blocking": true, "for_agent": true, "quote": "two", "at": "a1b2c3d",
             "resolved": false, "replies": [],
         })
     );

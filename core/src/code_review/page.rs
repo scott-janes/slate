@@ -37,6 +37,9 @@ pub struct Comment {
     pub nit: bool,
     /// It holds up Approve: open, and no suggestion.
     pub blocking: bool,
+    /// Request changes sends it to the agent: open, and the last word on it
+    /// is the user's.
+    pub for_agent: bool,
     /// The line it was made on, as it read then.
     pub quote: Option<String>,
     /// The commit its line is counted in.
@@ -167,6 +170,23 @@ pub(super) fn apply(text: &str, edit: &ReviewEdit) -> Result<String, ReviewEditE
     Ok(doc.into_string())
 }
 
+/// `text` at the end of a round: the user has read up to `head`, and `note`
+/// (none when it is empty) is a comment on the whole change. Sent again, a
+/// note that is already the last comment isn't added twice.
+pub(super) fn finish_round(text: &str, head: &str, note: &str) -> Result<String, ReviewEditError> {
+    let head = Sha::parse(head).ok_or_else(|| ReviewEditError::BadSha(head.to_string()))?;
+    let note = note.trim();
+    let sent = read(text).comments.last().is_some_and(|c| {
+        c.for_agent && c.location.is_none() && c.replies.is_empty() && c.text == note
+    });
+    let mut doc = Document::parse(text);
+    if !note.is_empty() && !sent {
+        add(&mut doc, None, None, &head, note)?;
+    }
+    doc.set("head", head.as_str());
+    Ok(doc.into_string())
+}
+
 /// A comment where it stands in the text.
 struct Block {
     comment: Comment,
@@ -274,6 +294,7 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
         Some(rest) => (true, rest.to_string()),
         None => (false, text),
     };
+    let answered = replies.last().is_some_and(|(by, _)| *by != YOU);
     Some(Block {
         comment: Comment {
             id: format!("{number}:{:08x}", line_hash(&says)),
@@ -281,6 +302,7 @@ fn block(doc: &Document, lines: &[(usize, Line)]) -> Option<Block> {
             text,
             nit,
             blocking: !task.ticked && !nit,
+            for_agent: !task.ticked && !answered,
             quote,
             at,
             resolved: task.ticked,

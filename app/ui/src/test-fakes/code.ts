@@ -1,5 +1,5 @@
 // The fake backend's commands for code reviews.
-import { type CodeEntry, type CodeFile, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CodeEntry, type CodeFile, type CodeReview, type CodeSeen, type ReviewEdit, type ReviewPage } from "../lib/api";
 import { countLines, diffLines } from "../lib/diff";
 import type { FakeCodeFile } from "./defaults";
 import { boardCommands } from "./board";
@@ -32,6 +32,16 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
         throw "not approved: an open comment came in that you hadn't seen. Look at it, then approve again";
       return boardCommands(F, "set_page", { space: args.space, path: args.path, edit: { column: "done" } });
     }
+    case "request_code_changes": {
+      const entry = entries(F, F.shown(args.space)).find((e) => e.path === args.path);
+      if (!entry) throw `\`${args.path}\` isn't waiting for a code review`;
+      const { range, note } = args.asked as ChangesAsked;
+      if (range.head !== entry.range.head) throw "not sent: the build has made new commits since you opened this review. Here they are";
+      if (note.trim()) editPage(F, entry.path, { kind: "comment", location: null, quote: null, at: range.head, text: note });
+      boardCommands(F, "set_page", { space: args.space, path: args.path, edit: { column: "doing" } });
+      const prompt = `/sw:build "/notes/${entry.path}" review "/notes/${reviewPageOf(entry.path)}"`;
+      return { agent: "Claude", prompt, held: F.options.changesHeld ?? null } satisfies ChangesSent;
+    }
     default:
       return UNHANDLED;
   }
@@ -42,7 +52,8 @@ function page(F: FakeState, path: string): ReviewPage {
   const kept = structuredClone(F.codePages[path] ?? { path: null, comments: [], viewed: [] });
   const comments = kept.comments.map((c) => {
     const nit = /^nbd:/i.test(c.text);
-    return { ...c, text: nit ? c.text.slice(4).trim() : c.text, nit, blocking: !c.resolved && !nit };
+    const for_agent = !c.resolved && (c.replies.at(-1)?.by ?? "you") === "you";
+    return { ...c, text: nit ? c.text.slice(4).trim() : c.text, nit, blocking: !c.resolved && !nit, for_agent };
   });
   return { ...kept, comments };
 }

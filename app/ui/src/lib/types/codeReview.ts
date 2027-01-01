@@ -68,6 +68,8 @@ export interface CodeComment {
   nit: boolean;
   /** It holds up Approve. */
   blocking: boolean;
+  /** Request changes sends it: open, and the last word on it is the user's. */
+  for_agent: boolean;
   /** The line it was made on, as it read then. */
   quote: string | null;
   /** The commit its line is counted in. */
@@ -96,6 +98,23 @@ export interface CodeSeen {
   range: ReviewRange;
   /** The ids of the blocking comments they approved in spite of. */
   comments: string[];
+}
+
+/** What Request changes sends (slate-core `code_review::Asked`). */
+export interface ChangesAsked {
+  range: ReviewRange;
+  /** On the whole change; may be empty. */
+  note: string;
+}
+
+/** What it did, once the comments are saved and the ticket is in Doing (the app's `ChangesSent`). */
+export interface ChangesSent {
+  /** "Claude" */
+  agent: string;
+  /** What the agent is told. */
+  prompt: string;
+  /** Why no agent was started; null: it was. */
+  held: string | null;
 }
 
 export interface CodeReview {

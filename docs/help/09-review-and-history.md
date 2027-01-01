@@ -64,6 +64,8 @@ has none). From then on:
 6. Happy with it? **Approve** moves the ticket (or the plan) to Done, so the
    tickets waiting on it can be built. It doesn't merge or push anything.
    **Back** returns to the changed Pages without approving.
+7. Want something changed? **Request changes**: see
+   [Sending it back](#sending-it-back).
 
 With comments still open, Approve lists them first: click one to go to it, or
 choose **Approve anyway**. If the agent has made new commits or there is a new
@@ -102,6 +104,31 @@ Your comments are on a Page in the plan's `reviews` folder, named like
 `2026-01-16-tick-003-code.md`. Claude can read and answer them there, and its
 answers show in the code review as they come. The Page is never a card, and
 REVIEW doesn't list it with the changed Pages.
+
+### Sending it back
+
+**Request changes** sends your open comments, nits too, to the agent session
+that built the ticket. Add a note on the whole change if you like, then
+**Send**. The ticket goes back to Doing, and a terminal opens with that session
+in the folder it worked in (a T3 Code thread gets a message instead).
+
+The agent takes the comments one by one:
+
+- what it agrees with it fixes, commits and ticks: **fixed in** and the commit;
+- a question, or something it disagrees with, it answers and leaves open. That
+  one waits for you: **Reply** to send it next time, or **Resolve** it;
+- a nit it fixes only when that is small, else it says why it skipped it.
+
+Then the ticket is back in Awaiting you, with the new commits in its code
+review.
+
+If that session is still open, slate doesn't start a second one. Your comments
+are saved, and it shows the prompt with **Copy prompt**: paste it into that
+session, or into a new one if you closed it. Until you do, no agent is on the
+ticket. Missed it? **Copy for Claude** on the ticket does the same.
+
+slate doesn't send while another ticket of the plan is building in the same
+folder, or when the agent has made new commits you haven't seen.
 
 ### On more than one computer
 

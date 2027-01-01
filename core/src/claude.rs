@@ -64,17 +64,31 @@ impl SwCommand {
     }
 }
 
-/// What Copy for Claude copies: `/sw:<command> "<file>"`.
+/// What Copy for Claude copies: `/sw:<command> "<file>"`, and after Request
+/// changes `/sw:build "<file>" review "<its code review's Page>"`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForClaude {
     pub command: SwCommand,
     /// The Page's file, absolute.
     pub file: PathBuf,
+    /// A code review's own Page, absolute: build acts on its comments.
+    pub review: Option<PathBuf>,
 }
 
 impl fmt::Display for ForClaude {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "/sw:{} \"{}\"", self.command.name(), self.file.display())
+        write!(f, "/sw:{} {}", self.command.name(), self.arguments())
+    }
+}
+
+impl ForClaude {
+    /// The skill's arguments, each path in quotes.
+    pub fn arguments(&self) -> String {
+        let file = format!("\"{}\"", self.file.display());
+        match &self.review {
+            Some(review) => format!("{file} review \"{}\"", review.display()),
+            None => file,
+        }
     }
 }
 
@@ -200,6 +214,7 @@ impl Space {
         Ok(ForClaude {
             command,
             file: self.path().join(&path),
+            review: None,
         })
     }
 
@@ -277,6 +292,7 @@ impl Space {
             ForClaude {
                 command,
                 file: self.path().join(file),
+                review: None,
             },
             page,
         ))

@@ -6,7 +6,6 @@
 import { api, type ReviewRange } from "../../api";
 import { message } from "../../pageSession.svelte";
 import type { CodeDeps, CodeStore } from "./codeStore.svelte";
-import { isBlank } from "./nit";
 import type { Thread } from "./threads";
 
 interface Asked {
@@ -33,14 +32,10 @@ export class Approval {
 
   /** `gA`: approves, asking first when comments hold it up. */
   async start(): Promise<void> {
-    if (this.sending || this.asking) return;
-    if (this.code.box && !isBlank(this.code.draft)) {
-      this.deps.notice("Save the comment you're writing first, or cancel it");
-      return;
-    }
+    if (this.code.leaving || this.asking || this.code.unsaved()) return;
     await this.code.settled();
     const review = this.code.review;
-    if (!review || this.sending) return;
+    if (!review || this.code.leaving) return;
     const { path, title, range } = review.entry;
     const asked = { path, title, range, comments: this.code.blocking };
     if (asked.comments.length) this.asked = asked;

@@ -6,7 +6,7 @@
   // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
   // ticks it as viewed; `gA` approves it all (`Approve.svelte` asks first when
-  // comments are open); <esc> goes back to REVIEW's Pages. The state is the
+  // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. The state is the
   // window's `CodeStore` (`ctx.code`).
   import { tick } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
@@ -18,6 +18,7 @@
   import Approve from "./Approve.svelte";
   import CodeFileDiff from "./CodeFileDiff.svelte";
   import FileList from "./FileList.svelte";
+  import RequestChanges from "./RequestChanges.svelte";
   import { CODE_KEYS, LINE_ARROWS } from "./keys";
   import Threads from "./Threads.svelte";
 
@@ -79,6 +80,8 @@
           return void code.toggleViewed();
         case "approve":
           return void code.approval.start();
+        case "request-changes":
+          return code.changes.start();
         case "back":
           return code.close();
       }
@@ -91,6 +94,8 @@
     code.moveLine(by);
     return true;
   }
+
+  const toPane = () => host?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true });
 
   /** A header button: presses its key on the view, as typed. */
   const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
@@ -121,10 +126,17 @@
       <button class="btn btn-secondary btn-sm" title="Comment on the whole change" onclick={() => code.commentChange()}>Comment</button>
       <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
       <button
+        class="btn btn-secondary btn-sm"
+        data-action="code-review.request-changes"
+        title="Send your open comments to the agent that built this (gR)"
+        disabled={!!code.leaving}
+        onclick={pressing("gR")}>Request changes{code.forAgent.length ? ` (${code.forAgent.length})` : ""} <kbd>gR</kbd></button
+      >
+      <button
         class="btn btn-primary btn-sm"
         data-action="code-review.approve"
         title="Move this {review.entry.kind} to Done (gA)"
-        disabled={!!code.approval.sending}
+        disabled={!!code.leaving}
         onclick={pressing("gA")}>Approve <kbd>gA</kbd></button
       >
     {:else}
@@ -156,7 +168,9 @@
   {/if}
 </div>
 {#if asking}
-  <Approve {code} comments={asking} onclose={() => host?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true })} />
+  <Approve {code} comments={asking} onclose={toPane} />
+{:else if code.changes.asking}
+  <RequestChanges {code} onclose={toPane} />
 {/if}
 
 <style>

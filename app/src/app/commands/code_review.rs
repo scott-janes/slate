@@ -78,3 +78,23 @@ pub fn approve_code_review(
         s.approve_code_review(&path, &seen, today)
     })
 }
+
+/// Sends the code of the Page at `path` back to the agent that built it: the
+/// comments and note are saved, the Page goes to Doing, and the agent's
+/// session is resumed, or what to paste into it comes back.
+#[tauri::command]
+pub async fn request_code_changes(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+    asked: Asked,
+) -> CommandResult<ChangesSent> {
+    let today = state.clock.today();
+    on_space_starting(&window, &state, &space, |s| {
+        let live = state.agents.live_sessions();
+        s.request_code_changes(&path, &asked, today, &state.agent_env, &live, &|run| {
+            state.agents.run(run)
+        })
+    })
+}

@@ -2,14 +2,15 @@
 // and the sidebar's Code rows): the Pages waiting for one, the one open and
 // what changed in it, the file, hunk and line in hand, what is folded, the
 // comments (each in its place, `threads.ts`) and the one being written.
-// Approving it is `approval.svelte.ts`. slate-core decides what waits, reads git and writes the review's Page
+// Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`. slate-core decides what waits, reads git and writes the review's Page
 // (`code_review.rs`).
-import { api, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
+import { api, type CodeComment, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
 import type { Position } from "../reviewStore.svelte";
 import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from "./segments";
 import { Approval } from "./approval.svelte";
+import { Changes } from "./changes.svelte";
 import { isBlank } from "./nit";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
@@ -102,9 +103,11 @@ export class CodeStore {
   private edited = 0;
 
   readonly approval: Approval;
+  readonly changes: Changes;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
+    this.changes = new Changes(this, deps);
   }
 
   get files(): CodeFile[] {
@@ -140,8 +143,8 @@ export class CodeStore {
     if (!this.selected) return;
     const now = this.entries.find((e) => e.path === this.selected);
     if (!now) {
-      // Being approved: that closes it.
-      if (this.approval.sending === this.selected) return;
+      // Being approved or sent back: that closes it.
+      if (this.leaving === this.selected) return;
       const title = this.review?.entry.title ?? this.selected;
       this.close();
       this.deps.notice(`${title} isn't waiting for a code review any more`);
@@ -305,6 +308,23 @@ export class CodeStore {
   /** The comments that hold up Approve. */
   get blocking(): Thread[] {
     return this.threads.filter((t) => t.comment.blocking);
+  }
+
+  /** The open ones whose last word is the user's: Request changes sends them. */
+  get forAgent(): CodeComment[] {
+    return this.page.comments.filter((c) => c.for_agent);
+  }
+
+  /** The Page being approved or sent back, until slate-core has answered. */
+  get leaving(): string | null {
+    return this.approval.sending ?? this.changes.sending;
+  }
+
+  /** Whether a comment is still being written, which it then says: the review can't end yet. */
+  unsaved(): boolean {
+    const writing = !!this.box && !isBlank(this.draft);
+    if (writing) this.deps.notice("Save the comment you're writing first, or cancel it");
+    return writing;
   }
 
   /** Takes the place of a comment in hand, unfolding its file for a line. */

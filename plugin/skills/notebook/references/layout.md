@@ -195,7 +195,8 @@ viewed: []
 ## Comments
 ```
 
-`viewed:` is slate's (the files the user has read). No `status:` (it is never
+`viewed:` and `head:` are slate's (the files and the last commit the user has
+read). No `status:` (it is never
 a card), and nothing after `## Comments`. Each
 comment there is a checklist line, ticked once resolved, with its details
 indented under it:

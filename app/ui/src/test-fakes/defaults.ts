@@ -214,9 +214,9 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
 });
 
 /** A comment of a fake code review. */
-export type FakeComment = { text: string } & Partial<Omit<CodeComment, "id" | "nit" | "blocking">>;
+export type FakeComment = { text: string } & Partial<Omit<CodeComment, "id" | "nit" | "blocking" | "for_agent">>;
 /** A review's Page as the fake keeps it: its comments as written, a nit's `NBD:` in its text. */
-export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: Omit<CodeComment, "nit" | "blocking">[] };
+export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: Omit<CodeComment, "nit" | "blocking" | "for_agent">[] };
 /** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
 export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
 
@@ -225,6 +225,8 @@ export interface FakeOptions {
   codeReviews?: Record<string, FakeCodeFile[]>;
   /** What is already said in a code review, by the path of its ticket or plan (slate-core reads it from the review's own Page). */
   codeComments?: Record<string, { comments?: FakeComment[]; viewed?: string[] }>;
+  /** Why Request changes starts no agent (the app's `ChangesSent.held`). */
+  changesHeld?: string;
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */
   reviewGate?: string[];
   /** The in-progress guard by path (slate-core `in_progress`, from agent activity): a guarded card or ticket row offers no step; `next_step` carries it. */

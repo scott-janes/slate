@@ -28,6 +28,7 @@
   import type { ModeViewProps } from "../modes";
   import { loadCodeReview } from "../views";
   import { when } from "../time";
+  import CopyPrompt from "./code/CopyPrompt.svelte";
   import { HUNK_KEYS, VIEW_KEYS, hintsOf, reviewKeys } from "./keys";
   import { inlineRows, sideBySide } from "./rows";
 
@@ -370,6 +371,9 @@
     {/if}
   {/if}
 </div>
+{#if ctx.code.changes.held}
+  <CopyPrompt changes={ctx.code.changes} held={ctx.code.changes.held} onclose={() => region?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true })} />
+{/if}
 
 <style>
   .diff-row {

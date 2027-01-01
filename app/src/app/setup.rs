@@ -386,6 +386,7 @@ pub fn run(
             commands::code_review::code_review_page,
             commands::code_review::edit_code_review,
             commands::code_review::approve_code_review,
+            commands::code_review::request_code_changes,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,

@@ -21,6 +21,14 @@ pub struct EditedReview {
     pub written: Option<Written>,
 }
 
+/// A review's Page before a change to it.
+pub(super) struct Draft {
+    /// Where it is, or will be.
+    pub at: String,
+    pub text: String,
+    new: bool,
+}
+
 impl Space {
     /// What the code review of the ticket or plan at `path` holds: empty
     /// while it has no Page.
@@ -47,30 +55,51 @@ impl Space {
     ) -> Result<EditedReview, CodeReviewError> {
         let of = self.read(path)?;
         let card = self.waiting(&of)?;
-        let written = match self.find_review_page(of.path()) {
-            Some(at) => {
-                let page = self.read(&at)?;
-                let text = page::apply(page.text(), edit)?;
-                let changed = text != page.text();
-                changed
-                    .then(|| self.write_over(&at, page.text(), &text, by))
-                    .transpose()?
-            }
-            None => {
-                let new = self.new_review_page(&card, of.document());
-                let text = page::apply(&new, edit)?;
-                let at = format!("{}/{today}-{}-code.md", self.reviews_of(&card), stem(&card));
-                // Nothing to keep: a file that was never viewed, unticked.
-                let changed = text != new;
-                changed
-                    .then(|| self.create_page(&at, &text, by))
-                    .transpose()?
-            }
-        };
+        let draft = self.draft_review(&card, of.document(), today)?;
+        let text = page::apply(&draft.text, edit)?;
         Ok(EditedReview {
+            written: self.write_review(&draft, &text, by)?,
             page: self.code_review_page(of.path())?,
-            written,
         })
+    }
+
+    /// The review's Page of `card`, whose text is `of`, as it is or as it
+    /// would be made `today`. Writes nothing.
+    pub(super) fn draft_review(
+        &self,
+        card: &PageCard,
+        of: &Document,
+        today: Date,
+    ) -> Result<Draft, CodeReviewError> {
+        Ok(match self.find_review_page(&card.path) {
+            Some(at) => Draft {
+                text: self.read(&at)?.text().to_string(),
+                at,
+                new: false,
+            },
+            None => Draft {
+                at: format!("{}/{today}-{}-code.md", self.reviews_of(card), stem(card)),
+                text: self.new_review_page(card, of),
+                new: true,
+            },
+        })
+    }
+
+    /// Writes `text` over `draft`; nothing when it says the same (a new Page
+    /// with nothing to keep: a file that was never viewed, unticked).
+    pub(super) fn write_review(
+        &self,
+        draft: &Draft,
+        text: &str,
+        by: Author,
+    ) -> Result<Option<Written>, CodeReviewError> {
+        if text == draft.text {
+            return Ok(None);
+        }
+        Ok(Some(match draft.new {
+            true => self.create_page(&draft.at, text, by)?,
+            false => self.write_over(&draft.at, &draft.text, text, by)?,
+        }))
     }
 
     /// The code review Page of the ticket or plan at `path`: in its plan's

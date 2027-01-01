@@ -165,7 +165,8 @@ starts the tickets it unblocked (a toast names each), until every
 ticket of the plan is Done. A ticket in Awaiting you or Blocked unblocks
 nothing and keeps its slot, also one waiting for its
 [code review](09-review-and-history.md#code-reviews): approve it and the
-run goes on. On the Board, the plan card's ▶ starts the
+run goes on, or [send it back](09-review-and-history.md#sending-it-back) to
+the session that built it. On the Board, the plan card's ▶ starts the
 same run.
 
 With one ready ticket and more after it, Run says **Run 4 in order**: it

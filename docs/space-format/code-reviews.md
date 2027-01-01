@@ -126,7 +126,7 @@ Its frontmatter:
 - `page`: the Space path of the ticket or `plan.md` it is the review of.
 - `base`: the `review_base:` it was made with.
 - `head`: the last `review_head:` the user has finished reading. Left out
-  until a round of the review is over.
+  until a round of the review is over (see [Request changes](#request-changes)).
 - `viewed`: the files ticked as viewed, a YAML list on one line; a path with
   anything but letters, digits, `_`, `.`, `/` and `-` is in double quotes.
 
@@ -259,7 +259,9 @@ whole file whose own name ends like a line (`notes:3`) is written with line 0
 (`` `notes:3:0` ``).
 
 A comment **blocks Approve** while it is open and isn't a suggestion, whether
-it has replies or not.
+it has replies or not. It is **for the agent** while it is open and the last
+word on it is the user's: one whose last reply is anyone else's waits for the
+user.
 
 slate's edits each touch only their own lines: a comment is added after the
 last one, a reply after the comment's other lines, a box ticked, `viewed:`
@@ -387,6 +389,103 @@ review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
 review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
 since: 2026-01-16
 done: 2026-01-16
+---
+# TICK-003: Logout
+```
+
+## Request changes
+
+Request changes sends the comments that are [for the agent](#comments),
+suggestions too, to the session that built the change. slate writes two
+Pages, only these lines of each:
+
+1. The review's: the user's note, if they gave one, as a comment on the whole
+   change, and `head:`, the `review_head:` they read. The Page is made when it
+   isn't there.
+2. The ticket or plan: `status: doing` with `since:`, as for any
+   [move on the Board](cards.md#moving-a-card).
+
+It is refused, with nothing written, when there is neither a note nor a
+comment for the agent, and when `review_base:` or `review_head:` has changed
+since the review was opened.
+
+The agent goes through those comments one at a time. What it fixes it commits,
+answers with `- claude: fixed in <sha>` and ticks. What it asks or disagrees
+with it answers and leaves open. A suggestion worth more than a few lines it
+answers with `- claude: skipped: <why>` and ticks. Then it replaces
+`review_head:` with its last commit, leaves `review_base:` as it was, and moves
+the ticket back to Awaiting you, where it waits for its code review again.
+
+#### Example: code-review-changes
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Before (the review):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+viewed: [src/session.ts]
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+After (the review, sent on 2026-01-16 with a note):
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+viewed: [src/session.ts]
+head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+---
+# Code review: TICK-003: Logout
+
+## Comments
+
+- [ ] `src/logout.ts:12` Clear both tokens.
+  > clear(session.token);
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+- [ ] Close to done.
+  Please add a test for a lost network.
+  at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+```
+
+Before (the ticket):
+
+```markdown
+---
+type: ticket
+project: aeris
+id: TICK-003
+status: awaiting-you
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+since: 2026-01-15
+---
+# TICK-003: Logout
+```
+
+After (the ticket):
+
+```markdown
+---
+type: ticket
+project: aeris
+id: TICK-003
+status: doing
+review_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c
+review_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+since: 2026-01-16
 ---
 # TICK-003: Logout
 ```

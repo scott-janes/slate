@@ -8,13 +8,14 @@
 //! `review_head:`, from `code_diff.rs`). The user's comments and the files
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
-//! `code_review/approve.rs`.
+//! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
 
 mod approve;
+mod changes;
 mod edits;
 mod page;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +27,7 @@ use crate::runner::CommandRunner;
 use crate::spaces::Space;
 
 pub use approve::Seen;
+pub use changes::{Asked, Changes, Requested};
 pub use edits::EditedReview;
 pub use page::{Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage};
 
@@ -89,13 +91,15 @@ pub enum CodeReviewError {
     #[error("`{page}` isn't waiting for a code review")]
     NotWaiting { page: String },
     #[error(
-        "not approved: the build has made new commits since you opened this review. Here they are"
+        "not {not}: the build has made new commits since you opened this review. Here they are"
     )]
-    NewCommits,
+    NewCommits { not: &'static str },
     #[error(
         "not approved: an open comment came in that you hadn't seen. Look at it, then approve again"
     )]
     NewComment,
+    #[error("nothing to send: say what to change first, in a comment or in the note")]
+    NothingToSend,
     #[error("`{page}` has no `{key}:`, so there is nothing to compare")]
     NoSha { page: String, key: &'static str },
     #[error("`{key}: {value}` on `{page}` isn't a commit's SHA (7 to 64 hex digits)")]
@@ -167,14 +171,24 @@ impl Space {
         };
         let base = sha("review_base", entry.range.base.as_deref())?;
         let head = sha("review_head", Some(&entry.range.head))?;
-        let Some((_, repo)) = self.project_repo(&entry.path, home) else {
-            return Err(CodeReviewError::NoRepo {
-                project: entry.project.clone().unwrap_or_default(),
-            });
-        };
+        let repo = self.review_repo(&entry.path, entry.project.as_deref(), home)?;
         let diff = code_diff::changes(runner, &repo, &base, &head)?;
         let page = self.code_review_page(&entry.path)?;
         Ok(CodeReview { entry, diff, page })
+    }
+
+    /// The repository of the Page at `path`, of project `project`.
+    fn review_repo(
+        &self,
+        path: &str,
+        project: Option<&str>,
+        home: &Path,
+    ) -> Result<PathBuf, CodeReviewError> {
+        self.project_repo(path, home)
+            .map(|(_, repo)| repo)
+            .ok_or_else(|| CodeReviewError::NoRepo {
+                project: project.unwrap_or_default().to_string(),
+            })
     }
 
     /// Gives each of `cards` that waits for a code review that action

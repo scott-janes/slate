@@ -59,6 +59,12 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     under the line while the review is open, and a comment you are typing
     meanwhile stays. **Approve** with that comment open lists it; Approve
     anyway moves the card to Done, and a parallel run starts the next ticket.
+    On another ticket close the build's terminal, comment, then **Request
+    changes**: a terminal resumes that session (with Claude Code and with
+    OpenCode; T3 Code's thread gets the message), fixes or answers each comment,
+    and the ticket is back in Awaiting you with the new commit in the diff.
+    With the build's terminal still open, the prompt to paste comes up and no
+    terminal opens.
 
 ## Updating
 

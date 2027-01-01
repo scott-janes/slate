@@ -46,7 +46,8 @@ The first row that fits wins: a plan's folder outranks its stage.
   card to Doing, never pushes unless asked, and writes `## Outcome` and
   `## Follow-up` when it is done. With
   [code reviews](09-review-and-history.md#code-reviews) on, it stops at
-  Awaiting you for you to read the code first.
+  Awaiting you for you to read the code first, and acts on the comments you
+  send back.
 - **/sw:check** reviews the change two ways, against the repo's rules and
   against what was asked. Problems become a `## Fixes` list on a review
   that waits in Awaiting you; a clean review goes to Done.

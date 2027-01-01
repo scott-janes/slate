@@ -11,8 +11,9 @@ version (`make version V=…` sets it everywhere).
   Comment on a line, a file or all of it, reply, resolve, and tick the files
   you have viewed. **Approve** moves the ticket to Done, listing any open
   comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
-  never holds it up. The comments are on a Page in the plan's `reviews` folder,
-  where Claude can answer them. Off unless you turn it on.
+  never holds it up. **Request changes** sends your comments to the agent
+  session that built it, which fixes or answers each one and hands the ticket
+  back. The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
 
 ## 0.4.0 — 2026-12-31
 

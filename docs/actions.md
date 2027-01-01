@@ -173,11 +173,16 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
 | `gA` | `code-review.approve` | approve | header Approve |
+| `gR` | `code-review.request-changes` | request changes | header Request changes |
 | `<esc>` | `code-review.back` | back to the Pages | header Back |
 
 Approve's question, when open comments hold it up (`APPROVE_KEYS`): `y`
 `code-approve.approve` Approve anyway, `<esc>` or `n` `code-approve.cancel`
 Cancel, each its button. A comment in it is a button that goes to it.
+
+Request changes' box: ⌘↵ sends, `<esc>` closes it and keeps the note, each its
+button. When no agent was started, **Copy prompt** is a button only and `<esc>`
+or Close closes that dialog.
 
 In the comment box ⌘↵ saves, `<esc>` closes it and ⌘I makes it a nit, each a
 button too. A

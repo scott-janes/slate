@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { CodeEntry, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
+import type { ChangesAsked, ChangesSent, CodeEntry, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
@@ -161,6 +161,8 @@ export const api = {
   editCodeReview: (space: string, path: string, edit: ReviewEdit) => invoke<ReviewPage>("edit_code_review", { space, path, edit }),
   /** Moves the Page at `path` to Done, if its commits and blocking comments are those `seen`; its card after. */
   approveCodeReview: (space: string, path: string, seen: CodeSeen) => invoke<Card>("approve_code_review", { space, path, seen }),
+  /** Saves the round and sends its comments to the agent that built the Page at `path`, which goes to Doing. */
+  requestCodeChanges: (space: string, path: string, asked: ChangesAsked) => invoke<ChangesSent>("request_code_changes", { space, path, asked }),
   /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */
   diffTexts: (disk: string, mine: string) => invoke<Hunk[]>("diff_texts", { old: disk, new: mine }),
   /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */

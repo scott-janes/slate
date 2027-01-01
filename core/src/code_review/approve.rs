@@ -35,7 +35,7 @@ impl Space {
         let of = self.read(path)?;
         self.waiting(&of)?;
         if ReviewRange::of(of.document()).as_ref() != Some(&seen.range) {
-            return Err(CodeReviewError::NewCommits);
+            return Err(CodeReviewError::NewCommits { not: "approved" });
         }
         let mut shown: Vec<&str> = seen.comments.iter().map(|id| said(id)).collect();
         let page = self.code_review_page(of.path())?;

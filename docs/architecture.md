@@ -314,7 +314,12 @@ is `space-format/` (start at its `index.md`).
   (`Comment::blocking`: open, and no `NBD:`), so the UI reads no prefix;
   `code_review/approve.rs` (`Space::approve_code_review`) moves the ticket or
   plan to Done through `set_page`'s own write, refused when the commits or
-  the blocking comments aren't those the user was shown (`Seen`). Such a Page is never a card (`page_cards.rs`),
+  the blocking comments aren't those the user was shown (`Seen`).
+  `code_review/changes.rs` is Request changes: `Space::changes` says what would
+  be sent (or why not) and writes nothing, `Space::request_changes` writes the
+  note and `head:` on the review's Page, then the ticket to Doing. What goes to
+  the agent is on each comment (`Comment::for_agent`: open, the last word the
+  user's). Such a Page is never a card (`page_cards.rs`),
   holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
 - `code_diff.rs` is what two commits differ by (`changes`): the files
   (added, modified, deleted, renamed) with both texts, hunks from
@@ -499,6 +504,12 @@ is `space-format/` (start at its `index.md`).
     Page (`code_review_page`, `edit_code_review`, which returns it as it is
     after). `approve_code_review` writes as the Board's `set_page` does, so the
     watcher's batch moves runs, worktrees and windows on as for that.
+  - `review_run.rs` Request changes' run (`request_code_changes`), beside
+    `prepare_run`'s: the ticket's own session in its worktree, else its plan's
+    in the repo, always in a terminal (T3 Code: headless). Everything that can
+    refuse it comes before the writes; after them, a session that is open
+    (agent activity) or an agent that doesn't start gives the prompt back
+    (`ChangesSent::held`).
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -879,6 +890,9 @@ is `space-format/` (start at its `index.md`).
   `Thread.svelte`, `CommentBox.svelte` (`nit.ts`: its `NBD:`) and `Viewed.svelte`, `keys.ts`.
   `approval.svelte.ts` (`code.approval`) is Approve, with what the user was
   shown when they asked, `Approve.svelte` its question over open comments.
+  `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
+  its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
+  closed by then) the prompt when no agent was started.
   `ctx.reviewCode(path)` opens one from anywhere.
 - **Pipeline and stack** are `lib/plan/PlanViews.svelte` (the Board's
   `i`/`s`, filling the view like a grill round; `plan_pipeline`,
