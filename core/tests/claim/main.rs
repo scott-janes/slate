@@ -59,7 +59,8 @@ struct Two {
 }
 
 fn two() -> Two {
-    two_at("", &[])
+    // As slate clones: git for Windows is set to write CRLF.
+    two_at("", &["-c", "core.autocrlf=false"])
 }
 
 fn two_at(inside: &str, desk_clone: &[&str]) -> Two {

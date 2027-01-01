@@ -41,13 +41,16 @@ fn on_a_server_it_brings_the_ticket_in_and_says_where_things_are() {
     let started = mcp.call_tool("start_run", run(&newest(&dirs), "x7k2m9pq"));
 
     let work = dirs.home.join("work");
+    let skill = ["data", ".plugin", "skills", "build", "SKILL.md"]
+        .iter()
+        .fold(dirs.home.clone(), |at, part| at.join(part));
     assert_eq!(
         started["structuredContent"],
         json!({
             "space": "work",
             "folder": work.display().to_string(),
             "path": "ticket.md",
-            "skill": dirs.home.join("data/.plugin/skills/build/SKILL.md").display().to_string(),
+            "skill": skill.display().to_string(),
             "argument": work.join("ticket.md").display().to_string(),
             "project": null,
             "repo": null,
