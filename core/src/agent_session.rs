@@ -188,6 +188,7 @@ impl Space {
             return Ok(None);
         }
         doc.remove(SESSION_KEY);
-        self.write(plan, doc.as_str(), by).map(Some)
+        self.write_over(plan, page.text(), doc.as_str(), by)
+            .map(Some)
     }
 }

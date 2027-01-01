@@ -3,6 +3,14 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **An agent no longer writes over your changes:** MCP `write` replaces an
+  existing Page only if it still reads as it did when that agent last read
+  or wrote it. If you, a sync or another agent changed it since, nothing is
+  written and the agent is told what changed and to read it again. The same
+  goes for a Page it never read. Edits to one part of a Page work as before.
+
 ## 0.4.0 — 2026-12-31
 
 - **slate updates itself:** it looks for a new version when it opens and once

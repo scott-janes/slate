@@ -363,6 +363,13 @@ is `space-format/` (start at its `index.md`).
   which lists tasks under `cards`. User-facing words are card (Page card),
   task (line Card), No project (Unfiled) and Move to project; the code
   keeps the old names inside.
+  `given.rs` is what `write` checks: the text of each Page the session read
+  or wrote, in memory. `write` over an existing Page whose text the session
+  doesn't know is refused, with what changed; a write of its own makes the new
+  text known only if the one before was (`Written::before`), so an `edit` on
+  top of someone's change doesn't hide that change. No hash goes to the agent:
+  it would cost every `read` tokens and protect only an agent that passes it
+  back. Subagents sharing one server share what is known.
   `read` returns the Page's text, then (when it has images) a second content
   block listing them with absolute paths. Each session records the Pages it
   writes (presence, id from `SLATE_AGENT_SESSION` when slate started the

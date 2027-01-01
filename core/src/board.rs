@@ -697,23 +697,24 @@ impl Space {
         line: &str,
         by: Author,
     ) -> Result<Written, CardError> {
-        let text = match self.read(path) {
+        let (base, text) = match self.read(path) {
             Ok(page) => {
                 let doc = Document::parse(page.text());
                 let eol = doc.line_ending();
                 let text = page.text();
-                if text.is_empty() {
+                let longer = if text.is_empty() {
                     format!("{line}{eol}")
                 } else if text.ends_with('\n') {
                     format!("{text}{line}{eol}")
                 } else {
                     format!("{text}{eol}{line}{eol}")
-                }
+                };
+                (text.to_string(), longer)
             }
-            Err(PageError::NotFound { .. }) => format!("{line}\n"),
+            Err(PageError::NotFound { .. }) => (String::new(), format!("{line}\n")),
             Err(e) => return Err(e.into()),
         };
-        Ok(self.write(path, &text, by)?)
+        Ok(self.write_over(path, &base, &text, by)?)
     }
 }
 

@@ -458,6 +458,7 @@ fn a_read_only_space_refuses_every_mcp_write_and_still_reads() {
     let read = mcp.call_tool("read", json!({ "space": "work", "path": "todo.md" }));
     let resolved = mcp.call_tool("resolve", json!({ "space": "work", "path": "todo.md" }));
     let templates = mcp.call_tool("templates", json!({ "space": "work" }));
+    mcp.call_tool("read", json!({ "path": "keep.md" }));
     let other = mcp.call_tool("write", json!({ "path": "keep.md", "text": "# Kept\n" }));
     assert_eq!(read["content"][0]["text"], original[0], "{read}");
     assert_eq!(
@@ -483,6 +484,7 @@ fn a_space_made_read_only_from_settings_refuses_the_next_mcp_write() {
     .unwrap();
     put(&dirs, "notes/a.md", "# A\n");
     let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+    mcp.call_tool("read", json!({ "path": "a.md" }));
     let before = mcp.call_tool(
         "write",
         json!({ "path": "a.md", "text": "# A, by Claude\n" }),

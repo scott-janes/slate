@@ -395,7 +395,7 @@ impl Space {
             doc.set("status", "answered");
             doc.set("done", &today.to_string());
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 
     /// Reopens ticked question `question` of the grill round at `path`:
@@ -434,7 +434,7 @@ impl Space {
             doc.set("status", "awaiting-you");
             doc.remove("done");
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 
     /// Asks Claude to reword open question `question` of the grill round at
@@ -466,6 +466,6 @@ impl Space {
             let at = q.last.line.end;
             doc.replace(at..at, &format!("{eol}{}rephrase: please", q.bullet));
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 }

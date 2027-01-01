@@ -154,7 +154,7 @@ impl Space {
         if filed_in(&plan).is_none() && page.document().value("project") != Some(project) {
             let mut doc = Document::parse(page.text());
             doc.set("project", project);
-            written.push(self.write(&plan, doc.as_str(), by.clone())?);
+            written.push(self.write_over(&plan, page.text(), doc.as_str(), by.clone())?);
         }
         if let Some(repo) = repo {
             written.extend(self.write_repo(project, repo, config, by)?);
@@ -230,7 +230,12 @@ impl Space {
         by: Author,
     ) -> Result<Written, RunProjectError> {
         let map = std::fs::read_to_string(self.path().join(CONFIG)).ok();
-        Ok(self.write(CONFIG, &with_repo(map.as_deref(), project, repo), by)?)
+        Ok(self.write_over(
+            CONFIG,
+            map.as_deref().unwrap_or_default(),
+            &with_repo(map.as_deref(), project, repo),
+            by,
+        )?)
     }
 
     /// `project`'s repo folder from the map, when it passes

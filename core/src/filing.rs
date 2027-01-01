@@ -303,7 +303,7 @@ impl SpacesConfig {
             let mut doc = page.document().clone();
             doc.set("project", project);
             space
-                .save(&plan_md, doc.as_str(), by.clone())
+                .save(&plan_md, page.text(), doc.as_str(), by.clone())
                 .map_err(rejected)
         });
         let plan_written = match with_project {

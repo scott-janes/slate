@@ -462,3 +462,67 @@ fn a_write_based_on_a_page_since_deleted_writes_it_again() {
 
     assert_eq!(env.contents("gone.md"), "# Back\n");
 }
+
+#[test]
+fn a_write_says_what_the_page_read_before() {
+    let env = env();
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let made = space.write("a.md", "# A\n", Author::User).unwrap();
+    let again = space.write("a.md", "# B\n", Author::User).unwrap();
+    let edited = space.edit("a.md", "B", "C", Author::User).unwrap();
+
+    assert_eq!(made.before(), None);
+    assert_eq!(again.before(), Some("# A\n"));
+    assert_eq!(edited.before(), Some("# B\n"));
+}
+
+#[test]
+fn edits_at_once_all_land() {
+    let env = env();
+    let lines: String = (0..8).map(|n| format!("line {n}.\n")).collect();
+    env.put("a.md", &lines);
+    let space = env.spaces().get(None).unwrap().clone();
+
+    std::thread::scope(|scope| {
+        for n in 0..8 {
+            let space = &space;
+            scope.spawn(move || {
+                let (old, new) = (format!("line {n}."), format!("line {n}, edited."));
+                // Each try that fails is one another edit won.
+                while let Err(e) = space.edit("a.md", &old, &new, Author::User) {
+                    assert!(e.to_string().contains("changed on disk"), "{e}");
+                }
+            });
+        }
+    });
+
+    let edited: String = (0..8).map(|n| format!("line {n}, edited.\n")).collect();
+    assert_eq!(env.contents("a.md"), edited);
+}
+
+#[test]
+fn of_writes_at_once_from_one_base_only_one_lands() {
+    let env = env();
+    env.put("a.md", "# A\n");
+    let space = env.spaces().get(None).unwrap().clone();
+
+    let landed: Vec<String> = std::thread::scope(|scope| {
+        let writes: Vec<_> = (0..8)
+            .map(|n| {
+                let space = &space;
+                let text = format!("# A, by {n}\n");
+                scope.spawn(move || {
+                    let done = space.write_over("a.md", "# A\n", &text, Author::User);
+                    done.ok().map(|w| w.text().to_string())
+                })
+            })
+            .collect();
+        writes
+            .into_iter()
+            .filter_map(|w| w.join().unwrap())
+            .collect()
+    });
+
+    assert_eq!(landed, [env.contents("a.md")]);
+}
