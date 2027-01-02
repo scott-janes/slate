@@ -7,7 +7,8 @@
 // files or the commits, `gd` the definition of the symbol in hand, `gA`
 // approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
 // runs the keys. In Hunks they work too, over the changes in its order, with
-// some of its own (`HUNKS_KEYS`).
+// some of its own (`HUNKS_KEYS`); in the Tour `j` `k` go from step to step, and
+// the arrows alone over the lines (`TOUR_KEYS`).
 import type { KeyBinding } from "../../keymap";
 import type { ReviewKey } from "../keys";
 
@@ -34,6 +35,8 @@ export type CodeAction =
   | "back";
 
 export type HunksAction = "fine" | "nit" | "skip" | "undo" | "more-context" | "in-diff";
+
+export type TourAction = "next-step" | "prev-step";
 
 export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "]c", action: "next-hunk", label: "next hunk" },
@@ -67,6 +70,15 @@ export const HUNKS_KEYS: ReviewKey<HunksAction>[] = [
   { keys: "e", action: "more-context", label: "more lines around the hunk" },
   { keys: "f", action: "in-diff", label: "this hunk in Diff" },
 ];
+
+/** The Tour's (`TourView.svelte`): steps where the other styles have lines. */
+export const TOUR_KEYS: ReviewKey<TourAction>[] = [
+  { keys: "j", action: "next-step", label: "next step" },
+  { keys: "k", action: "prev-step", label: "previous step" },
+];
+
+/** All that work in the Tour. */
+export const IN_TOUR = [...TOUR_KEYS, ...CODE_KEYS.filter((k) => k.action !== "next-line" && k.action !== "prev-line"), ...HUNKS_KEYS.filter((k) => k.action === "nit")];
 
 /** Those that work in a file a definition is in (`FileView.svelte`), over the review: `gd` goes on, <esc> back. */
 export const FILE_KEYS = CODE_KEYS.filter((k) => k.action === "definition" || k.action === "back");

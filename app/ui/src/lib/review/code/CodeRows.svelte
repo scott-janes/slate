@@ -13,7 +13,7 @@
   // was, on an unchanged one as it is. A symbol on a line as it is now is asked
   // about when the mouse rests on it (`hovers.svelte.ts`), and a cmd-click goes
   // to its definition (`definitions.svelte.ts`). `around` draws only the lines
-  // around one hunk (Hunks). What a repository
+  // around one hunk, or a few near each other (Hunks, Tour). What a repository
   // holds is shown as text, never as HTML.
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnfoldVerticalIcon from "@lucide/svelte/icons/unfold-vertical";
@@ -109,12 +109,12 @@
   function click(e: MouseEvent) {
     const row = lineUnder(e)?.row;
     // Not at the end of selecting some of the text.
-    if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row), around?.hunk);
+    if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row));
     const on = isCmd(e) ? pointedAt(e) : null;
     if (on) void code.definitions.go(on.spot);
   }
   function comment(row: number) {
-    code.goToLine(at, row, around?.hunk);
+    code.goToLine(at, row);
     code.comment();
   }
 </script>

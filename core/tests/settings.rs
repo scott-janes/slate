@@ -60,6 +60,9 @@ fn custom() -> Settings {
             view: CodeView::ByCommit,
             open_in: OpenIn::Last,
             last_style: ReviewStyle::Diff,
+            large_in_tour: false,
+            large: 500,
+            tour: false,
             servers: BTreeMap::from([(
                 "gopls".to_string(),
                 ServerSettings {
@@ -114,6 +117,9 @@ fn without_a_config_file_the_settings_are_the_defaults() {
                 view: CodeView::ByFile,
                 open_in: OpenIn::Hunks,
                 last_style: ReviewStyle::Hunks,
+                large_in_tour: true,
+                large: 300,
+                tour: true,
                 servers: BTreeMap::new(),
             },
             updates: Updates {
@@ -168,6 +174,9 @@ enabled = true
 view = "by-commit"
 open_in = "last"
 last_style = "diff"
+large_in_tour = false
+large = 500
+tour = false
 
 [code_review.servers.gopls]
 command = "gopls -remote=auto"
@@ -399,6 +408,9 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
                 "view": "by-commit",
                 "open_in": "last",
                 "last_style": "diff",
+                "large_in_tour": false,
+                "large": 500,
+                "tour": false,
                 "servers": { "gopls": { "command": "gopls -remote=auto", "off": true } }
             }
         })
@@ -595,6 +607,11 @@ fn code_reviews_open_in_hunks_until_diff_or_the_last_used_is_chosen() {
 
     write_config(&env, "[code_review]\nopen_in = \"diff\"\n");
     assert_eq!(opens(), (OpenIn::Diff, ReviewStyle::Hunks));
+    write_config(
+        &env,
+        "[code_review]\nopen_in = \"tour\"\nlast_style = \"tour\"\n",
+    );
+    assert_eq!(opens(), (OpenIn::Tour, ReviewStyle::Tour));
 }
 
 #[test]

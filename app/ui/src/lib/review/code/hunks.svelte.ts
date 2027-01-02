@@ -4,7 +4,10 @@
 // what the user said of each: fine, skipped, or a comment. Past the last one is
 // the summary. Fine and skipped are kept for the review's last commit until the
 // window closes, and never written to the Page: another commit starts afresh.
-// A file with nothing to show is one change too, so that it is seen.
+// A file with nothing to show is one change too, so that it is seen. The Tour
+// shows the changes of a step at once: what shows of each file is worked out
+// here for both (`groups`), and the one in hand, the verdicts and the summary
+// are the same.
 import type { CodeFile } from "../../api";
 import type { CodeDeps, CodeStore } from "./codeStore.svelte";
 import type { Part } from "./commits.svelte";
@@ -16,8 +19,8 @@ import type { Place, Thread } from "./threads";
 const MORE = 10;
 
 export type Verdict = "fine" | "skipped";
-/** What became of a change: a comment that goes to the agent counts before a verdict. */
-export type State = Verdict | "commented" | "unseen";
+/** What became of a change: a comment that goes to the agent counts before a verdict, and that before having `seen` it in the Tour. */
+export type State = Verdict | "commented" | "seen" | "unseen";
 
 /** A change to look at. */
 export interface Hunk {
@@ -31,13 +34,24 @@ export interface Hunk {
   key: string;
 }
 
-/** What `CodeRows` draws of a file: the lines around one change. */
+/** What `CodeRows` draws of a file: the lines around a change, or around some so near each other that these meet. */
 export interface Around {
+  /** The first of them. */
   hunk: number;
   /** The inline rows `from` up to `to`. */
   from: number;
   to: number;
   segments: Segment[];
+}
+
+/** The changes of one file that show together. */
+export interface Group {
+  file: number;
+  hunks: Hunk[];
+  /** None: the file has no lines to show. */
+  blocks: Around[];
+  /** What is said on the file, or near these changes on a line that doesn't show. */
+  aside: Thread[];
 }
 
 /** What was said of the changes of a review, up to `head`. */
@@ -46,6 +60,8 @@ interface Kept {
   verdicts: Readonly<Record<string, Verdict>>;
   /** In the order they were given, each with the one before it. */
   given: readonly { key: string; before?: Verdict }[];
+  /** Those of the Tour's steps gone over. */
+  seen: ReadonlySet<string>;
 }
 
 function hunksOf(file: CodeFile, at: number, fileKey: string): Hunk[] {
@@ -68,13 +84,18 @@ export class Hunks {
   /** Going back to those only. */
   private only: State | null = null;
 
-  /** Every change, in the order to read them (TICK-013: the tour's, when there is one). */
-  readonly all = $derived.by((): Hunk[] => {
+  /** Every change: the source, the tests, the docs. */
+  readonly usual = $derived.by((): Hunk[] => {
     const { commits, files } = this.code;
     const parts = commits.on ? (commits.parts ?? []).map((p) => ({ from: p.from, files: p.diff?.files ?? [] })) : [{ from: 0, files }];
     return parts.flatMap((part) =>
       readingOrder(part.files.map((f) => f.path)).flatMap((i) => hunksOf(part.files[i], part.from + i, this.code.keyOf(part.files[i]))),
     );
+  });
+  /** In the order to read them: the tour's, when there is one. */
+  readonly all = $derived.by((): Hunk[] => {
+    const { stops } = this.code.tour;
+    return stops.length ? [...new Set(stops.flatMap((s) => s.hunks))] : this.usual;
   });
   readonly at = $derived(this.all.findIndex((h) => h.file === this.code.file && (h.hunk === null || h.hunk === this.code.hunk)));
   /** The one in hand. */
@@ -92,48 +113,68 @@ export class Hunks {
   private judged = $derived.by((): Kept => {
     const head = this.code.review?.diff.head ?? "";
     const kept = this.kept[this.page];
-    return kept?.head === head ? kept : { head, verdicts: {}, given: [] };
+    return kept?.head === head ? kept : { head, verdicts: {}, given: [], seen: new Set() };
   });
   readonly states = $derived(
-    this.all.map((h, i): State => (this.said.get(i)?.some((t) => t.comment.for_agent) ? "commented" : (this.judged.verdicts[h.key] ?? "unseen"))),
+    this.all.map((h, i): State => (this.said.get(i)?.some((t) => t.comment.for_agent) ? "commented" : (this.judged.verdicts[h.key] ?? (this.judged.seen.has(h.key) ? "seen" : "unseen")))),
   );
-  /** What shows of the file in hand. */
-  readonly around = $derived.by((): Around | null => {
-    const hunk = this.now?.hunk ?? null;
-    if (!this.now || hunk === null) return null;
-    const { code } = this;
-    const file = code.files[this.now.file];
-    const [from, to] = aroundHunk(file, hunk, this.more[this.now.key] ?? 0);
-    const drawn = (row: number) => (code.split ? pairOf(file, row) : row);
-    const box = code.boxRow(this.now.file);
-    const marks = [...code.saidOn(this.now.file).rows.keys(), ...(box === null ? [] : [box])].filter((row) => from <= row && row < to);
-    const segments = partsOf(drawn(from), drawn(to), marks.map(drawn).sort((a, b) => a - b));
-    return { hunk, from, to, segments };
+  /** The changes that show at once: the one in hand, or a step's. */
+  readonly shown = $derived.by((): Hunk[] => (this.code.styles.tour ? (this.code.tour.stop?.hunks ?? []) : this.now ? [this.now] : []));
+  /** What shows of each of their files. */
+  readonly groups = $derived.by((): Group[] => {
+    const files = new Map<number, Hunk[]>();
+    for (const h of this.shown) files.set(h.file, [...(files.get(h.file) ?? []), h]);
+    return [...files].map(([file, hunks]) => this.group(file, hunks));
   });
-  /** What is said on the file in hand, or near this change on a line that doesn't show: under it, saying which line. */
-  readonly aside = $derived.by((): Thread[] => {
-    if (!this.now) return [];
-    const far = (this.said.get(this.at) ?? []).filter((t) => t.row !== null && !this.shows(t)).map((t) => ({ ...t, row: null }));
-    return [...this.code.saidOn(this.now.file).head, ...far];
-  });
+  /** What shows around the change in hand, in Hunks. */
+  private around = $derived(this.groups[0]?.blocks[0] ?? null);
 
   constructor(
     private code: CodeStore,
     private deps: CodeDeps,
   ) {}
 
+  private group(at: number, hunks: Hunk[]): Group {
+    const { code } = this;
+    const file = code.files[at];
+    const blocks: Omit<Around, "segments">[] = [];
+    for (const { hunk, key } of hunks) {
+      if (hunk === null) continue;
+      const [from, to] = aroundHunk(file, hunk, this.more[key] ?? 0);
+      const last = blocks.at(-1);
+      if (!last || from > last.to) blocks.push({ hunk, from, to });
+      else [last.from, last.to] = [Math.min(last.from, from), Math.max(last.to, to)];
+    }
+    const drawn = (row: number) => (code.split ? pairOf(file, row) : row);
+    const box = code.boxRow(at);
+    const marks = [...code.saidOn(at).rows.keys(), ...(box === null ? [] : [box])];
+    const shows = (row: number | null) => row !== null && blocks.some((b) => b.from <= row && row < b.to);
+    const far = hunks.flatMap((h) => this.said.get(this.all.indexOf(h)) ?? []).filter((t) => t.row !== null && !shows(t.row));
+    return {
+      file: at,
+      hunks,
+      blocks: blocks.map((b) => {
+        const ends = marks.filter((row) => b.from <= row && row < b.to).map(drawn);
+        return { ...b, segments: partsOf(drawn(b.from), drawn(b.to), ends.sort((x, y) => x - y)) };
+      }),
+      aside: [...code.saidOn(at).head, ...far.map((t) => ({ ...t, row: null }))],
+    };
+  }
+
   private get page(): string {
     return [this.deps.space(), this.code.selected].join("\n");
   }
 
-  /** The file the review starts at. */
-  get first(): number {
-    return this.code.styles.hunks ? (this.all[0]?.file ?? 0) : 0;
+  /** For the status bar: 3 of 12, in the Tour of the step. */
+  get position(): [number, number] | null {
+    const all = this.code.styles.tour ? this.shown : this.all;
+    const at = this.now ? all.indexOf(this.now) : -1;
+    return at < 0 ? null : [at + 1, all.length];
   }
 
-  /** For the status bar: 3 of 12. */
-  get position(): [number, number] | null {
-    return this.now ? [this.at + 1, this.all.length] : null;
+  /** No change shows to say something of: the summary does, or a step with none. */
+  get idle(): boolean {
+    return this.done || (this.code.styles.tour && !this.shown.length);
   }
 
   /** How many open comments are on the change at `at`. */
@@ -166,6 +207,12 @@ export class Hunks {
     return file === null || row === null ? null : hunkNear(this.code.files[file], row);
   }
 
+  /** Which change a line is taken with: one that shows it, else the nearest. */
+  hunkOn(file: number, row: number): number {
+    const shown = this.shows({ file, row }) ? this.shown.flatMap((h) => (h.file === file && h.hunk !== null ? [h.hunk] : [])) : undefined;
+    return hunkNear(this.code.files[file], row, shown);
+  }
+
   /** What is on the whole change shows: in the summary, and while a box on it is open. */
   get changeShows(): boolean {
     return this.done || !this.now || this.boxPlace()?.file === null;
@@ -176,29 +223,30 @@ export class Hunks {
     return box && "reply" in box ? (threads.find((t) => t.key === box.reply) ?? null) : boxPlace;
   }
 
-  /** Whether `place`, of the file in hand, is among the lines shown. */
-  private shows({ row }: Place): boolean {
-    return !!this.around && row !== null && this.around.from <= row && row < this.around.to;
+  /** Whether `place` is among the lines shown. */
+  private shows({ file, row }: Place): boolean {
+    return row !== null && this.groups.some((g) => g.file === file && g.blocks.some((b) => b.from <= row && row < b.to));
   }
 
   /** The store took another line, hunk or file in hand. */
   moved(): void {
     const { code } = this;
     this.done = false;
-    if (!code.styles.hunks || !this.now) return;
-    if (this.around && !this.shows(code)) code.row = startsOf(code.files[code.file])[this.around.hunk];
+    if (code.styles.diff || !this.now) return;
+    if (code.styles.tour) code.tour.follow(this.now);
+    if (code.row !== null && !this.shows(code)) code.row = startsOf(code.files[code.file])[code.hunk];
     this.leaveBox();
   }
 
   /** A box that doesn't show any more closes, its text kept. */
-  private leaveBox(): void {
+  leaveBox(): void {
     const place = this.boxPlace();
     if (!this.code.box || place?.file === null) return;
-    const here = !this.done && place?.file === this.code.file;
-    if (!here || (place.row !== null && !this.shows(place) && this.hunkOf(place) !== this.now?.hunk)) this.code.closeBox();
+    const here = this.done || !place ? [] : this.shown.filter((h) => h.file === place.file);
+    if (!here.length || (place!.row !== null && !this.shows(place!) && !here.some((h) => h.hunk === this.hunkOf(place!)))) this.code.closeBox();
   }
 
-  private take(to: Hunk): void {
+  take(to: Hunk): void {
     this.code.take(to.file, to.hunk ?? 0);
     this.code.move = { to: "hunk" };
   }
@@ -253,6 +301,7 @@ export class Hunks {
   /** The summary. */
   finish(): void {
     this.only = null;
+    if (this.code.styles.tour) this.code.tour.leave();
     this.done = true;
     this.leaveBox();
   }
@@ -278,12 +327,17 @@ export class Hunks {
     if (!this.now || this.done) return;
     const { key } = this.now;
     const { verdicts, given } = this.judged;
-    this.keep({ ...verdicts, [key]: verdict }, [...given, { key, before: verdicts[key] }]);
+    this.keep({ verdicts: { ...verdicts, [key]: verdict }, given: [...given, { key, before: verdicts[key] }] });
     this.goOn();
   }
 
-  private keep(verdicts: Kept["verdicts"], given: Kept["given"]): void {
-    this.kept = { ...this.kept, [this.page]: { head: this.judged.head, verdicts, given } };
+  private keep(now: Partial<Kept>): void {
+    this.kept = { ...this.kept, [this.page]: { ...this.judged, ...now } };
+  }
+
+  /** The user went over these in the Tour. */
+  saw(hunks: Hunk[]): void {
+    this.keep({ seen: new Set([...this.judged.seen, ...hunks.map((h) => h.key)]) });
   }
 
   /** `u`: takes back the last verdict on a change shown here, and returns to it. Comments are on the Page: they stay. */
@@ -292,7 +346,7 @@ export class Hunks {
     const last = given.filter((g) => this.all.some((h) => h.key === g.key)).at(-1);
     if (!last) return this.deps.notice("Nothing to undo: it takes back Fine and Skip, and a comment is resolved instead");
     const { [last.key]: _, ...others } = verdicts;
-    this.keep(last.before ? { ...others, [last.key]: last.before } : others, given.filter((g) => g !== last));
+    this.keep({ verdicts: last.before ? { ...others, [last.key]: last.before } : others, given: given.filter((g) => g !== last) });
     this.goTo(this.all.find((h) => h.key === last.key)!);
   }
 
@@ -310,12 +364,16 @@ export class Hunks {
     this.code.move = { to: "hunk" };
   }
 
-  /** `j` / `k`: the next or previous line shown. */
+  /** `j` / `k`, in the Tour the arrows alone: the next or previous line shown. */
   moveLine(by: 1 | -1): void {
-    const { row } = this.code;
-    const around = this.around;
-    if (this.done || !around || row === null || !this.shows({ file: null, row: row + by })) return;
-    this.code.goToLine(this.code.file, row + by, around.hunk);
+    const { file, row } = this.code;
+    if (this.done) return;
+    const blocks = this.groups.flatMap((g) => g.blocks.map((b) => ({ ...b, file: g.file })));
+    const at = blocks.findIndex((b) => row !== null && b.file === file && b.from <= row && row < b.to);
+    const here = blocks[at];
+    if (here && here.from <= row! + by && row! + by < here.to) return this.code.goToLine(file, row! + by);
+    const next = blocks[here ? at + by : 0];
+    if (next) this.code.goToLine(next.file, by === 1 || !here ? next.from : next.to - 1);
   }
 
   /** What changed was read again. */

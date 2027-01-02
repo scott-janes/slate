@@ -27,7 +27,7 @@ import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
-import { APPROVE_KEYS, CODE_KEYS, HUNKS_KEYS } from "./review/code/keys";
+import { APPROVE_KEYS, CODE_KEYS, HUNKS_KEYS, TOUR_KEYS } from "./review/code/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
 import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
@@ -382,7 +382,7 @@ export const SCOPES: Scope[] = [
   },
   {
     id: "code-review",
-    rows: fromReview([...CODE_KEYS, ...HUNKS_KEYS]),
+    rows: fromReview([...CODE_KEYS, ...HUNKS_KEYS, ...TOUR_KEYS]),
     places: {
       "next-hunk": ["button"],
       "prev-hunk": ["button"],
@@ -410,6 +410,8 @@ export const SCOPES: Scope[] = [
       undo: ["button"],
       "more-context": ["button"],
       "in-diff": ["button"],
+      "next-step": ["button"],
+      "prev-step": ["button"],
     },
   },
   {

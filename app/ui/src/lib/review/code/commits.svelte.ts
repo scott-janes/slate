@@ -95,10 +95,21 @@ export class Commits {
   /** `gc`: the commits, or back to the files, at the line in hand when the other has it. `at`: the file on screen, when that isn't the one in hand. */
   toggle(at = this.code.file): void {
     if (!this.code.review) return;
+    if (this.code.styles.tour) return this.deps.notice("The Tour is about the whole change. By commit is in Diff and Hunks");
+    this.swap(at);
+    this.deps.setByCommit(this.on);
+  }
+
+  /** To the files, for this review alone: the setting stays. */
+  byFile(): void {
+    if (this.on) this.swap(this.code.file);
+  }
+
+  private swap(at: number): void {
+    if (!this.code.review) return;
     const file = this.code.files[at];
     const row = file && changedRow(file, at === this.code.file ? this.code.row : null);
     this.on = !this.on;
-    this.deps.setByCommit(this.on);
     if (this.on) {
       this.code.take(0);
       return void this.read(file && row !== null ? held(anchorOf(this.code.review.diff, file, row)) : null);

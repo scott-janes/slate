@@ -88,9 +88,9 @@ again**. Files not committed are never part of a code review.
 
 ### One change at a time
 
-**Diff** and **Hunks** at the top are two ways to look at the same change, and
-you can go from one to the other at any time: you stay at the same place, with
-the same comments and viewed ticks. Hunks fills the view with one change (a
+**Diff**, **Hunks** and **Tour** at the top are three ways to look at the same
+change, and you can go from one to another at any time: you stay at the same
+place, with the same comments and viewed ticks. Hunks fills the view with one change (a
 hunk), the code first, then its tests, then the docs. Under it are:
 
 - **Fine**, **Comment**, **Nit** and **Skip**: what you say of it. The next one
@@ -113,8 +113,35 @@ don't tick files as viewed, and start again when the agent makes a new commit.
 They hold for **By commit** and after a round too, where it is the same change at
 the same lines.
 
-Settings → Agents → **Code review** has what reviews open in: Hunks, Diff, or the
-last one you used. Tour, beside them at the top, comes in a later version.
+Settings → Agents → **Code review** has what reviews open in: Hunks, Diff, Tour,
+or the last one you used.
+
+### The tour
+
+When you don't know the code, or the change is big, let the agent that built it
+explain. **Tour** shows its steps one at a time, in the order to read them:
+why the change is so and what it does on the left, the lines it is about on the
+right. **Next** and **Previous** go from step to step, and a number at the top
+goes to one. Click a line, or take it with the arrows, and
+**Comment** on it as anywhere else.
+
+- **Unsure** marks what the agent had doubts about: look there first.
+- **Not in the tour**, after the last step, has the changes no step is about.
+  Then comes the same summary as in Hunks, to end the review.
+- Lines that changed since the step was written are named under it. After a
+  round the agent rewrites only the steps it changed, and those with nothing
+  new for you are passed over; their number still opens them.
+- The tour is about the whole change, so it has no **By commit**.
+
+Hunks follows the order of the tour too, with the step's name over each change.
+What you went past in the tour counts there as looked at (**t**), not as fine.
+
+What a tour says is the agent's word, not a check: read the code beside it.
+
+A change of more than 300 lines, added and removed together in what is shown,
+opens in Tour. With no tour, it opens in Hunks and says so. Settings → Agents →
+**Code review** has that number, a switch for it, and **Build writes the tour**:
+turn that off and builds no longer write one.
 
 ### What a name is
 

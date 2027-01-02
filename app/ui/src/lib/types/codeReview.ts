@@ -182,6 +182,27 @@ export interface CodeAnchor {
   state: "here" | "elsewhere" | "outdated";
 }
 
+/** A hunk a step of the tour covers (slate-core `code_review::TourHunk`). */
+export interface TourHunk {
+  /** Its file's (`CodeFile.path`). */
+  path: string;
+  /** Its place in `CodeFile.hunks`; null: the file has none to show. */
+  hunk: number | null;
+}
+
+/** A step of the walk through the change that its build wrote (slate-core `code_review::ShownStep`). */
+export interface TourStep {
+  title: string;
+  /** Markdown, as written: anybody's text. */
+  text: string;
+  /** What its writer wasn't sure of. */
+  unsure: string | null;
+  /** What its `hunks:` name. `changed`: since the step was written; `unread`: slate can't read it. */
+  refs: { text: string; state: "here" | "changed" | "gone" | "unread" }[];
+  /** Which hunks of the change shown that covers. */
+  hunks: TourHunk[];
+}
+
 export interface CodeReview {
   entry: CodeEntry;
   /** The whole change, or what is new since the last review. */
@@ -191,6 +212,8 @@ export interface CodeReview {
   anchors: CodeAnchor[];
   /** The ticks of `page` whose file is still the same. */
   viewed: CodeViewed[];
+  /** null: its build wrote none. */
+  tour: { steps: TourStep[] } | null;
   check: CheckReport | null;
 }
 

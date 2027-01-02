@@ -351,6 +351,7 @@ fn claude_gets_the_sw_command_and_opencode_the_skills_skill_md() {
         command: SwCommand::Grill,
         file: PathBuf::from("/s/plans/v1/plan.md"),
         review: None,
+        tour: false,
     };
     let home = Path::new("/Users/me");
 

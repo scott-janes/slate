@@ -156,7 +156,7 @@ impl Rig {
 
     fn prompt(&self) -> String {
         format!(
-            "/sw:build \"{}\" review \"{}\"",
+            "/sw:build \"{}\" review \"{}\" tour",
             self.file(TICKET),
             self.file(REVIEW)
         )
@@ -312,7 +312,7 @@ fn a_t3_thread_takes_the_message_unless_a_turn_is_going() {
     assert_eq!(run.session.as_deref(), Some("th-1"));
     let skill = rig.root.path().join("skills/build/SKILL.md");
     let prompt = format!(
-        "Read the skill at {} and follow it, with the arguments \"{}\" review \"{}\".",
+        "Read the skill at {} and follow it, with the arguments \"{}\" review \"{}\" tour.",
         skill.display(),
         rig.file(TICKET),
         rig.file(REVIEW)
@@ -328,6 +328,16 @@ fn a_t3_thread_takes_the_message_unless_a_turn_is_going() {
     let held = "T3 still has a turn going in the thread that built this";
     assert_eq!(sent.held.as_deref(), Some(held));
     assert_eq!(rig.runs.history().len(), 1);
+}
+
+#[test]
+fn the_tour_is_left_as_it_is_when_builds_write_none() {
+    let rig = rig();
+    let mut settings = rig.config.load_settings().unwrap();
+    settings.code_review.tour = false;
+    rig.config.save_settings(&settings).unwrap();
+    let prompt = rig.prompt().replace("\" tour", "\"");
+    assert_eq!(rig.request().unwrap().prompt, prompt);
 }
 
 #[test]

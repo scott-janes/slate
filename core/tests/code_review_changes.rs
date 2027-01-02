@@ -189,6 +189,7 @@ fn the_prompt_names_the_ticket_and_the_reviews_page() {
         command: SwCommand::Build,
         file: "/my notes/tickets/TICK-003.md".into(),
         review: Some("/my notes/reviews/tick-003-code.md".into()),
+        tour: false,
     };
     let prompt = |agent| {
         let skills = std::path::Path::new("/skills");

@@ -68,11 +68,7 @@ pub(super) fn anchors(
     if on.is_empty() {
         return Ok(Vec::new());
     }
-    let mut read = Read {
-        commits,
-        paths: on.iter().map(|(_, l)| l.path.clone()).collect(),
-        diffs: BTreeMap::new(),
-    };
+    let mut read = Read::new(commits, on.iter().map(|(_, l)| l.path.clone()).collect());
     let head = commits.shown.head.as_str();
     // What is new first: a file it renamed has its older name in the other.
     let bases = read.bases();
@@ -94,15 +90,23 @@ pub(super) fn anchors(
 }
 
 /// What was read between commits, by the two.
-struct Read<'a> {
+pub(super) struct Read<'a> {
     commits: &'a Commits<'a>,
-    /// The files with comments, by every name they had.
+    /// The files asked about, by every name they had.
     paths: BTreeSet<String>,
     /// None: one of the commits isn't there.
     diffs: BTreeMap<(String, String), Option<CodeDiff>>,
 }
 
-impl Read<'_> {
+impl<'a> Read<'a> {
+    pub fn new(commits: &'a Commits<'a>, paths: BTreeSet<String>) -> Self {
+        Read {
+            commits,
+            paths,
+            diffs: BTreeMap::new(),
+        }
+    }
+
     /// The commits removed lines may be counted in, the one shown first.
     fn bases(&self) -> Vec<String> {
         let shown = &self.commits.shown.base;
@@ -116,7 +120,7 @@ impl Read<'_> {
         all
     }
 
-    fn add(&mut self, from: &str, to: &str) -> Result<(), CodeDiffError> {
+    pub fn add(&mut self, from: &str, to: &str) -> Result<(), CodeDiffError> {
         let key = (from.to_string(), to.to_string());
         if same(from, to) || self.get(from, to).is_some() || self.diffs.contains_key(&key) {
             return Ok(());
@@ -133,7 +137,7 @@ impl Read<'_> {
     }
 
     /// The files between two commits [`Read::add`] was asked for.
-    fn get(&self, from: &str, to: &str) -> Option<&CodeDiff> {
+    pub fn get(&self, from: &str, to: &str) -> Option<&CodeDiff> {
         let shown = self.commits.shown;
         if from == shown.base && to == shown.head {
             return Some(shown);
@@ -143,8 +147,8 @@ impl Read<'_> {
             .as_ref()
     }
 
-    /// Adds the other name of each commented file renamed since `base`.
-    fn name_renamed(&mut self, base: &str) {
+    /// Adds the other name of each of the files renamed since `base`.
+    pub fn name_renamed(&mut self, base: &str) {
         let Some(diff) = self.get(base, &self.commits.shown.head) else {
             return;
         };
@@ -325,14 +329,14 @@ pub(super) fn same(at: &str, full: &str) -> bool {
 }
 
 /// The file called `path` before the change.
-fn was_at<'a>(diff: &'a CodeDiff, path: &str) -> Option<&'a CodeFile> {
+pub(super) fn was_at<'a>(diff: &'a CodeDiff, path: &str) -> Option<&'a CodeFile> {
     diff.files
         .iter()
         .find(|f| f.status != FileStatus::Added && f.old_path.as_deref().unwrap_or(&f.path) == path)
 }
 
 /// The file called `path` after the change, or the one removed there.
-fn is_at<'a>(diff: &'a CodeDiff, path: &str) -> Option<&'a CodeFile> {
+pub(super) fn is_at<'a>(diff: &'a CodeDiff, path: &str) -> Option<&'a CodeFile> {
     diff.files.iter().find(|f| f.path == path)
 }
 

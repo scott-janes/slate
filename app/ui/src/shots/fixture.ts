@@ -280,6 +280,24 @@ OPTIONS.codeCommits = {
     { sha: THEMES_HEAD, subject: "TICK-011: Two dashes before a variable's name", files: [{ ...themes, base: THEMES_FIRST }] },
   ],
 };
+/** What its build wrote of it; the old theme's file is in no step. */
+OPTIONS.codeTours = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    {
+      title: "Moon is a theme like any other",
+      text: "The picker reads `THEMES`, so a theme that is in the list is in the picker, and nothing else has to know its name.\n\n- `moon.ts` holds only colours, as `dark.ts` does.\n- Its icon is drawn by hand: the set the others come from has none.\n\nI didn't load it on demand. It is 300 bytes, and the first theme would flash at start.",
+      refs: [{ text: "ui/src/themes.ts:1-9", state: "changed" }, { text: "ui/src/themes/moon.ts", state: "here" }, { text: "ui/assets/moon.png", state: "here" }],
+      hunks: ["ui/src/themes.ts", "ui/src/themes/moon.ts", "ui/assets/moon.png"],
+    },
+    {
+      title: "Muted text can be read",
+      text: "At 0.6 muted text was 4.1:1 on moon's background, under the 4.5:1 the ticket asks for. `MUTED` is now 0.55, for every theme.",
+      unsure: "On the light theme this is a little darker than it was. I measured it, but didn't look at every screen.",
+      refs: [{ text: "ui/src/palette.ts", state: "here" }],
+      hunks: ["ui/src/palette.ts"],
+    },
+  ],
+};
 /** What is said about it: on a line, on a file, on all of it, one settled, and one on a line that was fixed since. */
 OPTIONS.codeComments = {
   [`${V1}/tickets/TICK-011-themes.md`]: {

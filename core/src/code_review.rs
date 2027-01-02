@@ -11,7 +11,8 @@
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
-//! What check said of the code is `code_review/report.rs`, and the checkout a
+//! The walk through it that the build wrote is `code_review/tour.rs`. What
+//! check said of the code is `code_review/report.rs`, and the checkout a
 //! language server reads it in `code_review/checkout.rs`, which
 //! `code_review/worktree.rs` makes when there is none.
 //! Reading it commit by commit is `code_review/commits.rs`, and the user's
@@ -26,6 +27,7 @@ mod edits;
 mod page;
 mod report;
 mod settings;
+mod tour;
 mod worktree;
 
 use std::path::{Path, PathBuf};
@@ -50,6 +52,9 @@ pub use page::{
 };
 pub use report::CheckReport;
 pub use settings::{CodeReviewSettings, CodeView, OpenIn, ReviewStyle};
+pub use tour::{
+    RefState, ShownRef, ShownStep, ShownTour, Tour, TourHunk, TourLines, TourRef, TourStep,
+};
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card
 /// and its comments are never tasks.
@@ -102,6 +107,8 @@ pub struct CodeReview {
     pub anchors: Vec<Anchor>,
     /// The ticks of `page` whose file hasn't changed since.
     pub viewed: Vec<Viewed>,
+    /// The walk through the change that its Page holds, if any.
+    pub tour: Option<ShownTour>,
     /// Check's report on the code, when it wrote one.
     pub check: Option<CheckReport>,
 }
@@ -233,6 +240,10 @@ impl Space {
         Ok(CodeReview {
             anchors: anchor::anchors(&range.page.comments, &commits)?,
             viewed: anchor::still_viewed(&range.page, &commits)?,
+            tour: match &range.page.tour {
+                Some(tour) => Some(tour::shown(tour, &commits)?),
+                None => None,
+            },
             check: self.check_report(&range.entry.path),
             round: range.round,
             entry: range.entry,

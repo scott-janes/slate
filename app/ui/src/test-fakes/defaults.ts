@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TourStep, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -150,7 +150,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-run-options": "Run with options…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
-  "review-style": "Code review as Diff / Hunks",
+  "review-style": "Code review as Diff / Hunks / Tour",
   "weekly-review": "Weekly review",
   format: "Format Page",
 };
@@ -231,6 +231,9 @@ export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: (Omit<Co
 /** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
 export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
 
+/** A step of a fake tour; `hunks`: what it covers, as `path` (all of a file) or `path#1` (its second hunk), where that is shown. */
+export type FakeTourStep = { title: string; hunks?: string[] } & Partial<Omit<TourStep, "hunks">>;
+
 /** A commit of a fake code review, compared with the one before it. */
 export type FakeCodeCommit = { sha: string; subject: string; merge?: boolean; files?: FakeCodeFile[] };
 
@@ -241,6 +244,8 @@ export interface FakeOptions {
   codeComments?: Record<string, { comments?: FakeComment[]; viewed?: string[] }>;
   /** What changed since the user's last round of a code review, and the commit that ended at (Request changes sets it), or why there is none. */
   codeRounds?: Record<string, { since?: string; lost?: string; files?: FakeCodeFile[] }>;
+  /** The steps of a code review's tour, by the path of its ticket or plan (slate-core reads them from the review's own Page). */
+  codeTours?: Record<string, FakeTourStep[]>;
   /** The commits of a code review, oldest first, by the path of its ticket or plan: what each changed. Which one a comment (or a line) belongs to goes by what it quotes. */
   codeCommits?: Record<string, FakeCodeCommit[]>;
   /** What opening a code review says of its language servers (slate-core `lsp::CodeServers`); default: none answers for any file. */

@@ -183,10 +183,11 @@ export const rowsOf = (file: CodeFile) => file.hunks.reduce((n, h) => n + h.old.
 /** The rows of each hunk, `from` up to `to`. */
 const spansOf = (file: CodeFile) => startsOf(file).map((from, i) => [from, from + file.hunks[i].old.length + file.hunks[i].new.length] as const);
 
-/** The hunk a row is in, else the nearest one (the first of two as near). */
-export function hunkNear(file: CodeFile, row: number): number {
-  const away = spansOf(file).map(([from, to]) => Math.max(from - row, row - to + 1, 0));
-  return Math.max(0, away.indexOf(Math.min(...away)));
+/** The hunk a row is in, else the nearest one (the first of two as near); `among`: only those. */
+export function hunkNear(file: CodeFile, row: number, among = file.hunks.map((_, i) => i)): number {
+  const spans = spansOf(file);
+  const away = among.map((i) => Math.max(spans[i][0] - row, row - spans[i][1] + 1, 0));
+  return among[away.indexOf(Math.min(...away))] ?? 0;
 }
 
 /** The rows that show when only the hunk `at` does: a few unchanged ones on each side, or with `more` that many more, where other hunks are whole. */

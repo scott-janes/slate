@@ -174,7 +174,7 @@ pub enum LeaderAction {
     AgentPanel,
     /// REVIEW's diff side by side or inline (`SPC g d`).
     DiffInline,
-    /// A code review's next style: Diff, Hunks (`SPC g v`).
+    /// A code review's next style: Diff, Hunks, Tour (`SPC g v`).
     ReviewStyle,
     /// Write (or open) this week's review page (`SPC t w`).
     WeeklyReview,
@@ -361,7 +361,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "Run with options…",
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
-            Self::ReviewStyle => "Code review as Diff / Hunks",
+            Self::ReviewStyle => "Code review as Diff / Hunks / Tour",
             Self::WeeklyReview => "Weekly review",
             Self::Format => "Format Page",
         }

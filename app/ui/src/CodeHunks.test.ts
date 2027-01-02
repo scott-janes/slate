@@ -78,7 +78,7 @@ const savedStyles = (backend: ReturnType<typeof setup>) =>
   backend.of("save_settings").map((c) => (c.args.settings as { code_review: { last_style: string } }).code_review.last_style);
 
 describe("the style switch", () => {
-  it("changes the view by button, 1 and 2, and SPC g v; Tour isn't there yet, and says so", async () => {
+  it("changes the view by button, 1 and 2, and SPC g v; with no tour there is none to go to, and 3 says so", async () => {
     await opened();
     expect(pressed()).toEqual(["Hunks"]);
     expect(now()).toBe(ORDER[0]);
@@ -99,11 +99,9 @@ describe("the style switch", () => {
     await userEvent.keyboard(" gv");
     expect(pressed()).toEqual(["Hunks"]);
 
-    expect(style("Tour")).toBeDisabled();
-    expect(style("Tour").parentElement).toHaveAttribute("title", expect.stringContaining("comes in a later version"));
-    await userEvent.keyboard("3");
+    await userEvent.keyboard("13");
     expect(pressed()).toEqual(["Hunks"]);
-    expect(await screen.findByText(/^Tour, where the agent walks you through/)).toBeInTheDocument();
+    expect(await screen.findByText("This change has no tour: here it is in Hunks")).toBeInTheDocument();
   });
 
   it("SPC g v with no code review open says what it is for", async () => {

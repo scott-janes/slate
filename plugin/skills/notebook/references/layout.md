@@ -214,6 +214,26 @@ the old file), no backticks the whole change; `NBD:` first is a suggestion.
 (`` - [ ] `src/a.ts:12` check: soft: <text> ``) is a finding of check's the user
 hasn't decided on: not their comment, and nothing to act on until they keep it,
 which takes the mark off.
+
+With a tour (build → “The tour”), it goes above `## Comments`:
+
+```markdown
+## Tour
+
+### 1. <title>
+
+Why, then what. Paragraphs, lists, `code` and fenced code; no links or HTML.
+
+Unsure: <only when there is a real doubt>
+hunks: `src/a.ts:12-40`, `src/a.ts:-7-9`, `tests/a.test.ts`
+at: <review_head its lines are counted in, as a full sha>
+```
+
+Steps are `### <n>. <title>`, any heading inside one `####`. Refs: lines in
+the new file, `-` before removed ones (counted in the file at
+`review_base:`; for a pure removal the line above it will do), no lines for
+the whole file. `Unsure:`, `hunks:` and `at:` start a line, in that order.
+
 Change one comment at a time with `nb.edit`, adding a reply as its last line;
 never reword, move or delete what the user wrote.
 

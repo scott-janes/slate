@@ -82,7 +82,9 @@ SCREENS="
 16d-review-code|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:],key:c,wait:300
 16f-review-code-hunks|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:s,wait:300
 16i-review-code-hunks-nit|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:n,wait:300
-16j-review-code-summary|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:s,click:.strip-bar%20.flex-1%20%2B%20button,wait:300
+16j-review-code-summary|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:s,click:.bar%20.flex-1%20%2B%20button,wait:300
+16k-review-code-tour|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:3,wait:300
+16l-review-code-tour-unsure|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:3,key:j,wait:300
 16g-review-code-split|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:SPACE,key:g,key:d,wait:600
 16h-review-code-commits|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:g,key:w,wait:300,key:g,key:c,wait:600
 16e-review-code-comment|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:j,key:c,type:Say%20why%20in%20the%20commit.,wait:300

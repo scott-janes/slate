@@ -1,7 +1,7 @@
 ---
 name: build
 description: "Build a piece of work from a grilled plan (fast path), a spec, or a ticket: branch (or trunk), test-first, commit, then review with sw:check. On a stacked flow each ticket builds on its own stacked-PR layer."
-argument-hint: "[plan slug | TICK-NNN | ENG-123 | slate:// link] [review <code review page>]"
+argument-hint: "[plan slug | TICK-NNN | ENG-123 | slate:// link] [review <code review page>] [tour]"
 disable-model-invocation: true
 ---
 
@@ -24,7 +24,8 @@ before starting.
 `<ticket or plan> review <code review page>` → the user wants changes to what
 was built: do §6's **Review step** and nothing else here. The same without
 `review` for one that is `doing`, has a `review_head:` and has comments to act
-on in its code review page (§6): it isn't built again.
+on in its code review page (§6): it isn't built again. `tour` last → also
+write the change's tour (§6); without it, never.
 
 The plan has a `ticket:` → **jira refresh** (`../jira/SKILL.md`). A change
 that touches what you're about to build → stop and ask before writing code.
@@ -143,14 +144,15 @@ finished (§4's fixes committed; a trunk worktree merged back, §5):
    their comments. None → `nb.write` it, empty, as in `layout.md` (“Code
    review page”). Then add the findings of §4 you didn't fix, as in
    `../check/SKILL.md` §7.
-4. No tickets: run the plan's fulfilment check (**Plan finished** below)
+4. `tour` in the arguments → write **The tour** (below) on that page.
+5. No tickets: run the plan's fulfilment check (**Plan finished** below)
    now, since nothing runs after the user approves. All **met** → go on;
    leave the plan's `done` to them. Anything else → the plan stays `doing`
    with its `## Fixes` as there, and there is no code review yet: stop.
-5. Write `## Outcome` and `## Follow-up` and tick the criteria as in
+6. Write `## Outcome` and `## Follow-up` and tick the criteria as in
    **Done** below, then `nb.status(ticket, awaiting-you)` instead of
    `done` (no tickets: the plan; a spec waits with it).
-6. Report that the code waits in slate's REVIEW, and stop: the user
+7. Report that the code waits in slate's REVIEW, and stop: the user
    approves it there, which makes it `done`. What it blocks stays blocked
    until then. With tickets, the fulfilment check runs once every one is
    `done`: when the user runs build on the plan (slate's Board offers it),
@@ -158,6 +160,24 @@ finished (§4's fixes committed; a trunk worktree merged back, §5):
 
 Nothing was committed → there is nothing to review: end as without Code
 review.
+
+### The tour
+
+`## Tour`, above `## Comments`, walks the user through a change they may know
+nothing of. Write it last, when `review_head:` is set: its lines are counted
+there. One `nb.edit`, format in `layout.md` (“Code review page”).
+
+- 3 to 7 steps (fewer for a tiny change), in the order to read them, not the
+  order you wrote them: what the rest rests on first, the tests and docs in a
+  last step.
+- In each, why before what, in a few short sentences for someone new to this
+  code. Say what the diff doesn't: the reason, what you turned down, what
+  breaks without it.
+- `Unsure:` only for a real doubt the user should look at, never as a
+  courtesy. None → leave it out.
+- Every hunk of `git diff <review_base> <review_head>` is in some step's
+  `hunks:`. Take the line numbers from that diff, not from memory.
+- A tour is there already → change it as step 5 of the **Review step** says.
 
 ### Review step
 
@@ -189,7 +209,13 @@ Then:
    each (the user may be typing in it).
 4. `nb.edit` `review_head:` to the last commit, as a full sha. Never touch
    `review_base:`, nor the page's `head:` and `viewed:`.
-5. Add the new commits to `## Outcome`, `nb.status(ticket, awaiting-you)` (no
+5. `tour` in the arguments → bring `## Tour` up to date: write again only the
+   steps whose hunks the new commits changed, each with `at:` the new
+   `review_head:`, and put new hunks in the step they belong to (or a new
+   one). Every other step stays word for word, its `hunks:` and `at:` too:
+   slate follows its lines. No tour yet → write it (**The tour**). Without
+   `tour`, leave what is there alone.
+6. Add the new commits to `## Outcome`, `nb.status(ticket, awaiting-you)` (no
    tickets: the plan), append the activity line, and report what you fixed,
    skipped and asked. `done` is the user's.
 

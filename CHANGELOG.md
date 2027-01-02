@@ -10,8 +10,10 @@ version (`make version V=…` sets it everywhere).
   opens the code it wrote in REVIEW: the files that changed and their diffs,
   in colour, inline or side by side (`SPC g d`), by file or commit by commit
   (`gc`). **Hunks**, which it opens in, shows one change at a time: `a` fine,
-  `c` comment, `s` skip, and a summary at the end; `1` and `2` go to Diff and
-  back (Settings → Agents → Code review).
+  `c` comment, `s` skip, and a summary at the end. **Tour** goes step by step
+  through what the agent wrote of its change, why before what, and a big one
+  opens in it. `1` `2` `3` go from one to another (Settings → Agents → Code
+  review).
   Comment on a line, a file or all of it, reply, resolve, and tick the files
   you have viewed. **Approve** moves the ticket to Done, listing any open
   comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and

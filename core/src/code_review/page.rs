@@ -5,13 +5,15 @@
 //! would read as a quote, a reply or `at:` is written with a backslash, and
 //! every line after the first is indented, so none is a heading or another
 //! comment; a first line that would read as a finding of check's has one too.
-//! Lines slate doesn't know are left alone.
+//! Lines slate doesn't know are left alone; the tour above the comments is
+//! `tour.rs`'s.
 
 use serde::{Deserialize, Serialize};
 
+use super::tour::{self, Tour};
 use crate::cards::{Task, line_hash, set_mark};
 use crate::code_diff::Sha;
-use crate::format::{Document, Line};
+use crate::format::{BodyLine, Document, Line};
 
 /// A code review's Page as the Code view shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -25,6 +27,9 @@ pub struct ReviewPage {
     /// `head:`, as written: the last commit of the user's last round.
     #[serde(skip)]
     pub head: Option<String>,
+    /// Its `## Tour`, as written.
+    #[serde(skip)]
+    pub tour: Option<Tour>,
 }
 
 /// A file ticked as viewed.
@@ -155,6 +160,7 @@ pub(super) fn read(text: &str) -> ReviewPage {
         comments: blocks(&doc).1.into_iter().map(|b| b.comment).collect(),
         viewed: viewed(&doc).unwrap_or_default(),
         head: doc.value("head").map(str::to_string),
+        tour: tour::read(&doc),
     }
 }
 
@@ -274,10 +280,11 @@ fn blocks(doc: &Document) -> (Option<Section>, Vec<Block>) {
     let mut blocks: Vec<Block> = Vec::new();
     // The lines of the comment being read: its first, then those nested.
     let mut open: Vec<(usize, Line)> = Vec::new();
-    for l in doc.body_lines() {
+    let lines = doc.body_lines();
+    let unfenced = comments_under_open_fence(doc, &lines);
+    for (at, l) in lines.iter().enumerate() {
         let text = doc.line_text(l.line);
-        let heading = text.starts_with("# ") || text.starts_with("## ");
-        if heading && (inside || !l.in_code) {
+        if is_section(text) && (inside || !l.in_code || unfenced == Some(at)) {
             blocks.extend(block(doc, &std::mem::take(&mut open)));
             inside = text.trim_end() == SECTION;
         } else if !inside {
@@ -306,6 +313,27 @@ fn blocks(doc: &Document) -> (Option<Section>, Vec<Block>) {
     }
     blocks.extend(block(doc, &open));
     (section, blocks)
+}
+
+/// A heading that ends a section such as the comments, or begins one.
+pub(super) fn is_section(line: &str) -> bool {
+    line.starts_with("# ") || line.starts_with("## ")
+}
+
+/// Which of `lines` is the heading `## Comments` when a code fence above it,
+/// one the tour never closed, would hide it: with no other, the last one
+/// that no fence is closed after.
+pub(super) fn comments_under_open_fence(doc: &Document, lines: &[BodyLine]) -> Option<usize> {
+    let text = |l: &BodyLine| doc.line_text(l.line);
+    let heads = |l: &BodyLine| text(l).trim_end() == SECTION;
+    if lines.iter().any(|l| !l.in_code && heads(l)) {
+        return None;
+    }
+    let after_fences = lines
+        .iter()
+        .rposition(|l| text(l).starts_with("```") || text(l).starts_with("~~~"))?;
+    let at = lines.iter().rposition(heads)?;
+    (at > after_fences).then_some(at)
 }
 
 /// The comment on `lines`, its checklist line first (none: no comment).
@@ -627,9 +655,16 @@ fn reply(line: &str) -> Option<(&str, &str)> {
 }
 
 /// The location a comment's text starts with, and the text after it: a code
-/// span (as markdown reads one) holding `path`, `path:12` or `path:-12`.
+/// span holding `path`, `path:12` or `path:-12`.
 fn location(text: &str) -> Option<(Location, &str)> {
-    let ticks = run(text);
+    let (held, rest) = code_span(text)?;
+    (rest.is_empty() || rest.starts_with([' ', '\t'])).then(|| (place(held), rest.trim_start()))
+}
+
+/// What the code span `text` starts with holds, as markdown reads one, and
+/// the text after it.
+pub(super) fn code_span(text: &str) -> Option<(&str, &str)> {
+    let ticks = Some(run(text)).filter(|n| *n > 0)?;
     let inner = &text[ticks..];
     let mut from = 0;
     let close = loop {
@@ -639,20 +674,13 @@ fn location(text: &str) -> Option<(Location, &str)> {
             n => from = at + n,
         }
     };
-    let rest = &inner[close + ticks..];
-    if ticks == 0 || !(rest.is_empty() || rest.starts_with([' ', '\t'])) {
-        return None;
-    }
     let held = &inner[..close];
     let held = held
         .strip_prefix(' ')
         .and_then(|h| h.strip_suffix(' '))
         .filter(|h| !h.trim().is_empty())
         .unwrap_or(held);
-    if held.trim().is_empty() {
-        return None;
-    }
-    Some((place(held), rest.trim_start()))
+    (!held.trim().is_empty()).then(|| (held, &inner[close + ticks..]))
 }
 
 /// How many backticks `text` starts with.

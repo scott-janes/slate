@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lsp::ServerSettings;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CodeReviewSettings {
     /// As the review's toggle was last left.
@@ -16,10 +16,30 @@ pub struct CodeReviewSettings {
     pub open_in: OpenIn,
     /// The style last switched to: what `open_in` goes by when it is `last`.
     pub last_style: ReviewStyle,
+    /// A change of more than `large` lines, added and removed, opens in the
+    /// Tour whatever `open_in` says.
+    pub large_in_tour: bool,
+    pub large: u32,
+    /// Builds are asked for a tour (`Space::with_tour`).
+    pub tour: bool,
     /// `[code_review.servers.<name>]`: what the user changed about a language
     /// server, by its name in the table (`crate::lsp`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub servers: BTreeMap<String, ServerSettings>,
+}
+
+impl Default for CodeReviewSettings {
+    fn default() -> Self {
+        Self {
+            view: CodeView::default(),
+            open_in: OpenIn::default(),
+            last_style: ReviewStyle::default(),
+            large_in_tour: true,
+            large: 300,
+            tour: true,
+            servers: BTreeMap::new(),
+        }
+    }
 }
 
 /// What the change is split into.
@@ -38,6 +58,7 @@ pub enum CodeView {
 #[serde(rename_all = "kebab-case")]
 pub enum OpenIn {
     Diff,
+    Tour,
     /// The style last used.
     Last,
     #[default]
@@ -51,6 +72,8 @@ pub enum OpenIn {
 pub enum ReviewStyle {
     /// The files, each with its diff.
     Diff,
+    /// The steps the build wrote.
+    Tour,
     /// One change at a time.
     #[default]
     #[serde(other)]

@@ -55,9 +55,13 @@ to find a setting by what it does.
   so their prompt names a skill's `SKILL.md`: empty uses the skills slate
   ships (its copy in slate's data folder, `.plugin/skills`); set it to a
   working copy's `skills/` to try changes.
-- **Open reviews in**: Hunks (one change at a time), Diff, or the last one
-  you used. In `[code_review]` as `open_in` (`hunks`, `diff`, `last`), with
-  `last_style`, the one you last switched to.
+- **Open reviews in**: Hunks (one change at a time), Diff, Tour, or the last
+  one you used. In `[code_review]` as `open_in` (`hunks`, `diff`, `tour`,
+  `last`), with `last_style`, the one you last switched to.
+- **Open in Tour when a change is big**: over how many lines, added and removed
+  together (`large`, 300), and whether it does (`large_in_tour`).
+- **Build writes the tour**: in projects with Code review on, a build explains
+  its change step by step (`tour`).
 - A language server's own command is in `[code_review.servers.<name>]`
   (`command`, `off`). This file never syncs, so no Space or repo can say what
   slate starts.

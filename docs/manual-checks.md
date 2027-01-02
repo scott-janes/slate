@@ -83,6 +83,11 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     a dark and a light theme, and with a few hundred the strip scrolls with the
     one in hand in view. `1` and `2` stay at the hunk, also one far down a big
     change or in a folded file.
+    **Tour** (`3`), on a ticket whose build wrote one: read it with `j` alone.
+    What a step says is beside its changes, above them in a narrow window, and
+    each step starts at its top. `1`, `2` and `3` stay at the change. Have a
+    real build write one and check that it says why, that **Not in the tour** is
+    empty, and after Request changes that only the steps it touched are new.
 13. **Hover in a code review**, on each system, with the real language servers
     (no test has them): for Rust, TypeScript, Svelte, Go and Python, install
     the server as Help says, open a code review with such a file and rest the

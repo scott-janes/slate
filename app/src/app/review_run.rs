@@ -109,7 +109,8 @@ impl WindowSpace<'_> {
         live: &[String],
         start: &StartRun,
     ) -> CommandResult<ChangesSent> {
-        let mut settings = self.config.load_settings().map_err(message)?.agents;
+        let all = self.config.load_settings().map_err(message)?;
+        let (mut settings, reviews) = (all.agents, all.code_review);
         let log = self.run_log();
         let activity = self.activity();
         self.with(|space| {
@@ -130,7 +131,9 @@ impl WindowSpace<'_> {
                 command: SwCommand::Build,
                 file: space.path().join(path),
                 review: Some(space.path().join(&changes.review)),
+                tour: false,
             };
+            let next = space.with_tour(next, &reviews);
             let skills = env.sw_plugin.skills();
             let prompt = slate_core::agents::prompt_for(
                 agent,

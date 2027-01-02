@@ -93,6 +93,7 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
         command: slate_core::claude::SwCommand::Grill,
         file: PathBuf::from("<plan.md>"),
         review: None,
+        tour: false,
     };
     let agents = AgentKind::ALL
         .iter()
@@ -176,7 +177,8 @@ impl WindowSpace<'_> {
         purpose: RunFor,
         env: &AgentEnv,
     ) -> CommandResult<crate::agent::RunRequest> {
-        let mut settings = self.config.load_settings().map_err(message)?.agents;
+        let all = self.config.load_settings().map_err(message)?;
+        let (mut settings, reviews) = (all.agents, all.code_review);
         let gated = self.review_gate();
         // The sw step this run is for, read before the agent is known: an
         // agent chosen at run time wins; otherwise the step's own choice
@@ -219,6 +221,7 @@ impl WindowSpace<'_> {
                 ),
                 RunFor::SendAnswers => space.answers_step(path).map_err(message)?,
             };
+            let next = space.with_tour(next, &reviews);
             let path = page.as_str();
             // A Page in a plan runs in its project's repo, never the Space's
             // folder: refused (before anything is written) until it has one.
@@ -545,10 +548,8 @@ impl WindowSpace<'_> {
         path: &str,
         agent: Option<AgentKind>,
     ) -> CommandResult<slate_core::agents::NextStep> {
-        let agent = match agent {
-            Some(a) => a,
-            None => self.config.load_settings().map_err(message)?.agents.default,
-        };
+        let settings = self.config.load_settings().map_err(message)?;
+        let agent = agent.unwrap_or(settings.agents.default);
         let gated = self.review_gate();
         let activity = self.activity();
         self.with(|space| {
@@ -556,6 +557,8 @@ impl WindowSpace<'_> {
                 .next_step_gated(path, agent, &gated)
                 .map_err(message)?;
             step.guard = space.guard_of(path, &activity);
+            let next = space.for_claude_gated(path, &gated).map_err(message)?;
+            step.copy = space.with_tour(next, &settings.code_review).to_string();
             Ok(step)
         })
     }

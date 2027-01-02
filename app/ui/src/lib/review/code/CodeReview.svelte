@@ -11,7 +11,8 @@
   // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gd` (or a cmd-click) opens the file
   // the symbol in hand is defined in, over all this (`FileView.svelte`), where <esc> comes back; `gA` approves it all (`Approve.svelte` asks first when
   // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. All that is its Diff style;
-  // `SPC g v`, `1` and `2` go to Hunks (`HunksView.svelte`) and back, at the same hunk. The state is the
+  // `SPC g v`, `1`, `2` and `3` go to Hunks (`HunksView.svelte`) and Tour
+  // (`TourView.svelte`) and back, at the same hunk. The state is the
   // window's `CodeStore` (`ctx.code`).
   import { tick, untrack } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
@@ -31,9 +32,10 @@
   import HunksView from "./HunksView.svelte";
   import RequestChanges from "./RequestChanges.svelte";
   import { Highlights } from "./highlight.svelte";
-  import { CODE_KEYS, FILE_KEYS, FILE_SCROLL, HUNKS_KEYS, LINE_ARROWS } from "./keys";
+  import { CODE_KEYS, FILE_KEYS, FILE_SCROLL, HUNKS_KEYS, IN_TOUR, LINE_ARROWS } from "./keys";
   import { STYLES } from "./styles.svelte";
   import Threads from "./Threads.svelte";
+  import TourView from "./TourView.svelte";
 
   let { ctx }: ModeViewProps = $props();
   const code = $derived(ctx.code);
@@ -128,7 +130,7 @@
   }
 
   const handle = reviewKeys(
-    () => (opened.length ? FILE_KEYS : code.styles.hunks ? [...CODE_KEYS, ...HUNKS_KEYS] : CODE_KEYS),
+    () => (opened.length ? FILE_KEYS : code.styles.tour ? IN_TOUR : code.styles.hunks ? [...CODE_KEYS, ...HUNKS_KEYS] : CODE_KEYS),
     (action) => {
       switch (action) {
         case "next-hunk":
@@ -144,11 +146,11 @@
         case "prev-line":
           return code.moveLine(-1);
         case "comment":
-          return code.hunks.done ? undefined : code.comment();
+          return code.hunks.idle ? undefined : code.comment();
         case "comment-file":
-          return code.hunks.done ? undefined : code.commentFile();
+          return code.hunks.idle ? undefined : code.commentFile();
         case "viewed":
-          return void code.toggleViewed();
+          return code.hunks.idle ? undefined : void code.toggleViewed();
         case "keep":
           return code.findings.decideInHand(true);
         case "dismiss":
@@ -169,12 +171,16 @@
           return code.styles.choose("hunks");
         case "style-tour":
           return code.styles.choose("tour");
+        case "next-step":
+          return code.tour.step(1);
+        case "prev-step":
+          return code.tour.step(-1);
         case "fine":
           return code.hunks.judge("fine");
         case "skip":
           return code.hunks.judge("skipped");
         case "nit":
-          return code.hunks.done ? undefined : code.comment(true);
+          return code.hunks.idle ? undefined : code.comment(true);
         case "undo":
           return code.hunks.undo();
         case "more-context":
@@ -236,8 +242,8 @@
         <span class="segmented" role="group" aria-label="Style">
           {#each STYLES as style, i (style.id)}
             {const on = $derived(style.id === code.styles.on)}
-            <span title="{style.title}{style.off ? '' : ` (${i + 1}, or SPC g v for the next)`}"
-              ><button aria-pressed={on} disabled={style.off} data-action="review-style code-review.style-{style.id}" onclick={on ? undefined : pressing(`${i + 1}`)}>{style.label}</button></span
+            <span title="{style.title} ({i + 1}, or SPC g v for the next)"
+              ><button aria-pressed={on} data-action="review-style code-review.style-{style.id}" onclick={on ? undefined : pressing(`${i + 1}`)}>{style.label}</button></span
             >
           {/each}
         </span>
@@ -254,9 +260,9 @@
           </span>
         {/if}
         {const byCommit = $derived(code.commits.on)}
-        <span class="segmented" role="group" aria-label="Split by">
+        <span class="segmented" role="group" aria-label="Split by" title={code.styles.tour ? "The Tour is about the whole change. By commit is in Diff and Hunks" : undefined}>
           <button aria-pressed={!byCommit} data-action="code-review.by-commit" title="Each file, with all that changed in it (gc)" onclick={byCommit ? pressing("gc") : undefined}>By file</button>
-          <button aria-pressed={byCommit} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
+          <button aria-pressed={byCommit} disabled={code.styles.tour} data-action="code-review.by-commit" title="Each commit, with the files it changed (gc)" onclick={byCommit ? undefined : pressing("gc")}>By commit</button>
         </span>
         {#if code.hovers.noCheckout}
           <span class="text-2xs text-chrome-muted" title="Hover and go to definition ask a language server, which needs a checkout at the last commit of this change: the repo's folder, the ticket's worktree, or one slate makes"
@@ -322,9 +328,11 @@
         {/if}
       </div>
     {/snippet}
-    <div class={["code-panes", code.styles.hunks && "one"]} style:visibility={under}>
+    <div class={["code-panes", !code.styles.diff && "one"]} style:visibility={under}>
       {#if code.styles.hunks}
         <HunksView {code} {highlights} openPage={(path) => void ctx.openPage(path)} {lost} {onChange} {nothing} />
+      {:else if code.styles.tour}
+        <TourView {code} {highlights} openPage={(path) => void ctx.openPage(path)} {lost} {onChange} {nothing} />
       {:else}
         {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
         <div class="code-files" data-testid="code-files" bind:this={scroller} onscrollcapture={() => code.hovers.hide()}>

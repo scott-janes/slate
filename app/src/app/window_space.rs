@@ -222,11 +222,10 @@ impl WindowSpace<'_> {
     /// `slate_core::claude`).
     pub fn for_claude(&self, path: &str) -> CommandResult<String> {
         let gated = self.review_gate();
+        let settings = self.config.load_settings().map_err(message)?.code_review;
         self.with(|space| {
-            Ok(space
-                .for_claude_gated(path, &gated)
-                .map_err(message)?
-                .to_string())
+            let next = space.for_claude_gated(path, &gated).map_err(message)?;
+            Ok(space.with_tour(next, &settings).to_string())
         })
     }
 

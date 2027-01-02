@@ -344,7 +344,11 @@ pub fn prompt_for(
             Ok(format!(
                 "Read the skill at {} and follow it, with the argument{} {}.",
                 skill.display(),
-                if next.review.is_some() { "s" } else { "" },
+                if next.review.is_some() || next.tour {
+                    "s"
+                } else {
+                    ""
+                },
                 next.arguments()
             ))
         }

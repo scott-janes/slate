@@ -201,6 +201,10 @@ export class AppWindow {
       const { open_in = "hunks", last_style = "hunks" } = this.settings?.settings.code_review ?? {};
       return open_in === "last" ? last_style : open_in;
     },
+    tourOver: () => {
+      const { large_in_tour = true, large = 300 } = this.settings?.settings.code_review ?? {};
+      return large_in_tour ? large : null;
+    },
     styleUsed: (style) => {
       if (style !== (this.settings?.settings.code_review?.last_style ?? "hunks"))
         void this.changeSettings((s) => (s.code_review = { view: "by-file", ...s.code_review, last_style: style }));

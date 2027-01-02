@@ -372,6 +372,27 @@ describe("Settings → Agents", () => {
     expect(opens).toHaveValue("last");
   });
 
+  it("the Tour: over how many lines a change opens in it, and whether builds write one", async () => {
+    const backend = await openAgents();
+    const saved = () => backend.of("save_settings").map((c) => (c.args.settings as { code_review: unknown }).code_review);
+    const group = within(screen.getByRole("group", { name: "Code review" }));
+    const over = group.getByLabelText("Open in Tour when a change is big");
+    expect(over).toHaveValue(300);
+    await userEvent.clear(over);
+    await userEvent.type(over, "0");
+    await userEvent.tab();
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large: 1 }));
+    expect(over).toHaveValue(1);
+
+    await userEvent.click(group.getByRole("checkbox", { name: "Open big changes in Tour" }));
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large: 1, large_in_tour: false }));
+    expect(over).toBeDisabled();
+    await userEvent.click(group.getByLabelText("Build writes the tour"));
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large_in_tour: false, tour: false }));
+    await userEvent.selectOptions(group.getByLabelText("Open reviews in"), "Tour");
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ open_in: "tour", tour: false }));
+  });
+
   it("Language servers: what is found, another command and a switch, saved and read back", async () => {
     const backend = await openAgents({ serverPaths: { "rust-analyzer": "/opt/bin/rust-analyzer", "my-svelte": "/opt/bin/my-svelte" } });
     const row = (name: string) => document.querySelector(`[data-setting="${name}"]`) as HTMLElement;

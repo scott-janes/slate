@@ -3,6 +3,7 @@
   // and a dot when it has open comments; a click goes to it. A wider space is
   // between two files. Hundreds wrap into a few rows that scroll, and the one
   // in hand stays in view.
+  import Bar from "./Bar.svelte";
   import { pressing } from "../../press";
   import type { CodeStore } from "./codeStore.svelte";
   import type { State } from "./hunks.svelte";
@@ -10,8 +11,8 @@
   let { code }: { code: CodeStore } = $props();
   const hunks = $derived(code.hunks);
 
-  const MARKS: Record<State, string> = { fine: "✓", skipped: "–", commented: "c", unseen: "" };
-  const SAYS: Record<State, string> = { fine: "fine", skipped: "skipped", commented: "commented", unseen: "not looked at" };
+  const MARKS: Record<State, string> = { fine: "✓", skipped: "–", commented: "c", seen: "t", unseen: "" };
+  const SAYS: Record<State, string> = { fine: "fine", skipped: "skipped", commented: "commented", seen: "looked at in the Tour", unseen: "not looked at" };
 
   function name(at: number): string {
     const open = hunks.openOn(at);
@@ -25,7 +26,7 @@
   });
 </script>
 
-<div class="strip-bar">
+<Bar label="Hunks">
   <nav class="strip" aria-label="Hunks" bind:this={strip}>
     {#each hunks.all as hunk, at (at)}
       {const current = $derived(at === hunks.at && !hunks.done)}
@@ -51,18 +52,9 @@
   {:else}
     <button class="btn btn-quiet btn-sm" title="What you said of each hunk, and how the review ends" onclick={() => hunks.finish()}>Summary</button>
   {/if}
-</div>
+</Bar>
 
 <style>
-  .strip-bar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px 12px;
-    padding: 6px 18px;
-    border-bottom: var(--line);
-    font-size: var(--text-xs);
-  }
   .strip {
     display: flex;
     flex-wrap: wrap;
@@ -96,6 +88,9 @@
     border-color: var(--chrome-accent);
     background: color-mix(in srgb, var(--chrome-accent) 24%, transparent);
   }
+  .square.seen {
+    background: var(--select);
+  }
   .square.skipped {
     border-style: dashed;
   }
@@ -117,8 +112,5 @@
     flex: none;
     color: var(--chrome-muted);
     font-variant-numeric: tabular-nums;
-  }
-  .strip-bar > :global(button) {
-    flex: none;
   }
 </style>

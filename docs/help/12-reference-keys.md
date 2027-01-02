@@ -39,7 +39,7 @@ Keybindings.
 | `SPC g g` | the Space's history |
 | `SPC g s` | sync the Space: pull (fast-forward only), then push |
 | `SPC g d` | REVIEW's diff, or a code review's, inline or side by side |
-| `SPC g v` | a code review as Diff or as Hunks |
+| `SPC g v` | a code review as Diff, Hunks or Tour, the next one |
 | `SPC ,` or `⌘,` | Settings |
 | `SPC ?` or `F1` | Help, at Start here |
 | `⌘⇧O` | switch Space |
@@ -143,7 +143,7 @@ In a code review:
 
 | Keys | Does |
 |---|---|
-| `1` `2` | as Diff, as Hunks (`3` will be Tour) |
+| `1` `2` `3` | as Diff, as Hunks, as Tour |
 | `]c` `[c` | next, previous change, over every file |
 | `]f` `[f` | next, previous file |
 | `j` `k` or the arrows | next, previous line |
@@ -171,6 +171,13 @@ in the lines shown and `]c` after the last one gives the summary. These too:
 | `u` | undo the last fine or skip, and return to it (a saved comment stays) |
 | `e` | ten more lines on each side, again for more |
 | `f` | show it in Diff |
+
+In Tour `]c` and `]f` stay in the step shown, the arrows alone go over its lines,
+`n` is a nit, and:
+
+| Keys | Does |
+|---|---|
+| `j` `k` | next, previous step; after the last one, the summary |
 
 ## TODAY
 

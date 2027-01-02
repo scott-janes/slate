@@ -65,7 +65,8 @@ impl SwCommand {
 }
 
 /// What Copy for Claude copies: `/sw:<command> "<file>"`, and after Request
-/// changes `/sw:build "<file>" review "<its code review's Page>"`.
+/// changes `/sw:build "<file>" review "<its code review's Page>"`; a build
+/// asked for a tour of its change has the word `tour` last.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForClaude {
     pub command: SwCommand,
@@ -73,6 +74,8 @@ pub struct ForClaude {
     pub file: PathBuf,
     /// A code review's own Page, absolute: build acts on its comments.
     pub review: Option<PathBuf>,
+    /// The build writes the tour of its change (`Space::with_tour`).
+    pub tour: bool,
 }
 
 impl fmt::Display for ForClaude {
@@ -85,10 +88,12 @@ impl ForClaude {
     /// The skill's arguments, each path in quotes.
     pub fn arguments(&self) -> String {
         let file = format!("\"{}\"", self.file.display());
-        match &self.review {
-            Some(review) => format!("{file} review \"{}\"", review.display()),
-            None => file,
-        }
+        let review = match &self.review {
+            Some(review) => format!(" review \"{}\"", review.display()),
+            None => String::new(),
+        };
+        let tour = if self.tour { " tour" } else { "" };
+        format!("{file}{review}{tour}")
     }
 }
 
@@ -215,6 +220,7 @@ impl Space {
             command,
             file: self.path().join(&path),
             review: None,
+            tour: false,
         })
     }
 
@@ -293,6 +299,7 @@ impl Space {
                 command,
                 file: self.path().join(file),
                 review: None,
+                tour: false,
             },
             page,
         ))

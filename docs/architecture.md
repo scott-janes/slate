@@ -338,8 +338,15 @@ is `space-format/` (start at its `index.md`).
   for a commit that isn't of the range. `code_review/settings.rs` is
   `[code_review]` in `config.toml` (`CodeReviewSettings`: `view`, by file or by
   commit, `open_in` and `last_style`, the style a review opens in, where an
-  unknown one is Hunks, and `servers`, what was changed of a language server), a field of
-  `Settings`. `code_review/checkout.rs` (`Space::code_review_head`) gives the
+  unknown one is Hunks, `large_in_tour` and `large`, over how many changed lines
+  it opens in Tour, `tour`, whether builds write one, and `servers`, what was changed of a language server), a field of
+  `Settings`. `code_review/tour.rs` is the tour a build wrote on the review's
+  Page: `read` parses a Page's `## Tour` (nothing in it is an error),
+  `shown` finds what each step covers in the change shown, its lines followed
+  from the step's `at:` by the same reading of commits as the comments
+  (`anchor.rs`' `Read`), and `Space::with_tour` is the one place that decides
+  whether a build's prompt (`ForClaude::tour`) asks for one.
+  `code_review/checkout.rs` (`Space::code_review_head`) gives the
   language servers the changed files as they are at the last commit, and the
   root of a checkout at it: the ticket's worktree, else the repo's folder,
   else none. Uncommitted changes don't rule one out. With none, and a server
@@ -988,8 +995,8 @@ is `space-format/` (start at its `index.md`).
   `FileView.svelte` draws one (`partsOf` in `segments.ts`, `Lazy.svelte`) over
   the review, which stays mounted under it, only unseen, so Back has nothing to
   put back; `keys.ts`' `FILE_KEYS` run while one is open.
-  `styles.svelte.ts` (`code.styles`) is the style: Diff, all of the above, or
-  Hunks. Both go by the store's file, hunk and row in hand, so a switch stays
+  `styles.svelte.ts` (`code.styles`) is the style: Diff, all of the above,
+  Hunks or Tour. All go by the store's file, hunk and row in hand, so a switch stays
   there; `choose` is the user's choice, which the settings keep as the last
   used (`CodeDeps.opensIn`, `styleUsed`), `show` only goes there (`f`).
   `hunks.svelte.ts` (`code.hunks`) is Hunks: every change of `code.files` in the
@@ -1000,6 +1007,12 @@ is `space-format/` (start at its `index.md`).
   the lines `around` it (`aroundHunk` in `segments.ts`), under `HunkStrip.svelte`;
   `HunksSummary.svelte` is after the last. A saved comment goes on to the next
   hunk (`commented`).
+  `tour.svelte.ts` (`code.tour`) is Tour: its `stops` are the steps, each with
+  its hunks of `code.hunks`, then those in none. `hunks.all` follows that order,
+  and `hunks.groups` is what shows by file: the hunk in hand, or a step's.
+  `TourView.svelte` has what a step says (`prose.ts` splits it, `Prose.svelte`
+  draws it as text only) beside its changes; `HunkFile.svelte` (one file's),
+  `Bar.svelte` and the summary are both styles'.
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.

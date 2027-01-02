@@ -132,6 +132,9 @@ Its frontmatter:
   at (see [Later rounds](#later-rounds)); one with anything but letters,
   digits, `_`, `.`, `/`, `-` and `@` is in double quotes.
 
+Under the title it holds [the tour](#the-tour), when the build wrote one, and
+the [comments](#comments).
+
 slate finds the Page by its `type:` and by `page:`, not by its date. Only the
 file name of `page:` counts, inside the same plan folder, so a plan filed to
 another folder keeps its reviews. A ticket renamed since is found by its id in
@@ -475,6 +478,117 @@ Reads as:
 
 ```yaml
 check: { hard: 0, soft: 2 }
+```
+
+### The tour
+
+A build can write a walk through its change, for a user who reads a big one
+or doesn't know the code: the section `## Tour`, above `## Comments`. Each
+step of it starts with `### <n>. <title>`, in the order to read them, and
+holds:
+
+- **Prose**: why the change is so, then what it does. slate shows its
+  paragraphs, lists, `` `code` `` and fenced code; any other markdown, HTML,
+  links and images too, shows as it is typed.
+- `Unsure: <text>`, where there is something the writer isn't sure of.
+- `hunks: ` and the lines it is about, each in backticks: `` `path:12-40` ``
+  (or `` `path:12` ``) lines of the file as it is now, `` `path:-7-9` `` (or
+  `` `path:-7` ``) removed lines, counted in the file as it was at
+  `review_base:`, `` `path` `` the whole file. Paths are as in
+  [comments](#comments).
+- `at: ` and the commit that its lines are counted in: the `review_head:` it
+  was written for. Each step has its own, so that one which is written again
+  in a later round says so, and the others keep theirs.
+
+The marks (`Unsure:`, `hunks:` and `at:`, in any case) are at the start of a
+line, outside fenced code. Text after `Unsure:` goes on over the next lines up
+to a blank one or another mark, and so do the refs of `hunks:`. Inside a step:
+
+- A heading is `#### ` or deeper. The tour ends at the next `# ` or `## `
+  outside fenced code. A `### ` heading with no number is prose.
+- A checklist line is prose, never a comment.
+- Fenced code can hold anything, `## Comments` too. Its fences are at the
+  start of a line, and it has to be closed.
+
+Nothing in it makes a review fail to open. What slate can't read as a mark is
+prose. A ref it can't read (no path of the repo, or lines that aren't a range)
+shows as written, and so do lines that are gone. Without `at:` the lines are
+counted in the current `review_head:`, which holds only until the next round.
+Text before the first step isn't shown, and a tour with no step is none.
+
+**What a step covers.** Its lines are followed from `at:` to `review_head:` as
+a [comment's](#later-rounds) are, and it has the hunks of the change shown
+that hold one of them. Removed lines are where they were: a hunk that only
+removes is in a step that names them, or the line just above or below it, and
+one that replaces lines is in a step that names either side. When some of the
+lines changed since, what replaced them counts as theirs, and they show as
+changed; when they are all removed, or their file is, as gone. So they do as
+changed when the `at:` commit isn't in the repo. A step is there whatever
+became of its lines. The hunks no step has come after the last one.
+
+slate never writes the tour. Its edits of comments leave it as it is. A build
+is asked for one with the word `tour` at the end of its prompt (`/sw:build
+"<file>" tour`), only in a project with `Code review` `on` and with Settings →
+Agents → Code review → **Build writes the tour** on. In a later round the agent
+writes again only the steps whose lines it changed.
+
+#### Example: code-review-tour
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Input:
+
+````markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Tour
+
+### 1. Forget both tokens
+
+Signing out left the refresh token behind, so the next visit signed the user
+in again. `clear` now takes both:
+
+```ts
+clear(session.token, session.refresh);
+```
+
+Unsure: `signOut` also tells the server. Nothing waits for its answer, so a
+lost network goes unseen.
+hunks: `src/logout.ts:10-14`, `src/logout.ts:-7-9`, `src/session.ts:3`
+at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+
+### 2. Tests
+
+- signing out, then in again
+
+hunks: `tests/logout.test.ts`
+at: 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
+
+## Comments
+
+- [ ] `src/logout.ts:12` Is there a test for a lost network?
+````
+
+Reads as:
+
+```yaml
+steps:
+  - title: Forget both tokens
+    text: "Signing out left the refresh token behind, so the next visit signed the user\nin again. `clear` now takes both:\n\n```ts\nclear(session.token, session.refresh);\n```"
+    unsure: "`signOut` also tells the server. Nothing waits for its answer, so a\nlost network goes unseen."
+    hunks: [src/logout.ts lines 10 to 14, src/logout.ts removed lines 7 to 9, src/session.ts line 3]
+    at: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+  - title: Tests
+    text: "- signing out, then in again"
+    unsure: none
+    hunks: [tests/logout.test.ts]
+    at: 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
+comments: 1
 ```
 
 ## Approve

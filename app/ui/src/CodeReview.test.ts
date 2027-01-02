@@ -153,7 +153,7 @@ describe("the Code view", () => {
   });
 
   it("a very large diff starts folded", async () => {
-    await opened({ codeReviews: { [TICKET]: [...FILES.slice(0, 1), { path: "data.json", head: lines(601).join("") }] } });
+    await opened({ settings: diffSettings({ large_in_tour: false }), codeReviews: { [TICKET]: [...FILES.slice(0, 1), { path: "data.json", head: lines(601).join("") }] } });
 
     expect(section("data.json")).toHaveTextContent("A large diff: 601 changed lines.");
     expect(rowsOf("data.json")).toEqual([]);

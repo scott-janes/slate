@@ -65,7 +65,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC a o` | `agent-run-options` | Run with options… | Run button's ▾ on a plan, WRITE's ⋯ | — (TICK-008, parallel ticket runs) |
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
 | `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side, a code review's header columns button |
-| `SPC g v` | `review-style` | Code review as Diff / Hunks | — | → a code review's header Diff / Hunks / Tour |
+| `SPC g v` | `review-style` | Code review as Diff / Hunks / Tour | — | → a code review's header Diff / Hunks / Tour |
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
 | `SPC =` | `format` | Format Page | WRITE header brush | — |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
@@ -175,9 +175,9 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
 | `gk` `gx` | `code-review.keep` / `dismiss` | keep / dismiss check's finding | the finding's Keep and Dismiss |
 | `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
-| `1` `2` `3`, `SPC g v` for the next | `code-review.style-diff` / `style-hunks` / `style-tour` | Diff / Hunks / Tour | header Diff / Hunks / Tour (Tour disabled: it isn't there yet, and `3` says so) |
+| `1` `2` `3`, `SPC g v` for the next | `code-review.style-diff` / `style-hunks` / `style-tour` | Diff / Hunks / Tour | header Diff / Hunks / Tour (with no tour, Hunks instead, which says so) |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
-| `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit |
+| `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit (not in the Tour, which says so) |
 | `gd`, a cmd-click on a name | `code-review.definition` | go to definition | Go to definition, in what hover shows |
 | `gA` | `code-review.approve` | approve | header Approve |
 | `gR` | `code-review.request-changes` | request changes | header Request changes |
@@ -195,6 +195,13 @@ button under the code (`c` too):
 | `u` | `code-review.undo` | undo the last fine or skip | Undo |
 | `e` | `code-review.more-context` | more lines around the hunk | More lines |
 | `f` | `code-review.in-diff` | this hunk in Diff | Whole file |
+
+In the Tour `j` `k` are `TOUR_KEYS` and the arrows alone go over the lines; `n`
+and the rest work too, the moves over the changes of the step:
+
+| Key | Action | Label | Click |
+|---|---|---|---|
+| `j` `k` | `code-review.next-step` / `prev-step` | next / previous step | Next / Previous under the step (a number at the top goes to one) |
 
 In a file `gd` opened (`FILE_KEYS`) only `gd` and `<esc>` (its header's Back,
 to what was there before) work; `j` `k` and the arrows scroll it.

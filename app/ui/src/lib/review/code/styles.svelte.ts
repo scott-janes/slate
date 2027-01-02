@@ -1,24 +1,26 @@
 // The styles of the code review that is open: three ways to look at the same
 // change, with the same comments, viewed ticks, range and hunk in hand. Diff
 // (`CodeReview.svelte`) has the files, each with its diff; Hunks
-// (`HunksView.svelte`) one change at a time; Tour is to come. `SPC g v` goes
+// (`HunksView.svelte`) one change at a time, Tour (`TourView.svelte`) the steps
+// its build wrote; with none, Hunks stands in for it. `SPC g v` goes
 // to the next one, `1` `2` `3` to one of them, and which one a review opens in
-// is a setting (`[code_review]`, `open_in`).
+// is a setting (`[code_review]`, `open_in` and, for a big change, `large`).
 import type { ReviewStyle } from "../../api";
 import type { CodeDeps, CodeStore } from "./codeStore.svelte";
 import { hunkNear } from "./segments";
 
-/** Why there is no Tour. */
-const NO_TOUR = "Tour, where the agent walks you through the change, comes in a later version of slate";
+const NO_TOUR = "This change has no tour: here it is in Hunks";
 
-export const STYLES: { id: ReviewStyle | "tour"; label: string; title: string; off?: boolean }[] = [
+export const STYLES: { id: ReviewStyle; label: string; title: string }[] = [
   { id: "diff", label: "Diff", title: "The files, each with its diff" },
   { id: "hunks", label: "Hunks", title: "One change at a time" },
-  { id: "tour", label: "Tour", title: NO_TOUR, off: true },
+  { id: "tour", label: "Tour", title: "Step by step, as its agent explains it" },
 ];
 
 export class Styles {
   on = $state<ReviewStyle>("diff");
+  /** The review that opens hasn't been read yet. */
+  private opening = true;
 
   constructor(
     private code: CodeStore,
@@ -29,21 +31,45 @@ export class Styles {
     return this.on === "hunks";
   }
 
+  get diff(): boolean {
+    return this.on === "diff";
+  }
+
+  get tour(): boolean {
+    return this.on === "tour";
+  }
+
   /** Another code review opens. */
   reset(): void {
-    this.on = this.deps.opensIn();
+    this.opening = true;
+  }
+
+  /** It was read, or read again: takes the style it opens in, or stays in this one. */
+  opened(): void {
+    const files = this.code.review?.diff.files ?? [];
+    const lines = files.reduce((n, f) => n + f.added + f.removed, 0);
+    if (this.opening) this.on = lines > (this.deps.tourOver() ?? Infinity) ? "tour" : this.deps.opensIn();
+    this.opening = false;
+    if (!this.tour) return;
+    if (this.code.tour.there) this.code.commits.byFile();
+    else this.on = this.noTour();
+  }
+
+  private noTour(): ReviewStyle {
+    this.deps.notice(NO_TOUR);
+    return "hunks";
   }
 
   /** `1` `2` `3`: the user chose one, which is then the last used. */
-  choose(style: ReviewStyle | "tour"): void {
-    if (style === "tour") return this.deps.notice(NO_TOUR);
-    this.show(style);
-    this.deps.styleUsed(style);
+  choose(style: ReviewStyle): void {
+    const to = style === "tour" && !this.code.tour.there ? this.noTour() : style;
+    this.show(to);
+    this.deps.styleUsed(to);
   }
 
   /** `SPC g v` */
   next(): void {
-    const open = STYLES.filter((s) => !s.off).map((s) => s.id);
+    const open = STYLES.filter((s) => s.id !== "tour" || this.code.tour.there).map((s) => s.id);
     this.choose(open[(open.indexOf(this.on) + 1) % open.length]);
   }
 
@@ -51,6 +77,8 @@ export class Styles {
   show(style: ReviewStyle): void {
     const { code } = this;
     if (style === this.on) return;
+    if (this.tour) code.tour.leave();
+    if (style === "tour") code.commits.byFile();
     this.on = style;
     code.definitions.reset();
     const file = code.files[code.file];

@@ -1,7 +1,7 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type Definition, type LanguageServer, type ReviewEdit, type ReviewPage } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type Definition, type LanguageServer, type ReviewEdit, type ReviewPage, type TourStep } from "../lib/api";
 import { countLines, diffLines, linesOf } from "../lib/diff";
-import type { FakeCodeFile } from "./defaults";
+import type { FakeCodeFile, FakeTourStep } from "./defaults";
 import { boardCommands } from "./board";
 import { fakeLinkedCards, front } from "./rules";
 import { type FakeState, UNHANDLED, reviewPageOf } from "./state";
@@ -89,10 +89,23 @@ function opened(F: FakeState, entry: CodeEntry, whole: boolean): Omit<CodeReview
     entry,
     diff: { base: only_new ? since : (base ?? ""), head, files },
     page: said,
+    tour: F.options.codeTours?.[entry.path] ? { steps: F.options.codeTours[entry.path].map((s) => stepOf(s, files)) } : null,
     round: { since: passed ? since : null, only_new, lost },
     anchors: (F.codePages[entry.path]?.comments ?? []).flatMap(({ id, now }) => (now ? [{ id, ...structuredClone(now) }] : [])),
     viewed: said.viewed.filter((v) => (v.at !== null && head.startsWith(v.at)) || !passed || !fresh.some((f) => f.path === v.path)),
   };
+}
+
+/** A step over the files shown: slate-core finds the hunks by its lines. */
+function stepOf({ hunks = [], ...step }: FakeTourStep, files: CodeFile[]): TourStep {
+  const covered = hunks.flatMap((name) => {
+    const [path, at] = name.split("#");
+    const file = files.find((f) => f.path === path);
+    if (!file) return [];
+    const all = file.hunks.length ? file.hunks.map((_, i) => i) : [null];
+    return all.filter((hunk) => at === undefined || hunk === Number(at)).map((hunk) => ({ path, hunk }));
+  });
+  return { text: "", unsure: null, refs: [], ...step, hunks: covered };
 }
 
 /** Roughly slate-core's `check_report`: the ticket's last `type: review` Page. */
