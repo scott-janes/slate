@@ -434,23 +434,26 @@ fn past_200_commits_only_the_oldest_are_listed_with_how_many_more_there_are() {
 fn a_file_is_read_as_it_is_at_a_commit() {
     let dir = repo();
     let dir = dir.path();
-    put(dir, "src/a [b]*.rs", "fn é() {}\r\n");
+    put(dir, "src/a [b].rs", "fn é() {}\r\n");
     put(dir, "src/a b.rs", "another\n");
+    // Windows has no such names.
+    #[cfg(unix)]
     put(dir, ":(top)x", "odd\n");
     put(dir, "gone.rs", "gone\n");
     let head = commit(dir, "Start");
     // Neither the disk nor a later commit is looked at.
     std::fs::remove_file(dir.join("gone.rs")).unwrap();
-    put(dir, "src/a [b]*.rs", "changed\n");
+    put(dir, "src/a [b].rs", "changed\n");
     put(dir, "new.rs", "new\n");
     let later = commit(dir, "Later");
     put(dir, "untracked.rs", "untracked\n");
     let at = |sha: &Sha, path: &str| text_at(&SystemRunner::default(), dir, sha, path);
 
     let short = Sha::parse(head.short()).unwrap();
-    assert_eq!(at(&short, "src/a [b]*.rs").unwrap(), "fn é() {}\r\n");
-    assert_eq!(at(&later, "src/a [b]*.rs").unwrap(), "changed\n");
+    assert_eq!(at(&short, "src/a [b].rs").unwrap(), "fn é() {}\r\n");
+    assert_eq!(at(&later, "src/a [b].rs").unwrap(), "changed\n");
     assert_eq!(at(&head, "gone.rs").unwrap(), "gone\n");
+    #[cfg(unix)]
     assert_eq!(at(&head, ":(top)x").unwrap(), "odd\n");
     // From the root, wherever in the repository it is asked.
     let sub = dir.join("src");

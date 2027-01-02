@@ -202,7 +202,10 @@ fn request_changes_resumes_the_plans_session_in_a_terminal_on_the_reviews_page()
     assert!(resumes(&run, "s-plan"), "{}", run.command);
     assert_eq!((run.page.as_str(), run.ticket.as_deref()), (TICKET, None));
     let opened = rig.fake.outputs.lock().unwrap().last().unwrap().to_string();
-    assert!(opened.contains(&rig.root.path().join("repo").display().to_string()));
+    // AppleScript doubles the backslashes of a Windows path.
+    let plain = |s: &str| s.replace(r"\\", "/").replace('\\', "/");
+    let repo = plain(&rig.root.path().join("repo").display().to_string());
+    assert!(plain(&opened).contains(&repo), "{opened}");
     assert!(rig.text(TICKET).contains("\nstatus: doing\n"));
     assert!(rig.text(REVIEW).contains("\n- [ ] Shorter\n"));
 
@@ -310,7 +313,12 @@ fn a_t3_thread_takes_the_message_unless_a_turn_is_going() {
     let run = rig.run();
     assert_eq!(run.mode, RunMode::Headless);
     assert_eq!(run.session.as_deref(), Some("th-1"));
-    let skill = rig.root.path().join("skills/build/SKILL.md");
+    let skill = rig
+        .root
+        .path()
+        .join("skills")
+        .join("build")
+        .join("SKILL.md");
     let prompt = format!(
         "Read the skill at {} and follow it, with the arguments \"{}\" review \"{}\" tour.",
         skill.display(),

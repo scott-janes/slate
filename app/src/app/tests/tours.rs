@@ -47,7 +47,7 @@ fn claude(root: &Path, first: &str, result: &str) {
     let asked = root.join("asked").display().to_string();
     let file = root.join("bin/claude");
     let text = format!(
-        "#!/bin/sh\necho \"$(pwd) $(ls -A | wc -l) $SLATE_AGENT_SESSION\" >> '{asked}'\ncat > '{asked}.stdin'\necho \"$@\" > '{asked}.args'\n{first}\ncat <<'END'\n{{\"subtype\":\"success\",\"is_error\":false,\"result\":\"{result}\"}}\nEND\n"
+        "#!/bin/sh\necho \"$(pwd) $(($(ls -A | wc -l))) $SLATE_AGENT_SESSION\" >> '{asked}'\ncat > '{asked}.stdin'\necho \"$@\" > '{asked}.args'\n{first}\ncat <<'END'\n{{\"subtype\":\"success\",\"is_error\":false,\"result\":\"{result}\"}}\nEND\n"
     );
     std::fs::write(file, text).unwrap();
 }

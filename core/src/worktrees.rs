@@ -119,6 +119,8 @@ pub fn exclude(runner: &dyn CommandRunner, repo: &Path) -> Result<bool, String> 
 
 /// A worktree in the repo's `.worktrees/`, as git has it.
 pub(crate) struct Entry {
+    /// Its folder, as git names it: the only name git knows a gone one by.
+    pub path: PathBuf,
     /// The name of its folder there.
     pub name: OsString,
     /// Its commit, in full.
@@ -142,6 +144,7 @@ pub(crate) fn entries(runner: &dyn CommandRunner, repo: &Path) -> Result<Vec<Ent
         let path = Path::new(value("worktree ")?);
         // Its own links are resolved by git already; the folder may be gone.
         (canonical(path.parent()?) == folder).then(|| Entry {
+            path: path.to_path_buf(),
             name: path.file_name().unwrap_or_default().to_os_string(),
             head: value("HEAD ").unwrap_or_default().to_string(),
             branch: value("branch refs/heads/").map(str::to_string),
@@ -202,9 +205,20 @@ pub(crate) fn remove(
     true
 }
 
-/// `path` with links resolved (macOS's `/var` is `/private/var`), else as given.
+/// `path` with links resolved (macOS's `/var` is `/private/var`): of one that
+/// is gone, those in the folders above it that are still there.
 pub(crate) fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    path.ancestors()
+        .find_map(|there| {
+            let real = there.canonicalize().ok()?;
+            let gone = path.strip_prefix(there).ok()?;
+            // Joining nothing would end it in a slash.
+            Some(match gone.as_os_str().is_empty() {
+                true => real,
+                false => real.join(gone),
+            })
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// The worktree at `path` on `branch`: reused when `git worktree list`

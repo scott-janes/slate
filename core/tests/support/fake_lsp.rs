@@ -11,7 +11,8 @@
 //! - `encoding`: the `positionEncoding` it answers.
 //! - `asks`: requests it makes, and waits for the answers to, before it
 //!   answers `initialize`.
-//! - `stubborn`: it doesn't end when told to, and has started a program.
+//! - `stubborn`: it doesn't end when told to, and has started a program
+//!   (not on Windows, where slate ends only the server itself).
 //!
 //! What it was started with and every message it gets is a line of
 //! `<file>.log`. While it (or its program) runs it holds `<file>.lock`.
@@ -26,8 +27,10 @@ use serde_json::{Value, json};
 
 fn main() {
     let file = PathBuf::from(std::env::args().nth(1).expect("a JSON file"));
+    // Read too: Windows locks no file that is open only for appending.
     let held = OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(beside(&file, "lock"))
         .unwrap();
@@ -68,7 +71,7 @@ impl Fake {
     fn serve(&self) {
         let mut from = BufReader::new(std::io::stdin().lock());
         let stubborn = self.says["stubborn"] == true;
-        let program = stubborn.then(|| {
+        let program = (stubborn && cfg!(unix)).then(|| {
             let mut program = std::process::Command::new(std::env::current_exe().unwrap());
             program.arg(&self.file).arg("program").spawn().unwrap()
         });

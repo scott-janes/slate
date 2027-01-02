@@ -60,6 +60,8 @@ fn env() -> Env {
     let repo = space.home().join("git/app");
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    // Git for Windows would check files out with `\r\n`.
+    git(&repo, &["config", "core.autocrlf", "false"]);
     std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
     std::fs::write(repo.join("a.rs"), "one\n").unwrap();
     git(&repo, &["add", "-A"]);
@@ -283,6 +285,20 @@ fn one_deleted_by_hand_is_made_again() {
     assert!(env.at(&env.head).join("a.rs").is_file());
     std::fs::remove_dir_all(env.repo.join(".worktrees")).unwrap();
     env.make().unwrap().unwrap();
+    assert_eq!(env.listed(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn one_deleted_by_hand_is_made_again_in_a_repo_reached_through_a_link() {
+    let env = env();
+    let real = env.space.home().join("real");
+    std::fs::rename(&env.repo, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &env.repo).unwrap();
+    env.make().unwrap();
+    std::fs::remove_dir_all(env.repo.join(".worktrees")).unwrap();
+    env.make().unwrap().unwrap();
+    assert!(env.at(&env.head).join("a.rs").is_file());
     assert_eq!(env.listed(), 1);
 }
 

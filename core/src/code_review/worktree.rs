@@ -27,8 +27,8 @@ static BUSY: Mutex<()> = Mutex::new(());
 /// What is at a review worktree's place.
 enum Place {
     Free,
-    /// Git lists one there, but its folder is gone.
-    Gone,
+    /// Git lists one there, by this path, but its folder is gone.
+    Gone(PathBuf),
     Made,
     /// Something else: why it isn't used.
     Other(&'static str),
@@ -54,7 +54,7 @@ fn place(runner: &dyn CommandRunner, repo: &Path, name: &str, sha: &Sha) -> Resu
     Ok(match (there, listed) {
         (None, None) => Place::Free,
         (_, Some(e)) if e.locked => Place::Other("it is locked, or was never finished"),
-        (None, Some(_)) => Place::Gone,
+        (None, Some(e)) => Place::Gone(e.path),
         (Some(meta), Some(e)) if meta.is_dir() && !e.gone => match e.branch {
             Some(_) => Place::Other("it is on a branch"),
             None if !e.head.starts_with(sha.as_str()) => Place::Other("it is at another commit"),
@@ -108,8 +108,8 @@ impl Space {
             Place::Made => {}
             Place::Other(why) => return Err(format!("{FOLDER}/{name} isn't used: {why}")),
             Place::Free => make(runner, &of.repo, &name, &of.head)?,
-            Place::Gone => {
-                let at = folder.join(&name).display().to_string();
+            Place::Gone(at) => {
+                let at = at.display().to_string();
                 let git = Git {
                     runner,
                     repo: &of.repo,
@@ -173,7 +173,7 @@ impl Space {
                     worktrees::remove(runner, &repo, &at, &mut swept);
                 }
                 Ok(Place::Other(why)) => swept.errors.push(format!("{name} not removed: {why}")),
-                Ok(Place::Free | Place::Gone) => {}
+                Ok(Place::Free | Place::Gone(_)) => {}
                 Err(e) => swept.errors.push(format!("{name} not removed: {e}")),
             }
         }
