@@ -95,6 +95,67 @@ fn grill_multiline_answer() {
 }
 
 #[test]
+fn grill_multiline_suggestion() {
+    let questions = grill::questions(&block("grill-multiline-suggestion", "Input"));
+
+    assert_eq!(questions.len(), 1);
+    assert_eq!(questions[0].state, QuestionState::Open);
+    assert_eq!(
+        questions[0].suggestion.as_deref(),
+        Some(
+            "five.\n**Standard**: Grill, then Build if small.\n**Quick**: Grill, Build, never a spec."
+        )
+    );
+    assert_eq!(questions[0].answer, "");
+    assert_eq!(
+        questions[0].notes,
+        ["why: most work fits one of them,\nand the rest can be set by hand"]
+    );
+}
+
+#[test]
+fn a_suggestion_may_start_on_the_line_under_its_bullet() {
+    let questions = grill::questions(
+        "* [ ] **Q1 — Which?**\n  * suggestion:\n    SQLite,\n    * zero ops\n  * answer:\n\
+         * [ ] **Q2 — When?**\n  * suggestion:\n  * answer:\n",
+    );
+
+    assert_eq!(
+        questions[0].suggestion.as_deref(),
+        Some("SQLite,\n* zero ops")
+    );
+    assert_eq!(questions[1].suggestion, None);
+}
+
+#[test]
+fn an_answer_or_why_indented_under_the_suggestion_is_still_read() {
+    let questions = grill::questions(
+        "* [x] **Q1 — Which?**\n  * suggestion: SQLite\n    * zero ops\n    * why: one node\n    * answer: Postgres\n",
+    );
+
+    assert_eq!(
+        questions[0].suggestion.as_deref(),
+        Some("SQLite\n* zero ops")
+    );
+    assert_eq!(questions[0].notes, ["why: one node"]);
+    assert_eq!(questions[0].answer, "Postgres");
+    assert_eq!(questions[0].state, QuestionState::Answered);
+}
+
+#[test]
+fn bullets_under_a_note_stay_notes_of_their_own() {
+    let questions = grill::questions(
+        "* [ ] **Q1 — Which?**\n  * why: two reasons\n    * cost\n      and time\n    * size\n  * answer: a\n",
+    );
+
+    assert_eq!(
+        questions[0].notes,
+        ["why: two reasons", "cost\nand time", "size"]
+    );
+    assert_eq!(questions[0].answer, "a");
+}
+
+#[test]
 fn compat_grill_question_attributes() {
     let id = "compat-grill-question-attributes";
     let input = block(id, "Input");
@@ -523,6 +584,50 @@ fn reopening_clears_a_multi_line_answer_so_accept_records_the_suggestion() {
     let round = grill::parse_round(&space.contents(ROUND)).unwrap();
     assert_eq!(round.questions[0].state, QuestionState::Accepted);
     assert_eq!(round.questions[0].answer, "");
+}
+
+#[test]
+fn edits_keep_every_line_of_a_multi_line_suggestion() {
+    let space = TempSpace::new();
+    let before = round_with(&block("grill-multiline-suggestion", "Input"));
+    let ticked = before.replace("* [ ] **Q5", "* [x] **Q5");
+    space.put(ROUND, &before);
+
+    answer(&space, "Q5", None, "2026-01-15").unwrap();
+    assert_eq!(space.contents(ROUND), ticked);
+    reopen(&space, "Q5").unwrap();
+    assert_eq!(space.contents(ROUND), before);
+
+    answer(&space, "Q5", Some("three"), "2026-01-15").unwrap();
+    assert_eq!(
+        space.contents(ROUND),
+        ticked.replace("by hand\n  * answer:\n", "by hand\n  * answer: three\n")
+    );
+    reopen(&space, "Q5").unwrap();
+    assert_eq!(space.contents(ROUND), before);
+}
+
+#[test]
+fn a_bullet_added_after_a_multi_line_suggestion_goes_below_all_of_it() {
+    let question = "* [ ] **Q1 — Which?**\n  * suggestion: SQLite,\n    zero ops\n";
+    for (edit, added) in [("answer", "answer: b"), ("rephrase", "rephrase: please")] {
+        let space = TempSpace::new();
+        space.put(ROUND, &round_with(question));
+
+        if edit == "answer" {
+            answer(&space, "Q1", Some("b"), "2026-01-15").unwrap();
+        } else {
+            rephrase(&space, "Q1").unwrap();
+        }
+
+        let text = space.contents(ROUND);
+        assert!(
+            text.contains(&format!(
+                "\n  * suggestion: SQLite,\n    zero ops\n  * {added}\n"
+            )),
+            "{text}"
+        );
+    }
 }
 
 #[test]

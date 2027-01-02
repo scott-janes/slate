@@ -12,6 +12,20 @@ export function front(text: string, key: string): string | null {
   return line ? line.slice(key.length + 1).trim() : null;
 }
 
+/**
+ * The line after the last one that carries on the bullet on line `at`: those
+ * indented deeper, up to a blank line; under a note, up to a deeper bullet;
+ * under a suggestion, up to one with a key of its own.
+ */
+export function bulletEnd(lines: string[], at: number): number {
+  const indent = (l: string) => l.length - l.trimStart().length;
+  const key = /^\s+[-*+] +(suggestion|answer):/.exec(lines[at])?.[1];
+  const stop = key === "answer" ? /^(?!)/ : key ? /^\s+[-*+] +(answer|rephrase|why|options):/ : /^\s+[-*+] /;
+  let end = at + 1;
+  while (end < lines.length && lines[end].trim() && indent(lines[end]) > indent(lines[at]) && !stop.test(lines[end])) end++;
+  return end;
+}
+
 /** The grill questions of a round's text: its top-level task lines and their nested bullets. */
 export function fakeQuestions(text: string): Question[] {
   const lines = text.split("\n");
@@ -30,11 +44,15 @@ export function fakeQuestions(text: string): Question[] {
       line: i + 1,
     };
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
-      const c = lines[j].trim().replace(/^[-*+] /, "");
+      const bullet = /^\s+[-*+] +(.*)$/.exec(lines[j]);
+      if (!bullet) continue;
+      const end = bulletEnd(lines, j);
+      const c = [bullet[1], ...lines.slice(j + 1, end)].map((l) => l.trim()).join("\n");
       if (c.startsWith("suggestion:")) q.suggestion = c.slice(11).trim() || null;
       else if (c.startsWith("answer:")) q.answer = c.slice(7).trim();
       else if (c.startsWith("rephrase:")) q.rephrase = true;
-      else q.notes.push(c);
+      else q.notes.push(c.trim());
+      j = end - 1;
     }
     if (m[1] !== " ") q.state = q.answer ? "answered" : "accepted";
     out.push(q);

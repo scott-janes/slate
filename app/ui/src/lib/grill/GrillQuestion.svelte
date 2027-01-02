@@ -68,11 +68,11 @@
   /** `**Q2 — Which database?**` as `Which database?`. */
   const plain = (text: string) => text.replace(/\*\*/g, "").replace(/^Q\d+\s*[—–-]\s*/, "");
 
-  /** The choices an `options: a | b | c` note offers (split on `|`, else `;`). */
+  /** The choices an `options: a | b | c` note offers (split on `|`, else `;`), each on one line however the note is wrapped. */
   const options = $derived.by(() => {
     const note = question.notes.find((n) => /^options:/i.test(n));
     if (!note) return [];
-    const list = note.replace(/^options:\s*/i, "");
+    const list = note.replace(/^options:\s*/i, "").replace(/\n/g, " ");
     return (list.includes("|") ? list.split("|") : list.split(";")).map((o) => o.trim()).filter(Boolean);
   });
   /** The suggestion's reason (`why:`), shown under it without its label. */
@@ -102,14 +102,14 @@
   {#if question.suggestion}
     <div class="grill-suggestion" data-testid="suggestion">
       <span class="section-label">Claude suggests</span>
-      <p class="mt-1 text-[14px]/6 text-chrome-fg">{question.suggestion}</p>
-      {#if why}<p class="mt-1 text-xs text-chrome-muted" data-testid="why">{why}</p>{/if}
+      <p class="mt-1 text-[14px]/6 whitespace-pre-line text-chrome-fg">{question.suggestion}</p>
+      {#if why}<p class="mt-1 text-xs whitespace-pre-line text-chrome-muted" data-testid="why">{why}</p>{/if}
     </div>
   {:else if why}
-    <p class="mt-2 text-xs text-chrome-muted" data-testid="why">{why}</p>
+    <p class="mt-2 text-xs whitespace-pre-line text-chrome-muted" data-testid="why">{why}</p>
   {/if}
   {#each others as note, i (i)}
-    <p class="mt-1 text-xs text-chrome-muted">{note}</p>
+    <p class="mt-1 text-xs whitespace-pre-line text-chrome-muted">{note}</p>
   {/each}
   {#if options.length}
     <ol class="mt-4 space-y-2" aria-label="Options for {question.id}">
@@ -156,7 +156,7 @@
   {:else}
     <p class="mt-4 flex items-center gap-2 text-[14px] text-chrome-muted" role="note">
       <CheckIcon size={14} strokeWidth={2} class="text-[var(--chips-done)]" aria-hidden="true" />
-      {question.state === "accepted" ? "Suggestion accepted" : `Answered: ${question.answer}`}
+      <span class="whitespace-pre-line">{question.state === "accepted" ? "Suggestion accepted" : `Answered: ${question.answer}`}</span>
     </p>
     <div class="mt-3 flex gap-2">
       <button class="btn btn-secondary btn-sm" onclick={onreopen}>Reopen <kbd aria-hidden="true">o</kbd></button>
