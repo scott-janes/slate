@@ -22,12 +22,15 @@ else
       "") ;;
       # Bundled into the app and read by tests of both kinds.
       docs/help/* | docs/space-format/*) code=true rust=true ;;
+      site/*.md) code=true ;;
       docs/* | *.md)
         case "$file" in
           # The skills slate ships, and the tests' fixture Pages.
           plugin/* | app/* | core/* | mcp/*) code=true rust=true ;;
         esac ;;
       LICENSE | .gitignore) ;;
+      # The website: the UI job builds it.
+      site/* | scripts/site.mjs | .github/workflows/pages.yml) code=true ;;
       app/ui/* | app/pnpm-lock.yaml | app/vite.config.ts) code=true ;;
       *) code=true rust=true ;;
     esac

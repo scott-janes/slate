@@ -12,6 +12,7 @@ Everything you need to build, test and change slate. The house rules in
 | `app/` | The `slate` binary: Tauri commands in `app/src/`, the Svelte UI in `app/ui/src/`, MCP stdio tests in `app/tests/`. |
 | `plugin/` | The `sw` Claude Code plugin (workflow skills) that the app bundle ships. |
 | `docs/` | Developer docs (below) and the in-app Help (`docs/help/`). |
+| `site/` | The [website](https://scott-janes.github.io/slate/)'s own pages. `scripts/site.mjs` adds the Help to them. |
 | `scripts/` | Checks and helpers that `make` runs. |
 
 ## Prerequisites
@@ -45,6 +46,7 @@ make dev     # the app with hot reload (Vite on :1420)
 | `make release` | Release build into `target/release/bundle/`, the same way. |
 | `make bench` | Timings on a generated 10k-Page Space against the budgets in `docs/bench.md`. |
 | `make shots` | Screenshots of every screen in dark and light themes into `target/shots/`. |
+| `make site` | The website into `target/site/`; fails on a broken link. |
 | `make fmt` | `cargo fmt`. |
 | `make tidy` | Deletes stray `.o` files that killed builds leave behind. They make the watcher tests very slow. |
 

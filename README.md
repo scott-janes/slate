@@ -6,9 +6,9 @@
 
 **Plan with an agent. Build with an agent. Keep every word as markdown you own.**
 
-A keyboard-first desktop notes app where your ideas turn into grilled plans,
-specs, tickets and shipped code, with Claude Code, OpenCode or T3 Code doing
-the work and you holding the pen.
+A local-first markdown notes app and kanban board for spec-driven development
+with AI coding agents. Your ideas turn into grilled plans, specs, tickets and
+shipped code, with your agent doing the work and you holding the pen.
 
 ![Platforms](https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-000000)
 ![Rust](https://img.shields.io/badge/Rust-edition%202024-b7410e?logo=rust&logoColor=white)
@@ -18,7 +18,7 @@ the work and you holding the pen.
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![CI](https://github.com/scott-janes/slate/actions/workflows/ci.yml/badge.svg?branch=main)
 
-[Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Agent and MCP integration](#agent-and-mcp-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
+[Website](https://scott-janes.github.io/slate/) · [Help](https://scott-janes.github.io/slate/help/index.html) · [Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Agent and MCP integration](#agent-and-mcp-integration) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
 
 </div>
 

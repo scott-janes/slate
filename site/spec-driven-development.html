@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec-driven development with AI agents: a practical guide</title>
+<meta name="description" content="How to do spec-driven development with an AI coding agent: plan, answer the agent's questions, approve a spec, split it into tickets, build test-first and check the result.">
+<link rel="canonical" href="https://scott-janes.github.io/slate/spec-driven-development.html">
+<link rel="icon" type="image/png" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="slate">
+<meta property="og:url" content="https://scott-janes.github.io/slate/spec-driven-development.html">
+<meta property="og:title" content="Spec-driven development with AI agents: a practical guide">
+<meta property="og:description" content="Plan, settle the open questions, approve a spec, split it into tickets, build test-first and check the result.">
+<meta property="og:image" content="https://scott-janes.github.io/slate/images/board-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<header>
+{{nav}}
+</header>
+<main>
+<article><div class="in">
+<h1>Spec-driven development with AI agents</h1>
+<p class="lede">Spec-driven development means agreeing in writing what to build before an AI agent writes any code. The spec, not the chat, is what the agent builds from and what you check its work against.</p>
+
+<h2>Why write a spec for an agent?</h2>
+<p>A coding agent fills every gap in a request with a guess. In a small change you spot a wrong guess right away. In a large one, you find it after the agent has built on it.</p>
+<p>A chat is also a poor place to keep decisions. Sessions end, context gets summarised, and the next session starts without knowing why you chose what you chose. A spec in a file is still there, and any agent can read it.</p>
+
+<h2>The workflow, step by step</h2>
+<p>You can follow these steps with any agent and a folder of markdown files. The commands shown come from the workflow skills slate ships.</p>
+
+<h3>1. Write a short plan</h3>
+<p>Two or three lines are enough: what you want, and why. Leave out how to build it unless you already have a firm view.</p>
+
+<h3>2. Let the agent question you</h3>
+<p>Before anything is built, have the agent ask about whatever the plan leaves open, and suggest an answer to each question. Good suggestions take a second to accept. The ones you disagree with are the misunderstandings you just avoided.</p>
+<pre><code>/sw:grill "&lt;link to the plan&gt;"</code></pre>
+<img src="images/grill.jpg" loading="lazy" width="1200" height="750" alt="A round of questions in slate, each with a suggested answer and options">
+
+<h3>3. Approve a spec</h3>
+<p>The agent writes up what was decided, and you read it before it goes further. It is far quicker to fix a paragraph than a pull request.</p>
+<pre><code>/sw:spec</code></pre>
+
+<h3>4. Split it into tickets</h3>
+<p>Make each ticket one pull request, with criteria you can check and a note of which tickets must come first. Small tickets keep a session focused and are easier to review.</p>
+<pre><code>/sw:tickets</code></pre>
+
+<h3>5. Build test-first</h3>
+<p>The agent takes the next ready ticket, writes a failing test, makes it pass and commits. Tests written from the criteria give it something firmer to aim at than its own opinion of the code.</p>
+<pre><code>/sw:build</code></pre>
+
+<h3>6. Check it against the spec</h3>
+<p>Review the change two ways: does it follow the repository's rules, and does it do what was asked? Send back what doesn't, then move to the next ticket.</p>
+<pre><code>/sw:check</code></pre>
+
+<h2>When to skip the spec</h2>
+<p>Match the process to the size of the change. For a typo or an obvious bug, just ask for the fix. For something that fits in one pull request, answer a few questions and build straight from those decisions. Save the full spec and tickets for work that spans several pull requests.</p>
+
+<h2>Keeping track of it all</h2>
+<p>A few plans in, you have dozens of files, and it gets hard to see which ones need you. That is what slate is for. It is a free, open source desktop app that shows your markdown folder as a kanban board: each plan, spec, ticket and round of questions is a card, in a column set by the file's frontmatter.</p>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="images/board-light.png">
+  <img src="images/board-dark.png" loading="lazy" width="1600" height="1000" alt="slate's Board, with plans, specs and tickets in columns and a button on each card for the next step">
+</picture>
+<p>The button on a card runs the next step with your agent. The files stay plain markdown in git, so you can stop using slate and keep everything.</p>
+
+<h2>Try it</h2>
+<ol>
+  <li><a href="https://github.com/scott-janes/slate/releases/latest">Download slate</a> for macOS, Linux or Windows.</li>
+  <li>Open it and create your first Space, which is a folder of markdown files.</li>
+  <li>Go to Settings → Agents → Connect. This adds slate's MCP server and installs the <code>/sw:</code> skills.</li>
+  <li>Add a todo, choose <b>Plan it</b>, and run <b>Grill</b> on the plan.</li>
+</ol>
+<p><a href="install.html">Setting up slate</a> has each step in full. Most of the skills are adapted from Matt Pocock's <a href="https://github.com/mattpocock/skills">mattpocock/skills</a>.</p>
+</div></article>
+</main>
+{{footer}}
+</body>
+</html>
