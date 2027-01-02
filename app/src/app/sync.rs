@@ -82,6 +82,44 @@ impl Syncs {
     }
 }
 
+/// Commits what waits in `space` (`Space::commit_everything`), for a sync or
+/// push the user asked for: now, whether auto-commit is on or not. Each Page
+/// goes in as yours, Claude's or changed outside, as auto-commit has it; one
+/// it hasn't heard of is yours when it is as `watcher` knows slate wrote it.
+pub(super) fn commit_waiting(
+    config: &SpacesConfig,
+    history: &Mutex<AutoCommit>,
+    watcher: Option<&Watcher>,
+    space: &str,
+) -> CommandResult<()> {
+    let ready = with_space(config, space, |at| Ok(at.has_remote() && !at.is_merging()))?;
+    if !ready {
+        // The sync itself says why.
+        return Ok(());
+    }
+    super::history::share_reviews(config, history, space)?;
+    let presence = slate_core::presence::read_active(
+        &config.presence_dir(),
+        slate_core::presence::now_seconds(),
+    );
+    with_space(config, space, |at| {
+        for flushed in history.locked().flush_space(at) {
+            flushed.result.map_err(message)?;
+        }
+        at.commit_everything(|page| {
+            if watcher.is_some_and(|w| w.is_own(page)) {
+                By::You
+            } else if super::history::claude_wrote(&presence, space, page) {
+                By::Claude
+            } else {
+                By::Outside
+            }
+        })
+        .map_err(message)?;
+        Ok(())
+    })
+}
+
 /// Auto-syncs `spaces` on a thread of its own.
 pub(super) fn auto_sync_soon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, spaces: Vec<String>) {
     if spaces.is_empty() {

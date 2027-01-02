@@ -53,6 +53,13 @@ version (`make version V=…` sets it everywhere).
   decided. Update the skills in Settings → Agents → Connect.
 - On the Board, a held **Build** no longer covers the card's last line (its
   agent and age).
+- **Sync** and **Push** send everything now: they first commit what
+  auto-commit hasn't come to (or never does, when it is off), and save what
+  you have just typed. Images in `assets/` folders go too, which auto-commit
+  leaves out.
+- **`slate pull` and `slate push`** on a server: take in what your other
+  computers sent, or commit everything there and send it, without waiting for
+  an agent's session to sync.
 
 ## 0.4.1 — 2027-01-01
 

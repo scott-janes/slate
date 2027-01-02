@@ -368,3 +368,56 @@ fn with_auto_commit_off_the_lists_wait_for_the_users_own_commit() {
     let state = notes(&config).git_state().unwrap().unwrap();
     assert_eq!(state.uncommitted, 0, "no uncommitted Page");
 }
+
+#[test]
+fn a_sync_asked_for_commits_what_waits_as_whoever_changed_it() {
+    use crate::app::sync::commit_waiting;
+    for auto_commit in [true, false] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path();
+        git_space(root);
+        bare_remote(root);
+        let config = config_with_space(root);
+        if !auto_commit {
+            let mut settings = config.load_settings().unwrap();
+            settings.history.off = vec!["notes".to_string()];
+            config.save_settings(&settings).unwrap();
+        }
+        let space = config.load().unwrap().get(Some("notes")).unwrap().clone();
+        let watcher = Watcher::start(
+            &space,
+            std::time::Duration::from_secs(60),
+            Arc::new(slate_core::watcher::ManualTiming::new()),
+            |_| {},
+        )
+        .unwrap();
+        // Typed in slate and synced at once: the watcher hasn't reported it.
+        let window = WindowSpace::new(&config, "notes", Some(&watcher));
+        window.create_page("typed.md").unwrap();
+        std::fs::write(root.join("notes/vim.md"), "# Vim\n").unwrap();
+        let history = Mutex::new(AutoCommit::default());
+
+        commit_waiting(&config, &history, Some(&watcher), "notes").unwrap();
+        let out = Syncs::default().sync(&config, "notes").unwrap();
+
+        assert!(out.pushed);
+        let by = |page: &str| window.page_history(page).unwrap()[0].by;
+        assert_eq!(by("typed.md"), By::You, "auto-commit: {auto_commit}");
+        assert_eq!(by("vim.md"), By::Outside, "auto-commit: {auto_commit}");
+        assert_eq!(window.git_state().unwrap().unwrap().uncommitted, 0);
+    }
+}
+
+#[test]
+fn nothing_is_committed_for_a_sync_with_no_remote() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let root = dir.path();
+    git_space(root);
+    let config = config_with_space(root);
+    std::fs::write(root.join("notes/c.md"), "# C\n").unwrap();
+
+    crate::app::sync::commit_waiting(&config, &Mutex::new(AutoCommit::default()), None, "notes")
+        .unwrap();
+
+    assert_eq!(notes(&config).git_state().unwrap().unwrap().uncommitted, 1);
+}

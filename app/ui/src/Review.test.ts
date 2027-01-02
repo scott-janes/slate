@@ -332,6 +332,21 @@ describe("REVIEW", () => {
     await waitFor(() => expect(screen.queryByTestId("status-sync")).not.toBeInTheDocument());
   });
 
+  it("Sync saves what is typed first, so it goes too", async () => {
+    const backend = fakeBackend({ "a.md": "# A\n" }, { page: "a.md", history: { remote: true, upstream: true } });
+    render(App);
+    const editor = () => document.querySelector<HTMLElement>(".cm-content");
+    await waitFor(() => expect(editor()).toHaveTextContent("# A"));
+    editor()!.focus();
+    await userEvent.keyboard("onew{Escape}");
+
+    await userEvent.keyboard(" gs");
+
+    await waitFor(() => expect(backend.of("sync")).toHaveLength(1));
+    const order = backend.calls.map((c) => c.cmd).filter((c) => c === "save_page" || c === "sync");
+    expect(order).toEqual(["save_page", "sync"]);
+  });
+
   it("SPC g s syncs from anywhere", async () => {
     const backend = setup({ history: { commits: { [PLAN]: [START] }, remote: true, upstream: true, ahead: 1 } });
     await waitFor(() => expect(screen.getByRole("region", { name: "Review" })).toBeInTheDocument());

@@ -182,3 +182,51 @@ fn pages_nothing_has_committed_are_once_they_have_been_left_alone() {
     assert_eq!(made.subject, "slate (outside): 2 pages");
     assert_eq!(laptop.git_state().unwrap().uncommitted, 0);
 }
+
+#[test]
+fn everything_waiting_is_committed_by_who_changed_it_images_too() {
+    let (env, laptop, server) = computers();
+    env.put("mine.md", "# Mine\n");
+    env.put("agent.md", "# Agent\n");
+    env.put("plans/assets/plan-1.png", "png");
+    env.put("code.rs", "fn main() {}\n");
+    std::fs::rename(env.dir().join("plan.md"), env.dir().join("moved.md")).unwrap();
+
+    let by = |page: &str| match page {
+        "agent.md" => By::Claude,
+        "mine.md" => By::You,
+        _ => By::Outside,
+    };
+    assert_eq!(laptop.commit_everything(by).unwrap(), 5);
+    assert_eq!(laptop.commit_everything(by).unwrap(), 0);
+
+    assert_eq!(
+        git(&env.dir(), &["log", "-4", "--format=%s"]),
+        "slate: 1 image\nslate (outside): 2 pages\nslate (claude): 1 page\nslate: 1 page\n"
+    );
+    assert_eq!(
+        git(&env.dir(), &["status", "--porcelain"]),
+        "?? code.rs\n",
+        "any other file is left alone"
+    );
+    laptop.sync().unwrap();
+    server.sync().unwrap();
+    assert!(server.path().join("plans/assets/plan-1.png").is_file());
+    assert!(server.path().join("moved.md").is_file() && !server.path().join("plan.md").exists());
+}
+
+#[test]
+fn nothing_is_committed_into_a_merge_the_user_has_begun() {
+    let (env, laptop, server) = computers();
+    env.put_in("server", "plan.md", &PAGE.replace("todo", "done"));
+    commit(&server, "plan.md");
+    server.sync().unwrap();
+    env.put("a.md", "# A\n");
+    commit(&laptop, "a.md");
+    laptop.fetch().unwrap();
+    git(&env.dir(), &["merge", "--no-commit", "@{upstream}"]);
+    env.put("b.md", "# B\n");
+
+    assert!(laptop.is_merging());
+    assert_eq!(laptop.commit_everything(|_| By::You).unwrap(), 0);
+}

@@ -84,6 +84,17 @@ fn mime_of(ext: &str) -> Option<&'static str> {
         .map(|(_, mime)| *mime)
 }
 
+/// Whether the file at `path` (Space-relative) is an image in an `assets/`
+/// folder, where [`Space::save_image`] puts them.
+pub(crate) fn is_asset(path: &str) -> bool {
+    let mut parts = path.rsplit('/');
+    let name = parts.next().unwrap_or_default();
+    parts.next() == Some("assets")
+        && name
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| mime_of(ext).is_some())
+}
+
 /// A Page file name's slug for its images: without `.md`, lowercased, each
 /// run of other than ASCII letters and digits one `-`, none at the ends;
 /// `page` if nothing is left.

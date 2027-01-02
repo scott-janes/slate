@@ -281,7 +281,10 @@ is `space-format/` (start at its `index.md`).
   writes this computer's lists, hidden files in each project's folder
   (`docs/space-format/reviewed.md`), only where there is a remote, and
   `lists_to_commit` gives them to `AutoCommit`, which commits them apart
-  from Pages (`history/lists.rs`). `review/look.rs` (`Review::look`) puts
+  from Pages (`history/lists.rs`). A sync or push the user asks for first
+  commits all that waits, auto-commit on or off (`history/everything.rs`,
+  the app's `sync::commit_waiting`: whose a Page is comes from `AutoCommit`,
+  else from `Watcher::is_own`, else from presence). `review/look.rs` (`Review::look`) puts
   together what REVIEW goes by, everything it needs of git's objects in one
   `cat-file --batch` (`history/batch.rs`): the newest review of each changed
   Page, from here or a list. `review/changes.rs` is the outside commits and

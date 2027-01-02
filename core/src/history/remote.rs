@@ -417,6 +417,7 @@ impl Space {
     /// lines are refused with [`HistoryError::Conflict`], nothing touched.
     /// With nothing to pull it changes nothing and says so.
     pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
+        let _one = self.sync_turn(None)?;
         self.pull_by(None)
     }
 

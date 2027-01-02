@@ -8,6 +8,8 @@
 //! - `slate get <space>` brings a Space to this computer from the user's own
 //!   server or a git remote, and `slate connect` gives slate to the agents
 //!   here: how a machine with no app is set up (see `get`, `connect`).
+//! - `slate pull [<space>]` and `slate push [<space>]` sync a Space now, in
+//!   the slate for a server (see `sync_here`).
 //! - `slate update [--check]` replaces a server's slate with the newest
 //!   release (see `update`); the app updates itself.
 //! - `slate hook <event>` is run by Claude Code's hooks (the sw plugin's
@@ -40,6 +42,8 @@ mod repo;
 mod semantic;
 mod server_login;
 mod ssh;
+#[cfg(not(feature = "desktop"))]
+mod sync_here;
 mod update;
 
 use std::process::ExitCode;
@@ -52,6 +56,10 @@ const USAGE: &str = "usage:\n  slate               start the app (not in the ser
                       bring a Space here: from slate's Forgejo on this computer,
                       your server at an address, or any git remote
   slate connect       give slate to Claude Code, T3 Code and OpenCode here
+  slate pull [<space>]
+                      take in what your other computers sent (on a server)
+  slate push [<space>]
+                      commit everything and send it (on a server)
   slate update [--check]
                       install the newest slate (on a server), or only say if there is one
   slate --version     say which slate this is
@@ -72,6 +80,7 @@ fn main() -> ExitCode {
         Some("mcp") => run_mcp(),
         Some("get") => run_get(&args[1..]),
         Some("connect") => run_connect(),
+        Some(way @ ("pull" | "push")) => run_sync(way, &args[1..]),
         Some("update") => run_update(&args[1..]),
         Some("--version" | "-V") => {
             println!("slate {}", env!("CARGO_PKG_VERSION"));
@@ -176,6 +185,30 @@ fn run_connect() -> ExitCode {
         .map_err(|e| e.to_string())
         .and_then(|config| connect::connect(&config, &agent::RealRunner, &mut |l| println!("{l}")));
     said("connect", connected)
+}
+
+/// The app syncs, and knows which changes are the user's own.
+#[cfg(feature = "desktop")]
+fn run_sync(way: &str, _: &[String]) -> ExitCode {
+    eprintln!("slate {way}: this is the slate with the app: use Sync there");
+    ExitCode::from(2)
+}
+
+/// `slate pull [<space>]`, `slate push [<space>]`: see `sync_here`.
+#[cfg(not(feature = "desktop"))]
+fn run_sync(way: &str, args: &[String]) -> ExitCode {
+    if args.len() > 1 || args.iter().any(|a| a.starts_with('-')) {
+        eprintln!("slate {way}: give one Space name, or none for the default Space\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    let space = args.first().map(String::as_str);
+    let done = config()
+        .map_err(|e| e.to_string())
+        .and_then(|config| match way {
+            "pull" => sync_here::pull(&config, space),
+            _ => sync_here::push(&config, space),
+        });
+    said(way, done.map(|line| println!("{line}")))
 }
 
 /// `slate update [--check]`: see `update`.

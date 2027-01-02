@@ -36,9 +36,11 @@ pub fn git_init(
     on_space(&window, &state, &space, |s| s.git_init())
 }
 
-/// Pushes the Space's branch (off the main thread: it can take a while).
+/// Pushes the Space's branch, what waits to be committed included (off the
+/// main thread: it can take a while).
 #[tauri::command]
 pub async fn push(
+    app: tauri::AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
@@ -47,10 +49,20 @@ pub async fn push(
         .windows
         .locked()
         .space_checked(window.label(), &space)?;
-    with_space(&state.config, &space, |s| s.push().map_err(message))
+    use tauri::Emitter;
+    commit_waiting(&state, &space)?;
+    let pushed = with_space(&state.config, &space, |s| s.push().map_err(message));
+    let _ = app.emit(HISTORY_EVENT, &space);
+    pushed
 }
 
-/// Sync: fast-forward pull, then push. This and the commands below run off
+/// Commits what waits in `space`, for the push or sync asked for.
+fn commit_waiting(state: &State, space: &str) -> CommandResult<()> {
+    let watcher = state.watchers.locked().share(space);
+    super::super::sync::commit_waiting(&state.config, &state.history, watcher.as_deref(), space)
+}
+
+/// Sync: commits what waits, pulls, then pushes. This and the commands below run off
 /// the main thread and hold no lock a window's other commands wait on, since
 /// a remote can take its time. Settings names the Space (like
 /// `set_mcp_access`), so they work for any Space, not just the window's.
@@ -61,7 +73,8 @@ pub async fn sync(
     space: String,
 ) -> CommandResult<slate_core::history::SyncOutcome> {
     use tauri::Emitter;
-    let synced = state.syncs.sync(&state.config, &space);
+    let synced =
+        commit_waiting(&state, &space).and_then(|()| state.syncs.sync(&state.config, &space));
     // Refused or not, the counts may have moved: the badge reads them again.
     let _ = app.emit(HISTORY_EVENT, &space);
     synced

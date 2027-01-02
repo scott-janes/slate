@@ -272,6 +272,14 @@ impl Watcher {
         self.shared.own(path, REMOVED);
     }
 
+    /// Whether the Page at `path`, as it is now (or its being gone), is
+    /// slate's own writing.
+    pub fn is_own(&self, path: &str) -> bool {
+        let now = self.shared.read_hash(path).unwrap_or(REMOVED);
+        let state = self.shared.state.locked();
+        state.own.get(path).is_some_and(|own| own.contains(&now))
+    }
+
     /// The Space-relative paths with events waiting for the debounce.
     pub fn pending(&self) -> Vec<String> {
         let state = self.shared.state.locked();

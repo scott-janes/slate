@@ -9,7 +9,8 @@ pull`), so you can keep or undo it a hunk at a time.
 Once nothing has changed for 60 seconds, slate commits the Pages that
 changed: `slate: 3 pages`. An agent's writes through slate are committed
 as `slate (claude): …`, and changes from other apps as `slate (outside): …`.
-Nothing else you staged is touched, and slate never pushes on its own.
+Nothing else you staged is touched, and slate only pushes when you ask, or
+with Auto-sync on. Can't wait? **Sync** commits and sends everything now.
 
 A Space that isn't a git repository is never committed: REVIEW offers
 **Make it a repository (git init)**.
@@ -350,13 +351,15 @@ there is a remote.
 ## Sync
 
 **Sync** (in the History list, or the status bar's branch menu; its key is
-in Reference: keys) syncs the Space with its remote: it fetches, takes in what
-other computers changed, and pushes the branch. Changes made here and
+in Reference: keys) syncs the Space with its remote: it commits what isn't
+yet, without waiting for auto-commit (or when that is off), takes in what
+other computers changed, and pushes the branch. That is every changed Page
+and the images in `assets/` folders; other files are yours to commit. Changes made here and
 elsewhere are put together when they are in different places. When the same
 lines changed, slate names the Page and touches nothing: run `git merge` in
 the Space's folder, keep what you want, commit, and sync again. The status
 bar shows ↑ahead / ↓behind once the branch tracks an upstream.
-**Push** in the History list only pushes.
+**Push** in the History list commits the same and only pushes.
 
 ### Your own server
 
@@ -403,6 +406,11 @@ slate connect
   Code, T3 Code and OpenCode it finds. Start new agent sessions after it.
 - The Space syncs in the background while an agent uses slate there. With no
   network, agents carry on with the copy they have.
+- To sync now, in a terminal there: `slate pull` takes in what your other
+  computers sent, and `slate push` commits everything, takes in theirs and
+  sends it all. Both take a Space's name; with none, it is the default Space.
+  What an agent there wrote through slate in the last hour is committed as its
+  own, anything else as changed outside slate.
 - It keeps itself up to date: once a day, when an agent session starts, it
   looks for a new slate in the background and installs it for the next
   session. `slate update` does it now, `slate update --check` only looks. To
