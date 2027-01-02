@@ -1,9 +1,10 @@
-//! "Copy for Claude": the sw skill command that carries a Page on to its
-//! next step in Claude Code, `/sw:<command> "<the Page's absolute path>"`.
+//! The sw skill command that carries a Page on to its next step: what a run
+//! starts on this computer, `/sw:<command> "<the Page's absolute path>"`.
 //! The command comes from the Page's frontmatter `type:` (and a plan's
-//! state); Pages in the Inbox that aren't one of those are triaged. The sw
-//! skills read Pages by path, not `slate://` links, so the path is the
-//! Page's file.
+//! state); Pages in the Inbox that aren't one of those are triaged. Copy
+//! for agent gives the same step with the Page's `slate://` link instead
+//! (`crate::agents::prompt_with`), which the sw skills resolve through
+//! `slate mcp`: a path means nothing on another computer, and a Page moves.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -64,7 +65,7 @@ impl SwCommand {
     }
 }
 
-/// What Copy for Claude copies: `/sw:<command> "<file>"`.
+/// A Page's next step as a run starts it: `/sw:<command> "<file>"`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForClaude {
     pub command: SwCommand,
@@ -83,11 +84,11 @@ pub enum ForClaudeError {
     #[error(transparent)]
     Page(#[from] PageError),
     #[error(
-        "Copy for Claude has no `/sw:` command for `{page}` ({what}); it knows draft, grilled \
+        "Copy for agent has no `/sw:` command for `{page}` ({what}); it knows draft, grilled \
          and ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     )]
     NoCommand { page: String, what: String },
-    #[error("`{page}` is a {state} plan: nothing is left for Claude to do with it")]
+    #[error("`{page}` is a {state} plan: nothing is left for an agent to do with it")]
     Finished { page: String, state: String },
     #[error("`{page}` already has tickets: Build its plan, `{plan}`")]
     Ticketed { page: String, plan: String },

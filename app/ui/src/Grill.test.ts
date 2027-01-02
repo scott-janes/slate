@@ -226,13 +226,13 @@ describe("a grill round in WRITE", () => {
     expect(within(question("Q2")).queryByTestId("rephrase-requested")).toBeNull();
   });
 
-  it("Copy next copies /sw:grill with the plan's absolute path when the round's plan is known (button or gn)", async () => {
+  it("Copy next copies /sw:grill with the plan's slate:// link when the round's plan is known (button or gn)", async () => {
     const backend = await openRound();
 
     await userEvent.click(within(form()).getByRole("button", { name: /Copy next/ }));
 
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
     expect(within(form()).getByTestId("grill-notice")).toHaveTextContent("Copied: /sw:grill");
 
@@ -240,7 +240,7 @@ describe("a grill round in WRITE", () => {
     form().focus();
     await userEvent.keyboard("gn");
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
   });
 

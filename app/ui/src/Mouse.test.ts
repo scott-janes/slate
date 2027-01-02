@@ -131,7 +131,7 @@ describe("WRITE's header", () => {
       "Copy link SPC y y",
       "Copy file:line reference SPC y f",
       "Copy selection as code block SPC y c",
-      "Copy for Claude SPC c",
+      "Copy for agent SPC c",
     ]);
     await userEvent.click(within(copy).getByRole("menuitem", { name: /Copy link/ }));
     await waitFor(() => expect(backend.system.clipboard).toMatch(/^slate:\/\//));

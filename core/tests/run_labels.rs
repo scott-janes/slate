@@ -1,5 +1,5 @@
 //! The run buttons' labels: the Page's next step from the same mapping as
-//! Copy for Claude (`Space::for_claude`), so the WRITE header's button, the
+//! Copy for agent (`Space::for_claude`), so the WRITE header's button, the
 //! Board card's run icon, the palette and the keys agree. Spaces in temp
 //! dirs.
 
@@ -84,7 +84,7 @@ fn the_button_label_is_the_next_step_with_the_agent_or_the_ticket() {
 }
 
 #[test]
-fn the_next_step_carries_the_copy_for_claude_command_and_the_run_mode() {
+fn the_next_step_carries_the_command_and_the_run_mode() {
     let space = pages();
     let spaces = space.spaces();
     let s = spaces.get(None).unwrap();
@@ -97,12 +97,6 @@ fn the_next_step_carries_the_copy_for_claude_command_and_the_run_mode() {
     assert_eq!(ticket.command, "build");
     assert_eq!(ticket.step, "Build");
     assert_eq!(ticket.mode, RunMode::Terminal);
-    assert_eq!(
-        ticket.copy,
-        s.for_claude("plans/v3/tickets/TICK-021-board.md")
-            .unwrap()
-            .to_string()
-    );
     assert_eq!(
         (plan.step.as_str(), plan.mode),
         ("Grill", RunMode::Headless)

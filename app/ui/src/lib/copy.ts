@@ -1,8 +1,8 @@
 // The Copy actions for one window, all on the Page open in WRITE: Copy
 // link (SPC y y, the palette) gives the Page a uid through the core if it
 // has none (a core edit, so it shows in place), then copies its stable
-// `slate://` link; Copy for Claude (SPC c) saves the Page, then copies the
-// core's `/sw:` command for it. For an agent's context (as in Takuya
+// `slate://` link; Copy for agent (SPC c) copies the core's prompt for
+// the Page's next step, with that link. For an agent's context (as in Takuya
 // Matsuyama's agentic Neovim setup): SPC y f copies `<absolute path>#L<n>`
 // (`#L<a>-L<b>` for a visual selection), SPC y c the selected lines as a
 // fenced block headed `<absolute path>:<a>-<b>`, its language from the
@@ -54,11 +54,11 @@ export function fenced(text: string, lang: string): string {
 
 export function createCopyActions(host: CopyHost) {
   /** The open Page, or null (and says so) when none is open in WRITE. */
-  function pageToCopy(what: "link" | "for Claude" | "a reference" | "code"): { space: string; path: string } | null {
+  function pageToCopy(what: "link" | "for agent" | "a reference" | "code"): { space: string; path: string } | null {
     const space = host.space();
     const path = host.session.page?.path;
     if (!space || !path) {
-      host.report(`Open a Page to copy ${what === "link" ? "its link" : what === "for Claude" ? "it for Claude" : what}`);
+      host.report(`Open a Page to copy ${what === "link" ? "its link" : what === "for agent" ? "it for an agent" : what}`);
       return null;
     }
     if (host.mode() !== "write") {
@@ -86,13 +86,14 @@ export function createCopyActions(host: CopyHost) {
     }
   }
 
-  /** Copy for Claude on any Page of this Space (a card's, a row's). */
-  async function forClaudeOf(path: string) {
+  /** Copy for agent on any Page of this Space (a card's, a row's). */
+  async function forAgentOf(path: string) {
     const space = host.space();
     if (!space) return;
     try {
       await host.session.flush();
-      await copied(await api.forClaude(space, path));
+      const prompt = await host.session.coreEdit([path], () => api.copyForAgent(space, path));
+      if (prompt !== undefined) await copied(prompt);
     } catch (e) {
       host.report(message(e));
     }
@@ -100,7 +101,7 @@ export function createCopyActions(host: CopyHost) {
 
   return {
     linkOf,
-    forClaudeOf,
+    forAgentOf,
     async copyLink() {
       const page = pageToCopy("link");
       if (!page) return;
@@ -142,15 +143,10 @@ export function createCopyActions(host: CopyHost) {
       }
     },
 
-    async copyForClaude() {
-      const page = pageToCopy("for Claude");
+    async copyForAgent() {
+      const page = pageToCopy("for agent");
       if (!page) return;
-      try {
-        await host.session.flush();
-        await copied(await api.forClaude(page.space, page.path));
-      } catch (e) {
-        host.report(message(e));
-      }
+      await forAgentOf(page.path);
     },
   };
 }

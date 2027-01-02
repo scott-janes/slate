@@ -531,7 +531,7 @@
     if (card.page)
       items.push(
         { action: "copy-link", label: "Copy link", accel: "y", separator: true, run: () => void ctx.copyLink?.(card.path) },
-        { action: "copy-for-claude", label: "Copy for Claude", accel: "c", run: () => void ctx.copyForClaude?.(card.path) },
+        { action: "copy-for-claude", label: "Copy for agent", accel: "c", run: () => void ctx.copyForAgent?.(card.path) },
       );
     return items;
   }
@@ -856,7 +856,6 @@
       <GrillSplit
         bind:this={split}
         space={ctx.space}
-        root={ctx.root}
         pages={ctx.pages}
         card={grill}
         onclose={closeSplit}

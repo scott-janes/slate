@@ -1,5 +1,5 @@
 //! The agent runner: slate starts Claude Code or OpenCode itself, so the
-//! user needn't paste commands (Copy for Claude still works; this is the
+//! user needn't paste commands (Copy for agent still works; this is the
 //! other way). One agent session per plan: a headless Claude session is
 //! one long-lived stream-json process while slate is open, and every later
 //! message for the plan ("Send answers", spec, tickets) goes to its stdin;

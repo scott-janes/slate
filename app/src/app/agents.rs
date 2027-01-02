@@ -151,7 +151,7 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
 /// What a run is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunFor {
-    /// The Page's next sw step (Copy for Claude's command), refused while
+    /// The Page's next sw step (Copy for agent's command), refused while
     /// the in-progress guard holds it.
     NextStep,
     /// Build anyway: the next step past the in-progress guard (a ticket in

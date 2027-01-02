@@ -98,7 +98,7 @@
         onworktree={() => void runWorktree(w)}
         onoptions={() => void runOptions(w)}
         plans
-        oncopy={() => void w.copy.copyForClaude()}
+        oncopy={() => void w.copy.copyForAgent()}
         onstep={(step) => (w.openStep = step)}
       />
     {/if}
@@ -129,7 +129,7 @@
       class="titlebar-icon"
       aria-label="Copy"
       aria-haspopup="menu"
-      title="Copy link, reference, code block, for Claude ({leaderKeysOf(w, 'copy-link')} …)"
+      title="Copy link, reference, code block, for agent ({leaderKeysOf(w, 'copy-link')} …)"
       onclick={(e) => showMenu(w, "Copy", copyItems(w), e.currentTarget)}
     >
       <CopyIcon size={14} strokeWidth={1.5} />

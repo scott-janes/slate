@@ -184,16 +184,17 @@ pub fn copy_link(
     on_space_writing(&state, &space, |s| s.copy_link(&path))
 }
 
-#[tauri::command]
-pub fn for_claude(
-    window: WebviewWindow,
+#[tauri::command(async)]
+pub fn copy_for_agent(
     state: tauri::State<'_, State>,
     space: String,
     path: String,
+    step: Option<String>,
 ) -> CommandResult<String> {
     let held = uncommitted(&state, &space);
-    on_space(&window, &state, &space, |s| {
-        s.with_uncommitted(held).for_claude(&path)
+    on_space_writing(&state, &space, |s| {
+        s.with_uncommitted(held)
+            .copy_for_agent(&path, step.as_deref(), &state.agent_env)
     })
 }
 

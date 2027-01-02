@@ -154,7 +154,7 @@ export interface AgentRun {
   running: boolean;
 }
 
-/** A Page's next step as the run buttons say it (slate-core `NextStep`, from Copy for Claude's mapping). */
+/** A Page's next step as the run buttons say it (slate-core `NextStep`, from Copy for agent's mapping). */
 export interface NextStep {
   /** The sw command: `grill`, `spec`, `tickets`, `build`, `pickup`, `triage`. */
   command: string;
@@ -162,8 +162,6 @@ export interface NextStep {
   step: string;
   /** The button: "Build TICK-021", else "<step> with <agent>". */
   label: string;
-  /** What Copy for Claude copies. */
-  copy: string;
   /** The agent that runs it. */
   agent: AgentKind;
   mode: RunMode;
