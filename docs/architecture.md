@@ -84,11 +84,14 @@ is `space-format/` (start at its `index.md`).
   calls) and `locate` (path with or without `.md`, UID, or link; a
   UID-shaped name no Page has is the Page of that name, there or not: the
   format doc's `page-address` example).
-- `claude.rs` is Copy for Claude: `Space::for_claude` maps a Page's `type:`
+- `claude.rs` is a Page's next step: `Space::for_claude` maps a Page's `type:`
   (and a plan's state) to `/sw:<command> "<absolute path>"`, Inbox Pages to
   `triage` (a grilled plan builds on the build skill's fast path: `##
   Ticket`, no spec, no tickets; a ready plan builds; a moved or done plan is
-  an error saying nothing is left to do).
+  an error saying nothing is left to do). Runs use the path. Copy for agent
+  (`WindowSpace::copy_for_agent`) gives the same step, or one it is asked
+  for, with the Page's `slate://` link (adding the `uid:`), worded for the
+  agent the step runs with (`agents::prompt_with`).
 - `settings.rs`'s `Keys` holds the leader bindings and the global
   `shortcuts` (`GlobalAction`); `Keys::validate` refuses clashes, prefix
   clashes and `RESERVED_SHORTCUTS` (slate's own, the grill's and picker's
@@ -303,7 +306,7 @@ is `space-format/` (start at its `index.md`).
   changes, `with_uncommitted`) for the
   Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
   `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
-  buttons' label (`next_step_gated`) and Copy for Claude
+  buttons' label (`next_step_gated`) and Copy for agent
   (`for_claude_gated`: `ForClaudeError::ReviewFirst`).
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
@@ -494,7 +497,7 @@ is `space-format/` (start at its `index.md`).
     write goes through `WindowSpace::wrote`/`removed` so the watcher marks
     it Own; and `with` runs in `Watcher::during`, which knows of each write
     before the file changes, since the debounce can pass while the write
-    still waits for the disk. `copy_link`/`for_claude`, the pin commands and `save_image`
+    still waits for the disk. `copy_link`/`copy_for_agent`, the pin commands and `save_image`
     (base64 in, the Page-relative link out) / `page_image` (a `data:` URL:
     the preview shows local images this way, which the CSP's `img-src
     data:` already allows, rather than opening the asset protocol over
@@ -746,7 +749,7 @@ is `space-format/` (start at its `index.md`).
   http(s)/mailto to `open_external`; the `open-link` listener
   (`lib/app/mount.ts`) opens a followed link's Page in WRITE. The Copy
   actions are `lib/copy.ts` and act on the Page open in WRITE: Copy link
-  (`SPC y y`, through `coreEdit`, as it may add the `uid:`), Copy for Claude
+  (`SPC y y`, through `coreEdit`, as it may add the `uid:`), Copy for agent
   (`SPC c`), and for an agent's context `SPC y f` (`<abs path>#L<n>`,
   `#L<a>-L<b>` in visual) and `SPC y c` (the lines fenced, headed `<abs
   path>:<a>-<b>`), which take the lines from `Editor.takeSelection` (Vim's
@@ -791,8 +794,8 @@ is `space-format/` (start at its `index.md`).
   `answer_grill`/`reopen_grill`/`rephrase_grill` as core edits),
   `GrillQuestion.svelte` (one question's card), `keys.ts` (the grill keys
   and their hints: `]q` `[q` `i` `o` `gn` `<c-s>` `<c-y>` `<c-c>`),
-  `next.ts` (Copy next: `/sw:grill "<plan.md>"` when the round's plan is
-  known, else `next`), `controls.ts` (the actions, Copy next and the key
+  `next.ts` (the round's plan: Copy next copies its grill step through
+  `copy_for_agent`, else `next`), `controls.ts` (the actions, Copy next and the key
   wiring over a `GrillRound`, one for both views and the palette); BOARD's
   full-view round and WRITE's `GrillForm.svelte` (the preview of a grill
   round Page, filling WRITE with the editor hidden until the Raw markdown
@@ -800,7 +803,7 @@ is `space-format/` (start at its `index.md`).
   `lib/app/keyRouting.ts` routes keys to it while it has focus) both use
   them, TODAY is `lib/today/Today.svelte` (this Space's todos first: `x`
   toggle, `a`/`t` add, `T` tomorrow, `P` make plan, `G` makes the plan if
-  needed and copies `/sw:grill "<plan's absolute path>"`; the Board has the
+  needed and copies its grill step through `copy_for_agent`; the Board has the
   same `P`/`G`, `v` cycles its views, a click opens a Card and `.` or a
   right-click opens its menu). Each view's and sidebar's keys are a table
   (`KeyBinding[]`, `lib/keymap.ts`) that both runs the keys (`dispatchKey`)
@@ -885,7 +888,7 @@ is `space-format/` (start at its `index.md`).
 - `lib/FileToProject.svelte` is `f`'s project picker (BOARD sidebar, Board
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an
-  alternative to Copy for Claude, which stays): `agents.svelte.ts`
+  alternative to Copy for agent, which stays): `agents.svelte.ts`
   (`AgentStore`: runs, streamed output, presence and agent activity, read
   every 5 s; `pageBadge` the badge rule; `SPC a a` / `⌘↵` / `SPC a
   s` / `SPC a p`), `stream.ts` (stream-json lines, and T3 Code's one

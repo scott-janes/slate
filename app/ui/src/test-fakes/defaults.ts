@@ -118,7 +118,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   board: "Board",
   today: "Today",
   "toggle-preview": "Toggle preview",
-  "copy-for-claude": "Copy for Claude",
+  "copy-for-claude": "Copy for agent",
   "copy-link": "Copy link",
   "copy-file-ref": "Copy file:line reference",
   "copy-code": "Copy selection as code block",

@@ -375,14 +375,14 @@ describe("TODAY's todos", () => {
     expect(screen.getByText(/Made the plan inbox\/Draft slate modes.md/)).toBeInTheDocument();
   });
 
-  it("G makes the todo's plan, then copies /sw:grill with the plan's absolute path, quoted; on a plan's todo it only copies", async () => {
+  it("G makes the todo's plan, then copies /sw:grill with the plan's slate:// link, quoted; on a plan's todo it only copies", async () => {
     const backend = await start();
 
     await userEvent.keyboard("j");
     await userEvent.keyboard("G");
 
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Draft slate modes.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
     await waitFor(() => expect(todo("[[inbox/Draft slate modes]]")).toBeInTheDocument());
     expect(backend.of("make_plan")).toHaveLength(1);
@@ -392,7 +392,7 @@ describe("TODAY's todos", () => {
     const at = todoTitles().findIndex(([, t]) => t === "[[inbox/Draft slate modes]]");
     await userEvent.keyboard("kkkkk" + "j".repeat(at) + "G");
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Draft slate modes.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
     expect(backend.of("make_plan")).toHaveLength(1);
   });

@@ -33,8 +33,6 @@
 
   interface Props {
     space: string;
-    /** The Space's folder, for "Copy next". */
-    root: string | null;
     /** The Space's Pages, to find the round's plan. */
     pages: readonly string[];
     /** The grill round's Card. */
@@ -54,7 +52,7 @@
     agents?: AgentStore;
   }
 
-  let { space, root, pages, card, onclose, onanswered, report, coreEdit, agents }: Props = $props();
+  let { space, pages, card, onclose, onanswered, report, coreEdit, agents }: Props = $props();
 
   const round = new GrillRound({
     space: () => space,
@@ -110,7 +108,8 @@
   }
 
   const controls = grillControls(round, {
-    root: () => root,
+    space: () => space,
+    coreEdit: (paths, run) => coreEdit(paths, run),
     pages: () => pages,
     path: () => card.path,
     moved: () => {

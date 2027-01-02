@@ -113,7 +113,7 @@ impl SwCommand {
 }
 
 /// A Page's next step as the run buttons show it: from the same mapping as
-/// Copy for Claude, so button, palette and keys agree.
+/// Copy for agent, so button, palette and keys agree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NextStep {
     /// The sw command (`grill`, `spec`, …).
@@ -122,8 +122,6 @@ pub struct NextStep {
     pub step: String,
     /// The button: "Build TICK-021" for a ticket, else "<step> with <agent>".
     pub label: String,
-    /// What Copy for Claude copies.
-    pub copy: String,
     /// The agent that runs it.
     pub agent: AgentKind,
     /// How the step runs by default.
@@ -136,7 +134,7 @@ pub struct NextStep {
 
 impl Space {
     /// The Page at `address`'s next step with `agent` (see [`NextStep`]);
-    /// an error when Copy for Claude has nothing for it.
+    /// an error when Copy for agent has nothing for it.
     pub fn next_step(
         &self,
         address: &str,
@@ -170,7 +168,6 @@ impl Space {
                 Some(id) => format!("{step} {id}"),
                 None => format!("{step} with {}", agent.short()),
             },
-            copy: next.to_string(),
             agent,
             mode: next.command.default_mode(agent),
             guard: None,
@@ -332,19 +329,38 @@ pub fn prompt_for(
     home: &Path,
     bundled_skills: Option<&Path>,
 ) -> Result<String, AgentError> {
+    prompt_with(
+        agent,
+        next.command,
+        &next.file.display().to_string(),
+        settings,
+        home,
+        bundled_skills,
+    )
+}
+
+/// [`prompt_for`] with any `argument` the sw skills take for a Page: Copy
+/// for agent gives its `slate://` link.
+pub fn prompt_with(
+    agent: AgentKind,
+    command: SwCommand,
+    argument: &str,
+    settings: &AgentsSettings,
+    home: &Path,
+    bundled_skills: Option<&Path>,
+) -> Result<String, AgentError> {
     match agent {
-        AgentKind::Claude => Ok(next.to_string()),
+        AgentKind::Claude => Ok(format!("/sw:{} \"{argument}\"", command.name())),
         AgentKind::OpenCode | AgentKind::T3 => {
             let skill = skills_folder(settings, home, bundled_skills)
                 .ok_or(AgentError::NoSkills {
                     agent: agent.label(),
                 })?
-                .join(next.command.name())
+                .join(command.name())
                 .join("SKILL.md");
             Ok(format!(
-                "Read the skill at {} and follow it, with the argument \"{}\".",
-                skill.display(),
-                next.file.display()
+                "Read the skill at {} and follow it, with the argument \"{argument}\".",
+                skill.display()
             ))
         }
     }
@@ -355,7 +371,7 @@ pub fn prompt_for(
 /// [`CLAUDE_ALLOWED_TOOLS`] run there, so the sw skills
 /// (their notebook skill's "slate panel runs" rule, keyed on the leading
 /// `[slate panel run]`) ask through a question round and
-/// `wait_for_answers`, and use no shell. Terminal runs and Copy for Claude
+/// `wait_for_answers`, and use no shell. Terminal runs and Copy for agent
 /// never carry it.
 pub const PANEL_NOTE: &str = "[slate panel run] You are running in slate's Agent panel, where nobody can reply in chat: ask the user only through a question round (a grill round Page) and wait_for_answers, never in chat, and use no shell (only slate's MCP tools, Read, Grep and Glob run here).";
 

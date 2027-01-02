@@ -15,7 +15,7 @@ const OPTIONS: LeaderOption[] = [
   option("1", "WRITE", { action: "mode-write" }),
   option("2", "BOARD", { action: "mode-plan" }),
   option("b", "Board", { group: true }),
-  option("c", "Copy for Claude", { action: "copy-for-claude", ready: false }),
+  option("c", "Copy for agent", { action: "copy-for-claude", ready: false }),
   option("e", "Sidebar", { action: "toggle-tree" }),
   option("f", "Find", { group: true }),
   option("z", "Zen", { action: "zen" }),
@@ -36,7 +36,7 @@ describe("the which-key panel", () => {
       "f → +Find",
       "1 → WRITE",
       "2 → BOARD",
-      "c → Copy for Claude not yet",
+      "c → Copy for agent not yet",
       "e → Sidebar",
       "z → Zen",
     ]);

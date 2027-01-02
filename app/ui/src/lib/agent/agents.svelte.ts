@@ -2,7 +2,7 @@
 // s, ⌘↵, Send answers), every run's streamed output (the app reports runs
 // from every window on `agent-event`), the run history, and presence (which
 // agent sessions are writing which Pages). Running an agent is an
-// alternative to Copy for Claude, never a replacement: both work.
+// alternative to Copy for agent, never a replacement: both work.
 import { type Activity, type AgentEvent, type AgentKind, type AgentRun, type AgentSessionInfo, type OpensIn, type Presence, type RunMode, type RunPlace, type TicketRun, api } from "../api";
 import { message } from "../pageSession.svelte";
 import { ago } from "../time";

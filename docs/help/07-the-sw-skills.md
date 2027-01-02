@@ -6,9 +6,14 @@ slate runs them for you ([Running agents](08-running-agents.md)), or you
 type them in your agent, opened in your repo. Any skill that takes a Page takes a path, a plan's
 name, a Jira key, a topic or a `slate://` link.
 
-## Copy for Claude
+## Copy for agent
 
-`SPC c` copies the command that carries the open Page on, with its path.
+`SPC c` copies the command that carries the open Page on, with its
+`slate://` link, so it works on any computer with the Space and after the
+Page moves. The agent finds the Page through slate's MCP server. A Page
+without a `uid:` gets one. If the step runs with OpenCode or T3 Code
+(Settings → Agents), it copies "Read the skill at …" instead of `/sw:`; that
+names a skill file on this computer.
 The run buttons run the same command.
 
 | The Page | Copies |

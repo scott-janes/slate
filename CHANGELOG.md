@@ -3,6 +3,15 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Copy for agent** is the new name of Copy for Claude, and it copies the
+  Page's `slate://` link, not its path on this computer: the command works
+  on your other computers and after the Page moves. A Page without a `uid:`
+  gets one. It is worded for the agent the step runs with (Settings →
+  Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
+  same. Your own key for it stays.
+
 ## 0.4.1 — 2027-01-01
 
 - **One ticket, one computer:** in a Space with Auto-sync on, a Build first

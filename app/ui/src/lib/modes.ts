@@ -64,9 +64,9 @@ export interface ModeContext {
   readonly agents?: AgentStore;
   /** `f`: asks which project to file the plan at `path` to (a plan.md, or an Inbox Page). */
   fileToProject(path: string): void;
-  /** Copy link and Copy for Claude on a Page of this Space (a card's menu). */
+  /** Copy link and Copy for agent on a Page of this Space (a card's menu). */
   copyLink?(path: string): Promise<void>;
-  copyForClaude?(path: string): Promise<void>;
+  copyForAgent?(path: string): Promise<void>;
   /** Runs a registry action (`lib/actions.ts`): a leader action, a global one. */
   run?(id: string): void;
   /** A global shortcut as the settings have it now (`⌘⇧Space`), null when unset or not read yet. */

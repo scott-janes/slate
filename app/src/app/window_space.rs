@@ -4,6 +4,7 @@
 //! and templates here; other areas add their own `impl WindowSpace` blocks.
 
 use super::*;
+use slate_core::claude::SwCommand;
 
 /// A task line after the preview ticked or unticked it.
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -212,7 +213,7 @@ impl<'a> WindowSpace<'a> {
     }
 }
 
-/// Links and Copy for Claude.
+/// Links and Copy for agent.
 impl WindowSpace<'_> {
     /// "Copy link": gives the Page at `path` a UID if it has none (see
     /// "Page UIDs" in the format doc) and returns `slate://<space>/page/<uid>`.
@@ -228,22 +229,45 @@ impl WindowSpace<'_> {
         })
     }
 
-    /// "Copy for Claude": `/sw:<command> "<the Page's absolute path>"` (see
-    /// `slate_core::claude`).
-    pub fn for_claude(&self, path: &str) -> CommandResult<String> {
-        let gated = self.review_gate();
-        self.with(|space| {
-            Ok(space
-                .for_claude_gated(path, &gated)
-                .map_err(message)?
-                .to_string())
-        })
+    /// "Copy for agent": the prompt that carries the Page at `path` to its
+    /// next step (`slate_core::claude`), or to `step` when given, in the
+    /// agent that step runs with. It names the Page by its `slate://` link,
+    /// so the Page gets a UID if it has none, as [`Self::copy_link`] does.
+    pub fn copy_for_agent(
+        &self,
+        path: &str,
+        step: Option<&str>,
+        env: &super::AgentEnv,
+    ) -> CommandResult<String> {
+        let command = match step {
+            Some(step) => SwCommand::parse(step).ok_or_else(|| format!("no sw step `{step}`"))?,
+            None => {
+                let gated = self.review_gate();
+                self.with(|space| space.for_claude_gated(path, &gated).map_err(message))?
+                    .command
+            }
+        };
+        let settings = self.config.load_settings().map_err(message)?.agents;
+        let prompt = |link: &str| {
+            slate_core::agents::prompt_with(
+                settings.agent_for_step(command.name()),
+                command,
+                link,
+                &settings,
+                &env.home,
+                env.sw_plugin.skills().as_deref(),
+            )
+            .map_err(message)
+        };
+        // Refused before the Page is given a UID for nothing.
+        prompt("")?;
+        prompt(&self.copy_link(path)?)
     }
 
     /// The review gate (slate-core `Space::review_gate`): the specs and
     /// tickets (and their plans) whose next step waits for a review, from
     /// what REVIEW lists, uncommitted changes included when given. The
-    /// Board, Run, the run buttons' label and Copy for Claude all use it.
+    /// Board, Run, the run buttons' label and Copy for agent all use it.
     /// A Space that can't be read gates nothing: the command itself then
     /// fails with why.
     pub fn review_gate(&self) -> std::collections::BTreeSet<String> {

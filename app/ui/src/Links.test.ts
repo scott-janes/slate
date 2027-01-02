@@ -1,6 +1,6 @@
 // Links out of and into slate (TICK-012): Copy link (SPC y y, the palette)
 // gives the open Page a UID through the core and copies its stable
-// `slate://` link; Copy for Claude (SPC c) copies the core's `/sw:` command
+// `slate://` link; Copy for agent (SPC c) copies the core's `/sw:` command
 // for it; links in the preview open outside slate (http(s), mailto) or in
 // it (`slate://`); and a `slate://` link followed elsewhere opens its Page
 // in this window. The core's rules are tested in Rust; `invoke` is faked.
@@ -81,7 +81,7 @@ describe("Copy link", () => {
   });
 });
 
-describe("Copy for Claude", () => {
+describe("Copy for agent", () => {
   it("SPC c copies the core's /sw: command for the open Page", async () => {
     const backend = fakeBackend({ "t.md": "---\ntype: ticket\n---\n# T\n" });
     render(App);
@@ -89,9 +89,9 @@ describe("Copy for Claude", () => {
 
     await userEvent.keyboard(" c");
 
-    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:build "/Users/me/notes/t.md"'));
-    expect(backend.of("for_claude").at(-1)!.args).toEqual({ space: "notes", path: "t.md" });
-    expect(notice()).toHaveTextContent('Copied: /sw:build "/Users/me/notes/t.md"');
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^\/sw:build "slate:\/\/notes\/page\/[0-9a-z]{8}"$/));
+    expect(backend.of("copy_for_agent").at(-1)!.args).toEqual({ space: "notes", path: "t.md", step: null });
+    expect(notice()).toHaveTextContent('Copied: /sw:build "slate://notes/page/');
   });
 
   it("a Page with no command shows the core's reason and copies nothing", async () => {
@@ -101,7 +101,7 @@ describe("Copy for Claude", () => {
 
     await userEvent.keyboard(" c");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Copy for Claude has no `/sw:` command for `idea.md`");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Copy for agent has no `/sw:` command for `idea.md`");
     expect(backend.system.clipboard).toBe("before");
   });
 
@@ -113,8 +113,8 @@ describe("Copy for Claude", () => {
 
     await userEvent.keyboard(" c");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Copy for Claude works on the Page open in WRITE (SPC 1)");
-    expect(backend.of("for_claude")).toEqual([]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Copy for agent works on the Page open in WRITE (SPC 1)");
+    expect(backend.of("copy_for_agent")).toEqual([]);
   });
 
   it("is built: the which-key panel no longer marks it not yet", async () => {
@@ -124,7 +124,7 @@ describe("Copy for Claude", () => {
 
     await userEvent.keyboard(" ");
     const panel = await screen.findByRole("dialog", { name: "Leader keys" }, { timeout: 1000 });
-    const item = within(panel).getAllByRole("listitem").find((li) => li.textContent?.includes("Copy for Claude"))!;
+    const item = within(panel).getAllByRole("listitem").find((li) => li.textContent?.includes("Copy for agent"))!;
     expect(item).not.toHaveTextContent("not yet");
     await userEvent.keyboard("{Escape}");
   });

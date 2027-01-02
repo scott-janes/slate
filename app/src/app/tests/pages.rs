@@ -1,5 +1,5 @@
 //! Page commands through `WindowSpace`: saves and conflicts, tasks,
-//! file ops, pins, templates, links, images, Copy for Claude.
+//! file ops, pins, templates, links, images, Copy for agent.
 
 use super::*;
 
@@ -293,32 +293,70 @@ fn a_pasted_image_is_saved_beside_its_page_and_read_back_as_a_data_url() {
 }
 
 #[test]
-fn copy_for_claude_gives_the_pages_sw_command_with_its_absolute_path() {
+fn copy_for_agent_gives_the_pages_next_step_with_its_slate_link() {
     let root = tempfile::tempdir().unwrap();
     let config = config_with_space(root.path());
+    let env = super::agents::agent_env(root.path());
     std::fs::create_dir_all(root.path().join("notes/plans/tickets")).unwrap();
-    std::fs::write(
-        root.path().join("notes/plans/tickets/TICK-001.md"),
-        "---\ntype: ticket\n---\n# T\n",
-    )
-    .unwrap();
+    let ticket = root.path().join("notes/plans/tickets/TICK-001.md");
+    std::fs::write(&ticket, "---\ntype: ticket\nuid: k3f9x2qa\n---\n# T\n").unwrap();
+    let plan = root.path().join("notes/plans/plan.md");
+    std::fs::write(&plan, "---\ntype: plan\nstage: draft\n---\n# P\n").unwrap();
+    let copy = |path: &str, step| notes(&config).copy_for_agent(path, step, &env);
 
     assert_eq!(
-        notes(&config)
-            .for_claude("plans/tickets/TICK-001.md")
-            .unwrap(),
-        format!(
-            "/sw:build \"{}\"",
-            root.path()
-                .join("notes")
-                .join("plans/tickets/TICK-001.md")
-                .display()
-        )
+        copy("plans/tickets/TICK-001.md", None).unwrap(),
+        "/sw:build \"slate://notes/page/k3f9x2qa\""
+    );
+    // A Page with no uid gets one, and the link names it.
+    let copied = copy("plans/plan.md", None).unwrap();
+    let text = std::fs::read_to_string(&plan).unwrap();
+    let uid = text.lines().find_map(|l| l.strip_prefix("uid: ")).unwrap();
+    assert_eq!(copied, format!("/sw:grill \"slate://notes/page/{uid}\""));
+    // A step asked for is the one copied, whatever the Page's own is.
+    assert_eq!(
+        copy("plans/tickets/TICK-001.md", Some("grill")).unwrap(),
+        "/sw:grill \"slate://notes/page/k3f9x2qa\""
     );
     assert!(
-        notes(&config)
-            .for_claude("b.md")
+        copy("b.md", None)
             .unwrap_err()
-            .starts_with("Copy for Claude has no `/sw:` command for `b.md`")
+            .starts_with("Copy for agent has no `/sw:` command for `b.md`")
+    );
+    assert!(
+        !std::fs::read_to_string(root.path().join("notes/b.md"))
+            .unwrap()
+            .contains("uid:"),
+        "a refused copy writes nothing"
+    );
+}
+
+#[test]
+fn copy_for_agent_follows_the_agent_the_step_runs_with() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config_with_space(root.path());
+    let env = super::agents::agent_env(root.path());
+    let ticket = root.path().join("notes/t.md");
+    let before = "---\ntype: ticket\n---\n# T\n";
+    std::fs::write(&ticket, before).unwrap();
+    let mut settings = config.load_settings().unwrap();
+    settings.agents.default = slate_core::agents::AgentKind::OpenCode;
+    config.save_settings(&settings).unwrap();
+
+    let refused = notes(&config)
+        .copy_for_agent("t.md", None, &env)
+        .unwrap_err();
+    assert!(refused.contains("can't find the sw skills"), "{refused}");
+    assert_eq!(std::fs::read_to_string(&ticket).unwrap(), before);
+
+    settings.agents.sw_skills = "/skills".into();
+    config.save_settings(&settings).unwrap();
+    std::fs::write(&ticket, "---\ntype: ticket\nuid: k3f9x2qa\n---\n# T\n").unwrap();
+    assert_eq!(
+        notes(&config)
+            .copy_for_agent("t.md", None, &env)
+            .unwrap()
+            .replace('\\', "/"),
+        "Read the skill at /skills/build/SKILL.md and follow it, with the argument \"slate://notes/page/k3f9x2qa\"."
     );
 }

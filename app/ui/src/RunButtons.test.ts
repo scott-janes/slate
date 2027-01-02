@@ -1,6 +1,6 @@
 // Run buttons (TICK-027): everything SPC a a / SPC a s do, with the mouse.
 // The WRITE header's split button "Run ▸ <next step>" (labels from the
-// core: Copy for Claude's mapping), its menu, Running… with Stop, the
+// core: Copy for agent's mapping), its menu, Running… with Stop, the
 // disabled state when no agent is set up; the Board card's run icon and
 // menu; Send answers always offered; a plan's Sessions view (chip, list,
 // runs, Resume here / Open in terminal / Make current / Forget / View
@@ -148,7 +148,7 @@ describe("the WRITE header's run button", () => {
     expect(backend.of("agent_run")[0].args).toMatchObject({ space: "notes", path: PLAN, agent: null, mode: null });
   });
 
-  it("▾ opens the menu: Claude Code, OpenCode, T3 Code, Copy for Claude, Open in terminal", async () => {
+  it("▾ opens the menu: Claude Code, OpenCode, T3 Code, Copy for agent, Open in terminal", async () => {
     const backend = await write(TICKET, { agentPaths: { claude: "/c/claude", opencode: "/c/opencode", t3: "/c/t3" } });
     await runButton();
 
@@ -158,7 +158,7 @@ describe("the WRITE header's run button", () => {
       "Run with Claude Code SPC a a",
       "Run with OpenCode SPC a s",
       "Run with T3 Code SPC a s",
-      "Copy for Claude SPC c",
+      "Copy for agent SPC c",
       "Open in terminal",
     ]);
 
@@ -174,8 +174,8 @@ describe("the WRITE header's run button", () => {
     expect(backend.of("agent_run")[1].args).toMatchObject({ agent: "opencode" });
 
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: /Copy for Claude/ }));
-    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:build "/Users/me/notes/plans/v1/tickets/TICK-021-board.md"'));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Copy for agent/ }));
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^\/sw:build "slate:\/\/notes\/page\/[0-9a-z]{8}"$/));
 
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Open in terminal" }));
@@ -200,7 +200,7 @@ describe("the WRITE header's run button", () => {
     await runButton();
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
 
-    // j moves down: Claude, OpenCode, T3 Code, then Copy for Claude.
+    // j moves down: Claude, OpenCode, T3 Code, then Copy for agent.
     await userEvent.keyboard("jjj{Enter}");
 
     await waitFor(() => expect(backend.system.clipboard).toContain("/sw:grill"));
@@ -238,7 +238,7 @@ describe("the WRITE header's run button", () => {
     expect(backend.of("plan_sessions")[0].args).toMatchObject({ path: PLAN });
   });
 
-  it("is disabled with a tooltip when no agent is set up; Copy for Claude still works", async () => {
+  it("is disabled with a tooltip when no agent is set up; Copy for agent still works", async () => {
     const backend = await write(PLAN, { agentPaths: {} });
 
     const main = await runButton();
@@ -246,7 +246,7 @@ describe("the WRITE header's run button", () => {
     expect(main.parentElement).toHaveAttribute("title", "Set up in Settings → Agents");
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     expect(screen.getByRole("menuitem", { name: "Run with Claude Code" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("menuitem", { name: /Copy for Claude/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Copy for agent/ }));
     await waitFor(() => expect(backend.system.clipboard).toContain("/sw:grill"));
     expect(backend.of("agent_run")).toHaveLength(0);
   });

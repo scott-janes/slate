@@ -146,11 +146,11 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(within(toast).getByRole("button", { name: "Open plan" })).toBeInTheDocument();
   });
 
-  it("G makes the todo's plan if it has none and copies /sw:grill with the plan's absolute path, quoted; P and G are for todos only", async () => {
+  it("G makes the todo's plan if it has none and copies /sw:grill with the plan's slate:// link, quoted; P and G are for todos only", async () => {
     const backend = await personal();
 
     await userEvent.keyboard("G");
-    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Book dentist.md"'));
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/));
     expect(backend.of("make_plan")).toHaveLength(1);
     expect(backend.pages["inbox/Book dentist.md"]).toContain("type: plan");
     await waitFor(() => expect(titles("Done")).toContain("[[inbox/Book dentist]]"));
@@ -158,7 +158,7 @@ describe("the Board's Agent, Personal and All views", () => {
     expect(selectedTitle()).toBe("[[inbox/Book dentist]]");
     backend.system.clipboard = "";
     await userEvent.keyboard("G");
-    await waitFor(() => expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/inbox/Book dentist.md"'));
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/));
     expect(backend.of("make_plan")).toHaveLength(1);
 
     await userEvent.keyboard("v");
