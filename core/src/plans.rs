@@ -2,6 +2,8 @@
 //! `docs/space-format/plans.md`): a plan's next ticket and grill round from the
 //! built-in (or the Space's) templates, and the next `status:` of a plan or
 //! a ticket. Finding plans is [`Space::plans`](crate::spaces::Space::plans).
+//! What an agent makes in one call: a plan's tickets (`tickets`) and a grill
+//! round from its questions (`rounds`).
 
 use std::collections::BTreeMap;
 
@@ -12,6 +14,12 @@ use crate::cards::CardError;
 use crate::pages::{Author, PageError, Written};
 use crate::spaces::Space;
 use crate::templates::{NewPage, TemplateError};
+
+mod rounds;
+mod tickets;
+
+pub use rounds::{MadeRound, NewQuestion, NewRound, RoundError};
+pub use tickets::{BRANCH_TYPES, MadeTicket, MadeTickets, NewTicket, TicketsError};
 
 /// A plan's `status:` words, in the order `s` cycles them.
 pub const PLAN_STATES: [&str; 4] = ["awaiting-you", "doing", "blocked", "done"];
@@ -29,6 +37,10 @@ pub enum PlanError {
     Card(#[from] CardError),
     #[error("`{folder}` isn't a plan: a plan is a folder holding a plan.md")]
     NotAPlan { folder: String },
+    #[error("no plan `{plan}`; give its folder's name, or its path")]
+    NoPlan { plan: String },
+    #[error("`{plan}` is the name of several plans ({}); give the path of one", folders.join(", "))]
+    ManyPlans { plan: String, folders: Vec<String> },
     #[error("`{page}` isn't a plan or a ticket, so it has no status to cycle")]
     NoState { page: String },
 }
@@ -50,6 +62,31 @@ impl Space {
             .ok_or_else(|| PlanError::NotAPlan {
                 folder: folder.to_string(),
             })
+    }
+
+    /// The plan `address` names: its folder or `plan.md` (a path, UID or
+    /// link), or just its folder's name when only one plan has it.
+    pub fn find_plan(&self, address: &str) -> Result<Plan, PlanError> {
+        let address = address.trim().trim_end_matches('/');
+        let located = self.locate(address).ok();
+        let located = located.as_ref().map(|p| p.as_str());
+        let mut plans = self.plans()?;
+        let at =
+            |p: &Plan| p.folder == address || Some(p.path.as_str()) == located || p.path == address;
+        if let Some(i) = plans.iter().position(at) {
+            return Ok(plans.swap_remove(i));
+        }
+        plans.retain(|p| p.folder.rsplit('/').next() == Some(address));
+        match plans.len() {
+            1 => Ok(plans.remove(0)),
+            0 => Err(PlanError::NoPlan {
+                plan: address.to_string(),
+            }),
+            _ => Err(PlanError::ManyPlans {
+                plan: address.to_string(),
+                folders: plans.into_iter().map(|p| p.folder).collect(),
+            }),
+        }
     }
 
     /// The template values every Page made in `plan` gets: `{{plan}}` (its
@@ -82,13 +119,7 @@ impl Space {
     ) -> Result<Written, PlanError> {
         let title = crate::board::one_line_title(title)?;
         let plan = self.plan(folder)?;
-        let next = plan
-            .tickets
-            .iter()
-            .filter_map(|t| number_after(&t.id, "TICK-"))
-            .max()
-            .unwrap_or(0)
-            + 1;
+        let next = next_ticket(&plan);
         let id = format!("TICK-{next:03}");
         let path = format!("{}tickets/{id}-{}.md", prefix(&plan), slug(title));
         let mut new = self.plan_page(&plan, "Ticket", title, path);
@@ -106,8 +137,16 @@ impl Space {
     ) -> Result<Written, PlanError> {
         let plan = self.plan(folder)?;
         let grill = format!("{}grill", prefix(&plan));
-        let next = self
-            .page_paths(&grill)
+        let next = self.next_round(&grill);
+        let path = format!("{grill}/round-{next:02}.md");
+        let mut new = self.plan_page(&plan, "Grill round", &plan.title, path);
+        new.values.insert("round".to_string(), next.to_string());
+        Ok(self.create_from_template(&new, today, by)?)
+    }
+
+    /// One more than the highest `round-<digits>.md` in the folder `grill`.
+    fn next_round(&self, grill: &str) -> u32 {
+        self.page_paths(grill)
             .unwrap_or_default()
             .iter()
             .filter_map(|p| {
@@ -116,11 +155,7 @@ impl Space {
             })
             .max()
             .unwrap_or(0)
-            + 1;
-        let path = format!("{grill}/round-{next:02}.md");
-        let mut new = self.plan_page(&plan, "Grill round", &plan.title, path);
-        new.values.insert("round".to_string(), next.to_string());
-        Ok(self.create_from_template(&new, today, by)?)
+            + 1
     }
 
     /// Sets the next `status:` of the plan (`plan.md`) or ticket at `path`,
@@ -178,6 +213,21 @@ fn prefix(plan: &Plan) -> String {
     } else {
         format!("{}/", plan.folder)
     }
+}
+
+/// One more than the plan's highest ticket id.
+fn next_ticket(plan: &Plan) -> u32 {
+    plan.tickets
+        .iter()
+        .filter_map(|t| number_after(&t.id, "TICK-"))
+        .max()
+        .unwrap_or(0)
+        + 1
+}
+
+/// `text` as one line: every run of spaces and line breaks one space.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The number right after `lead` (`TICK-012-x` → 12).

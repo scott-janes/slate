@@ -187,7 +187,9 @@ impl From<Card> for TaskInfo {
     }
 }
 
+// An unknown filter (a task's, as `agent`) is refused, not ignored.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CardsArgs {
     /// Space name (see `spaces`). Leave out to list cards from every Space.
     pub space: Option<String>,
@@ -200,29 +202,11 @@ pub struct CardsArgs {
     /// Also list the tickets the Board counts on their plan's card (in To do
     /// or Done) rather than showing as their own (`rolled_up: true` on each).
     pub rolled_up: Option<bool>,
-    /// Deprecated: a task filter from before `tasks` (see `tasks`). Given
-    /// (or `priority`, `done` or `personal`; `status` alone never), `cards`
-    /// lists tasks, as `tasks` does, under `cards`.
-    pub agent: Option<String>,
-    /// Deprecated: a task filter (see `agent`).
-    pub priority: Option<u8>,
-    /// Deprecated: a task filter (see `agent`).
-    pub done: Option<DoneArg>,
-    /// Deprecated: a task filter (see `agent`).
-    pub personal: Option<bool>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct CardsResult {
-    pub cards: Vec<CardOrTask>,
-}
-
-/// A card; or, for `cards` called the old way (deprecated), a task.
-#[derive(Debug, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum CardOrTask {
-    Card(CardInfo),
-    Task(TaskInfo),
+    pub cards: Vec<CardInfo>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -406,15 +390,6 @@ pub struct SetTaskResult {
     pub written: WriteResult,
     /// The task as it is now (with its new `id`).
     pub task: TaskInfo,
-}
-
-/// `set_card`'s result (deprecated): `set_task`'s, the task under `card`.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct SetCardResult {
-    #[serde(flatten)]
-    pub written: WriteResult,
-    /// The task as it is now (with its new `id`).
-    pub card: TaskInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

@@ -99,33 +99,23 @@ runs”).
 
 ## 6. Publish to the notebook
 
-One page per ticket, `projects/<slug>/plans/<plan-slug>/tickets/TICK-NNN-<topic>.md`
-(numbers per plan, blockers get lower numbers), frontmatter per `layout.md`
-including `blocked_by`, `branch` (every flow) and `status: todo`, then:
+`nb.tickets(plan, tickets, spec?)`, every ticket in **one** call, in the
+approved order (blockers first). Give only:
 
-<ticket-template>
+- `title`, and a `topic` of a word or two (it names the file and branch)
+- `what`: the end-to-end behaviour, from the user's perspective — not a
+  layer-by-layer list
+- `criteria`: the acceptance criteria, one each
+- `blocked_by`: positions in the call (1 is the first), or ids of tickets
+  the plan already has
+- `type`: `fix` or `chore` when it isn't a `feat`
 
-# TICK-NNN: <title>
-
-**What to build:** the end-to-end behaviour, from the user's perspective —
-not a layer-by-layer list.
-
-**Blocked by:** [[…/TICK-001-…]] or "None (can start immediately)".
-
-**Branch:** `feat/ENG-142-02-export` (stacked: stack <name>, layer 2 of 4)
-
-- [ ] Acceptance criterion 1
-- [ ] Acceptance criterion 2
-
-</ticket-template>
+Numbers, paths, frontmatter, links, branch names and the `## Tickets` list on
+the spec (or plan) are filled in for you: don't write or re-read them.
 
 No file paths or code snippets: they go stale. Exception: a prototype snippet
 that encodes a decision (state machine, schema, type shape) more precisely
 than prose — trim to the decision, note it came from a prototype.
-
-Then append a `## Tickets` list to the parent spec/plan (`nb.edit`), in stack
-order, each line a link + its branch. Don't touch the rest of
-that page.
 
 Don't create the branches yet: on trunk, slate checks each out when it
 starts the ticket in a worktree (`build` creates it if it's missing);
@@ -135,12 +125,8 @@ main checkout commits straight onto the base and never uses its branch.
 
 ## 7. Board
 
-Each ticket Page is its own card (`status: todo` → To do); no card lines.
-The order was approved in step 5. The parent spec is ticketed now, so it
-leaves the Board's open columns: `nb.stage(spec, ready)` if it isn't
-already, then `nb.status(spec, done)` (with `done:` today). The plan →
-`nb.stage(plan, specced)`. A spec left in To do would offer "Make tickets"
-again on the Board.
+Nothing to do: each ticket is its own card in To do, and `nb.tickets` moved
+the spec to Done (its work is in the tickets now) and the plan to `specced`.
 
 ## 8. Jira subtasks (offer only)
 
