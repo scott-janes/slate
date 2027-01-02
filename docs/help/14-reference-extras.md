@@ -66,6 +66,8 @@ mcp`), so you can ask Claude in plain words. Every tool takes an optional
 | `cards` | the Board's cards |
 | `set_page` | moves a card to a column, sets its priority or ticks it Done |
 | `tasks` `set_task` | your todos and tasks; tick one or set its priority |
+| `create_tickets` | a plan's tickets in one call, from what each says: slate numbers, links and lists them |
+| `create_grill_round` | asks you questions: a round made from them |
 | `answer_grill` | accepts a suggestion or writes an answer |
 | `wait_for_answers` | waits until a round is answered in slate |
 | `start_run` | starts a step slate sent to this computer, once the ticket is there |
@@ -78,8 +80,7 @@ it last read it (you typed in it, a sync brought a newer one): nothing is
 written, and it is told what changed so it can read the Page again.
 
 Edits change only their own lines, and a read-only Space refuses every
-write. `page_cards` and `set_card`, the old names of `cards` and
-`set_task`, still work until the next release.
+write.
 
 ## Migrations
 

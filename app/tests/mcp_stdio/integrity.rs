@@ -90,7 +90,6 @@ fn opening_the_board_search_and_mcp_reads_change_no_byte_of_the_space() {
         ("tasks", json!({})),
         ("tasks", json!({ "space": "notes" })),
         ("cards", json!({ "space": "notes" })),
-        ("page_cards", json!({ "space": "notes" })),
         ("search", json!({ "query": "heron" })),
     ] {
         let result = mcp.call_tool(tool, args);

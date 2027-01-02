@@ -432,7 +432,6 @@
     <GrillSplit
       bind:this={grillView}
       space={ctx.space}
-      root={ctx.root}
       pages={ctx.pages}
       card={grill}
       onclose={closeSplit}

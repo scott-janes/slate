@@ -108,11 +108,9 @@ user's answer verbatim. Append each row to `## Decisions` (§5, citing
 frontier appears → a fresh table, same way. It grows past lite (more than
 one PR, many new branches) → say so and switch to rounds.
 
-**Notebook mode** (default): each round is `grill/round-NN.md` (zero-padded),
-in the format from `conventions.md` → “Grill rounds”: frontmatter
-`status: awaiting-you`, one top-level task per question (no attributes) with
-nested `suggestion:` and empty `answer:`. The round is one card on slate's
-Board. Then:
+**Notebook mode** (default): `nb.ask(plan, questions)` makes the next round,
+each question with your recommended answer as its `suggestion`. The round is
+one card on slate's Board. Then:
 
 - **slate MCP available** (`nb.wait_answers` has an MCP op; always in a
   slate panel run, which never uses chat mode: notebook → “slate panel

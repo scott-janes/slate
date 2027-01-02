@@ -66,7 +66,7 @@ The leader (`SPC`) works in Vim's normal mode, outside text fields: press
 - Check the view and the filters (Filters, `/`), No project included.
 - A ticked card with no Done date shows only under Done **All**.
 
-## Copy for Claude says there is nothing to copy
+## Copy for agent says there is nothing to copy
 
 It works on the Page open in WRITE: open it first (on the Board, the
 card's menu has it). A plan that is done or moved has nothing

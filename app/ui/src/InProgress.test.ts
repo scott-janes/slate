@@ -200,7 +200,7 @@ describe("the WRITE Run button while a ticket is in progress", () => {
     expect(main.parentElement).toHaveAttribute("title", "waits for TICK-010 (building)");
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.getAttribute("aria-label"));
-    expect(items).toEqual(["Copy for Claude"]);
+    expect(items).toEqual(["Copy for agent"]);
     await userEvent.keyboard("{Escape}");
 
     await userEvent.keyboard(" aa");

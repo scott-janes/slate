@@ -10,3 +10,9 @@ publish = false
 [workspace.dependencies]
 slate-core = { path = "core", default-features = false }
 slate-mcp = { path = "mcp" }
+
+# No debug info: it makes each test binary hundreds of MB, and linking them
+# takes most of a build on a slow disk. Panics still say their file and line.
+# For a debugger: `CARGO_PROFILE_DEV_DEBUG=full cargo build`.
+[profile.dev]
+debug = false

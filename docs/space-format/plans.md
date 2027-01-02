@@ -241,6 +241,169 @@ created: 2026-01-16
 ## Acceptance criteria
 ```
 
+### Making a plan's tickets
+
+An agent breaking a plan into tickets gives only what each ticket says, all
+in one call (`create_tickets` in `slate mcp`); slate makes the Pages.
+
+- Each ticket is a Page at `<plan>/tickets/TICK-<NNN>-<topic>.md`, numbered
+  on from the plan's highest id in the order given. `<topic>` is the topic
+  given, else the title, as a slug (as above).
+- `project:` is the plan's (its `projects/<slug>/` folder, else its
+  frontmatter), `plan:` the plan folder's name; either line is left out when
+  there is nothing to put in it, as are `spec:` and the `Spec:` line.
+- The **spec** is the one given (its id or path), else the plan's only one.
+  A plan with several needs one given.
+- A ticket's **blockers** are ids of the plan's tickets, or positions in the
+  call (`1` is the first). One in the call must come before the ticket it
+  blocks, so blockers get the lower numbers and there is no cycle.
+- `branch:` is `<type>/<ref>-<NN>-<topic>`: the type `feat` (or `fix`,
+  `chore`), the ref the plan's `ticket:` key, else its folder's name without
+  a leading date, and the ticket's number, at least two digits.
+- Each acceptance criterion is one plain `- [ ]` line.
+- The tickets are then listed, each a link and its branch, at the end of the
+  `## Tickets` section of the spec (without one, of `plan.md`), added as the
+  Page's last section when it has none.
+- The spec goes to `stage: ready` and Done (its work is in the tickets now),
+  and the plan to `stage: specced`.
+
+Anything wrong (no such plan, spec or blocker, a ticket without a title,
+what to build or a criterion) is refused before anything is written. The
+Ticket template isn't used: it is for a ticket a person fills in.
+
+#### Example: plan-make-tickets
+
+Today: 2026-01-16
+
+Page `projects/aeris/plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+status: todo
+stage: grilled
+---
+# Auth
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth.md`:
+
+```markdown
+---
+type: spec
+id: SPEC-001
+status: todo
+stage: ready
+---
+# SPEC-001: Auth
+
+## Further Notes
+
+None.
+```
+
+Page `projects/aeris/plans/2026-01-14-auth/tickets/TICK-001-schema.md`:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: done
+---
+# TICK-001: Schema
+```
+
+After (make `Login form`, blocked by `TICK-001`, and `Stay signed in`, topic
+`sessions`, blocked by the first),
+`projects/aeris/plans/2026-01-14-auth/tickets/TICK-002-login-form.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-002
+spec: SPEC-001
+blocked_by: [TICK-001]
+branch: feat/auth-02-login-form
+status: todo
+created: 2026-01-16
+---
+# TICK-002: Login form
+
+**What to build:** you sign in with a name and a password.
+
+**Blocked by:** [[projects/aeris/plans/2026-01-14-auth/tickets/TICK-001-schema]]
+
+**Branch:** `feat/auth-02-login-form`
+
+Spec: [[projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth]]
+
+- [ ] A wrong password says so.
+- [ ] `make check` green.
+```
+
+After, `projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-sessions.md`:
+
+```markdown
+---
+type: ticket
+project: aeris
+plan: 2026-01-14-auth
+id: TICK-003
+spec: SPEC-001
+blocked_by: [TICK-002]
+branch: feat/auth-03-sessions
+status: todo
+created: 2026-01-16
+---
+# TICK-003: Stay signed in
+
+**What to build:** you are still signed in tomorrow.
+
+**Blocked by:** [[projects/aeris/plans/2026-01-14-auth/tickets/TICK-002-login-form]]
+
+**Branch:** `feat/auth-03-sessions`
+
+Spec: [[projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth]]
+
+- [ ] Closing the app keeps you signed in.
+```
+
+After, `projects/aeris/plans/2026-01-14-auth/spec/SPEC-001-auth.md`:
+
+```markdown
+---
+type: spec
+id: SPEC-001
+status: done
+stage: ready
+done: 2026-01-16
+since: 2026-01-16
+---
+# SPEC-001: Auth
+
+## Further Notes
+
+None.
+
+## Tickets
+
+- [[projects/aeris/plans/2026-01-14-auth/tickets/TICK-002-login-form]] — `feat/auth-02-login-form`
+- [[projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-sessions]] — `feat/auth-03-sessions`
+```
+
+After, `projects/aeris/plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+status: todo
+stage: specced
+---
+# Auth
+```
+
 ### Adding a grill round to a plan
 
 `g` in BOARD's sidebar adds the plan's next grill round: a Page from the

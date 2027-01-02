@@ -8,7 +8,7 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, type Card, type TodoList } from "./api";
 import { latest } from "./latest";
-import { TODO_PAGE, grillCommand, planOf } from "./todos";
+import { TODO_PAGE, planOf } from "./todos";
 
 type CoreEdit = <T>(paths: string[], run: () => Promise<T>) => Promise<T | undefined>;
 
@@ -96,15 +96,15 @@ export class TodoStore {
 
   /**
    * "Grill with Claude": makes the todo's plan unless it is one already,
-   * then copies `/sw:grill "<the plan's absolute path>"`; returns what it
-   * copied.
+   * then copies the grill step for it, with the plan's `slate://` link
+   * (`copy_for_agent`); returns what it copied.
    */
   async grill(card: Card): Promise<string | undefined> {
-    const root = this.#host.root(card.space);
-    if (!root) throw new Error(`${card.title} is in ${card.space}: grill it from that Space's window`);
+    if (!this.#host.root(card.space)) throw new Error(`${card.title} is in ${card.space}: grill it from that Space's window`);
     const plan = planOf(card) ?? (await this.makePlan(card));
     if (!plan) return undefined;
-    const command = grillCommand(root, plan);
+    const command = await this.#host.coreEdit([plan], () => api.copyForAgent(card.space, plan, "grill"));
+    if (command === undefined) return undefined;
     await api.setClipboardText(command);
     return command;
   }

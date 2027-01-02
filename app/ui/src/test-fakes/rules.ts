@@ -236,7 +236,7 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       run:
         (action && !(kind === "plan" && stage === "draft")) || column === "done" || kind === "grill"
           ? null
-          : fakeRunLabel(fakeNextStep("", path, text)),
+          : fakeRunLabel(fakeNextStep(path, text)),
       since: front(text, "since"),
       age_days: fakeAgeDays(front(text, "since")),
       blocked_reason: column === "blocked" ? front(text, "blocked_reason") : null,
@@ -251,8 +251,8 @@ function fakeAgeDays(since: string | null): number | null {
   return Math.round((Date.parse(FAKE_TODAY) - Date.parse(since)) / 86_400_000);
 }
 
-/** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
-export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
+/** Rough stand-in for slate-core's `next_step` (Copy for agent's mapping, tested in Rust), or null when the Page has none. */
+export function fakeNextStep(path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
   const type = front(text, "type");
   const read = fakeStatus(path, text);
   // The size rule (a grilled plan's size: small builds, anything else is specced) is a copy for the UI tests;
@@ -272,7 +272,6 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
     command,
     step,
     label: ticket ? `${step} ${ticket}` : `${step} with ${agentShort(agent)}`,
-    copy: `/sw:${command} "${root}/${path}"`,
     agent,
     // T3 Code has no terminal mode: slate always runs it headless (OpenCode is always a terminal).
     mode: agent === "t3" ? "headless" : agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",

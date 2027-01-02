@@ -531,7 +531,7 @@ fn a_missing_cli_or_a_page_with_no_step_is_refused() {
     assert!(
         no_step
             .unwrap_err()
-            .starts_with("Copy for Claude has no `/sw:` command")
+            .starts_with("Copy for agent has no `/sw:` command")
     );
 }
 

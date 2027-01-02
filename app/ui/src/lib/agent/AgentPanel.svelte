@@ -168,6 +168,6 @@
   </div>
   <footer class="flex h-6 shrink-0 items-center gap-3 border-t border-chrome-border px-4 text-[11px] text-chrome-muted">
     <KeyHints hints={keyHints(AGENT_PANEL_KEYS)} />
-    <span class="ml-auto">Copy for Claude (<kbd>SPC c</kbd>) still works too</span>
+    <span class="ml-auto">Copy for agent (<kbd>SPC c</kbd>) still works too</span>
   </footer>
 </section>

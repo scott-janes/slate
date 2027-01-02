@@ -5,6 +5,22 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **Agents write less to make tickets and ask questions:** two new MCP tools,
+  `create_tickets` (all of a plan's tickets in one call) and
+  `create_grill_round`, take only what each ticket or question says. slate
+  adds the numbers, paths, links, branch names and checkboxes, lists the
+  tickets on the spec and moves the spec and plan on. The sw skills use them,
+  and load less: how to write the files by hand is read only when slate isn't
+  connected. Update the skills in Settings → Agents → Connect.
+- The old MCP names `page_cards` and `set_card` are gone, as announced: use
+  `cards` and `set_task`. `cards` no longer takes a task's filters (`agent`,
+  `priority`, `done`, `personal`): use `tasks`.
+- **Copy for agent** is the new name of Copy for Claude, and it copies the
+  Page's `slate://` link, not its path on this computer: the command works
+  on your other computers and after the Page moves. A Page without a `uid:`
+  gets one. It is worded for the agent the step runs with (Settings →
+  Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
+  same. Your own key for it stays.
 - **Settings → Agents → Steps** says what kind of model suits each step
   (strong reasoning, strong coding, mid-range, or fast and cheap).
 - **The sw skills use fewer tokens:** `check` gives its reviewers files to
