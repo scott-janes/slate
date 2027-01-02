@@ -125,6 +125,44 @@ describe("a grill round in WRITE", () => {
     expect(backend.of("answer_grill")).toEqual([]);
   });
 
+  it("a suggestion over several lines shows every line, and comes through Accept and Reopen unchanged", async () => {
+    const long = "* [ ] **Q2 — Done dates?**\n  * suggestion: five.\n    Standard: Grill, then Build.\n    Quick: never a spec.\n  * why: they\n    sort\n  * options: ISO\n    dates | Inline tags\n  * answer:\n";
+    const text = roundText().replace("* [ ] **Q2 — Done dates?**\n  * suggestion: ISO dates\n  * why: they sort\n  * answer:\n", long);
+    const backend = fakeBackend({ ...pages(), [ROUND]: text }, { page: ROUND });
+    render(App);
+    await screen.findByRole("region", { name: "Grill round" });
+
+    const lines = within(question("Q2")).getByText(/^five\./);
+    expect(lines.textContent).toBe("five.\nStandard: Grill, then Build.\nQuick: never a spec.");
+    expect(lines).toHaveClass("whitespace-pre-line");
+    const why = within(question("Q2")).getByTestId("why");
+    expect(why.textContent).toBe("they\nsort");
+    expect(why).toHaveClass("whitespace-pre-line");
+    // An option is one line, wherever the note was wrapped.
+    expect(within(question("Q2")).getByRole("button", { name: /ISO dates/ })).toBeInTheDocument();
+
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: "Accept suggestion" }));
+    await waitFor(() => expect(backend.pages[ROUND]).toContain(long.replace("[ ]", "[x]")));
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: /Done dates/ }));
+    expect(within(question("Q2")).getByText(/^five\./).textContent).toContain("\nQuick: never a spec.");
+    await userEvent.click(within(question("Q2")).getByRole("button", { name: /Reopen/ }));
+    await waitFor(() => expect(backend.pages[ROUND]).toBe(text));
+  });
+
+  it("an answer over several lines shows every line, and Reopen clears all of them", async () => {
+    const text = roundText().replace("slugs\n  * answer:\n", "slugs\n  * answer: numbers,\n    never reused\n");
+    const backend = fakeBackend({ ...pages(), [ROUND]: text }, { page: ROUND });
+    render(App);
+    await screen.findByRole("region", { name: "Grill round" });
+
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Card ids/ }));
+    const answer = within(question("Q1")).getByText(/^Answered:/);
+    expect(answer.textContent).toBe("Answered: numbers,\nnever reused");
+    expect(answer).toHaveClass("whitespace-pre-line");
+    await userEvent.click(within(question("Q1")).getByRole("button", { name: /Reopen/ }));
+    await waitFor(() => expect(backend.pages[ROUND]).toContain("* [ ] **Q1 — Card ids?**\n  * suggestion: slugs\n  * answer:\n* [ ] **Q2"));
+  });
+
   it("Accept ticks the question through answer_grill and the editor shows the core's write", async () => {
     const backend = await openRound();
 

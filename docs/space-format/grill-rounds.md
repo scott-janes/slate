@@ -30,7 +30,12 @@ the plan's rounds (`plan:`, no `page:` or `skill:`).
   nested bullets (`options:`, `why:`, `example uses:`, `resolved:`, …) are
   notes shown with the question and kept as they are.
 - The answer is the text after `answer:` on that line, plus any lines
-  indented deeper than the `answer:` bullet that follow it.
+  indented deeper than the `answer:` bullet that follow it, each trimmed and
+  joined with line breaks; a blank line ends it. The suggestion is read the
+  same way, so it may also start on the line under `suggestion:`. Edits
+  never change its lines.
+- A note's text goes on over deeper-indented lines too, but a deeper bullet
+  is a note of its own.
 - A nested `rephrase: please` bullet asks Claude to reword the question
   (see [Asking for a rephrase](#asking-for-a-rephrase)). It isn't a note.
 
@@ -334,6 +339,30 @@ Reads as:
 question:
   state: answered
   answer: "Postgres, because:\nthe reporting team already runs it\nand backups are solved"
+```
+
+#### Example: grill-multiline-suggestion
+
+Input:
+
+```markdown
+* [ ] **Q5 — Which ready-made flows should there be?**
+  * suggestion: five.
+    **Standard**: Grill, then Build if small.
+    **Quick**: Grill, Build, never a spec.
+  * why: most work fits one of them,
+    and the rest can be set by hand
+  * answer:
+```
+
+Reads as:
+
+```yaml
+question:
+  state: open
+  suggestion: "five.\n**Standard**: Grill, then Build if small.\n**Quick**: Grill, Build, never a spec."
+  answer: ""
+  notes: ["why: most work fits one of them,\nand the rest can be set by hand"]
 ```
 
 ### Reopening a question

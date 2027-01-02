@@ -3,7 +3,7 @@
 import { type Board, type BoardFilter, type Card, type CardEdit, type DoneWindow, type PageEdit, type Plan } from "../lib/api";
 import { attributesOf } from "../lib/chips";
 import { emptyInsights, FAKE_TODAY } from "./defaults";
-import { fakeQuestions, FAKE_TOMORROW, fakeCards, fakePageCard, fakePipeline, fakeStack, fakeLinkedCards, front, byPriority, DONE_SINCE, setFront, removeFront, setAttr, fakeMigrate, fakeStatus, fakeLabel } from "./rules";
+import { bulletEnd, fakeQuestions, FAKE_TOMORROW, fakeCards, fakePageCard, fakePipeline, fakeStack, fakeLinkedCards, front, byPriority, DONE_SINCE, setFront, removeFront, setAttr, fakeMigrate, fakeStatus, fakeLabel } from "./rules";
 import { type FakeState, UNHANDLED } from "./state";
 
 /** Answers `cmd` if it is one of this area's commands, else `UNHANDLED`. */
@@ -375,7 +375,10 @@ export function boardCommands(F: FakeState, cmd: string, args: Record<string, un
       lines[q.line - 1] = lines[q.line - 1].replace(/\[[xX]\]/, "[ ]");
       // The answer is cleared (the bullet stays), so Accept records the suggestion.
       for (let j = q.line; j < lines.length && /^\s+\S/.test(lines[j]); j++)
-        lines[j] = lines[j].replace(/^(\s+[-*+] answer:).*$/, "$1");
+        if (/^\s+[-*+] answer:/.test(lines[j])) {
+          lines.splice(j + 1, bulletEnd(lines, j) - j - 1);
+          lines[j] = lines[j].replace(/answer:.*$/, "answer:");
+        }
       here[path] = lines.join("\n");
       if (front(here[path], "status") === "answered")
         here[path] = here[path].replace(/^status: .*$/m, "status: awaiting-you").replace(/^done: .*\n/m, "");

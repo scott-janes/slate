@@ -60,6 +60,44 @@ fn wait_for_answers_returns_once_the_user_answers_in_slate() {
 }
 
 #[test]
+fn an_accepted_suggestion_over_several_lines_comes_back_whole() {
+    let dirs = dirs();
+    let round = grill_space(&dirs);
+    let before = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill — round 1\n\n\
+         * [ ] **Q5 — Which flows?**\n  * suggestion: five.\n    **Standard**: Grill, then Build if small.\n    \
+         **Quick**: Grill, Build, never a spec.\n  * answer:\n\
+         * [ ] **Q6 — More?**\n  * suggestion: no\n  * answer:\n";
+    std::fs::write(&round, before).unwrap();
+    let mut mcp = McpSession::start(&dirs.config_dir, &dirs.home);
+
+    mcp.call_tool(
+        "answer_grill",
+        json!({ "path": "plans/v1/grill/round-01.md", "question": "Q5" }),
+    );
+    let after = std::fs::read_to_string(&round).unwrap();
+    mcp.call_tool(
+        "answer_grill",
+        json!({ "path": "plans/v1/grill/round-01.md", "question": "Q6" }),
+    );
+    let result = mcp.call_tool(
+        "wait_for_answers",
+        json!({ "path": "plans/v1/grill/round-01.md", "timeout_seconds": 8 }),
+    );
+
+    assert_eq!(after, before.replace("* [ ] **Q5", "* [x] **Q5"));
+    assert_eq!(
+        result["structuredContent"]["answers"][0],
+        json!({
+            "id": "Q5",
+            "question": "**Q5 — Which flows?**",
+            "answer": "five.\n**Standard**: Grill, then Build if small.\n**Quick**: Grill, Build, never a spec.",
+            "accepted": true
+        }),
+        "{result}"
+    );
+}
+
+#[test]
 fn wait_for_answers_times_out_so_it_can_be_called_again() {
     let dirs = dirs();
     grill_space(&dirs);

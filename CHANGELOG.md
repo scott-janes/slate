@@ -21,6 +21,9 @@ version (`make version V=…` sets it everywhere).
   gets one. It is worded for the agent the step runs with (Settings →
   Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
   same. Your own key for it stays.
+- **A grill suggestion over several lines is kept whole:** only its first
+  line was shown, and only that line went back to the agent when you
+  accepted it. Notes such as `why:` keep their further lines too.
 - **Settings → Agents → Steps** says what kind of model suits each step
   (strong reasoning, strong coding, mid-range, or fast and cheap).
 - **The sw skills use fewer tokens:** `check` gives its reviewers files to
