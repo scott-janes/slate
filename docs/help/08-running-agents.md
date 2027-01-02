@@ -1,13 +1,13 @@
 # Running agents
 
 slate can run Claude Code, OpenCode or T3 Code for you. It is another way to do
-the same work: the command it runs is the one Copy for Claude copies.
+the same work: the command it runs is the one Copy for agent copies.
 
 ## Run the next step
 
 - **Run ▸ \<next step\>** in a Page's header ("Grill with Claude", "Build
   TICK-021") runs it with your default agent: `SPC a a` or `⌘↩`. Its **▾**
-  has Run with Claude Code, Run with OpenCode, Run with T3 Code, Copy for Claude and Open in
+  has Run with Claude Code, Run with OpenCode, Run with T3 Code, Copy for agent and Open in
   terminal. `SPC a s` asks which agent first.
 - **▶** buttons on Board cards and TODAY's rows run their next step. On
   the Board, `SPC a a` and `⌘↩` run the selected card's.

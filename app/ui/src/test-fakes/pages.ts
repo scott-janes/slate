@@ -126,7 +126,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
         questions: round ? lines.filter((l) => /^[-*+] \[ \] /.test(l)).length : 0,
       };
     }
-    // Rough stand-ins for Copy link, Copy for Claude and links (the core's rules are tested in Rust).
+    // Rough stand-ins for Copy link, Copy for agent and links (the core's rules are tested in Rust).
     case "copy_link": {
       const space = F.shown(args.space);
       const here = F.pagesOf(space);
@@ -134,7 +134,7 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
       if (!(path in here)) throw `no Page \`${path}\` in Space \`${space}\``;
       return `slate://${space}/page/${F.ensureUid(space, path)}`;
     }
-    case "for_claude": {
+    case "copy_for_agent": {
       const space = F.shown(args.space);
       const path = args.path as string;
       const text = F.pagesOf(space)[path] ?? "";
@@ -142,11 +142,10 @@ export function pagesCommands(F: FakeState, cmd: string, args: Record<string, un
       const state = front(text, "state") ?? front(text, "status");
       const plan = type === "plan" ? ({ draft: "grill", grilled: "spec" } as Record<string, string>)[state ?? ""] : undefined;
       const byType: Record<string, string> = { "grill-round": "grill", spec: "tickets", ticket: "build", handoff: "pickup" };
-      const command = plan ?? byType[type ?? ""] ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
+      const command = (args.step as string | null) ?? plan ?? byType[type ?? ""] ?? (/^[Ii]nbox\//.test(path) ? "triage" : null);
       if (!command)
-        throw `Copy for Claude has no \`/sw:\` command for \`${path}\` (${type ? `\`type: ${type}\`` : "no `type:`"}); it knows draft and grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages`;
-      const root = F.spaces.find((s) => s.name === space)!.path;
-      return `/sw:${command} "${root}/${path}"`;
+        throw `Copy for agent has no \`/sw:\` command for \`${path}\` (${type ? `\`type: ${type}\`` : "no `type:`"}); it knows draft and grilled plans, grill rounds, specs, tickets, handoffs and Inbox Pages`;
+      return `/sw:${command} "slate://${space}/page/${F.ensureUid(space, path)}"`;
     }
     case "open_link":
     case "open_external":

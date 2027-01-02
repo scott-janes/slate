@@ -6,13 +6,14 @@
 import { api } from "../api";
 import { message } from "../pageSession.svelte";
 import { type GrillAction, grillKeys } from "./keys";
-import { nextCommand } from "./next";
+import { planOfRound } from "./next";
 import type { GrillRound, WriteResult } from "./round.svelte";
 
 /** What a view does around the round's actions. */
 export interface GrillView {
-  /** The Space's folder and Pages and the round's Page, for Copy next. */
-  root(): string | null;
+  /** The Space, its Pages and the round's Page, for Copy next. */
+  space(): string;
+  coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   pages(): readonly string[];
   path(): string;
   /** The question in hand moved: focus follows. */
@@ -41,8 +42,13 @@ export interface GrillView {
 
 export function grillControls(round: GrillRound, view: GrillView) {
   async function copyNext() {
-    const command = nextCommand(view.root(), view.path(), view.pages());
+    const space = view.space();
+    const plan = planOfRound(view.path(), view.pages());
     try {
+      // The sw grill skill re-reads the round when told `next`; with the plan
+      // known, the grill step on it resumes from a fresh session too.
+      const command = plan ? await view.coreEdit([plan], () => api.copyForAgent(space, plan, "grill")) : "next";
+      if (command === undefined) return;
       await api.setClipboardText(command);
       view.notice(`Copied: ${command}`);
       view.report(null);

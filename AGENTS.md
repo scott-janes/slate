@@ -40,7 +40,7 @@ and MCP are thin layers over it.
   `lifecycle.rs` (the header's type and stage pills), `rollup.rs` (a plan card's tickets, grouped), `in_progress.rs` (the
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`
   (`plans/`: a plan's tickets and a round made in one call),
-  `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
+  `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for agent).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer; `history/on_top.rs`: a claim's commit, made beside the working files; `history/settle.rs`: a merge's conflicts over a claim; `history/batch.rs`: many objects read at once; `history/lists.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
   `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),

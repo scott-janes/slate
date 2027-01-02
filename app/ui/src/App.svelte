@@ -299,7 +299,6 @@
               <GrillForm
                 bind:this={w.grillForm}
                 space={space.name}
-                root={space.path}
                 pages={space.pages}
                 path={grillRound.path}
                 view={grillRound.round}

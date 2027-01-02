@@ -81,7 +81,7 @@ export function modeContext(w: AppWindow): ModeContext {
     agents: w.agents,
     fileToProject: (path) => fileToProject(w, path),
     copyLink: (path) => w.copy.linkOf(path),
-    copyForClaude: (path) => w.copy.forClaudeOf(path),
+    copyForAgent: (path) => w.copy.forAgentOf(path),
     run: (id) => void run(w, id),
     shortcut: (action) => {
       const keys = w.settings?.settings.keys.shortcuts[action];

@@ -1,4 +1,4 @@
-//! "Copy for Claude": the `/sw:` command for a Page, from its type (and a
+//! `Space::for_claude`: the `/sw:` command for a Page, from its type (and a
 //! plan's state), with the Page's absolute path. One test per row of the
 //! mapping, on Spaces in temp dirs.
 
@@ -6,7 +6,7 @@ mod support;
 
 use support::TempSpace;
 
-/// The command Copy for Claude gives the Page at `path` in the default Space.
+/// The command a run starts for the Page at `path` in the default Space.
 fn command(space: &TempSpace, path: &str) -> Result<String, String> {
     space
         .spaces()
@@ -199,11 +199,11 @@ fn a_moved_or_done_plan_has_nothing_left_to_do() {
 
     assert_eq!(
         command(&space, "plans/v1/plan.md").unwrap_err(),
-        "`plans/v1/plan.md` is a done plan: nothing is left for Claude to do with it"
+        "`plans/v1/plan.md` is a done plan: nothing is left for an agent to do with it"
     );
     assert_eq!(
         command(&space, "plans/v2/plan.md").unwrap_err(),
-        "`plans/v2/plan.md` is a moved plan: nothing is left for Claude to do with it"
+        "`plans/v2/plan.md` is a moved plan: nothing is left for an agent to do with it"
     );
 }
 
@@ -396,12 +396,12 @@ fn a_page_with_no_command_says_what_copy_for_claude_knows() {
 
     assert_eq!(
         command(&space, "notes/idea.md").unwrap_err(),
-        "Copy for Claude has no `/sw:` command for `notes/idea.md` (no `type:`); it knows draft, grilled and \
+        "Copy for agent has no `/sw:` command for `notes/idea.md` (no `type:`); it knows draft, grilled and \
          ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     );
     assert_eq!(
         command(&space, "retros/r.md").unwrap_err(),
-        "Copy for Claude has no `/sw:` command for `retros/r.md` (`type: retro`); it knows draft, \
+        "Copy for agent has no `/sw:` command for `retros/r.md` (`type: retro`); it knows draft, \
          grilled and ready plans, grill rounds, specs, tickets, handoffs and Inbox Pages"
     );
     assert_eq!(

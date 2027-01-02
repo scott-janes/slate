@@ -51,7 +51,7 @@ A card whose next step is the agent's shows it as a button at its foot:
 **▶ Write spec** on a large grilled plan, **▶ Build** on a small one,
 **▶ Make tickets** on a spec. A click runs it with your default agent
 ([Running agents](08-running-agents.md)). With no agent set up the button
-says so; Copy for Claude still works.
+says so; Copy for agent still works.
 
 ## A plan's tickets
 

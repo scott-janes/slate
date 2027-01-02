@@ -15,6 +15,12 @@ version (`make version V=…` sets it everywhere).
 - The old MCP names `page_cards` and `set_card` are gone, as announced: use
   `cards` and `set_task`. `cards` no longer takes a task's filters (`agent`,
   `priority`, `done`, `personal`): use `tasks`.
+- **Copy for agent** is the new name of Copy for Claude, and it copies the
+  Page's `slate://` link, not its path on this computer: the command works
+  on your other computers and after the Page moves. A Page without a `uid:`
+  gets one. It is worded for the agent the step runs with (Settings →
+  Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
+  same. Your own key for it stays.
 - **Settings → Agents → Steps** says what kind of model suits each step
   (strong reasoning, strong coding, mid-range, or fast and cheap).
 - **The sw skills use fewer tokens:** `check` gives its reviewers files to

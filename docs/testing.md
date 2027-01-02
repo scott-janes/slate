@@ -79,7 +79,7 @@ The commands and seams are in AGENTS.md; this is the detail.
   `create_template`), `backlinks`, `search` (every word in the Page, the
   last as a prefix; the first line with the most words), pins (`pins`,
   `pin_page`, `set_pins`; `options.pins`, `backend.pins`; a moved or deleted
-  Page's pin follows), `copy_link` (uids `fake0001`, …), `for_claude`,
+  Page's pin follows), `copy_link` (uids `fake0001`, …), `copy_for_agent`,
   `open_link`/`open_external` (calls only), `save_settings`'s key checks
   (`fakeKeysProblem`) and the settings view's leader actions and reserved
   shortcuts (`fakeCatalog`).

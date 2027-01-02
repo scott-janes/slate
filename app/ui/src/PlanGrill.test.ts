@@ -124,7 +124,7 @@ describe("a grill round opened from the Board", () => {
 
     await userEvent.keyboard("{Escape}gn");
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
     expect(within(split).getByTestId("grill-notice")).toHaveTextContent("Copied: /sw:grill");
 

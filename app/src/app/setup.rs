@@ -410,7 +410,7 @@ pub fn run(
             commands::pages::copy_link,
             commands::pages::save_image,
             commands::pages::page_image,
-            commands::pages::for_claude,
+            commands::pages::copy_for_agent,
             commands::pages::open_link,
             commands::pages::open_external,
             commands::agents::agents,
