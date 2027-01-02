@@ -3,6 +3,16 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Sync** and **Push** send everything now: they first commit what
+  auto-commit hasn't come to (or never does, when it is off), and save what
+  you have just typed. Images in `assets/` folders go too, which auto-commit
+  leaves out.
+- **`slate pull` and `slate push`** on a server: take in what your other
+  computers sent, or commit everything there and send it, without waiting for
+  an agent's session to sync.
+
 ## 0.5.0 — 2027-01-02
 
 - **Code review in slate:** read the code an agent built before it counts as

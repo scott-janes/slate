@@ -39,6 +39,8 @@ export interface Position {
 export interface ReviewDeps {
   space(): string | null;
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
+  /** Saves what is typed in the open Page. */
+  flush(): Promise<unknown>;
   report(error: string | null): void;
   notice(text: string): void;
   /** Conflict Compare's choices (`lib/app/conflict.ts`): Reload from disk, Keep my edits, back to WRITE. */
@@ -295,11 +297,12 @@ export class ReviewStore {
     return true;
   }
 
-  /** Syncs: pull (ff-only) then push; reports what moved. From any mode, so it asks the core, not `info` (REVIEW's), about the remote. */
+  /** Syncs: the core commits what waits, pulls, then pushes; what is typed is saved first. Reports what moved. From any mode, so it asks the core, not `info` (REVIEW's), about the remote. */
   async sync(): Promise<void> {
     const space = this.deps.space();
     if (!space) return;
     try {
+      await this.deps.flush();
       this.deps.notice(syncText(await api.sync(space)));
       if (this.loaded && this.deps.space() === space) await this.load();
     } catch (e) {
@@ -310,11 +313,12 @@ export class ReviewStore {
     }
   }
 
-  /** Pushes the Space's branch (only offered with a remote). */
+  /** Pushes the Space's branch, what waits to be committed included (only offered with a remote). */
   async push(): Promise<void> {
     const space = this.deps.space();
     if (!space || !this.info?.remote) return;
     try {
+      await this.deps.flush();
       await api.push(space);
       this.deps.notice("Pushed");
     } catch (e) {

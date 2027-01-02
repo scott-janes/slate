@@ -28,6 +28,7 @@ use crate::pages::{Author, PageError, PagePath, Written};
 use crate::spaces::Space;
 
 mod batch;
+mod everything;
 mod lists;
 mod on_top;
 mod own_server;

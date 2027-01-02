@@ -181,6 +181,7 @@ export class AppWindow {
   /** REVIEW's state, shared by its view and sidebar. */
   readonly review = new ReviewStore({
     space: () => this.space?.name ?? null,
+    flush: () => this.session.flush(),
     coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),
