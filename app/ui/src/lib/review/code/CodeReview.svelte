@@ -10,7 +10,8 @@
   // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
   // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gd` (or a cmd-click) opens the file
   // the symbol in hand is defined in, over all this (`FileView.svelte`), where <esc> comes back; `gA` approves it all (`Approve.svelte` asks first when
-  // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. The state is the
+  // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. All that is its Diff style;
+  // `SPC g v`, `1` and `2` go to Hunks (`HunksView.svelte`) and back, at the same hunk. The state is the
   // window's `CodeStore` (`ctx.code`).
   import { tick, untrack } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
@@ -18,7 +19,7 @@
   import Columns2Icon from "@lucide/svelte/icons/columns-2";
   import CodeIcon from "@lucide/svelte/icons/code-xml";
   import type { ModeViewProps } from "../../modes";
-  import { pressFrom } from "../../press";
+  import { pressing } from "../../press";
   import { reviewKeys } from "../keys";
   import Approve from "./Approve.svelte";
   import CodeFileDiff from "./CodeFileDiff.svelte";
@@ -26,9 +27,12 @@
   import FileList from "./FileList.svelte";
   import FileView from "./FileView.svelte";
   import HoverTip from "./HoverTip.svelte";
+  import EndButtons from "./EndButtons.svelte";
+  import HunksView from "./HunksView.svelte";
   import RequestChanges from "./RequestChanges.svelte";
   import { Highlights } from "./highlight.svelte";
-  import { CODE_KEYS, FILE_KEYS, FILE_SCROLL, LINE_ARROWS } from "./keys";
+  import { CODE_KEYS, FILE_KEYS, FILE_SCROLL, HUNKS_KEYS, LINE_ARROWS } from "./keys";
+  import { STYLES } from "./styles.svelte";
   import Threads from "./Threads.svelte";
 
   let { ctx }: ModeViewProps = $props();
@@ -124,7 +128,7 @@
   }
 
   const handle = reviewKeys(
-    () => (opened.length ? FILE_KEYS : CODE_KEYS),
+    () => (opened.length ? FILE_KEYS : code.styles.hunks ? [...CODE_KEYS, ...HUNKS_KEYS] : CODE_KEYS),
     (action) => {
       switch (action) {
         case "next-hunk":
@@ -140,9 +144,9 @@
         case "prev-line":
           return code.moveLine(-1);
         case "comment":
-          return code.comment();
+          return code.hunks.done ? undefined : code.comment();
         case "comment-file":
-          return code.commentFile();
+          return code.hunks.done ? undefined : code.commentFile();
         case "viewed":
           return void code.toggleViewed();
         case "keep":
@@ -159,6 +163,24 @@
           return void code.approval.start();
         case "request-changes":
           return code.changes.start();
+        case "style-diff":
+          return code.styles.choose("diff");
+        case "style-hunks":
+          return code.styles.choose("hunks");
+        case "style-tour":
+          return code.styles.choose("tour");
+        case "fine":
+          return code.hunks.judge("fine");
+        case "skip":
+          return code.hunks.judge("skipped");
+        case "nit":
+          return code.hunks.done ? undefined : code.comment(true);
+        case "undo":
+          return code.hunks.undo();
+        case "more-context":
+          return code.hunks.expand();
+        case "in-diff":
+          return code.hunks.done ? undefined : code.styles.show("diff");
         case "back":
           return opened.length ? code.definitions.back() : code.close();
       }
@@ -187,9 +209,6 @@
     const on = document.activeElement;
     if (!on || on === document.body || host?.contains(on)) toPane();
   });
-
-  /** A header button: presses its key on the view, as typed. */
-  const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
 <div class="code-review" role="region" aria-label="Code review" bind:this={host}>
@@ -205,20 +224,7 @@
         >
         <span class="flex-1"></span>
         <button class="btn btn-secondary btn-sm" onclick={() => void ctx.openPage(review.entry.path)}>Open {review.entry.kind}</button>
-        <button
-          class="btn btn-secondary btn-sm"
-          data-action="code-review.request-changes"
-          title="Send your open comments to the agent that built this (gR)"
-          disabled={!!code.leaving}
-          onclick={pressing("gR")}>Request changes{code.forAgent.length ? ` (${code.forAgent.length})` : ""} <kbd>gR</kbd></button
-        >
-        <button
-          class="btn btn-primary btn-sm"
-          data-action="code-review.approve"
-          title="Move this {review.entry.kind} to Done (gA)"
-          disabled={!!code.leaving}
-          onclick={pressing("gA")}>Approve <kbd>gA</kbd></button
-        >
+        <EndButtons {code} />
       {:else}
         <span class="truncate text-chrome-muted">{code.failed ? "Code review" : "Reading the change…"}</span>
         <span class="flex-1"></span>
@@ -227,6 +233,14 @@
     </div>
     {#if review}
       <div class="code-bar code-tools" role="toolbar" aria-label="How it is shown">
+        <span class="segmented" role="group" aria-label="Style">
+          {#each STYLES as style, i (style.id)}
+            {const on = $derived(style.id === code.styles.on)}
+            <span title="{style.title}{style.off ? '' : ` (${i + 1}, or SPC g v for the next)`}"
+              ><button aria-pressed={on} disabled={style.off} data-action="review-style code-review.style-{style.id}" onclick={on ? undefined : pressing(`${i + 1}`)}>{style.label}</button></span
+            >
+          {/each}
+        </span>
         {#if code.round.passed}
           {const onlyNew = $derived(code.round.onlyNew)}
           <span class="segmented" role="group" aria-label="What is shown">
@@ -279,43 +293,54 @@
       <button class="btn btn-secondary" onclick={() => code.selected && void code.open(code.selected)}>Try again</button>
     </div>
   {:else if review}
-    <div class="code-panes" style:visibility={under}>
-      {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
-      <div class="code-files" data-testid="code-files" bind:this={scroller} onscrollcapture={() => code.hovers.hide()}>
-        {#if code.round.lost}
-          <p class="text-chrome-muted">
-            The commit you last reviewed (<span class="font-mono">{short(code.round.lost)}</span>) isn't in the repo on this computer, so this is the whole change.
-          </p>
-        {/if}
-        {#if said.length || box}
-          <section class="code-change" aria-label={code.commits.on ? "On the whole change, or in no commit" : "On the whole change"}><Threads {code} threads={said} {box} /></section>
-        {/if}
-        {#if code.commits.on}
-          {#if code.commits.parts}
-            <CommitList {code} {highlights} />
-          {:else if code.commits.failed}
-            <div class="space-y-3 py-8 text-center">
-              <p>The commits couldn't be read.</p>
-              <button class="btn btn-secondary" onclick={() => void code.commits.read()}>Try again</button>
-            </div>
-          {:else}
-            <p class="py-8 text-center text-chrome-muted">Reading the commits…</p>
-          {/if}
+    {#snippet lost()}
+      {#if code.round.lost}
+        <p class="text-chrome-muted">
+          The commit you last reviewed (<span class="font-mono">{short(code.round.lost)}</span>) isn't in the repo on this computer, so this is the whole change.
+        </p>
+      {/if}
+    {/snippet}
+    {#snippet onChange()}
+      {#if said.length || box}
+        <section class="code-change" aria-label={code.commits.on ? "On the whole change, or in no commit" : "On the whole change"}><Threads {code} threads={said} {box} /></section>
+      {/if}
+    {/snippet}
+    {#snippet nothing()}
+      <div class="space-y-3 py-8 text-center text-chrome-muted">
+        {#if code.commits.on && code.commits.failed}
+          <p class="text-chrome-fg">The commits couldn't be read.</p>
+          <button class="btn btn-secondary" onclick={() => void code.commits.read()}>Try again</button>
+        {:else if code.commits.on && (!code.commits.parts || code.commits.reads)}
+          <p>Reading the commits…</p>
+        {:else if code.commits.on}
+          <p>No commits with changed files are open here. By file shows all that changed.</p>
+        {:else if code.round.onlyNew}
+          <p>Nothing in the files has changed since your last review.</p>
+          <button class="btn btn-secondary" onclick={pressing("gw")}>Show the whole change</button>
         {:else}
-          {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
-            <CodeFileDiff {code} {file} {at} {highlights} />
-          {:else}
-            <div class="space-y-3 py-8 text-center text-chrome-muted">
-              {#if code.round.onlyNew}
-                <p>Nothing in the files has changed since your last review.</p>
-                <button class="btn btn-secondary" onclick={pressing("gw")}>Show the whole change</button>
-              {:else}
-                <p>Nothing changed between these commits.</p>
-              {/if}
-            </div>
-          {/each}
+          <p>Nothing changed between these commits.</p>
         {/if}
       </div>
+    {/snippet}
+    <div class={["code-panes", code.styles.hunks && "one"]} style:visibility={under}>
+      {#if code.styles.hunks}
+        <HunksView {code} {highlights} openPage={(path) => void ctx.openPage(path)} {lost} {onChange} {nothing} />
+      {:else}
+        {#if files.length || (code.commits.on && code.commits.parts)}<FileList {code} openPage={(path) => void ctx.openPage(path)} bind:this={list} />{/if}
+        <div class="code-files" data-testid="code-files" bind:this={scroller} onscrollcapture={() => code.hovers.hide()}>
+          {@render lost()}
+          {@render onChange()}
+          {#if code.commits.on && code.commits.parts}
+            <CommitList {code} {highlights} />
+          {:else}
+            {#each files as file, at (`${review.diff.base}..${review.diff.head}:${file.path}`)}
+              <CodeFileDiff {code} {file} {at} {highlights} />
+            {:else}
+              {@render nothing()}
+            {/each}
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
   {#if review}
@@ -347,6 +372,9 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+  .code-panes.one {
+    flex-direction: column;
   }
   .code-files {
     position: relative;

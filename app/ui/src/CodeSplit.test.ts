@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeFile, type FakeComment, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeCodeFile, type FakeComment, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -43,7 +43,7 @@ async function opened(comments: FakeComment[] = [], options: FakeOptions = {}) {
       [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Auth\n",
       [TICKET]: `---\ntype: ticket\nid: TICK-001\nstatus: awaiting-you\nreview_base: ${BASE}\nreview_head: ${HEAD}\n---\n# TICK-001: Login\n`,
     },
-    { mode: "review", git: { branch: "main", uncommitted: 0, pages: [] }, codeReviews: { [TICKET]: FILES }, codeComments: { [TICKET]: { comments } }, ...options },
+    { mode: "review", settings: diffSettings(), git: { branch: "main", uncommitted: 0, pages: [] }, codeReviews: { [TICKET]: FILES }, codeComments: { [TICKET]: { comments } }, ...options },
   );
   render(App);
   await waitFor(() => expect(codeRow()).not.toBeNull());

@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeFile, type FakeComment, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeCodeFile, type FakeComment, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -44,6 +44,7 @@ async function opened(said: { comments?: FakeComment[]; viewed?: string[] } = {}
     },
     {
       mode: "review",
+      settings: diffSettings(),
       codeReviews: { [TICKET]: WHOLE },
       codeRounds: { [TICKET]: { since: LAST, files: FRESH } },
       codeComments: { [TICKET]: said },

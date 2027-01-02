@@ -8,7 +8,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeFile, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeCodeFile, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -43,7 +43,7 @@ function setup(options: FakeOptions & { codeReview?: string } = {}) {
       [TICKET]: ticket(),
       [SMALL]: `---\ntype: plan\nsize: small\nstatus: awaiting-you\nreview_base: ${BASE}\nreview_head: ${HEAD}\n---\n# Fix the typo\n`,
     },
-    { mode: "review", git: { branch: "main", uncommitted: 0, pages: [] }, codeReviews: { [TICKET]: FILES, [SMALL]: [] }, ...options },
+    { mode: "review", settings: diffSettings(), git: { branch: "main", uncommitted: 0, pages: [] }, codeReviews: { [TICKET]: FILES, [SMALL]: [] }, ...options },
   );
   render(App);
   return backend;

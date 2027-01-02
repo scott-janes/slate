@@ -5,7 +5,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use slate_core::code_review::{CodeReviewSettings, CodeView};
+use slate_core::code_review::{CodeReviewSettings, CodeView, OpenIn, ReviewStyle};
 use slate_core::lsp::ServerSettings;
 use slate_core::semantic::SemanticSettings;
 use slate_core::session::AppMode;
@@ -58,6 +58,8 @@ fn custom() -> Settings {
         updates: Default::default(),
         code_review: CodeReviewSettings {
             view: CodeView::ByCommit,
+            open_in: OpenIn::Last,
+            last_style: ReviewStyle::Diff,
             servers: BTreeMap::from([(
                 "gopls".to_string(),
                 ServerSettings {
@@ -110,6 +112,8 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             },
             code_review: CodeReviewSettings {
                 view: CodeView::ByFile,
+                open_in: OpenIn::Hunks,
+                last_style: ReviewStyle::Hunks,
                 servers: BTreeMap::new(),
             },
             updates: Updates {
@@ -162,6 +166,8 @@ enabled = true
 
 [code_review]
 view = "by-commit"
+open_in = "last"
+last_style = "diff"
 
 [code_review.servers.gopls]
 command = "gopls -remote=auto"
@@ -391,6 +397,8 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "updates": { "check": true, "install_without_app": true },
             "code_review": {
                 "view": "by-commit",
+                "open_in": "last",
+                "last_style": "diff",
                 "servers": { "gopls": { "command": "gopls -remote=auto", "off": true } }
             }
         })
@@ -567,6 +575,39 @@ fn a_code_review_opens_by_file_until_by_commit_is_chosen() {
 
     assert!(config_text(&env).contains("[code_review]\nview = \"by-commit\"\n"));
     assert_eq!(view(), CodeView::ByCommit);
+}
+
+#[test]
+fn code_reviews_open_in_hunks_until_diff_or_the_last_used_is_chosen() {
+    let env = TempSpace::empty();
+    let opens = || {
+        let settings = env.config().load_settings().unwrap().code_review;
+        (settings.open_in, settings.last_style)
+    };
+    assert_eq!(opens(), (OpenIn::Hunks, ReviewStyle::Hunks));
+
+    let mut settings = env.config().load_settings().unwrap();
+    settings.code_review.open_in = OpenIn::Last;
+    settings.code_review.last_style = ReviewStyle::Diff;
+    env.config().save_settings(&settings).unwrap();
+    assert!(config_text(&env).contains("open_in = \"last\"\nlast_style = \"diff\"\n"));
+    assert_eq!(opens(), (OpenIn::Last, ReviewStyle::Diff));
+
+    write_config(&env, "[code_review]\nopen_in = \"diff\"\n");
+    assert_eq!(opens(), (OpenIn::Diff, ReviewStyle::Hunks));
+}
+
+#[test]
+fn a_code_review_style_slate_does_not_know_is_hunks() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[code_review]\nview = \"by-commit\"\nopen_in = \"slides\"\nlast_style = \"slides\"\n",
+    );
+    let settings = env.config().load_settings().unwrap().code_review;
+    assert_eq!(settings.view, CodeView::ByCommit);
+    assert_eq!(settings.open_in, OpenIn::Hunks);
+    assert_eq!(settings.last_style, ReviewStyle::Hunks);
 }
 
 #[test]

@@ -1,5 +1,6 @@
 // How a code review names a changed file: its folder and name apart, the
-// letter, word and colour of what happened to it, and its open comments.
+// letter, word and colour of what happened to it, its open comments, and why
+// it has no diff.
 import type { CodeFile } from "../../api";
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -20,3 +21,19 @@ export function openTitle({ open, blocking }: { open: number; blocking: number }
 }
 
 export const statusOf = (file: CodeFile) => STATUS[file.status];
+
+const NO_TEXT = {
+  binary: "A binary file: slate doesn't show it.",
+  symlink: "A symlink: slate doesn't follow it.",
+  submodule: "A submodule now at another commit.",
+  "too-big": "Too big to show here.",
+} as const;
+
+/** What to say instead of a diff, when there is none. */
+export function noteOf(file: CodeFile): string | null {
+  if (file.no_text) return NO_TEXT[file.no_text];
+  if (file.hunks.length) return null;
+  if (file.status === "renamed") return "Renamed, with nothing in it changed.";
+  if (file.status !== "modified") return "An empty file.";
+  return "No line changed: only its mode or line endings.";
+}

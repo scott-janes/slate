@@ -1,11 +1,13 @@
 // The Code view's keys: `]c` `[c` walk the hunks over every file, `]f` `[f`
 // the files, `j` `k` (and the arrows) the lines; `c` comments on the line in
 // hand, `C` on its file, `v` ticks the file as viewed, `gk` `gx`
-// keep and dismiss check's finding there, `gw`
+// keep and dismiss check's finding there, `1` `2` `3` go to a style (`SPC g v`
+// to the next), `gw`
 // shows what is new since the last review or the whole change, `gc` the
 // files or the commits, `gd` the definition of the symbol in hand, `gA`
 // approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
-// runs the keys.
+// runs the keys. In Hunks they work too, over the changes in its order, with
+// some of its own (`HUNKS_KEYS`).
 import type { KeyBinding } from "../../keymap";
 import type { ReviewKey } from "../keys";
 
@@ -26,7 +28,12 @@ export type CodeAction =
   | "definition"
   | "approve"
   | "request-changes"
+  | "style-diff"
+  | "style-hunks"
+  | "style-tour"
   | "back";
+
+export type HunksAction = "fine" | "nit" | "skip" | "undo" | "more-context" | "in-diff";
 
 export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "]c", action: "next-hunk", label: "next hunk" },
@@ -45,7 +52,20 @@ export const CODE_KEYS: ReviewKey<CodeAction>[] = [
   { keys: "gd", action: "definition", label: "go to definition" },
   { keys: "gA", action: "approve", label: "approve" },
   { keys: "gR", action: "request-changes", label: "request changes" },
+  { keys: "1", action: "style-diff", label: "Diff" },
+  { keys: "2", action: "style-hunks", label: "Hunks" },
+  { keys: "3", action: "style-tour", label: "Tour" },
   { keys: "Escape", action: "back", label: "back to the Pages" },
+];
+
+/** Those of Hunks alone (`HunksView.svelte`), beside all the others. */
+export const HUNKS_KEYS: ReviewKey<HunksAction>[] = [
+  { keys: "a", action: "fine", label: "fine, and on to the next hunk" },
+  { keys: "n", action: "nit", label: "nit on the line" },
+  { keys: "s", action: "skip", label: "skip, and on to the next hunk" },
+  { keys: "u", action: "undo", label: "undo the last fine or skip" },
+  { keys: "e", action: "more-context", label: "more lines around the hunk" },
+  { keys: "f", action: "in-diff", label: "this hunk in Diff" },
 ];
 
 /** Those that work in a file a definition is in (`FileView.svelte`), over the review: `gd` goes on, <esc> back. */

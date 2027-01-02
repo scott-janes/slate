@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Agents' Language servers: each server slate knows, the files
+  // Settings → Agents → Code review's Language servers: each server slate knows, the files
   // it is for and whether it is on this computer, its command (empty: the
   // built-in one) and a switch. slate starts them for code reviews and
   // installs none.
@@ -39,8 +39,8 @@
   const help = (s: LanguageServer) => `${s.extensions.map((e) => `.${e}`).join(" ")} files. ${s.found ?? `No ${set(s.name).command || s.name} on the PATH.`}`;
 </script>
 
-<fieldset>
-  <legend class="mb-2 text-[13px] font-semibold">Language servers</legend>
+<div role="group" aria-labelledby="language-servers">
+  <h4 class="mt-4 mb-2 text-[13px] font-medium" id="language-servers">Language servers</h4>
   <p class="mb-2 text-xs text-chrome-muted">
     Hover in a code review asks these. slate starts the ones a change needs when its code review opens, and never installs one: Help's Code
     reviews says how to get each.
@@ -64,4 +64,4 @@
       </SettingRow>
     {/each}
   </div>
-</fieldset>
+</div>

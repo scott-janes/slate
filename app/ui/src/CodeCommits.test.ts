@@ -6,7 +6,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeCommit, type FakeCodeFile, type FakeComment, type FakeOptions, defaultSettings, fakeBackend } from "./test-fakes";
+import { type FakeCodeCommit, type FakeCodeFile, type FakeComment, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -48,7 +48,7 @@ async function opened(comments: FakeComment[] = [], options: FakeOptions = {}) {
       [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Auth\n",
       [TICKET]: `---\ntype: ticket\nid: TICK-001\nstatus: awaiting-you\nreview_base: ${BASE}\nreview_head: ${HEAD}\n---\n# TICK-001: Login\n`,
     },
-    { mode: "review", codeReviews: { [TICKET]: WHOLE }, codeCommits: { [TICKET]: COMMITS }, codeComments: { [TICKET]: { comments } }, ...options },
+    { mode: "review", settings: diffSettings(), codeReviews: { [TICKET]: WHOLE }, codeCommits: { [TICKET]: COMMITS }, codeComments: { [TICKET]: { comments } }, ...options },
   );
   render(App);
   await userEvent.click(await waitFor(() => screen.getByRole("complementary", { name: "Sidebar" }).querySelector<HTMLElement>("[data-kind=code]") ?? Promise.reject(new Error("no Code row"))));
@@ -108,13 +108,13 @@ describe("By commit", () => {
   it("is kept in the settings, for the next code review", async () => {
     const backend = await byCommit();
     const saved = () => backend.of("save_settings").map((c) => (c.args.settings as { code_review: unknown }).code_review);
-    expect(saved()).toEqual([{ view: "by-commit" }]);
+    expect(saved()).toEqual([{ view: "by-commit", open_in: "diff" }]);
     await userEvent.keyboard("gc");
-    await waitFor(() => expect(saved()).toEqual([{ view: "by-commit" }, { view: "by-file" }]));
+    await waitFor(() => expect(saved()).toEqual([{ view: "by-commit", open_in: "diff" }, { view: "by-file", open_in: "diff" }]));
   });
 
   it("opens so when that is the setting", async () => {
-    const settings = { ...defaultSettings(), code_review: { view: "by-commit" as const } };
+    const settings = diffSettings({ view: "by-commit" });
     const backend = await opened([], { settings });
     await waitFor(() => expect(shown()[0]).toBe("1111111: src/api.ts src/login.ts"));
     expect(backend.of("save_settings")).toHaveLength(0);

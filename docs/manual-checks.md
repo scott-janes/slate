@@ -77,6 +77,12 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     at the top is still there. Reply to one, and send it a second time.
     With the build's terminal still open, the prompt to paste comes up and no
     terminal opens.
+    **Hunks**, which it opens in: go over a ticket with `a`, `s`, `c` and `n`
+    alone. Each hunk starts at its first changed line, a long one scrolls with
+    `j`, and `e` keeps the line in hand on screen. The squares are told apart in
+    a dark and a light theme, and with a few hundred the strip scrolls with the
+    one in hand in view. `1` and `2` stay at the hunk, also one far down a big
+    change or in a folded file.
 13. **Hover in a code review**, on each system, with the real language servers
     (no test has them): for Rust, TypeScript, Svelte, Go and Python, install
     the server as Help says, open a code review with such a file and rest the

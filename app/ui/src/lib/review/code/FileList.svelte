@@ -2,9 +2,10 @@
   // The changed files of a code review: what happened to each, its changed
   // lines, its open comments (in the accent when one holds up Approve) and its
   // viewed tick. A click goes to the file. Read by commit: the commits, each
-  // with its files once it is open. Under them check's report on the code, when
-  // there is one: what it counted, and how many of its findings wait.
+  // with its files once it is open. Under them check's report on the code
+  // (`CheckReport.svelte`).
   import type { CodeFile } from "../../api";
+  import CheckReport from "./CheckReport.svelte";
   import type { CodeStore } from "./codeStore.svelte";
   import { dirOf, nameOf, openTitle, statusOf } from "./files";
   import Viewed from "./Viewed.svelte";
@@ -18,9 +19,6 @@
   const byCommit = $derived(code.commits.on);
   const parts = $derived(code.commits.parts ?? []);
   const viewed = $derived(files.filter((f) => code.isViewed(f)).length);
-
-  const report = $derived(code.review?.check);
-  const waiting = $derived(code.findings.open.length);
 
   let list = $state<HTMLElement>();
   /** The view scrolls it to the file in hand. */
@@ -75,16 +73,7 @@
       {#each files as file, at (file.path)}{@render row(file, at)}{/each}
     {/if}
   </nav>
-  {#if report}
-    <footer class="code-check">
-      <button class="btn btn-quiet btn-sm" title="Open check's report" onclick={() => openPage(report.path)}
-        >{report.findings ? `check: ${report.findings.hard} hard, ${report.findings.soft} soft` : "check's report"}</button
-      >
-      {#if waiting}
-        <button class="btn btn-quiet btn-sm" title="Go to the first finding to keep or dismiss" onclick={() => code.findings.show()}>{waiting} to decide</button>
-      {/if}
-    </footer>
-  {/if}
+  <CheckReport {code} {openPage} />
 </div>
 
 <style>
@@ -100,14 +89,6 @@
     min-height: 0;
     overflow-y: auto;
     padding: 0 6px 8px;
-  }
-  .code-check {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding: 4px 6px;
-    border-top: var(--line);
   }
   .seen .code-name {
     color: var(--chrome-muted);

@@ -9,7 +9,9 @@ version (`make version V=…` sets it everywhere).
   `_config.md`, a build ends in Awaiting you instead of Done, and its card
   opens the code it wrote in REVIEW: the files that changed and their diffs,
   in colour, inline or side by side (`SPC g d`), by file or commit by commit
-  (`gc`).
+  (`gc`). **Hunks**, which it opens in, shows one change at a time: `a` fine,
+  `c` comment, `s` skip, and a summary at the end; `1` and `2` go to Diff and
+  back (Settings → Agents → Code review).
   Comment on a line, a file or all of it, reply, resolve, and tick the files
   you have viewed. **Approve** moves the ticket to Done, listing any open
   comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
@@ -19,7 +21,7 @@ version (`make version V=…` sets it everywhere).
   comments at their lines' new places. What `/sw:check` found and build didn't
   fix is there as dimmed comments to **Keep** or **Dismiss**, with a link to its
   report. Rest the mouse on a name to see its type and docs, from the language
-  server installed for that language (Settings → Agents → Language servers),
+  server installed for that language (Settings → Agents → Code review),
   and cmd-click it (Ctrl on Linux and Windows) to read the file it is defined
   in, and come back. When the repo isn't at the reviewed commit, slate makes a
   worktree for that, and removes it when you approve.

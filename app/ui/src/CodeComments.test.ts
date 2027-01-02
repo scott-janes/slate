@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeFile, type FakeComment, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeCodeFile, type FakeComment, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -36,7 +36,7 @@ async function opened(said: { comments?: FakeComment[]; viewed?: string[] } = {}
       [PLAN]: "---\ntype: plan\nstatus: doing\nstage: specced\n---\n# Auth\n",
       [TICKET]: ticket(),
     },
-    { mode: "review", codeReviews: { [TICKET]: FILES }, codeComments: { [TICKET]: said }, ...options },
+    { mode: "review", settings: diffSettings(), codeReviews: { [TICKET]: FILES }, codeComments: { [TICKET]: said }, ...options },
   );
   render(App);
   await userEvent.click(await waitFor(() => screen.getByRole("complementary", { name: "Sidebar" }).querySelector<HTMLElement>("[data-kind=code]") ?? Promise.reject(new Error("no Code row"))));

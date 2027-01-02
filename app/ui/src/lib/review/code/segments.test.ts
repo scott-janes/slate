@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { CodeFile } from "../../api";
 import { countLines, diffLines } from "../../diff";
 import { inlineRows, sideBySide } from "../rows";
-import { hunkAt, lineAt, pairOf, rowOfLine, segmentsOf, startsOf, stepRow, widestOf } from "./segments";
+import { aroundHunk, hunkAt, hunkNear, lineAt, pairOf, rowOfLine, segmentsOf, startsOf, stepRow, widestOf } from "./segments";
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
 const text = (l: string[]) => l.map((x) => `${x}\n`).join("");
@@ -142,6 +142,22 @@ describe("a code review's file", () => {
       ["rows", 6, 10],
       ["rows", 10, 14],
     ]);
+  });
+
+  it("one hunk alone shows three lines around it, up to the next one; more shows that whole", () => {
+    expect(aroundHunk(changed, 0, 0)).toEqual([6, 15]);
+    expect(aroundHunk(changed, 1, 0)).toEqual([28, 35]);
+    // Row 11 would be in the other hunk.
+    expect(aroundHunk(changed, 1, 17)).toEqual([9, 42]);
+    expect(aroundHunk(changed, 0, 100)).toEqual([0, 42]);
+
+    const close = file(["a", "b", "c", "d"], ["A", "b", "c", "D"]);
+    expect(aroundHunk(close, 0, 0)).toEqual([0, 4]);
+    expect(aroundHunk(close, 1, 0)).toEqual([2, 6]);
+  });
+
+  it("a line is near the hunk it is in, else the closest", () => {
+    expect([0, 9, 11, 21, 22, 31, 41].map((row) => hunkNear(changed, row))).toEqual([0, 0, 0, 0, 1, 1, 1]);
   });
 
   it("the longest line counts only where it shows; tabs and wide characters are wider", () => {

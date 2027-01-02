@@ -6,7 +6,8 @@
   import { dispatchKey, keysOf } from "../../keymap";
   import type { CodeStore } from "./codeStore.svelte";
   import { APPROVE_KEYS } from "./keys";
-  import { type Thread, whereOf } from "./threads";
+  import ThreadLinks from "./ThreadLinks.svelte";
+  import type { Thread } from "./threads";
 
   interface Props {
     code: CodeStore;
@@ -15,9 +16,6 @@
     onclose: () => void;
   }
   let { code, comments, onclose }: Props = $props();
-
-  const where = ({ location }: Thread) =>
-    location === null ? "The whole change" : location.line === null ? location.path : `${location.path}, ${whereOf(location)}`;
 
   function cancel() {
     onclose();
@@ -58,37 +56,10 @@
       <h2 class="pane-title" id="approve-title">Approve with {comments.length === 1 ? "an open comment" : `${comments.length} open comments`}?</h2>
       <p class="mt-0.5 text-xs text-chrome-muted" id="approve-why">Once it is Done, no agent acts on {comments.length === 1 ? "it" : "them"}.</p>
     </header>
-    <ul class="max-h-72 overflow-y-auto border-t border-chrome-border p-1.5" aria-label="Open comments">
-      {#each comments as thread (thread.key)}
-        <li>
-          <button class="row approve-comment" title="Go to this comment" onclick={() => show(thread)}>
-            <span class="approve-where">{where(thread)}</span>
-            <span class="w-full truncate">{thread.comment.text.split("\n")[0]}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <div class="max-h-72 overflow-y-auto border-t border-chrome-border p-1.5"><ThreadLinks label="Open comments" threads={comments} onpick={show} /></div>
     <footer class="flex items-center justify-end gap-2 border-t border-chrome-border px-4 py-3">
       <button class="btn btn-quiet" data-action="code-approve.cancel" onclick={cancel}>Cancel <kbd aria-hidden="true">{keysOf(APPROVE_KEYS, "cancel")}</kbd></button>
       <button class="btn btn-primary" data-action="code-approve.approve" onclick={approve}>Approve anyway <kbd aria-hidden="true">{keysOf(APPROVE_KEYS, "approve")}</kbd></button>
     </footer>
   </div>
 </div>
-
-<style>
-  .approve-comment {
-    height: auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-    padding-block: 6px;
-  }
-  .approve-where {
-    width: 100%;
-    overflow: hidden;
-    color: var(--chrome-muted);
-    font: 11px/16px var(--font-mono);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-</style>

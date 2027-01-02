@@ -77,7 +77,8 @@ The commands and seams are in AGENTS.md; this is the detail.
   what its files were and are, `options.codeComments` what is said about them
   (one starting `check: hard: ` is a finding of check's, whose report is a
   `type: review` Page with that `ticket:`);
-  `options.codeCommits` is its commits and what each changed;
+  `options.codeCommits` is its commits and what each changed; one opens in Hunks
+  unless the settings say Diff (`diffSettings()`);
   `options.changesHeld` is why Request changes starts no agent,
   `options.codeRounds` what changed since the last round and its commit, and a
   comment's `now` where slate-core follows its line to;

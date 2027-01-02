@@ -18,7 +18,7 @@
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import { type MenuItem, scopedItem } from "../actions";
-  import { pressFrom } from "../press";
+  import { pressing } from "../press";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileDiffIcon from "@lucide/svelte/icons/file-diff";
@@ -190,9 +190,6 @@
         separator: i === 3,
       }),
     );
-
-  /** A header button: presses its key on the view, as typed. */
-  const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
 <div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review" bind:this={region}>

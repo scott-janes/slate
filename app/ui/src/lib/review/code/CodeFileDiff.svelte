@@ -3,7 +3,7 @@
   // path, what happened to it, the lines changed, Comment and the viewed
   // tick), what is said on the file as a whole or on lines no longer in it,
   // and its diff. A file with no text to show, or with no changed line, says
-  // why instead.
+  // why instead (`noteOf`).
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import type { CodeFile } from "../../api";
@@ -11,7 +11,8 @@
   import type { Highlights } from "./highlight.svelte";
   import { isLarge } from "./codeStore.svelte";
   import CodeRows from "./CodeRows.svelte";
-  import { dirOf, nameOf, statusOf } from "./files";
+  import FilePath from "./FilePath.svelte";
+  import { noteOf, statusOf } from "./files";
   import Threads from "./Threads.svelte";
   import Viewed from "./Viewed.svelte";
 
@@ -24,27 +25,13 @@
   }
   let { code, file, at, highlights }: Props = $props();
 
-  const NO_TEXT = {
-    binary: "A binary file: slate doesn't show it.",
-    symlink: "A symlink: slate doesn't follow it.",
-    submodule: "A submodule now at another commit.",
-    "too-big": "Too big to show here.",
-  } as const;
-
   const folded = $derived(code.isFolded(file));
   const inHand = $derived(code.file === at);
   const whole = $derived(code.openedOf(file).whole);
   const said = $derived(code.saidOn(at).head);
   const box = $derived(code.boxOn(at));
 
-  /** Instead of a diff, when there is none. */
-  const note = $derived.by(() => {
-    if (file.no_text) return NO_TEXT[file.no_text];
-    if (file.hunks.length) return null;
-    if (file.status === "renamed") return "Renamed, with nothing in it changed.";
-    if (file.status !== "modified") return "An empty file.";
-    return "No line changed: only its mode or line endings.";
-  });
+  const note = $derived(noteOf(file));
 </script>
 
 <section class={["code-file", inHand && "current"]} aria-label={file.path} data-code-file={at}>
@@ -52,10 +39,7 @@
     <button class="titlebar-icon" aria-expanded={!folded} aria-label="{folded ? 'Show' : 'Fold'} {file.path}" onclick={() => code.fold(file, !folded)}>
       {#if folded}<ChevronRightIcon size={14} strokeWidth={1.5} />{:else}<ChevronDownIcon size={14} strokeWidth={1.5} />{/if}
     </button>
-    <span class="code-file-path" title={file.path}>
-      {#if file.old_path}<span class="text-chrome-muted">{`${file.old_path} → `}</span>{/if}<span class="text-chrome-muted">{dirOf(file.path)}</span
-      >{nameOf(file.path)}
-    </span>
+    <FilePath {file} />
     {#if file.status !== "modified"}<span class="badge">{statusOf(file).label}</span>{/if}
     <span class="flex-1"></span>
     {#if file.hunks.length && !folded}
@@ -103,14 +87,6 @@
   }
   .code-file.current .code-file-head {
     box-shadow: inset 2px 0 0 var(--modes-review);
-  }
-  .code-file-path {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font: 12px/16px var(--font-mono);
-    color: var(--chrome-fg);
   }
   .code-file-said {
     border-bottom: var(--line);

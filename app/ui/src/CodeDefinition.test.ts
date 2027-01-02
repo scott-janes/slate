@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import type { Definition } from "./lib/api";
 import { setOs } from "./lib/platform";
-import { type FakeCodeFile, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeCodeFile, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -47,6 +47,7 @@ async function opened(options: FakeOptions = {}) {
     },
     {
       mode: "review",
+      settings: diffSettings(),
       codeReviews: { [ticket(1)]: FILES, [ticket(2)]: FILES },
       codeServers: { paths: [LOGIN] },
       codeHovers: { [`${LOGIN}:1:19`]: [{ kind: "text", text: "A jar" }], "src/jar.rs:321:15": [{ kind: "text", text: "A lid" }] },

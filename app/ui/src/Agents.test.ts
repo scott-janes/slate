@@ -360,6 +360,18 @@ describe("Settings → Agents", () => {
     expect(document.querySelector('[data-setting="sw skills folder"]')).toHaveTextContent("optional: empty uses the skills slate ships");
   });
 
+  it("Code review: what reviews open in, saved beside what is there", async () => {
+    const backend = await openAgents();
+    const group = screen.getByRole("group", { name: "Code review" });
+    const opens = within(group).getByLabelText("Open reviews in");
+    expect(opens).toHaveValue("hunks");
+    expect(within(group).getByRole("group", { name: "Language servers" })).toBeInTheDocument();
+    await userEvent.selectOptions(opens, "The last one you used");
+    await waitFor(() => expect(backend.of("save_settings")).toHaveLength(1));
+    expect(backend.of("save_settings")[0].args.settings).toMatchObject({ code_review: { view: "by-file", open_in: "last" } });
+    expect(opens).toHaveValue("last");
+  });
+
   it("Language servers: what is found, another command and a switch, saved and read back", async () => {
     const backend = await openAgents({ serverPaths: { "rust-analyzer": "/opt/bin/rust-analyzer", "my-svelte": "/opt/bin/my-svelte" } });
     const row = (name: string) => document.querySelector(`[data-setting="${name}"]`) as HTMLElement;

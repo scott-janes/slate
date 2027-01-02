@@ -66,6 +66,7 @@ export const defaultSettings = (): Settings => ({
       "agent-run-options": "ao",
       "agent-panel": "ap",
       "diff-inline": "gd",
+      "review-style": "gv",
       "weekly-review": "tw",
       format: "=",
     },
@@ -79,6 +80,12 @@ export const defaultSettings = (): Settings => ({
   },
   agents: defaultAgents(),
   notifications: defaultNotifications(),
+});
+
+/** Settings with which code reviews open in Diff, not in Hunks as they come. */
+export const diffSettings = (code_review: Partial<Settings["code_review"]> = {}): Settings => ({
+  ...defaultSettings(),
+  code_review: { view: "by-file", open_in: "diff", ...code_review },
 });
 
 export const defaultAgents = (): AgentsSettings => ({
@@ -143,6 +150,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-run-options": "Run with options…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
+  "review-style": "Code review as Diff / Hunks",
   "weekly-review": "Weekly review",
   format: "Format Page",
 };

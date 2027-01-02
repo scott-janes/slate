@@ -49,7 +49,7 @@ pub use page::{
     Comment, Location, Reply, ReviewEdit, ReviewEditError, ReviewPage, Severity, Viewed,
 };
 pub use report::CheckReport;
-pub use settings::{CodeReviewSettings, CodeView};
+pub use settings::{CodeReviewSettings, CodeView, OpenIn, ReviewStyle};
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card
 /// and its comments are never tasks.

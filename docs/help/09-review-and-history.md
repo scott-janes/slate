@@ -54,7 +54,9 @@ has none). From then on:
    it made on the ticket (on the plan, if it has no tickets).
 2. Its card says **Review TICK-001's code**. Click it, or the row marked
    **Code** under its plan in REVIEW's sidebar.
-3. The files that changed are on the left, their diffs on the right. The
+3. It opens on the first change, one at a time: see
+   [One change at a time](#one-change-at-a-time). Or choose **Diff** at the
+   top: the files that changed are on the left, their diffs on the right. The
    buttons above step through the files and the changes. Only the lines
    around a change show: **Show 40 unchanged lines** opens a gap, **Whole
    file** the rest. Deleted files and very large diffs start folded. The
@@ -84,6 +86,36 @@ slate reads the commits from the project's repo on this computer. If it
 says a commit isn't there, run `git fetch` in the repo and choose **Try
 again**. Files not committed are never part of a code review.
 
+### One change at a time
+
+**Diff** and **Hunks** at the top are two ways to look at the same change, and
+you can go from one to the other at any time: you stay at the same place, with
+the same comments and viewed ticks. Hunks fills the view with one change (a
+hunk), the code first, then its tests, then the docs. Under it are:
+
+- **Fine**, **Comment**, **Nit** and **Skip**: what you say of it. The next one
+  comes at once, or when you save the comment.
+- **Undo**: takes back your last Fine or Skip and returns to that change. A
+  saved comment stays.
+- **More lines** around it, and **Whole file**, which shows it in Diff.
+
+Each button shows its key, so you can go through a ticket without the mouse.
+The strip above has a square for each change: ✓ is fine, **–** skipped, **c** has
+a comment of yours, and a dot means it has open comments. Click one to go to
+it.
+
+After the last one, or with **Summary**, you see what you skipped, with a way
+back to it, and your comments. End the review there with **Approve** or
+**Request changes**.
+
+Fine and skip are only for you, in this window: they are not written down,
+don't tick files as viewed, and start again when the agent makes a new commit.
+They hold for **By commit** and after a round too, where it is the same change at
+the same lines.
+
+Settings → Agents → **Code review** has what reviews open in: Hunks, Diff, or the
+last one you used. Tour, beside them at the top, comes in a later version.
+
 ### What a name is
 
 Rest the mouse on a name in the new code to see its type and its docs. The
@@ -107,8 +139,8 @@ you close it. It never installs one:
 | Go | `go install golang.org/x/tools/gopls@latest` |
 | Python | `npm install -g pyright` |
 
-Settings → Agents → **Language servers** shows which are found, and is where to
-set another command for one or switch it off.
+Settings → Agents → **Code review** lists these **Language servers** and which are
+found, and is where to set another command for one or switch it off.
 
 - It needs the code on disk at the change's last commit: the ticket's own
   worktree, or the project's repo folder. If neither is, slate makes a git

@@ -177,6 +177,32 @@ export function startsOf(file: CodeFile): number[] {
   });
 }
 
+/** How many rows a file has, inline. */
+export const rowsOf = (file: CodeFile) => file.hunks.reduce((n, h) => n + h.old.length, headLines(file).length);
+
+/** The rows of each hunk, `from` up to `to`. */
+const spansOf = (file: CodeFile) => startsOf(file).map((from, i) => [from, from + file.hunks[i].old.length + file.hunks[i].new.length] as const);
+
+/** The hunk a row is in, else the nearest one (the first of two as near). */
+export function hunkNear(file: CodeFile, row: number): number {
+  const away = spansOf(file).map(([from, to]) => Math.max(from - row, row - to + 1, 0));
+  return Math.max(0, away.indexOf(Math.min(...away)));
+}
+
+/** The rows that show when only the hunk `at` does: a few unchanged ones on each side, or with `more` that many more, where other hunks are whole. */
+export function aroundHunk(file: CodeFile, at: number, more: number): [number, number] {
+  const spans = spansOf(file);
+  const before = more ? 0 : (spans[at - 1]?.[1] ?? 0);
+  const after = more ? Infinity : (spans[at + 1]?.[0] ?? Infinity);
+  let from = Math.max(spans[at][0] - CONTEXT - more, before);
+  let to = Math.min(spans[at][1] + CONTEXT + more, after, rowsOf(file));
+  for (const [a, b] of spans) {
+    if (a < from && from < b) from = a;
+    if (a < to && to < b) to = b;
+  }
+  return [from, to];
+}
+
 /** The hunk a row is in, else the last one before it (the first, when none is). */
 export function hunkAt(file: CodeFile, row: number): number {
   return Math.max(0, startsOf(file).filter((s) => s <= row).length - 1);

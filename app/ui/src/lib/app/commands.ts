@@ -58,6 +58,12 @@ export function toggleInline(w: AppWindow) {
   else w.review.inline = !w.review.inline;
 }
 
+/** SPC g v: the code review that is open in its next style. */
+export function nextStyle(w: AppWindow) {
+  if (w.mode === "review" && w.codeShown) w.code.styles.next();
+  else w.toasts.info("This goes from Diff to Hunks in a code review: open one first");
+}
+
 /** SPC g g: the Space's full log, in REVIEW's sidebar. */
 export async function showHistory(w: AppWindow) {
   await w.setMode("review");

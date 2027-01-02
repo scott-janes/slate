@@ -27,7 +27,7 @@ import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
-import { APPROVE_KEYS, CODE_KEYS } from "./review/code/keys";
+import { APPROVE_KEYS, CODE_KEYS, HUNKS_KEYS } from "./review/code/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
 import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
@@ -108,6 +108,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   "agent-run-options": ["palette", "which-key", "write-header"],
   "agent-panel": ["palette", "which-key", "write-header", "status-bar"],
   "diff-inline": ["palette", "which-key", "button"],
+  "review-style": ["palette", "which-key", "button"],
   "weekly-review": ["palette", "which-key", "button", "row"],
   format: ["palette", "which-key", "write-header"],
 };
@@ -381,7 +382,7 @@ export const SCOPES: Scope[] = [
   },
   {
     id: "code-review",
-    rows: fromReview(CODE_KEYS),
+    rows: fromReview([...CODE_KEYS, ...HUNKS_KEYS]),
     places: {
       "next-hunk": ["button"],
       "prev-hunk": ["button"],
@@ -399,7 +400,16 @@ export const SCOPES: Scope[] = [
       definition: ["button"],
       approve: ["button"],
       "request-changes": ["button"],
+      "style-diff": ["button"],
+      "style-hunks": ["button"],
+      "style-tour": ["button"],
       back: ["button"],
+      fine: ["button"],
+      nit: ["button"],
+      skip: ["button"],
+      undo: ["button"],
+      "more-context": ["button"],
+      "in-diff": ["button"],
     },
   },
   {

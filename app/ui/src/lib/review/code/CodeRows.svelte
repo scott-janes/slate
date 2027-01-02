@@ -12,7 +12,8 @@
   // have a button to comment on them: in the left half on a removed line as it
   // was, on an unchanged one as it is. A symbol on a line as it is now is asked
   // about when the mouse rests on it (`hovers.svelte.ts`), and a cmd-click goes
-  // to its definition (`definitions.svelte.ts`). What a repository
+  // to its definition (`definitions.svelte.ts`). `around` draws only the lines
+  // around one hunk (Hunks). What a repository
   // holds is shown as text, never as HTML.
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnfoldVerticalIcon from "@lucide/svelte/icons/unfold-vertical";
@@ -22,6 +23,7 @@
   import Lazy from "./Lazy.svelte";
   import type { CodeStore } from "./codeStore.svelte";
   import type { Highlights } from "./highlight.svelte";
+  import type { Around } from "./hunks.svelte";
   import { GAP, ROW, type Segment, heightOf, lineAt, pairOf, rowOfLine, widestOf } from "./segments";
   import { isCmd } from "../../platform";
   import { rowUnder, symbolAt } from "./symbol";
@@ -34,15 +36,17 @@
     /** Its place in the change. */
     at: number;
     highlights: Highlights;
+    /** What to draw of it; default: every hunk. */
+    around?: Around | null;
   }
-  let { code, file, at, highlights }: Props = $props();
+  let { code, file, at, highlights, around = null }: Props = $props();
 
   type Half = "old" | "now";
   /** A line as it is drawn: a row, or half of one. */
   type Line = Pick<InlineRow, "kind" | "hunk" | "text" | "pieces"> & { row: number; numbers: (number | "")[]; was: boolean; n: number; half?: Half };
 
   const split = $derived(code.split);
-  const segments = $derived(code.segmentsAt(at));
+  const segments = $derived(around?.segments ?? code.segmentsAt(at));
   /** Which drawn row an inline row (a line) is in. */
   const drawn = (row: number) => (split ? pairOf(file, row) : row);
   /** What is said under each drawn row. */
@@ -105,12 +109,12 @@
   function click(e: MouseEvent) {
     const row = lineUnder(e)?.row;
     // Not at the end of selecting some of the text.
-    if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row));
+    if (row && (getSelection()?.isCollapsed ?? true)) code.goToLine(at, Number(row), around?.hunk);
     const on = isCmd(e) ? pointedAt(e) : null;
     if (on) void code.definitions.go(on.spot);
   }
   function comment(row: number) {
-    code.goToLine(at, row);
+    code.goToLine(at, row, around?.hunk);
     code.comment();
   }
 </script>
@@ -149,7 +153,7 @@
   aria-label="Changes in {file.path}"
   style:--code-row="{ROW}px"
   style:--code-gap="{GAP}px"
-  style:--code-widest={split ? `${widestOf(file, segments)}ch` : undefined}
+  style:--code-widest={split ? `${widestOf(file, around ? [{ kind: "gap", from: 0, to: around.from }, { kind: "gap", from: around.to, to: Infinity }] : segments)}ch` : undefined}
   style:--code-aside="{aside}px"
   onscroll={(e) => (aside = e.currentTarget.scrollLeft)}
 >

@@ -5,22 +5,25 @@
 // Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
 // what is new since the last round or all of it `round.svelte.ts`, reading it
 // commit by commit `commits.svelte.ts`, check's findings `findings.ts`, what a
-// symbol under the mouse is `hovers.svelte.ts`, and the files its definition
-// was gone to in `definitions.svelte.ts`. slate-core
+// symbol under the mouse is `hovers.svelte.ts`, the files its definition
+// was gone to in `definitions.svelte.ts`, Diff or Hunks `styles.svelte.ts`, and
+// going over it a hunk at a time `hunks.svelte.ts`. slate-core
 // decides what waits, reads git and writes the review's Page (`code_review.rs`).
-import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange } from "../../api";
+import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange, type ReviewStyle } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
 import type { Position } from "../reviewStore.svelte";
-import { type Opened, type Segment, hunkAt, segmentsOf, startsOf, stepRow } from "./segments";
+import { type Opened, type Segment, hunkAt, hunkNear, segmentsOf, startsOf, stepRow } from "./segments";
 import { Approval } from "./approval.svelte";
 import { Changes } from "./changes.svelte";
 import { Commits } from "./commits.svelte";
 import { Definitions } from "./definitions.svelte";
 import { Findings, undecided } from "./findings";
 import { Hovers } from "./hovers.svelte";
-import { isBlank } from "./nit";
+import { Hunks } from "./hunks.svelte";
+import { NIT, isBlank, nitMark } from "./nit";
 import { type Held, Round, rowNear } from "./round.svelte";
+import { Styles } from "./styles.svelte";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
 /** A file with more changed lines than this starts folded. */
@@ -31,6 +34,9 @@ export interface CodeDeps {
   /** Whether the user reads code reviews by commit, and keeping that. */
   byCommit(): boolean;
   setByCommit(on: boolean): void;
+  /** The style a code review opens in, and keeping the one the user chose. */
+  opensIn(): ReviewStyle;
+  styleUsed(style: ReviewStyle): void;
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   report(error: string): void;
   notice(text: string): void;
@@ -107,7 +113,7 @@ export class CodeStore {
     return this.commits.on ? this.commits.threads(diff, this.page.comments, anchors) : threadsOf(diff, this.page.comments, anchors);
   });
   /** Where the box for a new comment is. */
-  private boxPlace = $derived.by((): Place | null => {
+  readonly boxPlace = $derived.by((): Place | null => {
     const box = this.box;
     if (!this.review || !box || !("anchor" in box)) return null;
     return this.commits.on ? this.commits.placeOf(box.anchor) : placeOf(this.review.diff, box.anchor);
@@ -147,6 +153,8 @@ export class CodeStore {
   readonly findings: Findings;
   readonly hovers: Hovers;
   readonly definitions: Definitions;
+  readonly styles: Styles;
+  readonly hunks: Hunks;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
@@ -155,6 +163,8 @@ export class CodeStore {
     this.findings = new Findings(this, deps);
     this.hovers = new Hovers(this, deps);
     this.definitions = new Definitions(this, deps);
+    this.styles = new Styles(this, deps);
+    this.hunks = new Hunks(this, deps);
   }
 
   /** The files shown: the change's, or those of the commits that are open. */
@@ -174,6 +184,7 @@ export class CodeStore {
 
   /** For the status bar: the file in the change (or its commit), the hunk in the file. */
   get position(): Position {
+    if (this.styles.hunks) return { file: null, hunk: this.hunks.position };
     const hunks = this.files[this.file]?.hunks.length;
     const from = this.commits.on ? (this.commits.partOf(this.file)?.from ?? 0) : 0;
     const files = this.diffOf(this.file)?.files.length;
@@ -240,6 +251,7 @@ export class CodeStore {
       this.review = null;
       this.whole = false;
       this.commits.reset();
+      this.styles.reset();
     }
     this.selected = path;
     this.failed = false;
@@ -249,7 +261,7 @@ export class CodeStore {
       if (!newest()) return;
       this.folds = {};
       this.show(review, before);
-      this.take(0);
+      this.take(this.hunks.first);
       this.move = null;
       if (this.commits.on) void this.commits.read();
     } catch (e) {
@@ -277,7 +289,7 @@ export class CodeStore {
       const line = at < 0 || !this.showsRows(at) ? null : (held?.line ?? null);
       const row = line === null ? null : rowNear(this.files[at], line);
       if (moved) return this.arrive(at < 0 ? null : at, row);
-      this.take(Math.max(at, 0));
+      this.take(at < 0 ? this.hunks.first : at);
       this.move = null;
     } catch (e) {
       if (newest()) this.deps.report(message(e));
@@ -286,7 +298,7 @@ export class CodeStore {
 
   /** Takes a file, and a line of it, in hand, and shows it; `null`: the first file, from the top of them all. */
   arrive(at: number | null, row: number | null): void {
-    this.take(at ?? 0);
+    this.take(at ?? this.hunks.first);
     if (at !== null && row !== null) {
       this.fold(this.files[at], false);
       this.goToLine(at, row);
@@ -299,6 +311,7 @@ export class CodeStore {
     this.review = review;
     this.page = review.page;
     this.opened = {};
+    this.hunks.reset();
     this.definitions.reset();
     void this.hovers.open();
     if (before !== this.edited) void this.readPage();
@@ -356,6 +369,7 @@ export class CodeStore {
 
   /** `]c` / `[c`: the next or previous hunk from the line in hand, on into the next or previous file, stopping at the ends. */
   moveHunk(by: 1 | -1): void {
+    if (this.styles.hunks) return this.hunks.step(by);
     const here = this.files[this.file];
     const row = this.row ?? 0;
     const starts = here ? startsOf(here) : [];
@@ -388,6 +402,7 @@ export class CodeStore {
 
   /** `]f` / `[f`: the next or previous file, stopping at the ends. */
   moveFile(by: 1 | -1): void {
+    if (this.styles.hunks) return this.hunks.stepFile(by);
     this.onward(by, () => this.moveFile(by), (at) => {
       this.goTo(at);
       return true;
@@ -406,10 +421,12 @@ export class CodeStore {
     this.file = file;
     this.hunk = hunk;
     this.row = to ? (startsOf(to)[hunk] ?? null) : null;
+    this.hunks.moved();
   }
 
   /** `j` / `k`: the next or previous line shown (side by side too a change's removed lines, then its added ones), on into the next or previous file that shows any, stopping at the ends. */
   moveLine(by: 1 | -1): void {
+    if (this.styles.hunks) return this.hunks.moveLine(by);
     const step = (at: number, row: number | null) => {
       const next = this.showsRows(at) ? stepRow(this.segmentsAt(at, false), row, by) : null;
       if (next !== null) this.goToLine(at, next);
@@ -418,17 +435,19 @@ export class CodeStore {
     if (!step(this.file, this.row)) this.onward(by, () => this.moveLine(by), (at) => step(at, null));
   }
 
-  /** Takes a line in hand. */
-  goToLine(file: number, row: number): void {
+  /** Takes a line in hand, and the hunk it is in or near. */
+  goToLine(file: number, row: number, hunk = (this.styles.hunks ? hunkNear : hunkAt)(this.files[file], row)): void {
     this.file = file;
     this.row = row;
-    this.hunk = hunkAt(this.files[file], row);
+    this.hunk = hunk;
     this.move = { to: "line" };
+    this.hunks.moved();
   }
 
+  /** Hunks shows a folded file's too. */
   private showsRows(at: number): boolean {
     const file = this.files[at];
-    return !!file && !file.no_text && !!file.hunks.length && !this.isFolded(file);
+    return !!file && !file.no_text && !!file.hunks.length && (this.styles.hunks || !this.isFolded(file));
   }
 
   /** What is said on the file at `at`; null: above the files. */
@@ -474,8 +493,11 @@ export class CodeStore {
     const now = this.threads.find((t) => t.key === thread.key);
     if (!now) return;
     const { file, row } = now;
-    if (file === null) this.move = { to: "top" };
-    else if (row === null) this.goTo(file);
+    if (file === null) {
+      // In Hunks the summary has it.
+      if (this.styles.hunks) this.hunks.finish();
+      this.move = { to: "top" };
+    } else if (row === null) this.goTo(file);
     else {
       this.fold(this.files[file], false);
       this.goToLine(file, row);
@@ -492,9 +514,11 @@ export class CodeStore {
     return this.boxPlace?.file === at ? this.boxPlace.row : null;
   }
 
-  /** `c`: a comment on the line in hand, or on its file when no line of that shows. */
-  comment(): void {
+  /** `c`: a comment on the line in hand, or on its file when no line of that shows; `n`: a nit. */
+  comment(nit = false): void {
     this.write(this.file, this.showsRows(this.file) ? this.row : null);
+    if (isBlank(this.draft)) this.draft = nit ? NIT : "";
+    else if (nit && !nitMark(this.draft)) this.draft = NIT + this.draft;
   }
 
   /** `C`: a comment on the whole file at `at`, else the one in hand. */
@@ -553,6 +577,7 @@ export class CodeStore {
     const text = this.draft;
     if (!box || this.saving || isBlank(text)) return;
     this.saving = true;
+    const place = this.boxPlace;
     const done = await ("anchor" in box
       ? this.edit(() => ({ kind: "comment", ...box.anchor, text }))
       : this.change({ key: box.reply }, (id) => ({ kind: "reply", id, text })));
@@ -561,6 +586,7 @@ export class CodeStore {
     delete this.drafts[box.key];
     if ("anchor" in box && this.commits.on) void this.follow();
     if (this.box?.key === box.key) this.box = null;
+    if (place && !this.box) this.hunks.commented(place);
   }
 
   /** Finds where comments made on one commit are in the whole of what is shown, for By file. */

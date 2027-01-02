@@ -33,6 +33,9 @@ export type AppMode = "write" | "plan" | "review" | "insights" | "today";
 /** How tall the Board's cards are (slate-core `session::Density`); kept per window in the session. */
 export type Density = "comfortable" | "compact";
 
+/** How a code review shows the change (slate-core `ReviewStyle`). */
+export type ReviewStyle = "diff" | "hunks";
+
 /** The `[appearance]`, `[editor]`, `[preview]`, `[startup]` and `[keys]` sections of config.toml. */
 export interface Settings {
   appearance: {
@@ -79,8 +82,8 @@ export interface Settings {
   semantic?: { enabled: boolean; model: string };
   /** `[updates]` (slate-core `settings::Updates`): the app looks for a newer slate; a server's `slate mcp` installs one. Left out: both on. */
   updates?: { check: boolean; install_without_app: boolean };
-  /** `[code_review]` (slate-core `CodeReviewSettings`): how a code review opens, and what was changed of the language servers. Left out: the defaults. */
-  code_review?: { view: "by-file" | "by-commit"; servers?: Record<string, ServerSettings> };
+  /** `[code_review]` (slate-core `CodeReviewSettings`): how a code review opens (`last_style` is the one to open in when that is `last`), and what was changed of the language servers. Left out: the defaults. */
+  code_review?: { view: "by-file" | "by-commit"; open_in?: ReviewStyle | "last"; last_style?: ReviewStyle; servers?: Record<string, ServerSettings> };
 }
 
 /** When slate notifies: a Card new to Awaiting you, or an agent run that finished. */

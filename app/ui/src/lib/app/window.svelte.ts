@@ -197,6 +197,14 @@ export class AppWindow {
     space: () => this.space?.name ?? null,
     byCommit: () => this.settings?.settings.code_review?.view === "by-commit",
     setByCommit: (on) => void this.changeSettings((s) => (s.code_review = { ...s.code_review, view: on ? "by-commit" : "by-file" })),
+    opensIn: () => {
+      const { open_in = "hunks", last_style = "hunks" } = this.settings?.settings.code_review ?? {};
+      return open_in === "last" ? last_style : open_in;
+    },
+    styleUsed: (style) => {
+      if (style !== (this.settings?.settings.code_review?.last_style ?? "hunks"))
+        void this.changeSettings((s) => (s.code_review = { view: "by-file", ...s.code_review, last_style: style }));
+    },
     coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),

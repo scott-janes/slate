@@ -174,6 +174,8 @@ pub enum LeaderAction {
     AgentPanel,
     /// REVIEW's diff side by side or inline (`SPC g d`).
     DiffInline,
+    /// A code review's next style: Diff, Hunks (`SPC g v`).
+    ReviewStyle,
     /// Write (or open) this week's review page (`SPC t w`).
     WeeklyReview,
     /// Tidy the open Page with prettier's markdown formatter (`SPC =`).
@@ -181,7 +183,7 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -219,6 +221,7 @@ impl LeaderAction {
         Self::AgentRunOptions,
         Self::AgentPanel,
         Self::DiffInline,
+        Self::ReviewStyle,
         Self::WeeklyReview,
         Self::Format,
     ];
@@ -263,6 +266,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "agent-run-options",
             Self::AgentPanel => "agent-panel",
             Self::DiffInline => "diff-inline",
+            Self::ReviewStyle => "review-style",
             Self::WeeklyReview => "weekly-review",
             Self::Format => "format",
         }
@@ -308,6 +312,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "ao",
             Self::AgentPanel => "ap",
             Self::DiffInline => "gd",
+            Self::ReviewStyle => "gv",
             Self::WeeklyReview => "tw",
             Self::Format => "=",
         }
@@ -356,6 +361,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "Run with options…",
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
+            Self::ReviewStyle => "Code review as Diff / Hunks",
             Self::WeeklyReview => "Weekly review",
             Self::Format => "Format Page",
         }

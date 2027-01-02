@@ -5,7 +5,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeComment, type FakeOptions, fakeBackend } from "./test-fakes";
+import { type FakeComment, type FakeOptions, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -33,6 +33,7 @@ async function opened(comments: FakeComment[] = [], options: FakeOptions = {}) {
     },
     {
       mode: "review",
+      settings: diffSettings(),
       codeReviews: { [TICKET]: [{ path: "src/login.ts", base: "one\n", head: "one\ntwo\n" }] },
       codeComments: { [TICKET]: { comments } },
       ...options,

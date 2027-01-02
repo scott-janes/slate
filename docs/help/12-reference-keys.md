@@ -39,6 +39,7 @@ Keybindings.
 | `SPC g g` | the Space's history |
 | `SPC g s` | sync the Space: pull (fast-forward only), then push |
 | `SPC g d` | REVIEW's diff, or a code review's, inline or side by side |
+| `SPC g v` | a code review as Diff or as Hunks |
 | `SPC ,` or `⌘,` | Settings |
 | `SPC ?` or `F1` | Help, at Start here |
 | `⌘⇧O` | switch Space |
@@ -142,6 +143,7 @@ In a code review:
 
 | Keys | Does |
 |---|---|
+| `1` `2` | as Diff, as Hunks (`3` will be Tour) |
 | `]c` `[c` | next, previous change, over every file |
 | `]f` `[f` | next, previous file |
 | `j` `k` or the arrows | next, previous line |
@@ -157,6 +159,18 @@ In a code review:
 | `gR` | request changes: your open comments go back to the agent (`⌘↩` sends) |
 | `y` `n` | with open comments: approve anyway, or not (`<esc>` too) |
 | `<esc>` | back to the changed Pages |
+
+In Hunks the same keys work, over the changes in its order, where `j` `k` stay
+in the lines shown and `]c` after the last one gives the summary. These too:
+
+| Keys | Does |
+|---|---|
+| `a` | fine, and on to the next |
+| `s` | skip, and on to the next |
+| `n` | a nit on the line; saving it, or a comment, goes on to the next |
+| `u` | undo the last fine or skip, and return to it (a saved comment stays) |
+| `e` | ten more lines on each side, again for more |
+| `f` | show it in Diff |
 
 ## TODAY
 

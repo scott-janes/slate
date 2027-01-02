@@ -65,6 +65,11 @@ export class Commits {
     return this.list?.more ?? 0;
   }
 
+  /** One that is open is still being read. */
+  get reads(): boolean {
+    return !!this.parts?.some((p) => p.open && !p.diff);
+  }
+
   /** The commit a file is of; null: it is one of the whole change's. */
   shaOf(file: CodeFile): string | null {
     return this.shas.get(file) ?? null;
