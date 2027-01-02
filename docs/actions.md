@@ -194,7 +194,7 @@ button under the code (`c` too):
 | `s` | `code-review.skip` | skip, and on to the next hunk | Skip |
 | `u` | `code-review.undo` | undo the last fine or skip | Undo |
 | `e` | `code-review.more-context` | more lines around the hunk | More lines |
-| `f` | `code-review.in-diff` | this hunk in Diff | Whole file |
+| `f` | `code-review.in-diff` | this hunk in Diff | Show in Diff |
 
 In the Tour `j` `k` are `TOUR_KEYS` and the arrows alone go over the lines; `n`
 and the rest work too, the moves over the changes of the step:

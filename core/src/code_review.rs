@@ -355,7 +355,7 @@ impl Space {
     }
 
     /// [`Space::waits_for_code_review`] as the Page is on disk.
-    pub(crate) fn awaits_code_review(&self, path: &str) -> bool {
+    pub fn awaits_code_review(&self, path: &str) -> bool {
         self.read(path).is_ok_and(|page| {
             self.waits_for_code_review(&self.project_map(), page.path(), page.text())
         })

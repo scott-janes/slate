@@ -132,7 +132,7 @@ describe("the style switch", () => {
   it("f shows the hunk in Diff, which isn't the style used from then on", async () => {
     const backend = await opened();
     await userEvent.keyboard("]c");
-    await userEvent.click(key(/^Whole file/));
+    await userEvent.click(key(/^Show in Diff/));
     expect(pressed()).toEqual(["Diff"]);
     expect(inHand()).toBe("line 40");
     expect(savedStyles(backend)).toEqual([]);

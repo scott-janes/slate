@@ -1,11 +1,13 @@
 <script lang="ts">
-  // After Hunks' last change, or the Tour's last step: what became of them, with a way back to those
-  // skipped or not looked at, the comments that will go to the agent, the two
-  // ways to end the review, and what is on the whole change.
+  // After Hunks' last change, or the Tour's last step: what became of them,
+  // with a way back to those skipped or not looked at, the comments that will
+  // go to the agent, the two ways to end the review, and what is on the whole
+  // change.
   import type { Snippet } from "svelte";
   import CheckReport from "./CheckReport.svelte";
   import type { CodeStore } from "./codeStore.svelte";
   import EndButtons from "./EndButtons.svelte";
+  import { many } from "./files";
   import ThreadLinks from "./ThreadLinks.svelte";
 
   interface Props {
@@ -16,7 +18,6 @@
   let { code, openPage, onChange }: Props = $props();
   const hunks = $derived(code.hunks);
   const mine = $derived(code.threads.filter((t) => t.comment.for_agent));
-  const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
 <section class="summary" aria-label="Summary">

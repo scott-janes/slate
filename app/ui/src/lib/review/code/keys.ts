@@ -1,11 +1,11 @@
 // The Code view's keys: `]c` `[c` walk the hunks over every file, `]f` `[f`
 // the files, `j` `k` (and the arrows) the lines; `c` comments on the line in
-// hand, `C` on its file, `v` ticks the file as viewed, `gk` `gx`
-// keep and dismiss check's finding there, `1` `2` `3` go to a style (`SPC g v`
-// to the next), `gw`
-// shows what is new since the last review or the whole change, `gc` the
-// files or the commits, `gd` the definition of the symbol in hand, `gA`
-// approves it all, `gR` asks the agent for changes, <esc> goes back to REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
+// hand, `C` on its file, `v` ticks the file as viewed, `gk` `gx` keep and
+// dismiss check's finding there, `1` `2` `3` go to a style (`SPC g v` to the
+// next), `gw` shows what is new since the last review or the whole change,
+// `gc` the files or the commits, `gd` the definition of the symbol in hand,
+// `gA` approves it all, `gR` asks the agent for changes, <esc> goes back to
+// REVIEW's Pages. Buttons and rows do the same; `reviewKeys` (`../keys.ts`)
 // runs the keys. In Hunks they work too, over the changes in its order, with
 // some of its own (`HUNKS_KEYS`); in the Tour `j` `k` go from step to step, and
 // the arrows alone over the lines (`TOUR_KEYS`).

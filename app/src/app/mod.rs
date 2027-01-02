@@ -199,6 +199,14 @@ impl State {
             .ok_or_else(|| format!("window `{label}` has no Space"))
     }
 
+    /// Ends every program slate started and waits for, as it quits: agents,
+    /// language servers and tours' writers.
+    fn stop_programs(&self) {
+        self.agents.stop_all();
+        self.servers.stop_all();
+        self.tours.stop_all();
+    }
+
     /// Saves the windows as the session, holding the windows' lock from
     /// the snapshot to the write so an older snapshot can't land last.
     fn save_session(&self) {

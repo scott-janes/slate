@@ -5,12 +5,12 @@
 // Approving it is `approval.svelte.ts`, asking for changes `changes.svelte.ts`,
 // what is new since the last round or all of it `round.svelte.ts`, reading it
 // commit by commit `commits.svelte.ts`, check's findings `findings.ts`, what a
-// symbol under the mouse is `hovers.svelte.ts`, the files its definition
-// was gone to in `definitions.svelte.ts`, Diff, Hunks or Tour `styles.svelte.ts`,
-// going over it a hunk at a time `hunks.svelte.ts`, the steps its build
-// wrote `tour.svelte.ts`, and how it stands when another model writes those
-// `tourWriter.svelte.ts`. slate-core
-// decides what waits, reads git and writes the review's Page (`code_review.rs`).
+// symbol under the mouse is `hovers.svelte.ts`, the files opened to see where
+// one is defined `definitions.svelte.ts`, Diff, Hunks or Tour
+// `styles.svelte.ts`, going over it a hunk at a time `hunks.svelte.ts`, the
+// steps its build wrote `tour.svelte.ts`, and how it stands when another model
+// writes those `tourWriter.svelte.ts`. slate-core decides what waits, reads
+// git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange, type ReviewStyle } from "../../api";
 import { latest } from "../../latest";
 import { message } from "../../pageSession.svelte";
@@ -263,11 +263,7 @@ export class CodeStore {
     if (!space) return;
     const newest = this.opens.start();
     if (this.selected !== path) {
-      if (this.selected) this.hovers.close();
-      this.definitions.reset();
-      this.review = null;
-      this.whole = false;
-      this.commits.reset();
+      this.leave();
       this.styles.reset();
     }
     this.selected = path;
@@ -347,13 +343,20 @@ export class CodeStore {
   /** Back to REVIEW's Pages. */
   close(): void {
     this.opens.start();
-    if (this.selected) this.hovers.close();
-    this.definitions.reset();
+    this.leave();
     this.selected = null;
-    this.whole = false;
-    this.review = null;
     this.failed = false;
-    this.box = null;
+  }
+
+  /** Puts away what belongs to the review that was open: it, its box (the draft is kept) and what was asked about it. */
+  private leave(): void {
+    if (this.selected) this.hovers.close();
+    this.closeBox();
+    this.approval.cancel();
+    this.changes.cancel();
+    this.definitions.reset();
+    this.review = null;
+    this.whole = false;
     this.commits.reset();
   }
 

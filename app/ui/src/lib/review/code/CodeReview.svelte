@@ -3,17 +3,18 @@
   // its project's repository, from the commit before its first to its last, or
   // after a round only what is new since (`gw` goes from one to the other).
   // The files on the left, their diffs on the right (inline, or side by side
-  // with `SPC g d`), or the commits, each with its files
-  // (`gc`, `CommitList.svelte`), with what has
-  // been said about them: under a line, in a file's header, or above the
-  // files. `]c` `[c` walk the hunks over every file, `]f` `[f` the files, `j`
-  // `k` the lines; `c` comments on the line in hand, `C` on its file, `v`
-  // ticks it as viewed, `gk` `gx` keep and dismiss a finding of check's; `gd` (or a cmd-click) opens the file
-  // the symbol in hand is defined in, over all this (`FileView.svelte`), where <esc> comes back; `gA` approves it all (`Approve.svelte` asks first when
-  // comments are open), `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. All that is its Diff style;
-  // `SPC g v`, `1`, `2` and `3` go to Hunks (`HunksView.svelte`) and Tour
-  // (`TourView.svelte`) and back, at the same hunk. The state is the
-  // window's `CodeStore` (`ctx.code`).
+  // with `SPC g d`), or the commits, each with its files (`gc`,
+  // `CommitList.svelte`), with what has been said about them: under a line, in
+  // a file's header, or above the files. `]c` `[c` walk the hunks over every
+  // file, `]f` `[f` the files, `j` `k` the lines; `c` comments on the line in
+  // hand, `C` on its file, `v` ticks it as viewed, `gk` `gx` keep and dismiss a
+  // finding of check's; `gd` (or a cmd-click) opens the file the symbol in hand
+  // is defined in, over all this (`FileView.svelte`), where <esc> comes back;
+  // `gA` approves it all (`Approve.svelte` asks first when comments are open),
+  // `gR` sends it back to its agent; <esc> goes back to REVIEW's Pages. All that
+  // is its Diff style; `SPC g v`, `1`, `2` and `3` go to Hunks
+  // (`HunksView.svelte`) and Tour (`TourView.svelte`) and back, at the same
+  // hunk. The state is the window's `CodeStore` (`ctx.code`).
   import { tick, untrack } from "svelte";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";

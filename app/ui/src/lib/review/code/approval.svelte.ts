@@ -33,9 +33,11 @@ export class Approval {
   /** `gA`: approves, asking first when comments hold it up. */
   async start(): Promise<void> {
     if (this.code.leaving || this.asking || this.code.unsaved()) return;
+    const open = this.code.selected;
     await this.code.settled();
     const review = this.code.review;
-    if (!review || this.code.leaving) return;
+    // Another was opened meanwhile.
+    if (!review || review.entry.path !== open || this.code.leaving) return;
     const { path, title, range } = review.entry;
     const asked = { path, title, range, comments: this.code.blocking };
     if (asked.comments.length) this.asked = asked;

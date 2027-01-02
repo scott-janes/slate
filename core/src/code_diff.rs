@@ -242,11 +242,11 @@ fn read_between(
     let mut shown = Vec::with_capacity(listed.len());
     for (at, (file, size)) in listed.into_iter().zip(sizes).enumerate() {
         let size = size?;
-        total += size;
-        let too_big = at >= MAX_FILES || size > MAX_FILE || total > MAX_CHANGE;
-        if size > MAX_FILE {
-            total -= size;
+        let alone = size > MAX_FILE;
+        if !alone {
+            total += size;
         }
+        let too_big = at >= MAX_FILES || alone || total > MAX_CHANGE;
         let no_text = file.no_text().or(too_big.then_some(NoText::TooBig));
         shown.push((file, no_text));
     }

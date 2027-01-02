@@ -99,6 +99,23 @@ impl Tours {
         }
     }
 
+    /// Whether one of the Page at `path` is being written.
+    fn writing(&self, space: &str, path: &str) -> bool {
+        let key = (space.to_string(), path.to_string());
+        let asked = self.asked.locked();
+        let state = asked.get(&key).map(|t| &t.state);
+        matches!(state, Some(TourState::Writing(_)))
+    }
+
+    /// Ends the one of the Page at `path`.
+    fn stop(&self, space: &str, path: &str) {
+        let key = (space.to_string(), path.to_string());
+        let tour = self.asked.locked().remove(&key);
+        if let Some(TourState::Writing(Some(program))) = tour.map(|t| t.state) {
+            program.stop();
+        }
+    }
+
     /// Ends every program, as slate quits.
     pub fn stop_all(&self) {
         for (_, tour) in self.asked.locked().drain() {
@@ -163,6 +180,17 @@ impl WindowSpace<'_> {
             }
         };
         paths.into_iter().filter_map(due).collect()
+    }
+
+    /// Ends the tours being written of the Pages of `batch` that don't wait
+    /// for their code review any more: approved, sent back or moved by hand.
+    pub fn end_tours(&self, batch: &PageChanges, tours: &Tours) {
+        for Change { path, .. } in &batch.changes {
+            let over = || self.with(|space| Ok(!space.awaits_code_review(path)));
+            if tours.writing(self.space, path) && over().unwrap_or(false) {
+                tours.stop(self.space, path);
+            }
+        }
     }
 
     /// Has the tour of `run` ([`Tours::start`]) written, when its turn comes,
@@ -284,14 +312,17 @@ pub(super) fn write_tour_soon<R: tauri::Runtime>(
     });
 }
 
-/// After a change in a Space: has the tours written that are due now.
+/// After a change in a Space: ends the tours nobody waits for any more, and
+/// has those written that are due now.
 pub(super) fn write_tours_due<R: tauri::Runtime>(
     handle: &tauri::AppHandle<R>,
     batch: &PageChanges,
 ) {
     use tauri::Manager;
     let state = handle.state::<State>();
-    let due = WindowSpace::new(&state.config, &batch.space, None).tours_due(Some(batch));
+    let ws = WindowSpace::new(&state.config, &batch.space, None);
+    ws.end_tours(batch, &state.tours);
+    let due = ws.tours_due(Some(batch));
     for (path, head) in due {
         write_tour_soon(handle, batch.space.clone(), path, head);
     }

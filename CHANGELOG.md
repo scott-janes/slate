@@ -5,30 +5,24 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
-- **Code review in slate:** with `on` in a project's `Code review` column in
-  `_config.md`, a build ends in Awaiting you instead of Done, and its card
-  opens the code it wrote in REVIEW: the files that changed and their diffs,
-  in colour, inline or side by side (`SPC g d`), by file or commit by commit
-  (`gc`). **Hunks**, which it opens in, shows one change at a time: `a` fine,
-  `c` comment, `s` skip, and a summary at the end. **Tour** goes step by step
-  through what the agent wrote of its change, why before what, and a big one
-  opens in it. Settings → Agents → Steps → **Tour** has another, cheaper model
-  write it, which is sent the code. `1` `2` `3` go from one to another (Settings → Agents → Code
-  review).
-  Comment on a line, a file or all of it, reply, resolve, and tick the files
-  you have viewed. **Approve** moves the ticket to Done, listing any open
-  comments first; a comment marked **Nit** (`NBD:`) is only a suggestion and
-  never holds it up. **Request changes** sends your comments to the agent
-  session that built it, which fixes or answers each one and hands the ticket
-  back. The next round opens on what changed since your last review, with your
-  comments at their lines' new places. What `/sw:check` found and build didn't
-  fix is there as dimmed comments to **Keep** or **Dismiss**, with a link to its
-  report. Rest the mouse on a name to see its type and docs, from the language
-  server installed for that language (Settings → Agents → Code review),
-  and cmd-click it (Ctrl on Linux and Windows) to read the file it is defined
-  in, and come back. When the repo isn't at the reviewed commit, slate makes a
-  worktree for that, and removes it when you approve.
-  The comments are on a Page in the plan's `reviews` folder. Off unless you turn it on.
+- **Code review in slate:** read the code an agent built before it counts as
+  done. Write `on` in a project's `Code review` column in `_config.md`, and its
+  builds end in Awaiting you; the card opens the change in REVIEW.
+  - Three ways to read it, on `1` `2` `3`: **Diff** has the files and all that
+    changed in them, **Hunks** one change at a time, and **Tour** the steps in
+    which the agent explains it (or another, cheaper model you pick in Settings,
+    which is sent the code). By file or commit by commit, inline or side by
+    side.
+  - Comment on a line, a file or all of it; a **Nit** never holds the ticket up.
+    What `/sw:check` found and build left is there to keep or dismiss.
+  - **Approve** moves the ticket to Done. **Request changes** sends your
+    comments to the session that built it, and the next round opens on what is
+    new since.
+  - Rest the mouse on a name for its type and docs, and cmd-click it (Ctrl on
+    Linux and Windows) to see where it is defined, if the language's server is
+    installed.
+
+  Off unless you turn it on. Help → Review and history has the rest.
 
 ## 0.4.0 — 2026-12-31
 

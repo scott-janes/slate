@@ -603,7 +603,9 @@ is `space-format/` (start at its `index.md`).
     slate's start (`look_for_tours`, for what was built while it was closed)
     and by `write_code_tour`. The program runs through `crate::agent::ask` in
     an empty temp folder, for at most 10 minutes, and ends when another commit
-    is to be reviewed or slate quits. It is in no run log, session or activity.
+    is to be reviewed, the Page no longer waits for its review (approved, sent
+    back or moved by hand), or slate quits. It is in no run log, session or
+    activity.
     Why one failed is kept until slate quits (`code_tour`); the `code-tour`
     event says to ask again.
   - `review_run.rs` Request changes' run (`request_code_changes`), beside

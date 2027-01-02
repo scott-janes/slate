@@ -482,11 +482,9 @@ pub fn run(
             tauri::RunEvent::ExitRequested { .. } => {
                 app.state::<State>().quitting.store(true, Ordering::Relaxed);
             }
-            // Quitting ends every agent process; the next run resumes by id.
+            // The next run of an agent resumes by id.
             tauri::RunEvent::Exit => {
-                app.state::<State>().agents.stop_all();
-                app.state::<State>().servers.stop_all();
-                app.state::<State>().tours.stop_all();
+                app.state::<State>().stop_programs();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);
             }

@@ -1,12 +1,12 @@
 <script lang="ts">
   // The code review that is open in the Hunks style: one change at a time,
   // over the whole view (`HunkFile.svelte`), with what its step in the Tour is
-  // called above it. The strip (`HunkStrip.svelte`)
-  // has them all; `a` says it is fine and `s` skips it, `c` and `n` comment on
-  // the line in hand, and each goes on to the next; `u` takes the last verdict
-  // back, `e` shows more around it, `f` shows it in Diff. After the last one
-  // comes the summary (`HunksSummary.svelte`), with what is on the whole change.
-  // The state is `code.hunks`.
+  // called above it. The strip (`HunkStrip.svelte`) has them all; `a` says it is
+  // fine and `s` skips it, `c` and `n` comment on the line in hand, and each
+  // goes on to the next; `u` takes the last verdict back, `e` shows more around
+  // it, `f` shows it in Diff. After the last one comes the summary
+  // (`HunksSummary.svelte`), with what is on the whole change. The state is
+  // `code.hunks`.
   import { type Snippet, tick } from "svelte";
   import { pressing } from "../../press";
   import Bar from "./Bar.svelte";
@@ -74,7 +74,7 @@
     <button class="btn btn-quiet btn-sm" data-action="code-review.undo" title="Take back the last Fine or Skip, and return to it (u)" onclick={pressing("u")}>Undo <kbd>u</kbd></button>
     <span class="flex-1"></span>
     <button class="btn btn-quiet btn-sm" data-action="code-review.more-context" title="Show more lines around it (e)" disabled={off || hunks.whole} onclick={pressing("e")}>More lines <kbd>e</kbd></button>
-    <button class="btn btn-quiet btn-sm" data-action="code-review.in-diff" title="Show it in its file, in Diff (f)" disabled={off} onclick={pressing("f")}>Whole file <kbd>f</kbd></button>
+    <button class="btn btn-quiet btn-sm" data-action="code-review.in-diff" title="Show it in its file (f)" disabled={off} onclick={pressing("f")}>Show in Diff <kbd>f</kbd></button>
   </Bar>
 {/if}
 

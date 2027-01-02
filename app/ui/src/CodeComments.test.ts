@@ -321,6 +321,31 @@ describe("threads", () => {
   });
 });
 
+describe("another code review", () => {
+  const OTHER = TICKET.replace("001-login", "002-logout");
+  const other = ticket().replace("TICK-001", "TICK-002").replace("TICK-001: Login", "TICK-002: Logout");
+
+  it("doesn't get the comment being written on the one before, which is kept", async () => {
+    const backend = await opened({}, { codeReviews: { [TICKET]: FILES, [OTHER]: FILES } });
+    await backend.outside({ [OTHER]: other });
+    await userEvent.click(screen.getByTitle("Comment on the whole change"));
+    await userEvent.type(await box("Comment on the whole change"), "On the login");
+    const rows = () => [...screen.getByRole("complementary", { name: "Sidebar" }).querySelectorAll<HTMLElement>("[data-kind=code]")];
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await userEvent.click(rows()[1]);
+    await waitFor(() => expect(backend.of("code_review").at(-1)!.args.path).toBe(OTHER));
+    await screen.findByRole("region", { name: "src/login.ts" });
+    expect(screen.queryByRole("textbox", { name: "Comment on the whole change" })).toBeNull();
+    expect(await screen.findByText(/isn't saved yet/)).toBeInTheDocument();
+
+    await userEvent.click(rows()[0]);
+    await waitFor(() => expect(backend.of("code_review").at(-1)!.args.path).toBe(TICKET));
+    await screen.findByRole("region", { name: "src/login.ts" });
+    await userEvent.click(screen.getByTitle("Comment on the whole change"));
+    expect(await box("Comment on the whole change")).toHaveValue("On the login");
+  });
+});
+
 describe("the viewed tick", () => {
   it("v ticks the file in hand, which folds it; the list and the header tick too", async () => {
     const backend = await opened();

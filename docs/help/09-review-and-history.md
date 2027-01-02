@@ -97,7 +97,7 @@ hunk), the code first, then its tests, then the docs. Under it are:
   comes at once, or when you save the comment.
 - **Undo**: takes back your last Fine or Skip and returns to that change. A
   saved comment stays.
-- **More lines** around it, and **Whole file**, which shows it in Diff.
+- **More lines** around it, and **Show in Diff**, which shows it in its file.
 
 Each button shows its key, so you can go through a ticket without the mouse.
 The strip above has a square for each change: ✓ is fine, **–** skipped, **c** has

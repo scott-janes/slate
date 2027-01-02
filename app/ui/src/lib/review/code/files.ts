@@ -14,10 +14,13 @@ const STATUS: Record<CodeFile["status"], { letter: string; label: string; color:
   renamed: { letter: "R", label: "renamed", color: "var(--chrome-accent)" },
 };
 
+/** "1 hunk", "2 hunks" */
+export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 /** "3 open comments, 1 a nit" */
 export function openTitle({ open, blocking }: { open: number; blocking: number }): string {
   const nits = open - blocking;
-  return `${open} open ${open === 1 ? "comment" : "comments"}${nits ? `, ${nits} ${nits === 1 ? "a nit" : "nits"}` : ""}`;
+  return `${many(open, "open comment")}${nits ? `, ${nits} ${nits === 1 ? "a nit" : "nits"}` : ""}`;
 }
 
 export const statusOf = (file: CodeFile) => STATUS[file.status];

@@ -280,6 +280,44 @@ fn a_tour_for_an_older_commit_is_dropped() {
 }
 
 #[test]
+fn a_tour_ends_with_its_review() {
+    let root = tempfile::tempdir().unwrap();
+    let (config, env) = with_writer(root.path());
+    let env = env_with_tools(env);
+    claude(root.path(), "sleep 300", TOLD);
+    let notes = notes(&config);
+    let tours = Tours::default();
+    let batch = PageChanges {
+        space: "notes".into(),
+        changes: vec![change(TICKET, ChangeKind::Changed, Origin::Own)],
+    };
+    let head = notes.review_head(TICKET).unwrap();
+    let run = tours.start("notes", TICKET, &head).unwrap();
+    std::thread::scope(|s| {
+        let writing = s.spawn(|| notes.write_tour(TICKET, run, &tours, &env, today(), LONG));
+        let until = Instant::now() + LONG;
+        while asked(root.path()).is_empty() {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // It still waits: the change was of something else.
+        notes.end_tours(&batch, &tours);
+        assert!(notes.code_tour(TICKET, &tours).unwrap().writing);
+
+        // Approved, sent back or moved by hand.
+        let ticket = root.path().join("notes").join(TICKET);
+        let text = std::fs::read_to_string(&ticket).unwrap();
+        std::fs::write(ticket, text.replace("awaiting-you", "done")).unwrap();
+        notes.end_tours(&batch, &tours);
+        assert_eq!(writing.join().unwrap(), None);
+    });
+    assert_eq!(
+        notes.code_tour(TICKET, &tours).unwrap(),
+        TourView::default()
+    );
+}
+
+#[test]
 fn a_failure_says_why_and_changes_nothing() {
     let root = tempfile::tempdir().unwrap();
     let (config, env) = with_writer(root.path());

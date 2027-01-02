@@ -6,6 +6,7 @@
   import Bar from "./Bar.svelte";
   import { pressing } from "../../press";
   import type { CodeStore } from "./codeStore.svelte";
+  import { many } from "./files";
   import type { State } from "./hunks.svelte";
 
   let { code }: { code: CodeStore } = $props();
@@ -16,7 +17,7 @@
 
   function name(at: number): string {
     const open = hunks.openOn(at);
-    return `${hunks.all[at].where}: ${SAYS[hunks.states[at]]}${open ? `, ${open} open ${open === 1 ? "comment" : "comments"}` : ""}`;
+    return `${hunks.all[at].where}: ${SAYS[hunks.states[at]]}${open ? `, ${many(open, "open comment")}` : ""}`;
   }
 
   let strip = $state<HTMLElement>();
@@ -43,7 +44,7 @@
   <span class="strip-at" data-testid="hunk-at">{hunks.done ? "" : `${hunks.at + 1} of `}{hunks.all.length}</span>
   {#if hunks.closed.length}
     <button class="btn btn-quiet btn-sm" title="Their hunks come after these: going on past the last one opens the next commit too" onclick={() => hunks.openCommit()}
-      >{hunks.closed.length} more {hunks.closed.length === 1 ? "commit" : "commits"}</button
+      >{many(hunks.closed.length, "more commit")}</button
     >
   {/if}
   <span class="flex-1"></span>

@@ -149,4 +149,34 @@ describe("Approve", () => {
     expect(view()).not.toBeNull();
     expect(screen.queryByText(/isn't waiting for a code review any more/)).toBeNull();
   });
+
+  it("its question goes with the review, and isn't there when that opens again", async () => {
+    const backend = await opened([WHY]);
+    await userEvent.keyboard("gA");
+    await question();
+    await backend.outside({ [TICKET]: ticket().replace("awaiting-you", "doing") });
+    await waitFor(() => expect(view()).toBeNull());
+    await backend.outside({ [TICKET]: ticket("b".repeat(40)) });
+    await userEvent.click(await waitFor(() => row() ?? Promise.reject(new Error("no Code row"))));
+    await screen.findByRole("region", { name: "src/login.ts" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("approves the review it was pressed in, not one opened while a comment was being saved", async () => {
+    const other = TICKET.replace("001-login", "002-logout");
+    const files = [{ path: "src/login.ts", base: "one\n", head: "one\ntwo\n" }];
+    const backend = await opened([], { codeReviews: { [TICKET]: files, [other]: files } });
+    await backend.outside({ [other]: ticket().replaceAll("TICK-001", "TICK-002") });
+    const rows = () => [...screen.getByRole("complementary", { name: "Sidebar" }).querySelectorAll<HTMLElement>("[data-kind=code]")];
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const release = backend.hold("edit_code_review");
+    await userEvent.keyboard("vgA");
+    await userEvent.click(rows()[1]);
+    await waitFor(() => expect(backend.of("code_review").at(-1)!.args.path).toBe(other));
+    await screen.findByRole("region", { name: "src/login.ts" });
+    release();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent(backend)).toEqual([]);
+    expect(view()).not.toBeNull();
+  });
 });

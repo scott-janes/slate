@@ -34,9 +34,9 @@ pub struct Worktree {
     pub created: bool,
 }
 
-/// What removing worktrees did: the worktrees it removed (merged
-/// ones with their branches), those it kept for their uncommitted changes, and what
-/// failed (it goes on past each).
+/// What removing worktrees did: those it removed (merged ones with their
+/// branches), those it kept for their uncommitted changes, and what failed
+/// (it goes on past each).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct WorktreeSweep {
     pub removed: Vec<PathBuf>,

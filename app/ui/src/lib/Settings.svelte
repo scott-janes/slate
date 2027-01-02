@@ -263,8 +263,11 @@
       const part = section;
       save((n) => {
         Object.assign(n, { [part]: $state.snapshot(d[part]) });
-        // They are in that section too.
-        if (part === "agents") delete n.code_review?.servers;
+        // Code reviews are in that section too, but for how the last one was read.
+        if (part === "agents" && n.code_review) {
+          const { view, last_style } = n.code_review;
+          n.code_review = { view, last_style };
+        }
       });
     }
   }

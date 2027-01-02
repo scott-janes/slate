@@ -3,6 +3,7 @@
   // change. ⌘↵ sends, <esc> closes the box and keeps the note.
   import { isCmd, keysHere } from "../../platform";
   import type { CodeStore } from "./codeStore.svelte";
+  import { many } from "./files";
   import { undecided } from "./findings";
   import { isBlank } from "./nit";
 
@@ -13,7 +14,6 @@
   }
   let { code, onclose }: Props = $props();
 
-  const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const nits = $derived(code.forAgent.filter((c) => c.nit).length);
   const comments = $derived(code.forAgent.length - nits);
   /** Open, with the agent's answer last. */

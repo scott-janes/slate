@@ -133,4 +133,16 @@ describe("Request changes", () => {
     expect(await screen.findByText("Save the comment you're writing first, or cancel it")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("its box goes with the review, and isn't there when that opens again", async () => {
+    const backend = await opened([WHY]);
+    await userEvent.keyboard("gR");
+    await box();
+    await backend.outside({ [TICKET]: ticket().replace("awaiting-you", "done") });
+    await waitFor(() => expect(view()).toBeNull());
+    await backend.outside({ [TICKET]: ticket("b".repeat(40)) });
+    await userEvent.click(await waitFor(() => row() ?? Promise.reject(new Error("no Code row"))));
+    await screen.findByRole("region", { name: "src/login.ts" });
+    expect(screen.queryByRole("dialog", { name: "Request changes" })).toBeNull();
+  });
 });
