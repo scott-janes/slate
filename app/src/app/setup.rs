@@ -176,6 +176,7 @@ pub fn run(
                 crate::repo::REPO_STATUS_TTL,
             ),
             starting: Mutex::default(),
+            writing: Turns::default(),
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
@@ -430,7 +431,7 @@ pub fn run(
             commands::pages::copy_link,
             commands::pages::save_image,
             commands::pages::page_image,
-            commands::pages::for_claude,
+            commands::pages::copy_for_agent,
             commands::pages::open_link,
             commands::pages::open_external,
             commands::agents::agents,
@@ -484,6 +485,7 @@ pub fn run(
             }
             // The next run of an agent resumes by id.
             tauri::RunEvent::Exit => {
+                super::writes::finish_writing(&app.state::<State>());
                 app.state::<State>().stop_programs();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);

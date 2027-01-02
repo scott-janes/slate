@@ -33,6 +33,7 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const settings = F.settings.agents ?? defaultAgents();
       return {
         settings,
+        computer: "Laptop",
         agents: (["claude", "opencode", "t3"] as const).map((name) => ({
           name,
           label: { claude: "Claude Code", opencode: "OpenCode", t3: "T3 Code" }[name],
@@ -195,9 +196,8 @@ export function agentsCommands(F: FakeState, cmd: string, args: Record<string, u
       const space = F.shown(args.space);
       const path = args.path as string;
       const agent = (args.agent as AgentKind | null) ?? F.settings.agents?.default ?? "claude";
-      const root = F.spaces.find((s) => s.name === space)!.path;
-      const step = fakeNextStep(root, path, F.pagesOf(space)[path] ?? "", agent);
-      if (!step) throw `Copy for Claude has no \`/sw:\` command for \`${path}\``;
+      const step = fakeNextStep(path, F.pagesOf(space)[path] ?? "", agent);
+      if (!step) throw `Copy for agent has no \`/sw:\` command for \`${path}\``;
       return { ...step, guard: F.guards[path] ?? null };
     }
     case "plan_sessions": {

@@ -50,6 +50,7 @@ use slate_core::wiki::{Backlink, LinksGraph};
 mod agents;
 mod board;
 mod capture;
+mod claims;
 mod cleanup;
 mod code_review;
 mod commands;
@@ -69,10 +70,12 @@ mod updates;
 mod watch;
 mod window_space;
 mod windows;
+mod writes;
 
 pub use agents::*;
 pub use board::*;
 pub use capture::*;
+pub use claims::*;
 pub use history::*;
 pub use links::*;
 pub use lsp::*;
@@ -88,6 +91,7 @@ pub use updates::app_install;
 pub use watch::*;
 pub use window_space::*;
 pub use windows::*;
+pub use writes::*;
 
 /// The event each batch of outside changes is sent on (`PAGE_CHANGES_EVENT`
 /// in `ui/src/lib/api.ts`).
@@ -170,6 +174,8 @@ struct State {
     /// first), instead of the windows' and watchers' locks: one start at a
     /// time, and the windows go on working. Taken before those two.
     starting: Mutex<()>,
+    /// Writes asked for by the windows take turns (see `writes`).
+    writing: Turns,
     /// Plans' parallel runs under way (see `TicketRuns`).
     ticket_runs: TicketRuns,
     /// Set while merged worktrees are being swept (see `sweep`).

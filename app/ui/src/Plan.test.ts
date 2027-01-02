@@ -387,7 +387,7 @@ describe("the Board", () => {
       // Any Page card: its plan's sessions, else its own.
       "Sessions… S",
       "Copy link y",
-      "Copy for Claude c",
+      "Copy for agent c",
     ]);
     // Board keys show as keys; the menu's own accelerators (only while it is open) look different.
     const shown = (name: RegExp) => {
@@ -439,7 +439,7 @@ describe("the Board", () => {
     expect(backend.of("set_page").map((c) => c.args.edit)).toEqual([{ column: "doing" }, { column: "blocked" }]);
   });
 
-  it("the card menu copies a card's link and its Copy for Claude command", async () => {
+  it("the card menu copies a card's link and its Copy for agent command", async () => {
     const backend = await board();
 
     await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
@@ -448,7 +448,7 @@ describe("the Board", () => {
 
     await userEvent.pointer({ keys: "[MouseRight]", target: card("Keymap") });
     await userEvent.keyboard("c");
-    await waitFor(() => expect(backend.of("for_claude").map((c) => c.args.path)).toEqual([KEYS]));
+    await waitFor(() => expect(backend.of("copy_for_agent").map((c) => c.args.path)).toEqual([KEYS]));
   });
 
   it("updates live when the watcher reports a change", async () => {

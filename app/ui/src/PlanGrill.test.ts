@@ -37,6 +37,23 @@ describe("a grill round opened from the Board", () => {
     expect(appMode()).toHaveTextContent("BOARD");
   });
 
+  it("shows every line of a long suggestion, and runs them together in the rail's line once accepted", async () => {
+    const long = "---\ntype: grill-round\nstatus: awaiting-you\n---\n# Grill — round 2\n\n* [ ] **Q1 — Which flows?**\n  * suggestion: five.\n    Standard: Grill, then Build.\n    Quick: never a spec.\n  * answer:\n* [ ] **Q2 — More?**\n  * suggestion: no\n  * answer:\n";
+    fakeBackend({ ...pages(), [ROUND]: long }, { mode: "plan" });
+    render(App);
+    await waitFor(() => expect(titles("Awaiting you")).toHaveLength(2));
+    await userEvent.keyboard("j{Enter}");
+    const split = await screen.findByRole("region", { name: "Grill answers" });
+
+    const lines = await within(split).findByText(/^five\./);
+    expect(lines.textContent).toBe("five.\nStandard: Grill, then Build.\nQuick: never a spec.");
+    expect(lines).toHaveClass("whitespace-pre-line");
+    await userEvent.click(within(split).getByRole("button", { name: /Accept suggestion/ }));
+
+    const rail = within(within(split).getByRole("navigation", { name: "Questions" })).getAllByRole("button")[0];
+    await waitFor(() => expect(rail).toHaveTextContent("five. Standard: Grill, then Build. Quick: never a spec."));
+  });
+
   it("the actions sit on one line and the footer doesn't repeat them", async () => {
     const { split } = await openSplit();
 
@@ -124,7 +141,7 @@ describe("a grill round opened from the Board", () => {
 
     await userEvent.keyboard("{Escape}gn");
     await waitFor(() =>
-      expect(backend.system.clipboard).toBe('/sw:grill "/Users/me/notes/Projects/slate/plans/v1/plan.md"'),
+      expect(backend.system.clipboard).toMatch(/^\/sw:grill "slate:\/\/notes\/page\/[0-9a-z]{8}"$/),
     );
     expect(within(split).getByTestId("grill-notice")).toHaveTextContent("Copied: /sw:grill");
 

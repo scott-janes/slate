@@ -279,7 +279,7 @@ review: see [The next round](#the-next-round).
 If that session is still open, slate doesn't start a second one. Your comments
 are saved, and it shows the prompt with **Copy prompt**: paste it into that
 session, or into a new one if you closed it. Until you do, no agent is on the
-ticket. Missed it? **Copy for Claude** on the ticket does the same.
+ticket. Missed it? **Copy for agent** on the ticket does the same.
 
 slate doesn't send while another ticket of the plan is building in the same
 folder, or when the agent has made new commits you haven't seen.

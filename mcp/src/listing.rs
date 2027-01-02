@@ -1,6 +1,5 @@
-//! What `tasks`/`set_task` and `cards` share with their deprecated aliases
-//! (`set_card`, `page_cards`, and `cards` called the old way): listing
-//! tasks, editing one, and listing the Board's cards.
+//! What `tasks`, `set_task` and `cards` do: listing tasks, editing one, and
+//! listing the Board's cards.
 
 use rmcp::RoleServer;
 use rmcp::service::RequestContext;
@@ -9,7 +8,7 @@ use slate_core::page_cards::Column;
 use slate_core::spaces::Space;
 
 use crate::space;
-use crate::{CardOrTask, CardsArgs, SetTaskArgs, SlateServer, TaskInfo, TasksArgs, WriteResult};
+use crate::{CardInfo, CardsArgs, SetTaskArgs, SlateServer, TaskInfo, TasksArgs, WriteResult};
 
 impl SlateServer {
     pub(crate) fn list_tasks(&self, args: TasksArgs) -> Result<Vec<TaskInfo>, String> {
@@ -68,7 +67,7 @@ impl SlateServer {
     }
 
     /// The Board's cards, by the Board rule, filtered by column, project and kind.
-    pub(crate) fn list_cards(&self, args: CardsArgs) -> Result<Vec<CardOrTask>, String> {
+    pub(crate) fn list_cards(&self, args: CardsArgs) -> Result<Vec<CardInfo>, String> {
         let spaces = self.load_spaces()?;
         let column = args
             .status
@@ -97,7 +96,7 @@ impl SlateServer {
                     && eq(&args.project, c.project.as_deref())
                     && eq(&args.kind, c.kind.as_deref())
             })
-            .map(|c| CardOrTask::Card(c.into()))
+            .map(Into::into)
             .collect())
     }
 }

@@ -15,23 +15,19 @@ pub fn read_page(
 
 /// Saves `text` as the Page at `path` unless it changed on disk since
 /// `base`, the text the edits were made from.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     base: String,
     text: String,
 ) -> CommandResult<Saved> {
-    on_space(&window, &state, &space, |s| {
-        s.save_page(&path, &base, &text)
-    })
+    on_space_writing(&state, &space, |s| s.save_page(&path, &base, &text))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn toggle_task(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
@@ -39,68 +35,59 @@ pub fn toggle_task(
     text: String,
 ) -> CommandResult<ToggledTask> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
-        s.toggle_task(&path, line, &text, today)
-    })
+    on_space_writing(&state, &space, |s| s.toggle_task(&path, line, &text, today))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.create_page(&path))
+    on_space_writing(&state, &space, |s| s.create_page(&path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     from: String,
     to: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.move_page(&from, &to))
+    on_space_writing(&state, &space, |s| s.move_page(&from, &to))
 }
 
 /// Deletes a Page, keeping a copy in the Space's cache folder; returns where.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<PathBuf> {
     let now = state.clock.now();
-    on_space(&window, &state, &space, |s| s.delete_page(&path, now))
+    on_space_writing(&state, &space, |s| s.delete_page(&path, now))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_folder(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| s.create_folder(&path))
+    on_space_writing(&state, &space, |s| s.create_folder(&path))
 }
 
 /// Keeps the losing side of a conflict on `path` in the Space's cache
 /// folder before it is dropped; returns the file's path.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn keep_conflict(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     text: String,
 ) -> CommandResult<PathBuf> {
     let now = state.clock.now();
-    on_space(&window, &state, &space, |s| {
-        s.keep_conflict(&path, &text, now)
-    })
+    on_space_writing(&state, &space, |s| s.keep_conflict(&path, &text, now))
 }
 
 /// The grill round in a Page's text (the open Page as typed), for
@@ -135,9 +122,8 @@ pub fn templates(
     on_space(&window, &state, &space, |s| s.templates())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_from_template(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     template: String,
@@ -145,19 +131,18 @@ pub fn create_from_template(
     path: Option<String>,
 ) -> CommandResult<String> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
+    on_space_writing(&state, &space, |s| {
         s.create_from_template(&template, &title, path, today)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_template(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     name: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.create_template(&name))
+    on_space_writing(&state, &space, |s| s.create_template(&name))
 }
 
 /// The Space's Harpoon pins, in order.
@@ -171,62 +156,57 @@ pub fn pins(
 }
 
 /// Pins the Page at `path` after the others (at most four); returns the pins.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pin_page(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<Vec<String>> {
-    on_space(&window, &state, &space, |s| s.pin_page(&path))
+    on_space_writing(&state, &space, |s| s.pin_page(&path))
 }
 
 /// Replaces the Space's pins (reordered or some removed); returns them.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_pins(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     pins: Vec<String>,
 ) -> CommandResult<Vec<String>> {
-    on_space(&window, &state, &space, |s| s.set_pins(&pins))
+    on_space_writing(&state, &space, |s| s.set_pins(&pins))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_link(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| s.copy_link(&path))
+    on_space_writing(&state, &space, |s| s.copy_link(&path))
 }
 
-#[tauri::command]
-pub fn for_claude(
-    window: WebviewWindow,
+#[tauri::command(async)]
+pub fn copy_for_agent(
     state: tauri::State<'_, State>,
     space: String,
     path: String,
+    step: Option<String>,
 ) -> CommandResult<String> {
     let held = uncommitted(&state, &space);
-    on_space(&window, &state, &space, |s| {
-        s.with_uncommitted(held).for_claude(&path)
+    on_space_writing(&state, &space, |s| {
+        s.with_uncommitted(held)
+            .copy_for_agent(&path, step.as_deref(), &state.agent_env)
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_image(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     ext: String,
     data: String,
 ) -> CommandResult<String> {
-    on_space(&window, &state, &space, |s| {
-        s.save_image(&path, &ext, &data)
-    })
+    on_space_writing(&state, &space, |s| s.save_image(&path, &ext, &data))
 }
 
 #[tauri::command]

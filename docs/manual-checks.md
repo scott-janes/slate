@@ -17,7 +17,8 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
 1. **Start:** slate opens, makes a Space or gets it from a remote, and TODAY
    shows. Start it
    again: the same window comes to the front, no second one.
-2. **Write:** make a Page, type, close slate, open it: the text is there.
+2. **Write:** make a Page, type, close slate at once (the window, then again
+   with Quit), open it: the text is there, to the last word.
    Make a Page titled `Test: a?`: it opens (on Windows its file is
    `Test- a-.md`).
 3. **Keys and clipboard:** the Page picker, Settings and the key list open
@@ -46,6 +47,10 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
    it writes arrives here.
    Accept a change to a ticket in REVIEW, wait for its commit, sync both:
    the second computer's REVIEW and Board let it go without a restart.
+   **Two computers, one ticket:** with Auto-sync on at both, Build a ticket
+   on one: the other's card says **Building on** it after its next sync, and
+   Build there is refused even before. **Build anyway** there takes it. With
+   the network off, a Build starts after a short wait, with a notice.
 10. **Link:** `slate://` from **Copy link**, opened from a browser's address
     bar, opens the Page.
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions

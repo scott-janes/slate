@@ -24,6 +24,16 @@ pub enum Flow {
     Stacked,
 }
 
+impl Flow {
+    /// As the `Flow` column says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Flow::Trunk => "trunk",
+            Flow::Stacked => "stacked",
+        }
+    }
+}
+
 /// A project's row in the `_config.md` project map.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectRow {
@@ -325,6 +335,13 @@ impl Space {
                 code_review: false,
             })
         })
+    }
+
+    /// `slug`'s base branch and flow in the project map, whether or not its
+    /// row names a repo.
+    pub(crate) fn project_ships(&self, slug: &str) -> Option<(Option<String>, Flow)> {
+        let map = std::fs::read_to_string(self.path().join("_config.md")).ok()?;
+        any_row(&map, slug).map(|(_, row)| (row.base, row.flow))
     }
 
     /// The `_config.md` row of the project of the Page at `path`, with its

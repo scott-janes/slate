@@ -12,6 +12,20 @@ export function front(text: string, key: string): string | null {
   return line ? line.slice(key.length + 1).trim() : null;
 }
 
+/**
+ * The line after the last one that carries on the bullet on line `at`: those
+ * indented deeper, up to a blank line; under a note, up to a deeper bullet;
+ * under a suggestion, up to one with a key of its own.
+ */
+export function bulletEnd(lines: string[], at: number): number {
+  const indent = (l: string) => l.length - l.trimStart().length;
+  const key = /^\s+[-*+] +(suggestion|answer):/.exec(lines[at])?.[1];
+  const stop = key === "answer" ? /^(?!)/ : key ? /^\s+[-*+] +(answer|rephrase|why|options):/ : /^\s+[-*+] /;
+  let end = at + 1;
+  while (end < lines.length && lines[end].trim() && indent(lines[end]) > indent(lines[at]) && !stop.test(lines[end])) end++;
+  return end;
+}
+
 /** The grill questions of a round's text: its top-level task lines and their nested bullets. */
 export function fakeQuestions(text: string): Question[] {
   const lines = text.split("\n");
@@ -30,11 +44,15 @@ export function fakeQuestions(text: string): Question[] {
       line: i + 1,
     };
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
-      const c = lines[j].trim().replace(/^[-*+] /, "");
+      const bullet = /^\s+[-*+] +(.*)$/.exec(lines[j]);
+      if (!bullet) continue;
+      const end = bulletEnd(lines, j);
+      const c = [bullet[1], ...lines.slice(j + 1, end)].map((l) => l.trim()).join("\n");
       if (c.startsWith("suggestion:")) q.suggestion = c.slice(11).trim() || null;
       else if (c.startsWith("answer:")) q.answer = c.slice(7).trim();
       else if (c.startsWith("rephrase:")) q.rephrase = true;
-      else q.notes.push(c);
+      else q.notes.push(c.trim());
+      j = end - 1;
     }
     if (m[1] !== " ") q.state = q.answer ? "answered" : "accepted";
     out.push(q);
@@ -236,10 +254,11 @@ export function fakePageCard(space: string, path: string, text: string): Card | 
       run:
         (action && !(kind === "plan" && stage === "draft")) || column === "done" || kind === "grill"
           ? null
-          : fakeRunLabel(fakeNextStep("", path, text)),
+          : fakeRunLabel(fakeNextStep(path, text)),
       since: front(text, "since"),
       age_days: fakeAgeDays(front(text, "since")),
       blocked_reason: column === "blocked" ? front(text, "blocked_reason") : null,
+      building: column === "doing" ? (front(text, "building")?.replace(/ \S*$/, "") ?? null) : null,
     },
   };
 }
@@ -250,8 +269,8 @@ function fakeAgeDays(since: string | null): number | null {
   return Math.round((Date.parse(FAKE_TODAY) - Date.parse(since)) / 86_400_000);
 }
 
-/** Rough stand-in for slate-core's `next_step` (Copy for Claude's mapping, tested in Rust), or null when the Page has none. */
-export function fakeNextStep(root: string, path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
+/** Rough stand-in for slate-core's `next_step` (Copy for agent's mapping, tested in Rust), or null when the Page has none. */
+export function fakeNextStep(path: string, text: string, agent: AgentKind = "claude"): NextStep | null {
   const type = front(text, "type");
   const read = fakeStatus(path, text);
   // The size rule (a grilled plan's size: small builds, anything else is specced) is a copy for the UI tests;
@@ -271,7 +290,6 @@ export function fakeNextStep(root: string, path: string, text: string, agent: Ag
     command,
     step,
     label: ticket ? `${step} ${ticket}` : `${step} with ${agentShort(agent)}`,
-    copy: `/sw:${command} "${root}/${path}"`,
     agent,
     // T3 Code has no terminal mode: slate always runs it headless (OpenCode is always a terminal).
     mode: agent === "t3" ? "headless" : agent === "opencode" || command === "build" || command === "pickup" ? "terminal" : "headless",

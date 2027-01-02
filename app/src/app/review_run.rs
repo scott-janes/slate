@@ -128,10 +128,8 @@ impl WindowSpace<'_> {
                 checkout_is_free(space, path, builder.session.as_ref(), &activity)?;
             }
             let next = ForClaude {
-                command: SwCommand::Build,
-                file: space.path().join(path),
                 review: Some(space.path().join(&changes.review)),
-                tour: Default::default(),
+                ..ForClaude::new(SwCommand::Build, space.path().join(path))
             };
             let next = space.with_tour(next, &reviews, &settings);
             let skills = env.sw_plugin.skills();
@@ -179,6 +177,7 @@ impl WindowSpace<'_> {
                         worktree: builder.worktree.clone(),
                         title: ticket_id(space, path),
                         settings,
+                        claim: Default::default(),
                     })
                 })
                 .err()

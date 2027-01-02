@@ -139,7 +139,7 @@ export class AppWindow {
   /** Errors and notices, as stacked toasts. */
   readonly toasts = new Toasts();
 
-  /** The agent runner: runs, their output, presence (an alternative to Copy for Claude). */
+  /** The agent runner: runs, their output, presence (an alternative to Copy for agent). */
   readonly agents = new AgentStore({
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),

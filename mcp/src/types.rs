@@ -187,7 +187,9 @@ impl From<Card> for TaskInfo {
     }
 }
 
+// An unknown filter (a task's, as `agent`) is refused, not ignored.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CardsArgs {
     /// Space name (see `spaces`). Leave out to list cards from every Space.
     pub space: Option<String>,
@@ -200,29 +202,11 @@ pub struct CardsArgs {
     /// Also list the tickets the Board counts on their plan's card (in To do
     /// or Done) rather than showing as their own (`rolled_up: true` on each).
     pub rolled_up: Option<bool>,
-    /// Deprecated: a task filter from before `tasks` (see `tasks`). Given
-    /// (or `priority`, `done` or `personal`; `status` alone never), `cards`
-    /// lists tasks, as `tasks` does, under `cards`.
-    pub agent: Option<String>,
-    /// Deprecated: a task filter (see `agent`).
-    pub priority: Option<u8>,
-    /// Deprecated: a task filter (see `agent`).
-    pub done: Option<DoneArg>,
-    /// Deprecated: a task filter (see `agent`).
-    pub personal: Option<bool>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct CardsResult {
-    pub cards: Vec<CardOrTask>,
-}
-
-/// A card; or, for `cards` called the old way (deprecated), a task.
-#[derive(Debug, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum CardOrTask {
-    Card(CardInfo),
-    Task(TaskInfo),
+    pub cards: Vec<CardInfo>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -268,6 +252,9 @@ pub struct CardInfo {
     /// While Blocked: why (frontmatter `blocked_reason:`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked_reason: Option<String>,
+    /// While Doing: the computer that builds it (frontmatter `building:`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub building: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -316,6 +303,7 @@ impl From<PageCard> for CardInfo {
             done_date: c.done_date.map(|d| d.to_string()),
             since: c.since.map(|d| d.to_string()),
             blocked_reason: c.blocked_reason.map(String::from),
+            building: c.building.map(|claim| claim.computer),
             progress: RoundCountInfo {
                 open: c.progress.open,
                 total: c.progress.total,
@@ -402,15 +390,6 @@ pub struct SetTaskResult {
     pub written: WriteResult,
     /// The task as it is now (with its new `id`).
     pub task: TaskInfo,
-}
-
-/// `set_card`'s result (deprecated): `set_task`'s, the task under `card`.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct SetCardResult {
-    #[serde(flatten)]
-    pub written: WriteResult,
-    /// The task as it is now (with its new `id`).
-    pub card: TaskInfo,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -653,6 +632,61 @@ impl From<WaitResult> for WaitInfo {
                 .collect(),
             newly_answered: r.newly_answered,
             rephrase: r.rephrase,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StartRunArgs {
+    /// The Page the step is for, as the prompt gives it: a `slate://` link.
+    pub page: String,
+    /// `grill`, `spec`, `tickets`, `build`, `pickup` or `triage`.
+    pub step: String,
+    /// The commit this computer's copy must have, as the prompt gives it. Leave out when it gives none.
+    pub commit: Option<String>,
+    /// The claim the ticket must carry, as the prompt gives it. Leave out when it gives none.
+    pub claim: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct StartRunInfo {
+    /// The Space the Page is in: the `space` other tools take.
+    pub space: String,
+    /// The Space's folder on this computer.
+    pub folder: String,
+    /// The Page's Space-relative path.
+    pub path: String,
+    /// The skill to read and follow.
+    pub skill: String,
+    /// The skill's argument: the Page's file on this computer.
+    pub argument: String,
+    /// The slug of the Page's project; `null` outside a project.
+    pub project: Option<String>,
+    /// The project's repo folder on this computer; `null` when slate doesn't
+    /// know one here.
+    pub repo: Option<String>,
+    /// The project's base branch; `null` when the Space doesn't name one.
+    pub base_branch: Option<String>,
+    /// `trunk` or `stacked`; `null` when the Space's project map doesn't
+    /// have the project.
+    pub flow: Option<String>,
+    /// slate's version on this computer.
+    pub version: String,
+}
+
+impl From<slate_core::start_run::Started> for StartRunInfo {
+    fn from(s: slate_core::start_run::Started) -> Self {
+        Self {
+            space: s.space,
+            folder: s.folder.display().to_string(),
+            path: s.path,
+            skill: s.skill.display().to_string(),
+            argument: s.argument.display().to_string(),
+            project: s.project,
+            repo: s.repo.map(|repo| repo.display().to_string()),
+            base_branch: s.base_branch,
+            flow: s.flow.map(|flow| flow.name().to_string()),
+            version: s.version.to_string(),
         }
     }
 }

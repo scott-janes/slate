@@ -27,11 +27,13 @@ pub struct Question {
     /// The task text without attributes.
     pub text: String,
     pub state: QuestionState,
-    /// The `suggestion:` text; `None` without one or when it is blank.
+    /// The `suggestion:` text, continuation lines joined with `\n`; `None`
+    /// without one or when it is blank.
     pub suggestion: Option<String>,
     /// The `answer:` text, continuation lines joined with `\n`; empty if none.
     pub answer: String,
-    /// Other nested bullets (`options: …`, `why: …`) as written.
+    /// Other nested bullets (`options: …`, `why: …`), continuation lines
+    /// joined with `\n`.
     pub notes: Vec<String>,
     /// A nested `rephrase:` bullet asks Claude to reword the question.
     pub rephrase: bool,
@@ -171,34 +173,31 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 q.bullet = line[..line.len() - content.len()].to_string();
                 bullet_set = true;
             }
+            let bullet_line = lines[i];
+            // Which deeper bullets are part of its text: all of an answer's,
+            // a suggestion's but those with a key of their own, none of a note's.
+            let holds: fn(&str) -> bool = if content.starts_with("answer:") {
+                |_| true
+            } else if content.starts_with("suggestion:") {
+                |bullet| !KEYS.iter().any(|key| bullet.starts_with(key))
+            } else {
+                |_| false
+            };
+            let more = continuation(doc, &lines[i + 1..], indent, holds);
+            i += 1 + more.len();
+            q.last = more.last().copied().unwrap_or(bullet_line);
             if let Some(answer) = content.strip_prefix("answer:") {
-                let mut parts = vec![answer.trim().to_string()];
-                let mut more = Vec::new();
-                let bullet_line = lines[i];
-                i += 1;
-                while i < lines.len() {
-                    let next = doc.line_text(lines[i].line);
-                    if next.trim().is_empty() || indent_of(next) <= indent {
-                        break;
-                    }
-                    parts.push(next.trim().to_string());
-                    more.push(lines[i]);
-                    q.last = lines[i];
-                    i += 1;
-                }
-                q.question.answer = parts.join("\n").trim().to_string();
+                q.question.answer = joined(doc, answer, &more);
                 q.answer = Some((bullet_line, more));
-                continue;
             } else if let Some(suggestion) = content.strip_prefix("suggestion:") {
                 // A blank `suggestion:` is no suggestion: nothing to accept.
-                let suggestion = suggestion.trim();
-                q.question.suggestion = (!suggestion.is_empty()).then(|| suggestion.to_string());
+                let suggestion = joined(doc, suggestion, &more);
+                q.question.suggestion = (!suggestion.is_empty()).then_some(suggestion);
             } else if content.starts_with("rephrase:") {
                 q.question.rephrase = true;
             } else {
-                q.question.notes.push(content.trim_end().to_string());
+                q.question.notes.push(joined(doc, content, &more));
             }
-            i += 1;
         }
         q.question.state = match (task.ticked, q.question.answer.is_empty()) {
             (false, _) => QuestionState::Open,
@@ -208,6 +207,42 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
         out.push(q);
     }
     out
+}
+
+/// The bullets a question has beside its suggestion, which one indented under
+/// the suggestion still is.
+const KEYS: [&str; 4] = ["answer:", "rephrase:", "why:", "options:"];
+
+/// The lines of `after` that carry on the text of a bullet indented by
+/// `indent`: those indented deeper, up to a blank line or a deeper bullet
+/// that `holds` refuses (it is read as a bullet of its own).
+fn continuation(
+    doc: &Document,
+    after: &[BodyLine],
+    indent: usize,
+    holds: fn(&str) -> bool,
+) -> Vec<BodyLine> {
+    after
+        .iter()
+        .take_while(|l| {
+            let line = doc.line_text(l.line);
+            !line.trim().is_empty()
+                && indent_of(line) > indent
+                && bullet_content(line).is_none_or(holds)
+        })
+        .copied()
+        .collect()
+}
+
+/// A bullet's `first` text and its continuation lines, each trimmed, joined with `\n`.
+fn joined(doc: &Document, first: &str, more: &[BodyLine]) -> String {
+    std::iter::once(first)
+        .chain(more.iter().map(|l| doc.line_text(l.line)))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
 }
 
 /// `Qn` when the text starts with `**Qn`.
@@ -395,7 +430,7 @@ impl Space {
             doc.set("status", "answered");
             doc.set("done", &today.to_string());
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 
     /// Reopens ticked question `question` of the grill round at `path`:
@@ -434,7 +469,7 @@ impl Space {
             doc.set("status", "awaiting-you");
             doc.remove("done");
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 
     /// Asks Claude to reword open question `question` of the grill round at
@@ -466,6 +501,6 @@ impl Space {
             let at = q.last.line.end;
             doc.replace(at..at, &format!("{eol}{}rephrase: please", q.bullet));
         }
-        Ok(self.save(page.path(), doc.as_str(), by)?)
+        Ok(self.save(page.path(), page.text(), doc.as_str(), by)?)
     }
 }

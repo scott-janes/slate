@@ -33,7 +33,7 @@ export function createLeaderHandlers(w: AppWindow): LeaderHandlers {
     "copy-link": () => void w.copy.copyLink(),
     "copy-file-ref": () => void w.copy.copyFileRef(),
     "copy-code": () => void w.copy.copyCode(),
-    "copy-for-claude": () => void w.copy.copyForClaude(),
+    "copy-for-claude": () => void w.copy.copyForAgent(),
     zen: () => w.toggleZen(),
     settings: () => void w.openSettings("appearance"),
     help: () => void w.openSettings("help"),

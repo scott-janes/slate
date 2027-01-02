@@ -988,6 +988,84 @@ since: 2026-01-16
 # TICK-003: Tokens
 ```
 
+### Who is building it
+
+In a Space slate syncs, a Build claims its ticket first (or its plan's
+`plan.md`, when the plan has no tickets), so two computers never build the
+same one:
+
+`building: <computer> <claim id>`
+
+`<computer>` is what the computer is called (Settings → Agents, else the
+system's name for it): letters, digits, `-`, `_`, `.` and spaces, at most 40
+characters. `<claim id>` is one word, new for each run. The claim is a move to
+Doing (`status:` and `since:` as above) with `building:` as the last key, in
+one commit slate pushes before it changes the files here; of two such pushes
+git takes one, and that computer has the ticket.
+
+`building:` counts only while the ticket is in Doing, and says nothing
+anywhere else. slate removes it with every move into or out of Doing; a hand
+edit or an older slate may leave it behind, which does no harm. A move within
+Doing keeps it. When a sync finds a ticket's status lines changed on both
+sides and one side is a claim, slate settles those lines itself: a move out of
+Doing wins over a claim, and of two claims the one on the server. A ticket
+removed on one side and only claimed on the other is removed.
+
+Two computers may have the same name: each keeps the ids of the claims it made
+(`slate-claims` in the repository's `.git`), which are never synced.
+
+No claim is made in a Space inside a bigger repository: slate never merges
+there, so a commit made while the claim goes out would leave two histories.
+
+It is slate's own bookkeeping: a change to it alone is nothing to review.
+
+#### Example: claim-made
+
+Page: `plans/pay/tickets/TICK-001-t.md`
+
+Before:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: todo
+since: 2026-01-10
+---
+# TICK-001: Checkout
+```
+
+After (claimed by a computer called Laptop on 2026-01-16):
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: doing
+since: 2026-01-16
+building: Laptop k3f9x2qa
+---
+# TICK-001: Checkout
+```
+
+#### Example: claim-stale
+
+Moved by hand, so nobody is building it:
+
+Page: `plans/pay/tickets/TICK-001-t.md`
+
+Page text:
+
+```markdown
+---
+type: ticket
+id: TICK-001
+status: todo
+building: Laptop k3f9x2qa
+---
+# TICK-001: Checkout
+```
+
 ### Adding a card from the Board
 
 `a` on the Board's Agent view adds a card: a new Page in the Space's

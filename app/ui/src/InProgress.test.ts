@@ -6,6 +6,8 @@
 // anyway in its card menu and the Run button's ▾. The guard itself is
 // slate-core's (core/tests/in_progress.rs); here the fake backend hands it
 // out by path.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -74,6 +76,24 @@ describe("the Board while a ticket is in progress", () => {
     expect(backend.of("agent_run")).toHaveLength(0);
   });
 
+  it("a card with a held Build keeps room for it at its foot, as one with a Run button does", async () => {
+    fakeBackend(pages(), { mode: "plan", guards: guards() });
+    render(App);
+    await waitFor(() => expect(card("CSV import")).toBeTruthy());
+    within(card("CSV import").parentElement!).getByTestId("card-held");
+
+    // Read from disk: vitest empties CSS imports, `?raw` too.
+    const areasCss = readFileSync(resolve(import.meta.dirname, "styles/areas.css"), "utf8");
+    const rule = /^li:has\([^{]*\{[^}]*\}/m.exec(areasCss)![0];
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = rule;
+    try {
+      expect(getComputedStyle(card("CSV import")).paddingBottom).toBe("42px");
+    } finally {
+      style.remove();
+    }
+  });
+
   it("a row waiting on it is held, saying why; a ready one offers Build in a worktree; the one in progress shows no Build; R starts nothing", async () => {
     const { backend, list } = await expanded();
 
@@ -123,6 +143,20 @@ describe("the Board while a ticket is in progress", () => {
     expect(backend.of("agent_run")[0].args).toMatchObject({ anyway: true });
   });
 
+  it("a ticket built on another computer says where, on its card and in Build anyway", async () => {
+    const files = { ...pages(), "inbox/stuck.md": "---\ntype: ticket\nid: TICK-099\nstatus: doing\nbuilding: Desk k3f9x2qa\n---\n# Stuck\n" };
+    const backend = fakeBackend(files, { mode: "plan", guards: { "inbox/stuck.md": { ...DOING, computer: "Desk" } } });
+    render(App);
+    await waitFor(() => expect(card("Stuck")).toBeTruthy());
+    expect(within(card("Stuck")).getByTestId("building")).toHaveTextContent("Building on Desk");
+    expect(within(card("Stuck").parentElement!).getByTestId("card-held")).toHaveAttribute("title", "Being built on Desk: Build anyway is in its menu");
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: card("Stuck") });
+    await userEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Build anyway \(building on Desk\)/ }));
+    await waitFor(() => expect(backend.of("agent_run")).toHaveLength(1));
+    expect(backend.of("agent_run")[0].args).toMatchObject({ path: "inbox/stuck.md", anyway: true });
+  });
+
   it("no Build anyway while an agent works on it", async () => {
     fakeBackend(pages(), { mode: "plan", guards: { "inbox/stuck.md": { kind: "in-progress", activity: "waiting", reason: null } } });
     render(App);
@@ -166,7 +200,7 @@ describe("the WRITE Run button while a ticket is in progress", () => {
     expect(main.parentElement).toHaveAttribute("title", "waits for TICK-010 (building)");
     await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
     const items = within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.getAttribute("aria-label"));
-    expect(items).toEqual(["Copy for Claude"]);
+    expect(items).toEqual(["Copy for agent"]);
     await userEvent.keyboard("{Escape}");
 
     await userEvent.keyboard(" aa");

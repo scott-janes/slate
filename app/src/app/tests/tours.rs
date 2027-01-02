@@ -191,7 +191,8 @@ fn it_starts_once_where_the_build_ran_and_the_review_opens_meanwhile() {
     let run = tours.start("notes", TICKET, &head).unwrap();
     assert_eq!(tours.start("notes", TICKET, &head), None, "being written");
     std::thread::scope(|s| {
-        let writing = s.spawn(|| notes.write_tour(TICKET, run, &tours, &env, today(), LONG));
+        let writing =
+            s.spawn(|| super::notes(&config).write_tour(TICKET, run, &tours, &env, today(), LONG));
         let until = Instant::now() + LONG;
         while asked(root.path()).is_empty() {
             assert!(Instant::now() < until);
@@ -245,7 +246,8 @@ fn a_tour_for_an_older_commit_is_dropped() {
     let old = notes.review_head(TICKET).unwrap();
     let run = tours.start("notes", TICKET, &old).unwrap();
     std::thread::scope(|s| {
-        let writing = s.spawn(|| notes.write_tour(TICKET, run, &tours, &env, today(), LONG));
+        let writing =
+            s.spawn(|| super::notes(&config).write_tour(TICKET, run, &tours, &env, today(), LONG));
         let until = Instant::now() + LONG;
         while asked(root.path()).is_empty() {
             assert!(Instant::now() < until);
@@ -294,7 +296,8 @@ fn a_tour_ends_with_its_review() {
     let head = notes.review_head(TICKET).unwrap();
     let run = tours.start("notes", TICKET, &head).unwrap();
     std::thread::scope(|s| {
-        let writing = s.spawn(|| notes.write_tour(TICKET, run, &tours, &env, today(), LONG));
+        let writing =
+            s.spawn(|| super::notes(&config).write_tour(TICKET, run, &tours, &env, today(), LONG));
         let until = Instant::now() + LONG;
         while asked(root.path()).is_empty() {
             assert!(Instant::now() < until);

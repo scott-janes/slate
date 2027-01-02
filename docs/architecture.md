@@ -26,7 +26,8 @@ is `space-format/` (start at its `index.md`).
   read it; `page_board_guarded` adds the in-progress guard from
   `in_progress.rs`: a ticket is in progress while Doing or its agent is
   working or waiting (`activity.rs`), and meanwhile the plan's other open
-  tickets wait for it (depending on it) or find the checkout busy; a
+  tickets wait for it (depending on it) or find the checkout busy; one
+  claimed by another computer (`claim.rs`) says which (`on`); a
   guarded card loses its `run` and carries `guard`, with its reason,
   and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
   approve, review, code-review, open, from type and stage, with its label; `code_review.rs` gives the code-review one), `approve_spec`
@@ -54,7 +55,9 @@ is `space-format/` (start at its `index.md`).
   link; the plan removed again if the todo can't be written).
 - `plans.rs` is the BOARD sidebar's writes: `add_ticket`, `add_grill_round`
   (from their templates) and `cycle_state` (a plan's or ticket's next `status:`; see
-  "Plans" in the format doc).
+  "Plans" in the format doc). What an agent makes in one call is beside it:
+  `plans/tickets.rs` (`create_tickets`: all checked first, the tickets taken
+  back if a later write fails) and `plans/rounds.rs` (`create_grill_round`).
 - `cards.rs` has `CardStatus` (the four statuses, kebab-case on the wire;
   `Card.status` stays a String so any status written is kept) and `CardEdit`
   (deserialised straight from the UI).
@@ -83,11 +86,14 @@ is `space-format/` (start at its `index.md`).
   calls) and `locate` (path with or without `.md`, UID, or link; a
   UID-shaped name no Page has is the Page of that name, there or not: the
   format doc's `page-address` example).
-- `claude.rs` is Copy for Claude: `Space::for_claude` maps a Page's `type:`
+- `claude.rs` is a Page's next step: `Space::for_claude` maps a Page's `type:`
   (and a plan's state) to `/sw:<command> "<absolute path>"`, Inbox Pages to
   `triage` (a grilled plan builds on the build skill's fast path: `##
   Ticket`, no spec, no tickets; a ready plan builds; a moved or done plan is
-  an error saying nothing is left to do).
+  an error saying nothing is left to do). Runs use the path. Copy for agent
+  (`WindowSpace::copy_for_agent`) gives the same step, or one it is asked
+  for, with the Page's `slate://` link (adding the `uid:`), worded for the
+  agent the step runs with (`agents::prompt_with`).
 - `settings.rs`'s `Keys` holds the leader bindings and the global
   `shortcuts` (`GlobalAction`); `Keys::validate` refuses clashes, prefix
   clashes and `RESERVED_SHORTCUTS` (slate's own, the grill's and picker's
@@ -213,7 +219,16 @@ is `space-format/` (start at its `index.md`).
   presence's expiry, set by `hook` (`slate hook`, mapping Claude Code's
   session id to its latest run's Page through the run log) and by the
   app's headless runs; `grill_wait.rs` is `wait_for_answers` (watcher-driven, `Timing`
-  faked in tests).
+  faked in tests);
+  `start_run.rs` is a step sent to another computer: `StartRun::prompt`, which
+  names no path (a local run's prompt keeps its own, `agents::prompt_for`),
+  and `StartRun::start`, MCP's `start_run` there: it waits until the Space's
+  copy has the commit (`Space::has_commit`), checks the ticket's claim
+  (`claim.rs`) and says where the Space, the Page and the skill are, with the
+  project's base branch and flow from its `_config.md` row, found by slug,
+  and its repo where this computer has it (`Space::repo_dir`). Only a
+  slate that syncs with no app asks the remote; elsewhere it looks at the copy
+  the app syncs. No UI sends one yet.
 - `search.rs` is full-text search: `SearchIndex`, a tantivy index per Space
   in its cache folder (`search/`, with `pages.json`: each Page's size and
   mtime), built again when missing, unreadable or of another `VERSION`,
@@ -280,7 +295,7 @@ is `space-format/` (start at its `index.md`).
   `join_remote` writes when it fills an empty Space) are left out, and so are
   reviews from before it, except a private project's. The
   base takes the Page's current status bookkeeping (`BOOKKEEPING`:
-  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`;
+  `status`, `stage`, `done`, `priority`, `since`, `blocked_reason`, `building`;
   `with_bookkeeping_of`), so a change to those alone isn't listed and a
   change with a real edit shows only the edit. Each entry carries its plan
   (`plan`, `plan_title`: the nearest `plan.md` above it) for the sidebar's
@@ -295,7 +310,7 @@ is `space-format/` (start at its `index.md`).
   changes, `with_uncommitted`) for the
   Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
   `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
-  buttons' label (`next_step_gated`) and Copy for Claude
+  buttons' label (`next_step_gated`) and Copy for agent
   (`for_claude_gated`: `ForClaudeError::ReviewFirst`). A ticket waiting for
   its code review isn't held.
 - `code_review.rs` is code reviews: the tickets and plans in Awaiting you
@@ -454,6 +469,21 @@ is `space-format/` (start at its `index.md`).
   repository of its own that the Space's ignores (`.git/info/exclude`), so
   git keeps it out of every sync. History, blame, REVIEW, INSIGHTS and
   commits ask the repository a Page is in (`Space::private_repo`).
+- `claim.rs` is a Build's claim on its ticket (`building:`), so two computers
+  never build one: `Space::claim` fetches, checks the server's copy, makes
+  one commit on top of it and pushes; the push being refused is what says
+  another computer was first, and it tries again (three times). Only then
+  does the copy here take the commit in. It is made only in a Space slate
+  syncs by itself, with the last sync's commits level with the server's; what
+  can't be asked in time (`CLAIM_WITHIN`) starts unclaimed, with a warning.
+  `Space::unclaim` gives it back. `history/on_top.rs` is the git half: a
+  commit made beside the working files, and taken in without touching what
+  isn't committed. Everything in it, and in a merge settled, is read from and
+  put on commits by their ids: auto-commit and other programs' fetches move
+  `HEAD` and the upstream meanwhile. A claim is made only where slate can
+  merge (`Space::cant_merge`), since a commit here may come while it goes out.
+  `history/settle.rs` settles a sync's conflict in a claimed ticket's status
+  lines, or with its removal, so a claim never leaves one for the user.
 - `sync.rs` is `Locked`: `Mutex::locked()` recovers a poisoned lock instead
   of `unwrap()`; slate-core, slate-mcp and the app use it for every lock.
 
@@ -469,6 +499,45 @@ is `space-format/` (start at its `index.md`).
   the script needs already, so the static binary has no HTTP or TLS), the
   new folder swapped in with one rename that exchanges the two, under a lock.
 
+- `durable.rs` is a write that survives a power cut: the file synced, renamed
+  into place, then its folder synced (its doc comment has what each system
+  does; a folder or disk that can't sync never fails the save). One sync can
+  take seconds, so what slate can make again doesn't:
+
+  | Synced | Not synced |
+  |---|---|
+  | Pages (`pages/put.rs`, `create_page`, `move_page`), pasted images | the search index and vectors (the cache) |
+  | trash and conflict copies, before the Page or text goes | presence, activity, run logs, repo status |
+  | `config.toml`, pins | `session.toml` (written on the main thread at every Page opened; a broken one starts a new session) |
+  | `review.json`, `computer-id` | a Space's lists of reviewed Pages (made again from `review.json`) |
+  | slate's key and known servers, a private project's git `exclude` | downloads and slate's own copies (the plugin, the launcher) |
+
+  `pages/put.rs` syncs the new text first and only then takes the Space's
+  turn (a lock on its repository's folder, or its own where it has none,
+  shared by every slate process) to compare the
+  Page with the text the new one was made from and rename: a change made
+  during the sync is `ChangedOnDisk`, never written over, and the lock is
+  held for no sync. `edit` starts over; the other edits say so.
+
+- Git replaces a checked-out file a moment after it has seen that nobody
+  changed it, so every git of slate's that changes Pages (`history/remote.rs`'s
+  `fast_forward`, `own_server.rs`'s first checkout) runs in `file_turn`, and
+  a save waits for it or is `ChangedOnDisk`. Two histories are merged beside
+  the files (`merge-tree`, `commit-tree`) and the branch moved on to that
+  commit: there is never a merge to abort, which would drop what a commit
+  had staged meanwhile. Three turns, always taken in this order, none twice:
+
+  | Turn | Held by | Over the network |
+  |---|---|---|
+  | sync (`.git/slate-sync.lock`) | a whole sync, a claim | yes |
+  | index (`.git/slate-index.lock`) | a commit, a git that changes files | no |
+  | Pages (`Space::turn`) | a save's compare and rename, a git that changes files | no |
+
+  A git that changes files is ended after 60 seconds and a save waits at
+  most 90, then says so. Other programs take no turns: a save by another
+  editor in the milliseconds between git's look at a file and its
+  replacement can still be lost, as with any `git pull`.
+
 ## mcp/ (slate-mcp)
 
 - Thin rmcp stdio server over slate-core; one function per tool in `lib.rs`
@@ -476,20 +545,27 @@ is `space-format/` (start at its `index.md`).
   types in `types.rs` (`tasks`/`set_task` for tasks, the line Cards;
   `cards`/`set_page` for the agent Board's cards, the Page cards; `cards`
   follows the Board rule, `rolled_up: true` adds the rolled-up tickets).
-  `listing.rs` holds what the tools share with their deprecated aliases
-  (TICK-036, removed next release): `page_cards` (= `cards`), `set_card`
-  (= `set_task`, its task under `card`) and `cards` called with a task
-  filter (`agent`, `priority`, `done` or `personal`; `status` alone never),
-  which lists tasks under `cards`. User-facing words are card (Page card),
-  task (line Card), No project (Unfiled) and Move to project; the code
-  keeps the old names inside.
+  `listing.rs` is what `tasks`, `set_task` and `cards` do; `making.rs` the
+  arguments and results of `create_tickets` and `create_grill_round`, which
+  take only what slate can't work out and refuse an unknown field.
+  User-facing words are card (Page card), task (line Card), No project
+  (Unfiled) and Move to project; the code keeps the old names inside.
+  `given.rs` is what `write` checks: the text of each Page the session read
+  or wrote, in memory. `write` over an existing Page whose text the session
+  doesn't know is refused, with what changed; a write of its own makes the new
+  text known only if the one before was (`Written::before`), so an `edit` on
+  top of someone's change doesn't hide that change. No hash goes to the agent:
+  it would cost every `read` tokens and protect only an agent that passes it
+  back. Subagents sharing one server share what is known.
   `read` returns the Page's text, then (when it has images) a second content
   block listing them with absolute paths. Each session records the Pages it
   writes (presence, id from `SLATE_AGENT_SESSION` when slate started the
   agent; its `client` is `SLATE_AGENT` when slate started it, else the
   client's name from `initialize` or, on the stateless 2026-07-28
   protocol, from each request's `_meta`, `claude-code` shown as `claude`,
-  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout.
+  else `unknown-agent`); `wait_for_answers` blocks on the round's answers with a timeout, and
+  `start_run` for up to a minute on a ticket's arrival, both off the threads
+  the other tools run on.
   `search` opens the Space's index per call: `mode: text` the tantivy one,
   `mode: semantic` the vectors (`embedding::embedder` from `[semantic]`: an
   error while off or the model isn't downloaded; `SLATE_EMBEDDER=fake` gives
@@ -531,24 +607,40 @@ is `space-format/` (start at its `index.md`).
   - `commands/` the Tauri commands, one file per area (`spaces`, `pages`,
     `board`, `history`, `search`, `agents`, `settings`), each a thin call
     into slate-core through `WindowSpace` (`on_space`: Page commands name
-    the Space the UI means and are refused if the window shows another).
+    the Space the UI means; those that read are refused if the window shows
+    another, those that write act on the Space named).
     A new command goes in its area's file and in `setup.rs`'s
     `generate_handler!` list.
   - `windows.rs` `Windows` (which window shows which Space, Page and mode:
     the session) and opening a window (`open_window`, `framed`).
   - `window_space.rs` `WindowSpace`, the calling window's Space. Every core
     write goes through `WindowSpace::wrote`/`removed` so the watcher marks
-    it Own. `copy_link`/`for_claude`, the pin commands and `save_image`
+    it Own; and `with` runs in `Watcher::during`, which knows of each write
+    before the file changes, since the debounce can pass while the write
+    still waits for the disk. `copy_link`/`copy_for_agent`, the pin commands and `save_image`
     (base64 in, the Page-relative link out) / `page_image` (a `data:` URL:
     the preview shows local images this way, which the CSP's `img-src
     data:` already allows, rather than opening the asset protocol over
     whole Spaces) are its calls. `delete_page` trashes:
     `SpacesConfig::trash_page` keeps a copy in the Space's data folder
     (`trash/`) first and the command returns where.
+  - `writes.rs`: a command that writes waits for the disk, so it is a
+    `#[tauri::command(async)]` on `on_space_writing` (or `writing`): off the
+    main thread, holding no lock but its turn (`State::writing`, first come,
+    first served). Quitting waits for the writes under way. A new command
+    that writes does the same; one on the main thread would freeze slate for
+    as long as the disk takes.
   - `spaces.rs` a window's Space view, the Space list, add/create.
   - `cleanup.rs` cleans up done plans' sessions (core's
     `clean_up_sessions`) at start and once a day on the idle timer's
     thread, off it; what went is one toast, what couldn't an error toast.
+  - `claims.rs` claims a Build's ticket while its run is prepared
+    (`WindowSpace::claiming`; after every check here, before a worktree or
+    anything written) and gives it back when the run doesn't start
+    (`WindowSpace::launch`). Its network part runs in the run's command,
+    off the main thread.
+    What it changes isn't told to the watcher as slate's own (`wrote`): like
+    what a sync brings, it must reach an editor that has the ticket open.
   - `sweep.rs` removes merged worktrees (core's `sweep_worktrees`) at
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
@@ -805,7 +897,7 @@ is `space-format/` (start at its `index.md`).
   http(s)/mailto to `open_external`; the `open-link` listener
   (`lib/app/mount.ts`) opens a followed link's Page in WRITE. The Copy
   actions are `lib/copy.ts` and act on the Page open in WRITE: Copy link
-  (`SPC y y`, through `coreEdit`, as it may add the `uid:`), Copy for Claude
+  (`SPC y y`, through `coreEdit`, as it may add the `uid:`), Copy for agent
   (`SPC c`), and for an agent's context `SPC y f` (`<abs path>#L<n>`,
   `#L<a>-L<b>` in visual) and `SPC y c` (the lines fenced, headed `<abs
   path>:<a>-<b>`), which take the lines from `Editor.takeSelection` (Vim's
@@ -850,8 +942,8 @@ is `space-format/` (start at its `index.md`).
   `answer_grill`/`reopen_grill`/`rephrase_grill` as core edits),
   `GrillQuestion.svelte` (one question's card), `keys.ts` (the grill keys
   and their hints: `]q` `[q` `i` `o` `gn` `<c-s>` `<c-y>` `<c-c>`),
-  `next.ts` (Copy next: `/sw:grill "<plan.md>"` when the round's plan is
-  known, else `next`), `controls.ts` (the actions, Copy next and the key
+  `next.ts` (the round's plan: Copy next copies its grill step through
+  `copy_for_agent`, else `next`), `controls.ts` (the actions, Copy next and the key
   wiring over a `GrillRound`, one for both views and the palette); BOARD's
   full-view round and WRITE's `GrillForm.svelte` (the preview of a grill
   round Page, filling WRITE with the editor hidden until the Raw markdown
@@ -859,7 +951,7 @@ is `space-format/` (start at its `index.md`).
   `lib/app/keyRouting.ts` routes keys to it while it has focus) both use
   them, TODAY is `lib/today/Today.svelte` (this Space's todos first: `x`
   toggle, `a`/`t` add, `T` tomorrow, `P` make plan, `G` makes the plan if
-  needed and copies `/sw:grill "<plan's absolute path>"`; the Board has the
+  needed and copies its grill step through `copy_for_agent`; the Board has the
   same `P`/`G`, `v` cycles its views, a click opens a Card and `.` or a
   right-click opens its menu). Each view's and sidebar's keys are a table
   (`KeyBinding[]`, `lib/keymap.ts`) that both runs the keys (`dispatchKey`)
@@ -869,7 +961,8 @@ is `space-format/` (start at its `index.md`).
   (`lib/todoStore.svelte.ts`, `ctx.todos`), shared by TODAY, its sidebar and
   the Board. Every core edit a view makes goes through `ctx.coreEdit(paths,
   run)` (`PageSession.coreEdit`: the open Page is saved first, refused while
-  a conflict waits, and shows the write in place after, cursor kept); Page
+  a conflict waits, and shows the write in place after, cursor kept; what is
+  typed and saved meanwhile is merged with it); Page
   file ops are `lib/fileOps.ts` (the Space captured up front; refused if the
   open Page can't be saved). Reads that can overlap use `latest()`
   (`lib/latest.ts`) so only the newest lands; WRITE's view is the editor,
@@ -901,7 +994,10 @@ is `space-format/` (start at its `index.md`).
   in `lib/chips.ts`: P1 filled, P2 outlined, P3 plain, kind a muted outline)
   The open Page (open, autosave, outside changes, conflicts, ticks) is
   `lib/pageSession.svelte.ts`: a save carries the text it was based on and
-  the core refuses it if the disk changed (shown as a conflict); either
+  the core refuses it if the disk changed (shown as a conflict). Opening
+  another Page waits `SAVE_WAIT_MS` for the save, which then goes on behind it
+  (edits that can't be saved by then are kept in `conflicts/`, and a toast
+  says where); the Page being saved opens again only once it is. Either
   conflict choice first keeps the side it drops in the Space's data folder
   (`conflicts/`). The banner's Compare `gd`, Reload `gR` and Keep `gK`
   (keys only while it shows, through the editor's `conflictKey` facet) are
@@ -940,7 +1036,7 @@ is `space-format/` (start at its `index.md`).
 - `lib/FileToProject.svelte` is `f`'s project picker (BOARD sidebar, Board
   card, WRITE Files list, the palette). Component tests sit beside
   components as `*.test.ts` **The agent runner** (`lib/agent/`, an
-  alternative to Copy for Claude, which stays): `agents.svelte.ts`
+  alternative to Copy for agent, which stays): `agents.svelte.ts`
   (`AgentStore`: runs, streamed output, presence and agent activity, read
   every 5 s; `pageBadge` the badge rule; `SPC a a` / `⌘↵` / `SPC a
   s` / `SPC a p`), `stream.ts` (stream-json lines, and T3 Code's one

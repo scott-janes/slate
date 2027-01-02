@@ -37,59 +37,37 @@ Look for the originating spec, in this order:
 
 ### 3. Identify the standards sources
 
-Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list. Also `nb.read` `projects/<slug>/GLOSSARY.md`, the ADRs in the touched area (a change that violates an accepted ADR is a **hard** Standards finding), and `projects/<slug>/LESSONS.md` — past retro lessons are findings you are expected to catch.
+Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list. Also list `projects/<slug>/GLOSSARY.md`, the ADRs in the touched area (a change that violates an accepted ADR is a **hard** Standards finding), and `projects/<slug>/LESSONS.md` — past retro lessons are findings the review is expected to catch. You need the paths, not the contents: the sub-agent reads them.
 
-On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
+On top of those, the Standards axis always carries the smell baseline and the test checks in [standards.md](standards.md). They are for the sub-agent: don't read or copy them here.
 
-- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
-- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
-
-Each smell reads *what it is* → *how to fix*; match it against the diff:
-
-- **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
-- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
-- **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
-- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
-- **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
-- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
-- **Shotgun Surgery**: one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
-- **Divergent Change**: one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
-- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
-- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
-- **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
-- **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
-
-**Tests** are part of Standards too. Read the repo's test profile `projects/<slug>/TESTING.md` (its Rules, Default seams and Mock at). Pass the sub-agent these checks, the profile, `../tdd/tests.md` and `../tdd/mocking.md` pasted in full, and any plan/spec seam overrides (plan `Seams:` decision or spec `## Testing Decisions`). No profile → derive rules from the repo docs as above and suggest `/sw:tdd` to write one; don't build it from inside a review.
-
-- **Missing test**: behaviour changed at an agreed seam, or an acceptance criterion, with no test exercising it. **Hard** when the profile's Rules require the test (e.g. "new GET endpoints need an e2e test"); otherwise a judgement call.
-- **Off-seam test**: a test written against internals instead of an agreed seam.
-- **Implementation-coupled**: mocks internal collaborators, tests private methods, asserts call counts/order, or verifies through a side channel (DB query instead of the interface).
-- **Tautological**: the expected value is recomputed the way the code computes it, so it can't fail.
-- **Mock past the boundary**: mocks something outside the profile's "Mock at" list (or, without a profile, something the repo owns rather than an external API, time or randomness).
+For the test checks, find the repo's test profile, `projects/<slug>/TESTING.md`, and any plan/spec seam overrides (plan `Seams:` decision or spec `## Testing Decisions`). No profile → suggest `/sw:tdd` to write one; don't build it from inside a review.
 
 ### 4. Spawn both sub-agents in parallel
 
 Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
+**Give paths, not contents.** Use absolute paths (notebook pages are under the Space's folder, skill files beside this one), and tell each sub-agent to read every listed file in full before it reviews, to change nothing, and to name any file it couldn't read. Text pasted into a prompt is written out again word by word, once per sub-agent. Paste only what has no file (a spec the user gave in chat), or a file a sub-agent reported it couldn't read.
+
 **Standards sub-agent prompt** should include:
 
 - Both diff commands and the commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline and the test checks from step 3** pasted in full, with the test profile, `../tdd/tests.md`, `../tdd/mocking.md` and any seam overrides (the sub-agent has no other access to them).
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches and ADR violations can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Give each finding its `file:line`. Skip anything tooling enforces. Report test findings under their own `### Tests` sub-heading."
+- The paths of the standards sources you found in step 3, of the test profile, and of `standards.md`, `../tdd/tests.md` and `../tdd/mocking.md`; plus any seam overrides, or the path of the page that holds them.
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches and ADR violations can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Give each finding its `file:line`. Skip anything tooling enforces. Report only findings: no summary of the diff, no list of what passed. Report test findings under their own `### Tests` sub-heading."
 
 **Spec sub-agent prompt** should include:
 
 - Both diff commands and the commit list.
-- The path or fetched contents of the spec, its `<!-- claude: … -->` instructions, and the paths of any `assets/` images it embeds (open them when a requirement is about how something looks).
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding, and give its `file:line` when it has one."
+- The path of the spec (and of its parent spec or plan), with a line saying its `<!-- claude: … -->` comments are instructions to follow, and the paths of any `assets/` images it embeds (open them when a requirement is about how something looks).
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding, and give its `file:line` when it has one. Report only findings: no summary of the diff, no list of what passed."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
 ### 5. Aggregate
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+The full report is the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Write it out once, straight onto the review page (step 6), not in chat first. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
-End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+End it with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ### 6. Write back to the notebook
 
@@ -98,7 +76,8 @@ End with a one-line summary: total findings per axis, and the worst issue _withi
    the number of findings as `hard: <n>` and `soft: <n>`, which slate shows with a code review). **Hard**: hard
    Standards violations, and spec requirements missing, partial or wrong. **Soft**: everything else.
 2. **Board**: hard violations → a `## Fixes` checklist on the review page, one plain `- [ ] Fix: <one-line finding>` each, and frontmatter `status: awaiting-you` (the review is one card; its progress counts the fixes). Judgement-call smells get no line. Zero hard violations → `status: done` + `done:`, say so. When every fix is ticked, `nb.status(review, done)`.
-3. If invoked from `build`, return the report so fixes can be committed on top; re-run this skill after fixes.
+3. **In chat**, say only: the one-line summary, every finding in one line each (`file:line` and what's wrong), under its axis: Spec findings, hard violations, then judgement calls, marked as such; and the review page's path. The quotes and detail are on the page. No page (the space isn't available) → the full report goes in chat instead.
+4. If invoked from `build`, fixes are committed on top from those lines (open the page for a finding that needs its detail); re-run this skill after fixes.
 
 ### 7. Findings on the code review page
 

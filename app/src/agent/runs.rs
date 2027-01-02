@@ -32,6 +32,14 @@ pub enum AgentEvent {
     Notice { text: String, error: bool },
 }
 
+/// A run's claim on the ticket it builds (`slate_core::claim`).
+#[derive(Debug, Clone, Default)]
+pub struct RunClaim {
+    pub made: Option<Box<slate_core::claim::Made>>,
+    /// The run starts though the other computers couldn't be asked: its toast.
+    pub warning: Option<String>,
+}
+
 /// One run request, with everything the app looked up.
 #[derive(Debug, Clone)]
 pub struct RunRequest {
@@ -62,6 +70,8 @@ pub struct RunRequest {
     pub worktree: Option<PathBuf>,
     /// A terminal run's window or tab title (the ticket's id).
     pub title: Option<String>,
+    /// Its claim on the ticket it builds.
+    pub claim: RunClaim,
 }
 
 impl RunRequest {

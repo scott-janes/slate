@@ -48,6 +48,9 @@ pub enum T3Output {
 pub struct AgentsSettings {
     /// The agent `SPC a a` (and ⌘↵) runs.
     pub default: AgentKind,
+    /// What this computer is called on the tickets it builds
+    /// (`crate::claim`); empty: the system's name for it.
+    pub computer: String,
     /// A live session's process ends after this many idle minutes.
     pub idle_minutes: u32,
     /// Where terminal runs open; unset: WezTerm when installed, else
@@ -111,6 +114,7 @@ impl Default for AgentsSettings {
     fn default() -> Self {
         Self {
             default: AgentKind::Claude,
+            computer: String::new(),
             idle_minutes: 30,
             terminal: None,
             claude_opens: OpensIn::Terminal,

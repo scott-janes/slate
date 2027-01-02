@@ -51,6 +51,7 @@ fn request(agent: AgentKind, mode: RunMode, prompt: &str, session: SessionUse) -
         path: "/usr/bin:/opt/homebrew/bin".into(),
         ticket: None,
         worktree: None,
+        claim: Default::default(),
         title: None,
     }
 }

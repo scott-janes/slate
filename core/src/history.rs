@@ -7,8 +7,9 @@
 //! each line ([`Space::page_blame`]). The Space's remote and sync are in
 //! `history/remote.rs`, the projects kept out of it, each with a history of
 //! its own, in `history/private.rs`, reading many objects at once in
-//! `history/batch.rs`, and committing the lists of reviewed Pages in
-//! `history/lists.rs`.
+//! `history/batch.rs`, committing the lists of reviewed Pages in
+//! `history/lists.rs`, and a Page changed on the remote before it is changed
+//! here in `history/on_top.rs`.
 //!
 //! Everything runs the `git` CLI in the Space's folder (which may be a
 //! folder inside a bigger repository). Auto-commits skip hooks and signing
@@ -28,11 +29,14 @@ use crate::spaces::Space;
 
 mod batch;
 mod lists;
+mod on_top;
 mod own_server;
 mod private;
 mod remote;
+mod settle;
 pub(crate) use batch::{Object, Spec};
 pub(crate) use lists::LISTS;
+pub(crate) use on_top::{OnTop, Put};
 pub(crate) use private::NOT_MOVES;
 pub use private::ProjectPrivacy;
 pub(crate) use remote::Arrival;
@@ -180,6 +184,19 @@ impl HistoryError {
     pub fn is_passing(&self) -> bool {
         matches!(self, Self::Git { problem, .. }
             if problem.contains("Your local changes to the following files would be overwritten"))
+    }
+
+    /// The remote has commits this push wasn't made on: another computer
+    /// was first.
+    pub(crate) fn is_behind(&self) -> bool {
+        const SAID: [&str; 4] = [
+            "[rejected]",
+            // Two pushes at the same moment: the server took the other.
+            "cannot lock ref",
+            "failed to update ref",
+            "incorrect old value",
+        ];
+        matches!(self, Self::Git { problem, .. } if SAID.iter().any(|said| problem.contains(said)))
     }
 
     /// The remote couldn't be reached (offline, its host down or unknown),
@@ -354,6 +371,7 @@ impl Space {
             return Ok(made);
         }
         let dir = self.repo()?;
+        let _turn = self.index_turn()?;
         let changed = self.uncommitted(&paths)?;
         if changed.is_empty() {
             return Ok(made);
@@ -802,6 +820,14 @@ impl AutoCommit {
         }
         self.waiting.clear();
         flushed
+    }
+
+    /// Commits everything waiting in `space` (a run is about to start there).
+    pub fn flush_space(&mut self, space: &Space) -> Vec<Flushed> {
+        match self.waiting.remove(space.path()) {
+            Some(mut waiting) => commit_waiting(&mut waiting, |_| true),
+            None => Vec::new(),
+        }
     }
 
     /// Forgets what waits in `space` (auto-commit turned off there).

@@ -8,7 +8,7 @@ It assumes [Start here](01-start-here.md) is done.
 |---|---|---|---|---|
 | Idea | **Add todo** (`a`) in TODAY, or `⌘⇧Space` from any app | none | a line in `todo.md` | not on the Board |
 | Plan | **Plan** (`P`) on the todo | none | `inbox/<the todo>.md`, `stage: draft` | Awaiting you, No project |
-| Grill | **Run ▸ Grill with Claude** | `/sw:grill "<path>"` | `grill/round-01.md` in the plan's folder | Awaiting you |
+| Grill | **Run ▸ Grill with Claude** | `/sw:grill "<link>"` | `grill/round-01.md` in the plan's folder | Awaiting you |
 | Spec | **▶ Write spec** (a large plan) | `/sw:spec` | `spec/SPEC-001-<topic>.md` | Awaiting you: Approve spec |
 | Tickets | **▶ Make tickets** | `/sw:tickets` | `tickets/TICK-NNN-<topic>.md` | listed on the plan's card |
 | Build | **▶ Build** | `/sw:build` | the code, then `## Outcome` on the ticket or plan | Doing |
@@ -70,6 +70,6 @@ follow-ups`; tomorrow `/sw:pickup` carries on.
 ## The same from the terminal
 
 Every step is also a command you paste into your agent, opened in your
-repo: `SPC c` on the open Page copies the next one (`/sw:grill "<path>"`,
+repo: `SPC c` on the open Page copies the next one (`/sw:grill "<link>"`,
 `/sw:build`, …). Without slate's MCP server the agent can't wait on slate,
 so after answering a round, say `next` to it.

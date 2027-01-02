@@ -4,7 +4,7 @@
 
 use super::*;
 pub use crate::agent::AgentEnv;
-use crate::agent::slate_path;
+use crate::agent::{RunClaim, slate_path};
 use slate_core::in_progress::Guard;
 use slate_core::platform::with_program;
 
@@ -85,6 +85,8 @@ pub struct AgentInfo {
 pub struct AgentsView {
     pub agents: Vec<AgentInfo>,
     pub settings: AgentsSettings,
+    /// What this computer is called while `settings.computer` is empty.
+    pub computer: String,
 }
 
 pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<AgentsView> {
@@ -141,13 +143,17 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
             }
         })
         .collect();
-    Ok(AgentsView { agents, settings })
+    Ok(AgentsView {
+        agents,
+        settings,
+        computer: slate_core::claim::computer_name(""),
+    })
 }
 
 /// What a run is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunFor {
-    /// The Page's next sw step (Copy for Claude's command), refused while
+    /// The Page's next sw step (Copy for agent's command), refused while
     /// the in-progress guard holds it.
     NextStep,
     /// Build anyway: the next step past the in-progress guard (a ticket in
@@ -169,6 +175,10 @@ impl WindowSpace<'_> {
     /// `path` needs: its prompt, mode (`mode`, else the step's default),
     /// folder, and the plan's session, started (and stored on the plan)
     /// when it has none for this agent.
+    ///
+    /// A Build's ticket is claimed on the way (`claims.rs`); start the
+    /// request through [`WindowSpace::launch`], which gives it back if that
+    /// fails, as this does when what comes after the claim fails.
     pub fn prepare_run(
         &self,
         path: &str,
@@ -176,6 +186,27 @@ impl WindowSpace<'_> {
         mode: Option<RunMode>,
         purpose: RunFor,
         env: &AgentEnv,
+    ) -> CommandResult<crate::agent::RunRequest> {
+        let claim = std::cell::RefCell::default();
+        let prepared = self.prepare(path, agent, mode, purpose, env, &claim);
+        let claim = claim.into_inner();
+        match prepared {
+            Ok(req) => Ok(crate::agent::RunRequest { claim, ..req }),
+            Err(e) => {
+                self.give_back(&claim);
+                Err(e)
+            }
+        }
+    }
+
+    fn prepare(
+        &self,
+        path: &str,
+        agent: Option<AgentKind>,
+        mode: Option<RunMode>,
+        purpose: RunFor,
+        env: &AgentEnv,
+        claim: &std::cell::RefCell<RunClaim>,
     ) -> CommandResult<crate::agent::RunRequest> {
         let all = self.config.load_settings().map_err(message)?;
         let (mut settings, reviews) = (all.agents, all.code_review);
@@ -211,7 +242,7 @@ impl WindowSpace<'_> {
             // Send answers runs the round's skill on the Page it asked about
             // (else the grill on its plan), from that Page: same folder,
             // session and live process as the run that asked.
-            let (next, page) = match purpose {
+            let (mut next, page) = match purpose {
                 RunFor::NextStep
                 | RunFor::BuildAnyway
                 | RunFor::Worktree
@@ -221,7 +252,6 @@ impl WindowSpace<'_> {
                 ),
                 RunFor::SendAnswers => space.answers_step(path).map_err(message)?,
             };
-            let next = space.with_tour(next, &reviews, &settings);
             let path = page.as_str();
             // A Page in a plan runs in its project's repo, never the Space's
             // folder: refused (before anything is written) until it has one.
@@ -239,6 +269,16 @@ impl WindowSpace<'_> {
                     ));
                 }
             };
+            // Nothing here holds it: now the other computers.
+            if next.command == slate_core::claude::SwCommand::Build {
+                let made = self.claim_for(space, path, purpose)?;
+                if let Some(made) = &made.made {
+                    // A plan's Build builds the ticket claimed, no other.
+                    next.file = space.path().join(&made.path);
+                }
+                *claim.borrow_mut() = made;
+            }
+            let next = space.with_tour(next, &reviews, &settings);
             // The ticket's id, for its terminal's title.
             let id_of = |path: &str| {
                 space
@@ -344,6 +384,7 @@ impl WindowSpace<'_> {
                     ticket: Some(page),
                     worktree: dir,
                     title: id,
+                    claim: RunClaim::default(),
                 });
             }
             // An older plan's `agent_session:` line moves to the store first.
@@ -381,6 +422,7 @@ impl WindowSpace<'_> {
                 ticket: None,
                 worktree: None,
                 title: None,
+                claim: RunClaim::default(),
             })
         })
     }
@@ -557,10 +599,6 @@ impl WindowSpace<'_> {
                 .next_step_gated(path, agent, &gated)
                 .map_err(message)?;
             step.guard = space.guard_of(path, &activity);
-            let next = space.for_claude_gated(path, &gated).map_err(message)?;
-            step.copy = space
-                .with_tour(next, &settings.code_review, &settings.agents)
-                .to_string();
             Ok(step)
         })
     }

@@ -1,6 +1,5 @@
-// Personal todos in the UI: the plan a todo was made into, the "Grill with
-// Claude" command it copies (the plan's absolute path, quoted: the sw skills
-// can't read slate:// links yet), and where todos and Board Cards go.
+// Personal todos in the UI: the plan a todo was made into, and where todos
+// and Board Cards go.
 import type { ModeContext } from "./modes";
 import type { Card } from "./api";
 
@@ -22,9 +21,4 @@ export function planMade(ctx: Pick<ModeContext, "notify" | "openToWrite">, plan:
 export function planOf(card: Card): string | null {
   const plan = /^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(card.title)?.[1];
   return plan ? `${plan}.md` : null;
-}
-
-/** What "Grill with Claude" copies for a plan: `/sw:grill "<Space root>/<plan path>"`. */
-export function grillCommand(root: string, plan: string): string {
-  return `/sw:grill "${root.replace(/\/+$/, "")}/${plan}"`;
 }

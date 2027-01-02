@@ -3,7 +3,7 @@
 // history (Stop, New session, Open in terminal), a run's grill round opens
 // to answer and "Send answers" continues it, presence shows which Pages an
 // agent is writing, and Settings → Agents shows the CLIs, the exact
-// commands and Connect. Copy for Claude stays as it was. The runner and
+// commands and Connect. Copy for agent stays as it was. The runner and
 // the CLIs are faked at `invoke` (their logic is tested in Rust).
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
@@ -134,7 +134,7 @@ describe("running an agent", () => {
     await waitFor(() => expect(notice()).toHaveTextContent("Opened the Claude app: press Enter there to send the prompt"));
   });
 
-  it("the palette lists both ways to run, beside Copy for Claude", async () => {
+  it("the palette lists both ways to run, beside Copy for agent", async () => {
     await start(PLAN);
     await userEvent.keyboard("{Meta>}{Shift>}p{/Shift}{/Meta}");
     const palette = await screen.findByRole("dialog", { name: "Commands" });
@@ -142,14 +142,14 @@ describe("running an agent", () => {
       const texts = within(palette)
         .getAllByRole("option")
         .map((o) => o.querySelector("[data-testid=result-text]")?.textContent);
-      expect(texts).toEqual(expect.arrayContaining(["Run with the default agent", "Run with an agent…", "Agent panel", "Copy for Claude"]));
+      expect(texts).toEqual(expect.arrayContaining(["Run with the default agent", "Run with an agent…", "Agent panel", "Copy for agent"]));
     });
   });
 
-  it("Copy for Claude is unchanged: SPC c still copies the /sw: command", async () => {
+  it("Copy for agent: SPC c still copies the /sw: command", async () => {
     const backend = await start(TICKET);
     await userEvent.keyboard(" c");
-    await waitFor(() => expect(backend.system.clipboard).toBe(`/sw:build "/Users/me/notes/${TICKET}"`));
+    await waitFor(() => expect(backend.system.clipboard).toMatch(/^\/sw:build "slate:\/\/notes\/page\/[0-9a-z]{8}"$/));
     expect(backend.agentRuns).toHaveLength(0);
   });
 });
@@ -339,6 +339,16 @@ describe("Settings → Agents", () => {
   }
 
   const fieldset = (agent: string) => document.querySelector(`fieldset[data-agent=${agent}]`) as HTMLElement;
+
+  it("this computer's name is the system's until one is given", async () => {
+    const backend = await openAgents();
+    const field = await screen.findByLabelText("This computer's name");
+    await waitFor(() => expect(field).toHaveAttribute("placeholder", "Laptop"));
+
+    await userEvent.type(field, " Desk {Tab}");
+
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { computer: "Desk" } } }));
+  });
 
   it("chooses the default agent, tests the CLI with --version only, and shows the exact commands", async () => {
     const backend = await openAgents();
@@ -634,6 +644,21 @@ describe("Settings → Agents", () => {
     const before = backend.of("agent_model_options").length;
     await userEvent.click(opencode.getByRole("button", { name: "Refresh Model for opencode" }));
     await waitFor(() => expect(backend.of("agent_model_options").length).toBe(before + 1));
+  });
+
+  it("the per-step table says what kind of model suits each step", async () => {
+    await openAgents({ agentPaths: { claude: "/c/claude" } });
+    await screen.findByTestId("step-table");
+    for (const [step, kind] of [
+      ["grill", "Strong reasoning model"],
+      ["spec", "Strong reasoning model"],
+      ["build", "Strong coding model"],
+      ["tickets", "Mid-range model"],
+      ["pickup", "Fast, cheap model"],
+      ["triage", "Mid-range model"],
+    ]) {
+      expect(screen.getByTestId(`step-advice-${step}`)).toHaveTextContent(kind);
+    }
   });
 
   it("the per-step table picks an agent and model per step, and resets a row", async () => {

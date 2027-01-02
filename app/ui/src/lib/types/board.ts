@@ -81,6 +81,8 @@ export interface PageInfo {
   age_days?: number | null;
   /** While Blocked: why (frontmatter `blocked_reason:`). */
   blocked_reason?: string | null;
+  /** While Doing: the computer that builds it (frontmatter `building:`), in a Space that syncs. */
+  building?: string | null;
 }
 
 /** A plan's Jira issue (slate-core `pipeline::Jira`): slate never calls Jira. */
@@ -157,6 +159,8 @@ export interface Guard {
   activity?: "working" | "waiting";
   /** Waits for / busy: the ticket in progress. */
   id?: string;
+  /** The other computer that builds the ticket in progress, if one does. */
+  computer?: string;
   /** Why it can't build, in words ("waits for TICK-004 (building)"); null in progress. */
   reason: string | null;
 }

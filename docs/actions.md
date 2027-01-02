@@ -45,7 +45,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC b b` | `board` | Board | palette, BOARD tab | — (mode tab) |
 | `SPC b t` | `today` | Today | palette, TODAY tab | — |
 | `SPC p` / ⌘\ | `toggle-preview` | Toggle preview | layout buttons | — (Editor / Split / Preview) |
-| `SPC c` | `copy-for-claude` | Copy for Claude | Run menu, palette | → WRITE header copy menu, card menu |
+| `SPC c` | `copy-for-claude` | Copy for agent | Run menu, palette | → WRITE header copy menu, card menu |
 | `SPC y y` | `copy-link` | Copy link | palette | → WRITE header copy menu, editor menu, tree menu, card menu |
 | `SPC y f` | `copy-file-ref` | Copy file:line reference | palette | → editor menu, copy menu |
 | `SPC y c` | `copy-code` | Copy selection as code block | palette | → editor menu, copy menu |
@@ -105,7 +105,7 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | menu `B` | `card-menu.anyway` | Build anyway | — (TICK-004) | the card's menu, the WRITE Run button's ▾ and a TODAY Doing row's button, on a ticket in Doing with no agent heard (the in-progress guard) |
 | menu `S` | `card.sessions` | Sessions… | menu | — |
 | menu `y` | `card.copy-link` | Copy link | — | new in the card menu |
-| menu `c` | `card.copy-for-claude` | Copy for Claude | — | new in the card menu |
+| menu `c` | `card.copy-for-claude` | Copy for agent | — | new in the card menu |
 | `<esc>` | `board.close` | close split | "Back to the Board" text | → it is a button |
 
 An expanded plan card's selected row (`PLAN_ROW_KEYS` in `lib/plan/planTickets.ts`, TICK-038):

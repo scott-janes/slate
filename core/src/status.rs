@@ -37,7 +37,8 @@ fn card_type(kind: Option<&str>) -> bool {
 /// What a card moving from `from` (None: no column yet) to `to` changes
 /// besides `status:` (see "Moving a card" in `docs/space-format/cards.md`):
 /// `since: <today>` when the column changes, in place or as the last key;
-/// out of Blocked, `blocked_reason:` goes. Every status change slate writes
+/// out of Blocked, `blocked_reason:` goes, and into or out of Doing any
+/// `building:` (`crate::claim` puts the new one there). Every status change slate writes
 /// goes through this.
 pub(crate) fn entered(
     doc: &mut Document,
@@ -47,9 +48,13 @@ pub(crate) fn entered(
 ) {
     if from != Some(to) {
         doc.set("since", &today.to_string());
+        doc.remove(crate::claim::KEY);
     }
     if to != Column::Blocked {
         doc.remove("blocked_reason");
+    }
+    if to != Column::Doing {
+        doc.remove(crate::claim::KEY);
     }
 }
 

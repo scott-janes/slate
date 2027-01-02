@@ -282,7 +282,8 @@ impl Space {
         }
         let mut doc = crate::format::Document::parse(page.text());
         doc.set("branch", branch);
-        self.save(path, doc.as_str(), by).map(Some)
+        self.save(page.path(), page.text(), doc.as_str(), by)
+            .map(Some)
     }
 
     /// The ticket at `path`'s worktree in its project's repo (`~/` as

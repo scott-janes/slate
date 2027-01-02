@@ -275,6 +275,13 @@ impl SpacesConfig {
             )),
             _ => rejected(e),
         })?;
+        // For the watcher, before its events: the writes below wait for the disk.
+        for m in &moves {
+            if let Ok(page) = space.read(&m.from) {
+                crate::watcher::writing(space, &m.to, page.text());
+                crate::watcher::removing(space, &m.from);
+            }
+        }
         let mut done: Vec<&(String, String)> = Vec::new();
         let undo = |done: &[&(String, String)]| {
             for (from, to) in done.iter().rev() {
@@ -303,7 +310,7 @@ impl SpacesConfig {
             let mut doc = page.document().clone();
             doc.set("project", project);
             space
-                .save(&plan_md, doc.as_str(), by.clone())
+                .save(&plan_md, page.text(), doc.as_str(), by.clone())
                 .map_err(rejected)
         });
         let plan_written = match with_project {

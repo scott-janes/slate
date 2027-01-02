@@ -80,7 +80,7 @@ export const MANY_PAGES: Record<string, string> = Object.fromEntries(
 const BIG = "projects/slate/plans/2026-12-26-v1";
 const DONE_TITLES = [
   "Space format", "Pages", "Wiki links", "Search", "Picker", "Sidebar", "Board", "Today", "Grill form", "Review", "Themes",
-  "History", "Pins", "Templates", "Capture", "Filing", "Insights", "Semantic search", "MCP server", "Copy for Claude", "Pipeline",
+  "History", "Pins", "Templates", "Capture", "Filing", "Insights", "Semantic search", "MCP server", "Copy for agent", "Pipeline",
   "Stack", "Repo status", "Agents", "Sessions", "Run buttons", "Notifications", "Settings", "Action registry", "Bench", "Install",
 ];
 const bigTicket = (n: number, title: string, front: string) =>

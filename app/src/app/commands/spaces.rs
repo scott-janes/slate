@@ -92,25 +92,27 @@ pub async fn clone_missing_space(
     super::space(&state.config, &name, None, mode)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_space(
     app: tauri::AppHandle,
     state: tauri::State<'_, State>,
     name: String,
     path: String,
 ) -> CommandResult<Vec<SpaceInfo>> {
-    let added = super::add_space(&state.config, &name, &path)?;
+    let added = super::writes::writing(&state, || super::add_space(&state.config, &name, &path))?;
     sync_watchers(&app);
     Ok(added)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_mcp_access(
     state: tauri::State<'_, State>,
     name: String,
     access: McpAccess,
 ) -> CommandResult<Vec<SpaceInfo>> {
-    super::set_mcp_access(&state.config, &name, access)
+    super::writes::writing(&state, || {
+        super::set_mcp_access(&state.config, &name, access)
+    })
 }
 
 /// Asks for a folder with the system dialog titled `title` ("Add a folder

@@ -1,9 +1,9 @@
 <script lang="ts">
   // The WRITE header's run button, the mouse's SPC a a / SPC a s: a split
   // button "Run ▸ <next step>" ("Grill with Claude", "Build TICK-021"; the
-  // label is slate-core's, from Copy for Claude's mapping). The main part
+  // label is slate-core's, from Copy for agent's mapping). The main part
   // runs the step with the default agent; ▾ opens a menu: run with Claude
-  // Code or OpenCode, Copy for Claude, Open in terminal. Hidden when the
+  // Code or OpenCode, Copy for agent, Open in terminal. Hidden when the
   // Page has no next step (and, by App, on a grill round with open
   // questions: "Answer N questions" stands there); "Running…" with Stop while a run on its plan is
   // live; disabled with a tooltip when no agent is set up, or while the
@@ -15,7 +15,7 @@
   import { latest } from "../latest";
   import { openLabel } from "./names";
   import { type AgentStore, NOT_CONNECTED } from "./agents.svelte";
-  import { ANYWAY_LABEL, WORKTREE_LABEL, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
+  import { WORKTREE_LABEL, anywayLabel, heldReason, offersAnyway, offersWorktree } from "../plan/guard";
 
   interface Props {
     agents: AgentStore;
@@ -25,7 +25,7 @@
     revision: string;
     /** Runs the step (the open Page saved first): the same as SPC a a / SPC a s; `anyway` past the in-progress guard (Build anyway). */
     onrun: (agent: AgentKind | null, mode?: "terminal", anyway?: boolean) => void;
-    /** Copy for Claude, as SPC c does. */
+    /** Copy for agent, as SPC c does. */
     oncopy: () => void;
     /** Build in a worktree: the ticket beside the one building in the checkout. */
     onworktree?: () => void;
@@ -98,7 +98,7 @@
   const items: Item[] = $derived([
     ...(held
       ? offersAnyway(step?.guard)
-        ? [{ id: "anyway", label: ANYWAY_LABEL, run: () => onrun(null, undefined, true), needsAgent: true }]
+        ? [{ id: "anyway", label: anywayLabel(step?.guard), run: () => onrun(null, undefined, true), needsAgent: true }]
         : offersWorktree(step?.guard) && onworktree
           ? [{ id: "worktree", label: WORKTREE_LABEL, run: onworktree, needsAgent: true }]
           : []
@@ -109,7 +109,7 @@
         ]),
     // Run with options…: on a plan with tickets to run.
     ...(ticketRun?.tickets.length && onoptions ? [{ id: "options", label: "Run with options…", detail: "SPC a o", run: onoptions, needsAgent: true }] : []),
-    { id: "copy", label: "Copy for Claude", detail: "SPC c", run: () => oncopy(), needsAgent: false },
+    { id: "copy", label: "Copy for agent", detail: "SPC c", run: () => oncopy(), needsAgent: false },
     // T3 Code has no terminal: its steps run in the background only.
     ...(held || step?.agent === "t3" ? [] : [{ id: "terminal", label: openLabel(step?.agent, agents.opens(step?.agent)), run: () => onrun(null, "terminal"), needsAgent: true }]),
   ]);

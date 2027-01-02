@@ -5,13 +5,16 @@
 //! a pull then a push). Commands that talk to a remote are ended after a
 //! while, so an unreachable one can't hang slate.
 
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::{HistoryError, git, git_cmd, git_locking, git_ok};
+use super::settle::Tried;
+use super::{HistoryError, checked_hash, git, git_cmd, git_ok, locking};
+use crate::pages::{TURN_WAIT, take_turn};
 use crate::spaces::Space;
 
 /// What [`Space::pull`] did: whether it fast-forwarded remote commits
@@ -56,12 +59,31 @@ pub(crate) struct Arrival {
 const ASK_REMOTE: Duration = Duration::from_secs(20);
 /// How long a fetch or a push may take.
 const MOVE_COMMITS: Duration = Duration::from_secs(120);
+/// How long a fetch or a push may take when all is to be over `by` then.
+pub(super) fn left(by: Option<Instant>) -> Duration {
+    by.map_or(MOVE_COMMITS, |by| {
+        MOVE_COMMITS.min(by.saturating_duration_since(Instant::now()))
+    })
+}
+
+/// How long a git told to end may take to clear up.
+#[cfg(unix)]
+const ENDS_WITHIN: Duration = Duration::from_secs(1);
+
+/// How long a git that changes the files checked out may take. Every save
+/// waits for it meanwhile (`Space::turn`), so it is ended after that.
+const CHANGE_FILES: Duration = Duration::from_secs(60);
+
 /// How long a clone may take.
 const CLONE: Duration = Duration::from_secs(30 * 60);
 
 /// [`git_ok`] for a command that talks to a remote: ended, and
 /// [`HistoryError::TimedOut`], once it has taken `limit`.
-fn git_remote(dir: &Path, args: &[&str], limit: Duration) -> Result<String, HistoryError> {
+pub(super) fn git_remote(
+    dir: &Path,
+    args: &[&str],
+    limit: Duration,
+) -> Result<String, HistoryError> {
     let mut cmd = git_cmd(dir);
     cmd.args(args);
     run_within(cmd, args, limit)
@@ -83,14 +105,13 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
         .stderr(stderr.try_clone().map_err(io)?)
         .spawn()
         .map_err(io)?;
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().map_err(io)? {
             break status;
         }
         if start.elapsed() >= limit {
-            let _ = child.kill();
-            let _ = child.wait();
+            end(&mut child);
             return Err(HistoryError::TimedOut {
                 command: args.first().copied().unwrap_or_default().to_string(),
                 seconds: limit.as_secs(),
@@ -104,6 +125,59 @@ fn run_within(mut cmd: Command, args: &[&str], limit: Duration) -> Result<String
         ));
     }
     read_back(&mut stdout).map_err(io)
+}
+
+/// Runs git with `args`, which changes the files checked out, in the
+/// caller's [`Space::file_turn`]. It never asks a remote.
+pub(super) fn change_files(
+    dir: &Path,
+    args: &[&str],
+    envs: &[(&str, &str)],
+) -> Result<(), HistoryError> {
+    let run = || {
+        let mut cmd = git_cmd(dir);
+        cmd.args(args).envs(envs.iter().copied());
+        run_within(cmd, args, CHANGE_FILES)
+    };
+    match locking(run) {
+        Ok(_) => Ok(()),
+        // Not the remote's doing: that would be passed over in silence.
+        Err(HistoryError::TimedOut { seconds, .. }) => Err(HistoryError::Git {
+            args: args.join(" "),
+            problem: format!("it took more than {seconds} seconds and was ended"),
+        }),
+        Err(e) => Err(e),
+    }
+}
+
+fn waited(e: std::io::Error) -> HistoryError {
+    HistoryError::Git {
+        args: "merge".to_string(),
+        problem: e.to_string(),
+    }
+}
+
+/// Ends a git that takes too long, asking first where that can be done: one
+/// that is just killed leaves its lock files, and with them no later fetch
+/// or push works.
+fn end(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pid = child.id().to_string();
+        let asked = crate::platform::command("kill")
+            .args(["-TERM", &pid])
+            .stderr(std::process::Stdio::null())
+            .status();
+        let start = Instant::now();
+        while asked.as_ref().is_ok_and(|s| s.success()) && start.elapsed() < ENDS_WITHIN {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// What a finished command wrote to `file`.
@@ -249,10 +323,14 @@ impl Space {
 
     /// Pushes the current branch to its upstream (or `origin`, setting it).
     pub fn push(&self) -> Result<(), HistoryError> {
+        self.push_by(None)
+    }
+
+    pub(super) fn push_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
         let dir = self.repo()?;
         let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
         if upstream.status.success() {
-            git_remote(dir, &["push", "--quiet"], MOVE_COMMITS)?;
+            git_remote(dir, &["push", "--quiet"], left(by))?;
         } else {
             let remotes = git_ok(dir, &["remote"])?;
             let remote = remotes
@@ -264,7 +342,7 @@ impl Space {
             git_remote(
                 dir,
                 &["push", "--quiet", "--set-upstream", &remote, "HEAD"],
-                MOVE_COMMITS,
+                left(by),
             )?;
         }
         Ok(())
@@ -293,10 +371,15 @@ impl Space {
     /// A repository with no remote has nothing to fetch — that is `Ok`, not
     /// an error (no remote set up yet, or offline with nothing new).
     pub fn fetch(&self) -> Result<(), HistoryError> {
+        self.fetch_by(None)
+    }
+
+    /// [`Self::fetch`], over by then.
+    pub(super) fn fetch_by(&self, by: Option<Instant>) -> Result<(), HistoryError> {
         if !self.has_remote() {
             return Ok(());
         }
-        git_remote(self.repo()?, &["fetch", "--quiet"], MOVE_COMMITS)?;
+        git_remote(self.repo()?, &["fetch", "--quiet"], left(by))?;
         Ok(())
     }
 
@@ -334,7 +417,32 @@ impl Space {
     /// lines are refused with [`HistoryError::Conflict`], nothing touched.
     /// With nothing to pull it changes nothing and says so.
     pub fn pull(&self) -> Result<PullOutcome, HistoryError> {
-        self.fetch()?;
+        self.pull_by(None)
+    }
+
+    fn pull_by(&self, by: Option<Instant>) -> Result<PullOutcome, HistoryError> {
+        self.fetch_by(by)?;
+        self.take_in()
+    }
+
+    /// Takes in what was last fetched, as [`Self::pull`] does; again when a
+    /// commit made here came in between.
+    pub(super) fn take_in(&self) -> Result<PullOutcome, HistoryError> {
+        let mut tries = 0;
+        loop {
+            let from = self.commit_id("HEAD").ok();
+            match self.take_in_once() {
+                Err(HistoryError::Git { .. })
+                    if tries < 3 && self.commit_id("HEAD").ok() != from =>
+                {
+                    tries += 1;
+                }
+                done => return done,
+            }
+        }
+    }
+
+    fn take_in_once(&self) -> Result<PullOutcome, HistoryError> {
         if !self.has_upstream() {
             return Err(HistoryError::NoUpstream);
         }
@@ -354,17 +462,7 @@ impl Space {
                 behind,
             });
         }
-        git_locking(
-            self.repo()?,
-            // Never over a file git ignores: a private project's Pages are.
-            &[
-                "merge",
-                "--ff-only",
-                "--no-overwrite-ignore",
-                "--quiet",
-                "@{upstream}",
-            ],
-        )?;
+        self.fast_forward("@{upstream}")?;
         Ok(PullOutcome {
             pulled: true,
             ahead,
@@ -372,55 +470,92 @@ impl Space {
         })
     }
 
-    /// Merges the upstream in, having tried it beside the files first: a
-    /// merge that can't be made whole is never begun. Not in a Space inside
+    /// Whether the Space is a folder inside a bigger repository.
+    fn is_inside(&self) -> Result<bool, HistoryError> {
+        let prefix = git_ok(self.repo()?, &["rev-parse", "--show-prefix"])?;
+        Ok(!prefix.trim().is_empty())
+    }
+
+    /// Why slate couldn't bring this Space's history and the remote's
+    /// together again were both to move on; None when it can.
+    pub(crate) fn cant_merge(&self) -> Result<Option<&'static str>, HistoryError> {
+        if self.is_inside()? {
+            return Ok(Some(
+                "this Space is in a bigger repository, which slate doesn't merge",
+            ));
+        }
+        let args = ["merge-tree", "--write-tree", "HEAD", "HEAD"];
+        let can = git(self.path(), &args)?.status.success();
+        Ok((!can).then_some("slate needs git 2.38 or newer for that"))
+    }
+
+    /// Merges the upstream in. The merge is made beside the files, as a
+    /// commit the branch is then moved on to: one that can't be made whole is
+    /// never begun, and there is none to abort, which would drop what a
+    /// commit has staged meanwhile. Not in a Space inside
     /// a bigger repository, whose branches aren't slate's to merge, nor over
     /// a merge the user has begun.
     fn merge_upstream(&self, ahead: u32, behind: u32) -> Result<(), HistoryError> {
         let dir = self.repo()?;
-        let inside = !git_ok(dir, &["rev-parse", "--show-prefix"])?
-            .trim()
-            .is_empty();
-        if inside || self.git_path("MERGE_HEAD")?.exists() {
+        if self.is_inside()? || self.git_path("MERGE_HEAD")?.exists() {
             return Err(HistoryError::Diverged { ahead, behind });
         }
+        // By their ids: a commit made here meanwhile, or a fetch, moves the
+        // names, and a merge settled from older text would take it back.
+        let (ours, theirs) = (self.commit_id("HEAD")?, self.commit_id("@{upstream}")?);
         let tried = git(
             dir,
             &[
                 "merge-tree",
                 "--write-tree",
-                "--name-only",
                 "--no-messages",
                 "-z",
-                "HEAD",
-                "@{upstream}",
+                &ours,
+                &theirs,
             ],
         )?;
         match tried.status.code() {
-            Some(0) => {}
+            Some(0) => {
+                let tried = Tried::read(&String::from_utf8_lossy(&tried.stdout));
+                let merge = self.commit_beside(&tried.tree, &[&ours, &theirs], &[], MERGED)?;
+                self.fast_forward(&merge)
+            }
             Some(1) => {
-                // The tree's hash, then each file in conflict.
-                let said = String::from_utf8_lossy(&tried.stdout).into_owned();
-                let pages: Vec<&str> = said.split('\0').skip(1).filter(|p| !p.is_empty()).collect();
-                return Err(HistoryError::Conflict {
-                    pages: pages.join(", "),
-                });
+                let tried = Tried::read(&String::from_utf8_lossy(&tried.stdout));
+                match self.settle(&tried, &ours, &theirs, MERGED)? {
+                    Some(merge) => self.fast_forward(&merge),
+                    None => Err(HistoryError::Conflict {
+                        pages: tried.paths(),
+                    }),
+                }
             }
             // A git too old to try (before 2.38), or histories with nothing
             // in common.
-            _ => return Err(HistoryError::Diverged { ahead, behind }),
+            _ => Err(HistoryError::Diverged { ahead, behind }),
         }
-        let identity = self.identity()?;
-        let mut merge: Vec<&str> = identity.iter().map(String::as_str).collect();
-        merge.extend(["-c", "commit.gpgsign=false", "merge", "--quiet"]);
-        merge.extend(["--no-verify", "--no-overwrite-ignore", "-m", MERGED]);
-        merge.push("@{upstream}");
-        let merged = git_locking(dir, &merge);
-        if merged.is_err() && self.git_path("MERGE_HEAD")?.exists() {
-            // A commit came in between: back to before, for the next sync.
-            git_locking(dir, &["merge", "--abort"])?;
-        }
-        merged.map(drop)
+    }
+
+    /// Moves the branch on to `to`, and the files with it.
+    fn fast_forward(&self, to: &str) -> Result<(), HistoryError> {
+        // Never over a file git ignores: a private project's Pages are.
+        let args = ["merge", "--ff-only", "--no-overwrite-ignore", "--quiet", to];
+        let _turn = self.file_turn()?;
+        change_files(self.path(), &args, &[])
+    }
+
+    /// The turns a git that changes the files checked out is run in, the
+    /// index's and then the Pages'. It sees that a file is as it knows it,
+    /// and replaces it a moment later: a save between the two would be gone.
+    pub(super) fn file_turn(&self) -> Result<[Option<File>; 2], HistoryError> {
+        let index = self.index_turn()?;
+        Ok([index, self.turn().map_err(waited)?])
+    }
+
+    /// This process's turn to stage and commit, which no git that moves the
+    /// branch may meet halfway. Saves don't wait for it.
+    pub(super) fn index_turn(&self) -> Result<Option<File>, HistoryError> {
+        let file = File::create(self.git_path("slate-index.lock")?).ok();
+        file.map_or(Ok(None), |f| take_turn(f, TURN_WAIT).map_err(waited))
     }
 
     /// Whether slate syncs the Space by itself: asked for in `history`, and
@@ -452,33 +587,61 @@ impl Space {
     /// first push. Refuses what the pull refuses. One sync of a repository
     /// runs at a time on this computer, the app's and each `slate mcp`'s.
     pub fn sync(&self) -> Result<SyncOutcome, HistoryError> {
+        self.sync_by(None)
+    }
+
+    /// [`Self::sync`], given up with [`HistoryError::TimedOut`] once `limit`
+    /// has passed, waiting for another sync to end counted in.
+    pub fn sync_within(&self, limit: Duration) -> Result<SyncOutcome, HistoryError> {
+        self.sync_by(Some(Instant::now() + limit))
+    }
+
+    fn sync_by(&self, by: Option<Instant>) -> Result<SyncOutcome, HistoryError> {
         if !self.has_remote() {
             return Err(HistoryError::NoRemote);
         }
-        let file = self.git_path("slate-sync.lock")?;
-        let _one = std::fs::File::create(&file)
-            .and_then(|f| f.lock().map(|()| f))
-            .map_err(|e| HistoryError::Git {
-                args: "sync".to_string(),
-                problem: format!("{}: {e}", file.display()),
-            })?;
+        let _one = self.sync_turn(by)?;
         let mut tries = 1;
         loop {
-            match self.sync_once() {
+            match self.sync_once(by) {
                 // Another computer pushed between the pull and the push.
-                Err(HistoryError::Git { problem, .. })
-                    if tries < 3 && problem.contains("[rejected]") =>
-                {
-                    tries += 1;
-                }
+                Err(e) if tries < 3 && e.is_behind() => tries += 1,
                 done => return done,
             }
         }
     }
 
-    fn sync_once(&self) -> Result<SyncOutcome, HistoryError> {
+    /// This process's turn with the remote, kept until the file is dropped.
+    pub(super) fn sync_turn(&self, by: Option<Instant>) -> Result<File, HistoryError> {
+        let start = Instant::now();
+        let name = self.git_path("slate-sync.lock")?;
+        let failed = |e: std::io::Error| HistoryError::Git {
+            args: "sync".to_string(),
+            problem: format!("{}: {e}", name.display()),
+        };
+        let file = File::create(&name).map_err(failed)?;
+        let Some(by) = by else {
+            file.lock().map_err(failed)?;
+            return Ok(file);
+        };
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::Error(e)) => return Err(failed(e)),
+                Err(TryLockError::WouldBlock) if Instant::now() >= by => {
+                    return Err(HistoryError::TimedOut {
+                        command: "sync".to_string(),
+                        seconds: start.elapsed().as_secs(),
+                    });
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    fn sync_once(&self, by: Option<Instant>) -> Result<SyncOutcome, HistoryError> {
         if !self.has_upstream() {
-            self.push()?;
+            self.push_by(by)?;
             return Ok(SyncOutcome {
                 pulled: false,
                 pushed: true,
@@ -490,9 +653,9 @@ impl Space {
             pulled,
             ahead,
             behind,
-        } = self.pull()?;
+        } = self.pull_by(by)?;
         if ahead > 0 {
-            self.push()?;
+            self.push_by(by)?;
         }
         Ok(SyncOutcome {
             pulled,
@@ -500,6 +663,14 @@ impl Space {
             ahead,
             behind,
         })
+    }
+
+    /// Whether what is checked out here has `commit` in its history.
+    pub fn has_commit(&self, commit: &str) -> Result<bool, HistoryError> {
+        let commit = checked_hash(commit)?;
+        let args = ["merge-base", "--is-ancestor", commit, "HEAD"];
+        // Not there at all is an error to git, and no to us.
+        Ok(git(self.repo()?, &args)?.status.success())
     }
 }
 
@@ -521,13 +692,27 @@ fn changed_ago(file: &Path) -> Option<Duration> {
 mod tests {
     use super::*;
 
+    /// Git clears up its locks when it is asked to end, not when it is killed.
+    #[test]
+    fn a_remote_command_ended_leaves_no_lock_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("main.lock");
+        let mut slow = Command::new("sh");
+        let script = "trap 'rm \"$0\"; exit 1' TERM; : > \"$0\"; while :; do sleep 0.05; done";
+        slow.args(["-c", script]).arg(&lock);
+
+        run_within(slow, &["fetch"], Duration::from_millis(500)).unwrap_err();
+
+        assert!(!lock.exists());
+    }
+
     /// A remote that never answers can't hold slate up: the command ends at
     /// its limit, helpers it started or not.
     #[test]
     fn a_remote_command_ends_at_its_limit() {
         let mut slow = Command::new("sh");
         slow.args(["-c", "sleep 30 & sleep 30"]);
-        let start = std::time::Instant::now();
+        let start = Instant::now();
 
         let err = run_within(slow, &["fetch"], Duration::from_millis(200)).unwrap_err();
 

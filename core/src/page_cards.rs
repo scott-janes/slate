@@ -131,6 +131,9 @@ pub struct PageCard {
     /// Frontmatter `blocked_reason:`, while it is Blocked (boxed, like
     /// `blocked_by`).
     pub blocked_reason: Option<Box<str>>,
+    /// The claim of the computer that builds it (frontmatter `building:`,
+    /// while it is Doing; `crate::claim`). Serialized as the computer.
+    pub building: Option<Box<crate::claim::Claim>>,
     /// Whole days in its column on the Board's today: from `since:`, else
     /// from its file's last change. Set by [`Space::page_board`].
     pub age_days: Option<i32>,
@@ -333,6 +336,7 @@ impl PageCard {
                 .flatten()
                 .filter(|r| !r.trim().is_empty())
                 .map(Box::from),
+            building: crate::claim::Claim::of(path, &doc).map(Box::new),
             age_days: None,
             progress,
             round: round.as_ref().map(|r| RoundCount {
@@ -361,6 +365,11 @@ impl PageCard {
     /// (never without one).
     pub fn done_this_week(&self, today: Date) -> bool {
         crate::cards::DoneRange::ThisWeek.includes(self.done(), self.done_date, today)
+    }
+
+    /// The computer that builds it.
+    pub fn builder(&self) -> Option<&str> {
+        self.building.as_ref().map(|claim| claim.computer.as_str())
     }
 
     pub fn done(&self) -> bool {
@@ -510,6 +519,7 @@ impl Serialize for PageCard {
             since: Option<String>,
             age_days: Option<i32>,
             blocked_reason: Option<&'a str>,
+            building: Option<&'a str>,
         }
         #[derive(Serialize)]
         struct Out<'a> {
@@ -569,6 +579,7 @@ impl Serialize for PageCard {
                 since: self.since.map(|d| d.to_string()),
                 age_days: self.age_days,
                 blocked_reason: self.blocked_reason.as_deref(),
+                building: self.builder(),
             },
         }
         .serialize(serializer)
@@ -903,8 +914,8 @@ impl Space {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum BoardCard {
-    Page(PageCard),
-    Line(Card),
+    Page(Box<PageCard>),
+    Line(Box<Card>),
 }
 
 impl BoardCard {

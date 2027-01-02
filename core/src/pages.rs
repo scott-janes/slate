@@ -6,8 +6,15 @@
 
 use std::path::PathBuf;
 
+use crate::durable::{self, Folder};
 use crate::format::Document;
 use crate::spaces::Space;
+
+mod put;
+pub(crate) use put::{TURN_WAIT, take_turn};
+
+/// How often an edit starts over when the Page changes under it.
+const EDIT_TRIES: usize = 5;
 
 /// A Page as read: its path and its text.
 #[derive(Debug, Clone)]
@@ -110,6 +117,7 @@ pub struct Written {
     path: PagePath,
     by: Author,
     created: bool,
+    before: Option<String>,
     text: String,
 }
 
@@ -121,6 +129,19 @@ impl Written {
             path,
             by,
             created: true,
+            before: None,
+            text,
+        }
+    }
+
+    /// The Page at `path` now holds `text`, put there by git for slate.
+    pub(crate) fn landed(space: &Space, path: PagePath, text: String) -> Self {
+        Self {
+            space: space.name().to_string(),
+            path,
+            by: Author::Slate,
+            created: false,
+            before: None,
             text,
         }
     }
@@ -135,6 +156,12 @@ impl Written {
 
     pub fn by(&self) -> &Author {
         &self.by
+    }
+
+    /// The Page's text before this write; `None` for a new Page (or one
+    /// that wasn't text).
+    pub fn before(&self) -> Option<&str> {
+        self.before.as_deref()
     }
 
     /// True when the write made a new Page.
@@ -287,16 +314,36 @@ impl Space {
     /// never changes: if `text` leaves it out, it is kept (added as the last
     /// frontmatter key); a different one is refused.
     pub fn write(&self, address: &str, text: &str, by: Author) -> Result<Written, PageError> {
-        let path = self.locate(address)?;
+        self.replace(self.locate(address)?, None, text, by)
+    }
+
+    /// `write`, with the text the Page must still read, if any.
+    fn replace(
+        &self,
+        path: PagePath,
+        base: Option<&str>,
+        text: &str,
+        by: Author,
+    ) -> Result<Written, PageError> {
         let created = !self.file(&path)?.exists();
         let mut new = Document::parse(text);
-        let old_uid = match self.read(path.as_str()) {
-            Ok(page) => page.uid(),
+        let old = match self.read(path.as_str()) {
+            Ok(page) => Some(page),
             // A Page that isn't there, or isn't UTF-8 text, has no uid to keep.
-            Err(PageError::NotFound { .. } | PageError::Read { .. }) => None,
+            Err(PageError::NotFound { .. }) => None,
+            Err(PageError::Read { .. }) if base.is_none() => None,
             Err(e) => return Err(e),
         };
-        if let Some(uid) = old_uid {
+        if let (Some(page), Some(base)) = (&old, base)
+            && page.text() != base
+        {
+            return Err(PageError::ChangedOnDisk {
+                space: self.name().to_string(),
+                page: path.0,
+                disk: page.text().to_string(),
+            });
+        }
+        if let Some(uid) = old.as_ref().and_then(Page::uid) {
             match crate::links::uid_of(&new) {
                 None => new.set("uid", &uid),
                 Some(given) if given == uid => {}
@@ -305,12 +352,13 @@ impl Space {
                 }
             }
         }
-        self.put(&path, new.as_str())?;
+        self.put(&path, base, new.as_str())?;
         Ok(Written {
             space: self.name().to_string(),
             path,
             by,
             created,
+            before: old.map(|page| page.document.into_string()),
             text: new.as_str().to_string(),
         })
     }
@@ -326,22 +374,31 @@ impl Space {
         text: &str,
         by: Author,
     ) -> Result<Written, PageError> {
-        match self.read(address) {
-            Ok(page) if page.text() != base => Err(PageError::ChangedOnDisk {
-                space: self.name().to_string(),
-                page: page.path.0,
-                disk: page.document.as_str().to_string(),
-            }),
-            Ok(_) | Err(PageError::NotFound { .. }) => self.write(address, text, by),
-            Err(e) => Err(e),
-        }
+        self.replace(self.locate(address)?, Some(base), text, by)
     }
 
     /// Replaces `old` with `new` in the Page at `address`. `old` must be in
     /// the Page exactly once; otherwise nothing changes. On a `\r\n` Page,
     /// `\n` line breaks in `old` and `new` are taken as `\r\n`. An edit
-    /// that changes or removes the Page's `uid:` is refused.
+    /// that changes or removes the Page's `uid:` is refused. A Page that
+    /// changes meanwhile is read and edited again.
     pub fn edit(
+        &self,
+        address: &str,
+        old: &str,
+        new: &str,
+        by: Author,
+    ) -> Result<Written, PageError> {
+        let mut tries = 1;
+        loop {
+            match self.edit_once(address, old, new, by.clone()) {
+                Err(PageError::ChangedOnDisk { .. }) if tries < EDIT_TRIES => tries += 1,
+                done => return done,
+            }
+        }
+    }
+
+    fn edit_once(
         &self,
         address: &str,
         old: &str,
@@ -383,14 +440,7 @@ impl Space {
                 uid,
             });
         }
-        self.put(&page.path, &edited)?;
-        Ok(Written {
-            space: self.name().to_string(),
-            path: page.path,
-            by,
-            created: false,
-            text: edited,
-        })
+        self.save(page.path(), page.text(), &edited, by)
     }
 
     /// Makes a new Page at `path` holding `text` (and any folders it needs).
@@ -409,9 +459,12 @@ impl Space {
             let dir = file
                 .parent()
                 .expect("a Page file is inside the Space folder");
-            std::fs::create_dir_all(dir)?;
+            let folder = Folder::make(dir)?;
             let file_name = file.file_name().expect("a Page path ends in a file name");
-            crate::spaces::create_atomically(dir, &file_name.to_string_lossy(), text)
+            crate::watcher::writing(self, path.as_str(), text);
+            crate::spaces::create_atomically(dir, &file_name.to_string_lossy(), text)?;
+            folder.sync();
+            Ok(())
         };
         match write() {
             Ok(()) => {}
@@ -429,6 +482,7 @@ impl Space {
             path,
             by,
             created: true,
+            before: None,
             text: text.to_string(),
         })
     }
@@ -452,12 +506,19 @@ impl Space {
         // A link, then the old name removed: a Page made at `to` meanwhile
         // (even by a racing move) is never replaced, unlike a rename.
         let moved = || -> std::io::Result<()> {
-            std::fs::create_dir_all(target.parent().expect("a Page file is in a folder"))?;
+            let folder = Folder::make(target.parent().expect("a Page file is in a folder"))?;
+            crate::watcher::writing(self, target_path.as_str(), page.text());
+            crate::watcher::removing(self, page.path());
+            // Else a save between the two would go with the old name.
+            let _turn = self.turn()?;
             std::fs::hard_link(&source, &target)?;
             if let Err(e) = std::fs::remove_file(&source) {
                 let _ = std::fs::remove_file(&target);
                 return Err(e);
             }
+            // The text was on the disk already; its new name goes first.
+            folder.sync();
+            durable::sync_folder(source.parent().expect("a Page file is in a folder"));
             Ok(())
         };
         match moved() {
@@ -476,14 +537,45 @@ impl Space {
             path: target_path,
             by,
             created: true,
+            before: None,
             text: page.text().to_string(),
         })
     }
 
     /// Deletes the Page at `address` (its file; the folder stays).
     pub fn delete_page(&self, address: &str) -> Result<PagePath, PageError> {
+        self.delete(address, None)
+    }
+
+    /// [`Self::delete_page`], only if the Page still reads `base`, the text
+    /// a copy of it was made from; else `ChangedOnDisk`.
+    pub(crate) fn delete_page_over(
+        &self,
+        address: &str,
+        base: &str,
+    ) -> Result<PagePath, PageError> {
+        self.delete(address, Some(base))
+    }
+
+    fn delete(&self, address: &str, base: Option<&str>) -> Result<PagePath, PageError> {
         let path = self.locate(address)?;
         let file = self.file(&path)?;
+        let _turn = self.turn().map_err(|source| PageError::Files {
+            space: self.name().to_string(),
+            page: path.0.clone(),
+            source,
+        })?;
+        if let Some(base) = base {
+            let now = self.read(path.as_str())?;
+            if now.text() != base {
+                return Err(PageError::ChangedOnDisk {
+                    space: self.name().to_string(),
+                    page: path.0,
+                    disk: now.text().to_string(),
+                });
+            }
+        }
+        crate::watcher::removing(self, path.as_str());
         match std::fs::remove_file(&file) {
             Ok(()) => Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(PageError::NotFound {
@@ -541,36 +633,24 @@ impl Space {
     }
 
     /// Writes `text` as the whole existing Page at `path`, for edits made
-    /// by other modules (Cards, grill rounds).
-    pub(crate) fn save(&self, path: &str, text: &str, by: Author) -> Result<Written, PageError> {
+    /// by other modules (Cards, grill rounds) to `base`, the text they
+    /// read: refused with `ChangedOnDisk` if the Page no longer reads it.
+    pub(crate) fn save(
+        &self,
+        path: &str,
+        base: &str,
+        text: &str,
+        by: Author,
+    ) -> Result<Written, PageError> {
         let path = PagePath::parse(path)?;
-        self.put(&path, text)?;
+        self.put(&path, Some(base), text)?;
         Ok(Written {
             space: self.name().to_string(),
             path,
             by,
             created: false,
+            before: Some(base.to_string()),
             text: text.to_string(),
-        })
-    }
-
-    /// Writes the file through a hidden temp file of its own and a rename, so a
-    /// reader never sees half a Page. Creates missing folders inside the
-    /// Space, never the Space folder itself.
-    fn put(&self, path: &PagePath, text: &str) -> Result<(), PageError> {
-        let file = self.file(path)?;
-        let write = || -> std::io::Result<()> {
-            let dir = file
-                .parent()
-                .expect("a Page file is inside the Space folder");
-            std::fs::create_dir_all(dir)?;
-            let file_name = file.file_name().expect("a Page path ends in a file name");
-            crate::spaces::write_atomically(dir, &file_name.to_string_lossy(), text)
-        };
-        write().map_err(|source| PageError::Write {
-            space: self.name().to_string(),
-            page: path.0.clone(),
-            source,
         })
     }
 

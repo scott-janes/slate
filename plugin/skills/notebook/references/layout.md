@@ -71,6 +71,9 @@ an existing plan folder, resume it:
 
 ## Project resolution
 
+`start_run` gave the project's slug, base branch and flow → use those and
+don't match paths (SKILL.md, Step 3).
+
 1. Read `_config.md` at the Space root. Table rows: repo path (absolute or
    `~/…`) → slug → base branch → flow. Match the repo root (`git rev-parse
    --show-toplevel`). Several repos may map to one slug when they belong to
@@ -134,34 +137,22 @@ created: 2026-01-14
 ---
 ```
 
-Ticket (`…/plans/<plan-slug>/tickets/TICK-NNN-*.md`):
-
-```yaml
----
-type: ticket
-project: <slug>
-plan: <plan-slug>
-id: TICK-001
-spec: SPEC-001          # parent spec, if any
-blocked_by: [TICK-001]  # same plan; [] if none
-branch: feat/ENG-142-01-schema   # set by `tickets` on every flow: its stacked-PR layer, or its worktree branch on trunk
-jira: ENG-150           # optional — Jira subtask key once created
-status: todo            # todo | doing | awaiting-you (to review) | blocked | done
-review_base: <sha>      # with Code review on, set by build: the commit before the ticket's first
-review_head: <sha>      # and its last; slate's REVIEW shows what changed between them
-created: 2026-01-14
----
-```
+Ticket (`…/plans/<plan-slug>/tickets/TICK-NNN-*.md`): made by `nb.tickets`.
+`type: ticket`, `project`, `plan`, `id`, `spec`, `blocked_by: [TICK-001]`
+(same plan), `branch` (its stacked-PR layer, or its worktree branch on
+trunk), `status:`, `created`; `jira: ENG-150` is added once it has a subtask.
+With Code review on, build sets `review_base: <sha>` (the commit before the
+ticket's first) and `review_head: <sha>` (its last): slate's REVIEW shows what
+changed between them.
 
 ADR (`projects/<slug>/adrs/NNNN-*.md`): `type: adr`, `project`, `stage:
 proposed|accepted|superseded`.
 
 Glossary term section: plain `## Term` headings, no frontmatter churn.
 
-Grill round (`…/plans/<plan-slug>/grill/round-NN.md`): `type: grill-round`,
-`project`, `plan: <plan-slug>`, `round: 1`,
-`status: awaiting-you|answered` (+ `done:` once answered). External (local-file) plans: companion
-`plan.md` carries `source: <absolute path>`.
+Grill round (`…/plans/<plan-slug>/grill/round-NN.md`): made by `nb.ask`.
+External (local-file) plans: companion `plan.md` carries `source: <absolute
+path>`.
 
 Inbox page (before promotion): `type: plan|note`, `stage: inbox|needs-triage|
 needs-info|ready-for-plan|ready-for-spec|wontfix|moved`, `category:
@@ -252,11 +243,9 @@ Any Page may carry `uid:` (slate adds it on Copy link) and `priority:
 
 ## ID allocation
 
-`SPEC-`, `TICK-` are zero-padded 3 digits, allocated **per plan folder**:
-
-1. `nb.list("projects/<slug>/plans/<plan-slug>/spec/")` (resp. `tickets/`)
-2. max existing number + 1; start at 001
-3. never reuse within the plan, even if the page was deleted
+`nb.tickets` and `nb.ask` number what they make. A `SPEC-` is yours: three
+digits, **per plan folder**, the highest in its `spec/` (`nb.list`) + 1 from
+001, never reused.
 
 IDs are only unique inside a plan — always cite a ticket as its full path
 (or via a `[[link]]`), never by bare `TICK-001` across plans.

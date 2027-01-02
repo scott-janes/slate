@@ -59,7 +59,10 @@ fn waits(id: &str) -> Guard {
 }
 
 fn busy(id: &str) -> Guard {
-    Guard::Busy { id: id.into() }
+    Guard::Busy {
+        id: id.into(),
+        on: None,
+    }
 }
 
 #[test]
@@ -76,7 +79,8 @@ fn a_doing_ticket_holds_back_the_rest_of_its_plan() {
                 path(1),
                 Guard::InProgress {
                     id: "TICK-001".into(),
-                    activity: None
+                    activity: None,
+                    on: None,
                 }
             ),
             (path(2), waits("TICK-001")),
@@ -103,7 +107,8 @@ fn agent_activity_makes_a_ticket_in_progress_whatever_its_column() {
         guards.get(&path(4)),
         Some(&Guard::InProgress {
             id: "TICK-004".into(),
-            activity: Some(ActivityState::Waiting)
+            activity: Some(ActivityState::Waiting),
+            on: None,
         })
     );
     assert_eq!(guards.get(&path(1)), Some(&busy("TICK-004")));
@@ -129,7 +134,8 @@ fn guards_say_why_in_words() {
     assert_eq!(
         Guard::InProgress {
             id: "TICK-001".into(),
-            activity: None
+            activity: None,
+            on: None,
         }
         .reason(),
         None
@@ -166,7 +172,7 @@ fn card<'a>(b: &'a PageBoard, path: &str) -> &'a PageCard {
         .iter()
         .chain(&b.in_progress)
         .find_map(|c| match c {
-            BoardCard::Page(p) if p.path == path => Some(p),
+            BoardCard::Page(p) if p.path == path => Some(p.as_ref()),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no card {path}"))
@@ -205,7 +211,8 @@ fn the_board_offers_no_build_while_a_ticket_is_in_progress_and_says_why() {
                 "TICK-004".to_string(),
                 Some(Guard::InProgress {
                     id: "TICK-004".into(),
-                    activity: Some(ActivityState::Working)
+                    activity: Some(ActivityState::Working),
+                    on: None,
                 })
             ),
             ("TICK-005".to_string(), None),
@@ -225,7 +232,8 @@ fn a_doing_ticket_shown_on_its_own_has_no_build_but_its_guard() {
         doing.guard.as_deref(),
         Some(&Guard::InProgress {
             id: "TICK-001".into(),
-            activity: None
+            activity: None,
+            on: None,
         })
     );
 }
@@ -239,7 +247,8 @@ fn a_guard_serializes_with_its_reason() {
     assert_eq!(
         serde_json::to_value(Guard::InProgress {
             id: "TICK-004".into(),
-            activity: Some(ActivityState::Working)
+            activity: Some(ActivityState::Working),
+            on: None,
         })
         .unwrap(),
         serde_json::json!({ "kind": "in-progress", "activity": "working", "id": "TICK-004", "reason": null })
@@ -265,7 +274,8 @@ fn an_agent_on_the_plan_builds_its_next_ticket() {
         guards.get(&path(1)),
         Some(&Guard::InProgress {
             id: "TICK-001".into(),
-            activity: Some(ActivityState::Working)
+            activity: Some(ActivityState::Working),
+            on: None,
         })
     );
     assert_eq!(guards.get(&path(2)), Some(&waits("TICK-001")));
@@ -294,7 +304,8 @@ fn today_offers_no_build_on_a_ticket_in_progress_but_says_what_it_is_doing() {
         working_on.guard.as_deref(),
         Some(&Guard::InProgress {
             id: "TICK-001".into(),
-            activity: Some(ActivityState::Working)
+            activity: Some(ActivityState::Working),
+            on: None,
         })
     );
     // Doing with no agent heard: still in progress (Build anyway's case).
@@ -304,7 +315,8 @@ fn today_offers_no_build_on_a_ticket_in_progress_but_says_what_it_is_doing() {
         stuck.guard.as_deref(),
         Some(&Guard::InProgress {
             id: "TICK-001".into(),
-            activity: None
+            activity: None,
+            on: None,
         })
     );
 }

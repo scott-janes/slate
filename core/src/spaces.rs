@@ -143,7 +143,10 @@ impl SpacesConfig {
         };
         let page = space.read(path).map_err(rejected)?;
         let copy = self.keep_copy(space, "trash", page.path(), page.text(), at)?;
-        let path = space.delete_page(page.path()).map_err(rejected)?;
+        // What was saved since isn't in the copy.
+        let path = space
+            .delete_page_over(page.path(), page.text())
+            .map_err(rejected)?;
         // The Page is gone; a pin left behind is only not listed (`pins`).
         let _ = self.repin(space, path.as_str(), None);
         Ok(Trashed { path, copy })
@@ -169,7 +172,7 @@ impl SpacesConfig {
             source,
         };
         let dir = base.parent().expect("a Page path has a file name");
-        std::fs::create_dir_all(dir).map_err(|e| failed(dir, e))?;
+        let folder = crate::durable::Folder::make(dir).map_err(|e| failed(dir, e))?;
         let stem = base.file_name().expect("a Page path has a file name");
         let stem = stem.to_string_lossy();
         for n in 1.. {
@@ -185,7 +188,11 @@ impl SpacesConfig {
             {
                 Ok(mut f) => {
                     use std::io::Write;
-                    f.write_all(text.as_bytes()).map_err(|e| failed(&file, e))?;
+                    // On the disk before the Page goes, or its text is dropped.
+                    f.write_all(text.as_bytes())
+                        .and_then(|()| crate::durable::sync_file(&f))
+                        .map_err(|e| failed(&file, e))?;
+                    folder.sync();
                     return Ok(file);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -321,9 +328,14 @@ impl SpacesConfig {
             file: file.clone(),
             source,
         })?;
+        let computer = crate::claim::computer_name(&parsed.agents.computer);
         if parsed.space.is_empty() {
+            let built_in = self.space(BUILT_IN_NAME, BUILT_IN_PATH, true, McpAccess::ReadWrite);
             return Ok(Spaces {
-                spaces: vec![self.space(BUILT_IN_NAME, BUILT_IN_PATH, true, McpAccess::ReadWrite)],
+                spaces: vec![Space {
+                    computer,
+                    ..built_in
+                }],
                 home: self.home.clone(),
             });
         }
@@ -332,6 +344,7 @@ impl SpacesConfig {
             .into_iter()
             .map(|s| Space {
                 repos: s.repos,
+                computer: computer.clone(),
                 ..self.space(&s.name, &s.path, s.default, s.mcp)
             })
             .collect();
@@ -432,6 +445,11 @@ impl SpacesConfig {
         Ok(ConfigLock(file))
     }
 
+    /// The config directory.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The file `name` in the config directory.
     pub(crate) fn file_named(&self, name: &str) -> PathBuf {
         self.dir.join(name)
@@ -451,28 +469,52 @@ impl SpacesConfig {
 pub(crate) struct ConfigLock(#[allow(dead_code)] std::fs::File);
 
 /// Replaces `dir/name` with `text` through a hidden temp file of its own
-/// in `dir` and a rename, so a reader never sees half a file.
+/// in `dir` and a rename, so a reader never sees half a file, and synced
+/// (`durable`), so a power cut leaves the old text or the new.
 pub(crate) fn write_atomically(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    crate::platform::persist(synced_temp(dir, name, text)?, &dir.join(name))?;
+    crate::durable::sync_folder(dir);
+    Ok(())
+}
+
+/// `write_atomically` for what slate can make again: not synced, so quick
+/// on any disk, but after a power cut the file may be empty.
+pub(crate) fn write_unsynced(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    crate::platform::persist(temp_with(dir, name, text)?, &dir.join(name))
+}
+
+/// [`temp_with`], its text on the disk before it takes `name`'s place.
+pub(crate) fn synced_temp(
+    dir: &Path,
+    name: &str,
+    text: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
+    let temp = temp_with(dir, name, text)?;
+    crate::durable::sync_file(temp.as_file())?;
+    Ok(temp)
+}
+
+/// A hidden temp file in `dir` holding `text`, to become `name` there.
+pub(crate) fn temp_with(
+    dir: &Path,
+    name: &str,
+    text: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
     use std::io::Write;
     let mut temp = tempfile::Builder::new()
         .prefix(&format!(".{name}."))
         .suffix(".partial")
         .tempfile_in(dir)?;
     temp.write_all(text.as_bytes())?;
-    crate::platform::persist(temp, &dir.join(name))
+    Ok(temp)
 }
 
 /// Makes `dir/name` holding `text` through a hidden temp file and a link,
 /// so a reader never sees half a file and a file already there is never
 /// written over (`AlreadyExists`), even by a write racing this one.
 pub(crate) fn create_atomically(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut temp = tempfile::Builder::new()
-        .prefix(&format!(".{name}."))
-        .suffix(".partial")
-        .tempfile_in(dir)?;
-    temp.write_all(text.as_bytes())?;
-    temp.persist_noclobber(dir.join(name))
+    synced_temp(dir, name, text)?
+        .persist_noclobber(dir.join(name))
         .map_err(|e| e.error)?;
     Ok(())
 }
@@ -486,6 +528,15 @@ pub(crate) enum TableError {
 struct ConfigFile {
     #[serde(default)]
     space: Vec<SpaceEntry>,
+    #[serde(default)]
+    agents: AgentsTable,
+}
+
+/// `[agents] computer` (the rest is `settings`'s): every Space knows it.
+#[derive(Default, Deserialize)]
+struct AgentsTable {
+    #[serde(default)]
+    computer: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -642,6 +693,7 @@ pub struct Space {
     default: bool,
     mcp: McpAccess,
     repos: BTreeMap<String, String>,
+    computer: String,
 }
 
 impl Space {
@@ -654,7 +706,14 @@ impl Space {
             default,
             mcp,
             repos: BTreeMap::new(),
+            computer: crate::claim::computer_name(""),
         }
+    }
+
+    /// This computer's name, as the tickets it builds say it (`[agents]
+    /// computer`, else the system's).
+    pub fn computer(&self) -> &str {
+        &self.computer
     }
 
     /// Where each project's repo is on this computer, as written, by slug,

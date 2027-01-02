@@ -15,7 +15,7 @@ to find a setting by what it does.
 | Search | semantic search on or off, and its model |
 | Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
 | Spaces | what agents may do in each Space; History: the auto-commit quiet period (5 seconds or more) and auto-commit per Space; Sync: each Space's remote URL with Test, Set, Sync now and My server…, Clone a Space from a remote, and Auto-sync per Space, off by default (after slate commits, at start, every 5 minutes); Private projects: the projects kept on this computer, out of what the Space syncs |
-| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, idle sessions, the exact commands, sw skills folder, Code review: what reviews open in and the language servers they ask (their command, on or off), Connect |
+| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, this computer's name, idle sessions, the exact commands, sw skills folder, Code review: what reviews open in and the language servers they ask (their command, on or off), Connect |
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |
 | Startup | the Space a new window opens, the mode it starts in, reopening the last session |
@@ -34,6 +34,10 @@ to find a setting by what it does.
   Terminal (PowerShell without it).
 - **End idle sessions after**: minutes (30). Also for the language servers of
   an open code review, which start again when you next hover.
+- **This computer's name**: what a ticket built here says on your other
+  computers ([Running agents](08-running-agents.md)); empty is the system's
+  name for it. Letters, digits, dots, hyphens and spaces, up to 40. Kept in
+  this computer's `config.toml` (`computer` in `[agents]`), never synced.
 - **Steps**: each sw step (Grill, Write spec, Build, Tickets, Pickup,
   Triage) runs with the agent and model set on its row, else the default
   agent and that agent's default model. Each agent's **Model** picker
@@ -46,6 +50,11 @@ to find a setting by what it does.
   runs on T3 Code's **Provider** setting, and is refused when that is
   empty; with no model, the project's default runs, and a project with
   none refuses the run.
+  A note under each row says what kind of model suits the step:
+  a strong **reasoning** model for Grill and Write spec, a strong **coding**
+  model for Build (its review runs on it too), a **mid-range** one for
+  Tickets and Triage, a **fast, cheap** one for Pickup. It is advice only:
+  slate never picks a model for you.
 - **T3 Code**: **Output** — Live polling (the Agent panel follows the
   thread while it runs) or Final reply only; **Poll every** seconds
   (1–60) in Live mode. T3 Code runs every step in the background: its

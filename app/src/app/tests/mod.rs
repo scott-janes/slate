@@ -7,6 +7,7 @@ mod agent_apps;
 mod agents;
 mod board;
 mod capture;
+mod claims;
 mod code_review;
 mod history;
 mod integrity;
@@ -23,6 +24,7 @@ mod ticket_runs;
 mod tours;
 mod watch;
 mod worktrees;
+mod writes;
 
 fn config_with_space(root: &std::path::Path) -> SpacesConfig {
     let space = root.join("notes");

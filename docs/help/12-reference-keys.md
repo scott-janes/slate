@@ -25,7 +25,7 @@ Keybindings.
 | `SPC =` | format the Page (prettier: headings, lists, tables; the frontmatter stays as it is) |
 | `SPC p` or `⌘\` | the preview |
 | `SPC q` | close the Page |
-| `SPC c` | Copy for Claude |
+| `SPC c` | Copy for agent |
 | `SPC y y` | copy the Page's `slate://` link |
 | `SPC y f` | copy the Page's path and line (a range in visual mode) |
 | `SPC y c` | copy the selected lines as a code block headed with the path |
@@ -120,7 +120,7 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 | `<c-c>` | ask Claude to rephrase |
 | `l` `<cr>` | open up an answered (folded) question in WRITE's form |
 | `o` | reopen an answered question |
-| `gn` | copy "next" for Claude |
+| `gn` | copy "next" for the agent |
 | `<c-cr>` | Send answers (the fallback when Claude isn't waiting) |
 | `<esc>` | leave |
 

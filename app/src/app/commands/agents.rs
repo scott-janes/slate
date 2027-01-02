@@ -187,7 +187,9 @@ fn start_ticket_run(
     let results = on_space_starting(window, state, space, |s| {
         state
             .ticket_runs
-            .start(&s, run, &state.agent_env, &|req| state.agents.run(req))
+            .start(&claiming(s, state), run, &state.agent_env, &|req| {
+                run_saying(window, state, req)
+            })
     })?;
     let (runs, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
     let runs: Vec<_> = runs.into_iter().filter_map(Result::ok).collect();
@@ -315,14 +317,13 @@ pub fn agent_stop(
 }
 
 /// New session: stops the plan's process and drops its current session.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_new_session(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
 ) -> CommandResult<()> {
-    let plan = on_space(&window, &state, &space, |s| s.drop_agent_session(&path))?;
+    let plan = on_space_writing(&state, &space, |s| s.drop_agent_session(&path))?;
     state.agents.stop(&space, plan.as_deref().unwrap_or(&path));
     Ok(())
 }
@@ -478,16 +479,15 @@ pub fn run_place(
 
 /// Run's project and repo picker: writes the plan's `project:` and the
 /// project's `_config.md` row.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_run_project(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     project: String,
     repo: Option<String>,
 ) -> CommandResult<slate_core::run_project::RunPlace> {
-    on_space(&window, &state, &space, |s| {
+    on_space_writing(&state, &space, |s| {
         s.set_run_project(&path, &project, repo.as_deref(), &state.agent_env)
     })
 }
@@ -503,15 +503,14 @@ pub fn project_repos(
 }
 
 /// Connect's Browse… and Clear: a project's repo in `_config.md`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_project_repo(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     project: String,
     repo: Option<String>,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| {
+    on_space_writing(&state, &space, |s| {
         s.set_project_repo(&project, repo.as_deref())
     })
 }
@@ -539,18 +538,15 @@ pub fn plan_sessions(
 }
 
 /// Make current: the plan's current session becomes `session` (`<agent>:<id>`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn session_make_current(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     session: String,
 ) -> CommandResult<()> {
     let session = session_named(&session)?;
-    let plan = on_space(&window, &state, &space, |s| {
-        s.make_session_current(&path, &session)
-    })?;
+    let plan = on_space_writing(&state, &space, |s| s.make_session_current(&path, &session))?;
     // A live process on another session ends; the next run resumes this one.
     if !state.agents.live_sessions().contains(&session.id) {
         state.agents.stop(&space, &plan);
@@ -560,18 +556,15 @@ pub fn session_make_current(
 
 /// Forget: the session's runs leave the plan's log (and its
 /// current session when it is this one).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn session_forget(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     session: String,
 ) -> CommandResult<()> {
     let session = session_named(&session)?;
-    let plan = on_space(&window, &state, &space, |s| {
-        s.forget_session(&path, &session.id)
-    })?;
+    let plan = on_space_writing(&state, &space, |s| s.forget_session(&path, &session.id))?;
     if state.agents.live_sessions().contains(&session.id) {
         state.agents.stop(&space, &plan);
     }
@@ -691,10 +684,9 @@ fn start_run(
     let agent = agent.as_deref().map(agent_named).transpose()?;
     let held = uncommitted(state, space);
     on_space_starting(window, state, space, |s| {
-        let request =
-            s.with_uncommitted(held)
-                .prepare_run(path, agent, mode, purpose, &state.agent_env)?;
-        state.agents.run(request)
+        let s = claiming(s.with_uncommitted(held), state);
+        let request = s.prepare_run(path, agent, mode, purpose, &state.agent_env)?;
+        s.launch(request, |req| run_saying(window, state, req))
     })
 }
 

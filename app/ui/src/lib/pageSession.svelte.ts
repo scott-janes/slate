@@ -12,6 +12,13 @@ import { api, type PageChange } from "./api";
 import { SAVE_DELAY_MS, createAutosave, type Autosave } from "./autosave";
 import type Editor from "./Editor.svelte";
 
+/**
+ * How long opening another Page waits for the open one's save. A save waits
+ * for the disk, which can take seconds on a slow one; then it goes on behind
+ * the next Page.
+ */
+export const SAVE_WAIT_MS = 300;
+
 type EditorPane = ReturnType<typeof Editor>;
 
 export interface PageText {
@@ -33,6 +40,11 @@ export interface PageSessionHost {
   wrote(): void;
 }
 
+/** A core edit under way, as the editor keeps it. */
+interface CoreEdit {
+  edit: ReturnType<EditorPane["startCoreEdit"]>;
+}
+
 export const message = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 export class PageSession {
@@ -48,6 +60,14 @@ export class PageSession {
   readonly #autosave: Autosave;
   /** The open Page's Space and its text as the app last knew it on disk (read, saved or written by the core). */
   #synced: (PageText & { space: string }) | null = null;
+  /**
+   * The core edits under way on the open Page. Each starts from `#synced`'s
+   * text, whatever is saved meanwhile (a Build may wait for the Git server):
+   * from an older one, what was saved since would be put in twice.
+   */
+  readonly #inFlight = new Set<CoreEdit>();
+  /** Pages left while their last edits were still being saved, by path: as `#synced` was for them. */
+  readonly #leaving = new Map<string, PageText & { space: string }>();
 
   constructor(host: PageSessionHost) {
     this.#host = host;
@@ -86,13 +106,18 @@ export class PageSession {
   /** Opens the Page at `path`, saving the open one first. False if it didn't open. */
   async open(path: string): Promise<boolean> {
     if (this.page?.path === path || this.blockedByConflict()) return false;
-    await this.flush();
+    const saved = this.flush();
+    // The Page asked for may itself still be saving: its text is on its way.
+    if (this.#autosave.busy(path)) await saved;
+    else await Promise.race([saved, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
     if (this.blockedByConflict()) return false;
     const space = this.#host.space();
     if (!space) return false;
     try {
       const text = await api.readPage(space, path);
       if (this.#host.space() !== space) return false;
+      this.#inFlight.clear();
+      this.#leave();
       this.page = { path, text };
       this.liveText = text;
       this.#synced = { space, path, text };
@@ -103,6 +128,14 @@ export class PageSession {
       this.#host.report(message(e));
       return false;
     }
+  }
+
+  /** The open Page is being left for another: what isn't saved of it yet still is. */
+  #leave() {
+    const left = this.#synced;
+    if (!left || !this.#autosave.busy(left.path)) return;
+    this.#leaving.set(left.path, left);
+    void this.flush().finally(() => this.#leaving.delete(left.path));
   }
 
   /** Closes the open Page, saving it first. False if it couldn't (a conflict waits). */
@@ -117,6 +150,7 @@ export class PageSession {
   /** Forgets the open Page, without saving (e.g. once the window shows another Space). */
   clear() {
     this.#autosave.cancel();
+    this.#inFlight.clear();
     this.page = null;
     this.#synced = null;
     this.liveText = "";
@@ -131,15 +165,49 @@ export class PageSession {
     this.#autosave.change(path, text);
   }
 
-  async #save(path: string, text: string) {
+  /** `#synced` has a new text: the core edits under way go on from it. */
+  #rebase(text: string) {
+    const editor = this.#host.editor();
+    for (const edit of this.#inFlight) {
+      editor?.cancelCoreEdit(edit.edit);
+      if (editor) edit.edit = editor.startCoreEdit(text);
+    }
+  }
+
+  /**
+   * Shows `disk`, which changed while a core edit is under way, with what
+   * was typed since: that edit's own write, or one that came with it. False
+   * (nothing done) with none under way.
+   */
+  #merge(disk: string): boolean {
+    const [first] = this.#inFlight;
+    const editor = this.#host.editor();
+    if (!first || !editor || !this.#synced || !editor.finishCoreEdit(first.edit, disk)) return false;
+    this.#synced = { ...this.#synced, text: disk };
+    this.liveText = editor.text();
+    this.#rebase(disk);
+    return true;
+  }
+
+  async #save(path: string, text: string): Promise<void> {
     // Held while a conflict is unresolved; the edits stay in the editor.
     if (this.conflict?.path === path) return;
-    const synced = this.#synced;
-    if (synced?.path !== path) throw `${path} isn't open any more`;
-    this.saveState = "saving";
-    const saved = await api.savePage(synced.space, path, synced.text, text);
+    const synced = this.#synced?.path === path ? this.#synced : this.#leaving.get(path);
+    if (!synced) throw `${path} isn't open any more`;
+    if (this.#synced === synced) this.saveState = "saving";
+    let saved;
+    try {
+      saved = await api.savePage(synced.space, path, synced.text, text);
+    } catch (e) {
+      if (this.#synced === synced) throw e;
+      // The Page was left meanwhile, so its edits are nowhere else.
+      const file = await api.keepConflict(synced.space, path, text);
+      this.#host.report(`Couldn't save ${path}: ${message(e)}; your last edits are kept at ${file}`);
+      return;
+    }
     if (saved.kind === "changed" && saved.disk !== text) {
       if (this.#synced === synced) {
+        if (this.#merge(saved.disk)) return this.#save(path, this.liveText);
         this.conflict = { path, text: saved.disk };
         this.saveState = "unsaved";
       } else {
@@ -151,9 +219,12 @@ export class PageSession {
     }
     if (this.#synced === synced) {
       this.#synced = { ...synced, text };
+      this.#rebase(text);
       this.saveState = this.liveText === text ? "saved" : "unsaved";
+      this.#host.report(null);
+    } else if (this.#leaving.get(path) === synced) {
+      this.#leaving.set(path, { ...synced, text });
     }
-    this.#host.report(null);
     this.#host.wrote();
   }
 
@@ -181,6 +252,10 @@ export class PageSession {
     if (disk === editor || (this.#synced?.text === disk && !this.conflict)) {
       this.#synced = { space, path, text: disk };
       if (disk === editor) this.conflict = null;
+      return;
+    }
+    if (!this.conflict && this.#merge(disk)) {
+      if (this.liveText !== disk) this.changed(path, this.liveText);
       return;
     }
     if (this.saveState !== "saved" || this.conflict) {
@@ -250,34 +325,46 @@ export class PageSession {
     const space = this.#synced?.space;
     if (!space || this.page?.path !== path || this.blockedByConflict()) return undefined;
     const editor = this.#host.editor();
-    const edit = editor?.startCoreEdit();
+    const own: CoreEdit | undefined = editor && { edit: editor.startCoreEdit() };
+    if (own) this.#inFlight.add(own);
+    const forget = () => {
+      if (!own) return;
+      this.#inFlight.delete(own);
+      editor?.cancelCoreEdit(own.edit);
+    };
+    // Opened again meanwhile, it is another opening: this edit isn't its.
+    const stillOpen = () =>
+      this.page?.path === path && this.#synced?.space === space && this.#host.space() === space && (!own || this.#inFlight.has(own));
     let result: T;
+    let disk: string | null = null;
     try {
       result = await run();
+      // What was typed meanwhile, saved first: a save and the read below
+      // would answer in either order.
+      if (stillOpen()) await this.flush();
+      while (disk === null && stillOpen() && !this.conflict) {
+        const synced = this.#synced;
+        try {
+          const text = await api.readPage(space, path);
+          if (this.#synced === synced) disk = text;
+        } catch (e) {
+          this.#host.report(message(e));
+          break;
+        }
+      }
     } catch (e) {
-      if (edit) editor?.cancelCoreEdit(edit);
+      forget();
       throw e;
     }
-    const stillOpen = () => this.page?.path === path && this.#synced?.space === space && this.#host.space() === space;
-    if (!stillOpen()) {
-      if (edit) editor?.cancelCoreEdit(edit);
-      return result;
-    }
-    let disk: string;
-    try {
-      disk = await api.readPage(space, path);
-    } catch (e) {
-      if (edit) editor?.cancelCoreEdit(edit);
-      this.#host.report(message(e));
-      return result;
-    }
-    if (!stillOpen()) {
-      if (edit) editor?.cancelCoreEdit(edit);
+    if (disk === null || !stillOpen()) {
+      forget();
       return result;
     }
     this.#synced = { space, path, text: disk };
-    if (editor && edit) {
-      editor.finishCoreEdit(edit, disk);
+    if (editor && own) {
+      this.#inFlight.delete(own);
+      editor.finishCoreEdit(own.edit, disk);
+      this.#rebase(disk);
       const now = editor.text();
       this.liveText = now;
       if (now !== disk) this.changed(path, now);

@@ -203,8 +203,8 @@ export const api = {
   setClipboardText: (text: string) => invoke<void>("set_clipboard_text", { text }),
   /** "Copy link": gives the Page a uid if it has none (a core write); returns `slate://<space>/page/<uid>`. */
   copyLink: (space: string, path: string) => invoke<string>("copy_link", { space, path }),
-  /** "Copy for Claude": the `/sw:<command> "<absolute path>"` for the Page's type. */
-  forClaude: (space: string, path: string) => invoke<string>("for_claude", { space, path }),
+  /** "Copy for agent": the prompt for the Page's next step (or `step`) with its `slate://` link, for the agent that step runs with; adds a uid as copyLink does. */
+  copyForAgent: (space: string, path: string, step: string | null = null) => invoke<string>("copy_for_agent", { space, path, step }),
   /** Saves an image (`data`, base64, of kind `ext`) beside the Page through the core; its link from the Page, `assets/<page-slug>-<n>.<ext>`. */
   saveImage: (space: string, path: string, ext: string, data: string) =>
     invoke<string>("save_image", { space, path, ext, data }),
@@ -335,7 +335,7 @@ export const api = {
   onSemanticProgress: (handler: (got: number, of: number) => void): Promise<UnlistenFn> =>
     getCurrentWebviewWindow().listen<[number, number]>(SEMANTIC_PROGRESS_EVENT, (e) => handler(e.payload[0], e.payload[1])),
 
-  // The agent runner: an alternative to Copy for Claude, never a replacement.
+  // The agent runner: an alternative to Copy for agent, never a replacement.
   /** Settings → Agents: the agents, their CLIs and the exact commands. */
   agents: () => invoke<AgentsView>("agents"),
   /** "Test": runs the agent's `--version` and nothing else. */

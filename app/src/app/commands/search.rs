@@ -31,17 +31,14 @@ pub async fn unlinked_mentions(
 }
 
 /// "link it": one unlinked mention becomes a wiki link to the Page at `target`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn link_mention(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     mention: Mention,
     target: String,
 ) -> CommandResult<()> {
-    on_space(&window, &state, &space, |s| {
-        s.link_mention(&mention, &target)
-    })
+    on_space_writing(&state, &space, |s| s.link_mention(&mention, &target))
 }
 
 /// Whether a search of the Space would wait for its full-text index
@@ -159,11 +156,11 @@ pub async fn enable_semantic(
 }
 
 /// Turns semantic search off (the model stays in the cache).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn disable_semantic(
     state: tauri::State<'_, State>,
 ) -> CommandResult<crate::semantic::SemanticStatus> {
-    state.semantic.disable(&state.config)
+    super::writes::writing(&state, || state.semantic.disable(&state.config))
 }
 
 /// Every embedder model, with its size, download state and which one is
@@ -199,10 +196,10 @@ pub async fn semantic_model_download(
 
 /// Deletes an embedder model's files from the cache; the model semantic
 /// search uses is refused (its error is the toast).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn semantic_model_delete(
     state: tauri::State<'_, State>,
     id: String,
 ) -> CommandResult<crate::semantic::SemanticStatus> {
-    state.semantic.delete_model(&state.config, &id)
+    super::writes::writing(&state, || state.semantic.delete_model(&state.config, &id))
 }

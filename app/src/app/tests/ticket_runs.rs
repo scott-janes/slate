@@ -136,7 +136,11 @@ fn a_parallel_run_starts_each_ready_ticket_in_its_worktree_then_what_done_unbloc
 
     // TICK-020 Done: TICK-022 (unblocked) starts in its worktree.
     ticket(root.path(), 20, "status: done\n");
-    let next = ticket_runs.advance(&notes(&config), &env, &start);
+    let next = ticket_runs.advance(&notes(&config), &env, &|req| {
+        // The watcher's thread asks this while a start waits for a remote.
+        assert_eq!(ticket_runs.active("notes"), 1);
+        runs.run(req)
+    });
     assert_eq!(next.len(), 1);
     let next = next[0].started().unwrap().clone();
     assert_eq!(next.ticket.as_deref(), Some(T22));
@@ -425,8 +429,12 @@ fn every_way_to_build_asks_for_a_tour_where_the_code_is_reviewed() {
     let one = notes(&config)
         .prepare_run(T20, None, None, RunFor::NextStep, &env)
         .unwrap();
-    let copied = notes(&config).for_claude(T20).unwrap();
-    assert!(copied.ends_with("\" tour"), "{copied}");
-    assert_eq!(one.prompt, copied);
-    assert_eq!(notes(&config).next_step(T20, None).unwrap().copy, copied);
+    assert!(one.prompt.ends_with("\" tour"), "{}", one.prompt);
+    for step in [None, Some("build")] {
+        let copied = notes(&config).copy_for_agent(T20, step, &env).unwrap();
+        assert!(
+            copied.starts_with("/sw:build \"slate://notes/page/") && copied.ends_with("\" tour"),
+            "{copied}"
+        );
+    }
 }

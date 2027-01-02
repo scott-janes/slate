@@ -335,7 +335,7 @@ impl LeaderAction {
             Self::Board => "Board",
             Self::Today => "Today",
             Self::TogglePreview => "Toggle preview",
-            Self::CopyForClaude => "Copy for Claude",
+            Self::CopyForClaude => "Copy for agent",
             Self::CopyLink => "Copy link",
             Self::CopyFileRef => "Copy file:line reference",
             Self::CopyCode => "Copy selection as code block",

@@ -9,6 +9,6 @@ describe("the Start here shots", () => {
     const [path, text] = Object.entries(START_PAGES[5]).find(([p]) => p.endsWith("/plan.md"))!;
 
     expect(fakeStatus(path, text).column).toBe("done");
-    expect(fakeNextStep("", path, text)).toBeNull();
+    expect(fakeNextStep(path, text)).toBeNull();
   });
 });

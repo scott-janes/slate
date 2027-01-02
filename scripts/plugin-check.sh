@@ -22,7 +22,7 @@ for d in skills/*/; do
 done
 
 # Only the adapters (notebook, jira) may name backend tools.
-if grep -nE 'mcp__|page_cards|set_page|set_card|set_task|answer_grill|create_from_template|getJiraIssue|createJiraIssue|getAccessibleAtlassianResources' \
+if grep -nE 'mcp__|set_page|set_task|answer_grill|create_from_template|create_tickets|create_grill_round|getJiraIssue|createJiraIssue|getAccessibleAtlassianResources' \
     skills/*/SKILL.md | grep -vE '^skills/(notebook|jira)/'; then
   err "backend tool names outside skills/notebook and skills/jira (above)"
 fi

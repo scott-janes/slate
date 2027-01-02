@@ -1,7 +1,7 @@
 //! Commands behind REVIEW's code reviews. Those that read every card, or run
 //! git on a project's repository, run off the main thread and hold no lock a
-//! window's other commands wait on; those on the review's own Page are as
-//! quick as any Page's.
+//! window's other commands wait on; those that write its own Page wait for the
+//! disk in their turn, as any Page's do.
 
 use super::*;
 
@@ -94,24 +94,21 @@ pub fn code_review_page(
 
 /// Comments, replies, resolves or ticks a file as viewed in the code review
 /// of the Page at `path`; returns its comments and viewed files after.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn edit_code_review(
-    window: WebviewWindow,
     state: tauri::State<'_, State>,
     space: String,
     path: String,
     edit: ReviewEdit,
 ) -> CommandResult<ReviewPage> {
     let today = state.clock.today();
-    on_space(&window, &state, &space, |s| {
-        s.edit_code_review(&path, &edit, today)
-    })
+    on_space_writing(&state, &space, |s| s.edit_code_review(&path, &edit, today))
 }
 
 /// Approves the code of the Page at `path`, which goes to Done; returns its
 /// card after. Refused when there is more to see than `seen`. The worktrees
 /// slate made for the review go in the background.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn approve_code_review(
     window: WebviewWindow,
     state: tauri::State<'_, State>,
@@ -120,7 +117,7 @@ pub fn approve_code_review(
     seen: Seen,
 ) -> CommandResult<PageCard> {
     let today = state.clock.today();
-    let card = on_space(&window, &state, &space, |s| {
+    let card = on_space_writing(&state, &space, |s| {
         s.approve_code_review(&path, &seen, today)
     })?;
     super::sweep::review_approved(window.app_handle(), space, path);

@@ -23,6 +23,67 @@ version (`make version V=…` sets it everywhere).
     installed.
 
   Off unless you turn it on. Help → Review and history has the rest.
+- **Agents write less to make tickets and ask questions:** two new MCP tools,
+  `create_tickets` (all of a plan's tickets in one call) and
+  `create_grill_round`, take only what each ticket or question says. slate
+  adds the numbers, paths, links, branch names and checkboxes, lists the
+  tickets on the spec and moves the spec and plan on. The sw skills use them,
+  and load less: how to write the files by hand is read only when slate isn't
+  connected. Update the skills in Settings → Agents → Connect.
+- The old MCP names `page_cards` and `set_card` are gone, as announced: use
+  `cards` and `set_task`. `cards` no longer takes a task's filters (`agent`,
+  `priority`, `done`, `personal`): use `tasks`.
+- **Copy for agent** is the new name of Copy for Claude, and it copies the
+  Page's `slate://` link, not its path on this computer: the command works
+  on your other computers and after the Page moves. A Page without a `uid:`
+  gets one. It is worded for the agent the step runs with (Settings →
+  Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
+  same. Your own key for it stays.
+- **A grill suggestion over several lines is kept whole:** only its first
+  line was shown, and only that line went back to the agent when you
+  accepted it. Notes such as `why:` keep their further lines too.
+- **Settings → Agents → Steps** says what kind of model suits each step
+  (strong reasoning, strong coding, mid-range, or fast and cheap).
+- **The sw skills use fewer tokens:** `check` gives its reviewers files to
+  read instead of copying them into the prompt, and writes its report once,
+  on the review page, with a short version in chat. `build` runs slow checks
+  in the background, looks things up through a sub-agent that answers with
+  pointers, and has a fresh one judge whether a finished plan did what was
+  decided. Update the skills in Settings → Agents → Connect.
+- On the Board, a held **Build** no longer covers the card's last line (its
+  agent and age).
+
+## 0.4.1 — 2027-01-01
+
+- **One ticket, one computer:** in a Space with Auto-sync on, a Build first
+  takes its ticket for all your computers, and its card says **Building on
+  Laptop** on each. **Build anyway** takes it over. With your Git server out
+  of reach a Build still starts, and says so. The name is in Settings →
+  Agents. An older slate takes no notice, so update each computer.
+  A Space inside a bigger repository can't claim, and a Build there says so.
+- Typing in a Page while slate changes it (a Build being started from it)
+  no longer repeats what was saved meanwhile, or asks about a conflict.
+- **A sync no longer loses what you type meanwhile:** text saved in the
+  moment a sync changed the files, or committed while it merged, could be
+  replaced by the older text. A save now waits for that moment, and a merge
+  that can't be finished leaves everything as it was. Other editors don't
+  wait for slate, so for them a very small chance is left.
+- Deleting a Page that was changed since it was read is refused, so its copy
+  in the trash is always the whole text.
+- **`start_run` in `slate mcp`:** a step can be sent to an agent on another
+  computer: the agent asks slate there where the ticket, the skill and the
+  project's repo are, and slate answers once the newest ticket has arrived.
+  Nothing in slate sends one yet.
+- **An agent no longer writes over your changes:** MCP `write` replaces an
+  existing Page only if it still reads as it did when that agent last read
+  or wrote it. If you, a sync or another agent changed it since, nothing is
+  written and the agent is told what changed and to read it again. The same
+  goes for a Page it never read. Edits to one part of a Page work as before.
+- **A save survives a power cut:** slate waits until the text is really on the
+  disk before it replaces the old one, so a Page holds the old text or the
+  new, never half of it or nothing. Your settings, reviews, trash and pasted
+  images are kept the same way. On a slow disk the save takes longer, but
+  typing, opening another Page and the rest of slate don't wait for it.
 
 ## 0.4.0 — 2026-12-31
 

@@ -43,14 +43,13 @@ the lifecycle):
   handoff, retro candidates, inbox item awaiting info): frontmatter
   `status: awaiting-you`; `status: done` once handled
 
-Done adds `done: YYYY-MM-DD` to the frontmatter (`set_page` does it; in
-files mode write it yourself); leaving Done removes it. Every change of
-column also sets `since: YYYY-MM-DD`, the day the card entered it (its
-age on the Board; again `set_page` does it, files mode writes it). Optional
+`nb.status` keeps the lines that go with a column: `done:` in Done, `since:`
+(the day the card entered its column), `blocked_reason:`. Optional
 `priority: 1|2|3` (1 = top) in the frontmatter orders a column, then
-`since:`, oldest first. A card moved to Blocked carries why in one line,
-`blocked_reason: <why>` (`nb.status(page, blocked, "<why>")`); leaving
-Blocked removes it.
+`since:`, oldest first. A card moved to Blocked says why in one line:
+`nb.status(page, blocked, "<why>")`. `building: <computer> <id>` on a card in
+Doing is slate's: the computer that builds it, written when a Build starts
+there. Never write or change it.
 
 Inside a Page, task lines are **plain checklists** (`- [ ] …`, no
 attributes): acceptance criteria, fixes, candidates. They show as the card's
@@ -82,48 +81,17 @@ To make an event explicit (e.g. "agent started build"), append a line to
 
 ## Grill rounds
 
-One Page per set of questions, always inside the plan folder:
+One Page per set of questions, made with `nb.ask`, never by hand. It goes in
+the plan's `grill/`; for a Page outside any plan (an Inbox item, from triage)
+next to it, `inbox/grill/<page name>/round-01.md`, and moves to the plan's
+`grill/` when triage promotes the item (triage → “Promoting”). A plan that is
+a local file outside the Space still gets a plan folder: its companion
+`plan.md` carries `source: <absolute path>` plus the decisions.
 
-- `projects/<slug>/plans/<plan-slug>/grill/round-01.md`, `round-02.md`, …
-- plan is a local file outside the Space → still gets a canonical plan
-  folder: companion `plans/<plan-slug>/plan.md` carries `source: <absolute
-  path>` plus the decisions; rounds live in its `grill/` like any other plan.
-- a Page outside any plan (an Inbox item, from triage) → next to it:
-  `<folder>/grill/<page-name>/round-01.md`, e.g.
-  `inbox/grill/2026-12-25-skills-in-slate/round-01.md`. When triage
-  promotes the item to a plan, its rounds move to the plan's `grill/`,
-  keeping their names, and become the plan's (triage → “Promoting”).
-- a round asked by any skill other than grill (or outside a plan) also
-  carries `page: <Space path of the Page the skill works on>` and `skill:
-  <triage|spec|build|…>`: slate's Send answers runs that skill again on
-  that Page, in its session. Without them it grills the round's plan.
-
-A round is **one card** on the Board (“round N: x of y open”); its
-questions are task lines **without attributes**:
-
-```markdown
----
-type: grill-round
-project: aeris
-plan: PROJ-142-auth-flow
-round: 1
-status: awaiting-you
----
-# Grill — round 1 (auth flow)
-
-Answer in slate: **accept the suggestion**, or type your own answer, per
-question.
-
-* [ ] **Q1 — Which database?**
-  * suggestion: SQLite — zero ops, fits the single-node scope
-  * answer:
-* [ ] **Q2 — Sessions: stateless JWT or server-side?**
-  * options: JWT · server-side
-  * suggestion: server-side sessions — revocation is a requirement you stated
-  * answer:
-```
-
-- question = top-level task; `suggestion:` / `answer:` (and optional
+- any skill but grill names itself (`skill`): slate's Send answers then runs
+  that skill again on the Page the questions are about, in its session.
+- a round is **one card** on the Board (“round N: x of y open”).
+- in the file a question = top-level task; `suggestion:` / `answer:` (and optional
   `options:`, `why:`, …) are nested bullets.
 - **answer protocol**: unchecked = open. Checked + empty `answer:` =
   suggestion accepted. Checked + filled `answer:` (plus deeper-indented
