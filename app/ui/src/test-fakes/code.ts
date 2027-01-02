@@ -1,5 +1,5 @@
 // The fake backend's commands for code reviews.
-import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type Definition, type LanguageServer, type ReviewEdit, type ReviewPage, type TourStep } from "../lib/api";
+import { type ChangesAsked, type ChangesSent, type CheckReport, type CodeComment, type CodeCommitPlace, type CodeCommits, type CodeDiff, type CodeEntry, type CodeFile, type CodeHeld, type CodeLocation, type CodeReview, type CodeSeen, type CodeServers, type Definition, type LanguageServer, type ReviewEdit, type ReviewPage, type TourStep, type TourView } from "../lib/api";
 import { countLines, diffLines, linesOf } from "../lib/diff";
 import type { FakeCodeFile, FakeTourStep } from "./defaults";
 import { boardCommands } from "./board";
@@ -35,6 +35,16 @@ export function codeCommands(F: FakeState, cmd: string, args: Record<string, unk
     case "code_review_page":
       F.shown(args.space);
       return page(F, args.path as string);
+    case "code_tour":
+      F.shown(args.space);
+      return { writing: false, failed: null, run: 0, ...F.options.codeTourRuns?.[args.path as string] } satisfies TourView;
+    case "write_code_tour": {
+      F.shown(args.space);
+      const runs = (F.options.codeTourRuns ??= {});
+      const run = (runs[args.path as string]?.run ?? 0) + 1;
+      runs[args.path as string] = { writing: true, run };
+      return null;
+    }
     case "edit_code_review":
       F.shown(args.space);
       return editPage(F, args.path as string, args.edit as ReviewEdit);
@@ -162,7 +172,8 @@ function page(F: FakeState, path: string): ReviewPage {
     const for_agent = !check && !c.resolved && (c.replies.at(-1)?.by ?? "you") === "you";
     return { ...c, text, check, nit, blocking: !c.resolved && !nit && !check, for_agent };
   });
-  return { ...kept, comments };
+  const tour = F.options.codeTours?.[path];
+  return { ...kept, comments, ...(tour && { tour_mark: JSON.stringify(tour) }) };
 }
 
 /** As slate-core's `edit_code_review`, on what the fake keeps instead of a Page's text. */

@@ -79,7 +79,7 @@ pub enum NoText {
 }
 
 impl NoText {
-    fn why(self) -> &'static str {
+    pub(crate) fn why(self) -> &'static str {
         match self {
             Self::Binary => "it is a binary file",
             Self::Symlink => "it is a symlink",

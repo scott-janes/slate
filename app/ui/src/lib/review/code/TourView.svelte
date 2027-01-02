@@ -7,7 +7,9 @@
   // that changed since the step was written, or are gone, are named under what
   // it says. After the steps come the changes none of them has, and then the
   // summary (`HunksSummary.svelte`). What a step says is an agent's: text,
-  // never HTML (`Prose.svelte`). The state is `code.tour`.
+  // never HTML (`Prose.svelte`). The state is `code.tour`. When another model
+  // writes them, **Write the tour** is here while there are none, or when they
+  // couldn't be brought up to date.
   import { type Snippet, tick } from "svelte";
   import type { TourStep } from "../../api";
   import { pressing } from "../../press";
@@ -49,7 +51,9 @@
   let host = $state<HTMLElement>();
   // A step starts at its top; a move brings the line in hand into view.
   $effect(() => {
-    void stop;
+    // Not the stop itself: a tour that is written again stays where it is.
+    void tour.at;
+    void code.review?.diff;
     void hunks.done;
     toTop();
   });
@@ -67,6 +71,16 @@
   }
 </script>
 
+{#snippet write()}
+  {const writing = $derived(code.writer.writing)}
+  <button class="btn btn-secondary btn-sm" disabled={writing} title={writing ? "It is being written" : "Asks the model set in Settings → Agents → Steps"} onclick={() => void code.writer.write()}>Write the tour</button>
+{/snippet}
+{#if tour.there && code.writer.failed}
+  <Bar label="The tour">
+    <span class="min-w-0 flex-1 text-chrome-muted">This tour isn't up to date: {code.writer.failed}</span>
+    {@render write()}
+  </Bar>
+{/if}
 {#if stop && hunks.all.length}
   <Bar label="Steps">
     <nav class="steps" aria-label="Steps">
@@ -86,8 +100,18 @@
     {/if}
   </Bar>
 {/if}
-<div class={["tour", (hunks.done || !hunks.all.length) && "one"]} data-testid="tour" bind:this={host} onscrollcapture={() => code.hovers.hide()}>
-  {#if !stop || !hunks.all.length}
+<div class={["tour", (hunks.done || !stop || !hunks.all.length) && "one"]} data-testid="tour" bind:this={host} onscrollcapture={() => code.hovers.hide()}>
+  {#if !tour.there}
+    {@render onChange()}
+    <div class="mx-auto max-w-md space-y-3 py-8 text-center text-chrome-muted">
+      <p role="status">
+        {#if code.writer.writing}The tour is being written. Until it is there, Hunks and Diff show the change.
+        {:else if code.writer.failed}There is no tour: {code.writer.failed}
+        {:else}This change has no tour yet.{/if}
+      </p>
+      {@render write()}
+    </div>
+  {:else if !stop || !hunks.all.length}
     <div>{@render onChange()}{@render nothing()}</div>
   {:else if hunks.done}
     <HunksSummary {code} {openPage} {onChange} />

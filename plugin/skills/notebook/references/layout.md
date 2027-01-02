@@ -229,6 +229,16 @@ hunks: `src/a.ts:12-40`, `src/a.ts:-7-9`, `tests/a.test.ts`
 at: <review_head its lines are counted in, as a full sha>
 ```
 
+With `tour-notes` (build → “The notes”), `## Notes` goes above both, and slate
+has the tour written from it:
+
+```markdown
+## Notes
+
+- <why `src/a.ts` is so, what was turned down, what breaks without it>
+- Unsure: <only when there is a real doubt>
+```
+
 Steps are `### <n>. <title>`, any heading inside one `####`. Refs: lines in
 the new file, `-` before removed ones (counted in the file at
 `review_base:`; for a pure removal the line above it will do), no lines for

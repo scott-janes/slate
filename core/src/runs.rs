@@ -5,7 +5,8 @@
 //! run winning. The Agent panel's history and the Sessions view read it;
 //! [`sessions`] groups the runs by agent session. Beside it, `<uid>.session`
 //! holds the current agent session ([`RunLog::current`]; see
-//! `crate::agent_session`).
+//! `crate::agent_session`), and `<uid>.tours` the tours another model was
+//! asked for ([`RunLog::claim_tour`]).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -180,11 +181,42 @@ impl RunLog {
         }
     }
 
+    /// Whether a tour of `page` at the commit `head` is the caller's to have
+    /// written (`crate::code_review`): the first to ask, in any process, and
+    /// nobody after. Kept in `<plan uid>.tours` beside the plan's log.
+    pub fn claim_tour(&self, plan_uid: &str, page: &str, head: &str) -> std::io::Result<bool> {
+        let _lock = self.lock(plan_uid)?;
+        let file = self.tours_file(plan_uid);
+        let claim = format!("{head} {page}");
+        let claimed = match std::fs::read_to_string(&file) {
+            Ok(claimed) => claimed,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
+        if claimed.lines().any(|l| l == claim) {
+            return Ok(false);
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)?;
+        writeln!(file, "{claim}")?;
+        Ok(true)
+    }
+
+    fn tours_file(&self, plan_uid: &str) -> PathBuf {
+        self.dir.join(format!("{}.tours", file_name(plan_uid)))
+    }
+
     /// Deletes the plan's (or ticket's) run log and `.session` file, under
     /// its log lock (left in place, as `forget` leaves it); returns how
-    /// many of the two there were.
+    /// many of the two there were. What was claimed of its tours goes too.
     pub fn remove(&self, uid: &str) -> std::io::Result<usize> {
         let _lock = self.lock(uid)?;
+        match std::fs::remove_file(self.tours_file(uid)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
         let mut removed = 0;
         for file in [self.file(uid), self.session_file(uid)] {
             match std::fs::remove_file(file) {

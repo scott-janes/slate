@@ -7,8 +7,9 @@
 // commit by commit `commits.svelte.ts`, check's findings `findings.ts`, what a
 // symbol under the mouse is `hovers.svelte.ts`, the files its definition
 // was gone to in `definitions.svelte.ts`, Diff, Hunks or Tour `styles.svelte.ts`,
-// going over it a hunk at a time `hunks.svelte.ts`, and the steps its build
-// wrote `tour.svelte.ts`. slate-core
+// going over it a hunk at a time `hunks.svelte.ts`, the steps its build
+// wrote `tour.svelte.ts`, and how it stands when another model writes those
+// `tourWriter.svelte.ts`. slate-core
 // decides what waits, reads git and writes the review's Page (`code_review.rs`).
 import { api, type CodeComment, type CodeDiff, type CodeEntry, type CodeFile, type CodeReview, type ReviewEdit, type ReviewPage, type ReviewRange, type ReviewStyle } from "../../api";
 import { latest } from "../../latest";
@@ -26,6 +27,7 @@ import { NIT, isBlank, nitMark } from "./nit";
 import { type Held, Round, rowNear } from "./round.svelte";
 import { Styles } from "./styles.svelte";
 import { Tour } from "./tour.svelte";
+import { TourWriter } from "./tourWriter.svelte";
 import { type Anchor, type Place, type Thread, anchorOf, placeOf, threadsOf, whereOf } from "./threads";
 
 /** A file with more changed lines than this starts folded. */
@@ -41,6 +43,8 @@ export interface CodeDeps {
   /** A change of more lines than this opens in the Tour; null: none does for that. */
   tourOver(): number | null;
   styleUsed(style: ReviewStyle): void;
+  /** Another model than the builder's writes tours. */
+  tourWriter(): boolean;
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
   report(error: string): void;
   notice(text: string): void;
@@ -160,6 +164,7 @@ export class CodeStore {
   readonly styles: Styles;
   readonly hunks: Hunks;
   readonly tour: Tour;
+  readonly writer: TourWriter;
 
   constructor(private deps: CodeDeps) {
     this.approval = new Approval(this, deps);
@@ -171,6 +176,7 @@ export class CodeStore {
     this.styles = new Styles(this, deps);
     this.hunks = new Hunks(this, deps);
     this.tour = new Tour(this);
+    this.writer = new TourWriter(this, deps);
   }
 
   /** The files shown: the change's, or those of the commits that are open. */
@@ -202,7 +208,8 @@ export class CodeStore {
 
   /**
    * Reads what waits again; the open one follows: closed when it no longer
-   * waits, read again when its commits changed, else only its comments.
+   * waits, read again when its commits changed, else only its comments and its
+   * tour.
    */
   async load(): Promise<void> {
     const space = this.deps.space();
@@ -226,7 +233,10 @@ export class CodeStore {
       this.close();
       this.deps.notice(`${title} isn't waiting for a code review any more`);
     } else if (this.review && !sameRange(now.range, this.review.entry.range)) await this.open(now.path);
-    else if (this.review) await this.readPage();
+    else if (this.review) {
+      await Promise.all([this.readPage(), this.writer.read(space, now.path)]);
+      if (this.selected === now.path) this.writer.tell();
+    }
   }
 
   /** Reads the comments and viewed files again (an agent answered): nothing else of the view changes. */
@@ -241,6 +251,7 @@ export class CodeStore {
       // An edit meanwhile: this may be from before it.
       if (before !== this.edited) return await this.readPage();
       this.page = page;
+      if (page.tour_mark !== this.review?.page.tour_mark) await this.follow();
     } catch (e) {
       if (newest()) this.deps.report(message(e));
     }
@@ -263,7 +274,7 @@ export class CodeStore {
     this.failed = false;
     const before = this.edited;
     try {
-      const review = await api.codeReview(space, path, this.whole);
+      const [review] = await Promise.all([api.codeReview(space, path, this.whole), this.writer.read(space, path)]);
       if (!newest()) return;
       this.folds = {};
       this.show(review, before);
@@ -607,14 +618,16 @@ export class CodeStore {
     if (place && !this.box) this.hunks.commented(place);
   }
 
-  /** Finds where comments made on one commit are in the whole of what is shown, for By file. */
+  /** Reads again what goes by the review's Page and git both: the tour, and where comments made on one commit are in By file. The rest stays as it shows. */
   private async follow(): Promise<void> {
     const [space, path, review] = [this.deps.space(), this.selected, this.review];
     if (!space || !path || !review) return;
     try {
-      const { anchors, diff } = await api.codeReview(space, path, this.whole);
+      const { anchors, diff, tour, page } = await api.codeReview(space, path, this.whole);
       const same = diff.base === review.diff.base && diff.head === review.diff.head;
-      if (this.review === review && same) this.review = { ...review, anchors };
+      if (this.review !== review || !same) return;
+      this.review = { ...review, anchors, tour, page };
+      if (page.tour_mark !== review.page.tour_mark) this.tour.changed(!review.tour);
     } catch (e) {
       this.deps.report(message(e));
     }

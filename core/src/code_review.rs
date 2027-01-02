@@ -11,7 +11,8 @@
 //! they have viewed are on a Page of its own: its text is `code_review/page.rs`,
 //! finding, making and changing it `code_review/edits.rs`. Approving it is
 //! `code_review/approve.rs`, asking for changes `code_review/changes.rs`.
-//! The walk through it that the build wrote is `code_review/tour.rs`. What
+//! The walk through it that the build wrote, or another model from the
+//! builder's notes (`code_review/notes.rs`), is `code_review/tour.rs`. What
 //! check said of the code is `code_review/report.rs`, and the checkout a
 //! language server reads it in `code_review/checkout.rs`, which
 //! `code_review/worktree.rs` makes when there is none.
@@ -24,6 +25,7 @@ mod changes;
 mod checkout;
 mod commits;
 mod edits;
+mod notes;
 mod page;
 mod report;
 mod settings;
@@ -53,7 +55,8 @@ pub use page::{
 pub use report::CheckReport;
 pub use settings::{CodeReviewSettings, CodeView, OpenIn, ReviewStyle};
 pub use tour::{
-    RefState, ShownRef, ShownStep, ShownTour, Tour, TourHunk, TourLines, TourRef, TourStep,
+    RefState, ShownRef, ShownStep, ShownTour, Tour, TourFailure, TourHunk, TourJob, TourLines,
+    TourRef, TourStep,
 };
 
 /// A code review Page's `type:`. Whatever else is on it, it is never a card

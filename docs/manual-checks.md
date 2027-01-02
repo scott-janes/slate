@@ -88,6 +88,16 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
     each step starts at its top. `1`, `2` and `3` stay at the change. Have a
     real build write one and check that it says why, that **Not in the tour** is
     empty, and after Request changes that only the steps it touched are new.
+    **By another model**: pick Claude Code and Haiku in Settings → Agents →
+    Steps → Tour, and build a ticket. The build writes `## Notes` and no tour;
+    open the review at once: it is in Hunks and says the tour is being written,
+    and a comment being typed stays when it comes. `ps` shows one `claude -p`
+    with `--tools ""`, its folder empty (`ls /proc/<pid>/cwd` on Linux); quit
+    slate meanwhile and it is gone. Read the tour: its reasons are in the ticket
+    or the notes. Type a model that doesn't exist: the next review opens in
+    Hunks with a toast that says so, and **Write the tour** in Tour works once
+    the model is right. Request changes: the builder's session goes on, not the
+    writer's.
 13. **Hover in a code review**, on each system, with the real language servers
     (no test has them): for Rust, TypeScript, Svelte, Go and Python, install
     the server as Help says, open a code review with such a file and rest the

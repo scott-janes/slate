@@ -175,7 +175,7 @@ A code review (`CODE_KEYS`, in REVIEW while one is open):
 | `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
 | `gk` `gx` | `code-review.keep` / `dismiss` | keep / dismiss check's finding | the finding's Keep and Dismiss |
 | `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
-| `1` `2` `3`, `SPC g v` for the next | `code-review.style-diff` / `style-hunks` / `style-tour` | Diff / Hunks / Tour | header Diff / Hunks / Tour (with no tour, Hunks instead, which says so) |
+| `1` `2` `3`, `SPC g v` for the next | `code-review.style-diff` / `style-hunks` / `style-tour` | Diff / Hunks / Tour | header Diff / Hunks / Tour (with no tour, Hunks instead, which says so; with another model set to write tours, Tour, which has **Write the tour**, a click only) |
 | `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
 | `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit (not in the Tour, which says so) |
 | `gd`, a cmd-click on a name | `code-review.definition` | go to definition | Go to definition, in what hover shows |

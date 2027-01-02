@@ -143,6 +143,21 @@ opens in Tour. With no tour, it opens in Hunks and says so. Settings → Agents 
 **Code review** has that number, a switch for it, and **Build writes the tour**:
 turn that off and builds no longer write one.
 
+**Another model can write it**, which spares the one that builds: a fast, cheap
+one will do. Settings → Agents → **Steps** → **Tour** is the agent that built
+the change until you pick Claude Code and a model there. Then:
+
+- The build leaves short notes on why it did what it did, and slate has the
+  model write the tour when the build is done. The change's code, its ticket and
+  the notes are sent to that model's provider.
+- It runs without any tools: it can read nothing else and change nothing. slate
+  takes only a tour of this change from it, and writes that on the review's Page.
+- You can open the review meanwhile, in Hunks. The tour is there when it is
+  ready; **Tour** then has it.
+- When it doesn't work, the review opens in Hunks and says why. **Write the
+  tour**, in Tour, tries again. It is also how to get one for a change that
+  wasn't built by slate on this computer: those aren't written by themselves.
+
 ### What a name is
 
 Rest the mouse on a name in the new code to see its type and its docs. The

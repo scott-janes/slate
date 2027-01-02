@@ -93,7 +93,7 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
         command: slate_core::claude::SwCommand::Grill,
         file: PathBuf::from("<plan.md>"),
         review: None,
-        tour: false,
+        tour: Default::default(),
     };
     let agents = AgentKind::ALL
         .iter()
@@ -221,7 +221,7 @@ impl WindowSpace<'_> {
                 ),
                 RunFor::SendAnswers => space.answers_step(path).map_err(message)?,
             };
-            let next = space.with_tour(next, &reviews);
+            let next = space.with_tour(next, &reviews, &settings);
             let path = page.as_str();
             // A Page in a plan runs in its project's repo, never the Space's
             // folder: refused (before anything is written) until it has one.
@@ -558,7 +558,9 @@ impl WindowSpace<'_> {
                 .map_err(message)?;
             step.guard = space.guard_of(path, &activity);
             let next = space.for_claude_gated(path, &gated).map_err(message)?;
-            step.copy = space.with_tour(next, &settings.code_review).to_string();
+            step.copy = space
+                .with_tour(next, &settings.code_review, &settings.agents)
+                .to_string();
             Ok(step)
         })
     }
@@ -779,19 +781,23 @@ pub(super) fn ready_agent(
         _ => settings.model_for(agent),
     }
     .map(str::to_string);
-    let cli = env.find(settings, agent).ok_or_else(|| {
-        format!(
-            "{} isn't installed (no `{}` on the PATH or in the usual folders): see Settings → Agents",
-            agent.label(),
-            agent.name()
-        )
-    })?;
+    let cli = env
+        .find(settings, agent)
+        .ok_or_else(|| not_installed(agent))?;
     // Run the CLI found, not a name the app's PATH can't find.
     let commands = settings_mut(settings, agent);
     for template in [&mut commands.headless, &mut commands.interactive] {
         *template = with_program(template, &cli);
     }
     Ok(model)
+}
+
+pub(super) fn not_installed(agent: AgentKind) -> String {
+    format!(
+        "{} isn't installed (no `{}` on the PATH or in the usual folders): see Settings → Agents",
+        agent.label(),
+        agent.name()
+    )
 }
 
 pub(super) fn settings_mut(

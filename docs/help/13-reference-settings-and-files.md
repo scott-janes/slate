@@ -55,13 +55,20 @@ to find a setting by what it does.
   so their prompt names a skill's `SKILL.md`: empty uses the skills slate
   ships (its copy in slate's data folder, `.plugin/skills`); set it to a
   working copy's `skills/` to try changes.
+- **Steps** → **Tour**: who writes the tour of a code review. With nothing set it
+  is the agent that built the change, not the default agent. Claude Code with a
+  model (none: its default one) writes it after the build instead, and is sent
+  the change's code, its ticket and the builder's notes. In `[agents.steps.tour]`
+  as `agent` and `model`. OpenCode and T3 Code aren't offered, and do nothing
+  there: slate can't be sure they run without tools.
 - **Open reviews in**: Hunks (one change at a time), Diff, Tour, or the last
   one you used. In `[code_review]` as `open_in` (`hunks`, `diff`, `tour`,
   `last`), with `last_style`, the one you last switched to.
 - **Open in Tour when a change is big**: over how many lines, added and removed
   together (`large`, 300), and whether it does (`large_in_tour`).
 - **Build writes the tour**: in projects with Code review on, a build explains
-  its change step by step (`tour`).
+  its change step by step (`tour`), or leaves notes for the model set in
+  **Steps** → **Tour**. Off, nobody writes one.
 - A language server's own command is in `[code_review.servers.<name>]`
   (`command`, `off`). This file never syncs, so no Space or repo can say what
   slate starts.

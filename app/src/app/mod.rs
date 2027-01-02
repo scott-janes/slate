@@ -64,6 +64,7 @@ mod spaces;
 mod sweep;
 mod sync;
 mod ticket_runs;
+mod tour;
 mod updates;
 mod watch;
 mod window_space;
@@ -82,6 +83,7 @@ pub use setup::*;
 pub use spaces::*;
 pub use sync::*;
 pub use ticket_runs::*;
+pub use tour::*;
 pub use updates::app_install;
 pub use watch::*;
 pub use window_space::*;
@@ -115,6 +117,10 @@ const SEMANTIC_PROGRESS_EVENT: &str = "semantic-progress";
 /// Sent to a window setting up a server, or getting a Space from one: the
 /// step under way, as text (`SERVER_STEP_EVENT` in `ui/src/lib/api.ts`).
 const SERVER_STEP_EVENT: &str = "server-step";
+
+/// Sent to every window when another model starts writing a code review's
+/// tour, and when it ends (`CODE_TOUR_EVENT` in `ui/src/lib/api.ts`).
+const CODE_TOUR_EVENT: &str = "code-tour";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
@@ -172,6 +178,8 @@ struct State {
     sweep_again: AtomicBool,
     /// The language servers of the open code reviews, by window.
     servers: Arc<slate_core::lsp::Servers>,
+    /// The tours another model is writing (see `Tours`).
+    tours: Tours,
     /// A newer slate, if one was found (see `updates`).
     updates: updates::Updates,
 }

@@ -87,8 +87,7 @@ impl Client {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         // So that what it starts ends with it.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        crate::platform::own_group(&mut command);
         let mut child = command
             .spawn()
             .map_err(|e| format!("can't start {}: {e}", launch.program.display()))?;
@@ -260,12 +259,7 @@ impl Client {
         let Some(mut child) = held.take() else {
             return;
         };
-        // Before it is waited for: until then its group's id is its own.
-        #[cfg(unix)]
-        if let Some(group) = rustix::process::Pid::from_raw(child.id().cast_signed()) {
-            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        }
-        crate::platform::kill(&mut child);
+        crate::platform::kill_group(&mut child);
         let _ = child.wait();
     }
 }

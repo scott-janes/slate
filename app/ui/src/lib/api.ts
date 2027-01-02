@@ -6,7 +6,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
-import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage } from "./types/codeReview";
+import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage, TourView } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
 import type { CodeServers, Definition, HoverPart, LanguageServer } from "./types/languageServers";
@@ -48,6 +48,8 @@ export const QUICK_CAPTURE_EVENT = "quick-capture";
 
 /** Sent to every window when a newer slate is found (`UPDATE_EVENT` in app/src/app/updates.rs). */
 export const UPDATE_EVENT = "update-found";
+/** Sent to every window when another model starts writing the tour of a code review, and when it ends (`CODE_TOUR_EVENT` in app/src/app/mod.rs). */
+export const CODE_TOUR_EVENT = "code-tour";
 /** Asks every window to save its Page before slate restarts, with the asking's number (`SAVE_PAGES_EVENT` there). */
 export const SAVE_PAGES_EVENT = "save-pages";
 
@@ -163,6 +165,12 @@ export const api = {
   codeReviewCommit: (space: string, path: string, whole: boolean, sha: string) => invoke<CodeDiff>("code_review_commit", { space, path, whole, sha }),
   /** Its comments and viewed files alone, without reading git. */
   codeReviewPage: (space: string, path: string) => invoke<ReviewPage>("code_review_page", { space, path }),
+  /** Whether another model is writing the tour of the code review of the Page at `path`, and why the last one isn't there. */
+  codeTour: (space: string, path: string) => invoke<TourView>("code_tour", { space, path }),
+  /** Has it written, in the background. */
+  writeCodeTour: (space: string, path: string) => invoke<void>("write_code_tour", { space, path }),
+  onCodeTour: (handler: (of: { space: string; path: string }) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<{ space: string; path: string }>(CODE_TOUR_EVENT, (e) => handler(e.payload)),
   /** Comments, replies, resolves or ticks a file as viewed; returns them as they are after. */
   editCodeReview: (space: string, path: string, edit: ReviewEdit) => invoke<ReviewPage>("edit_code_review", { space, path, edit }),
   /** Moves the Page at `path` to Done, if its commits and blocking comments are those `seen`; its card after. */

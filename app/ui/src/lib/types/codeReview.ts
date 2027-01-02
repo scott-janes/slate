@@ -86,6 +86,17 @@ export interface ReviewPage {
   path: string | null;
   comments: CodeComment[];
   viewed: CodeViewed[];
+  /** Another for another tour; left out: it has none. */
+  tour_mark?: string;
+}
+
+/** The tour of a code review that another model writes (`app/src/app/tour.rs`' `TourView`). */
+export interface TourView {
+  writing: boolean;
+  /** Why there is none. */
+  failed: string | null;
+  /** Another for each time one is asked for. */
+  run: number;
 }
 
 /** A file ticked as viewed, and the commit it was read at (slate-core `code_review::Viewed`). */
@@ -212,7 +223,7 @@ export interface CodeReview {
   anchors: CodeAnchor[];
   /** The ticks of `page` whose file is still the same. */
   viewed: CodeViewed[];
-  /** null: its build wrote none. */
+  /** null: none was written. */
   tour: { steps: TourStep[] } | null;
   check: CheckReport | null;
 }

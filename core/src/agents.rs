@@ -12,16 +12,18 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::claude::{ForClaude, SwCommand};
+use crate::claude::{AskTour, ForClaude, SwCommand};
 use crate::spaces::Space;
 
 mod agent_settings;
 mod apps;
 mod terminals;
+mod tour_writer;
 pub use crate::platform::{child_path, extra_bin_dirs, find_program};
 pub use agent_settings::{AgentCommands, AgentsSettings, RunModeDefault, StepChoice, T3Output};
 pub use apps::{AppSession, OpensIn, app_new_session, app_session, link_handler, open_link};
 pub use terminals::{Terminal, terminal_commands, wezterm_list, wezterm_spawn, wezterm_start};
+pub use tour_writer::{TOUR_STEP, tour_answer, tour_command};
 
 /// The frontmatter key an older `plan.md` held its agent session in
 /// (moved to the run store by `crate::agent_session`).
@@ -344,7 +346,7 @@ pub fn prompt_for(
             Ok(format!(
                 "Read the skill at {} and follow it, with the argument{} {}.",
                 skill.display(),
-                if next.review.is_some() || next.tour {
+                if next.review.is_some() || next.tour != AskTour::Nothing {
                     "s"
                 } else {
                     ""

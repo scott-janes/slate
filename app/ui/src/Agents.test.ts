@@ -661,6 +661,44 @@ describe("Settings → Agents", () => {
     expect(within(table).getByLabelText("Grill agent")).toHaveValue("claude");
   });
 
+  it("the Tour's row is the agent that built it, or Claude Code with a model, and says where the code goes", async () => {
+    // Not the default agent, which another step would run.
+    const settings = { ...defaultSettings(), agents: { ...defaultAgents(), default: "opencode" as const } };
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode" }, settings });
+    const agent = await screen.findByLabelText("Tour agent");
+    const note = () => screen.getByTestId("step-tour-note").textContent;
+    const SENT = "The change's code, its ticket and the builder's notes are sent to this model's provider.";
+    expect(agent).toHaveValue("");
+    expect(within(agent).getAllByRole("option").map((o) => o.textContent)).toEqual(["The agent that built it", "Claude Code"]);
+    expect(screen.queryByTestId("step-model-tour-select")).toBeNull();
+    expect(screen.getByTestId("step-reset-tour")).toBeDisabled();
+    expect(note()).toContain("Not OpenCode or T3 Code");
+    expect(note()).not.toContain(SENT);
+
+    await userEvent.click(screen.getByRole("button", { name: "Who writes it" }));
+    expect(agent).toHaveFocus();
+    await userEvent.selectOptions(agent, "Claude Code");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { tour: { agent: "claude", model: "" } } } } }));
+    expect(note()).toContain(SENT);
+    const model = await screen.findByTestId("step-model-tour-select");
+    await waitFor(() => expect(model).toBeEnabled());
+    const haiku = within(model).getAllByRole<HTMLOptionElement>("option").at(1)!.value;
+    await userEvent.selectOptions(model, haiku);
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { tour: { agent: "claude", model: haiku } } } } }));
+
+    await userEvent.click(screen.getByTestId("step-reset-tour"));
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: {} } } }));
+    expect(agent).toHaveValue("");
+  });
+
+  it("another agent that config.toml has for the Tour is said to write none", async () => {
+    const settings = { ...defaultSettings(), agents: { ...defaultAgents(), steps: { tour: { agent: "opencode" as const, model: "" } } } };
+    await openAgents({ agentPaths: { claude: "/c/claude" }, settings });
+    expect(await screen.findByLabelText("Tour agent")).toHaveValue("opencode");
+    expect(screen.getByTestId("step-tour-note")).toHaveTextContent("OpenCode writes no tours");
+    expect(screen.queryByTestId("step-model-tour-select")).toBeNull();
+  });
+
   it("T3 Code's model picker offers each provider's models, and types one for a provider with no list", async () => {
     const backend = await openAgents({ agentPaths: { claude: "/c/claude", t3: "/c/t3" } });
     await waitFor(() => expect(fieldset("t3")).not.toBeNull());

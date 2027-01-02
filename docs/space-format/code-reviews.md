@@ -132,8 +132,8 @@ Its frontmatter:
   at (see [Later rounds](#later-rounds)); one with anything but letters,
   digits, `_`, `.`, `/`, `-` and `@` is in double quotes.
 
-Under the title it holds [the tour](#the-tour), when the build wrote one, and
-the [comments](#comments).
+Under the title it holds the [builder's notes](#the-builders-notes) and
+[the tour](#the-tour), when there are any, and the [comments](#comments).
 
 slate finds the Page by its `type:` and by `page:`, not by its date. Only the
 file name of `page:` counts, inside the same plan folder, so a plan filed to
@@ -526,11 +526,30 @@ changed; when they are all removed, or their file is, as gone. So they do as
 changed when the `at:` commit isn't in the repo. A step is there whatever
 became of its lines. The hunks no step has come after the last one.
 
-slate never writes the tour. Its edits of comments leave it as it is. A build
-is asked for one with the word `tour` at the end of its prompt (`/sw:build
-"<file>" tour`), only in a project with `Code review` `on` and with Settings →
-Agents → Code review → **Build writes the tour** on. In a later round the agent
-writes again only the steps whose lines it changed.
+Edits of comments leave the tour as it is. A build is asked for one with the
+word `tour` at the end of its prompt (`/sw:build "<file>" tour`), only in a
+project with `Code review` `on` and with Settings → Agents → Code review →
+**Build writes the tour** on. In a later round the agent writes again only the
+steps whose lines it changed.
+
+#### A tour by another model
+
+With another model set to write tours (Settings → Agents → Steps → **Tour**),
+the build's prompt ends in `tour-notes` instead: it writes its
+[notes](#the-builders-notes) and no tour. slate then gives that model the
+ticket, the notes and the change, and writes the tour from its answer:
+
+- Only when the answer has steps, and every ref of each reaches a hunk of the
+  change. Else the Page stays as it is, byte for byte.
+- Each step anew, as prose, lists, code and its marks. Whatever else the answer
+  has in it (headings, checklist items, tables, links, images, HTML) is written
+  as plain words. Its `at:` is always the whole `review_head:`.
+- In the newest text of the Page, in the place of the tour there was, else above
+  `## Comments`; the rest of the Page stays byte for byte. Nothing is written
+  once `review_head:` is another, the review is over, or the tour was changed.
+- In a later round only the steps whose hunks changed are replaced, those about
+  nothing that is still there go, and hunks that are new get steps at the end.
+  The others stay byte for byte.
 
 #### Example: code-review-tour
 
@@ -589,6 +608,53 @@ steps:
     hunks: [tests/logout.test.ts]
     at: 99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607
 comments: 1
+```
+
+### The builder's notes
+
+What only the builder of a change knows, for the model that writes
+[the tour](#a-tour-by-another-model) instead of it: the section `## Notes`,
+above `## Tour`. Short lines, in any markdown: why the change is so, and what
+the builder wasn't sure of. They end at the next `# ` or `## ` outside fenced
+code.
+
+slate only reads them, and hands them on as they are. They don't show in the
+code review, and a checklist line in them is never a comment. Neither a
+comment nor a tour that is written changes them.
+
+#### Example: code-review-notes
+
+Page: `projects/aeris/plans/2026-01-14-auth/reviews/2026-01-16-tick-003-code.md`
+
+Input:
+
+```markdown
+---
+type: code-review
+page: projects/aeris/plans/2026-01-14-auth/tickets/TICK-003-logout.md
+viewed: []
+---
+# Code review: TICK-003: Logout
+
+## Notes
+
+- `clear` takes both tokens: a caller that forgot one left the user signed in.
+- Unsure: `signOut` also tells the server, and nothing waits for its answer.
+- [ ] `src/logout.ts:12` is the line to look at.
+
+## Comments
+
+- [ ] `src/logout.ts:12` Is there a test for a lost network?
+```
+
+Reads as:
+
+```yaml
+notes:
+  - "- `clear` takes both tokens: a caller that forgot one left the user signed in."
+  - "- Unsure: `signOut` also tells the server, and nothing waits for its answer."
+  - "- [ ] `src/logout.ts:12` is the line to look at."
+comments: ["Is there a test for a lost network?"]
 ```
 
 ## Approve

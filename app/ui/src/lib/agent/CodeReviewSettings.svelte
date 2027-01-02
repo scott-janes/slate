@@ -57,7 +57,8 @@
       <span class="text-xs text-chrome-muted">lines</span>
       <input type="checkbox" class="toggle" aria-label="Open big changes in Tour" checked={now?.large_in_tour ?? true} onchange={(e) => change({ large_in_tour: e.currentTarget.checked })} />
     </SettingRow>
-    <SettingRow label="Build writes the tour" help="In projects with Code review on, a build ends by explaining its change step by step, for the Tour. It takes the agent a little longer." for="setting-build-tour">
+    <SettingRow label="Build writes the tour" help="In projects with Code review on, a build ends by explaining its change step by step, for the Tour. It takes the agent a little longer. With another model set to write it, the build only leaves notes for that." for="setting-build-tour">
+      <button class="btn btn-quiet btn-sm" title="Steps → Tour: the agent that built it, or another model" onclick={() => document.getElementById("step-tour-agent")?.focus()}>Who writes it</button>
       <input id="setting-build-tour" type="checkbox" class="toggle" checked={now?.tour ?? true} onchange={(e) => change({ tour: e.currentTarget.checked })} />
     </SettingRow>
   </div>

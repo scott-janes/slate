@@ -29,6 +29,11 @@ The commands and seams are in AGENTS.md; this is the detail.
   modules or the filesystem (use temp dirs). Tests run git for real in temp
   repos; model discovery runs its stub CLIs (shell scripts on a temp
   `PATH`) the same way. No test loads or downloads the real embedding model.
+- A tour's writer is no seam: `app/src/app/tests/tours.rs` (unix) puts a shell
+  script called `claude` on the `AgentEnv`'s `PATH`, which notes how it was
+  started and answers what the test says. The prompt, the command line and the
+  answers that are taken are core's (`core/tests/code_review_tour_writer.rs`),
+  where nothing runs.
 - The fake language server (`core/tests/support/fake_lsp.rs`, slate-core's
   `fake-lsp` program) speaks the protocol over stdio and answers from a JSON
   file; it can also crash, hang, send garbage or ask first. It is in
@@ -78,7 +83,8 @@ The commands and seams are in AGENTS.md; this is the detail.
   (one starting `check: hard: ` is a finding of check's, whose report is a
   `type: review` Page with that `ticket:`);
   `options.codeCommits` is its commits and what each changed, and
-  `options.codeTours` the steps of its tour; one opens in Hunks
+  `options.codeTours` the steps of its tour (`options.codeTourRuns`: how one
+  that another model writes stands; send `code-tour` when a test changes it); one opens in Hunks
   unless the settings say Diff (`diffSettings()`), or in Tour over 300 lines;
   `options.changesHeld` is why Request changes starts no agent,
   `options.codeRounds` what changed since the last round and its commit, and a

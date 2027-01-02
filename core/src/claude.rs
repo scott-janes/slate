@@ -66,7 +66,7 @@ impl SwCommand {
 
 /// What Copy for Claude copies: `/sw:<command> "<file>"`, and after Request
 /// changes `/sw:build "<file>" review "<its code review's Page>"`; a build
-/// asked for a tour of its change has the word `tour` last.
+/// asked to tell of its change has the word for that last ([`AskTour`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForClaude {
     pub command: SwCommand,
@@ -74,8 +74,19 @@ pub struct ForClaude {
     pub file: PathBuf,
     /// A code review's own Page, absolute: build acts on its comments.
     pub review: Option<PathBuf>,
-    /// The build writes the tour of its change (`Space::with_tour`).
-    pub tour: bool,
+    /// What the build tells of its change (`Space::with_tour`).
+    pub tour: AskTour,
+}
+
+/// What a build writes about its change on the code review's Page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AskTour {
+    #[default]
+    Nothing,
+    /// The tour itself.
+    Tour,
+    /// Only notes, for the model that writes the tour (`[agents] steps`, `tour`).
+    Notes,
 }
 
 impl fmt::Display for ForClaude {
@@ -92,7 +103,11 @@ impl ForClaude {
             Some(review) => format!(" review \"{}\"", review.display()),
             None => String::new(),
         };
-        let tour = if self.tour { " tour" } else { "" };
+        let tour = match self.tour {
+            AskTour::Nothing => "",
+            AskTour::Tour => " tour",
+            AskTour::Notes => " tour-notes",
+        };
         format!("{file}{review}{tour}")
     }
 }
@@ -220,7 +235,7 @@ impl Space {
             command,
             file: self.path().join(&path),
             review: None,
-            tour: false,
+            tour: AskTour::Nothing,
         })
     }
 
@@ -299,7 +314,7 @@ impl Space {
                 command,
                 file: self.path().join(file),
                 review: None,
-                tour: false,
+                tour: AskTour::Nothing,
             },
             page,
         ))

@@ -339,13 +339,27 @@ is `space-format/` (start at its `index.md`).
   `[code_review]` in `config.toml` (`CodeReviewSettings`: `view`, by file or by
   commit, `open_in` and `last_style`, the style a review opens in, where an
   unknown one is Hunks, `large_in_tour` and `large`, over how many changed lines
-  it opens in Tour, `tour`, whether builds write one, and `servers`, what was changed of a language server), a field of
+  it opens in Tour, `tour`, whether builds are asked for one, and `servers`, what was changed of a language server), a field of
   `Settings`. `code_review/tour.rs` is the tour a build wrote on the review's
   Page: `read` parses a Page's `## Tour` (nothing in it is an error),
   `shown` finds what each step covers in the change shown, its lines followed
   from the step's `at:` by the same reading of commits as the comments
   (`anchor.rs`' `Read`), and `Space::with_tour` is the one place that decides
-  whether a build's prompt (`ForClaude::tour`) asks for one.
+  what a build's prompt (`ForClaude::tour`, `AskTour`) asks for: nothing, the
+  tour, or with another model set (`AgentsSettings::tour_writer`, `tour` in
+  `[agents] steps`) the builder's notes (`code_review/notes.rs`). That model's
+  tour is three files: `tour/prompt.rs` is what it is given (ticket, notes and
+  change, each between lines with a random mark that is nowhere in them),
+  `tour/answer.rs` what is taken of its answer (steps whose refs all reach a
+  hunk, written anew as prose, lists and code, so that nothing else can come
+  with them), and `tour/job.rs` the whole: `Space::tour_due` says when slate
+  starts one by itself (built here, once per commit: `RunLog::claim_tour`, a
+  file beside the run log), `tour_job` what to ask (in a later round only the
+  steps whose hunks changed and new hunks; nothing when there are none, and
+  at most 300 KB), and `write_tour` puts the steps on the Page, in its newest
+  text, if the commit is still the one under review. `agents/tour_writer.rs`
+  is the command line, with every tool off and only for Claude Code, and what
+  its answer or its failure is.
   `code_review/checkout.rs` (`Space::code_review_head`) gives the
   language servers the changed files as they are at the last commit, and the
   root of a checkout at it: the ticket's worktree, else the repo's folder,
@@ -584,6 +598,14 @@ is `space-format/` (start at its `index.md`).
     Page (`code_review_page`, `edit_code_review`, which returns it as it is
     after). `approve_code_review` writes as the Board's `set_page` does, so the
     watcher's batch moves runs, worktrees and windows on as for that.
+  - `tour.rs` `Tours`, the code reviews' tours that another model writes: one
+    at a time, off the watcher's thread, started by a batch of changes, at
+    slate's start (`look_for_tours`, for what was built while it was closed)
+    and by `write_code_tour`. The program runs through `crate::agent::ask` in
+    an empty temp folder, for at most 10 minutes, and ends when another commit
+    is to be reviewed or slate quits. It is in no run log, session or activity.
+    Why one failed is kept until slate quits (`code_tour`); the `code-tour`
+    event says to ask again.
   - `review_run.rs` Request changes' run (`request_code_changes`), beside
     `prepare_run`'s: the ticket's own session in its worktree, else its plan's
     in the repo, always in a terminal (T3 Code: headless). Everything that can
@@ -668,7 +690,8 @@ is `space-format/` (start at its `index.md`).
   confirmed, and the password is never kept. git's syncs use the system's
   `ssh`.
 - `app/src/agent/` runs agents: `process.rs` the `ProcessRunner` trait
-  (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
+  (faked in its tests by `fake.rs`) and `RealRunner`; `ask.rs` asks a program one
+  thing on its stdin, with a limit to its time and output; `runs.rs`
   `AgentRuns` (one live process per plan — Claude's stream-json one
   lives between its messages, OpenCode and T3 Code run one process per
   message, and a live T3 run's launcher exits once the server names the
@@ -1013,6 +1036,11 @@ is `space-format/` (start at its `index.md`).
   `TourView.svelte` has what a step says (`prose.ts` splits it, `Prose.svelte`
   draws it as text only) beside its changes; `HunkFile.svelte` (one file's),
   `Bar.svelte` and the summary are both styles'.
+  `tourWriter.svelte.ts` (`code.writer`) is a tour that another model writes:
+  being written or failed, each failure told once, and **Write the tour**, which
+  the Tour shows when there is none. It does nothing while the builder writes
+  them. A tour that changed on the Page (`ReviewPage.tour_mark`) is read again
+  with no new commits, and what is in hand stays.
   `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
   its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
   closed by then) the prompt when no agent was started.

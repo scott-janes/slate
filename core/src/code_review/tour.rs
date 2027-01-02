@@ -6,19 +6,30 @@
 //! each step covers: a ref's lines are counted in the commit its step was
 //! written at (`at:`), so they are followed from there as a comment's are
 //! (`anchor.rs`), one diff for each such commit. Whether a build is asked to
-//! write one is decided here too ([`Space::with_tour`]).
+//! write one is decided here too ([`Space::with_tour`]). One that another
+//! model writes: what it is for and putting it on the Page are `tour/job.rs`,
+//! what the model is given `tour/prompt.rs`, and what of its answer is taken
+//! `tour/answer.rs`.
+
+mod answer;
+mod job;
+mod prompt;
+
+pub use job::{TourFailure, TourJob};
 
 use std::fmt;
+use std::ops::Range;
 
 use serde::Serialize;
 
 use super::anchor::{Commits, Read, is_at, same, was_at};
 use super::page::{code_span, comments_under_open_fence, is_section, quoted};
 use super::settings::CodeReviewSettings;
-use crate::claude::{ForClaude, SwCommand};
+use crate::agents::AgentsSettings;
+use crate::claude::{AskTour, ForClaude, SwCommand};
 use crate::code_diff::{CodeDiff, CodeDiffError, CodeFile, FileStatus, Sha, is_repo_path};
 use crate::diff::Hunk;
-use crate::format::Document;
+use crate::format::{BodyLine, Document};
 use crate::page_cards::PageCard;
 use crate::spaces::Space;
 
@@ -112,26 +123,61 @@ pub struct TourHunk {
 /// The tour in `doc`; none when it has no step.
 pub(super) fn read(doc: &Document) -> Option<Tour> {
     let lines = doc.body_lines();
+    let written = Written::find(doc, &lines)?;
+    let steps = written.steps().map(|step| {
+        let text = |line: &BodyLine| doc.line_text(line.line).trim_end();
+        let title = step_title(text(&lines[step.start])).unwrap_or_default();
+        let mut draft = Draft::new(title);
+        for line in &lines[step.start + 1..step.end] {
+            draft.add(text(line), line.in_code);
+        }
+        draft.done()
+    });
+    let steps: Vec<TourStep> = steps.collect();
+    (!steps.is_empty()).then_some(Tour { steps })
+}
+
+/// Where a tour is among the lines of a Page's body.
+struct Written {
+    /// From its heading to the one after it.
+    all: Range<usize>,
+    /// The heading of each step.
+    heads: Vec<usize>,
+}
+
+impl Written {
+    fn find(doc: &Document, lines: &[BodyLine]) -> Option<Self> {
+        let all = section(doc, lines, SECTION)?;
+        let heads = all
+            .clone()
+            .filter(|&at| {
+                !lines[at].in_code && step_title(doc.line_text(lines[at].line).trim_end()).is_some()
+            })
+            .collect();
+        Some(Written { all, heads })
+    }
+
+    /// The lines of each step, its heading first.
+    fn steps(&self) -> impl Iterator<Item = Range<usize>> + '_ {
+        let ends = self.heads.iter().skip(1).copied().chain([self.all.end]);
+        self.heads
+            .iter()
+            .copied()
+            .zip(ends)
+            .map(|(at, end)| at..end)
+    }
+}
+
+/// The lines of the section `heading` of a code review's Page: its heading and
+/// what is under it, up to the next section.
+pub(super) fn section(doc: &Document, lines: &[BodyLine], heading: &str) -> Option<Range<usize>> {
     let text = |at: usize| doc.line_text(lines[at].line).trim_end();
-    let start = (0..lines.len()).find(|&at| !lines[at].in_code && text(at) == SECTION)? + 1;
-    let comments = comments_under_open_fence(doc, &lines);
-    let end = (start..lines.len())
+    let start = (0..lines.len()).find(|&at| !lines[at].in_code && text(at) == heading)?;
+    let comments = comments_under_open_fence(doc, lines);
+    let end = (start + 1..lines.len())
         .find(|&at| comments == Some(at) || !lines[at].in_code && is_section(text(at)))
         .unwrap_or(lines.len());
-
-    let mut steps: Vec<Draft> = Vec::new();
-    for (at, body) in lines.iter().enumerate().take(end).skip(start) {
-        let line = text(at);
-        let title = (!body.in_code).then(|| step_title(line)).flatten();
-        if let Some(title) = title {
-            steps.push(Draft::new(title));
-        } else if let Some(step) = steps.last_mut() {
-            step.add(line, body.in_code);
-        }
-    }
-    (!steps.is_empty()).then(|| Tour {
-        steps: steps.into_iter().map(Draft::done).collect(),
-    })
+    Some(start..end)
 }
 
 /// The title in `### 2. Title`.
@@ -379,9 +425,7 @@ impl Now<'_> {
         let span = (from - 1, to);
         if on.old {
             let hunks = match self.removed(file, path, span) {
-                Some(was) => covered(file, |h| {
-                    !h.old.is_empty() && touches(was, h.old_start, h.old.len())
-                }),
+                Some(was) => reached(file, true, was),
                 None => Vec::new(),
             };
             let whole = same(self.commits.base.as_str(), &self.commits.shown.base);
@@ -403,7 +447,7 @@ impl Now<'_> {
             RefState::Gone => on.to_string(),
             _ => now(Some((span.0 + 1, span.1))),
         };
-        let hunks = covered(file, |h| touches(span, h.new_start, h.new.len()));
+        let hunks = reached(file, false, span);
         (state, text, hunks)
     }
 
@@ -440,6 +484,15 @@ fn covered(file: Option<&CodeFile>, wanted: impl Fn(&Hunk) -> bool) -> Vec<TourH
         .filter(|(_, h)| wanted(h))
         .map(|(at, _)| hunk(Some(at)))
         .collect()
+}
+
+/// The hunks of `file` that lines of it reach: removed ones (`old`), or as it
+/// is now.
+fn reached(file: Option<&CodeFile>, old: bool, span: Span) -> Vec<TourHunk> {
+    covered(file, |h| match old {
+        true => !h.old.is_empty() && touches(span, h.old_start, h.old.len()),
+        false => touches(span, h.new_start, h.new.len()),
+    })
 }
 
 /// Whether `span` holds one of the `len` lines from `start`; with none there
@@ -481,9 +534,20 @@ fn followed(hunks: &[Hunk], (from, to): Span) -> (RefState, Span) {
 
 impl Space {
     /// `next`, asking for a tour when it is a build that ends in a code
-    /// review and the user wants one (`[code_review]`, `tour`).
-    pub fn with_tour(&self, next: ForClaude, settings: &CodeReviewSettings) -> ForClaude {
-        let tour = settings.tour && next.command == SwCommand::Build && self.is_reviewed(&next);
+    /// review and the user wants one (`[code_review]`, `tour`); only for
+    /// notes when another model writes it ([`AgentsSettings::tour_writer`]).
+    pub fn with_tour(
+        &self,
+        next: ForClaude,
+        settings: &CodeReviewSettings,
+        agents: &AgentsSettings,
+    ) -> ForClaude {
+        let asked = settings.tour && next.command == SwCommand::Build && self.is_reviewed(&next);
+        let tour = match agents.tour_writer() {
+            _ if !asked => AskTour::Nothing,
+            Some(_) => AskTour::Notes,
+            None => AskTour::Tour,
+        };
         ForClaude { tour, ..next }
     }
 

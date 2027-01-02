@@ -51,6 +51,7 @@
       api.onSpaceChanges((batch) => {
         if (batch.space === ctx.space) void ctx.code.load();
       }),
+      api.onCodeTour(({ space, path }) => void ctx.code.writer.changed(space, path)),
     ];
     return () => {
       // The view is going away: nothing to do if stopping fails.

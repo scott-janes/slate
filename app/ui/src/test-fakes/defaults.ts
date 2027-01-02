@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TourStep, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TourStep, type TourView, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -246,6 +246,8 @@ export interface FakeOptions {
   codeRounds?: Record<string, { since?: string; lost?: string; files?: FakeCodeFile[] }>;
   /** The steps of a code review's tour, by the path of its ticket or plan (slate-core reads them from the review's own Page). */
   codeTours?: Record<string, FakeTourStep[]>;
+  /** How the tours that another model writes stand, by the same (the app's `TourView`); **Write the tour** puts one there, being written. */
+  codeTourRuns?: Record<string, Partial<TourView>>;
   /** The commits of a code review, oldest first, by the path of its ticket or plan: what each changed. Which one a comment (or a line) belongs to goes by what it quotes. */
   codeCommits?: Record<string, FakeCodeCommit[]>;
   /** What opening a code review says of its language servers (slate-core `lsp::CodeServers`); default: none answers for any file. */

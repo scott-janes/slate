@@ -146,3 +146,30 @@ pub async fn request_code_changes(
         })
     })
 }
+
+/// Whether another model is writing the tour of the code review of the Page at
+/// `path`, and why the last one it was asked for isn't there.
+#[tauri::command]
+pub fn code_tour(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<TourView> {
+    on_space(&window, &state, &space, |s| {
+        s.code_tour(&path, &state.tours)
+    })
+}
+
+/// **Write the tour**: asks the model that is set for it, in the background.
+#[tauri::command]
+pub fn write_code_tour(
+    window: WebviewWindow,
+    state: tauri::State<'_, State>,
+    space: String,
+    path: String,
+) -> CommandResult<()> {
+    let head = on_space(&window, &state, &space, |s| s.review_head(&path))?;
+    super::write_tour_soon(window.app_handle(), space, path, head);
+    Ok(())
+}

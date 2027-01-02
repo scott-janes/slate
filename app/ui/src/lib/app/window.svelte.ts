@@ -209,6 +209,10 @@ export class AppWindow {
       if (style !== (this.settings?.settings.code_review?.last_style ?? "hunks"))
         void this.changeSettings((s) => (s.code_review = { view: "by-file", ...s.code_review, last_style: style }));
     },
+    tourWriter: () => {
+      const { agents, code_review } = this.settings?.settings ?? {};
+      return !!agents?.steps?.tour && code_review?.tour !== false;
+    },
     coreEdit: (paths, run) => this.session.coreEdit(paths, run),
     report: (e) => this.toasts.error(e),
     notice: (text) => this.toasts.info(text),

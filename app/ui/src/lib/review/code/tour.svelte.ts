@@ -55,6 +55,14 @@ export class Tour {
     return this.code.round.onlyNew && !hunks.length && !!step?.refs.every((r) => r.state === "here");
   }
 
+  /** It was written, or written again, while the review is open: what is in hand stays so. `first`: there was none. */
+  changed(first: boolean): void {
+    const { styles, hunks } = this.code;
+    if (!styles.tour || hunks.done) return;
+    if (first) this.start();
+    else if (hunks.now) this.follow(hunks.now);
+  }
+
   /** The review begins. */
   start(): void {
     this.at = Math.max(0, this.stops.findIndex((s) => !this.quiet(s)));
@@ -76,6 +84,7 @@ export class Tour {
   /** `j` / `k`: the next or previous step, and past the last one the summary. */
   step(by: 1 | -1): void {
     const { hunks } = this.code;
+    if (!this.stop) return;
     if (hunks.done) return by === -1 ? this.goTo(this.at) : undefined;
     let to = this.at + by;
     while (this.stops[to] && this.quiet(this.stops[to])) to += by;

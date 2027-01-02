@@ -64,7 +64,7 @@ impl Process for RealProcess {
     }
 }
 
-fn std_command(command: &CommandLine) -> Command {
+pub(super) fn std_command(command: &CommandLine) -> Command {
     let mut c = slate_core::platform::command(&command.program);
     let batch = [".cmd", ".bat"]
         .iter()

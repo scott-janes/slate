@@ -180,6 +180,7 @@ pub fn run(
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
             servers: Arc::default(),
+            tours: Tours::default(),
             updates: super::updates::Updates::default(),
         })
         .setup(move |app| {
@@ -254,6 +255,7 @@ pub fn run(
             }
             app.state::<State>().save_session();
             sync_watchers(&handle);
+            look_for_tours(&handle);
             {
                 // A notification's click opens its Page.
                 use tauri_plugin_notification::NotificationExt;
@@ -393,6 +395,8 @@ pub fn run(
             commands::code_review::edit_code_review,
             commands::code_review::approve_code_review,
             commands::code_review::request_code_changes,
+            commands::code_review::code_tour,
+            commands::code_review::write_code_tour,
             commands::lsp::open_code_servers,
             commands::lsp::close_code_servers,
             commands::lsp::code_hover,
@@ -482,6 +486,7 @@ pub fn run(
             tauri::RunEvent::Exit => {
                 app.state::<State>().agents.stop_all();
                 app.state::<State>().servers.stop_all();
+                app.state::<State>().tours.stop_all();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);
             }

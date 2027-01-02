@@ -431,7 +431,11 @@ fn a_build_is_asked_for_a_tour_only_where_its_code_is_reviewed() {
         ..on.clone()
     };
     let arguments = |path: &str, settings: &CodeReviewSettings| {
-        let next = space.with_tour(space.for_claude(path).unwrap(), settings);
+        let next = space.with_tour(
+            space.for_claude(path).unwrap(),
+            settings,
+            &AgentsSettings::default(),
+        );
         let file = env.space.dir().join(path).display().to_string();
         next.to_string().replace(&file, "FILE")
     };
@@ -457,9 +461,9 @@ fn a_build_is_asked_for_a_tour_only_where_its_code_is_reviewed() {
     env.space.put(plan, &small.replace("grilled", "draft"));
     assert_eq!(arguments(plan, &on), "/sw:grill \"FILE\"");
 
-    let next = space.with_tour(space.for_claude(TICKET).unwrap(), &on);
-    let skills = Path::new("/skills");
     let agents = AgentsSettings::default();
+    let next = space.with_tour(space.for_claude(TICKET).unwrap(), &on, &agents);
+    let skills = Path::new("/skills");
     let prompt = prompt_for(AgentKind::OpenCode, &next, &agents, skills, Some(skills)).unwrap();
     let skill = skills.join("build").join("SKILL.md");
     let file = env.space.dir().join(TICKET);

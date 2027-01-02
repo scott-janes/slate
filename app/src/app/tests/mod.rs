@@ -19,6 +19,8 @@ mod settings;
 mod setup;
 mod spaces;
 mod ticket_runs;
+#[cfg(unix)]
+mod tours;
 mod watch;
 mod worktrees;
 

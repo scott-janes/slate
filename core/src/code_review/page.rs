@@ -6,10 +6,11 @@
 //! every line after the first is indented, so none is a heading or another
 //! comment; a first line that would read as a finding of check's has one too.
 //! Lines slate doesn't know are left alone; the tour above the comments is
-//! `tour.rs`'s.
+//! `tour.rs`'s, and the builder's notes `notes.rs`'.
 
 use serde::{Deserialize, Serialize};
 
+use super::notes;
 use super::tour::{self, Tour};
 use crate::cards::{Task, line_hash, set_mark};
 use crate::code_diff::Sha;
@@ -30,6 +31,12 @@ pub struct ReviewPage {
     /// Its `## Tour`, as written.
     #[serde(skip)]
     pub tour: Option<Tour>,
+    /// Another one when what the tour says is; none without a tour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tour_mark: Option<String>,
+    /// Its `## Notes`: what the builder tells the model that writes the tour.
+    #[serde(skip)]
+    pub notes: Option<String>,
 }
 
 /// A file ticked as viewed.
@@ -141,7 +148,7 @@ pub enum ReviewEditError {
     BadViewed,
 }
 
-const SECTION: &str = "## Comments";
+pub(super) const SECTION: &str = "## Comments";
 /// How the user signs.
 const YOU: &str = "you";
 /// What they say to a finding they don't want.
@@ -155,12 +162,17 @@ const SHORT: usize = 12;
 /// caller's to fill in).
 pub(super) fn read(text: &str) -> ReviewPage {
     let doc = Document::parse(text);
+    let tour = tour::read(&doc);
     ReviewPage {
         path: None,
+        tour_mark: tour
+            .as_ref()
+            .map(|t| format!("{:08x}", line_hash(&format!("{t:?}")))),
+        notes: notes::read(&doc),
         comments: blocks(&doc).1.into_iter().map(|b| b.comment).collect(),
         viewed: viewed(&doc).unwrap_or_default(),
         head: doc.value("head").map(str::to_string),
-        tour: tour::read(&doc),
+        tour,
     }
 }
 
@@ -563,7 +575,7 @@ pub(super) fn quoted(line: &str) -> String {
     clean(line).chars().take(QUOTE).collect()
 }
 
-fn clean(line: &str) -> String {
+pub(super) fn clean(line: &str) -> String {
     line.chars()
         .filter(|c| *c == '\t' || !c.is_control())
         .collect()
@@ -716,6 +728,11 @@ fn span(location: &Location) -> String {
         None if place(path).path != *path => format!("{path}:0"),
         None => path.clone(),
     };
+    in_code(&held)
+}
+
+/// `held` as the code span that [`code_span`] reads it back from.
+pub(super) fn in_code(held: &str) -> String {
     let longest = held.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let ticks = "`".repeat(longest + 1);
     let edge = |c: Option<char>| matches!(c, Some('`' | ' '));

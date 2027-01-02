@@ -131,9 +131,9 @@ impl WindowSpace<'_> {
                 command: SwCommand::Build,
                 file: space.path().join(path),
                 review: Some(space.path().join(&changes.review)),
-                tour: false,
+                tour: Default::default(),
             };
-            let next = space.with_tour(next, &reviews);
+            let next = space.with_tour(next, &reviews, &settings);
             let skills = env.sw_plugin.skills();
             let prompt = slate_core::agents::prompt_for(
                 agent,

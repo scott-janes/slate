@@ -2,7 +2,9 @@
 // change, with the same comments, viewed ticks, range and hunk in hand. Diff
 // (`CodeReview.svelte`) has the files, each with its diff; Hunks
 // (`HunksView.svelte`) one change at a time, Tour (`TourView.svelte`) the steps
-// its build wrote; with none, Hunks stands in for it. `SPC g v` goes
+// its build wrote; with none, Hunks stands in for it. When another model writes
+// them (`tourWriter.svelte.ts`), a review with none yet still opens in Hunks,
+// but the Tour can be gone to: it is where one is asked for. `SPC g v` goes
 // to the next one, `1` `2` `3` to one of them, and which one a review opens in
 // is a setting (`[code_review]`, `open_in` and, for a big change, `large`).
 import type { ReviewStyle } from "../../api";
@@ -50,8 +52,11 @@ export class Styles {
     const lines = files.reduce((n, f) => n + f.added + f.removed, 0);
     if (this.opening) this.on = lines > (this.deps.tourOver() ?? Infinity) ? "tour" : this.deps.opensIn();
     this.opening = false;
+    const { tour, writer, commits } = this.code;
+    const failed = writer.tell();
     if (!this.tour) return;
-    if (this.code.tour.there) this.code.commits.byFile();
+    if (tour.there && !failed) commits.byFile();
+    else if (failed || writer.writing) this.on = "hunks";
     else this.on = this.noTour();
   }
 
@@ -60,16 +65,21 @@ export class Styles {
     return "hunks";
   }
 
+  /** There is one, or a button that has it written. */
+  private get hasTour(): boolean {
+    return this.code.tour.there || this.code.writer.on;
+  }
+
   /** `1` `2` `3`: the user chose one, which is then the last used. */
   choose(style: ReviewStyle): void {
-    const to = style === "tour" && !this.code.tour.there ? this.noTour() : style;
+    const to = style === "tour" && !this.hasTour ? this.noTour() : style;
     this.show(to);
     this.deps.styleUsed(to);
   }
 
   /** `SPC g v` */
   next(): void {
-    const open = STYLES.filter((s) => s.id !== "tour" || this.code.tour.there).map((s) => s.id);
+    const open = STYLES.filter((s) => s.id !== "tour" || this.hasTour).map((s) => s.id);
     this.choose(open[(open.indexOf(this.on) + 1) % open.length]);
   }
 

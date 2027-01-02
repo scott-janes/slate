@@ -4,9 +4,11 @@
 // changes is slate-core's (tested in Rust); here `invoke` is faked.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
+import { emit } from "@tauri-apps/api/event";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { type FakeCodeFile, type FakeComment, type FakeOptions, type FakeTourStep, diffSettings, fakeBackend } from "./test-fakes";
+import { CODE_TOUR_EVENT, type Settings } from "./lib/api";
+import { type FakeCodeFile, type FakeComment, type FakeOptions, type FakeTourStep, defaultAgents, diffSettings, fakeBackend } from "./test-fakes";
 
 vi.mock("mermaid", () => ({
   default: { render: async () => ({ svg: "<svg></svg>" }) },
@@ -280,5 +282,125 @@ describe("Open in Tour when a change is over so many lines", () => {
     await over(6, { codeTours: {} });
     expect(pressed()).toEqual(["Hunks"]);
     expect(await screen.findByText(NONE)).toBeInTheDocument();
+  });
+});
+
+describe("the Tour, written by another model", () => {
+  type Tours = NonNullable<FakeOptions["codeTours"]>;
+  type Runs = NonNullable<FakeOptions["codeTourRuns"]>;
+  const WHY = "Claude Code's limit is reached";
+  const writes = (more: Partial<Settings["code_review"]> = {}) => {
+    const settings = diffSettings({ open_in: "tour", ...more });
+    settings.agents = { ...defaultAgents(), steps: { tour: { agent: "claude", model: "haiku" } } };
+    return settings;
+  };
+  /** What the app's event says: it was asked for, or ended. */
+  const told = () => emit(CODE_TOUR_EVENT, { space: "notes", path: TICKET });
+  const button = () => screen.getByRole("button", { name: "Write the tour" });
+  const quiet = () => screen.queryByText("The tour is being written");
+
+  it("opens in Hunks while it is being written, and takes it in without moving", async () => {
+    const [codeTours, codeTourRuns] = [{}, { [TICKET]: { writing: true, run: 1 } }] as [Tours, Runs];
+    const backend = await opened({ settings: writes(), codeTours, codeTourRuns });
+    expect(pressed()).toEqual(["Hunks"]);
+    expect(quiet()).toBeInTheDocument();
+    expect(screen.queryByText(NONE)).toBeNull();
+    await userEvent.keyboard("]cc");
+    await userEvent.type(await screen.findByRole("textbox"), "Half a");
+    const before = inHand();
+
+    codeTours[TICKET] = STEPS;
+    delete codeTourRuns[TICKET];
+    await told();
+    await backend.outside({ "projects/app/plans/2026-12-24-auth/reviews/2026-12-24-tick-001-code.md": "x" });
+    await waitFor(() => expect(quiet()).toBeNull());
+    expect(pressed()).toEqual(["Hunks"]);
+    expect(screen.getByRole("textbox")).toHaveValue("Half a");
+    expect(inHand()).toBe(before);
+    await fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    await userEvent.keyboard("3");
+    expect(steps()).toHaveLength(4);
+  });
+
+  it("with none, Write the tour is in the Tour, which 3 and SPC g v go to", async () => {
+    const [codeTours, codeTourRuns]: [Tours, Runs] = [{}, {}];
+    const backend = await opened({ settings: writes(), codeTours, codeTourRuns });
+    expect(pressed()).toEqual(["Hunks"]);
+    expect(await screen.findByText(NONE)).toBeInTheDocument();
+    await userEvent.keyboard("3");
+    expect(pressed()).toEqual(["Tour"]);
+    expect(screen.getByText("This change has no tour yet.")).toBeInTheDocument();
+    // Nothing is in hand there, so no key does anything to what doesn't show.
+    await userEvent.keyboard("jc]c");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("This change has no tour yet.")).toBeInTheDocument();
+    await userEvent.keyboard(" gv");
+    expect(pressed()).toEqual(["Diff"]);
+    await userEvent.keyboard(" gv gv");
+    expect(pressed()).toEqual(["Tour"]);
+
+    await userEvent.click(button());
+    expect(backend.of("write_code_tour").map((c) => c.args)).toEqual([{ space: "notes", path: TICKET }]);
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAttribute("title", "It is being written");
+
+    codeTours[TICKET] = STEPS;
+    delete codeTourRuns[TICKET];
+    await told();
+    await waitFor(() => expect(title()).toBe("Forty comes first"));
+  });
+
+  it("a failure opens Hunks with a toast that says why, once, and can be tried again", async () => {
+    const codeTourRuns: Runs = { [TICKET]: { failed: WHY, run: 1 } };
+    const backend = await opened({ settings: writes(), codeTours: {}, codeTourRuns });
+    expect(pressed()).toEqual(["Hunks"]);
+    const toast = `No tour: ${WHY}`;
+    expect(await screen.findByText(toast)).toBeInTheDocument();
+    expect(screen.queryByText(NONE)).toBeNull();
+
+    await userEvent.keyboard("3");
+    expect(screen.getByText(`There is no tour: ${WHY}`)).toBeInTheDocument();
+    await userEvent.click(button());
+    expect(backend.of("write_code_tour")).toHaveLength(1);
+    // That fails too, for another reason: said there, in the Tour.
+    codeTourRuns[TICKET] = { failed: "it took more than 10 min", run: 2 };
+    await told();
+    expect(await screen.findByText("No tour: it took more than 10 min")).toBeInTheDocument();
+    expect(pressed()).toEqual(["Tour"]);
+    expect(button()).toBeEnabled();
+
+    await backend.outside({ [TICKET]: backend.pages[TICKET] });
+    await userEvent.keyboard("{Escape}");
+    await open();
+    expect(screen.getAllByText("No tour: it took more than 10 min")).toHaveLength(1);
+  });
+
+  it("a tour that couldn't be brought up to date opens in Hunks too, and is there", async () => {
+    const backend = await opened({ settings: writes(), codeTourRuns: { [TICKET]: { failed: WHY, run: 1 } } });
+    expect(pressed()).toEqual(["Hunks"]);
+    await userEvent.keyboard("3");
+    expect(title()).toBe("Forty comes first");
+    expect(screen.getByText(`This tour isn't up to date: ${WHY}`)).toBeInTheDocument();
+    await userEvent.click(button());
+    expect(backend.of("write_code_tour")).toHaveLength(1);
+  });
+
+  it("the builder's tour that changes with no new commit is read again, at the step in hand", async () => {
+    const codeTours: Tours = { [TICKET]: STEPS };
+    const backend = await opened({ codeTours });
+    await userEvent.keyboard("j]c");
+    const before = inHand();
+    codeTours[TICKET] = [STEPS[0], { ...STEPS[1], title: "Then two, again" }, STEPS[2]];
+    await backend.outside({ "projects/app/plans/2026-12-24-auth/reviews/2026-12-24-tick-001-code.md": "x" });
+    await waitFor(() => expect(title()).toBe("Then two, again"));
+    expect([at(), inHand()]).toEqual(["2 of 3", before]);
+    // With the builder writing them, nothing is asked of another model.
+    expect(backend.of("code_tour")).toHaveLength(0);
+  });
+
+  it("with builds not asked for tours it is as if none were set", async () => {
+    await opened({ settings: writes({ tour: false }), codeTours: {} });
+    await userEvent.keyboard("3");
+    expect(pressed()).toEqual(["Hunks"]);
   });
 });

@@ -40,7 +40,7 @@ and MCP are thin layers over it.
   in-progress guard: one ticket of a plan building at a time), `board.rs` (the Board, Today), `todos.rs`, `plans.rs`,
   `grill.rs`, `grill_wait.rs`, `pipeline.rs`, `claude.rs` (Copy for Claude).
 - Change and history: `watcher.rs`, `history.rs` (git, `AutoCommit`; `history/remote.rs`: sync; `history/own_server.rs`; `history/private.rs`: projects kept on this computer; `history/batch.rs`: many objects read at once; `history/lists.rs`), `server.rs` ("Set up my server": Forgejo on the user's server, `server/setup.sh`),
-  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `code_review.rs` (code reviews: which Pages wait for one, opening it; `code_review/page.rs`: the comments on a review's own Page, `code_review/edits.rs`: finding, making and changing it, `code_review/approve.rs`: Approve, `code_review/report.rs`: check's report, `code_review/changes.rs`: Request changes, `code_review/anchor.rs`: where earlier rounds' comments are now, `code_review/commits.rs`: by commit, `code_review/tour.rs`: the tour its build wrote, `code_review/settings.rs`: `[code_review]`, `code_review/checkout.rs`: the checkout a language server reads, `code_review/worktree.rs`: making one, and removing it on Approve), `lsp.rs` (language servers, for hover and go to definition in a code review; `lsp/table.rs`: which there are, `lsp/client.rs`: talking to one, `lsp/definition.rs`: where a definition is), `code_diff.rs` (what two commits of a project's repo differ by; `code_diff/commits.rs`: a range commit by commit, `code_diff/file.rs`: one file at a commit), `git.rs`, `repo_status.rs`, `project_map.rs` (the
+  `diff.rs` (the only line diff), `review.rs` (REVIEW; `review/look.rs`: what it goes by, `review/shared.rs`: the lists of reviewed Pages in a Space, `review/gate.rs`), `code_review.rs` (code reviews: which Pages wait for one, opening it; `code_review/page.rs`: the comments on a review's own Page, `code_review/edits.rs`: finding, making and changing it, `code_review/approve.rs`: Approve, `code_review/report.rs`: check's report, `code_review/changes.rs`: Request changes, `code_review/anchor.rs`: where earlier rounds' comments are now, `code_review/commits.rs`: by commit, `code_review/tour.rs`: the tour its build wrote, `code_review/tour/`: one written by another model (`job.rs`, `prompt.rs`, `answer.rs`), from the builder's notes (`code_review/notes.rs`), `code_review/settings.rs`: `[code_review]`, `code_review/checkout.rs`: the checkout a language server reads, `code_review/worktree.rs`: making one, and removing it on Approve), `lsp.rs` (language servers, for hover and go to definition in a code review; `lsp/table.rs`: which there are, `lsp/client.rs`: talking to one, `lsp/definition.rs`: where a definition is), `code_diff.rs` (what two commits of a project's repo differ by; `code_diff/commits.rs`: a range commit by commit, `code_diff/file.rs`: one file at a commit), `git.rs`, `repo_status.rs`, `project_map.rs` (the
   `_config.md` table),
   `runner.rs` (every program runs through `CommandRunner`), `platform.rs`
   (`Os`: what differs between macOS, Linux and Windows when slate starts
@@ -49,7 +49,7 @@ and MCP are thin layers over it.
   `embedding.rs` (the embedder models).
 - Agents: `agents.rs` (the runner's rules, no processes;
   `agents/terminals.rs`: the terminals per system, `agents/apps.rs`: the
-  agents' own apps), `ticket_runs.rs`
+  agents' own apps, `agents/tour_writer.rs`: the command line of a tour's writer), `ticket_runs.rs`
   (the Ticket Run Plan: a plan's parallel or continuous run, what to start), `worktrees.rs`
   (a ticket's own git worktree, for Build in a worktree), `sw_plugin.rs`
   (slate's copy of the sw plugin it ships, `refresh()`), `run_project.rs`
@@ -73,14 +73,14 @@ and MCP are thin layers over it.
   `spaces.rs`, `watch.rs` (watchers, routing changes to windows),
   `history.rs`, `code_review.rs`, `review_run.rs` (Request changes' run), `lsp.rs` (code reviews' language servers), `sync.rs` (a Space and its remote), `own_server.rs` ("Set up my server"), `updates.rs` (the app's updates), `board.rs`, `links.rs`, `settings.rs`, `capture.rs`,
   `agents.rs`, `ticket_runs.rs` (plans' parallel and continuous runs under way),
-  `sweep.rs` (merged worktrees removed, and approved reviews'), `cleanup.rs` (done plans'
+  `tour.rs` (code reviews' tours written by another model), `sweep.rs` (merged worktrees removed, and approved reviews'), `cleanup.rs` (done plans'
   sessions cleaned up),
   `setup.rs` (`run`), `tests/`.
 - `src/get.rs` (`slate get`), `src/connect.rs` (`slate connect`): setting up
   a computer with no app; `src/update.rs` (`slate update`); `src/server_login.rs` asking a server over SSH.
   Built without the `desktop` feature, `slate` is only the commands: the one
   for a server (`scripts/build-server.sh`, `scripts/install-server.sh`).
-- `src/agent/` runs agents (`process.rs`, `env.rs` (where they are, Connect's fixes), `runs.rs` + its `runs/poll.rs`
+- `src/agent/` runs agents (`process.rs`, `ask.rs` (one question, for a tour's writer), `env.rs` (where they are, Connect's fixes), `runs.rs` + its `runs/poll.rs`
   for a live t3 run, `connect.rs`, `models.rs`, `sw_install.rs`);
   `src/ssh.rs` slate's SSH client; `src/semantic.rs` semantic search state; `src/repo.rs` repo status cache.
 - `tests/mcp_stdio/` the MCP stdio tests (they spawn the binary) and the
