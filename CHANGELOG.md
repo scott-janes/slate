@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.5.0 — 2027-01-02
 
 - **Code review in slate:** read the code an agent built before it counts as
   done. Write `on` in a project's `Code review` column in `_config.md`, and its
