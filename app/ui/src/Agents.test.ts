@@ -586,6 +586,21 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(backend.of("agent_model_options").length).toBe(before + 1));
   });
 
+  it("the per-step table says what kind of model suits each step", async () => {
+    await openAgents({ agentPaths: { claude: "/c/claude" } });
+    await screen.findByTestId("step-table");
+    for (const [step, kind] of [
+      ["grill", "Strong reasoning model"],
+      ["spec", "Strong reasoning model"],
+      ["build", "Strong coding model"],
+      ["tickets", "Mid-range model"],
+      ["pickup", "Fast, cheap model"],
+      ["triage", "Mid-range model"],
+    ]) {
+      expect(screen.getByTestId(`step-advice-${step}`)).toHaveTextContent(kind);
+    }
+  });
+
   it("the per-step table picks an agent and model per step, and resets a row", async () => {
     const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode", t3: "/c/t3" } });
     const table = await screen.findByTestId("step-table");

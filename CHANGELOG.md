@@ -11,6 +11,14 @@ version (`make version V=…` sets it everywhere).
   gets one. It is worded for the agent the step runs with (Settings →
   Agents). A todo's **Grill with Claude** and a grill round's **Copy next** do the
   same. Your own key for it stays.
+- **Settings → Agents → Steps** says what kind of model suits each step
+  (strong reasoning, strong coding, mid-range, or fast and cheap).
+- **The sw skills use fewer tokens:** `check` gives its reviewers files to
+  read instead of copying them into the prompt, and writes its report once,
+  on the review page, with a short version in chat. `build` runs slow checks
+  in the background, looks things up through a sub-agent that answers with
+  pointers, and has a fresh one judge whether a finished plan did what was
+  decided. Update the skills in Settings → Agents → Connect.
 
 ## 0.4.1 — 2027-01-01
 
