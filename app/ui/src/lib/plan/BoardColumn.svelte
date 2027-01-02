@@ -168,7 +168,7 @@
             </button>
           {:else if card.page?.guard && agents && !compact}
             <!-- The in-progress guard: held, saying why (another ticket building, or this one in progress); on the wrapper: a disabled button shows no tooltip. -->
-            <span class="flex" title={heldReason(card.page.guard)} data-testid="card-held">
+            <span class="card-held flex" title={heldReason(card.page.guard)} data-testid="card-held">
               <button type="button" tabindex="-1" class="card-run" aria-label="Build: {heldReason(card.page.guard)}" disabled>
                 <PlayIcon size={11} strokeWidth={2} aria-hidden="true" />Build
               </button>

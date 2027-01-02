@@ -29,6 +29,8 @@ version (`make version V=…` sets it everywhere).
   in the background, looks things up through a sub-agent that answers with
   pointers, and has a fresh one judge whether a finished plan did what was
   decided. Update the skills in Settings → Agents → Connect.
+- On the Board, a held **Build** no longer covers the card's last line (its
+  agent and age).
 
 ## 0.4.1 — 2027-01-01
 
