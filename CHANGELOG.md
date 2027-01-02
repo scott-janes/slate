@@ -3,7 +3,7 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
-## Unreleased
+## 0.5.1 — 2027-01-02
 
 - **Sync** and **Push** send everything now: they first commit what
   auto-commit hasn't come to (or never does, when it is off), and save what
