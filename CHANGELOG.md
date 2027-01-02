@@ -5,6 +5,25 @@ version (`make version V=…` sets it everywhere).
 
 ## Unreleased
 
+- **Code review in slate:** read the code an agent built before it counts as
+  done. Write `on` in a project's `Code review` column in `_config.md`, and its
+  builds end in Awaiting you; the card opens the change in REVIEW.
+  - Three ways to read it, on `1` `2` `3`: **Diff** has the files and all that
+    changed in them, **Hunks** one change at a time, and **Tour** the steps in
+    which the agent explains it (or another, cheaper model you pick in Settings,
+    which is sent the code). By file or commit by commit, inline or side by
+    side.
+  - Comment on a line, a file or all of it; a **Nit** never holds the ticket up.
+    What `/sw:check` found and build left is there to keep or dismiss.
+  - **Approve** moves the ticket to Done. **Request changes** sends your
+    comments to the session that built it, and the next round opens on what is
+    new since. With Auto-sync on it takes the ticket for this computer first, as
+    a Build does.
+  - Rest the mouse on a name for its type and docs, and cmd-click it (Ctrl on
+    Linux and Windows) to see where it is defined, if the language's server is
+    installed.
+
+  Off unless you turn it on. Help → Review and history has the rest.
 - **Agents write less to make tickets and ask questions:** two new MCP tools,
   `create_tickets` (all of a plan's tickets in one call) and
   `create_grill_round`, take only what each ticket or question says. slate

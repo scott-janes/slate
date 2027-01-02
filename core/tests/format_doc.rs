@@ -42,6 +42,7 @@ fn every_format_file_is_listed_in_the_index() {
         names,
         [
             "cards.md",
+            "code-reviews.md",
             "compatibility.md",
             "grill-rounds.md",
             "index.md",

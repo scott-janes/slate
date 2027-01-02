@@ -3,6 +3,9 @@
   // of the sw flow — Grill, Write spec, Build, Tickets, Pickup, Triage. A row
   // with none runs the default agent (and its default model); Reset clears a
   // row back to that. The model column is the agent's picker (ModelPicker).
+  // Last is who writes the tour of a code review (`tour`, no step of the flow):
+  // with no row the agent that built the change, never the default agent. Only
+  // Claude Code can be picked: slate runs it with no tools.
   import type { AgentsSettings, AgentKind, ModelOptions, StepChoice } from "../types/agents";
   import { splitModel } from "./modelFields";
   import ModelPicker from "./ModelPicker.svelte";
@@ -28,6 +31,10 @@
     { key: "pickup", label: "Pickup", advice: "Fast, cheap model: it mostly reads and sums up. Go stronger if you carry on building in the same session." },
     { key: "triage", label: "Triage", advice: "Mid-range model: it sorts the Inbox and checks each claim against the code." },
   ];
+
+  const TOUR = "tour";
+  const tour = $derived(settings.steps?.[TOUR]);
+  const NAMES: Record<AgentKind, string> = { claude: "Claude Code", opencode: "OpenCode", t3: "T3 Code" };
 
   const row = (key: string): StepChoice | undefined => settings.steps?.[key];
   /** The row's agent: its own, else the default agent. */
@@ -108,5 +115,42 @@
         {/if}
       </div>
     {/each}
+    <div class="setting-row" data-step={TOUR}>
+      <div class="setting-control">
+        <span class="w-24 shrink-0 text-[13px] font-medium">Tour</span>
+        <select
+          id="step-tour-agent"
+          class="field w-44"
+          aria-label="Tour agent"
+          value={tour?.agent ?? ""}
+          onchange={(e) => (e.currentTarget.value ? setAgent(TOUR, e.currentTarget.value as AgentKind) : reset(TOUR))}
+        >
+          <option value="">The agent that built it</option>
+          <option value="claude">Claude Code</option>
+          {#if tour && tour.agent !== "claude"}<option value={tour.agent} disabled>{NAMES[tour.agent]} (can't write it)</option>{/if}
+        </select>
+      </div>
+      {#if tour?.agent === "claude"}
+        <ModelPicker
+          agent="claude"
+          value={rowModel(TOUR)}
+          options={modelOptions.claude ?? null}
+          onchange={(v) => setModel(TOUR, v)}
+          onrefresh={() => refresh("claude")}
+          testid="step-model-tour"
+          label="Tour model"
+        />
+      {/if}
+      <button class="btn btn-quiet btn-sm ml-auto" data-testid="step-reset-tour" disabled={!tour} title="The agent that built the change writes its tour again" onclick={() => reset(TOUR)}>Reset</button>
+      <p class="setting-note" data-testid="step-tour-note">
+        {#if !tour}
+          Who explains a change in its code review. Another model writes it after the build, from the builder's notes: a fast, cheap one will do. Not OpenCode or T3 Code: slate can't be sure they run without tools.
+        {:else if tour.agent === "claude"}
+          The change's code, its ticket and the builder's notes are sent to this model's provider. It runs without tools, and a fast, cheap model will do.
+        {:else}
+          {NAMES[tour.agent]} writes no tours: slate can't be sure it runs without tools. Pick another.
+        {/if}
+      </p>
+    </div>
   </div>
 </fieldset>

@@ -23,9 +23,9 @@ export type ReviewAction =
   | "conflict-reload"
   | "conflict-keep";
 
-export interface ReviewKey {
+export interface ReviewKey<A extends string = ReviewAction> {
   keys: string;
-  action: ReviewAction;
+  action: A;
   label: string;
 }
 
@@ -70,13 +70,13 @@ export const HISTORY_KEYS: ReviewKey[] = [
 const SHOWN: Record<string, string> = { Enter: "<cr>", Escape: "<esc>" };
 
 /** [keys, label] for hints. */
-export const hintsOf = (table: ReviewKey[]): [string, string][] => table.map((k) => [SHOWN[k.keys] ?? k.keys, k.label]);
+export const hintsOf = (table: ReviewKey<string>[]): [string, string][] => table.map((k) => [SHOWN[k.keys] ?? k.keys, k.label]);
 
 /**
- * Runs REVIEW keys over `table`: a prefix (`]` `[` `g`) waits for its
+ * Runs REVIEW keys (the diff's, a sidebar list's, the Code view's) over `table`: a prefix (`]` `[` `g`) waits for its
  * second key. `run` returns false when the action isn't taken.
  */
-export function reviewKeys(table: () => ReviewKey[], run: (action: ReviewAction) => boolean | void) {
+export function reviewKeys<A extends string>(table: () => ReviewKey<A>[], run: (action: A) => boolean | void) {
   let pending: string | null = null;
   return (e: KeyboardEvent): boolean => {
     if (e.metaKey || e.ctrlKey || e.altKey) {

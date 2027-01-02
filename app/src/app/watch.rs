@@ -334,6 +334,7 @@ pub(super) fn sync_watchers<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                     if super::sweep::ticket_done(&state, &batch) {
                         super::sweep::sweep_soon(&handle);
                     }
+                    write_tours_due(&handle, &batch);
                     let outside: Vec<String> = batch
                         .changes
                         .iter()

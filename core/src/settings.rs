@@ -1,4 +1,4 @@
-//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]`, `[semantic]` and `[updates]` in the same
+//! App settings: `[appearance]`, `[editor]`, `[preview]`, `[startup]`, `[keys]`, `[agents]`, `[notifications]`, `[history]`, `[semantic]`, `[updates]` and `[code_review]` in the same
 //! `config.toml` as the Spaces (see `spaces`). Every key is optional; a
 //! missing file or key takes the default. Saving rewrites only these
 //! sections.
@@ -41,6 +41,8 @@ pub struct Settings {
     pub semantic: crate::semantic::SemanticSettings,
     #[serde(default)]
     pub updates: Updates,
+    #[serde(default)]
+    pub code_review: crate::code_review::CodeReviewSettings,
 }
 
 /// `[updates]`: looking for a newer slate (`crate::update`), once a day.
@@ -172,6 +174,8 @@ pub enum LeaderAction {
     AgentPanel,
     /// REVIEW's diff side by side or inline (`SPC g d`).
     DiffInline,
+    /// A code review's next style: Diff, Hunks, Tour (`SPC g v`).
+    ReviewStyle,
     /// Write (or open) this week's review page (`SPC t w`).
     WeeklyReview,
     /// Tidy the open Page with prettier's markdown formatter (`SPC =`).
@@ -179,7 +183,7 @@ pub enum LeaderAction {
 }
 
 impl LeaderAction {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::ToggleTree,
         Self::QuickSwitcher,
         Self::Search,
@@ -217,6 +221,7 @@ impl LeaderAction {
         Self::AgentRunOptions,
         Self::AgentPanel,
         Self::DiffInline,
+        Self::ReviewStyle,
         Self::WeeklyReview,
         Self::Format,
     ];
@@ -261,6 +266,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "agent-run-options",
             Self::AgentPanel => "agent-panel",
             Self::DiffInline => "diff-inline",
+            Self::ReviewStyle => "review-style",
             Self::WeeklyReview => "weekly-review",
             Self::Format => "format",
         }
@@ -306,6 +312,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "ao",
             Self::AgentPanel => "ap",
             Self::DiffInline => "gd",
+            Self::ReviewStyle => "gv",
             Self::WeeklyReview => "tw",
             Self::Format => "=",
         }
@@ -354,6 +361,7 @@ impl LeaderAction {
             Self::AgentRunOptions => "Run with options…",
             Self::AgentPanel => "Agent panel",
             Self::DiffInline => "Diff inline / side by side",
+            Self::ReviewStyle => "Code review as Diff / Hunks / Tour",
             Self::WeeklyReview => "Weekly review",
             Self::Format => "Format Page",
         }

@@ -367,7 +367,7 @@ fn before_quit(app: &AppHandle) {
     let state = app.state::<State>();
     state.quitting.store(true, Ordering::Relaxed);
     super::writes::finish_writing(&state);
-    state.agents.stop_all();
+    state.stop_programs();
     commit_due(app, true);
     app.cleanup_before_exit();
 }

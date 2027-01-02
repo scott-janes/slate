@@ -79,6 +79,16 @@ SCREENS="
 11b-similar|mode=write&page=$V1/plan.md&semantic=1&steps=click:%5Bdata-source%3Dsimilar%5D,wait:400
 16-review|mode=review&steps=focus:view,key:],key:c,wait:300
 16b-review-inline|mode=review&steps=focus:view,key:SPACE,key:g,key:d,wait:300
+16d-review-code|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:],key:c,wait:300
+16f-review-code-hunks|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:s,wait:300
+16i-review-code-hunks-nit|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:n,wait:300
+16j-review-code-summary|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:a,key:s,click:.bar%20.flex-1%20%2B%20button,wait:300
+16k-review-code-tour|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:3,wait:300
+16l-review-code-tour-unsure|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:3,key:j,wait:300
+16m-review-code-tour-writer|mode=review&writer=1&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:g,key:w,wait:300,key:3,wait:300
+16g-review-code-split|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:SPACE,key:g,key:d,wait:600
+16h-review-code-commits|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:g,key:w,wait:300,key:g,key:c,wait:600
+16e-review-code-comment|mode=review&steps=click:%5Bdata-kind%3Dcode%5D,wait:600,key:1,wait:300,key:j,key:c,type:Say%20why%20in%20the%20commit.,wait:300
 16c-write-gitsigns|mode=write&page=$V1/plan.md&steps=focus:editor,key:j,key:j,key:j,key:j,key:j,key:j,key:j,key:j,wait:300
 20-insights|mode=insights&steps=focus:view,wait:400
 20b-insights-drill|mode=insights&steps=focus:view,key:5,key:CR,wait:400
@@ -92,6 +102,7 @@ SCREENS="
 18-card-menu|mode=plan&steps=contextmenu:%5Bdata-card%3D%22$V1/plan.md%22%5D,wait:300
 18b-tree-menu|mode=write&page=$V1/plan.md&steps=contextmenu:%5Baria-label%3DSidebar%5D%20%5Bdata-path%3D%22$V1/plan.md%22%5D,wait:300
 15c-settings-spaces|mode=write&page=$V1/plan.md&synced=1&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dspaces%5D,wait:600,scroll:fieldset:has(%5Baria-label%3D%22Remote%20URL%20for%20chalk%22%5D),wait:200
+13b-settings-agents-tour|mode=write&page=$V1/plan.md&writer=1&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:600,scroll:%5Bdata-step%3Dtour%5D,wait:300
 13-settings-agents|mode=write&page=$V1/plan.md&steps=focus:editor,key:SPACE,key:COMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:400
 30-start-1-create|start=0
 30-start-2-connect|start=1&steps=focus:view,key:meta%2BCOMMA,wait:300,click:%5Bdata-section%3Dagents%5D,wait:600

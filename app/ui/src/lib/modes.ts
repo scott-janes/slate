@@ -23,6 +23,7 @@ import type { TodoStore } from "./todoStore.svelte";
 import type { AgentStore } from "./agent/agents.svelte";
 import Today from "./today/Today.svelte";
 import type { ReviewStore } from "./review/reviewStore.svelte";
+import type { CodeStore } from "./review/code/codeStore.svelte";
 import type { InsightsStore } from "./insights/insightsStore.svelte";
 import { loadInsights, loadReview } from "./views";
 
@@ -75,8 +76,12 @@ export interface ModeContext {
   readonly filed: number;
   /** REVIEW's state (shared with its sidebar). */
   readonly review: ReviewStore;
+  /** REVIEW's code reviews (shared with its sidebar). */
+  readonly code: CodeStore;
   /** Opens REVIEW on the Page at `path` (a ticket in review on the Board). */
   reviewPage(path: string): void;
+  /** Opens REVIEW on the code review of the Page at `path` (a built ticket or plan). */
+  reviewCode(path: string): void;
   /** Opens REVIEW on the first pending change in the plan at `path` (a held plan card's Review first). */
   reviewPlan(path: string): void;
   /** INSIGHTS' state (shared with its sidebar). */

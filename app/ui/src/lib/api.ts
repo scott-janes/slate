@@ -6,8 +6,10 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Activity, AgentEvent, AgentKind, AgentRun, AgentsView, ConnectStatus, LiveSession, ModelOptions, NextStep, PlanSessions, Presence, ProjectRepo, RunMode, RunOptions, RunPlace, StartNotice, TicketRun, TranscriptTurn } from "./types/agents";
 import type { Board, BoardFilter, Card, CardEdit, DoneWindow, GrillRound, PageEdit, Pipeline, Plan, Project, Question, RecentPage, RepoStatus, SpaceToday, StackTicket, TodoList, NoProjectPage } from "./types/board";
+import type { ChangesAsked, ChangesSent, CodeCommits, CodeDiff, CodeEntry, CodeHeld, CodeReview, CodeSeen, ReviewEdit, ReviewPage, TourView } from "./types/codeReview";
 import type { Commit, CommitDiff, GitState, HistoryInfo, Hunk, LineBlame, LogEntry, OpenCounts, ReviewDiff, ReviewEntry, ProjectPrivacy, ServerKey, ServerLogin, SyncOutcome } from "./types/history";
 import type { Insights, WeeklyReview } from "./types/insights";
+import type { CodeServers, Definition, HoverPart, LanguageServer } from "./types/languageServers";
 import type { Backlink, McpAccess, Mention, UnlinkedMentions, PageChanges, Saved, SearchResults, SemanticModelRow, SemanticStatus, SpaceInfo, SpaceView, Template, ToggledTask } from "./types/pages";
 import type { UpdateView } from "./types/updates";
 import type { AppMode, Capture, CaptureTarget, Density, NotificationSettings, Settings, SettingsView } from "./types/settings";
@@ -16,8 +18,10 @@ export * from "./types/settings";
 export * from "./types/agents";
 export * from "./types/pages";
 export * from "./types/history";
+export * from "./types/codeReview";
 export * from "./types/board";
 export * from "./types/insights";
+export * from "./types/languageServers";
 export * from "./types/updates";
 
 /** The Tauri event the app sends each debounced batch of outside changes on. */
@@ -44,6 +48,8 @@ export const QUICK_CAPTURE_EVENT = "quick-capture";
 
 /** Sent to every window when a newer slate is found (`UPDATE_EVENT` in app/src/app/updates.rs). */
 export const UPDATE_EVENT = "update-found";
+/** Sent to every window when another model starts writing the tour of a code review, and when it ends (`CODE_TOUR_EVENT` in app/src/app/mod.rs). */
+export const CODE_TOUR_EVENT = "code-tour";
 /** Asks every window to save its Page before slate restarts, with the asking's number (`SAVE_PAGES_EVENT` there). */
 export const SAVE_PAGES_EVENT = "save-pages";
 
@@ -149,6 +155,38 @@ export const api = {
   /** REVIEW's list: Pages changed outside slate this week, newest first. */
   reviewList: (space: string) => invoke<ReviewEntry[]>("review_list", { space }),
   reviewDiff: (space: string, path: string) => invoke<ReviewDiff>("review_diff", { space, path }),
+  /** The Pages waiting for a code review. */
+  codeReviews: (space: string) => invoke<CodeEntry[]>("code_reviews", { space }),
+  /** Opens the code review of the Page at `path`: what changed in its project's repository since the last round, or the `whole` change. */
+  codeReview: (space: string, path: string, whole: boolean) => invoke<CodeReview>("code_review", { space, path, whole }),
+  /** The commits of that change, and which one each comment, and the line `held`, belongs to. */
+  codeReviewCommits: (space: string, path: string, whole: boolean, held: CodeHeld | null) => invoke<CodeCommits>("code_review_commits", { space, path, whole, held }),
+  /** What the commit `sha`, one of those, changed. */
+  codeReviewCommit: (space: string, path: string, whole: boolean, sha: string) => invoke<CodeDiff>("code_review_commit", { space, path, whole, sha }),
+  /** Its comments and viewed files alone, without reading git. */
+  codeReviewPage: (space: string, path: string) => invoke<ReviewPage>("code_review_page", { space, path }),
+  /** Whether another model is writing the tour of the code review of the Page at `path`, and why the last one isn't there. */
+  codeTour: (space: string, path: string) => invoke<TourView>("code_tour", { space, path }),
+  /** Has it written, in the background. */
+  writeCodeTour: (space: string, path: string) => invoke<void>("write_code_tour", { space, path }),
+  onCodeTour: (handler: (of: { space: string; path: string }) => void): Promise<UnlistenFn> =>
+    getCurrentWebviewWindow().listen<{ space: string; path: string }>(CODE_TOUR_EVENT, (e) => handler(e.payload)),
+  /** Comments, replies, resolves or ticks a file as viewed; returns them as they are after. */
+  editCodeReview: (space: string, path: string, edit: ReviewEdit) => invoke<ReviewPage>("edit_code_review", { space, path, edit }),
+  /** Moves the Page at `path` to Done, if its commits and blocking comments are those `seen`; its card after. */
+  approveCodeReview: (space: string, path: string, seen: CodeSeen) => invoke<Card>("approve_code_review", { space, path, seen }),
+  /** Saves the round and sends its comments to the agent that built the Page at `path`, which goes to Doing. */
+  requestCodeChanges: (space: string, path: string, asked: ChangesAsked) => invoke<ChangesSent>("request_code_changes", { space, path, asked }),
+  /** Starts the language servers of the code review this window shows (the range `codeReview` was asked for). */
+  openCodeServers: (space: string, path: string, whole: boolean) => invoke<CodeServers>("open_code_servers", { space, path, whole }),
+  /** This window shows no code review any more: they stop. */
+  closeCodeServers: () => invoke<void>("close_code_servers"),
+  /** What a symbol of a file of that review is, as it is now: `line` from 1, `column` a string offset. */
+  codeHover: (path: string, line: number, column: number) => invoke<HoverPart[]>("code_hover", { path, line, column }),
+  /** Where that symbol is defined, and the text of its file: one that can then be asked about too. */
+  codeDefinition: (path: string, line: number, column: number) => invoke<Definition>("code_definition", { path, line, column }),
+  /** Settings → Agents: the language servers slate knows, and which are on this computer. */
+  languageServers: () => invoke<LanguageServer[]>("language_servers"),
   /** Conflict Compare: slate-core's line diff of the disk's text against the editor's. */
   diffTexts: (disk: string, mine: string) => invoke<Hunk[]>("diff_texts", { old: disk, new: mine }),
   /** `ga` on hunk `hunk` (0-based), or `gA` the whole file (null). */

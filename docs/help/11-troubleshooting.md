@@ -42,6 +42,27 @@ checks it: **Fix…**, then **Run it**, fixes it.
 On purpose: a plan's agent runs in its project's repo, never your notes
 folder. Answer once; slate keeps it in `_config.md`.
 
+## A code review shows no types
+
+Resting the mouse on a name in the new code shows its type when the file's
+language server is there:
+
+- Settings → Agents → **Language servers** says **not found**: install it (the
+  commands are in
+  [Review and history](09-review-and-history.md#what-a-name-is)), then open
+  the code review again. Installed but not found? Put its full path in the
+  command field.
+- "doesn't run, so there is no hover": the program ended twice by itself, and
+  what it said last is in the brackets. For Rust that is often a missing
+  component: `rustup component add rust-analyzer`. Fix it and restart slate.
+- **No checkout at …: no hover**: slate couldn't make a worktree at that
+  commit, and a message said why. If something else is at
+  `.worktrees/review-…` in the repo, move it away. Or check out that commit in
+  the repo yourself. Then open the review again.
+- "Kept a review worktree with uncommitted changes": you approved, and the
+  worktree slate had made for the review has changes in it. Take what you want
+  from it, then `git worktree remove --force` it in the repo.
+
 ## A Page changed outside slate
 
 An agent or another app wrote the Page while you had unsaved edits.

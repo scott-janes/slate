@@ -5,7 +5,7 @@ import type { GlobalAction } from "../api";
 import { runAction } from "../actions";
 import type { LeaderHandlers } from "../leader";
 import { MODES } from "../modes";
-import { formatOpenPage, pickAgent, runAgent, runOptions, showHistory, toggleAgentPanel, toggleInline, weeklyReview } from "./commands";
+import { formatOpenPage, nextStyle, pickAgent, runAgent, runOptions, showHistory, toggleAgentPanel, toggleInline, weeklyReview } from "./commands";
 import { jumpToPin, openCapture, openHarpoon } from "./overlays";
 import type { AppWindow } from "./window.svelte";
 
@@ -42,6 +42,7 @@ export function createLeaderHandlers(w: AppWindow): LeaderHandlers {
     "agent-run-options": () => void runOptions(w),
     "agent-panel": () => toggleAgentPanel(w),
     "diff-inline": () => toggleInline(w),
+    "review-style": () => nextStyle(w),
     "weekly-review": () => void weeklyReview(w),
     format: () => void formatOpenPage(w),
     history: () => void showHistory(w),

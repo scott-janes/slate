@@ -56,6 +56,77 @@ Use a spare Space, not your real one. On Linux and Windows `Ctrl` stands for
 11. **Trash** (a day later): with Settings → Agents → **Clean up sessions
     after** at 1, a done plan's Claude sessions are in the Trash or Recycle
     Bin the next day.
+12. **Code review:** `on` in a project's `Code review` column, then Build a
+    small ticket: it ends in Awaiting you, its card opens the code in
+    REVIEW, and the diff is the ticket's commits. A change of a few hundred
+    files opens and scrolls without a pause, and nothing jumps, also while the
+    code gets its colours. `SPC g d` puts old and new side by side with the line
+    in hand staying where it is; long lines scroll sideways in both halves
+    together, and a selection in one takes nothing of the other. Comment on a
+    line, then ask Claude to reply on the review's Page: the answer shows
+    under the line while the review is open, and a comment you are typing
+    meanwhile stays. **Approve** with that comment open lists it; Approve
+    anyway moves the card to Done, and a parallel run starts the next ticket.
+    On another ticket close the build's terminal, comment, then **Request
+    changes**: a terminal resumes that session (with Claude Code and with
+    OpenCode; T3 Code's thread gets the message), fixes or answers each comment,
+    and the ticket is back in Awaiting you with the new commit in the diff.
+    It opens on Since my last review: what the agent fixed is outdated in the
+    file's header, comments on lines that moved are beside them, and Whole and
+    back stays at the same line. **By commit** lists the ticket's commits, opens
+    the one with the line in hand, and shows each comment in the commit that
+    changed its line; comment on a line there, and By file has it at the same
+    line. It opens that way next time. What check found and build left is
+    dimmed at the right lines, and the count under the files opens its report:
+    keep one and dismiss one, and only the kept one goes to the agent. Narrow the window to 700 px: every button
+    at the top is still there. Reply to one, and send it a second time.
+    With the build's terminal still open, the prompt to paste comes up and no
+    terminal opens.
+    **Hunks**, which it opens in: go over a ticket with `a`, `s`, `c` and `n`
+    alone. Each hunk starts at its first changed line, a long one scrolls with
+    `j`, and `e` keeps the line in hand on screen. The squares are told apart in
+    a dark and a light theme, and with a few hundred the strip scrolls with the
+    one in hand in view. `1` and `2` stay at the hunk, also one far down a big
+    change or in a folded file.
+    **Tour** (`3`), on a ticket whose build wrote one: read it with `j` alone.
+    What a step says is beside its changes, above them in a narrow window, and
+    each step starts at its top. `1`, `2` and `3` stay at the change. Have a
+    real build write one and check that it says why, that **Not in the tour** is
+    empty, and after Request changes that only the steps it touched are new.
+    **By another model**: pick Claude Code and Haiku in Settings → Agents →
+    Steps → Tour, and build a ticket. The build writes `## Notes` and no tour;
+    open the review at once: it is in Hunks and says the tour is being written,
+    and a comment being typed stays when it comes. `ps` shows one `claude -p`
+    with `--tools ""`, its folder empty (`ls /proc/<pid>/cwd` on Linux); quit
+    slate meanwhile and it is gone. Read the tour: its reasons are in the ticket
+    or the notes. Type a model that doesn't exist: the next review opens in
+    Hunks with a toast that says so, and **Write the tour** in Tour works once
+    the model is right. Request changes: the builder's session goes on, not the
+    writer's.
+13. **Hover in a code review**, on each system, with the real language servers
+    (no test has them): for Rust, TypeScript, Svelte, Go and Python, install
+    the server as Help says, open a code review with such a file and rest the
+    mouse on a name: its type shows beside it, in colour, inside the window,
+    also inline and side by side and after `é` or an emoji in the line. Select
+    text in it; scroll, and it goes. Settings → Agents → Language servers
+    lists it as found when slate was started from the desktop, not a terminal.
+    Uninstall or rename one: one toast names it, on the first review only.
+    While a server runs (`ps`, the Task Manager), close the review, then quit
+    with one open: it and what it started (`node`, `cargo`) are gone. Check out
+    another commit in the repo and open the review again: hover still works,
+    from `.worktrees/review-…` in the repo. Approve with a second window on the
+    same review: that folder is gone and the servers with it (on Windows too,
+    where a running one would hold it). With End idle sessions after at 1, leave
+    a review open two minutes: its servers are gone, and the next hover starts
+    them.
+14. **Go to definition in a code review**, with the same servers: hold cmd
+    (Ctrl on Linux and Windows) and click a name defined in another file: that
+    file opens at the line, in the middle and marked, and a long one scrolls
+    smoothly. Go on from a name in it, then Back twice: the change is scrolled
+    to where it was, with what was folded and a half-written comment as they
+    were. Point at a name on the line in hand and press `gd`: the same. A name
+    from the standard library, and in TypeScript one from `node_modules`, says
+    it is outside the repo's code.
 
 ## Updating
 

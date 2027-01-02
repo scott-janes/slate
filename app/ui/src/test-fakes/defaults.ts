@@ -1,6 +1,6 @@
 // The fake backend's defaults and options: settings, the leader catalog,
 // the Spaces, insights, semantic search, history and conflicts (`FakeOptions`).
-import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type Commit, type GitState, type Guard, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TranscriptTurn, defaultNotifications } from "../lib/api";
+import { type Activity, type AgentKind, type AgentSessionInfo, type AgentsSettings, type AppMode, type Board, type Density, type ChangedBy, type CodeAnchor, type CodeComment, type CodeFile, type CodeServers, type Commit, type Definition, type GitState, type Guard, type HoverPart, type Insights, type LineBlame, type LiveSession, type Plan, type Presence, type ProjectPrivacy, type ProjectRepo, type RepoStatus, type ReviewState, type ReviewPage, type RunChoice, type RunPlace, type Settings, type SettingsView, type SpaceInfo, type StartNotice, type TicketRun, type TourStep, type TourView, type TranscriptTurn, defaultNotifications } from "../lib/api";
 import { linesOf, type Hunk } from "../lib/diff";
 import type { FakeUpdate } from "./updates";
 
@@ -66,6 +66,7 @@ export const defaultSettings = (): Settings => ({
       "agent-run-options": "ao",
       "agent-panel": "ap",
       "diff-inline": "gd",
+      "review-style": "gv",
       "weekly-review": "tw",
       format: "=",
     },
@@ -79,6 +80,12 @@ export const defaultSettings = (): Settings => ({
   },
   agents: defaultAgents(),
   notifications: defaultNotifications(),
+});
+
+/** Settings with which code reviews open in Diff, not in Hunks as they come. */
+export const diffSettings = (code_review: Partial<Settings["code_review"]> = {}): Settings => ({
+  ...defaultSettings(),
+  code_review: { view: "by-file", open_in: "diff", ...code_review },
 });
 
 export const defaultAgents = (): AgentsSettings => ({
@@ -144,6 +151,7 @@ const FAKE_LEADER_LABELS: Record<string, string> = {
   "agent-run-options": "Run with options…",
   "agent-panel": "Agent panel",
   "diff-inline": "Diff inline / side by side",
+  "review-style": "Code review as Diff / Hunks / Tour",
   "weekly-review": "Weekly review",
   format: "Format Page",
 };
@@ -214,7 +222,45 @@ export const spaceInfo = (name: string, more: Partial<SpaceInfo> = {}): SpaceInf
   ...more,
 });
 
+/** A comment of a fake code review. */
+export type FakeComment = { text: string } & Partial<Omit<CodeComment, "id" | "check" | "nit" | "blocking" | "for_agent">> & {
+    /** Where slate-core follows its line to, for one of an earlier round. */
+    now?: Omit<CodeAnchor, "id">;
+  };
+/** A review's Page as the fake keeps it: its comments as written, a nit's `NBD:` and a finding's `check:` in its text. */
+export type FakeReviewPage = Omit<ReviewPage, "comments"> & { comments: (Omit<CodeComment, "check" | "nit" | "blocking" | "for_agent"> & Pick<FakeComment, "now">)[] };
+/** A changed file of a fake code review; its hunks and counts are worked out from its texts. */
+export type FakeCodeFile = { path: string } & Partial<Pick<CodeFile, "old_path" | "base" | "head" | "no_text">>;
+
+/** A step of a fake tour; `hunks`: what it covers, as `path` (all of a file) or `path#1` (its second hunk), where that is shown. */
+export type FakeTourStep = { title: string; hunks?: string[] } & Partial<Omit<TourStep, "hunks">>;
+
+/** A commit of a fake code review, compared with the one before it. */
+export type FakeCodeCommit = { sha: string; subject: string; merge?: boolean; files?: FakeCodeFile[] };
+
 export interface FakeOptions {
+  /** What each built ticket or plan changed, by its path (slate-core `code_review`); a Page waits for one by its frontmatter and `_config.md`. */
+  codeReviews?: Record<string, FakeCodeFile[]>;
+  /** What is already said in a code review, by the path of its ticket or plan (slate-core reads it from the review's own Page). */
+  codeComments?: Record<string, { comments?: FakeComment[]; viewed?: string[] }>;
+  /** What changed since the user's last round of a code review, and the commit that ended at (Request changes sets it), or why there is none. */
+  codeRounds?: Record<string, { since?: string; lost?: string; files?: FakeCodeFile[] }>;
+  /** The steps of a code review's tour, by the path of its ticket or plan (slate-core reads them from the review's own Page). */
+  codeTours?: Record<string, FakeTourStep[]>;
+  /** How the tours that another model writes stand, by the same (the app's `TourView`); **Write the tour** puts one there, being written. */
+  codeTourRuns?: Record<string, Partial<TourView>>;
+  /** The commits of a code review, oldest first, by the path of its ticket or plan: what each changed. Which one a comment (or a line) belongs to goes by what it quotes. */
+  codeCommits?: Record<string, FakeCodeCommit[]>;
+  /** What opening a code review says of its language servers (slate-core `lsp::CodeServers`); default: none answers for any file. */
+  codeServers?: Partial<CodeServers>;
+  /** What they say, by `<path>:<line>:<column>` of a symbol's start. */
+  codeHovers?: Record<string, HoverPart[]>;
+  /** Where they say it is defined, by the same; default: nowhere they know. */
+  codeDefinitions?: Record<string, Definition>;
+  /** Where the language servers' programs are, by what Settings has as their command (default: none is here). */
+  serverPaths?: Record<string, string>;
+  /** Why Request changes starts no agent (the app's `ChangesSent.held`). */
+  changesHeld?: string;
   /** Paths the review gate holds (slate-core `Space::review_gate`): their card's step waits for a review. */
   reviewGate?: string[];
   /** The in-progress guard by path (slate-core `in_progress`, from agent activity): a guarded card or ticket row offers no step; `next_step` carries it. */

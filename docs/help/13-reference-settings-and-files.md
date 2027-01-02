@@ -15,7 +15,7 @@ to find a setting by what it does.
 | Search | semantic search on or off, and its model |
 | Keybindings | the leader, its bindings and the global shortcuts; slate refuses a clash |
 | Spaces | what agents may do in each Space; History: the auto-commit quiet period (5 seconds or more) and auto-commit per Space; Sync: each Space's remote URL with Test, Set, Sync now and My server…, Clone a Space from a remote, and Auto-sync per Space, off by default (after slate commits, at start, every 5 minutes); Private projects: the projects kept on this computer, out of what the Space syncs |
-| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, this computer's name, idle sessions, the exact commands, sw skills folder, Connect |
+| Agents | the default agent, each step's agent and model, the default models, T3 Code's output and poll interval, the terminal, this computer's name, idle sessions, the exact commands, sw skills folder, Code review: what reviews open in and the language servers they ask (their command, on or off), Connect |
 | Notifications | on or off, finished runs, priority 1 only, quiet hours, which Spaces notify |
 | Insights | open INSIGHTS, write the weekly review |
 | Startup | the Space a new window opens, the mode it starts in, reopening the last session |
@@ -32,7 +32,8 @@ to find a setting by what it does.
   system's own. Automatic is WezTerm when it is installed (a new tab in the
   running WezTerm), else the system's: Terminal, your desktop's, or Windows
   Terminal (PowerShell without it).
-- **End idle sessions after**: minutes (30).
+- **End idle sessions after**: minutes (30). Also for the language servers of
+  an open code review, which start again when you next hover.
 - **This computer's name**: what a ticket built here says on your other
   computers ([Running agents](08-running-agents.md)); empty is the system's
   name for it. Letters, digits, dots, hyphens and spaces, up to 40. Kept in
@@ -63,6 +64,23 @@ to find a setting by what it does.
   so their prompt names a skill's `SKILL.md`: empty uses the skills slate
   ships (its copy in slate's data folder, `.plugin/skills`); set it to a
   working copy's `skills/` to try changes.
+- **Steps** → **Tour**: who writes the tour of a code review. With nothing set it
+  is the agent that built the change, not the default agent. Claude Code with a
+  model (none: its default one) writes it after the build instead, and is sent
+  the change's code, its ticket and the builder's notes. In `[agents.steps.tour]`
+  as `agent` and `model`. OpenCode and T3 Code aren't offered, and do nothing
+  there: slate can't be sure they run without tools.
+- **Open reviews in**: Hunks (one change at a time), Diff, Tour, or the last
+  one you used. In `[code_review]` as `open_in` (`hunks`, `diff`, `tour`,
+  `last`), with `last_style`, the one you last switched to.
+- **Open in Tour when a change is big**: over how many lines, added and removed
+  together (`large`, 300), and whether it does (`large_in_tour`).
+- **Build writes the tour**: in projects with Code review on, a build explains
+  its change step by step (`tour`), or leaves notes for the model set in
+  **Steps** → **Tour**. Off, nobody writes one.
+- A language server's own command is in `[code_review.servers.<name>]`
+  (`command`, `off`). This file never syncs, so no Space or repo can say what
+  slate starts.
 - Each agent's commands are in `config.toml` under `[agents.claude]`,
   `[agents.opencode]` and `[agents.t3]`, with `<prompt>` where the prompt
   goes; its default model is in `[agents]` beside them (`claude_model`,
@@ -153,7 +171,7 @@ A Space's own files:
 | `todo.md` | your todos |
 | `inbox/` | new plans and captured notes |
 | `projects/<project>/` | a project's plans, `TESTING.md`, handoffs, retros |
-| `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow` |
+| `_config.md` | the project map: `Repo path`, `Slug`, `Base branch`, `Flow`, `Review gate`, `Code review` |
 | `templates/` | your templates |
 | `reviews/weekly/` | the weekly reviews |
 | `.slate/reviewed/`, also in each project's folder | hidden, slate's own: the Pages reviewed, a file for each computer, in a Space with a remote |
@@ -161,10 +179,13 @@ A Space's own files:
 A project map row:
 
 ```markdown
-| Repo path | Slug | Base branch | Flow |
-|---|---|---|---|
-| ~/code/my-app | my-app | main | stacked |
+| Repo path | Slug | Base branch | Flow | Review gate | Code review |
+|---|---|---|---|---|---|
+| ~/code/my-app | my-app | main | stacked | on | off |
 ```
+
+`Review gate` is on unless it says **off**; `Code review` is off unless it
+says **on** ([REVIEW](09-review-and-history.md)).
 
 ## A Space's MCP access
 

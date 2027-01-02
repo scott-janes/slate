@@ -12,6 +12,7 @@ use crate::agent::fake::FakeRunner;
 use crate::agent::{AgentRuns, RunRecord, RunRequest};
 use crate::app::claims::Claiming;
 use slate_core::claim::{Claim, Past};
+use slate_core::code_review::ReviewRange;
 use slate_core::format::Document;
 use slate_core::spaces::Space;
 
@@ -139,8 +140,10 @@ impl Synced {
             .unwrap();
     }
 
+    /// Its text here; git for Windows may check it out with CRLF.
     fn here(&self, path: &str) -> String {
-        std::fs::read_to_string(self.root.path().join("notes").join(path)).unwrap()
+        let file = self.root.path().join("notes").join(path);
+        std::fs::read_to_string(file).unwrap().replace("\r\n", "\n")
     }
 
     fn unplug(&self) {
@@ -295,4 +298,104 @@ fn a_claim_and_its_end_reach_the_windows() {
     space.launch(req, |_| Err("no".into())).unwrap_err();
 
     assert!(outside(next_batch(&watcher, &timing, &rx, &[T21])));
+}
+
+const REVIEW: &str = "plans/v1/reviews/2026-01-16-tick-020-code.md";
+
+/// The same, with TICK-020 waiting for its code review on both computers.
+fn reviewed() -> Synced {
+    let s = synced(true);
+    let notes = s.root.path().join("notes");
+    let map = s.here("_config.md");
+    let map = map
+        .replace("| Slug |", "| Slug | Code review |")
+        .replace("|---|\n", "|---|---|\n")
+        .replace("| p |", "| p | on |");
+    std::fs::write(notes.join("_config.md"), map).unwrap();
+    let waits = "status: awaiting-you\nproject: p\nreview_head: a1b2c3d";
+    let text = s.here(T20).replace("status: todo", waits);
+    std::fs::write(notes.join(T20), text).unwrap();
+    git(&notes, &["commit", "--quiet", "-am", "Built"]);
+    git(&notes, &["push", "--quiet"]);
+    s.desk.sync().unwrap();
+    s
+}
+
+fn request_changes(s: &Synced, runs: &AgentRuns) -> CommandResult<ChangesSent> {
+    let range = ReviewRange {
+        base: None,
+        head: "a1b2c3d".into(),
+    };
+    let note = "Shorter".into();
+    s.space().request_code_changes(
+        T20,
+        &Asked { range, note },
+        "2026-01-16".parse().unwrap(),
+        &agent_env(s.root.path()),
+        &[],
+        &|run| runs.run(run),
+    )
+}
+
+#[test]
+fn a_ticket_sent_back_is_this_computers_on_every_other() {
+    let s = reviewed();
+    let runs = agent_runs(&Arc::new(FakeRunner::default()));
+
+    let sent = request_changes(&s, &runs).unwrap();
+
+    assert_eq!((sent.held, sent.claim.warning), (None, None));
+    assert_eq!(runs.history().len(), 1);
+    assert!(s.here(T20).contains("\nstatus: doing\n"));
+    assert!(s.here(REVIEW).contains("\n- [ ] Shorter\n"));
+    assert_eq!(s.seen_from_desk(T20).as_deref(), Some("Laptop"));
+}
+
+#[test]
+fn a_ticket_another_computer_just_sent_back_isnt_sent_twice() {
+    let s = reviewed();
+    s.claimed_on_desk(T20);
+    let runs = agent_runs(&Arc::new(FakeRunner::default()));
+
+    // Nothing of it has arrived here yet.
+    let refused = request_changes(&s, &runs).unwrap_err();
+
+    assert_eq!(refused, "not sent: TICK-020 is already being built on Desk");
+    assert!(!s.root.path().join("notes").join(REVIEW).exists());
+    assert!(runs.history().is_empty());
+    assert_eq!(s.seen_from_desk(T20).as_deref(), Some("Desk"));
+}
+
+#[test]
+fn commits_that_come_with_the_claim_are_read_before_anything_is_sent() {
+    let s = reviewed();
+    let desk = s.desk.path().join(T20);
+    let text = std::fs::read_to_string(&desk).unwrap();
+    let text = text.replace("\r\n", "\n");
+    let newer = text.replace("a1b2c3d", "b2c3d4e");
+    std::fs::write(&desk, &newer).unwrap();
+    git(s.desk.path(), &["commit", "--quiet", "-am", "More"]);
+    git(s.desk.path(), &["push", "--quiet"]);
+    let runs = agent_runs(&Arc::new(FakeRunner::default()));
+
+    request_changes(&s, &runs).unwrap_err();
+
+    assert_eq!(s.here(T20), newer);
+    assert!(!s.root.path().join("notes").join(REVIEW).exists());
+    assert!(runs.history().is_empty());
+    assert_eq!(s.seen_from_desk(T20), None);
+}
+
+#[test]
+fn with_the_remote_away_changes_are_sent_with_a_warning() {
+    let s = reviewed();
+    s.unplug();
+    let runs = agent_runs(&Arc::new(FakeRunner::default()));
+
+    let sent = request_changes(&s, &runs).unwrap();
+
+    assert_eq!(sent.held, None);
+    assert!(sent.claim.warning.is_some());
+    assert_eq!(runs.history().len(), 1);
+    assert!(s.here(T20).contains("\nstatus: doing\n"));
 }

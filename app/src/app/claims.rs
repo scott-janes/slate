@@ -1,6 +1,7 @@
-//! A Build's claim on its ticket (`slate_core::claim`): made while the run
-//! is prepared, once nothing here stands in its way and before anything is
-//! written, and given back when the run doesn't start.
+//! A Build's claim on its ticket (`slate_core::claim`), and Request changes'
+//! on the one it sends back: made while the run is prepared, once nothing here
+//! stands in its way and before anything is written. A Build gives it back
+//! when the run doesn't start.
 
 use super::*;
 use crate::agent::{RunClaim, RunRecord, RunRequest};
@@ -38,23 +39,33 @@ impl<'a> WindowSpace<'a> {
             RunFor::Worktree => Past::Others,
             RunFor::BuildAnyway => Past::Anything,
         };
+        match space.built_from(path) {
+            Some(ticket) => self.claim_page(space, &ticket, past),
+            None => Ok(RunClaim::default()),
+        }
+    }
+
+    /// Claims the Page at `ticket` itself, as far as `past` goes.
+    pub(super) fn claim_page(
+        &self,
+        space: &Space,
+        ticket: &str,
+        past: Past,
+    ) -> CommandResult<RunClaim> {
         let (Some(claiming), false) = (&self.claiming, self.alone.get()) else {
             return Ok(RunClaim::default());
         };
         let settings = self.config.load_settings().map_err(message)?.history;
-        let Some(ticket) = space
-            .built_from(path)
-            .filter(|_| space.auto_syncs(&settings))
-        else {
+        if !space.auto_syncs(&settings) {
             return Ok(RunClaim::default());
-        };
+        }
         for flushed in claiming.history.locked().flush_space(space) {
             if let Err(e) = flushed.result {
                 eprintln!("slate: can't commit in `{}`: {e}", flushed.space);
             }
         }
         let claimed = space
-            .claim(&ticket, past, &settings, claiming.today, CLAIM_WITHIN)
+            .claim(ticket, past, &settings, claiming.today, CLAIM_WITHIN)
             .map_err(message)?;
         Ok(match claimed {
             Claimed::NotShared => RunClaim::default(),
@@ -111,13 +122,22 @@ pub(super) fn run_saying<R: tauri::Runtime>(
 ) -> CommandResult<RunRecord> {
     let (space, claim) = (req.space.clone(), req.claim.clone());
     let run = state.agents.run(req)?;
+    say_claim(emitter, &space, claim);
+    Ok(run)
+}
+
+/// Tells the windows of `claim`, and the user what it warns of.
+pub(super) fn say_claim<R: tauri::Runtime>(
+    emitter: &impl tauri::Emitter<R>,
+    space: &str,
+    claim: RunClaim,
+) {
     if claim.made.is_some() {
         // The windows' ahead/behind badge.
-        let _ = emitter.emit(HISTORY_EVENT, &space);
+        let _ = emitter.emit(HISTORY_EVENT, space);
     }
     if let Some(text) = claim.warning {
         let event = crate::agent::AgentEvent::Notice { text, error: false };
         let _ = emitter.emit(AGENT_EVENT, event);
     }
-    Ok(run)
 }

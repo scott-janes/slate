@@ -198,6 +198,10 @@ pub fn open_counts(path: &str, text: &str) -> OpenCounts {
 /// Every Card of the Page at `path` (Space-relative) with text `text`.
 pub fn parse(space: &str, path: &str, text: &str) -> Vec<Card> {
     let doc = Document::parse(text);
+    // A code review's comments are checklist lines, whatever they say.
+    if doc.value("type") == Some(crate::code_review::PAGE_TYPE) {
+        return Vec::new();
+    }
     let context = PageContext::new(path, &doc);
     let round = grill::round_of(&doc);
     let mut cards: Vec<Card> = round

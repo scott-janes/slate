@@ -64,7 +64,8 @@ Totals (from the registry, `app/ui/src/lib/actions.ts`): see the end. "Left as k
 | `SPC a s` | `agent-pick` | Run with an agent… | Run menu | — |
 | `SPC a o` | `agent-run-options` | Run with options… | Run button's ▾ on a plan, WRITE's ⋯ | — (TICK-008, parallel ticket runs) |
 | `SPC a p` | `agent-panel` | Agent panel | — | → WRITE header Run menu "Agent panel", status bar mode menu |
-| `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side |
+| `SPC g d` | `diff-inline` | Diff inline / side by side | — | → REVIEW header segmented Inline / Side by side, a code review's header columns button |
+| `SPC g v` | `review-style` | Code review as Diff / Hunks / Tour | — | → a code review's header Diff / Hunks / Tour |
 | `SPC t w` | `weekly-review` | Weekly review | INSIGHTS button, sidebar row | — (also TODAY's button and Settings → Insights, TICK-035) |
 | `SPC =` | `format` | Format Page | WRITE header brush | — |
 | ⌘⇧Space | `quick-capture` | Quick capture | — | → TODAY "Capture" button, palette |
@@ -161,6 +162,62 @@ Right-click on a question: accept, skip, rephrase, reopen (new: `grill-menu`).
 | `P` | `review.push` | push | Push button | — |
 | `SPC g d` | `diff-inline` | inline / side by side | text only | → header segmented |
 | `gR` `gK` | `review.conflict-reload` / `conflict-keep` | reload from disk / keep my edits | Conflict Compare's header buttons | — |
+
+A code review (`CODE_KEYS`, in REVIEW while one is open):
+
+| Key | Action | Label | Click |
+|---|---|---|---|
+| `]c` `[c` | `code-review.next-hunk` / `prev-hunk` | next / previous hunk | header ↑ ↓ |
+| `]f` `[f` | `code-review.next-file` / `prev-file` | next / previous file | header ‹ ›, the file list's rows (by commit, its commits too) |
+| `j` `k`, arrows | `code-review.next-line` / `prev-line` | next / previous line | a click on the line |
+| `c` | `code-review.comment` | comment on the line | the line's + button |
+| `C` | `code-review.comment-file` | comment on the file | the file header's Comment |
+| `v` | `code-review.viewed` | viewed | the tick in the file list and the file header |
+| `gk` `gx` | `code-review.keep` / `dismiss` | keep / dismiss check's finding | the finding's Keep and Dismiss |
+| `SPC g d` | `diff-inline` | inline / side by side | header Side by side |
+| `1` `2` `3`, `SPC g v` for the next | `code-review.style-diff` / `style-hunks` / `style-tour` | Diff / Hunks / Tour | header Diff / Hunks / Tour (with no tour, Hunks instead, which says so; with another model set to write tours, Tour, which has **Write the tour**, a click only) |
+| `gw` | `code-review.range` | since my last review, or whole | header Since my last review / Whole |
+| `gc` | `code-review.by-commit` | by file, or by commit | header By file / By commit (not in the Tour, which says so) |
+| `gd`, a cmd-click on a name | `code-review.definition` | go to definition | Go to definition, in what hover shows |
+| `gA` | `code-review.approve` | approve | header Approve |
+| `gR` | `code-review.request-changes` | request changes | header Request changes |
+| `<esc>` | `code-review.back` | back to the Pages | header Back |
+
+In Hunks these work too, the moves over the changes in its order (a square of
+the strip goes to one), `C` from its file's header, and `HUNKS_KEYS`, each a
+button under the code (`c` too):
+
+| Key | Action | Label | Click |
+|---|---|---|---|
+| `a` | `code-review.fine` | fine, and on to the next hunk | Fine |
+| `n` | `code-review.nit` | nit on the line | Nit |
+| `s` | `code-review.skip` | skip, and on to the next hunk | Skip |
+| `u` | `code-review.undo` | undo the last fine or skip | Undo |
+| `e` | `code-review.more-context` | more lines around the hunk | More lines |
+| `f` | `code-review.in-diff` | this hunk in Diff | Show in Diff |
+
+In the Tour `j` `k` are `TOUR_KEYS` and the arrows alone go over the lines; `n`
+and the rest work too, the moves over the changes of the step:
+
+| Key | Action | Label | Click |
+|---|---|---|---|
+| `j` `k` | `code-review.next-step` / `prev-step` | next / previous step | Next / Previous under the step (a number at the top goes to one) |
+
+In a file `gd` opened (`FILE_KEYS`) only `gd` and `<esc>` (its header's Back,
+to what was there before) work; `j` `k` and the arrows scroll it.
+
+Approve's question, when open comments hold it up (`APPROVE_KEYS`): `y`
+`code-approve.approve` Approve anyway, `<esc>` or `n` `code-approve.cancel`
+Cancel, each its button. A comment in it is a button that goes to it.
+
+Request changes' box: ⌘↵ sends, `<esc>` closes it and keeps the note, each its
+button. When no agent was started, **Copy prompt** is a button only and `<esc>`
+or Close closes that dialog.
+
+In the comment box ⌘↵ saves, `<esc>` closes it and ⌘I makes it a nit, each a
+button too. A
+comment on the whole change, Reply, Resolve, and the links to check's report and
+the next finding under the file list are buttons only.
 
 The conflict banner (`CONFLICT_KEYS`, in the editor while "changed outside
 slate" shows): `gd` `conflict.compare`, `gR` `conflict.reload`, `gK`

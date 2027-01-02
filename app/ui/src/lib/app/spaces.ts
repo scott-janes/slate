@@ -34,7 +34,9 @@ async function switchHere(w: AppWindow, name: string) {
   w.editorStatus = null;
   w.recent = [];
   w.pickers.forgetSearch();
+  w.code.close();
   w.space = next;
+  if (w.code.loaded) void w.code.load();
   w.info.refreshGit();
 }
 

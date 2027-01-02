@@ -394,7 +394,9 @@ The Board shows work that needs the user or is moving, not every Page:
   | grill round | `answer` | `Answer 3 questions` (`Answer 1 question`) |
   | spec (any stage but `ready`) | `approve` | `Approve spec` |
   | ticket | `review` | `Review <id>` (its `id:`, else the `TICK-NNN` its file name starts with, else its title) |
+  | ticket waiting for its [code review](code-reviews.md#code-reviews) | `code-review` (opens it in REVIEW) | `Review <id>'s code` |
   | plan | `open` (opens it in WRITE) | `Review plan` |
+  | plan waiting for its code review (built with no tickets) | `code-review` | `Review the code` |
   | any other (a spec already `ready` too) | `open` | `Open page` |
 
   A card with an action has no run button, except a plan in `stage:
@@ -1014,6 +1016,9 @@ Two computers may have the same name: each keeps the ids of the claims it made
 
 No claim is made in a Space inside a bigger repository: slate never merges
 there, so a commit made while the claim goes out would leave two histories.
+
+[Request changes](code-reviews.md#request-changes) claims the ticket or plan
+it sends back the same way.
 
 It is slate's own bookkeeping: a change to it alone is nothing to review.
 

@@ -30,6 +30,12 @@ export interface Compare {
   hunks: Hunk[];
 }
 
+/** The file and the hunk in hand, each of how many; null without any. */
+export interface Position {
+  file: [number, number] | null;
+  hunk: [number, number] | null;
+}
+
 export interface ReviewDeps {
   space(): string | null;
   coreEdit<T>(paths: string[], run: () => Promise<T>): Promise<T | undefined>;
@@ -78,6 +84,14 @@ export class ReviewStore {
   /** The selected Page's place in the list (0-based), -1 if not listed. */
   get index(): number {
     return this.entries.findIndex((e) => e.path === this.selected);
+  }
+
+  /** Where the diff is, for the status bar: the Page in the list, the hunk in it (1-based, of how many). */
+  get position(): Position {
+    return {
+      file: this.index >= 0 ? [this.index + 1, this.entries.length] : null,
+      hunk: this.diff?.hunks.length ? [this.hunk + 1, this.diff.hunks.length] : null,
+    };
   }
 
   /** Reads everything again for the window's Space, keeping the selection (else the newest pending Page). */

@@ -118,8 +118,12 @@ export interface Piece {
 
 const tokens = (line: string) => line.match(/\s+|[\p{L}\p{N}_-]+|[^\s\p{L}\p{N}_-]/gu) ?? [];
 
+/** A line longer than this (minified code, a data dump) gets no word highlights. */
+const LONG_LINE = 500;
+
 /** Word highlights between an old line and the new line it became. */
 export function wordDiff(old: string, next: string): { old: Piece[]; next: Piece[] } {
+  if (old.length > LONG_LINE || next.length > LONG_LINE) return { old: [{ text: old, changed: false }], next: [{ text: next, changed: false }] };
   const a = tokens(old);
   const b = tokens(next);
   const ops = script(a, b);

@@ -8,7 +8,9 @@ use tauri::{Manager, WebviewWindow};
 
 pub mod agents;
 pub mod board;
+pub mod code_review;
 pub mod history;
+pub mod lsp;
 pub mod own_server;
 pub mod pages;
 pub mod search;

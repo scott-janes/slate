@@ -65,17 +65,66 @@ impl SwCommand {
     }
 }
 
-/// A Page's next step as a run starts it: `/sw:<command> "<file>"`.
+/// A Page's next step as a run starts it: `/sw:<command> "<file>"`, and after
+/// Request changes `/sw:build "<file>" review "<its code review's Page>"`; a
+/// build asked to tell of its change has the word for that last ([`AskTour`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForClaude {
     pub command: SwCommand,
     /// The Page's file, absolute.
     pub file: PathBuf,
+    /// A code review's own Page, absolute: build acts on its comments.
+    pub review: Option<PathBuf>,
+    /// What the build tells of its change (`Space::with_tour`).
+    pub tour: AskTour,
+}
+
+/// What a build writes about its change on the code review's Page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AskTour {
+    #[default]
+    Nothing,
+    /// The tour itself.
+    Tour,
+    /// Only notes, for the model that writes the tour (`[agents] steps`, `tour`).
+    Notes,
 }
 
 impl fmt::Display for ForClaude {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "/sw:{} \"{}\"", self.command.name(), self.file.display())
+        write!(
+            f,
+            "/sw:{} {}",
+            self.command.name(),
+            self.arguments(&self.file.display().to_string())
+        )
+    }
+}
+
+impl ForClaude {
+    /// `command` on the Page at `file`, and nothing more.
+    pub fn new(command: SwCommand, file: PathBuf) -> Self {
+        Self {
+            command,
+            file,
+            review: None,
+            tour: AskTour::Nothing,
+        }
+    }
+
+    /// The skill's arguments, each in quotes, with the Page named as `page`
+    /// (its file, or its link).
+    pub fn arguments(&self, page: &str) -> String {
+        let review = match &self.review {
+            Some(review) => format!(" review \"{}\"", review.display()),
+            None => String::new(),
+        };
+        let tour = match self.tour {
+            AskTour::Nothing => "",
+            AskTour::Tour => " tour",
+            AskTour::Notes => " tour-notes",
+        };
+        format!("\"{page}\"{review}{tour}")
     }
 }
 
@@ -201,6 +250,8 @@ impl Space {
         Ok(ForClaude {
             command,
             file: self.path().join(&path),
+            review: None,
+            tour: AskTour::Nothing,
         })
     }
 
@@ -278,6 +329,8 @@ impl Space {
             ForClaude {
                 command,
                 file: self.path().join(file),
+                review: None,
+                tour: AskTour::Nothing,
             },
             page,
         ))

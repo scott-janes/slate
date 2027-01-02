@@ -53,13 +53,13 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 - Both diff commands and the commit list.
 - The paths of the standards sources you found in step 3, of the test profile, and of `standards.md`, `../tdd/tests.md` and `../tdd/mocking.md`; plus any seam overrides, or the path of the page that holds them.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches and ADR violations can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Report only findings: no summary of the diff, no list of what passed. Report test findings under their own `### Tests` sub-heading."
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches and ADR violations can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Give each finding its `file:line`. Skip anything tooling enforces. Report only findings: no summary of the diff, no list of what passed. Report test findings under their own `### Tests` sub-heading."
 
 **Spec sub-agent prompt** should include:
 
 - Both diff commands and the commit list.
 - The path of the spec (and of its parent spec or plan), with a line saying its `<!-- claude: … -->` comments are instructions to follow, and the paths of any `assets/` images it embeds (open them when a requirement is about how something looks).
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Report only findings: no summary of the diff, no list of what passed."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding, and give its `file:line` when it has one. Report only findings: no summary of the diff, no list of what passed."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
@@ -72,10 +72,36 @@ End it with a one-line summary: total findings per axis, and the worst issue _wi
 ### 6. Write back to the notebook
 
 1. `nb.write` the full report to `projects/<slug>/plans/<plan-slug>/reviews/YYYY-MM-DD-<topic>.md`
-   (frontmatter `type: review`, `project`, `plan`, `created`, and `spec:` or `ticket:` when there is one).
+   (frontmatter `type: review`, `project`, `plan`, `created`, `spec:` or `ticket:` when there is one, and
+   the number of findings as `hard: <n>` and `soft: <n>`, which slate shows with a code review). **Hard**: hard
+   Standards violations, and spec requirements missing, partial or wrong. **Soft**: everything else.
 2. **Board**: hard violations → a `## Fixes` checklist on the review page, one plain `- [ ] Fix: <one-line finding>` each, and frontmatter `status: awaiting-you` (the review is one card; its progress counts the fixes). Judgement-call smells get no line. Zero hard violations → `status: done` + `done:`, say so. When every fix is ticked, `nb.status(review, done)`.
 3. **In chat**, say only: the one-line summary, every finding in one line each (`file:line` and what's wrong), under its axis: Spec findings, hard violations, then judgement calls, marked as such; and the review page's path. The quotes and detail are on the page. No page (the space isn't available) → the full report goes in chat instead.
 4. If invoked from `build`, fixes are committed on top from those lines (open the page for a finding that needs its detail); re-run this skill after fixes.
+
+### 7. Findings on the code review page
+
+Only when the project's `_config.md` row has `Code review` `on`, and what was reviewed is a ticket, or a plan built
+without tickets, that has a code review page (`type: code-review`, its `page:` is that ticket or plan). Called from
+`build`, leave this step to it: the page comes later, and `build` does this step then (its §6).
+
+Each finding that isn't fixed, hard or soft, becomes a comment there for the user to decide on, at the end of
+`## Comments`, one `nb.edit` each:
+
+```markdown
+- [ ] `src/a.ts:12` check: soft: What is wrong and what you'd do, in one or two sentences.
+  > the line it is on
+  at: <review_head, as a full sha>
+```
+
+- The mark is exactly `check: hard:` or `check: soft:`, after the location, with the text on the same line.
+- The line number is the one in `review_head` (`git show <review_head>:src/a.ts`), and the `>` line what it says there.
+  A removed line is `` `src/a.ts:-7` ``, with `at:` the full `review_base`. About no one line → `` `src/a.ts` ``, or no
+  location for the whole change, and no `>`.
+- One that is there already, ticked or not, with its `check:` or without (the user kept it), isn't written again,
+  also when its line has moved.
+- Never tick, reword or remove a comment that is there. The user keeps a finding, which makes it their comment,
+  or dismisses it.
 
 ## Why two axes
 

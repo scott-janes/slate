@@ -370,6 +370,66 @@ describe("Settings → Agents", () => {
     expect(document.querySelector('[data-setting="sw skills folder"]')).toHaveTextContent("optional: empty uses the skills slate ships");
   });
 
+  it("Code review: what reviews open in, saved beside what is there", async () => {
+    const backend = await openAgents();
+    const group = screen.getByRole("group", { name: "Code review" });
+    const opens = within(group).getByLabelText("Open reviews in");
+    expect(opens).toHaveValue("hunks");
+    expect(within(group).getByRole("group", { name: "Language servers" })).toBeInTheDocument();
+    await userEvent.selectOptions(opens, "The last one you used");
+    await waitFor(() => expect(backend.of("save_settings")).toHaveLength(1));
+    expect(backend.of("save_settings")[0].args.settings).toMatchObject({ code_review: { view: "by-file", open_in: "last" } });
+    expect(opens).toHaveValue("last");
+  });
+
+  it("the Tour: over how many lines a change opens in it, and whether builds write one", async () => {
+    const backend = await openAgents();
+    const saved = () => backend.of("save_settings").map((c) => (c.args.settings as { code_review: unknown }).code_review);
+    const group = within(screen.getByRole("group", { name: "Code review" }));
+    const over = group.getByLabelText("Open in Tour when a change is big");
+    expect(over).toHaveValue(300);
+    await userEvent.clear(over);
+    await userEvent.type(over, "0");
+    await userEvent.tab();
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large: 1 }));
+    expect(over).toHaveValue(1);
+
+    await userEvent.click(group.getByRole("checkbox", { name: "Open big changes in Tour" }));
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large: 1, large_in_tour: false }));
+    expect(over).toBeDisabled();
+    await userEvent.click(group.getByLabelText("Build writes the tour"));
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ large_in_tour: false, tour: false }));
+    await userEvent.selectOptions(group.getByLabelText("Open reviews in"), "Tour");
+    await waitFor(() => expect(saved().at(-1)).toMatchObject({ open_in: "tour", tour: false }));
+  });
+
+  it("Language servers: what is found, another command and a switch, saved and read back", async () => {
+    const backend = await openAgents({ serverPaths: { "rust-analyzer": "/opt/bin/rust-analyzer", "my-svelte": "/opt/bin/my-svelte" } });
+    const row = (name: string) => document.querySelector(`[data-setting="${name}"]`) as HTMLElement;
+    await waitFor(() => expect(row("svelteserver")).not.toBeNull());
+    expect(row("rust-analyzer")).toHaveTextContent(".rs files. /opt/bin/rust-analyzer");
+    expect(row("svelteserver")).toHaveTextContent("not found");
+    const command = screen.getByLabelText("svelteserver command");
+    expect(command).toHaveAttribute("placeholder", "svelteserver --stdio");
+    const saved = () => (backend.of("save_settings").at(-1)!.args.settings as { code_review: unknown }).code_review;
+
+    await userEvent.type(command, "my-svelte --stdio");
+    await userEvent.tab();
+    await waitFor(() => expect(row("svelteserver")).toHaveTextContent(".svelte files. /opt/bin/my-svelte"));
+    expect(row("svelteserver")).not.toHaveTextContent("not found");
+    expect(saved()).toEqual({ view: "by-file", servers: { svelteserver: { command: "my-svelte --stdio", off: false } } });
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Use rust-analyzer" }));
+    await waitFor(() => expect(screen.getByLabelText("rust-analyzer command")).toBeDisabled());
+    expect(saved()).toMatchObject({ servers: { "rust-analyzer": { command: "", off: true } } });
+
+    // Put back as it comes: nothing of it is kept.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Use rust-analyzer" }));
+    await userEvent.clear(screen.getByLabelText("svelteserver command"));
+    await userEvent.tab();
+    await waitFor(() => expect(saved()).toEqual({ view: "by-file", servers: {} }));
+  });
+
   it("Connect lists each check; a fix shows its exact command and runs only once confirmed; Check again looks again", async () => {
     const backend = await openAgents();
     const connection = await screen.findByRole("list", { name: "Claude Code connection" });
@@ -624,6 +684,44 @@ describe("Settings → Agents", () => {
     await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: {} } } }));
     expect(screen.getByTestId("step-reset-grill")).toBeDisabled();
     expect(within(table).getByLabelText("Grill agent")).toHaveValue("claude");
+  });
+
+  it("the Tour's row is the agent that built it, or Claude Code with a model, and says where the code goes", async () => {
+    // Not the default agent, which another step would run.
+    const settings = { ...defaultSettings(), agents: { ...defaultAgents(), default: "opencode" as const } };
+    const backend = await openAgents({ agentPaths: { claude: "/c/claude", opencode: "/c/opencode" }, settings });
+    const agent = await screen.findByLabelText("Tour agent");
+    const note = () => screen.getByTestId("step-tour-note").textContent;
+    const SENT = "The change's code, its ticket and the builder's notes are sent to this model's provider.";
+    expect(agent).toHaveValue("");
+    expect(within(agent).getAllByRole("option").map((o) => o.textContent)).toEqual(["The agent that built it", "Claude Code"]);
+    expect(screen.queryByTestId("step-model-tour-select")).toBeNull();
+    expect(screen.getByTestId("step-reset-tour")).toBeDisabled();
+    expect(note()).toContain("Not OpenCode or T3 Code");
+    expect(note()).not.toContain(SENT);
+
+    await userEvent.click(screen.getByRole("button", { name: "Who writes it" }));
+    expect(agent).toHaveFocus();
+    await userEvent.selectOptions(agent, "Claude Code");
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { tour: { agent: "claude", model: "" } } } } }));
+    expect(note()).toContain(SENT);
+    const model = await screen.findByTestId("step-model-tour-select");
+    await waitFor(() => expect(model).toBeEnabled());
+    const haiku = within(model).getAllByRole<HTMLOptionElement>("option").at(1)!.value;
+    await userEvent.selectOptions(model, haiku);
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: { tour: { agent: "claude", model: haiku } } } } }));
+
+    await userEvent.click(screen.getByTestId("step-reset-tour"));
+    await waitFor(() => expect(backend.of("save_settings").at(-1)!.args).toMatchObject({ settings: { agents: { steps: {} } } }));
+    expect(agent).toHaveValue("");
+  });
+
+  it("another agent that config.toml has for the Tour is said to write none", async () => {
+    const settings = { ...defaultSettings(), agents: { ...defaultAgents(), steps: { tour: { agent: "opencode" as const, model: "" } } } };
+    await openAgents({ agentPaths: { claude: "/c/claude" }, settings });
+    expect(await screen.findByLabelText("Tour agent")).toHaveValue("opencode");
+    expect(screen.getByTestId("step-tour-note")).toHaveTextContent("OpenCode writes no tours");
+    expect(screen.queryByTestId("step-model-tour-select")).toBeNull();
   });
 
   it("T3 Code's model picker offers each provider's models, and types one for a provider with no list", async () => {

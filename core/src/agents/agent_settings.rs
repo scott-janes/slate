@@ -19,7 +19,9 @@ pub struct AgentCommands {
 
 /// One sw step's agent and model (`[agents] steps`, keyed by
 /// [`SwCommand::name`](crate::claude::SwCommand::name)): Settings → Agents' per-step row. A step with no
-/// row runs [`AgentsSettings::default`]'s agent.
+/// row runs [`AgentsSettings::default`]'s agent. `tour`
+/// ([`TOUR_STEP`](super::TOUR_STEP)) is no sw step: see
+/// [`AgentsSettings::tour_writer`].
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StepChoice {

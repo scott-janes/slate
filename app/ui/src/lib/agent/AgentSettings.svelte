@@ -9,11 +9,13 @@
   // a fix slate can't run is shown to copy. A failed fix is a toast, then
   // Connect looks again. Detection only reads. Projects: each project of
   // the window's Space with its repo (`_config.md`), Browse… and
-  // Clear. OpenCode's settings show only when it is found or one is set.
+  // Clear. What code reviews go by is `CodeReviewSettings.svelte`.
+  // OpenCode's settings show only when it is found or one is set.
   import { onMount } from "svelte";
   import { type AgentKind, type AgentTerminal, type AgentsSettings, type AgentsView, type ConnectStatus, type ModelOptions, type OpensIn, type ProjectRepo, type Settings, api } from "../api";
   import { message } from "../pageSession.svelte";
   import SettingRow from "../SettingRow.svelte";
+  import CodeReviewSettings from "./CodeReviewSettings.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import StepSettings from "./StepSettings.svelte";
   import { agentLong, placeOf } from "./names";
@@ -248,7 +250,7 @@
         </SettingRow>
       {/if}
     {/each}
-    <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it." for="setting-idle">
+    <SettingRow label="End idle sessions after" help="A plan's live session ends when idle this long (or when slate quits); the next run resumes it. A code review's language server that nobody asks anything for as long stops too, until you next hover." for="setting-idle">
       <input
         id="setting-idle"
         class="field w-20"
@@ -331,6 +333,8 @@
 </fieldset>
 
 <StepSettings settings={agentsSettings} modelOptions={modelOptions} {save} refresh={refreshModels} />
+
+<CodeReviewSettings {settings} {onsave} {report} />
 
 {#if space}
   <fieldset>

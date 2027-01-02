@@ -30,7 +30,7 @@ is `space-format/` (start at its `index.md`).
   claimed by another computer (`claim.rs`) says which (`on`); a
   guarded card loses its `run` and carries `guard`, with its reason,
   and so do a plan card's ticket rows and `NextStep`), each Awaiting you card's `action` (`ActionKind`: answer,
-  approve, review, open, from type and stage, with its label), `approve_spec`
+  approve, review, code-review, open, from type and stage, with its label; `code_review.rs` gives the code-review one), `approve_spec`
   (`status: todo`, `stage: ready`), `set_page` (moves one in its
   frontmatter `status:`, an old `state:` line rewritten first; `done:` on Done;
   `priority:`; a grill round refused) and `add_page_card` (the Board's `a`),
@@ -135,7 +135,8 @@ is `space-format/` (start at its `index.md`).
   `feat/<plan topic>-<NN>-<ticket topic>`), off the base on trunk or its
   blocker's branch on stacked, reused once made, for a ready ticket only;
   `exclude` writes `.worktrees/` to the repo's `info/exclude` once, `list`
-  reads `git worktree list`; `Space::sweep_worktrees` removes each one
+  reads `git worktree list` (a code review's `review-<sha>` is on no branch, so
+  not in it); `Space::sweep_worktrees` removes each one
   whose branch is merged into the base (`git branch --merged`) and whose
   ticket (found from the folder name in any plan) is Done, with its
   branch, keeping (and reporting, `WorktreeSweep`) one with uncommitted
@@ -159,7 +160,8 @@ is `space-format/` (start at its `index.md`).
   why not).
 - `project_map.rs` is the `_config.md` project map's table, found and
   edited in one place (`MapTable::find`: the first table with repo and
-  slug columns, other tables skipped; `slugs`, `with_repo`), for
+  slug columns, other tables skipped; where its `Review gate` and `Code
+  review` columns are; `slugs`, `with_repo`), for
   `repo_status.rs` and `run_project.rs`.
 - `agents.rs` is the agent runner's rules (no processes): `[agents]`
   settings (per-step agent and model in `steps`, keyed by
@@ -309,7 +311,125 @@ is `space-format/` (start at its `index.md`).
   Board (`page_board_gated` → `linked_page_cards_gated`: such a card gets
   `blocked_run`, `REVIEW_FIRST`, instead of `run`), Run and the run
   buttons' label (`next_step_gated`) and Copy for agent
-  (`for_claude_gated`: `ForClaudeError::ReviewFirst`).
+  (`for_claude_gated`: `ForClaudeError::ReviewFirst`). A ticket waiting for
+  its code review isn't held.
+- `code_review.rs` is code reviews: the tickets and plans in Awaiting you
+  with a `review_head:` whose project has `Code review` on
+  (`Space::code_reviews`, each a `CodeEntry` with its plan and
+  `ReviewRange`), their cards' action (`mark_code_reviews`, which every
+  read of linked cards goes through) and opening one (`Space::code_review`:
+  the entry, a `CodeDiff`, the repo found as a run finds it, and the
+  `ReviewPage`). `code_review/page.rs` is the text of the review's own Page
+  (`type: code-review`): `read` its comments and viewed files, `apply` one
+  `ReviewEdit` (comment, reply, keep, dismiss, resolve, viewed) to its own
+  lines. What the user types is escaped and indented, so it can't be another comment or a
+  heading, and a comment is named by its line and a hash of what it says.
+  `code_review/edits.rs` finds that Page by what it is of, makes it when a
+  build didn't, and writes it (`Space::code_review_page`,
+  `Space::edit_code_review`). Which comments hold up Approve is on each
+  (`Comment::blocking`: open, and no `NBD:`), so the UI reads no prefix; a
+  finding of check's (`Comment::check`, hard or soft) does not until the user
+  keeps it, which leaves its id as it is;
+  `code_review/approve.rs` (`Space::approve_code_review`) moves the ticket or
+  plan to Done through `set_page`'s own write, refused when the commits or
+  the blocking comments aren't those the user was shown (`Seen`).
+  `code_review/changes.rs` is Request changes: `Space::changes` says what would
+  be sent (or why not) and writes nothing, `Space::request_changes` writes the
+  note and `head:` on the review's Page, then the ticket to Doing. What goes to
+  the agent is on each comment (`Comment::for_agent`: open, the last word the
+  user's). After a round `Space::code_review` shows what is new since
+  (`head..review_head`, `Round`), or the whole change when asked; Approve and
+  Request changes go by the entry's range in both. `code_review/anchor.rs`
+  says where the lines commented on are now (`Anchor`: here, elsewhere,
+  outdated), through the hunks from each comment's `at:` (`diff::moved`), and
+  which viewed files are unchanged since their tick. It writes nothing, and
+  reads each pair of commits once, only the commented files, at most 40 pairs.
+  `code_review/report.rs` finds check's report on the ticket or plan
+  (`Space::check_report`) and reads the counts in its frontmatter.
+  `code_review/commits.rs` is By commit: `Space::code_review_commits` lists the
+  range's commits and the one each comment belongs to (`homes`, found with the
+  same anchors, one commit at a time as the change shown; `held` is a line the
+  UI wants to stay at), `Space::code_review_commit` what one changed, refused
+  for a commit that isn't of the range. `code_review/settings.rs` is
+  `[code_review]` in `config.toml` (`CodeReviewSettings`: `view`, by file or by
+  commit, `open_in` and `last_style`, the style a review opens in, where an
+  unknown one is Hunks, `large_in_tour` and `large`, over how many changed lines
+  it opens in Tour, `tour`, whether builds are asked for one, and `servers`, what was changed of a language server), a field of
+  `Settings`. `code_review/tour.rs` is the tour a build wrote on the review's
+  Page: `read` parses a Page's `## Tour` (nothing in it is an error),
+  `shown` finds what each step covers in the change shown, its lines followed
+  from the step's `at:` by the same reading of commits as the comments
+  (`anchor.rs`' `Read`), and `Space::with_tour` is the one place that decides
+  what a build's prompt (`ForClaude::tour`, `AskTour`) asks for: nothing, the
+  tour, or with another model set (`AgentsSettings::tour_writer`, `tour` in
+  `[agents] steps`) the builder's notes (`code_review/notes.rs`). That model's
+  tour is three files: `tour/prompt.rs` is what it is given (ticket, notes and
+  change, each between lines with a random mark that is nowhere in them),
+  `tour/answer.rs` what is taken of its answer (steps whose refs all reach a
+  hunk, written anew as prose, lists and code, so that nothing else can come
+  with them), and `tour/job.rs` the whole: `Space::tour_due` says when slate
+  starts one by itself (built here, once per commit: `RunLog::claim_tour`, a
+  file beside the run log), `tour_job` what to ask (in a later round only the
+  steps whose hunks changed and new hunks; nothing when there are none, and
+  at most 300 KB), and `write_tour` puts the steps on the Page, in its newest
+  text, if the commit is still the one under review. `agents/tour_writer.rs`
+  is the command line, with every tool off and only for Claude Code, and what
+  its answer or its failure is.
+  `code_review/checkout.rs` (`Space::code_review_head`) gives the
+  language servers the changed files as they are at the last commit, and the
+  root of a checkout at it: the ticket's worktree, else the repo's folder,
+  else none. Uncommitted changes don't rule one out. With none, and a server
+  that would run (`lsp::has_server`), `code_review/worktree.rs` makes one
+  (`Space::review_worktree`): `.worktrees/review-<sha>`, detached, with the
+  repo's hooks off. One that git lists there, on no branch and at that commit,
+  is used again; anything else of that name is left as it is, and the review
+  opens with no hover. `Space::remove_review_worktrees`, after Approve, removes
+  those at the commits the ticket and the review's Page name, except one with
+  uncommitted changes or at the head of another review that waits in the Space.
+  Making and removing take turns.
+  Such a Page is never a card (`page_cards.rs`),
+  holds no tasks (`cards.rs`) and isn't in REVIEW's list (`review.rs`).
+- `lsp.rs` is the language servers, for hover and go to definition in a code
+  review. `Servers` is those running: one process per checkout, commit and
+  command, held by the windows whose open review uses it (`open`, `close`,
+  `stop_all`), started again once when it ends by itself and then given up
+  until slate quits. `stop_idle` stops those asked nothing for Settings' idle
+  minutes, which the next question starts again; `leave` ends those in a
+  checkout about to be removed, in every window, and waits until they are
+  gone. A window can only ask about the files `open` was given for
+  it, and those its definitions opened (`hover`, `definition`), which the
+  server is told from git's text (`didOpen`); other files it reads from disk,
+  which uncommitted changes make differ. `lsp/table.rs` is the built-in
+  servers by extension with the user's settings over them, and where a program
+  may come from: never a folder relative to slate's, one in the checkout or a
+  `node_modules`,
+  also not on the server's own `PATH`. It also has the options that keep a
+  server from running or loading the repository's code. What is left: a server
+  reads the repository's own settings, and those of `cargo` or `go`, which it
+  starts, can name programs; TypeScript is taken from the repository when none
+  is installed beside the server. `lsp/client.rs` is one process (in a group of
+  its own on Unix, ended with what it started) and its requests, each with a
+  time limit; `lsp/framing.rs` the messages, of bounded size; `lsp/hover.rs`
+  turns what it says into code and plain text. `lsp/definition.rs` reads where
+  a symbol is defined: only a `file://` URI of a file really inside the
+  checkout (by its name first, then with links followed) becomes a path.
+  `Servers::definition` takes the first of those that is in the review's last
+  commit, with its text from git (`code_diff::text_at`), and lets the window
+  ask about that file too when the same server answers for it; else it says
+  `Outside` or `Unknown`, never a path.
+- `code_diff.rs` is what two commits differ by (`changes`; `changes_in` only
+  some files, `changed_paths` only their names): the files
+  (added, modified, deleted, renamed) with both texts, hunks from
+  `diff.rs`, or why there is no text (`NoText`). It reads commits only,
+  never the working tree, and blobs by the ids git listed, so no path
+  reaches git; a SHA from a Page is a `Sha` (7 to 64 hex digits) first.
+  External diffs and textconv are off, and sizes are capped.
+  `code_diff/file.rs` (`text_at`) reads one file at a commit: its path, which
+  must be a plain one from the root, is looked up literally with `ls-tree`, and
+  the blob found read; a symlink, submodule, binary or big file is refused.
+  `code_diff/commits.rs` is the range commit by commit (`commits`, oldest
+  first, at most 200; `commit_changes` against the first parent, or the empty
+  tree for a history's first; a merge has no files).
 - `pipeline.rs` is a plan's pipeline (`Space::pipeline`: seven `StageId`s
   idea→done, each with a `StageState` and its Pages), its stack
   (`Space::stack`: tickets after their `blocked_by`, with depth, missing
@@ -525,7 +645,8 @@ is `space-format/` (start at its `index.md`).
     start, once a day on the idle timer's thread and when a changed ticket
     is Done, off-thread and never two at once (one asked meanwhile runs
     after); what it kept for uncommitted changes is one toast, what failed
-    an error toast.
+    an error toast. `review_approved` does the same for a code review's own
+    worktrees.
   - `ticket_runs.rs` `TicketRuns`, the plans' parallel and continuous
     runs under way (in `State`, lost on quit): `start` starts what core's
     `tickets_to_start` says (a parallel run's tickets as
@@ -559,6 +680,34 @@ is `space-format/` (start at its `index.md`).
     there, off the main thread: for a Space just reviewed in, for every
     Space at start and every five minutes (older reviews move over so), and
     for one that has just got a remote.
+  - `lsp.rs` hover and go to definition in code reviews (`open_code_servers`,
+    `close_code_servers`, `code_hover`, `code_definition`) and Settings' list (`language_servers`). `State::servers`
+    has the servers by window label: closing a window or switching its Space
+    lets go of its own, quitting ends all. What waits for a server runs on a
+    thread of its own (`spawn_blocking`).
+  - `code_review.rs` REVIEW's code reviews (`code_reviews`, `code_review`,
+    `code_review_commits`, `code_review_commit`), async commands: they read every card or run git; and the review's own
+    Page (`code_review_page`, `edit_code_review`, which returns it as it is
+    after). `approve_code_review` writes as the Board's `set_page` does, so the
+    watcher's batch moves runs, worktrees and windows on as for that.
+  - `tour.rs` `Tours`, the code reviews' tours that another model writes: one
+    at a time, off the watcher's thread, started by a batch of changes, at
+    slate's start (`look_for_tours`, for what was built while it was closed)
+    and by `write_code_tour`. The program runs through `crate::agent::ask` in
+    an empty temp folder, for at most 10 minutes, and ends when another commit
+    is to be reviewed, the Page no longer waits for its review (approved, sent
+    back or moved by hand), or slate quits. It is in no run log, session or
+    activity.
+    Why one failed is kept until slate quits (`code_tour`); the `code-tour`
+    event says to ask again.
+  - `review_run.rs` Request changes' run (`request_code_changes`), beside
+    `prepare_run`'s: the ticket's own session in its worktree, else its plan's
+    in the repo, always in a terminal (T3 Code: headless). Everything that can
+    refuse it comes before the writes; after them, a session that is open
+    (agent activity) or an agent that doesn't start gives the prompt back
+    (`ChangesSent::held`). Last of what can refuse it is its claim
+    (`claim_page`), which moves the ticket to Doing by itself and is given
+    back when what came in with it stops the round.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),
@@ -637,7 +786,8 @@ is `space-format/` (start at its `index.md`).
   confirmed, and the password is never kept. git's syncs use the system's
   `ssh`.
 - `app/src/agent/` runs agents: `process.rs` the `ProcessRunner` trait
-  (faked in its tests by `fake.rs`) and `RealRunner`; `runs.rs`
+  (faked in its tests by `fake.rs`) and `RealRunner`; `ask.rs` asks a program one
+  thing on its stdin, with a limit to its time and output; `runs.rs`
   `AgentRuns` (one live process per plan — Claude's stream-json one
   lives between its messages, OpenCode and T3 Code run one process per
   message, and a live T3 run's launcher exits once the server names the
@@ -928,7 +1078,73 @@ is `space-format/` (start at its `index.md`).
   `ctx.review`; `Review.svelte` the diff with the hunk float and History;
   `rows.ts` side-by-side/inline rows with word highlights from
   `lib/diff.ts`; `keys.ts` the hunk/file/history key tables) and
-  `lib/sidebar/ReviewSidebar.svelte` (Changed / History, Push).
+  `lib/sidebar/ReviewSidebar.svelte` (Changed / History, Push). Code
+  reviews are `lib/review/code/`: `codeStore.svelte.ts` `CodeStore` as
+  `ctx.code` (the entries, the one open, the file, hunk and line in hand,
+  the folds and gaps, the review's Page, the comment box and its drafts;
+  edits go one at a time, and when the Page changes outside only it is
+  read again), `CodeReview.svelte` (loaded the first time one opens; shown in
+  `Review.svelte` while one is open and no commit or Conflict Compare is
+  over it), `FileList.svelte`, `CodeFileDiff.svelte` a file,
+  `CodeRows.svelte` its rows, inline or side by side (`code.split`; from
+  `rows.ts`, drawn in parts near the screen by `Lazy.svelte`; comments stand
+  between parts, always drawn), `CodeText.svelte` a line's text,
+  `highlight.svelte.ts` its colours (the preview's Shiki, by extension, a few
+  lines at a time once a file is drawn; a big file stays plain),
+  `segments.ts` which rows show, how high they are and which line each is (a
+  line is always counted by its inline row; `pairOf` is its row side by side),
+  `threads.ts` where each comment shows (`threadsOf`: by core's `anchors`, one
+  made since the review was opened by its commit and quote), `Threads.svelte`,
+  `Thread.svelte`, `CommentBox.svelte` (`nit.ts`: its `NBD:`) and `Viewed.svelte`, `keys.ts`.
+  `approval.svelte.ts` (`code.approval`) is Approve, with what the user was
+  shown when they asked, `Approve.svelte` its question over open comments.
+  `round.svelte.ts` (`code.round`) is the range shown, since the last review or
+  whole, and the place in it that is kept from one to the other.
+  `findings.ts` (`code.findings`) is check's findings: which wait, Keep and
+  Dismiss; `FileList.svelte` links to its report.
+  `commits.svelte.ts` (`code.commits`) is By commit: the commits, which are
+  open, and the files of those, which are then `code.files` (one list over the
+  commits, so keys, folds and boxes work on it as by file; `code.keyOf` tells
+  the same file of two commits apart). A commit is read when it is opened; the
+  keys open the next one. `CommitList.svelte` draws them. Whether it is on is
+  kept in the settings (`CodeDeps.setByCommit`).
+  `hovers.svelte.ts` (`code.hovers`) is hover: it has the servers started and
+  stopped, asks once a symbol when the mouse rests on it, and says once what
+  is missing. `symbol.ts` finds the word under the mouse and its column,
+  `HoverTip.svelte` draws the answer as text. By commit, a file is asked about
+  only when it reads as it does at the last commit.
+  `definitions.svelte.ts` (`code.definitions`) is go to definition: the symbol
+  in hand for `gd`, and the files opened, each from the one before.
+  `FileView.svelte` draws one (`partsOf` in `segments.ts`, `Lazy.svelte`) over
+  the review, which stays mounted under it, only unseen, so Back has nothing to
+  put back; `keys.ts`' `FILE_KEYS` run while one is open.
+  `styles.svelte.ts` (`code.styles`) is the style: Diff, all of the above,
+  Hunks or Tour. All go by the store's file, hunk and row in hand, so a switch stays
+  there; `choose` is the user's choice, which the settings keep as the last
+  used (`CodeDeps.opensIn`, `styleUsed`), `show` only goes there (`f`).
+  `hunks.svelte.ts` (`code.hunks`) is Hunks: every change of `code.files` in the
+  order of `order.ts` (source, tests, docs, told from the path), the one in
+  hand, the verdicts (in memory by Page and last commit, a hunk known by its
+  path, place and text), undo and the summary. The store's moves go through it
+  while it shows. `HunksView.svelte` draws one hunk with `CodeRows.svelte`, given
+  the lines `around` it (`aroundHunk` in `segments.ts`), under `HunkStrip.svelte`;
+  `HunksSummary.svelte` is after the last. A saved comment goes on to the next
+  hunk (`commented`).
+  `tour.svelte.ts` (`code.tour`) is Tour: its `stops` are the steps, each with
+  its hunks of `code.hunks`, then those in none. `hunks.all` follows that order,
+  and `hunks.groups` is what shows by file: the hunk in hand, or a step's.
+  `TourView.svelte` has what a step says (`prose.ts` splits it, `Prose.svelte`
+  draws it as text only) beside its changes; `HunkFile.svelte` (one file's),
+  `Bar.svelte` and the summary are both styles'.
+  `tourWriter.svelte.ts` (`code.writer`) is a tour that another model writes:
+  being written or failed, each failure told once, and **Write the tour**, which
+  the Tour shows when there is none. It does nothing while the builder writes
+  them. A tour that changed on the Page (`ReviewPage.tour_mark`) is read again
+  with no new commits, and what is in hand stays.
+  `changes.svelte.ts` (`code.changes`) is Request changes: `RequestChanges.svelte`
+  its box, and `CopyPrompt.svelte` (in `Review.svelte`, as the code review is
+  closed by then) the prompt when no agent was started.
+  `ctx.reviewCode(path)` opens one from anywhere.
 - **Pipeline and stack** are `lib/plan/PlanViews.svelte` (the Board's
   `i`/`s`, filling the view like a grill round; `plan_pipeline`,
   `plan_stack`), the repo status line on ticket cards and stack rows is

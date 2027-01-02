@@ -12,16 +12,18 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::claude::{ForClaude, SwCommand};
+use crate::claude::{AskTour, ForClaude, SwCommand};
 use crate::spaces::Space;
 
 mod agent_settings;
 mod apps;
 mod terminals;
+mod tour_writer;
 pub use crate::platform::{child_path, extra_bin_dirs, find_program};
 pub use agent_settings::{AgentCommands, AgentsSettings, RunModeDefault, StepChoice, T3Output};
 pub use apps::{AppSession, OpensIn, app_new_session, app_session, link_handler, open_link};
 pub use terminals::{Terminal, terminal_commands, wezterm_list, wezterm_spawn, wezterm_start};
+pub use tour_writer::{TOUR_STEP, tour_answer, tour_command};
 
 /// The frontmatter key an older `plan.md` held its agent session in
 /// (moved to the run store by `crate::agent_session`).
@@ -331,7 +333,7 @@ pub fn prompt_for(
 ) -> Result<String, AgentError> {
     prompt_with(
         agent,
-        next.command,
+        next,
         &next.file.display().to_string(),
         settings,
         home,
@@ -339,28 +341,38 @@ pub fn prompt_for(
     )
 }
 
-/// [`prompt_for`] with any `argument` the sw skills take for a Page: Copy
-/// for agent gives its `slate://` link.
+/// [`prompt_for`] with the Page named as `page`, in any way the sw skills
+/// take one: Copy for agent gives its `slate://` link.
 pub fn prompt_with(
     agent: AgentKind,
-    command: SwCommand,
-    argument: &str,
+    next: &ForClaude,
+    page: &str,
     settings: &AgentsSettings,
     home: &Path,
     bundled_skills: Option<&Path>,
 ) -> Result<String, AgentError> {
     match agent {
-        AgentKind::Claude => Ok(format!("/sw:{} \"{argument}\"", command.name())),
+        AgentKind::Claude => Ok(format!(
+            "/sw:{} {}",
+            next.command.name(),
+            next.arguments(page)
+        )),
         AgentKind::OpenCode | AgentKind::T3 => {
             let skill = skills_folder(settings, home, bundled_skills)
                 .ok_or(AgentError::NoSkills {
                     agent: agent.label(),
                 })?
-                .join(command.name())
+                .join(next.command.name())
                 .join("SKILL.md");
             Ok(format!(
-                "Read the skill at {} and follow it, with the argument \"{argument}\".",
-                skill.display()
+                "Read the skill at {} and follow it, with the argument{} {}.",
+                skill.display(),
+                if next.review.is_some() || next.tour != AskTour::Nothing {
+                    "s"
+                } else {
+                    ""
+                },
+                next.arguments(page)
             ))
         }
     }

@@ -107,6 +107,8 @@ pub struct RunStop {
 pub enum StopWhy {
     /// A ticket it started went to this column (Blocked or Awaiting you).
     Column(Column),
+    /// A ticket it started is built and waits for the user's code review.
+    CodeReview,
     /// Nothing it started is open and its next ticket waits on this one
     /// (outside the run, or one that failed to start).
     WaitsOn(String),
@@ -116,6 +118,13 @@ impl std::fmt::Display for RunStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let column = match &self.why {
             StopWhy::WaitsOn(id) => return write!(f, "Run stopped: {} waits on {id}", self.id),
+            StopWhy::CodeReview => {
+                return write!(
+                    f,
+                    "Run stopped: {} is built and waits for your code review",
+                    self.id
+                );
+            }
             StopWhy::Column(Column::Blocked) => "Blocked",
             StopWhy::Column(Column::AwaitingYou) => "Awaiting you",
             StopWhy::Column(Column::Doing) => "Doing",
@@ -312,7 +321,11 @@ impl Space {
         let hit = started.iter().filter_map(at).find_map(|t| {
             matches!(t.column, Column::Blocked | Column::AwaitingYou).then(|| RunStop {
                 id: t.id.clone(),
-                why: StopWhy::Column(t.column),
+                why: if self.awaits_code_review(&t.path) {
+                    StopWhy::CodeReview
+                } else {
+                    StopWhy::Column(t.column)
+                },
             })
         });
         if hit.is_some() {
@@ -401,6 +414,9 @@ impl Space {
             match t.column {
                 Column::Done => return Err(format!("{} is Done already", t.id)),
                 Column::Blocked => return Err(format!("{} is Blocked: unblock it first", t.id)),
+                Column::AwaitingYou if self.awaits_code_review(&t.path) => {
+                    return Err(format!("{} waits for your code review", t.id));
+                }
                 Column::AwaitingYou => {
                     return Err(format!("{} is Awaiting you: answer it first", t.id));
                 }

@@ -26,6 +26,7 @@ desktop = [
     "dep:tauri-plugin-notification",
     "dep:tauri-plugin-updater",
     "dep:arboard",
+    "dep:tempfile",
 ]
 
 [build-dependencies]
@@ -56,6 +57,8 @@ rand = "0.10"
 rpassword = "7"
 russh = { version = "0.67", default-features = false, features = ["ring", "rsa"] }
 arboard = { version = "3.7.0", optional = true, default-features = false, features = ["wayland-data-control"] }
+# The empty folder a tour's writer runs in (`src/app/tour.rs`).
+tempfile = { version = "3.27.0", optional = true }
 
 [dev-dependencies]
 # Signs the update tests' releases with a throwaway key.

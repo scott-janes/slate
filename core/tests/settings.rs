@@ -3,6 +3,10 @@
 
 mod support;
 
+use std::collections::BTreeMap;
+
+use slate_core::code_review::{CodeReviewSettings, CodeView, OpenIn, ReviewStyle};
+use slate_core::lsp::ServerSettings;
 use slate_core::semantic::SemanticSettings;
 use slate_core::session::AppMode;
 
@@ -52,6 +56,21 @@ fn custom() -> Settings {
             ..SemanticSettings::default()
         },
         updates: Default::default(),
+        code_review: CodeReviewSettings {
+            view: CodeView::ByCommit,
+            open_in: OpenIn::Last,
+            last_style: ReviewStyle::Diff,
+            large_in_tour: false,
+            large: 500,
+            tour: false,
+            servers: BTreeMap::from([(
+                "gopls".to_string(),
+                ServerSettings {
+                    command: "gopls -remote=auto".to_string(),
+                    off: true,
+                },
+            )]),
+        },
     }
 }
 
@@ -93,6 +112,15 @@ fn without_a_config_file_the_settings_are_the_defaults() {
             semantic: SemanticSettings {
                 enabled: false,
                 ..SemanticSettings::default()
+            },
+            code_review: CodeReviewSettings {
+                view: CodeView::ByFile,
+                open_in: OpenIn::Hunks,
+                last_style: ReviewStyle::Hunks,
+                large_in_tour: true,
+                large: 300,
+                tour: true,
+                servers: BTreeMap::new(),
             },
             updates: Updates {
                 check: true,
@@ -141,6 +169,18 @@ mode = "write"
 
 [semantic]
 enabled = true
+
+[code_review]
+view = "by-commit"
+open_in = "last"
+last_style = "diff"
+large_in_tour = false
+large = 500
+tour = false
+
+[code_review.servers.gopls]
+command = "gopls -remote=auto"
+off = true
 "#,
     );
 
@@ -363,7 +403,16 @@ fn settings_cross_the_ipc_boundary_as_json_with_the_toml_names() {
             "startup": { "space": "work", "restore_session": false, "mode": "write" },
             "history": { "quiet_seconds": 60, "off": [], "auto_sync_spaces": [], "sync_without_app": false },
             "semantic": { "enabled": true, "model": "all-MiniLM-L6-v2" },
-            "updates": { "check": true, "install_without_app": true }
+            "updates": { "check": true, "install_without_app": true },
+            "code_review": {
+                "view": "by-commit",
+                "open_in": "last",
+                "last_style": "diff",
+                "large_in_tour": false,
+                "large": 500,
+                "tour": false,
+                "servers": { "gopls": { "command": "gopls -remote=auto", "off": true } }
+            }
         })
     );
     json["keys"] = keys;
@@ -524,4 +573,86 @@ fn no_space_syncs_by_itself_until_it_is_named() {
     let history = env.config().load_settings().unwrap().history;
     assert!(history.auto_sync("notes"));
     assert!(!history.auto_sync("work"));
+}
+
+#[test]
+fn a_code_review_opens_by_file_until_by_commit_is_chosen() {
+    let env = TempSpace::empty();
+    let view = || env.config().load_settings().unwrap().code_review.view;
+    assert_eq!(view(), CodeView::ByFile);
+
+    let mut settings = env.config().load_settings().unwrap();
+    settings.code_review.view = CodeView::ByCommit;
+    env.config().save_settings(&settings).unwrap();
+
+    assert!(config_text(&env).contains("[code_review]\nview = \"by-commit\"\n"));
+    assert_eq!(view(), CodeView::ByCommit);
+}
+
+#[test]
+fn code_reviews_open_in_hunks_until_diff_or_the_last_used_is_chosen() {
+    let env = TempSpace::empty();
+    let opens = || {
+        let settings = env.config().load_settings().unwrap().code_review;
+        (settings.open_in, settings.last_style)
+    };
+    assert_eq!(opens(), (OpenIn::Hunks, ReviewStyle::Hunks));
+
+    let mut settings = env.config().load_settings().unwrap();
+    settings.code_review.open_in = OpenIn::Last;
+    settings.code_review.last_style = ReviewStyle::Diff;
+    env.config().save_settings(&settings).unwrap();
+    assert!(config_text(&env).contains("open_in = \"last\"\nlast_style = \"diff\"\n"));
+    assert_eq!(opens(), (OpenIn::Last, ReviewStyle::Diff));
+
+    write_config(&env, "[code_review]\nopen_in = \"diff\"\n");
+    assert_eq!(opens(), (OpenIn::Diff, ReviewStyle::Hunks));
+    write_config(
+        &env,
+        "[code_review]\nopen_in = \"tour\"\nlast_style = \"tour\"\n",
+    );
+    assert_eq!(opens(), (OpenIn::Tour, ReviewStyle::Tour));
+}
+
+#[test]
+fn a_code_review_style_slate_does_not_know_is_hunks() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[code_review]\nview = \"by-commit\"\nopen_in = \"slides\"\nlast_style = \"slides\"\n",
+    );
+    let settings = env.config().load_settings().unwrap().code_review;
+    assert_eq!(settings.view, CodeView::ByCommit);
+    assert_eq!(settings.open_in, OpenIn::Hunks);
+    assert_eq!(settings.last_style, ReviewStyle::Hunks);
+}
+
+#[test]
+fn what_is_set_of_a_language_server_is_kept_until_it_is_put_back() {
+    let env = TempSpace::empty();
+    write_config(
+        &env,
+        "[code_review.servers.rust-analyzer]\ncommand = \"ra-multiplex\"\n\n[code_review.servers.gopls]\noff = true\n",
+    );
+    let set = |command: &str, off| ServerSettings {
+        command: command.to_string(),
+        off,
+    };
+    let mut settings = env.config().load_settings().unwrap();
+    assert_eq!(
+        settings.code_review.servers,
+        BTreeMap::from([
+            ("rust-analyzer".to_string(), set("ra-multiplex", false)),
+            ("gopls".to_string(), set("", true)),
+        ])
+    );
+
+    settings.code_review.servers.remove("gopls");
+    env.config().save_settings(&settings).unwrap();
+    assert_eq!(env.config().load_settings().unwrap(), settings);
+    assert!(!config_text(&env).contains("gopls"));
+
+    settings.code_review.servers.clear();
+    env.config().save_settings(&settings).unwrap();
+    assert!(!config_text(&env).contains("servers"));
 }

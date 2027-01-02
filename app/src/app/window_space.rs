@@ -4,7 +4,7 @@
 //! and templates here; other areas add their own `impl WindowSpace` blocks.
 
 use super::*;
-use slate_core::claude::SwCommand;
+use slate_core::claude::{ForClaude, SwCommand};
 
 /// A task line after the preview ticked or unticked it.
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -239,19 +239,25 @@ impl WindowSpace<'_> {
         step: Option<&str>,
         env: &super::AgentEnv,
     ) -> CommandResult<String> {
-        let command = match step {
-            Some(step) => SwCommand::parse(step).ok_or_else(|| format!("no sw step `{step}`"))?,
+        let all = self.config.load_settings().map_err(message)?;
+        let (settings, reviews) = (all.agents, all.code_review);
+        let next = match step {
+            Some(step) => {
+                let command =
+                    SwCommand::parse(step).ok_or_else(|| format!("no sw step `{step}`"))?;
+                let file = self.with(|space| Ok(space.path().join(path)))?;
+                ForClaude::new(command, file)
+            }
             None => {
                 let gated = self.review_gate();
                 self.with(|space| space.for_claude_gated(path, &gated).map_err(message))?
-                    .command
             }
         };
-        let settings = self.config.load_settings().map_err(message)?.agents;
+        let next = self.with(|space| Ok(space.with_tour(next, &reviews, &settings)))?;
         let prompt = |link: &str| {
             slate_core::agents::prompt_with(
-                settings.agent_for_step(command.name()),
-                command,
+                settings.agent_for_step(next.command.name()),
+                &next,
                 link,
                 &settings,
                 &env.home,

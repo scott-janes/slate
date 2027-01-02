@@ -4,7 +4,7 @@ import { tick } from "svelte";
 import type { ModeContext } from "../modes";
 import { showShortcut } from "../shortcuts";
 import type { SidebarContext } from "../sidebar/types";
-import { reviewPage, reviewPlan } from "./commands";
+import { reviewCode, reviewPage, reviewPlan } from "./commands";
 import { run } from "./leaderHandlers";
 import { leaderItem } from "./menus";
 import { fileToProject } from "./overlays";
@@ -52,6 +52,8 @@ export function sidebarContext(w: AppWindow): SidebarContext {
       return w.filed;
     },
     review: w.review,
+    code: w.code,
+    reviewCode: (path) => void reviewCode(w, path),
     insights: w.insights,
     boardView: w.boardView,
   };
@@ -91,7 +93,9 @@ export function modeContext(w: AppWindow): ModeContext {
       return w.filed;
     },
     review: w.review,
+    code: w.code,
     reviewPage: (path) => void reviewPage(w, path),
+    reviewCode: (path) => void reviewCode(w, path),
     reviewPlan: (path) => void reviewPlan(w, path),
     insights: w.insights,
     get boardColumn() {

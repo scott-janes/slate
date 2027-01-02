@@ -31,7 +31,7 @@
     sync: { section: "preview", group: "Preview", label: "Scroll sync with the editor", help: "The preview follows the editor as you scroll." },
     semantic: { section: "search", group: "Semantic search", label: "Semantic search", help: "Find Pages by meaning as well as by their words: SPC f g, then <c-s>, and Similar pages beside the open Page. Turning it on downloads a small model once; it runs on this Mac." },
     keys: { section: "keybindings", group: "Keys", label: "Keybindings", help: "The leader, leader bindings and global shortcuts: record and reset." },
-    agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills)." },
+    agents: { section: "agents", group: "Agents", label: "Agents", help: "Run Claude Code, OpenCode or T3 Code from slate: the default agent, terminal, idle sessions, per-step agent and model, the exact commands, and Connect (MCP, sw skills). Also the language servers hover in a code review asks." },
     commitQuiet: { section: "spaces", group: "History", label: "Commit after a quiet period", help: "slate commits each Space's changed Pages once nothing has changed for this many seconds (at least 5): yours as slate:, Claude's as slate (claude):." },
     notify: { section: "notifications", group: "Notifications", label: "Notify me", help: "A notification from the system when a card or task arrives in Awaiting you, in any Space. Clicking it opens it." },
     runs: { section: "notifications", group: "Notifications", label: "When an agent run finishes", help: "Also when a run slate started ends, or stops." },
@@ -261,7 +261,14 @@
       else save((n) => (n.keys = keys));
     } else if (section === "appearance" || section === "editor" || section === "preview" || section === "startup" || section === "agents" || section === "notifications") {
       const part = section;
-      save((n) => Object.assign(n, { [part]: $state.snapshot(d[part]) }));
+      save((n) => {
+        Object.assign(n, { [part]: $state.snapshot(d[part]) });
+        // Code reviews are in that section too, but for how the last one was read.
+        if (part === "agents" && n.code_review) {
+          const { view, last_style } = n.code_review;
+          n.code_review = { view, last_style };
+        }
+      });
     }
   }
   const resettable = $derived(["appearance", "editor", "preview", "startup", "keybindings", "agents", "notifications"].includes(section) && !words.length);

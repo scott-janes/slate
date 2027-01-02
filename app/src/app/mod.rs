@@ -20,6 +20,10 @@ use slate_core::board::{BoardFilter, DoneWindow, PageBoard, Plan, RecentPage, Sp
 use slate_core::capture::Capture;
 use slate_core::cards::{Card, CardEdit, OpenCounts};
 use slate_core::clock::Clock;
+use slate_core::code_diff::CodeDiff;
+use slate_core::code_review::{
+    Asked, CodeEntry, CodeReview, Held, ReviewCommits, ReviewEdit, ReviewPage, Seen,
+};
 use slate_core::filing::{Project, Unfiled};
 use slate_core::git::GitState;
 use slate_core::grill::Question;
@@ -48,16 +52,20 @@ mod board;
 mod capture;
 mod claims;
 mod cleanup;
+mod code_review;
 mod commands;
 mod history;
 mod links;
+mod lsp;
 mod own_server;
+mod review_run;
 mod settings;
 mod setup;
 mod spaces;
 mod sweep;
 mod sync;
 mod ticket_runs;
+mod tour;
 mod updates;
 mod watch;
 mod window_space;
@@ -70,12 +78,15 @@ pub use capture::*;
 pub use claims::*;
 pub use history::*;
 pub use links::*;
+pub use lsp::*;
 pub use own_server::*;
+pub use review_run::*;
 pub use settings::*;
 pub use setup::*;
 pub use spaces::*;
 pub use sync::*;
 pub use ticket_runs::*;
+pub use tour::*;
 pub use updates::app_install;
 pub use watch::*;
 pub use window_space::*;
@@ -110,6 +121,10 @@ const SEMANTIC_PROGRESS_EVENT: &str = "semantic-progress";
 /// Sent to a window setting up a server, or getting a Space from one: the
 /// step under way, as text (`SERVER_STEP_EVENT` in `ui/src/lib/api.ts`).
 const SERVER_STEP_EVENT: &str = "server-step";
+
+/// Sent to every window when another model starts writing a code review's
+/// tour, and when it ends (`CODE_TOUR_EVENT` in `ui/src/lib/api.ts`).
+const CODE_TOUR_EVENT: &str = "code-tour";
 
 /// The window `tauri.conf.json` opens.
 const MAIN_WINDOW: &str = "main";
@@ -167,6 +182,10 @@ struct State {
     sweeping: AtomicBool,
     /// A sweep asked for: the running one goes round again.
     sweep_again: AtomicBool,
+    /// The language servers of the open code reviews, by window.
+    servers: Arc<slate_core::lsp::Servers>,
+    /// The tours another model is writing (see `Tours`).
+    tours: Tours,
     /// A newer slate, if one was found (see `updates`).
     updates: updates::Updates,
 }
@@ -184,6 +203,14 @@ impl State {
             .space_of(label)
             .map(str::to_string)
             .ok_or_else(|| format!("window `{label}` has no Space"))
+    }
+
+    /// Ends every program slate started and waits for, as it quits: agents,
+    /// language servers and tours' writers.
+    fn stop_programs(&self) {
+        self.agents.stop_all();
+        self.servers.stop_all();
+        self.tours.stop_all();
     }
 
     /// Saves the windows as the session, holding the windows' lock from

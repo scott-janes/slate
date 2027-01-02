@@ -11,6 +11,7 @@
 //   &big=1 (a 37-ticket plan, slate v1 as the plan-card review saw it)
 //   &synced=1 (only chalk, synced with a remote, 2 ahead 1 behind, homelab kept private)
 //   &t3=1 (T3 Code installed, steps run by it; &t3=typed: its models can't be listed)
+//   &writer=1 (another model writes the code reviews' tours, and has written none yet)
 //   &start=0…5 (a fresh `chalk`, as Help's Start here walks it: `start.ts`)
 import { mount } from "svelte";
 import "@fontsource-variable/inter";
@@ -42,6 +43,8 @@ if (t3) {
   const step = { agent: "t3" as const, model: "" };
   settings.agents = { ...defaultAgents(), default: "t3", steps: { grill: step, spec: { ...step, model: "codex: gpt-5.2" }, build: { ...step, model: "my/own-model" } } };
 }
+const writer = !!q.get("writer");
+if (writer) settings.agents = { ...defaultAgents(), steps: { tour: { agent: "claude", model: "haiku" } } };
 const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/opt/homebrew/bin/claude" }, ...startOptions(Number(start)) } : {
   ...OPTIONS,
   ...(withSessions
@@ -62,6 +65,7 @@ const backend = fakeBackend(pages, start ? { settings, agentPaths: { claude: "/o
         ],
       }
     : {}),
+  ...(writer ? { codeTours: {} } : {}),
   agentPaths: { claude: "/opt/homebrew/bin/claude", opencode: "/opt/homebrew/bin/opencode", ...(t3 ? { t3: "/opt/homebrew/bin/t3" } : {}) },
   ...(t3 === "typed" ? { modelOptionsFail: ["t3" as const] } : {}),
   presence: q.get("presence") ? PRESENCE : [],

@@ -101,3 +101,6 @@ export function pressFrom(from: HTMLElement, keys: string): void {
   const target = scope && active instanceof HTMLElement && scope.contains(active) ? active : from;
   press(target, keys);
 }
+
+/** A click that presses `keys` from the button clicked. */
+export const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);

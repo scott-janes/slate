@@ -18,11 +18,12 @@ export interface Row {
   right: Side | null;
 }
 
-/** An inline row: unchanged, removed (old number) or added (new number). */
+/** An inline row: unchanged (new number, and `old`), removed (old number) or added (new number). */
 export interface InlineRow {
   hunk: number | null;
   kind: "same" | "del" | "add";
   n: number;
+  old?: number;
   text: string;
   pieces?: Piece[];
 }
@@ -77,7 +78,7 @@ export function inlineRows(base: string, current: string, hunks: Hunk[]): Inline
     base,
     current,
     hunks,
-    (_i, j, _a, b) => rows.push({ hunk: null, kind: "same", n: j + 1, text: b[j] }),
+    (i, j, _a, b) => rows.push({ hunk: null, kind: "same", n: j + 1, old: i + 1, text: b[j] }),
     (h, index) => {
       h.old.forEach((text, k) => {
         const words = h.new[k] !== undefined ? wordDiff(text, h.new[k]).old : undefined;

@@ -463,6 +463,13 @@ export function fakeStack(here: Record<string, string>, path: string): StackTick
 /** The fake's This week: since Monday (its today is Thursday 2026-12-24), todos and Page cards alike. */
 export const DONE_SINCE = "2026-12-21";
 
+/** Whether `_config.md`'s row of project `slug` says `on` under `Code review` (slate-core's `project_row`). */
+function codeReviewOn(map: string, slug: string | null): boolean {
+  const rows = map.split("\n").filter((l) => l.startsWith("|")).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+  const [at, name] = ["Code review", "Slug"].map((h) => rows[0]?.indexOf(h) ?? -1);
+  return rows.some((r) => r[name] === slug && r[at]?.toLowerCase() === "on");
+}
+
 /**
  * Rough stand-in for the core's Board rule (tested in Rust): every Page card
  * of a Space, linked to its plan (`plan:` naming a plan folder, else the
@@ -474,6 +481,12 @@ export function fakeLinkedCards(space: string, here: Record<string, string>): Ca
     .sort()
     .flatMap((path) => fakePageCard(space, path, here[path]) ?? []);
   const plans = cards.filter((c) => c.path === "plan.md" || c.path.endsWith("/plan.md"));
+  // A built ticket or plan (`review_head:`) of a project with Code review on.
+  for (const c of cards) {
+    if (!["ticket", "plan"].includes(c.kind ?? "") || c.page!.column !== "awaiting-you" || !front(here[c.path], "review_head")) continue;
+    if (!codeReviewOn(here["_config.md"] ?? "", c.project)) continue;
+    c.page!.action = { kind: "code-review", label: c.kind === "plan" ? "Review the code" : `Review ${c.title.split(":")[0]}'s code` };
+  }
   const folder = (p: Card) => p.path.slice(0, -"plan.md".length);
   const seen: Record<string, number> = {};
   for (const c of cards) {

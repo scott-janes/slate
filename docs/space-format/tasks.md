@@ -25,7 +25,9 @@ letters, digits and `_`; `value` is everything up to the next `]`, trimmed.
 with its attributes removed and runs of spaces collapsed.
 
 A task line without `status` is a plain checklist line, not a task (except
-in the Space's `todo.md`).
+in the Space's `todo.md`). Nothing on a [code review
+Page](code-reviews.md#the-code-review-page) is a task: its checklist lines are
+comments.
 
 #### Example: card-minimal
 

@@ -94,6 +94,8 @@ pub fn agents_view(config: &SpacesConfig, env: &AgentEnv) -> CommandResult<Agent
     let sample = slate_core::claude::ForClaude {
         command: slate_core::claude::SwCommand::Grill,
         file: PathBuf::from("<plan.md>"),
+        review: None,
+        tour: Default::default(),
     };
     let agents = AgentKind::ALL
         .iter()
@@ -206,7 +208,8 @@ impl WindowSpace<'_> {
         env: &AgentEnv,
         claim: &std::cell::RefCell<RunClaim>,
     ) -> CommandResult<crate::agent::RunRequest> {
-        let mut settings = self.config.load_settings().map_err(message)?.agents;
+        let all = self.config.load_settings().map_err(message)?;
+        let (mut settings, reviews) = (all.agents, all.code_review);
         let gated = self.review_gate();
         // The sw step this run is for, read before the agent is known: an
         // agent chosen at run time wins; otherwise the step's own choice
@@ -223,26 +226,7 @@ impl WindowSpace<'_> {
                 .map(|step| settings.agent_for_step(step))
                 .unwrap_or(settings.default)
         });
-        // The model for the agent that runs it: the step's own while that
-        // is the step's agent (`[agents] steps`, its model), else the
-        // chosen agent's default (`[agents] <agent>_model`).
-        let model: Option<String> = match step.as_deref() {
-            Some(step) if settings.agent_for_step(step) == agent => settings.model_for_step(step),
-            _ => settings.model_for(agent),
-        }
-        .map(str::to_string);
-        let cli = env.find(&settings, agent).ok_or_else(|| {
-            format!(
-                "{} isn't installed (no `{}` on the PATH or in the usual folders): see Settings → Agents",
-                agent.label(),
-                agent.name()
-            )
-        })?;
-        // Run the CLI found, not a name the app's PATH can't find.
-        let commands = settings_mut(&mut settings, agent);
-        for template in [&mut commands.headless, &mut commands.interactive] {
-            *template = with_program(template, &cli);
-        }
+        let model = ready_agent(&mut settings, agent, step.as_deref(), env)?;
         let activity = self.activity();
         self.with(|space| {
             match (purpose, space.guard_of(path, &activity)) {
@@ -294,6 +278,7 @@ impl WindowSpace<'_> {
                 }
                 *claim.borrow_mut() = made;
             }
+            let next = space.with_tour(next, &reviews, &settings);
             // The ticket's id, for its terminal's title.
             let id_of = |path: &str| {
                 space
@@ -605,10 +590,8 @@ impl WindowSpace<'_> {
         path: &str,
         agent: Option<AgentKind>,
     ) -> CommandResult<slate_core::agents::NextStep> {
-        let agent = match agent {
-            Some(a) => a,
-            None => self.config.load_settings().map_err(message)?.agents.default,
-        };
+        let settings = self.config.load_settings().map_err(message)?;
+        let agent = agent.unwrap_or(settings.agents.default);
         let gated = self.review_gate();
         let activity = self.activity();
         self.with(|space| {
@@ -819,6 +802,40 @@ impl WindowSpace<'_> {
             }))
         })
     }
+}
+
+/// Readies `settings` to run `agent` for the sw step `step`, refused when it
+/// isn't installed. Gives the model it runs with: the step's own while that
+/// is the step's agent (`[agents] steps`, its model), else the agent's
+/// default (`[agents] <agent>_model`).
+pub(super) fn ready_agent(
+    settings: &mut AgentsSettings,
+    agent: AgentKind,
+    step: Option<&str>,
+    env: &AgentEnv,
+) -> CommandResult<Option<String>> {
+    let model = match step {
+        Some(step) if settings.agent_for_step(step) == agent => settings.model_for_step(step),
+        _ => settings.model_for(agent),
+    }
+    .map(str::to_string);
+    let cli = env
+        .find(settings, agent)
+        .ok_or_else(|| not_installed(agent))?;
+    // Run the CLI found, not a name the app's PATH can't find.
+    let commands = settings_mut(settings, agent);
+    for template in [&mut commands.headless, &mut commands.interactive] {
+        *template = with_program(template, &cli);
+    }
+    Ok(model)
+}
+
+pub(super) fn not_installed(agent: AgentKind) -> String {
+    format!(
+        "{} isn't installed (no `{}` on the PATH or in the usual folders): see Settings → Agents",
+        agent.label(),
+        agent.name()
+    )
 }
 
 pub(super) fn settings_mut(

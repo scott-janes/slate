@@ -33,7 +33,7 @@ pub enum AgentEvent {
 }
 
 /// A run's claim on the ticket it builds (`slate_core::claim`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunClaim {
     pub made: Option<Box<slate_core::claim::Made>>,
     /// The run starts though the other computers couldn't be asked: its toast.

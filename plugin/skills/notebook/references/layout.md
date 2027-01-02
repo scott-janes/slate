@@ -4,7 +4,7 @@
 
 ```
 <Space root>  (~/chalk, a local git repo; slate auto-commits)
-├── _config.md                   project map: repo path → slug, base branch, flow
+├── _config.md                   project map: repo path → slug, base branch, flow, code review
 ├── todo.md                      the user's own todos (tasks; build adds follow-ups)
 ├── inbox/                       STAGING: new pages, plans without a project, Board-added cards (cards.md)
 └── projects/
@@ -23,7 +23,7 @@
             ├── grill/round-NN.md          one Page per set of questions
             ├── spec/SPEC-NNN-<topic>.md
             ├── tickets/TICK-NNN-<topic>.md
-            └── reviews/YYYY-MM-DD-<topic>.md
+            └── reviews/YYYY-MM-DD-<topic>.md   also YYYY-MM-DD-tick-NNN-code.md, a code review's comments
 ```
 
 Nothing is created up front. `nb.write` creates folders lazily; create
@@ -80,7 +80,9 @@ don't match paths (SKILL.md, Step 3).
    the same project. Base branch empty → `develop` if `origin/develop`
    exists, else the remote's default branch. Flow: `trunk` (commit straight
    to the base branch, no stacked PRs) or `stacked` (one branch + PR per
-   ticket, stacked on its blocker); empty → `stacked`.
+   ticket, stacked on its blocker); empty → `stacked`. Code review: `on`
+   makes a build end at `awaiting-you` for the user to read the code in
+   slate (build → “Code review”); empty or no column → off.
 2. No row → slug = repo directory basename, lowercased, `[^\w]+` → `-`
    (`My-Repo` → `my-repo`). A row with that slug still gives the base branch
    and flow: `_config.md` syncs, and the repo may be elsewhere on this
@@ -102,6 +104,8 @@ status: awaiting-you    # the Board column: awaiting-you | todo | doing | blocke
 stage: draft            # draft | grilling | grilled | specced (moved: an inbox pointer)
 size: small             # small | large, set by grill when it finishes: small = one PR
 created: 2026-01-14
+review_base: <sha>      # with Code review on, a plan built without tickets: as on a ticket
+review_head: <sha>
 ---
 ```
 
@@ -137,6 +141,9 @@ Ticket (`…/plans/<plan-slug>/tickets/TICK-NNN-*.md`): made by `nb.tickets`.
 `type: ticket`, `project`, `plan`, `id`, `spec`, `blocked_by: [TICK-001]`
 (same plan), `branch` (its stacked-PR layer, or its worktree branch on
 trunk), `status:`, `created`; `jira: ENG-150` is added once it has a subtask.
+With Code review on, build sets `review_base: <sha>` (the commit before the
+ticket's first) and `review_head: <sha>` (its last): slate's REVIEW shows what
+changed between them.
 
 ADR (`projects/<slug>/adrs/NNNN-*.md`): `type: adr`, `project`, `stage:
 proposed|accepted|superseded`.
@@ -159,6 +166,77 @@ it waits on the user, `status: done` + `done:` once handled. A plan's
 `build` when the plan's last ticket is done) is one of these: one line per
 decision (met / partly / missed); the plan goes to `done` only when all are
 met.
+
+Code review page (`…/plans/<plan-slug>/reviews/YYYY-MM-DD-tick-NNN-code.md`,
+`-plan-code.md` for a plan built without tickets): the user's comments on the
+code of one ticket, in slate. Made by `build` when it stops for the review,
+one per ticket for all its rounds; slate finds it by `type:` and `page:`.
+
+```markdown
+---
+type: code-review
+project: <slug>
+plan: <plan-slug>
+page: projects/<slug>/plans/<plan-slug>/tickets/TICK-NNN-<topic>.md
+base: <the ticket's review_base>
+viewed: []
+---
+# Code review: TICK-NNN: <title>
+
+## Comments
+```
+
+`viewed:` and `head:` are slate's (the files and the last commit the user has
+read). No `status:` (it is never
+a card), and nothing after `## Comments`. Each
+comment there is a checklist line, ticked once resolved, with its details
+indented under it:
+
+```markdown
+- [ ] `src/a.ts:12` The comment.
+  > the line it is on
+  at: <sha the line number is counted in>
+  - claude: a reply, one list item each; more lines of it indented below
+```
+
+`` `src/a.ts` `` alone is the whole file, `` `src/a.ts:-7` `` a removed line (in
+the old file), no backticks the whole change; `NBD:` first is a suggestion.
+`check: hard:` or `check: soft:` first
+(`` - [ ] `src/a.ts:12` check: soft: <text> ``) is a finding of check's the user
+hasn't decided on: not their comment, and nothing to act on until they keep it,
+which takes the mark off.
+
+With a tour (build → “The tour”), it goes above `## Comments`:
+
+```markdown
+## Tour
+
+### 1. <title>
+
+Why, then what. Paragraphs, lists, `code` and fenced code; no links or HTML.
+
+Unsure: <only when there is a real doubt>
+hunks: `src/a.ts:12-40`, `src/a.ts:-7-9`, `tests/a.test.ts`
+at: <review_head its lines are counted in, as a full sha>
+```
+
+With `tour-notes` (build → “The notes”), `## Notes` goes above both, and slate
+has the tour written from it:
+
+```markdown
+## Notes
+
+- <why `src/a.ts` is so, what was turned down, what breaks without it>
+- Unsure: <only when there is a real doubt>
+```
+
+Steps are `### <n>. <title>`, any heading inside one `####`. Refs: lines in
+the new file, `-` before removed ones (counted in the file at
+`review_base:`; for a pure removal the line above it will do), no lines for
+the whole file. `Unsure:`, `hunks:` and `at:` start a line, in that order.
+
+Change one comment at a time with `nb.edit`, adding a reply as its last line;
+never reword, move or delete what the user wrote.
 
 Any Page may carry `uid:` (slate adds it on Copy link) and `priority:
 1|2|3`. Never remove or change a `uid:`.

@@ -239,6 +239,12 @@ impl<'a> Review<'a> {
             .is_some_and(|done| done < today.saturating_sub(jiff::Span::new().days(FINISHED_DAYS)))
     }
 
+    fn is_code_review(&self, path: &str) -> bool {
+        self.current(path).is_ok_and(|text| {
+            Document::parse(text).value("type") == Some(crate::code_review::PAGE_TYPE)
+        })
+    }
+
     /// The base a Page is diffed against, and its label. It takes the
     /// Page's current status bookkeeping (`BOOKKEEPING`), so a change to
     /// those alone is nothing to review.
@@ -347,7 +353,8 @@ impl<'a> Review<'a> {
 
     /// The Pages changed outside slate in the week before `now`, newest
     /// first: pending ones, and those you reviewed since.
-    /// Pages under a plan done more than `FINISHED_DAYS` ago are left out.
+    /// Pages under a plan done more than `FINISHED_DAYS` ago are left out, and
+    /// so are code reviews' own Pages: an agent's replies show in the review.
     pub fn list(&self, now: i64, uncommitted: &[Uncommitted]) -> Vec<ReviewEntry> {
         self.list_where(now, uncommitted, |_| true)
     }
@@ -372,6 +379,7 @@ impl<'a> Review<'a> {
                     .as_deref()
                     .is_some_and(|plan| self.finished(plan, today))
             })
+            .filter(|e| !self.is_code_review(&e.path))
             .collect();
         entries.sort_by(|a, b| b.time.cmp(&a.time).then(a.path.cmp(&b.path)));
         entries

@@ -659,15 +659,21 @@ its row) with its repo, and writes the same cell: **Browse…** sets it to a
 folder that passes the repo rules and is a git repository (it holds a
 `.git`), **Clear** empties it, keeping the row.
 
-A column whose header contains `Review` (`Review gate`) holds the
+A column whose header contains `Review` (`Review gate`; not `Code review`) holds the
 project's **review gate**: empty or `on` is on, `off` is off. While it is
 on, a spec or ticket not yet done with a change REVIEW still lists as
 pending can't run
 its next step (its Board card says "Review first", and Run and Copy for
 Claude refuse it) until that change is accepted; nor can its plan, whose
 card's Build or Make tickets would run it. A done one (a built ticket's
-Outcome) holds nothing: its change stays in REVIEW to read. A map slate
-makes has the column.
+Outcome) holds nothing: its change stays in REVIEW to read; nor
+does a ticket waiting for its [code review](code-reviews.md#code-reviews), which is its
+review. A map slate makes has the column.
+
+The `Code review` column turns [code reviews](code-reviews.md#code-reviews) on for the
+project: `on` is on, empty or `off` is off. A map slate makes has the
+column, after `Review gate`: a slate from before code reviews reads the
+first column with `Review` in its header as the gate.
 
 #### Example: agent-run-folder
 

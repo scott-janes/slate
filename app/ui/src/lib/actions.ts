@@ -27,6 +27,7 @@ import { SESSION_KEYS } from "./agent/sessionKeys";
 import { RUN_PROJECT_KEYS } from "./agent/runProjectKeys";
 import { RUN_OPTIONS_KEYS } from "./agent/runOptionsKeys";
 import { CHANGED_KEYS, HISTORY_KEYS, VIEW_KEYS, type ReviewKey } from "./review/keys";
+import { APPROVE_KEYS, CODE_KEYS, HUNKS_KEYS, TOUR_KEYS } from "./review/code/keys";
 import { DRILL_KEYS, OVERVIEW_KEYS, SIDEBAR_KEYS as INSIGHTS_SIDEBAR_KEYS } from "./insights/keys";
 import { GRILL_KEYS } from "./grill/keys";
 import { CONFLICT_KEYS, EDITOR_KEYS } from "./editorKeys";
@@ -107,6 +108,7 @@ export const LEADER_PLACES: Record<string, Place[]> = {
   "agent-run-options": ["palette", "which-key", "write-header"],
   "agent-panel": ["palette", "which-key", "write-header", "status-bar"],
   "diff-inline": ["palette", "which-key", "button"],
+  "review-style": ["palette", "which-key", "button"],
   "weekly-review": ["palette", "which-key", "button", "row"],
   format: ["palette", "which-key", "write-header"],
 };
@@ -150,7 +152,7 @@ interface Scope {
 
 const fromBindings = <A extends string>(table: readonly KeyBinding<A>[]) =>
   table.map((b) => ({ keys: shownKeys(b), action: b.action as string, label: b.label }));
-const fromReview = (table: ReviewKey[]) => table.map((k) => ({ keys: k.keys, action: k.action as string, label: k.label }));
+const fromReview = (table: ReviewKey<string>[]) => table.map((k) => ({ keys: k.keys, action: k.action, label: k.label }));
 
 /** Every view's, sidebar's and overlay's keys. Each action's places must cover its key. */
 export const SCOPES: Scope[] = [
@@ -377,6 +379,45 @@ export const SCOPES: Scope[] = [
       "conflict-reload": ["button"],
       "conflict-keep": ["button"],
     },
+  },
+  {
+    id: "code-review",
+    rows: fromReview([...CODE_KEYS, ...HUNKS_KEYS, ...TOUR_KEYS]),
+    places: {
+      "next-hunk": ["button"],
+      "prev-hunk": ["button"],
+      "next-file": ["button", "row"],
+      "prev-file": ["button", "row"],
+      "next-line": ["row"],
+      "prev-line": ["row"],
+      comment: ["button"],
+      "comment-file": ["button"],
+      viewed: ["button", "row"],
+      keep: ["button"],
+      dismiss: ["button"],
+      range: ["button"],
+      "by-commit": ["button"],
+      definition: ["button"],
+      approve: ["button"],
+      "request-changes": ["button"],
+      "style-diff": ["button"],
+      "style-hunks": ["button"],
+      "style-tour": ["button"],
+      back: ["button"],
+      fine: ["button"],
+      nit: ["button"],
+      skip: ["button"],
+      undo: ["button"],
+      "more-context": ["button"],
+      "in-diff": ["button"],
+      "next-step": ["button"],
+      "prev-step": ["button"],
+    },
+  },
+  {
+    id: "code-approve",
+    rows: fromBindings(APPROVE_KEYS),
+    places: { approve: ["button"], cancel: ["button"] },
   },
   {
     id: "conflict",

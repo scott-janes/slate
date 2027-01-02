@@ -370,3 +370,71 @@ fn a_continuous_run_on_the_plans_session_reuses_it_for_each_ticket() {
         "{next:?}"
     );
 }
+
+/// Turns on Code review for project `p`, which the tickets are in.
+fn reviewed(root: &std::path::Path) {
+    let map = root.join("notes/_config.md");
+    let text = std::fs::read_to_string(&map).unwrap();
+    let text = text
+        .replace("| Slug |", "| Slug | Code review |")
+        .replace("|---|\n", "|---|---|\n")
+        .replace("| p |", "| p | on |");
+    std::fs::write(map, text).unwrap();
+    for plan in ["v1", "v2"] {
+        for ticket in
+            std::fs::read_dir(root.join("notes/plans").join(plan).join("tickets")).unwrap()
+        {
+            let ticket = ticket.unwrap().path();
+            let text = std::fs::read_to_string(&ticket).unwrap();
+            let text = text.replace("type: ticket\n", "type: ticket\nproject: p\n");
+            std::fs::write(ticket, text).unwrap();
+        }
+    }
+}
+
+/// The prompts of the builds that `plan`'s run starts, its tickets' paths
+/// left out.
+fn prompts(config: &SpacesConfig, plan: &str, env: &AgentEnv) -> Vec<String> {
+    let run = notes(config)
+        .with(|s| {
+            s.ticket_run_plan(plan, &AgentsSettings::default(), None)
+                .map_err(message)
+        })
+        .unwrap();
+    let prompts = std::cell::RefCell::new(Vec::new());
+    TicketRuns::default()
+        .start(&notes(config), run, env, &|req| {
+            let words = req.prompt.split('"').collect::<Vec<_>>();
+            prompts.borrow_mut().push([words[0], words[2]].join("FILE"));
+            Err("not started".to_string())
+        })
+        .unwrap();
+    prompts.into_inner()
+}
+
+#[test]
+fn every_way_to_build_asks_for_a_tour_where_the_code_is_reviewed() {
+    let root = tempfile::TempDir::new().unwrap();
+    let config = config_with_space(root.path());
+    let env = agent_env(root.path());
+    setup(root.path());
+    chain(root.path());
+    assert_eq!(prompts(&config, PLAN, &env), ["/sw:build FILE"; 2]);
+    assert_eq!(prompts(&config, V2, &env), ["/sw:build FILE"]);
+
+    reviewed(root.path());
+    // Parallel, in order, one Build, and what is copied.
+    assert_eq!(prompts(&config, PLAN, &env), ["/sw:build FILE tour"; 2]);
+    assert_eq!(prompts(&config, V2, &env), ["/sw:build FILE tour"]);
+    let one = notes(&config)
+        .prepare_run(T20, None, None, RunFor::NextStep, &env)
+        .unwrap();
+    assert!(one.prompt.ends_with("\" tour"), "{}", one.prompt);
+    for step in [None, Some("build")] {
+        let copied = notes(&config).copy_for_agent(T20, step, &env).unwrap();
+        assert!(
+            copied.starts_with("/sw:build \"slate://notes/page/") && copied.ends_with("\" tour"),
+            "{copied}"
+        );
+    }
+}

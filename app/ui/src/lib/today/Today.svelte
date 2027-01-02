@@ -245,6 +245,7 @@
       if (item.card.round && item.card.page) grill = item.card;
       else if (action === "approve") approving = item.card;
       else if (action === "review") ctx.reviewPage(item.card.path);
+      else if (action === "code-review") ctx.reviewCode(item.card.path);
       else await ctx.openPage(item.card.path, item.card.page ? 1 : item.card.line);
     } else {
       try {

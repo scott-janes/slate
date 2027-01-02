@@ -12,11 +12,13 @@
   // Page's disk text against your edits here, with Reload `gR` and Keep `gK`;
   // <esc> goes back to WRITE. A Space that isn't a git repository is offered
   // `git init`. The state is the window's `ReviewStore` (`ctx.review`),
-  // read again whenever slate commits or a Page changes outside slate.
+  // read again whenever slate commits or a Page changes outside slate. A
+  // code review (`ctx.code`) opened from the sidebar or a card takes the
+  // Pages' place until <esc> (`code/CodeReview.svelte`).
   import KeyHints from "../KeyHints.svelte";
   import ContextMenu from "../ContextMenu.svelte";
   import { type MenuItem, scopedItem } from "../actions";
-  import { pressFrom } from "../press";
+  import { pressing } from "../press";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileDiffIcon from "@lucide/svelte/icons/file-diff";
@@ -24,7 +26,9 @@
   import { onMount, tick } from "svelte";
   import { api } from "../api";
   import type { ModeViewProps } from "../modes";
+  import { loadCodeReview } from "../views";
   import { when } from "../time";
+  import CopyPrompt from "./code/CopyPrompt.svelte";
   import { HUNK_KEYS, VIEW_KEYS, hintsOf, reviewKeys } from "./keys";
   import { inlineRows, sideBySide } from "./rows";
 
@@ -36,6 +40,7 @@
 
   onMount(() => {
     void review.load();
+    void ctx.code.load();
     const stops = [
       api.onHistory((space) => {
         if (space === ctx.space) void review.load();
@@ -43,6 +48,10 @@
       api.onPageChanges((batch) => {
         if (batch.space === ctx.space) void review.load();
       }),
+      api.onSpaceChanges((batch) => {
+        if (batch.space === ctx.space) void ctx.code.load();
+      }),
+      api.onCodeTour(({ space, path }) => void ctx.code.writer.changed(space, path)),
     ];
     return () => {
       // The view is going away: nothing to do if stopping fails.
@@ -66,6 +75,9 @@
   });
   /** A commit or Conflict Compare is shown: the review's hunk keys don't apply. */
   const aside = $derived(!!review.showing || !!review.comparing);
+  /** A code review is open, with nothing over it. */
+  const codeShown = $derived(!!ctx.code.selected && !aside);
+  let codeView = $state<{ key(e: KeyboardEvent): boolean }>();
   const rows = $derived(shown ? sideBySide(shown.base, shown.current, shown.hunks) : []);
   const inline = $derived(shown ? inlineRows(shown.base, shown.current, shown.hunks) : []);
   const hunks = $derived(shown?.hunks.length ?? 0);
@@ -154,7 +166,7 @@
   );
 
   export function key(e: KeyboardEvent): boolean {
-    return handle(e);
+    return codeShown ? (codeView?.key(e) ?? false) : handle(e);
   }
 
   const marker = { same: " ", del: "-", add: "+" } as const;
@@ -179,14 +191,17 @@
         separator: i === 3,
       }),
     );
-
-  /** A header button: presses its key on the view, as typed. */
-  const pressing = (keys: string) => (e: MouseEvent) => pressFrom(e.currentTarget as HTMLElement, keys);
 </script>
 
 <div class="review flex min-h-0 flex-1 flex-col" role="region" aria-label="Review" bind:this={region}>
+  {#if codeShown}
+    {#await loadCodeReview() then CodeReview}
+      <CodeReview bind:this={codeView} {ctx} />
+    {:catch}
+      <p class="m-auto text-chrome-muted">The code review didn't load: go back (<kbd>&lt;esc&gt;</kbd>) and open it again.</p>
+    {/await}
   <!-- Conflict Compare needs no git: it shows in a Space that isn't a repository too. -->
-  {#if review.info && !review.info.repo && !review.comparing}
+  {:else if review.info && !review.info.repo && !review.comparing}
     <div role="region" aria-label="Not a git repository" class="m-auto max-w-md space-y-3 text-center">
       <p><strong>{ctx.space}</strong> isn't a git repository yet.</p>
       <p class="text-sm text-chrome-muted">slate keeps each Space's history in git: it commits your changes and Claude's, and REVIEW shows what changed outside slate.</p>
@@ -354,6 +369,9 @@
     {/if}
   {/if}
 </div>
+{#if ctx.code.changes.held}
+  <CopyPrompt changes={ctx.code.changes} held={ctx.code.changes.held} onclose={() => region?.closest<HTMLElement>("[data-pane]")?.focus({ preventScroll: true })} />
+{/if}
 
 <style>
   .diff-row {

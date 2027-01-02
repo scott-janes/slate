@@ -12,7 +12,7 @@ use crate::cards::{Card, DEFAULT_AGENT, PageContext, RoundCount, TODO_PAGE, Task
 use crate::claude::SwCommand;
 use crate::format::Document;
 use crate::grill;
-use crate::pages::{Author, PageError, Written};
+use crate::pages::{Author, Page, PageError, Written};
 use crate::spaces::Space;
 
 pub use crate::rollup::{RolledTicket, Rollup, TicketGroup};
@@ -83,6 +83,9 @@ pub enum ActionKind {
     Approve,
     /// Review a ticket in REVIEW.
     Review,
+    /// Review the code a ticket or small plan changed, in REVIEW
+    /// (`crate::code_review`).
+    CodeReview,
     /// Open the Page in WRITE (a plan, any other Page).
     Open,
 }
@@ -173,6 +176,10 @@ pub struct PageCard {
     /// The in-progress guard (`crate::in_progress`), boxed as few cards have
     /// one: set instead of `run` by [`Space::guard_cards`].
     pub guard: Option<Box<crate::in_progress::Guard>>,
+    /// A ticket's or plan's `review_base:` and `review_head:`, in Awaiting
+    /// you. [`Space::mark_code_reviews`] keeps it only where the project
+    /// has Code review on: then the card waits for its code review.
+    pub code_review: Option<Box<crate::code_review::ReviewRange>>,
 }
 
 impl PageCard {
@@ -220,6 +227,9 @@ impl PageCard {
         }
         let doc = Document::parse(text);
         let page_type = doc.value("type");
+        if page_type == Some(crate::code_review::PAGE_TYPE) {
+            return None;
+        }
         let plan_md = path == "plan.md" || path.ends_with("/plan.md");
         // A Page in a `tickets/` folder is a ticket without saying so (see
         // "The Board rule" in `docs/space-format/cards.md`).
@@ -282,6 +292,10 @@ impl PageCard {
             };
             Action { kind, label }
         });
+        let code_review = (action.is_some() && matches!(kind.as_deref(), Some("ticket" | "plan")))
+            .then(|| crate::code_review::ReviewRange::of(&doc))
+            .flatten()
+            .map(Box::new);
         let blocked_by = match kind.as_deref() {
             Some("ticket") => doc
                 .value("blocked_by")
@@ -342,6 +356,7 @@ impl PageCard {
             run: None,
             review_first: false,
             guard: None,
+            code_review,
         })
     }
 
@@ -605,6 +620,8 @@ pub struct ApprovedSpec {
 pub enum PageCardError {
     #[error(transparent)]
     Page(#[from] PageError),
+    #[error("`{page}` holds a code review's comments and is never a card: move the Page it is of")]
+    CodeReview { page: String },
     #[error(
         "`{page}` is a grill round: it moves to Done by itself once every \
          question is answered (answer them in the grill form, or with \
@@ -682,6 +699,7 @@ impl Space {
     pub(crate) fn linked_cards(&self) -> Result<Vec<PageCard>, PageError> {
         let mut cards = self.page_cards()?;
         link(&mut cards);
+        self.mark_code_reviews(&mut cards);
         Ok(cards)
     }
 
@@ -796,6 +814,17 @@ impl Space {
         by: Author,
         today: Date,
     ) -> Result<EditedPage, PageCardError> {
+        self.set_read_page(&self.read(path)?, edit, by, today)
+    }
+
+    /// [`Space::set_page`] on a Page already read: refused when it changed since.
+    pub(crate) fn set_read_page(
+        &self,
+        page: &Page,
+        edit: &PageEdit,
+        by: Author,
+        today: Date,
+    ) -> Result<EditedPage, PageCardError> {
         if let Some(priority) = edit.priority.filter(|p| !(1..=3).contains(p)) {
             return Err(PageCardError::BadPriority { value: priority });
         }
@@ -813,8 +842,12 @@ impl Space {
         if edit.column.is_none() && edit.priority.is_none() && edit.done.is_none() {
             return Err(PageCardError::NothingToChange);
         }
-        let page = self.read(path)?;
         let doc = page.document();
+        if doc.value("type") == Some(crate::code_review::PAGE_TYPE) {
+            return Err(PageCardError::CodeReview {
+                page: page.path().to_string(),
+            });
+        }
         let now = PageCard::read(self.name(), page.path(), page.text());
         let current = now.as_ref().map_or(Column::Todo, |c| c.column);
         let target = edit.column.or(match edit.done {
@@ -850,8 +883,9 @@ impl Space {
             new.set("priority", &priority.to_string());
         }
         let written = self.write_over(page.path(), page.text(), new.as_str(), by)?;
-        let card = PageCard::read(self.name(), page.path(), new.as_str())
+        let mut card = PageCard::read(self.name(), page.path(), new.as_str())
             .expect("a Page with a status: is a Page card");
+        self.mark_code_reviews(std::slice::from_mut(&mut card));
         Ok(EditedPage { card, written })
     }
 

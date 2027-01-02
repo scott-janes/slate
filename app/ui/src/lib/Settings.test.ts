@@ -429,6 +429,17 @@ describe("Settings: sections, search and reset", () => {
     expect(onsave.mock.lastCall![0].appearance.font_size).toBe(20);
   });
 
+  it("of Agents also the code reviews' part, but not how the last one was read", async () => {
+    const settings = defaultSettings();
+    settings.code_review = { view: "by-commit", last_style: "diff", open_in: "last", large: 50, large_in_tour: false, tour: false, servers: { gopls: { command: "", off: true } } };
+    const onsave = setup({ settings });
+    await openSection("Agents");
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+
+    expect(onsave.mock.lastCall![0].code_review).toEqual({ view: "by-commit", last_style: "diff" });
+  });
+
   it("Done closes", async () => {
     const onsave = setup();
 

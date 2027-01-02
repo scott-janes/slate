@@ -180,6 +180,8 @@ pub fn run(
             ticket_runs: TicketRuns::default(),
             sweeping: AtomicBool::new(false),
             sweep_again: AtomicBool::new(false),
+            servers: Arc::default(),
+            tours: Tours::default(),
             updates: super::updates::Updates::default(),
         })
         .setup(move |app| {
@@ -187,7 +189,8 @@ pub fn run(
             let _ = handle.set(app.handle().clone());
             let handle = app.handle().clone();
             {
-                // Idle agent sessions end after `[agents] idle_minutes`;
+                // Idle agent sessions, and language servers nobody asks
+                // anything, end after `[agents] idle_minutes`;
                 // merged worktrees and done plans' sessions go at start and
                 // once a day.
                 let handle = handle.clone();
@@ -211,6 +214,7 @@ pub fn run(
                         state
                             .agents
                             .reap_idle(slate_core::presence::now_seconds(), idle);
+                        state.servers.stop_idle(idle);
                     }
                 });
             }
@@ -252,6 +256,7 @@ pub fn run(
             }
             app.state::<State>().save_session();
             sync_watchers(&handle);
+            look_for_tours(&handle);
             {
                 // A notification's click opens its Page.
                 use tauri_plugin_notification::NotificationExt;
@@ -301,6 +306,7 @@ pub fn run(
             use tauri::Manager;
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.state::<State>();
+                state.servers.close(window.label());
                 if !state.quitting.load(Ordering::Relaxed) {
                     state.windows.locked().close(window.label());
                     state.save_session();
@@ -382,6 +388,21 @@ pub fn run(
             commands::own_server::upload_to_server,
             commands::own_server::get_from_server,
             commands::own_server::get_new_from_server,
+            commands::code_review::code_reviews,
+            commands::code_review::code_review,
+            commands::code_review::code_review_commits,
+            commands::code_review::code_review_commit,
+            commands::code_review::code_review_page,
+            commands::code_review::edit_code_review,
+            commands::code_review::approve_code_review,
+            commands::code_review::request_code_changes,
+            commands::code_review::code_tour,
+            commands::code_review::write_code_tour,
+            commands::lsp::open_code_servers,
+            commands::lsp::close_code_servers,
+            commands::lsp::code_hover,
+            commands::lsp::code_definition,
+            commands::lsp::language_servers,
             commands::history::page_history,
             commands::history::space_history,
             commands::history::commit_diff,
@@ -462,10 +483,10 @@ pub fn run(
             tauri::RunEvent::ExitRequested { .. } => {
                 app.state::<State>().quitting.store(true, Ordering::Relaxed);
             }
-            // Quitting ends every agent process; the next run resumes by id.
+            // The next run of an agent resumes by id.
             tauri::RunEvent::Exit => {
                 super::writes::finish_writing(&app.state::<State>());
-                app.state::<State>().agents.stop_all();
+                app.state::<State>().stop_programs();
                 // What waits for its quiet period goes in now.
                 commit_due(app, true);
             }

@@ -226,6 +226,29 @@ fn of_two_tickets_of_a_plan_one_starts_unless_each_has_its_worktree() {
 }
 
 #[test]
+fn changes_to_a_built_ticket_go_past_the_plans_others_but_not_another_computer() {
+    let two = two();
+    let built = ticket(2).replace(
+        "status: todo",
+        "status: awaiting-you\nblocked_by: [TICK-001]",
+    );
+    write(&two.laptop, T2, &built);
+    commit(&two.laptop, T2);
+    two.laptop.sync().unwrap();
+    made(claim(&two.laptop, T1, Past::Nothing));
+    two.desk.sync().unwrap();
+
+    // What it depends on is being changed again.
+    claim(&two.desk, T2, Past::Others).unwrap_err();
+    made(claim(&two.desk, T2, Past::Plan));
+
+    assert_eq!(
+        claim(&two.laptop, T2, Past::Plan).unwrap_err().to_string(),
+        "TICK-002 is already being built on Desk"
+    );
+}
+
+#[test]
 fn build_anyway_replaces_another_computers_claim() {
     let two = two();
     let first = made(claim(&two.desk, T1, Past::Nothing));

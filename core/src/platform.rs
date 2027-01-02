@@ -9,7 +9,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::Duration;
 
 use tempfile::NamedTempFile;
@@ -180,6 +180,37 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         }
     }
     cmd
+}
+
+/// Ends `child` and, on Windows, what it started: a batch file's `node`
+/// lives on there without its parent.
+pub fn kill(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let _ = command("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .output();
+    }
+    let _ = child.kill();
+}
+
+/// Gives `command` a group of its own where there are such, so that
+/// [`kill_group`] ends what it starts too.
+pub fn own_group(command: &mut Command) {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    #[cfg(not(unix))]
+    let _ = command;
+}
+
+/// Ends `child`, started with [`own_group`], and what it started. It must not
+/// have been waited for: until then its group's id is its own.
+pub fn kill_group(child: &mut Child) {
+    #[cfg(unix)]
+    if let Some(group) = rustix::process::Pid::from_raw(child.id().cast_signed()) {
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    }
+    kill(child);
 }
 
 /// What a program outside the AppImage mounted at `appdir` needs changed in

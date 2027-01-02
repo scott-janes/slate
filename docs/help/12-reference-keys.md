@@ -38,7 +38,8 @@ Keybindings.
 | `SPC a p` | the Agent panel |
 | `SPC g g` | the Space's history |
 | `SPC g s` | sync the Space: pull (fast-forward only), then push |
-| `SPC g d` | REVIEW's diff inline or side by side |
+| `SPC g d` | REVIEW's diff, or a code review's, inline or side by side |
+| `SPC g v` | a code review as Diff, Hunks or Tour, the next one |
 | `SPC ,` or `⌘,` | Settings |
 | `SPC ?` or `F1` | Help, at Start here |
 | `⌘⇧O` | switch Space |
@@ -137,6 +138,46 @@ move to project, `R` run next step, `/` filter, `<esc>` clears it.
 
 The Changed list: `<cr>` diff, `ga` accept, `gr` revert, `A` accept all,
 `]g` next. History: `<cr>` show the commit, `R` restore, `P` push, `S` sync.
+
+In a code review:
+
+| Keys | Does |
+|---|---|
+| `1` `2` `3` | as Diff, as Hunks, as Tour |
+| `]c` `[c` | next, previous change, over every file |
+| `]f` `[f` | next, previous file |
+| `j` `k` or the arrows | next, previous line |
+| `c` `C` | comment on the line, on the whole file |
+| `v` | tick the file as viewed, or untick it |
+| `gk` `gx` | keep, dismiss what check found on the line, else in the file |
+| `⌘↩` `<esc>` | in a comment: save it, close it |
+| `⌘I` | in a comment: mark it as a nit (`NBD:`), or not |
+| `gw` | after a round: what is new since your last review, or the whole change |
+| `gc` | by file, or by commit |
+| `gd` or a `⌘` click | go to where the name is defined: with `gd`, the one you last pointed at on the line in hand. Then `<esc>` goes back, `j` `k` scroll |
+| `gA` | approve: the ticket or plan goes to Done |
+| `gR` | request changes: your open comments go back to the agent (`⌘↩` sends) |
+| `y` `n` | with open comments: approve anyway, or not (`<esc>` too) |
+| `<esc>` | back to the changed Pages |
+
+In Hunks the same keys work, over the changes in its order, where `j` `k` stay
+in the lines shown and `]c` after the last one gives the summary. These too:
+
+| Keys | Does |
+|---|---|
+| `a` | fine, and on to the next |
+| `s` | skip, and on to the next |
+| `n` | a nit on the line; saving it, or a comment, goes on to the next |
+| `u` | undo the last fine or skip, and return to it (a saved comment stays) |
+| `e` | ten more lines on each side, again for more |
+| `f` | show it in Diff |
+
+In Tour `]c` and `]f` stay in the step shown, the arrows alone go over its lines,
+`n` is a nit, and:
+
+| Keys | Does |
+|---|---|
+| `j` `k` | next, previous step; after the last one, the summary |
 
 ## TODAY
 

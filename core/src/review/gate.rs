@@ -21,7 +21,7 @@ impl Space {
         let Ok(review) = Review::of(config, self) else {
             return Default::default();
         };
-        let map = std::fs::read_to_string(self.path().join("_config.md")).unwrap_or_default();
+        let map = self.project_map();
         let gated_page = |path: &str| -> bool {
             let text = std::fs::read_to_string(self.path().join(path)).unwrap_or_default();
             let doc = Document::parse(text.as_str());
@@ -31,7 +31,8 @@ impl Space {
             // A done one is built: its code was reviewed in the build, and
             // its Outcome waits in REVIEW without holding anything.
             let done = crate::status::read(path, &doc).column == crate::page_cards::Column::Done;
-            if !gated_kind || done {
+            // So is one waiting for its code review: that review is the gate.
+            if !gated_kind || done || self.waits_for_code_review(&map, path, &text) {
                 return false;
             }
             let project = path

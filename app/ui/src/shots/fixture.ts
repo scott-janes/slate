@@ -22,6 +22,7 @@ export const PAGES: Record<string, string> = {
   "inbox/reading-list-sync.md": "# Reading list sync\n\nSync the reading list from Safari.\n",
   "inbox/cards.md": "- [ ] Reply to Sam about the API [status: awaiting-you]\n",
   "notes/meeting-2026-12-23.md": "# Meeting 2026-12-23\n\n- Agreed the Board columns.\n- Next: TICK-009.\n",
+  "_config.md": "# Project map\n\n| Repo path | Slug | Base branch | Flow | Review gate | Code review | Notes |\n|---|---|---|---|---|---|---|\n| ~/git/slate | slate | main | trunk |  | on |  |\n",
   "README.md": "# chalk\n\nNotes, plans and the work done with Claude.\n",
   "projects/budget-app/plans/2026-12-02-budgets/plan.md":
     "---\ntype: plan\nstatus: done\ndone: 2026-12-22\n---\n# Budgets\n\n- [x] Categories\n- [x] Monthly view\n",
@@ -51,7 +52,7 @@ export const PAGES: Record<string, string> = {
     "[ ] Unfiled",
     "[ ] Saved views",
   ]),
-  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "blocked_by: [TICK-009]\nbranch: slate/themes\n", ["[x] Moon", "[ ] Light"]),
+  [`${V1}/tickets/TICK-011-themes.md`]: ticket("TICK-011 Themes", "awaiting-you", "id: TICK-011\nblocked_by: [TICK-009]\nbranch: slate/themes\nreview_base: 3f9c2d1e8b7a6054f1e2d3c4b5a69788990a1b2c\nreview_head: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n", ["[x] Moon", "[ ] Light"]),
   [`${V1}/tickets/TICK-013-lualine-counts.md`]: ticket("TICK-013 Lualine counts", "todo", "blocked_by: [TICK-009]\nbranch: slate/lualine\n", [
     "[ ] Open",
     "[ ] Awaiting",
@@ -60,6 +61,8 @@ export const PAGES: Record<string, string> = {
   ]),
   [`${V1}/reviews/2026-12-23-milestone-1.md`]:
     "---\ntype: review\n---\n# Review — milestone 1\n\n- [x] Fix: picker keeps its query\n- [ ] Fix: filters forget the project\n",
+  [`${V1}/reviews/2026-12-23-themes.md`]:
+    "---\ntype: review\nticket: TICK-011\nstatus: done\ndone: 2026-12-23\nhard: 0\nsoft: 2\n---\n# Review: TICK-011: Themes\n",
   [`${V1}/tickets/TICK-014-mcp-server.md`]: ticket("TICK-014 MCP server", "blocked", "blocked_by: [TICK-013, TICK-021]\nbranch: slate/mcp\n", ["[ ] stdio"]),
 };
 
@@ -212,6 +215,123 @@ OPTIONS.history = {
     [`${V1}/tickets/TICK-007-picker.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 26), reviewed: done(40, 12) },
     "README.md": { base: "", by: "outside", who: "Scott Janes", time: NOW - minutes(60 * 27), reviewed: done(1, 5, "reverted") },
     [`${V1}/tickets/TICK-011-themes.md`]: { base: "", by: "claude", who: "Claude", time: NOW - minutes(60 * 28), reviewed: done(7, 2) },
+  },
+};
+
+/** TICK-011's code review: a theme added, the picker of themes changed. */
+const THEMES_BEFORE = `import { dark } from "./themes/dark";
+
+export interface Theme {
+  name: string;
+  colors: Record<string, string>;
+}
+
+const THEMES: Theme[] = [dark];
+
+/** The theme called \`name\`, else the first. */
+export function themeOf(name: string): Theme {
+  return THEMES.find((t) => t.name === name) ?? THEMES[0];
+}
+
+export function names(): string[] {
+  return THEMES.map((t) => t.name);
+}
+
+/** Sets a theme's colours as CSS variables. */
+export function applyTheme(theme: Theme, root: HTMLElement) {
+  for (const [key, value] of Object.entries(theme.colors)) {
+    root.style.setProperty(key, value);
+  }
+}
+`;
+OPTIONS.codeReviews = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    {
+      path: "ui/src/themes.ts",
+      base: THEMES_BEFORE,
+      head: THEMES_BEFORE.replace('import { dark } from "./themes/dark";\n', 'import { dark } from "./themes/dark";\nimport { moon } from "./themes/moon";\n')
+        .replace("[dark];", "[dark, moon];")
+        .replace("    root.style.setProperty(key, value);\n", "    root.style.setProperty(`--${key}`, value);\n"),
+    },
+    { path: "ui/src/themes/moon.ts", head: 'import type { Theme } from "../themes";\n\nexport const moon: Theme = {\n  name: "moon",\n  colors: { bg: "#222436", fg: "#c8d3f5", accent: "#82aaff" },\n};\n' },
+    { path: "ui/assets/moon.png", no_text: "binary" },
+    { path: "ui/src/palette.ts", old_path: "ui/src/colors.ts", base: "export const MUTED = 0.6;\nexport const LOUD = 1;\n", head: "export const MUTED = 0.55;\nexport const LOUD = 1;\n" },
+    { path: "ui/src/legacy-theme.ts", base: 'export const legacy = {\n  bg: "black",\n};\n' },
+  ],
+};
+const THEMES_HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+/** It is in its second round: the agent has put two dashes before the variables' names since. */
+const THEMES_LAST = "99aa88bb77cc66dd55ee44ff33a1b2c3d4e5f607";
+OPTIONS.codeRounds = {
+  [`${V1}/tickets/TICK-011-themes.md`]: {
+    since: THEMES_LAST,
+    files: OPTIONS.codeReviews[`${V1}/tickets/TICK-011-themes.md`]
+      .filter((f) => f.path === "ui/src/themes.ts")
+      .map((f) => ({ ...f, base: f.head!.replace("`--${key}`", "key") })),
+  },
+};
+/** Its commits: one for each criterion, then what the user asked for. */
+const [themes, moon, icon, palette, legacy] = OPTIONS.codeReviews[`${V1}/tickets/TICK-011-themes.md`];
+const THEMES_FIRST = OPTIONS.codeRounds[`${V1}/tickets/TICK-011-themes.md`].files![0].base!;
+OPTIONS.codeCommits = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    { sha: "5d41402abc4b2a76b9719d911017c592aaaabbbb", subject: "TICK-011: Moon is a theme", files: [moon, icon, { ...themes, head: THEMES_FIRST }] },
+    { sha: THEMES_LAST, subject: "TICK-011: Muted text reads at 4.5:1, and the old theme is gone", files: [palette, legacy] },
+    { sha: THEMES_HEAD, subject: "TICK-011: Two dashes before a variable's name", files: [{ ...themes, base: THEMES_FIRST }] },
+  ],
+};
+/** What its build wrote of it; the old theme's file is in no step. */
+OPTIONS.codeTours = {
+  [`${V1}/tickets/TICK-011-themes.md`]: [
+    {
+      title: "Moon is a theme like any other",
+      text: "The picker reads `THEMES`, so a theme that is in the list is in the picker, and nothing else has to know its name.\n\n- `moon.ts` holds only colours, as `dark.ts` does.\n- Its icon is drawn by hand: the set the others come from has none.\n\nI didn't load it on demand. It is 300 bytes, and the first theme would flash at start.",
+      refs: [{ text: "ui/src/themes.ts:1-9", state: "changed" }, { text: "ui/src/themes/moon.ts", state: "here" }, { text: "ui/assets/moon.png", state: "here" }],
+      hunks: ["ui/src/themes.ts", "ui/src/themes/moon.ts", "ui/assets/moon.png"],
+    },
+    {
+      title: "Muted text can be read",
+      text: "At 0.6 muted text was 4.1:1 on moon's background, under the 4.5:1 the ticket asks for. `MUTED` is now 0.55, for every theme.",
+      unsure: "On the light theme this is a little darker than it was. I measured it, but didn't look at every screen.",
+      refs: [{ text: "ui/src/palette.ts", state: "here" }],
+      hunks: ["ui/src/palette.ts"],
+    },
+  ],
+};
+/** What is said about it: on a line, on a file, on all of it, one settled, and one on a line that was fixed since. */
+OPTIONS.codeComments = {
+  [`${V1}/tickets/TICK-011-themes.md`]: {
+    comments: [
+      {
+        text: "Does every theme have to be in the first chunk?\nMoon is only needed once it is picked.",
+        location: { path: "ui/src/themes.ts", line: 9, old: false },
+        quote: "const THEMES: Theme[] = [dark, moon];",
+        at: THEMES_HEAD,
+        replies: [
+          { by: "claude", text: "They are 300 bytes each. Loading them later would flash the first theme at start." },
+          { by: "you", text: "Fair. Leave it, with a line saying so." },
+        ],
+      },
+      { text: "Why the two dashes?", location: { path: "ui/src/themes.ts", line: 23, old: false }, at: THEMES_HEAD, resolved: true, replies: [{ by: "claude", text: "CSS variables need them." }] },
+      {
+        text: "A CSS variable's name starts with two dashes.",
+        location: { path: "ui/src/themes.ts", line: 23, old: false },
+        quote: "    root.style.setProperty(key, value);",
+        at: THEMES_LAST,
+        now: { location: { path: "ui/src/themes.ts", line: 23, old: false }, state: "outdated" },
+        replies: [{ by: "claude", text: "They have them now. Should `root` be optional too?" }],
+      },
+      { text: "NBD: this could be called muted.ts now.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
+      { text: "Is there a theme for printing?", at: THEMES_HEAD },
+      { text: "check: soft: `palette.ts` only mutes one colour now, so its name says too much.", location: { path: "ui/src/palette.ts", line: null, old: false }, at: THEMES_HEAD },
+      {
+        text: "check: soft: The list and the type both name every theme. Derive one from the other.",
+        location: { path: "ui/src/themes.ts", line: 9, old: false },
+        quote: "const THEMES: Theme[] = [dark, moon];",
+        at: THEMES_HEAD,
+      },
+    ],
+    viewed: ["ui/src/themes/moon.ts"],
   },
 };
 

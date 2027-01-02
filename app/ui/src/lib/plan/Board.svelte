@@ -369,7 +369,7 @@
 
   /**
    * Enter or a click on a card: its action when it has one (a grill round
-   * full screen, a spec to approve, a ticket to review in REVIEW),
+   * full screen, a spec to approve, a ticket or its code to review in REVIEW),
    * else a plan with tickets expands or collapses, else its Page opens at
    * its top in WRITE (a todo at its line).
    */
@@ -387,6 +387,10 @@
     }
     if (action === "review") {
       ctx.reviewPage(card.path);
+      return;
+    }
+    if (action === "code-review") {
+      ctx.reviewCode(card.path);
       return;
     }
     if (!action && hasTickets(card)) {

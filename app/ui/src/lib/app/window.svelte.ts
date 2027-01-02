@@ -44,6 +44,7 @@ import { Toasts } from "../toasts.svelte";
 import { Updates } from "../updates.svelte";
 import { closeCompare, keepMyEdits, reloadFromDisk } from "./conflict";
 import { ReviewStore } from "../review/reviewStore.svelte";
+import { CodeStore } from "../review/code/codeStore.svelte";
 import { InsightsStore } from "../insights/insightsStore.svelte";
 import type { GlobalAction, NextStep, Project, RunOptions, RunPlace } from "../api";
 import type { MenuItem } from "../actions";
@@ -190,6 +191,35 @@ export class AppWindow {
     },
     refreshGit: () => this.info.refreshGit(),
   });
+
+  /** REVIEW's code reviews, shared by its view and sidebar. */
+  readonly code = new CodeStore({
+    space: () => this.space?.name ?? null,
+    byCommit: () => this.settings?.settings.code_review?.view === "by-commit",
+    setByCommit: (on) => void this.changeSettings((s) => (s.code_review = { ...s.code_review, view: on ? "by-commit" : "by-file" })),
+    opensIn: () => {
+      const { open_in = "hunks", last_style = "hunks" } = this.settings?.settings.code_review ?? {};
+      return open_in === "last" ? last_style : open_in;
+    },
+    tourOver: () => {
+      const { large_in_tour = true, large = 300 } = this.settings?.settings.code_review ?? {};
+      return large_in_tour ? large : null;
+    },
+    styleUsed: (style) => {
+      if (style !== (this.settings?.settings.code_review?.last_style ?? "hunks"))
+        void this.changeSettings((s) => (s.code_review = { view: "by-file", ...s.code_review, last_style: style }));
+    },
+    tourWriter: () => {
+      const { agents, code_review } = this.settings?.settings ?? {};
+      return !!agents?.steps?.tour && code_review?.tour !== false;
+    },
+    coreEdit: (paths, run) => this.session.coreEdit(paths, run),
+    report: (e) => this.toasts.error(e),
+    notice: (text) => this.toasts.info(text),
+  });
+
+  /** REVIEW shows a code review: one is open, and neither a commit nor Conflict Compare is over it. */
+  readonly codeShown = $derived(!!this.code.selected && !this.review.showing && !this.review.comparing);
 
   /** INSIGHTS' range, Space and tile, shared by its view and sidebar. */
   readonly insights = new InsightsStore({
@@ -383,10 +413,7 @@ export class AppWindow {
   }
 
   setLayout(next: PreviewLayout) {
-    if (!this.settings || next === this.layout) return;
-    const changed = $state.snapshot(this.settings.settings) as SettingsData;
-    changed.preview.layout = next;
-    void this.saveSettings(changed);
+    if (next !== this.layout) void this.changeSettings((s) => (s.preview.layout = next));
   }
 
   togglePreview() {
@@ -576,10 +603,17 @@ export class AppWindow {
 
   /** Turns auto-sync on for `space` (`[history] auto_sync_spaces`). */
   async autoSync(space: string) {
+    await this.changeSettings((next) => {
+      const history = (next.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
+      history.auto_sync_spaces = [...history.auto_sync_spaces.filter((s) => s !== space), space];
+    });
+  }
+
+  /** Changes something of the settings, and saves them. */
+  private async changeSettings(change: (next: SettingsData) => void) {
     if (!this.settings) return;
     const next = $state.snapshot(this.settings.settings) as SettingsData;
-    const history = (next.history ??= { quiet_seconds: 60, off: [], auto_sync_spaces: [] });
-    history.auto_sync_spaces = [...history.auto_sync_spaces.filter((s) => s !== space), space];
+    change(next);
     await this.saveSettings(next);
   }
 

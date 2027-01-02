@@ -6,6 +6,7 @@ import type { Harpoon } from "../harpoon.svelte";
 import type { TodoStore } from "../todoStore.svelte";
 import type { AgentStore } from "../agent/agents.svelte";
 import type { ReviewStore } from "../review/reviewStore.svelte";
+import type { CodeStore } from "../review/code/codeStore.svelte";
 import type { SettingsSection } from "../Settings.svelte";
 import type { InsightsStore } from "../insights/insightsStore.svelte";
 import type { BoardViewState } from "../modes";
@@ -63,6 +64,10 @@ export interface SidebarContext {
   report(error: string | null): void;
   /** REVIEW's state: the changed Pages, the diff, the history (shared with the view). */
   readonly review: ReviewStore;
+  /** REVIEW's code reviews (shared with the view). */
+  readonly code: CodeStore;
+  /** Opens the code review of the Page at `path`. */
+  reviewCode(path: string): void;
   /** Opens Settings at a section (Similar's "Turn it on in Settings"). */
   openSettings?(section: SettingsSection): void;
   /** INSIGHTS' state: range, Spaces, dashboard (shared with the view). */

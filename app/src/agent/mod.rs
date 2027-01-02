@@ -11,6 +11,8 @@
 //! Processes are started through [`ProcessRunner`], which tests fake: no
 //! real CLI runs in tests.
 
+#[cfg(feature = "desktop")]
+mod ask;
 mod connect;
 mod env;
 #[cfg(test)]
@@ -24,6 +26,8 @@ mod sw_install;
 #[cfg(feature = "desktop")]
 mod t3_models;
 
+#[cfg(feature = "desktop")]
+pub use ask::*;
 pub use connect::*;
 pub use env::*;
 #[cfg(feature = "desktop")]

@@ -69,6 +69,7 @@ fn the_leader_is_space_and_the_bindings_match_the_neovim_setup_by_default() {
             ("agent-run-options", "ao"),
             ("agent-panel", "ap"),
             ("diff-inline", "gd"),
+            ("review-style", "gv"),
             ("weekly-review", "tw"),
             ("format", "="),
         ]
@@ -89,7 +90,7 @@ fn a_binding_changed_in_config_toml_keeps_the_others_at_their_defaults() {
     assert_eq!(keys.leader, ",");
     assert_eq!(binding(&keys, LeaderAction::ToggleTree), "x");
     assert_eq!(binding(&keys, LeaderAction::QuickSwitcher), "ff");
-    assert_eq!(keys.leader_bindings.len(), 39);
+    assert_eq!(keys.leader_bindings.len(), 40);
 }
 
 #[test]

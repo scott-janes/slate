@@ -79,6 +79,19 @@ pub fn diff(old: &str, new: &str) -> Vec<Hunk> {
     hunks
 }
 
+/// Where line `n` (1-based) of the old text is in the new one, by the hunks
+/// between them; `None` when it was changed or removed.
+pub fn moved(hunks: &[Hunk], n: usize) -> Option<usize> {
+    let at = n.checked_sub(1)?;
+    match hunks.iter().rev().find(|h| h.old_start <= at) {
+        Some(h) => {
+            let after = at.checked_sub(h.old_start + h.old.len())?;
+            Some(h.new_start + h.new.len() + after + 1)
+        }
+        None => Some(n),
+    }
+}
+
 /// The whole of `new` against `old`, a line each: `- ` for a line only in
 /// `old`, `+ ` for one only in `new`, `  ` for the rest (what a fix shows
 /// before it is run).
@@ -160,6 +173,11 @@ fn script(old: &str, new: &str) -> Vec<Op> {
     shortest(&lines(&old), &lines(&new))
 }
 
+/// The most changed lines `shortest` looks for the smallest script of.
+/// Past it the whole differing middle is one change: still right, and a
+/// rewritten 20,000-line file takes no gigabytes to compare.
+const MOST_EDITS: isize = 2_000;
+
 /// Myers' shortest edit script from `a` to `b`, deletions before
 /// insertions within a run.
 fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
@@ -168,9 +186,13 @@ fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
     let max = (n + m) as usize;
     let offset = max as isize + 1;
     let mut v = vec![0isize; 2 * max + 3];
+    // Before each step d: the part of `v` walking back reads, -d-1 to d+1.
     let mut trace: Vec<Vec<isize>> = Vec::new();
     'search: for d in 0..=max as isize {
-        trace.push(v.clone());
+        if d > MOST_EDITS {
+            return replaced(a, b);
+        }
+        trace.push(v[(offset - d - 1) as usize..=(offset + d + 1) as usize].to_vec());
         let mut k = -d;
         while k <= d {
             let at = (k + offset) as usize;
@@ -186,7 +208,6 @@ fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
             }
             v[at] = x;
             if x >= n && y >= m {
-                trace.push(v.clone());
                 break 'search;
             }
             k += 2;
@@ -195,17 +216,17 @@ fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
     // Walk back through the trace.
     let mut ops = Vec::new();
     let (mut x, mut y) = (n, m);
-    for d in (1..trace.len() - 1).rev() {
+    for d in (1..trace.len()).rev() {
         let v = &trace[d];
         let d = d as isize;
         let k = x - y;
-        let at = (k + offset) as usize;
+        let at = (k + d + 1) as usize;
         let prev_k = if k == -d || (k != d && v[at - 1] < v[at + 1]) {
             k + 1
         } else {
             k - 1
         };
-        let prev_x = v[(prev_k + offset) as usize];
+        let prev_x = v[(prev_k + d + 1) as usize];
         let prev_y = prev_x - prev_k;
         while x > prev_x && y > prev_y {
             x -= 1;
@@ -239,6 +260,26 @@ fn shortest(a: &[&str], b: &[&str]) -> Vec<Op> {
     }
     flush(&mut run, &mut out);
     out
+}
+
+/// `a` to `b` as one change between the lines they start and end with alike.
+fn replaced(a: &[&str], b: &[&str]) -> Vec<Op> {
+    let alike = |(x, y): &(&&str, &&str)| x == y;
+    let top = a.iter().zip(b).take_while(alike).count();
+    let (rest_a, rest_b) = (&a[top..], &b[top..]);
+    let end = rest_a
+        .iter()
+        .rev()
+        .zip(rest_b.iter().rev())
+        .take_while(alike)
+        .count();
+    let (to_a, to_b) = (a.len() - end, b.len() - end);
+    (0..top)
+        .map(|i| Op::Same(i, i))
+        .chain((top..to_a).map(|i| Op::Del(i, top)))
+        .chain((top..to_b).map(|j| Op::Ins(to_a, j)))
+        .chain((0..end).map(|i| Op::Same(to_a + i, to_b + i)))
+        .collect()
 }
 
 fn flush(run: &mut Vec<Op>, out: &mut Vec<Op>) {
@@ -310,6 +351,14 @@ mod tests {
     }
 
     #[test]
+    fn a_line_is_followed_over_the_changes_before_it() {
+        let hunks = diff("a\nb\nc\nd\ne\n", "new\na\nB\nB2\nc\ne\n");
+        let to: Vec<_> = (0..=6).map(|n| moved(&hunks, n)).collect();
+        assert_eq!(to, [None, Some(2), None, Some(5), None, Some(6), Some(7)]);
+        assert_eq!(moved(&[], 3), Some(3));
+    }
+
+    #[test]
     fn the_same_text_has_no_hunks() {
         assert!(diff("a\nb\n", "a\nb\n").is_empty());
         assert!(diff("", "").is_empty());
@@ -335,6 +384,25 @@ mod tests {
             ]
         );
         assert_eq!(counts(old, new), (2, 2));
+    }
+
+    #[test]
+    fn a_long_rewrite_is_one_change_between_the_lines_left_alone() {
+        let text = |word: &str| -> String {
+            let middle: String = (0..3_000).map(|i| format!("{word} {i}\n")).collect();
+            format!("top\n{middle}end\n")
+        };
+        let (old, new) = (text("old"), text("new"));
+        let hunks = diff(&old, &new);
+        assert_eq!(hunks.len(), 1);
+        assert_eq!((hunks[0].old_start, hunks[0].new_start), (1, 1));
+        assert_eq!(counts(&old, &new), (3_000, 3_000));
+        assert_eq!(apply(&old, &hunks[0]), new);
+        // A long block put in a file is only that block.
+        let hunks = diff("top\nend\n", &new);
+        assert_eq!(hunks.len(), 1);
+        assert_eq!((hunks[0].old_start, hunks[0].new_start), (1, 1));
+        assert_eq!((hunks[0].removed(), hunks[0].added()), (0, 3_000));
     }
 
     #[test]
