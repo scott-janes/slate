@@ -363,10 +363,15 @@ impl Space {
 
     /// The card of `page`, which must be waiting for its code review.
     fn waiting(&self, page: &Page) -> Result<PageCard, CodeReviewError> {
-        PageCard::read(self.name(), page.path(), page.text())
+        self.waiting_as(page.path(), page.text())
+    }
+
+    /// The card of the Page at `path`, were its text `text`.
+    fn waiting_as(&self, path: &str, text: &str) -> Result<PageCard, CodeReviewError> {
+        PageCard::read(self.name(), path, text)
             .filter(|c| c.code_review.is_some() && self.code_review_on(&self.project_map(), c))
             .ok_or_else(|| CodeReviewError::NotWaiting {
-                page: page.path().to_string(),
+                page: path.to_string(),
             })
     }
 

@@ -377,7 +377,7 @@ fn a_viewed_file_that_changed_since_reads_as_not_viewed_until_it_is_ticked_again
     env.space
         .spaces()
         .default_space()
-        .request_changes(TICKET, &asked, Author::User, today)
+        .request_changes(TICKET, &asked, Author::User, today, None)
         .unwrap();
     env.built(&base, &fixed);
     assert_eq!(viewed(&env.open(false)), ["b.rs"]);

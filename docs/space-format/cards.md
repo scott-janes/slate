@@ -1017,6 +1017,9 @@ Two computers may have the same name: each keeps the ids of the claims it made
 No claim is made in a Space inside a bigger repository: slate never merges
 there, so a commit made while the claim goes out would leave two histories.
 
+[Request changes](code-reviews.md#request-changes) claims the ticket or plan
+it sends back the same way.
+
 It is slate's own bookkeeping: a change to it alone is nothing to review.
 
 #### Example: claim-made

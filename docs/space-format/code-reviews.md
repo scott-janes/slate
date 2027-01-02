@@ -714,11 +714,15 @@ Pages, only these lines of each:
    change, and `head:`, the `review_head:` they read. The Page is made when it
    isn't there.
 2. The ticket or plan: `status: doing` with `since:`, as for any
-   [move on the Board](cards.md#moving-a-card).
+   [move on the Board](cards.md#moving-a-card). In a Space slate syncs this is
+   a [claim](cards.md#who-is-building-it), made before the review is written,
+   so it has `building:` too. It stays when no agent could be started: the
+   prompt is pasted on this computer.
 
 It is refused, with nothing written, when there is neither a note nor a
 comment for the agent, and when `review_base:` or `review_head:` has changed
-since the review was opened.
+since the review was opened, also by what came in with the claim. So is a
+ticket that another computer builds by now.
 
 The agent goes through those comments one at a time. What it fixes it commits,
 answers with `- claude: fixed in <sha>` and ticks. What it asks or disagrees

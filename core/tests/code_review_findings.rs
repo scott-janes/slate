@@ -123,7 +123,7 @@ fn an_undecided_finding_never_blocks_approve_and_is_never_sent() {
         range: range.clone(),
         note: String::new(),
     };
-    let sent = notes(&env).request_changes(TICKET, &asked, Author::User, today);
+    let sent = notes(&env).request_changes(TICKET, &asked, Author::User, today, None);
     assert_eq!(
         sent.unwrap_err().to_string(),
         "nothing to send: say what to change first, in a comment or in the note"

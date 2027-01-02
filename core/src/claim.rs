@@ -118,6 +118,9 @@ pub enum Past {
     Nothing,
     /// Other tickets it doesn't wait for (Build in a worktree).
     Others,
+    /// The plan's other tickets, waited for or not (changes asked of a built
+    /// ticket, in its own worktree).
+    Plan,
     /// Anything, another computer's claim too (Build anyway).
     Anything,
 }
@@ -329,7 +332,8 @@ impl Space {
             .collect();
         match guards(&tickets).remove(path) {
             None => Ok(()),
-            Some(Guard::Busy { .. }) if past == Past::Others => Ok(()),
+            Some(Guard::Busy { .. }) if matches!(past, Past::Others | Past::Plan) => Ok(()),
+            Some(Guard::WaitsFor { .. }) if past == Past::Plan => Ok(()),
             Some(guard) => refuse(guard.refusal()),
         }
     }
@@ -433,7 +437,7 @@ impl Space {
 
 impl Made {
     /// `text` as it was before the claim; None when the claim isn't on it.
-    fn undone(&self, text: &str) -> Option<String> {
+    pub(crate) fn undone(&self, text: &str) -> Option<String> {
         if text == self.after {
             return Some(self.before.clone());
         }

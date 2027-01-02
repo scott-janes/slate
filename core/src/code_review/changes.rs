@@ -11,6 +11,8 @@ use serde::Deserialize;
 
 use super::edits::Draft;
 use super::{CodeReviewError, ReviewRange, page};
+use crate::claim::Made;
+use crate::format::Document;
 use crate::page_cards::{Column, PageCard, PageEdit};
 use crate::pages::{Author, Page, Written};
 use crate::spaces::Space;
@@ -38,8 +40,10 @@ pub struct Changes {
 pub struct Requested {
     /// The review's Page; none when it said all of it already.
     pub review: Option<Written>,
-    /// The ticket or plan, now in Doing.
-    pub page: Written,
+    /// The ticket or plan, now in Doing; none when its claim moved it there.
+    pub page: Option<Written>,
+    /// Where the review's Page is.
+    pub at: String,
 }
 
 impl Space {
@@ -52,7 +56,7 @@ impl Space {
         home: &Path,
         today: Date,
     ) -> Result<Changes, CodeReviewError> {
-        let (of, card, draft, _) = self.round(path, asked, today)?;
+        let (of, card, draft, _) = self.round(path, asked, today, None)?;
         Ok(Changes {
             repo: self.review_repo(of.path(), card.project.as_deref(), home)?,
             review: draft.at,
@@ -61,22 +65,31 @@ impl Space {
 
     /// Ends the user's round on the ticket or plan at `path`, which must be
     /// waiting for its code review: the note and `head:` on the review's
-    /// Page, then the ticket to Doing, each only its own lines.
+    /// Page, then the ticket to Doing, each only its own lines. `claim` is the
+    /// one made on it for this ([`Space::claim`]), which has moved it already:
+    /// all that can refuse this is asked again, of the ticket as it was
+    /// before, since other computers' changes may have come with it.
     pub fn request_changes(
         &self,
         path: &str,
         asked: &Asked,
         by: Author,
         today: Date,
+        claim: Option<&Made>,
     ) -> Result<Requested, CodeReviewError> {
-        let (of, _, draft, text) = self.round(path, asked, today)?;
+        let (of, _, draft, text) = self.round(path, asked, today, claim)?;
         let review = self.write_review(&draft, &text, by.clone())?;
+        let at = draft.at;
+        if claim.is_some_and(|c| c.undone(of.text()).is_some()) {
+            let page = None;
+            return Ok(Requested { review, page, at });
+        }
         let doing = PageEdit {
             column: Some(Column::Doing),
             ..PageEdit::default()
         };
-        let page = self.set_read_page(&of, &doing, by, today)?.written;
-        Ok(Requested { review, page })
+        let page = Some(self.set_read_page(&of, &doing, by, today)?.written);
+        Ok(Requested { review, page, at })
     }
 
     /// The Page at `path`, its card, and its review's Page before and after
@@ -86,13 +99,16 @@ impl Space {
         path: &str,
         asked: &Asked,
         today: Date,
+        claim: Option<&Made>,
     ) -> Result<(Page, PageCard, Draft, String), CodeReviewError> {
         let of = self.read(path)?;
-        let card = self.waiting(&of)?;
-        if ReviewRange::of(of.document()).as_ref() != Some(&asked.range) {
+        let before = claim.and_then(|c| c.undone(of.text()));
+        let before = Document::parse(before.as_deref().unwrap_or(of.text()));
+        let card = self.waiting_as(path, before.as_str())?;
+        if ReviewRange::of(&before).as_ref() != Some(&asked.range) {
             return Err(CodeReviewError::NewCommits { not: "sent" });
         }
-        let draft = self.draft_review(&card, of.document(), today)?;
+        let draft = self.draft_review(&card, &before, today)?;
         let text = page::finish_round(&draft.text, &asked.range.head, &asked.note)?;
         if !page::read(&text).comments.iter().any(|c| c.for_agent) {
             return Err(CodeReviewError::NothingToSend);

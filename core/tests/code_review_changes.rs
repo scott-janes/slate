@@ -47,7 +47,13 @@ fn asked(head: &str, note: &str) -> Asked {
 
 fn request(env: &TempSpace, path: &str, asked: &Asked) -> Result<Requested, String> {
     notes(env)
-        .request_changes(path, asked, Author::User, "2026-01-16".parse().unwrap())
+        .request_changes(
+            path,
+            asked,
+            Author::User,
+            "2026-01-16".parse().unwrap(),
+            None,
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -68,7 +74,7 @@ fn request_changes_writes_the_note_the_head_and_doing_and_nothing_else() {
     assert_eq!(env.contents(&page), block(EXAMPLE, "After (the review"));
     assert_eq!(env.contents(TICKET), block(EXAMPLE, "After (the ticket"));
     assert_eq!(done.review.unwrap().path(), page);
-    assert_eq!(done.page.path(), TICKET);
+    assert_eq!(done.page.unwrap().path(), TICKET);
     assert!(notes(&env).code_reviews().unwrap().is_empty());
 }
 

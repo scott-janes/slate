@@ -282,7 +282,10 @@ session, or into a new one if you closed it. Until you do, no agent is on the
 ticket. Missed it? **Copy for agent** on the ticket does the same.
 
 slate doesn't send while another ticket of the plan is building in the same
-folder, or when the agent has made new commits you haven't seen.
+folder, or when the agent has made new commits you haven't seen. In a Space
+with **Auto-sync** on, it first claims the ticket for this computer, as a Build
+does, so it isn't sent when another computer is on it already: see
+[One ticket, several computers](08-running-agents.md#one-ticket-several-computers).
 
 ### The next round
 

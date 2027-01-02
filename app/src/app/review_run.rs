@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use slate_core::activity::{Activity, ActivityState};
+use slate_core::claim::Past;
 use slate_core::claude::{ForClaude, SwCommand};
 use slate_core::in_progress::Guard;
 
@@ -25,6 +26,10 @@ pub struct ChangesSent {
     pub prompt: String,
     /// Why no agent was started; none: it was.
     pub held: Option<String>,
+    /// The claim on the ticket, which stays when nothing was started too: its
+    /// prompt is to be pasted on this computer.
+    #[serde(skip)]
+    pub claim: crate::agent::RunClaim,
 }
 
 /// Where a change is gone on with.
@@ -127,27 +132,40 @@ impl WindowSpace<'_> {
             if builder.worktree.is_none() {
                 checkout_is_free(space, path, builder.session.as_ref(), &activity)?;
             }
-            let next = ForClaude {
-                review: Some(space.path().join(&changes.review)),
-                ..ForClaude::new(SwCommand::Build, space.path().join(path))
-            };
-            let next = space.with_tour(next, &reviews, &settings);
             let skills = env.sw_plugin.skills();
-            let prompt = slate_core::agents::prompt_for(
-                agent,
-                &next,
-                &settings,
-                &env.home,
-                skills.as_deref(),
-            )
-            .map_err(message)?;
+            let prompt = |review: &str| {
+                let next = ForClaude {
+                    review: Some(space.path().join(review)),
+                    ..ForClaude::new(SwCommand::Build, space.path().join(path))
+                };
+                let next = space.with_tour(next, &reviews, &settings);
+                slate_core::agents::prompt_for(
+                    agent,
+                    &next,
+                    &settings,
+                    &env.home,
+                    skills.as_deref(),
+                )
+                .map_err(message)
+            };
+            prompt(&changes.review)?;
+            let past = match builder.worktree {
+                Some(_) => Past::Plan,
+                None => Past::Nothing,
+            };
+            let claim = self
+                .claim_page(space, path, past)
+                .map_err(|e| format!("not sent: {e}"))?;
 
             let done = space
-                .request_changes(path, asked, Author::User, today)
-                .map_err(message)?;
-            for written in done.review.iter().chain([&done.page]) {
+                .request_changes(path, asked, Author::User, today, claim.made.as_deref())
+                .map_err(message)
+                .inspect_err(|_| self.give_back(&claim))?;
+            for written in done.review.iter().chain(&done.page) {
                 self.wrote(written);
             }
+            // Another computer's review may have come with the claim.
+            let prompt = prompt(&done.at)?;
 
             let held = builder.open(&activity, live).or_else(|| {
                 let cwd = builder.worktree.clone().unwrap_or(changes.repo);
@@ -177,7 +195,7 @@ impl WindowSpace<'_> {
                         worktree: builder.worktree.clone(),
                         title: ticket_id(space, path),
                         settings,
-                        claim: Default::default(),
+                        claim: claim.clone(),
                     })
                 })
                 .err()
@@ -187,6 +205,7 @@ impl WindowSpace<'_> {
                 agent: agent.short(),
                 prompt,
                 held,
+                claim,
             })
         })
     }

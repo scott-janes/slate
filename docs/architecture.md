@@ -705,7 +705,9 @@ is `space-format/` (start at its `index.md`).
     in the repo, always in a terminal (T3 Code: headless). Everything that can
     refuse it comes before the writes; after them, a session that is open
     (agent activity) or an agent that doesn't start gives the prompt back
-    (`ChangesSent::held`).
+    (`ChangesSent::held`). Last of what can refuse it is its claim
+    (`claim_page`), which moves the ticket to Doing by itself and is given
+    back when what came in with it stops the round.
   - `sync.rs` a Space and its remote: `Syncs` runs one sync per Space at a
     time, `auto` is auto-sync's turn (only Spaces in `[history]
     auto_sync_spaces`; offline says nothing, another problem is said once),

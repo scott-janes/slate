@@ -136,12 +136,19 @@ pub async fn request_code_changes(
     asked: Asked,
 ) -> CommandResult<ChangesSent> {
     let today = state.clock.today();
-    on_space_starting(&window, &state, &space, |s| {
+    let sent = on_space_starting(&window, &state, &space, |s| {
         let live = state.agents.live_sessions();
-        s.request_code_changes(&path, &asked, today, &state.agent_env, &live, &|run| {
-            state.agents.run(run)
-        })
-    })
+        claiming(s, &state).request_code_changes(
+            &path,
+            &asked,
+            today,
+            &state.agent_env,
+            &live,
+            &|run| state.agents.run(run),
+        )
+    })?;
+    say_claim(&window, &space, sent.claim.clone());
+    Ok(sent)
 }
 
 /// Whether another model is writing the tour of the code review of the Page at

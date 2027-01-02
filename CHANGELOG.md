@@ -17,7 +17,8 @@ version (`make version V=…` sets it everywhere).
     What `/sw:check` found and build left is there to keep or dismiss.
   - **Approve** moves the ticket to Done. **Request changes** sends your
     comments to the session that built it, and the next round opens on what is
-    new since.
+    new since. With Auto-sync on it takes the ticket for this computer first, as
+    a Build does.
   - Rest the mouse on a name for its type and docs, and cmd-click it (Ctrl on
     Linux and Windows) to see where it is defined, if the language's server is
     installed.

@@ -194,6 +194,7 @@ fn request_changes_resumes_the_plans_session_in_a_terminal_on_the_reviews_page()
         agent: "Claude",
         prompt: prompt.clone(),
         held: None,
+        claim: Default::default(),
     };
     assert_eq!(sent, want);
     let run = rig.run();
