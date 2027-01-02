@@ -14,13 +14,15 @@ export function front(text: string, key: string): string | null {
 
 /**
  * The line after the last one that carries on the bullet on line `at`: those
- * indented deeper, up to a blank line; under a note, up to a deeper bullet.
+ * indented deeper, up to a blank line; under a note, up to a deeper bullet;
+ * under a suggestion, up to one with a key of its own.
  */
 export function bulletEnd(lines: string[], at: number): number {
   const indent = (l: string) => l.length - l.trimStart().length;
-  const ownText = /^\s+[-*+] +(suggestion|answer):/.test(lines[at]);
+  const key = /^\s+[-*+] +(suggestion|answer):/.exec(lines[at])?.[1];
+  const stop = key === "answer" ? /^(?!)/ : key ? /^\s+[-*+] +(answer|rephrase|why|options):/ : /^\s+[-*+] /;
   let end = at + 1;
-  while (end < lines.length && lines[end].trim() && indent(lines[end]) > indent(lines[at]) && (ownText || !/^\s+[-*+] /.test(lines[end]))) end++;
+  while (end < lines.length && lines[end].trim() && indent(lines[end]) > indent(lines[at]) && !stop.test(lines[end])) end++;
   return end;
 }
 

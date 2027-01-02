@@ -33,7 +33,8 @@ the plan's rounds (`plan:`, no `page:` or `skill:`).
   indented deeper than the `answer:` bullet that follow it, each trimmed and
   joined with line breaks; a blank line ends it. The suggestion is read the
   same way, so it may also start on the line under `suggestion:`. Edits
-  never change its lines.
+  never change its lines. An `answer:`, `rephrase:`, `why:` or `options:`
+  bullet indented under the suggestion is not part of it.
 - A note's text goes on over deeper-indented lines too, but a deeper bullet
   is a note of its own.
 - A nested `rephrase: please` bullet asks Claude to reword the question

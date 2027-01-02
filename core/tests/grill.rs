@@ -128,6 +128,21 @@ fn a_suggestion_may_start_on_the_line_under_its_bullet() {
 }
 
 #[test]
+fn an_answer_or_why_indented_under_the_suggestion_is_still_read() {
+    let questions = grill::questions(
+        "* [x] **Q1 — Which?**\n  * suggestion: SQLite\n    * zero ops\n    * why: one node\n    * answer: Postgres\n",
+    );
+
+    assert_eq!(
+        questions[0].suggestion.as_deref(),
+        Some("SQLite\n* zero ops")
+    );
+    assert_eq!(questions[0].notes, ["why: one node"]);
+    assert_eq!(questions[0].answer, "Postgres");
+    assert_eq!(questions[0].state, QuestionState::Answered);
+}
+
+#[test]
 fn bullets_under_a_note_stay_notes_of_their_own() {
     let questions = grill::questions(
         "* [ ] **Q1 — Which?**\n  * why: two reasons\n    * cost\n      and time\n    * size\n  * answer: a\n",

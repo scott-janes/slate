@@ -174,8 +174,16 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
                 bullet_set = true;
             }
             let bullet_line = lines[i];
-            let own_text = content.starts_with("answer:") || content.starts_with("suggestion:");
-            let more = continuation(doc, &lines[i + 1..], indent, own_text);
+            // Which deeper bullets are part of its text: all of an answer's,
+            // a suggestion's but those with a key of their own, none of a note's.
+            let holds: fn(&str) -> bool = if content.starts_with("answer:") {
+                |_| true
+            } else if content.starts_with("suggestion:") {
+                |bullet| !KEYS.iter().any(|key| bullet.starts_with(key))
+            } else {
+                |_| false
+            };
+            let more = continuation(doc, &lines[i + 1..], indent, holds);
             i += 1 + more.len();
             q.last = more.last().copied().unwrap_or(bullet_line);
             if let Some(answer) = content.strip_prefix("answer:") {
@@ -201,17 +209,26 @@ pub(crate) fn layout(doc: &Document) -> Vec<QuestionLayout> {
     out
 }
 
+/// The bullets a question has beside its suggestion, which one indented under
+/// the suggestion still is.
+const KEYS: [&str; 4] = ["answer:", "rephrase:", "why:", "options:"];
+
 /// The lines of `after` that carry on the text of a bullet indented by
-/// `indent`: those indented deeper, up to a blank line. A deeper bullet is
-/// part of the text only with `bullets` (under a note it is its own note).
-fn continuation(doc: &Document, after: &[BodyLine], indent: usize, bullets: bool) -> Vec<BodyLine> {
+/// `indent`: those indented deeper, up to a blank line or a deeper bullet
+/// that `holds` refuses (it is read as a bullet of its own).
+fn continuation(
+    doc: &Document,
+    after: &[BodyLine],
+    indent: usize,
+    holds: fn(&str) -> bool,
+) -> Vec<BodyLine> {
     after
         .iter()
         .take_while(|l| {
             let line = doc.line_text(l.line);
             !line.trim().is_empty()
                 && indent_of(line) > indent
-                && (bullets || bullet_content(line).is_none())
+                && bullet_content(line).is_none_or(holds)
         })
         .copied()
         .collect()
