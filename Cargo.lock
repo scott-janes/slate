@@ -5588,7 +5588,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slate"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5617,7 +5617,7 @@ dependencies = [
 
 [[package]]
 name = "slate-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "fastembed",
@@ -5637,7 +5637,7 @@ dependencies = [
 
 [[package]]
 name = "slate-mcp"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "rmcp",
  "schemars 1.2.3",
