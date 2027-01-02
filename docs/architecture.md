@@ -55,7 +55,9 @@ is `space-format/` (start at its `index.md`).
   link; the plan removed again if the todo can't be written).
 - `plans.rs` is the BOARD sidebar's writes: `add_ticket`, `add_grill_round`
   (from their templates) and `cycle_state` (a plan's or ticket's next `status:`; see
-  "Plans" in the format doc).
+  "Plans" in the format doc). What an agent makes in one call is beside it:
+  `plans/tickets.rs` (`create_tickets`: all checked first, the tickets taken
+  back if a later write fails) and `plans/rounds.rs` (`create_grill_round`).
 - `cards.rs` has `CardStatus` (the four statuses, kebab-case on the wire;
   `Card.status` stays a String so any status written is kept) and `CardEdit`
   (deserialised straight from the UI).
@@ -420,13 +422,11 @@ is `space-format/` (start at its `index.md`).
   types in `types.rs` (`tasks`/`set_task` for tasks, the line Cards;
   `cards`/`set_page` for the agent Board's cards, the Page cards; `cards`
   follows the Board rule, `rolled_up: true` adds the rolled-up tickets).
-  `listing.rs` holds what the tools share with their deprecated aliases
-  (TICK-036, removed next release): `page_cards` (= `cards`), `set_card`
-  (= `set_task`, its task under `card`) and `cards` called with a task
-  filter (`agent`, `priority`, `done` or `personal`; `status` alone never),
-  which lists tasks under `cards`. User-facing words are card (Page card),
-  task (line Card), No project (Unfiled) and Move to project; the code
-  keeps the old names inside.
+  `listing.rs` is what `tasks`, `set_task` and `cards` do; `making.rs` the
+  arguments and results of `create_tickets` and `create_grill_round`, which
+  take only what slate can't work out and refuse an unknown field.
+  User-facing words are card (Page card), task (line Card), No project
+  (Unfiled) and Move to project; the code keeps the old names inside.
   `given.rs` is what `write` checks: the text of each Page the session read
   or wrote, in memory. `write` over an existing Page whose text the session
   doesn't know is refused, with what changed; a write of its own makes the new

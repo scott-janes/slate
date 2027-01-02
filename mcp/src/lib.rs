@@ -19,6 +19,7 @@ use slate_core::history::{AutoCommit, By as Who};
 use slate_core::links::{Link, RandomUids};
 use slate_core::page_cards::{Column, PageEdit};
 use slate_core::pages::{Author, PagePath, Written};
+use slate_core::plans::NewRound;
 use slate_core::presence::SessionPresence;
 use slate_core::search::SearchIndex;
 use slate_core::semantic::SemanticIndex;
@@ -29,10 +30,12 @@ use slate_core::templates::{NewPage, TemplateSource};
 mod agent_name;
 mod given;
 mod listing;
+mod making;
 mod schema;
 mod sync;
 mod types;
 
+pub use making::*;
 pub use types::*;
 
 /// Runs the MCP server on stdin/stdout until the client disconnects.
@@ -226,50 +229,9 @@ impl SlateServer {
     }
 
     #[tool(
-        description = "Deprecated (removed next release): use `set_task`. The same, with the task under `card` in the result."
-    )]
-    async fn set_card(
-        &self,
-        Parameters(args): Parameters<SetTaskArgs>,
-        context: RequestContext<RoleServer>,
-    ) -> Result<Json<SetCardResult>, String> {
-        let (written, card) = self.edit_task(args, &context)?;
-        Ok(Json(SetCardResult { written, card }))
-    }
-
-    #[tool(
-        description = "List cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Tasks (task lines with a status) are `tasks`. Deprecated, until the next release: called with any of the task filters `agent`, `priority`, `done` or `personal`, it lists tasks as `tasks` does; `status` alone never does (`in-progress` is the Doing column)."
+        description = "List cards: the app's agent Board, by the Board rule: plans, specs, tickets, grill rounds and any Page with a frontmatter `status:`, in one Space or every Space when `space` is left out. A ticket in To do or Done is counted on its plan's card (`tickets`: open/total and each) instead of listed, unless `rolled_up: true`; a card in Done is listed while its `done:` is this week (since Monday). Each has its Board column from its frontmatter `status:` (`awaiting-you`, `todo`, `doing`, `blocked`, `done`; an older Page's `state:` is still read), its `stage` (a plan's or spec's lifecycle: draft, grilling, grilled, specced; ready), title (a grill round's `Grill: <plan> #n`), kind, project, plan, priority, Done date, progress (open/total task lines; a grill round's questions) and, in Awaiting you, its `action` (`Answer 3 questions`, `Approve spec`, `Review TICK-011`). Filter by `status` (the column), project and kind. Move one with `set_page`. Tasks (task lines with a status) are `tasks`."
     )]
     async fn cards(
-        &self,
-        Parameters(args): Parameters<CardsArgs>,
-    ) -> Result<Json<CardsResult>, String> {
-        let old_way = args.agent.is_some()
-            || args.priority.is_some()
-            || args.done.is_some()
-            || args.personal.is_some();
-        let cards = if old_way {
-            let tasks = self.list_tasks(TasksArgs {
-                space: args.space,
-                status: args.status,
-                project: args.project,
-                agent: args.agent,
-                kind: args.kind,
-                priority: args.priority,
-                done: args.done,
-                personal: args.personal,
-            })?;
-            tasks.into_iter().map(CardOrTask::Task).collect()
-        } else {
-            self.list_cards(args)?
-        };
-        Ok(Json(CardsResult { cards }))
-    }
-
-    #[tool(
-        description = "Deprecated (removed next release): use `cards`, which lists the same Board cards."
-    )]
-    async fn page_cards(
         &self,
         Parameters(args): Parameters<CardsArgs>,
     ) -> Result<Json<CardsResult>, String> {
@@ -495,6 +457,58 @@ impl SlateServer {
     }
 
     #[tool(
+        description = "Make a plan's tickets, all in one call. Give only what each says; slate numbers them and writes paths, frontmatter, links, branch names and checkboxes, lists them under `## Tickets` on the spec (or the plan), and moves the spec to Done and the plan to `specced`. Put blockers first. Everything is checked before anything is written."
+    )]
+    async fn create_tickets(
+        &self,
+        Parameters(args): Parameters<CreateTicketsArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<Json<CreateTicketsResult>, String> {
+        let spaces = self.load_spaces()?;
+        let (space, plan) = locate_about(&spaces, &args.plan, args.space.as_deref())?;
+        self.writable(space)?;
+        let tickets: Vec<_> = args.tickets.into_iter().map(Into::into).collect();
+        let made = space
+            .create_tickets(
+                &plan,
+                args.spec.as_deref(),
+                &tickets,
+                self.agent(&context),
+                self.clock.today(),
+            )
+            .map_err(|e| e.to_string())?;
+        for written in &made.written {
+            self.seen(&context, written);
+        }
+        Ok(Json(made.into()))
+    }
+
+    #[tool(
+        description = "Ask the user questions in slate: makes the next grill round from them. Give only the questions; slate numbers the round and writes its path, frontmatter and the lines the answers go on. Then call `wait_for_answers` with the `path` it returns."
+    )]
+    async fn create_grill_round(
+        &self,
+        Parameters(args): Parameters<CreateGrillRoundArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<Json<CreateGrillRoundResult>, String> {
+        let spaces = self.load_spaces()?;
+        let (space, about) = locate_about(&spaces, &args.about, args.space.as_deref())?;
+        self.writable(space)?;
+        let round = NewRound {
+            about,
+            ..args.into()
+        };
+        let made = space
+            .create_grill_round(&round, self.agent(&context))
+            .map_err(|e| e.to_string())?;
+        self.seen(&context, &made.written);
+        Ok(Json(CreateGrillRoundResult {
+            path: made.written.path().to_string(),
+            round: made.round,
+        }))
+    }
+
+    #[tool(
         description = "Wait for the user to answer a grill round in slate, instead of asking them to say `next`. Blocks until every question of the round at `path` is answered (or, with `until: any`, any question is), or a question asks for a rephrase (a `rephrase:` line), then returns the outcome (`answered`, `rephrase`, `changed`), the open/total counts, every answer (an accepted suggestion as its text, `accepted: true`), the questions answered meanwhile, and those asking for a rephrase. Returns at once if that is already so. Gives up after `timeout_seconds` (default 240, at most 1800) with outcome `timeout`: just call it again. Nothing is spent while it waits."
     )]
     async fn wait_for_answers(
@@ -636,13 +650,27 @@ fn locate<'a>(
     spaces.locate(address, space).map_err(|e| e.to_string())
 }
 
+/// The Space a plan or Page is in and its address there: a link names its
+/// own Space; anything else (a plan's folder name too) is left to the core.
+fn locate_about<'a>(
+    spaces: &'a Spaces,
+    address: &str,
+    name: Option<&str>,
+) -> Result<(&'a Space, String), String> {
+    if address.starts_with("slate://") {
+        let (space, path) = locate(spaces, address, name)?;
+        return Ok((space, path.as_str().to_string()));
+    }
+    Ok((space(spaces, name)?, address.to_string()))
+}
+
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for SlateServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("slate", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. `tasks` lists tasks (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_task` changes one task's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. `start_run` starts a step slate sent to this computer. A Space set read-only for MCP refuses every write. `page_cards` and `set_card` are deprecated names for `cards` and `set_task`.",
+                "slate: read and edit the user's markdown Spaces. Start with `spaces` to see which Spaces exist. Pages are addressed by Space-relative path (`plans/v1/plan.md`, or `plans/v1/plan`), Page UID or `slate://` link: `read` one, `edit` it to change part of it, `write` to create or replace it, `resolve` to find it and get its link (`copy_link` for one that survives renames); `search` finds Pages by the words in them (or, with `mode: semantic` when the user has turned it on, by meaning). `templates` lists templates and `create_from_template` makes a Page from one. Make a plan's tickets with `create_tickets` and a grill round with `create_grill_round`, not `write`: you give what they say, slate does the rest. `tasks` lists tasks (task lines with a status) across Spaces (`personal: true` for the user's own todos: the Space's `todo.md`); `set_task` changes one task's status, priority or done; `answer_grill` answers a grill round's question, and `wait_for_answers` waits (instead of asking the user to say `next`) until the user has answered a round in slate. `cards` lists the app's agent Board (one card per plan, spec, ticket, grill round or Page with a `status:`, its column from the frontmatter) and `set_page` moves one (its `status:`), sets its priority or ticks it Done. `start_run` starts a step slate sent to this computer. A Space set read-only for MCP refuses every write.",
             )
     }
 }

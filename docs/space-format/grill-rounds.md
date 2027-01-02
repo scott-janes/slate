@@ -34,6 +34,88 @@ the plan's rounds (`plan:`, no `page:` or `skill:`).
 - A nested `rephrase: please` bullet asks Claude to reword the question
   (see [Asking for a rephrase](#asking-for-a-rephrase)). It isn't a note.
 
+### Making a round from its questions
+
+An agent gives only its questions (`create_grill_round` in `slate mcp`), and
+what they are about: a plan, or a Page. slate makes the round:
+
+- The plan's next round (numbered as [a round added from
+  BOARD](plans.md#adding-a-grill-round-to-a-plan)), or for a Page in no plan
+  the next one in `<folder>/grill/<page name>/`.
+- `page:` and `skill:` are written when the skill asking is given. It must be
+  given unless the questions are the grill's own, about a plan: without it
+  Send answers would grill the plan, or have nothing to continue.
+- Questions are numbered `Q1`, `Q2`, … in order. Every part is one line: line
+  breaks in it become spaces. `options:`, `why:` and `suggestion:` are
+  written only when given; `answer:` is always there, empty.
+- An intro, if given, stands above the questions. One with a task line is
+  refused, since it would read as a question.
+
+#### Example: grill-round-make
+
+Page `projects/aeris/plans/2026-01-14-auth/plan.md`:
+
+```markdown
+---
+type: plan
+---
+# Auth
+```
+
+After (ask two questions),
+`projects/aeris/plans/2026-01-14-auth/grill/round-01.md`:
+
+```markdown
+---
+type: grill-round
+project: aeris
+plan: 2026-01-14-auth
+round: 1
+status: awaiting-you
+---
+# Grill — round 1 (Auth)
+
+Answer here: tick to accept the suggestion, or type your own on the
+`answer:` line first, then tick.
+
+* [ ] **Q1 — Which database?**
+  * suggestion: SQLite — zero ops
+  * answer:
+* [ ] **Q2 — Sessions: stateless JWT or server-side?**
+  * options: JWT · server-side
+  * why: it decides whether a session can be ended
+  * suggestion: server-side
+  * answer:
+```
+
+#### Example: grill-round-make-page
+
+Page `inbox/2026-12-25-idea.md`:
+
+```markdown
+# An idea
+```
+
+After (triage asks one question),
+`inbox/grill/2026-12-25-idea/round-01.md`:
+
+```markdown
+---
+type: grill-round
+round: 1
+page: inbox/2026-12-25-idea.md
+skill: triage
+status: awaiting-you
+---
+# Grill — round 1 (An idea)
+
+Answer here: tick to accept the suggestion, or type your own on the
+`answer:` line first, then tick.
+
+* [ ] **Q1 — Is it still wanted?**
+  * answer:
+```
+
 ### The round is one task
 
 A grill round shows as **one task**, not one per question:
