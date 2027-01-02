@@ -37,6 +37,8 @@ check false false README.md docs/architecture.md
 check true false app/ui/src/App.svelte
 check true true core/src/lib.rs README.md
 check true true docs/help/01-start-here.md
+check true false site/index.html
+check true false site/install.md
 check true true plugin/skills/build/SKILL.md
 check true true app/tauri.conf.json
 check true true Cargo.lock

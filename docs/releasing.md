@@ -9,10 +9,14 @@ computer is in `docs/architecture.md`; how to try one is in
 1. `make version V=<X.Y.Z>`, the CHANGELOG's `Unreleased` under that
    version, a pull request, merged.
 2. Tag that commit on `main` `vX.Y.Z` and push the tag.
-3. CI (`.github/workflows/ci.yml`) checks everything, builds and signs each
-   system's files, writes `latest.json` and publishes the release. It is a
+3. CI (`.github/workflows/ci.yml`) checks everything, then waits for you
+   twice: on the run's page, **Review deployments → release → Approve**, once
+   before it builds and signs each system's files, and once before it signs
+   the server's, writes `latest.json` and publishes the release. It is a
    draft until every file is uploaded, because installed slates look at the
    newest release.
+4. It then publishes the website with that version's Help. To fix the website
+   between releases, run **Actions → Website** by hand on `main`.
 
 It fails, and publishes nothing, when the tag isn't slate's version, when
 there is no signing key, or when `scripts/latest-json.sh` finds a platform
@@ -48,9 +52,12 @@ old file can't be offered as a new one.
 
 - **The public key** is in `app/tauri.conf.json` (the app) and
   `core/src/update.rs` (the server's slate); a test keeps the two the same.
-- **The private key** is the repository's GitHub Actions secret
-  `TAURI_SIGNING_PRIVATE_KEY`. It has no password. Only the steps that sign
-  get it, on a version tag. GitHub never shows a secret again, so keep a
+- **The private key** is the secret `TAURI_SIGNING_PRIVATE_KEY` of the
+  `release` environment (Settings → Environments), not of the repository: a
+  job gets it only on a `v*` tag and after the owner approves, so a changed
+  workflow on a branch can't read it. It has no password, and only the steps
+  that sign use it. Before approving, check the tag is a commit on `main`.
+  GitHub never shows a secret again, so keep a
   copy somewhere safe and offline, never in the repository.
 
 **If the key is lost,** no installed slate can update itself again: it

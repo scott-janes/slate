@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slate: markdown notes and kanban for spec-driven development</title>
+<meta name="description" content="slate is a free, open source, local-first markdown notes app and kanban board for spec-driven development with AI coding agents.">
+<meta name="google-site-verification" content="8WYSh9Gxmrz-0fKwAP3KkyTHF7OCC7O-sTRUvxvxy1U">
+<link rel="canonical" href="https://scott-janes.github.io/slate/">
+<link rel="icon" type="image/png" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slate">
+<meta property="og:url" content="https://scott-janes.github.io/slate/">
+<meta property="og:title" content="slate: markdown notes and kanban for spec-driven development">
+<meta property="og:description" content="Plan with an agent, build with an agent, and keep every word as markdown you own.">
+<meta property="og:image" content="https://scott-janes.github.io/slate/images/board-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "slate",
+  "description": "A local-first markdown notes app and kanban board for spec-driven development with AI coding agents.",
+  "url": "https://scott-janes.github.io/slate/",
+  "image": "https://scott-janes.github.io/slate/images/board-dark.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS, Linux, Windows",
+  "downloadUrl": "https://github.com/scott-janes/slate/releases/latest",
+  "license": "https://github.com/scott-janes/slate/blob/main/LICENSE",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<header class="hero">
+{{nav}}
+  <div class="in">
+    <h1>The notes app for spec-driven development with AI agents</h1>
+    <p class="lede">slate is a local-first markdown app with a kanban board. Your ideas become plans, specs, tickets and shipped code, with your AI coding agent doing the work. Every word stays in files you own.</p>
+    <div class="go">
+      <a href="https://github.com/scott-janes/slate/releases/latest">Download slate</a>
+      <a href="install.html">How to set it up</a>
+    </div>
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="images/board-light.png">
+      <img src="images/board-dark.png" width="1600" height="1000" alt="slate's Board: plans, specs, tickets and grill rounds in Awaiting you, To do, Doing, Blocked and Done columns">
+    </picture>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="in">
+    <h2>From idea to merged code, one page at a time</h2>
+    <p class="lede">Each step writes a markdown page, and each page is a card on the Board with a button that runs the next step.</p>
+    <ol class="steps">
+      <li><b>Plan</b>Write down what you want and why.</li>
+      <li><b>Grill</b>The agent interviews you about it.</li>
+      <li><b>Spec</b>What was decided, for you to approve.</li>
+      <li><b>Tickets</b>The spec, split into single pull requests.</li>
+      <li><b>Build</b>The agent writes each one test-first.</li>
+      <li><b>Check</b>The change is reviewed against the spec.</li>
+    </ol>
+    <p style="margin-top:32px"><a href="spec-driven-development.html">How spec-driven development works</a></p>
+  </div>
+</section>
+
+<section class="deep">
+  <div class="in">
+    <h2>You make the decisions</h2>
+    <div class="pair">
+      <div><h3>Settle the questions before the code</h3><p>In a grill round, the agent asks what your plan leaves open. Accept its suggestion, pick an option or write your own answer. It carries on by itself after the last one.</p></div>
+      <img src="images/grill.jpg" loading="lazy" width="1200" height="750" alt="A grill round: the agent's question, its suggested answer and the options to pick from">
+    </div>
+    <div class="pair">
+      <div><h3>Keep or undo what an agent changed</h3><p>Anything changed outside slate shows up in Review as a diff. Accept or revert it one hunk at a time, with the file's git history underneath.</p></div>
+      <img src="images/review.jpg" loading="lazy" width="1200" height="750" alt="Review: a page an agent changed, as a side-by-side diff with Accept and Revert for each hunk">
+    </div>
+    <div class="pair">
+      <div><h3>Write in a real editor</h3><p>Vim keys, a live preview, Mermaid diagrams, wiki links, backlinks and full-text search. Everything works from the keyboard, and from the mouse too.</p></div>
+      <img src="images/write.jpg" loading="lazy" width="1200" height="750" alt="The file tree, a plan in the Vim editor and its rendered preview side by side">
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="in cols">
+    <div>
+      <h2>Your files, in git</h2>
+      <p>A Space is a folder of <code>.md</code> files on your computer. Open it in any editor, grep it, or sync it with any git remote. slate commits your edits as you go.</p>
+    </div>
+    <div>
+      <h2>An MCP server for your notes</h2>
+      <p>Agents read, search and edit the same pages through <code>slate mcp</code>, and the app updates live. Any agent that supports MCP can use it.</p>
+      <p><a href="install.html#connect-your-agent">Connect your agent</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="deep">
+  <div class="in">
+    <h2>Questions</h2>
+    <dl>
+      <dt>Is slate free?</dt>
+      <dd>Yes. It is open source under the MIT license. The agents you run with it have their own pricing.</dd>
+      <dt>Which systems does it run on?</dt>
+      <dd>macOS, Linux and Windows. The installers aren't signed with an Apple or Microsoft certificate yet, so the first start warns you; the <a href="install.html">setup page</a> says what to click.</dd>
+      <dt>Which AI coding agents does it work with?</dt>
+      <dd>Any agent that supports MCP can read and edit your notes. The Board's run buttons need an agent slate can start itself; <a href="help/running-agents.html">Running agents</a> lists those, and you can pick a different agent and model for each step.</dd>
+      <dt>Can I use it without an agent?</dt>
+      <dd>Yes. It is a complete markdown notes app with todos, a board and search.</dd>
+    </dl>
+  </div>
+</section>
+</main>
+
+{{footer}}
+</body>
+</html>

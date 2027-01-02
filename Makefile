@@ -1,4 +1,4 @@
-.PHONY: test check bench fmt tidy ui-check dev app shots release install install-app uninstall test-install version mac_only
+.PHONY: test check bench fmt tidy ui-check site dev app shots release install install-app uninstall test-install version mac_only
 
 # Where `make install` puts slate.app, and the PATH folder it links `slate` into.
 APP_DIR ?= /Applications
@@ -41,6 +41,11 @@ bench:
 ui-check: $(UI_DEPS)
 	cd app && pnpm check
 	cd app && pnpm vitest run
+	node scripts/site.mjs
+
+# The website into target/site, failing on a broken link (scripts/site.mjs).
+site: $(UI_DEPS)
+	node scripts/site.mjs
 
 fmt:
 	cargo fmt
