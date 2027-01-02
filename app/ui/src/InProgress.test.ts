@@ -6,6 +6,8 @@
 // anyway in its card menu and the Run button's ▾. The guard itself is
 // slate-core's (core/tests/in_progress.rs); here the fake backend hands it
 // out by path.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
@@ -72,6 +74,24 @@ describe("the Board while a ticket is in progress", () => {
     await userEvent.keyboard("R");
     await waitFor(() => expect(errorToast()).toHaveTextContent("TICK-010 is building in this checkout"));
     expect(backend.of("agent_run")).toHaveLength(0);
+  });
+
+  it("a card with a held Build keeps room for it at its foot, as one with a Run button does", async () => {
+    fakeBackend(pages(), { mode: "plan", guards: guards() });
+    render(App);
+    await waitFor(() => expect(card("CSV import")).toBeTruthy());
+    within(card("CSV import").parentElement!).getByTestId("card-held");
+
+    // Read from disk: vitest empties CSS imports, `?raw` too.
+    const areasCss = readFileSync(resolve(import.meta.dirname, "styles/areas.css"), "utf8");
+    const rule = /^li:has\([^{]*\{[^}]*\}/m.exec(areasCss)![0];
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = rule;
+    try {
+      expect(getComputedStyle(card("CSV import")).paddingBottom).toBe("42px");
+    } finally {
+      style.remove();
+    }
   });
 
   it("a row waiting on it is held, saying why; a ready one offers Build in a worktree; the one in progress shows no Build; R starts nothing", async () => {
