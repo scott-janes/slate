@@ -3,6 +3,17 @@
 All notable changes to slate, newest first. Versions are the workspace
 version (`make version V=…` sets it everywhere).
 
+## Unreleased
+
+- **Settings → Agents → Steps** says what kind of model suits each step
+  (strong reasoning, strong coding, mid-range, or fast and cheap).
+- **The sw skills use fewer tokens:** `check` gives its reviewers files to
+  read instead of copying them into the prompt, and writes its report once,
+  on the review page, with a short version in chat. `build` runs slow checks
+  in the background, looks things up through a sub-agent that answers with
+  pointers, and has a fresh one judge whether a finished plan did what was
+  decided. Update the skills in Settings → Agents → Connect.
+
 ## 0.4.1 — 2027-01-01
 
 - **One ticket, one computer:** in a Space with Auto-sync on, a Build first

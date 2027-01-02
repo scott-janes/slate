@@ -19,13 +19,14 @@
 
   let { settings, modelOptions, save, refresh }: Props = $props();
 
-  const STEPS: { key: string; label: string }[] = [
-    { key: "grill", label: "Grill" },
-    { key: "spec", label: "Write spec" },
-    { key: "build", label: "Build" },
-    { key: "tickets", label: "Tickets" },
-    { key: "pickup", label: "Pickup" },
-    { key: "triage", label: "Triage" },
+  /** `advice`: the kind of model that suits the step. Kinds, not names: models change, and each agent has its own. */
+  const STEPS: { key: string; label: string; advice: string }[] = [
+    { key: "grill", label: "Grill", advice: "Strong reasoning model: it finds the gaps in a plan, and everything after builds on its decisions." },
+    { key: "spec", label: "Write spec", advice: "Strong reasoning model: a mistake here is built into every ticket." },
+    { key: "build", label: "Build", advice: "Strong coding model: it writes the code and the tests, and its review runs on this model too." },
+    { key: "tickets", label: "Tickets", advice: "Mid-range model: it splits up a spec that is already decided. Go stronger for a large or tangled one." },
+    { key: "pickup", label: "Pickup", advice: "Fast, cheap model: it mostly reads and sums up. Go stronger if you carry on building in the same session." },
+    { key: "triage", label: "Triage", advice: "Mid-range model: it sorts the Inbox and checks each claim against the code." },
   ];
 
   const row = (key: string): StepChoice | undefined => settings.steps?.[key];
@@ -67,7 +68,7 @@
   <legend class="mb-2 text-[13px] font-semibold">Steps</legend>
   <p class="mb-2 text-xs text-chrome-muted">
     Which agent (and model) runs each step of the flow. A row with none runs the default agent. The model column offers what slate found for
-    that agent; Custom… types any id.
+    that agent; Custom… types any id. The note under each step says what kind of model suits it: a stronger one costs more.
   </p>
   <div class="panel" data-testid="step-table">
     {#each STEPS as step (step.key)}
@@ -101,6 +102,7 @@
           title="This step runs the default agent again"
           onclick={() => reset(step.key)}>Reset</button
         >
+        <p class="setting-note" data-testid={`step-advice-${step.key}`}>{step.advice}</p>
         {#if modelOptions[rowAgent(step.key)]?.note}
           <p class="setting-note" data-testid={`step-model-${step.key}-note`}>{modelOptions[rowAgent(step.key)]?.note}</p>
         {/if}

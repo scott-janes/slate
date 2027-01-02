@@ -49,6 +49,11 @@ to find a setting by what it does.
   runs on T3 Code's **Provider** setting, and is refused when that is
   empty; with no model, the project's default runs, and a project with
   none refuses the run.
+  A note under each row says what kind of model suits the step:
+  a strong **reasoning** model for Grill and Write spec, a strong **coding**
+  model for Build (its review runs on it too), a **mid-range** one for
+  Tickets and Triage, a **fast, cheap** one for Pickup. It is advice only:
+  slate never picks a model for you.
 - **T3 Code**: **Output** — Live polling (the Agent panel follows the
   thread while it runs) or Final reply only; **Poll every** seconds
   (1–60) in Live mode. T3 Code runs every step in the background: its
